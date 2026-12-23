@@ -9,9 +9,7 @@ import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
-data class Entry(val file: File, val hasDraft: Boolean)
-
-fun demoFiles(context: Context): List<Entry> {
+fun demoRoot(context: Context): File {
     val root = File(context.filesDir, "Demo")
     if (!root.exists()) {
         val staging = Files.createTempDirectory(context.filesDir.toPath(), "seed").toFile()
@@ -27,21 +25,16 @@ fun demoFiles(context: Context): List<Entry> {
         }
     }
     check(Files.isDirectory(root.toPath(), NOFOLLOW_LINKS))
-    return checkNotNull(root.listFiles()).filter {
-        (it.name.endsWith(".md") || it.name.endsWith(".md.draft")) && it.isFile && !Files.isSymbolicLink(it.toPath())
-    }.map { it.resolveSibling(it.name.removeSuffix(".draft")) }.distinct().sortedBy { it.name }
-        .map { Entry(it, DemoFile(it).checkpoint.exists()) }
+    return root
 }
 
-class DemoFile(private val file: File) : NoteFile {
+class DemoFile(private val file: File, val checkpoint: File = file.resolveSibling(file.name + ".draft")) : NoteFile {
     fun read(): String {
         check(Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS))
         return file.readBytes().decodeToString(throwOnInvalidSequence = true)
     }
 
-    val checkpoint = file.resolveSibling(file.name + ".draft")
-
-    private fun diskText(): String? = try {
+    fun diskText(): String? = try {
         if (file.exists()) read() else null
     } catch (_: CharacterCodingException) {
         // Never decode with replacement characters or overwrite a non-UTF-8 original.

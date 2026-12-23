@@ -1,11 +1,15 @@
 package dev.secondbrain.prototype
 
 import android.app.Application
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,10 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.secondbrain.vault.*
-import kotlinx.coroutines.*
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import java.io.File
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val editor by viewModels<Editor>()
@@ -33,176 +34,170 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-class Editor(app: Application) : AndroidViewModel(app) {
-    var files by mutableStateOf(emptyList<Entry>())
-    var selected by mutableStateOf<File?>(null)
+private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+class Editor(private val app: Application) : AndroidViewModel(app) {
+    var files by mutableStateOf(emptyList<Item>())
+    var folder by mutableStateOf("")
+    var storage by mutableStateOf<Storage?>(null)
+    var selected by mutableStateOf<Document?>(null)
     var draft by mutableStateOf("")
     var message by mutableStateOf("")
     var busy by mutableStateOf(false)
-    private var note: Note? = null
-    private var savedBody by mutableStateOf("")
-    val dirty get() = savedBody != draft && selected != null
+    @Volatile private var revision = 0
+    private var pendingTree: Uri? = null
+    private val prefs get() = app.getSharedPreferences("vault", 0)
 
-    init { refresh() }
+    init { switch(null, restore = true) }
 
-    private fun perform(action: suspend () -> Unit) {
+    private fun <T> perform(error: String, work: () -> T, apply: (T) -> Unit) {
         if (busy) return
         busy = true
         message = ""
-        viewModelScope.launch {
-            try {
-                action()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                message = "Не удалось прочитать хранилище"
-            } finally {
+        revision++
+        worker.execute {
+            val result = runCatching(work)
+            viewModelScope.launch {
                 busy = false
-            }
-        }
-    }
-
-    fun refresh() = perform {
-        files = withContext(Dispatchers.IO) { demoFiles(getApplication()) }
-    }
-
-    fun open(file: File) = perform {
-        val loaded = withContext(Dispatchers.IO) { DemoFile(file).open() }
-        note = loaded.note
-        savedBody = loaded.note.body
-        draft = loaded.draft
-        selected = file
-        message = when {
-            loaded.damagedDraft -> "Повреждённый черновик сохранён отдельно (.invalid). Открыт оригинал."
-            loaded.conflict -> "Черновик восстановлен. Файл изменён, правки сохранятся отдельно."
-            loaded.recovered -> "Черновик восстановлен"
-            else -> ""
-        }
-    }
-
-    private val writes = Mutex()
-    private var pending: Job? = null
-
-    fun edit(value: String) {
-        if (busy) return
-        val file = DemoFile(selected ?: return)
-        val session = note ?: return
-        draft = value
-        val data = if (dirty) session.checkpoint(value) else null
-        pending?.cancel()
-        message = "Запись черновика…"
-        pending = viewModelScope.launch {
-            try {
-                writes.withLock { withContext(Dispatchers.IO) { file.persist(data) } }
-                message = if (data == null) "" else "Черновик записан"
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                message = "Не удалось обновить черновик. Сохраните заметку перед выходом."
-            }
-        }
-    }
-
-    fun close() = perform {
-        pending?.join()
-        if (dirty) {
-            val file = DemoFile(requireNotNull(selected))
-            if (!withContext(Dispatchers.IO) { runCatching { file.persist(null) }.isSuccess }) {
-                message = "Не удалось удалить черновик"
-                return@perform
-            }
-        }
-        selected = null
-        note = null
-        savedBody = ""
-        draft = ""
-        message = ""
-        files = withContext(Dispatchers.IO) { demoFiles(getApplication()) }
-    }
-
-    fun save() = perform {
-        pending?.join()
-        val session = requireNotNull(note)
-        val file = DemoFile(requireNotNull(selected))
-        val text = draft
-        val result = withContext(Dispatchers.IO) { session.save(text, file) }
-        when (result) {
-            SaveResult.SAVED -> message = "Сохранено"
-            SaveResult.CONFLICT -> {
-                val local = session.render(text)
-                val copy = withContext(Dispatchers.IO) { runCatching { file.conflictCopy(local) }.getOrNull() }
-                if (copy == null) {
-                    message = "Конфликт. Не удалось создать копию. Правки остались в редакторе."
-                    return@perform
+                result.fold(apply) { message = error }
+                pendingTree?.let {
+                    pendingTree = null
+                    switch(it)
                 }
-                selected = copy
-                note = Note(local)
-                message = "Конфликт. Открыта отдельная копия, исходный файл не изменён."
-            }
-            SaveResult.FAILED -> {
-                message = "Ошибка записи. Правки остались в редакторе."
-                return@perform
             }
         }
-        savedBody = requireNotNull(note).body
-        draft = savedBody
-        if (!withContext(Dispatchers.IO) { runCatching { file.persist(null) }.isSuccess }) {
-            message += " Не удалось удалить черновик."
+    }
+
+    fun switch(uri: Uri?, restore: Boolean = false) {
+        if (busy && uri != null) {
+            pendingTree = uri
+            return
+        }
+        val old = selected
+        val value = draft
+        perform("Не удалось открыть папку или записать черновик. Выберите локальную папку заново.", {
+            check(old?.checkpoint(value) != false)
+            val previous = prefs.getString("tree", null)?.let(Uri::parse)
+            val chosen = if (restore) previous else uri
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            val drafts = app.noBackupFilesDir.resolve("Drafts")
+            val next = if (chosen == null) Demo(demoRoot(app), drafts) else {
+                Tree(app.contentResolver, chosen, drafts)
+            }
+            val items = next.list("")
+            if (!restore && chosen != null) app.contentResolver.takePersistableUriPermission(chosen, flags)
+            check(prefs.edit().putString("tree", chosen?.toString()).commit())
+            if (previous != null && previous != chosen) {
+                runCatching { app.contentResolver.releasePersistableUriPermission(previous, flags) }
+            }
+            next to items
+        }) { (next, items) ->
+            storage = next
+            show("", items)
+        }
+    }
+
+    private fun show(path: String, items: List<Item>) {
+        selected = null
+        draft = ""
+        folder = path
+        files = items
+    }
+
+    fun browse(path: String) {
+        val store = storage ?: return
+        val old = selected
+        val value = draft
+        perform("Папка недоступна или ошибка черновика. Повторите выбор.", {
+            check(old?.checkpoint(value) != false)
+            store.list(path)
+        }) { show(path, it) }
+    }
+
+    fun open(item: Item) {
+        val store = storage ?: return
+        val path = Paths.child(folder, item.name)
+        if (item.directory) return browse(path)
+        perform("Проверьте доступ, UTF-8 и черновик. Имя до 120 байт.", { store.open(path) }) {
+            selected = it
+            draft = it.initial
+            message = it.notice
+        }
+    }
+
+    fun edit(doc: Document, value: String) {
+        if (busy || selected !== doc) return
+        draft = value
+        val version = ++revision
+        message = "Запись черновика…"
+        worker.execute {
+            if (version != revision) return@execute
+            val success = doc.checkpoint(value)
+            viewModelScope.launch {
+                if (revision == version) message = when {
+                    !success -> "Ошибка черновика. Не закрывайте редактор."
+                    value == doc.body -> ""
+                    else -> "Черновик записан"
+                }
+            }
+        }
+    }
+
+    fun save() {
+        val doc = selected ?: return
+        val value = draft
+        perform("Ошибка записи. Правки остались в редакторе.", { doc.save(value) }) {
+            if (it.success) {
+                selected = it.document
+                draft = it.document.initial
+            }
+            message = it.message
         }
     }
 }
 
 @Composable
 private fun VaultScreen(editor: Editor) {
-    val selected = editor.selected
-    var confirm by remember { mutableStateOf(false) }
-    fun back() {
-        if (!editor.busy) {
-            if (editor.dirty) confirm = true else editor.close()
-        }
+    val doc = editor.selected
+    val enabled = !editor.busy
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) {
+        if (it != null) editor.switch(it) else editor.message = "Выбор отменён"
     }
-    BackHandler(enabled = selected != null) { back() }
-    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (selected == null) {
-            Text("SecondBrain", style = MaterialTheme.typography.headlineLarge)
-            Text("Тестовое хранилище", color = MaterialTheme.colorScheme.primary)
+    fun back() = editor.browse(if (doc == null) Paths.parent(editor.folder) else editor.folder)
+    BackHandler(doc != null || editor.folder.isNotEmpty() || editor.busy) { if (enabled) back() }
+    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton({ picker.launch(null) }, enabled = enabled) { Text("Выбрать папку") }
+            TextButton({ editor.switch(null) }, enabled = enabled) { Text("Демо") }
+        }
+        Text(editor.storage?.label ?: "SecondBrain", color = MaterialTheme.colorScheme.primary)
+        Text(doc?.id?.path ?: editor.folder.ifEmpty { "/" }, style = MaterialTheme.typography.titleMedium)
+        if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (editor.message.isNotEmpty()) Text(editor.message)
+        if (doc == null) {
+            if (editor.folder.isNotEmpty()) TextButton(::back, enabled = enabled) { Text("‹ Вверх") }
             LazyColumn {
-                items(editor.files) { (file, hasDraft) ->
+                items(editor.files) { item ->
                     HorizontalDivider()
-                    TextButton(onClick = { editor.open(file) }, enabled = !editor.busy,
-                        modifier = Modifier.fillMaxWidth()) {
-                        Text(if (hasDraft) "• ${file.name}" else file.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        Text("›")
+                    TextButton({ editor.open(item) }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+                        Text(item.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        Text(if (item.directory) "›" else if (item.hasDraft) "Черновик" else "MD")
                     }
                 }
             }
-            if (!editor.busy && editor.files.isEmpty()) {
-                TextButton(onClick = editor::refresh) { Text("Обновить список") }
-            }
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = ::back, enabled = !editor.busy) { Text("‹ Заметки") }
-                Button(onClick = editor::save, enabled = !editor.busy && editor.dirty) { Text("Сохранить") }
+                TextButton(::back, enabled = enabled) { Text("‹ Назад") }
+                Button(editor::save, enabled = enabled && doc.body != editor.draft) {
+                    Text(if (editor.storage is Tree) "Сохранить копию" else "Сохранить")
+                }
             }
-            Text(selected.name, style = MaterialTheme.typography.titleLarge)
-        }
-        if (editor.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (editor.message.isNotEmpty()) Text(editor.message)
-        if (selected != null) {
-            OutlinedTextField(
-                value = editor.draft,
-                onValueChange = editor::edit,
-                readOnly = editor.busy,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
-                modifier = Modifier.fillMaxWidth().weight(1f)
-            )
+            key(doc) {
+                OutlinedTextField(editor.draft, { editor.edit(doc, it) }, readOnly = !enabled,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+                    modifier = Modifier.fillMaxWidth().weight(1f))
+            }
         }
     }
-    if (confirm) AlertDialog(
-        onDismissRequest = { confirm = false },
-        title = { Text("Удалить черновик и выйти?") },
-        confirmButton = { TextButton(onClick = { confirm = false; editor.close() }) { Text("Отбросить правки") } },
-        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Остаться") } }
-    )
 }
