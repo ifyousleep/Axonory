@@ -1,6 +1,6 @@
 package dev.secondbrain.vault
 
-enum class SaveResult { SAVED, CONFLICT, FAILED }
+enum class SaveResult { SAVED, CONFLICT, FAILED, COPY_ONLY }
 
 interface NoteFile {
     /** Stage text, verify the current UTF-8 contents against base, then replace atomically. */

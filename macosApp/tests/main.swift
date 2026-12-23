@@ -1,7 +1,7 @@
 import Foundation
 import VaultCore
 
-let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+let root = URL(fileURLWithPath: "/private/tmp").appendingPathComponent(UUID().uuidString)
 try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
 defer { try? FileManager.default.removeItem(at: root) }
 let url = root.appendingPathComponent("Note.md")
@@ -69,3 +69,74 @@ do {
     precondition(FileManager.default.fileExists(atPath: child.path))
 }
 print("Damaged files and cleanup OK")
+
+func verifyVaults() throws {
+    let fs = FileManager.default
+    let drafts = root.appendingPathComponent("private/Drafts")
+    let a = root.appendingPathComponent("A")
+    let b = root.appendingPathComponent("B")
+    let sub = "Projects/SecondBrain/2026/12"
+    let path = sub + "/backlog.md"
+    let year = "Projects/SecondBrain/2026/backlog.md"
+    let body = "[[Сад]]  \r\n🌱"
+    let source = Data((prefix + body).utf8)
+    for folder in [a, b] {
+        try fs.createDirectory(at: folder.appendingPathComponent(sub), withIntermediateDirectories: true)
+        try source.write(to: folder.appendingPathComponent(path))
+    }
+    let file = a.appendingPathComponent(path)
+    try Data("year".utf8).write(to: a.appendingPathComponent(year))
+    try Data("user".utf8).write(to: file.appendingPathExtension("draft"))
+    let first = try LocalVault(root: a, drafts: drafts)
+    let second = try LocalVault(root: b, drafts: drafts)
+    precondition(first.identity != second.identity)
+    precondition((try? LocalVault(root: root, drafts: drafts)) == nil)
+    let doc = try first.open(path)
+    precondition(doc.checkpoint(value: "draft"))
+    let restarted = try LocalVault(root: a, drafts: drafts)
+    let restored = try restarted.open(path)
+    let other = try second.open(path)
+    let yearly = try first.open(year)
+    precondition(restored.initial == "draft" && other.initial == doc.body && yearly.initial == "year")
+    let saved = restored.save(value: doc.body + "!")
+    precondition(saved.success)
+    let bytes = try Data(contentsOf: file)
+    precondition(bytes == source + Data("!".utf8))
+    let old = try Data(contentsOf: file.appendingPathExtension("draft"))
+    precondition(old == Data("user".utf8))
+    try fs.setAttributes([.posixPermissions: 0o444], ofItemAtPath: file.path)
+    precondition(!saved.document.save(value: "retry").success)
+    try fs.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+    let retry = try first.open(path)
+    precondition(retry.initial == "retry")
+    try Data("external".utf8).write(to: file)
+    let conflict = retry.save(value: "retry")
+    precondition(conflict.success && conflict.document.id.path != path)
+    let external = try Data(contentsOf: file)
+    let local = try Data(contentsOf: a.appendingPathComponent(conflict.document.id.path))
+    precondition(external == Data("external".utf8) && local == Data((prefix + "retry").utf8))
+    let fresh = try first.open(path)
+    try fs.removeItem(at: file)
+    precondition(fresh.save(value: "deleted").success && !fs.fileExists(atPath: file.path))
+    try fs.createSymbolicLink(at: file, withDestinationURL: b.appendingPathComponent(path))
+    precondition((try? first.open(path)) == nil)
+    precondition(!fresh.save(value: "escape").success)
+    let link = a.appendingPathComponent("alias")
+    try fs.createSymbolicLink(at: link, withDestinationURL: b)
+    precondition((try? first.open("alias/" + path)) == nil)
+    precondition((try? first.list("alias")) == nil)
+    precondition((try? first.open("../B/" + path)) == nil)
+    precondition((try? first.open(year.uppercased())) == nil)
+    let untouched = try Data(contentsOf: b.appendingPathComponent(path))
+    precondition(untouched == source)
+    let demo = root.appendingPathComponent("Demo")
+    try fs.createDirectory(at: demo, withIntermediateDirectories: false)
+    let legacy = demo.appendingPathComponent("old.md.draft")
+    try Data(Note(original: "old").checkpoint(draft: "legacy").utf8).write(to: legacy)
+    let storage = try LocalVault(root: demo, drafts: drafts, demo: true)
+    let items = try storage.list("")
+    let migrated = try storage.open("old.md")
+    precondition(items.first?.hasDraft == true && migrated.initial == "legacy" && !fs.fileExists(atPath: legacy.path))
+    print("Selected vault, migration, access and confinement OK")
+}
+try verifyVaults()

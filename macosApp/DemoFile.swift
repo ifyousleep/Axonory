@@ -3,7 +3,7 @@ import VaultCore
 
 private let manager = FileManager.default
 
-func demoFiles() throws -> [URL] {
+func demoRoot() throws -> URL {
     let root = try manager.url(for: .applicationSupportDirectory, in: .userDomainMask,
                                appropriateFor: nil, create: true)
         .appendingPathComponent("dev.secondbrain.prototype", isDirectory: true)
@@ -18,16 +18,13 @@ func demoFiles() throws -> [URL] {
     guard try demo.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false else {
         throw CocoaError(.fileReadNoPermission)
     }
-    let entries = try manager.contentsOfDirectory(at: demo, includingPropertiesForKeys: [.isRegularFileKey])
-        .filter { ($0.pathExtension == "md" || $0.lastPathComponent.hasSuffix(".md.draft")) && (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
-        .map { $0.pathExtension == "draft" ? $0.deletingPathExtension() : $0 }
-    return Set(entries).sorted { $0.lastPathComponent < $1.lastPathComponent }
+    return demo
 }
 
 final class DemoFile: NSObject, NoteFile {
     let url: URL
 
-    init(_ url: URL) { self.url = url }
+    init(_ url: URL, checkpoint: URL? = nil) { self.url = url; self.checkpoint = checkpoint ?? url.appendingPathExtension("draft") }
 
     func read() throws -> String {
         guard try manager.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType == .typeRegular else {
@@ -41,7 +38,7 @@ final class DemoFile: NSObject, NoteFile {
         return text
     }
 
-    var checkpoint: URL { url.appendingPathExtension("draft") }
+    let checkpoint: URL
     var hasDraft: Bool { manager.fileExists(atPath: checkpoint.path) }
 
     private func diskText() throws -> String? {

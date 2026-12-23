@@ -1,0 +1,187 @@
+import Foundation
+import CryptoKit
+import VaultCore
+
+private let fs = FileManager.default
+private let paths = Paths.shared
+private let denied = CocoaError(.fileReadNoPermission)
+
+private func directory(_ path: String) throws -> Int32 {
+    let fd = Darwin.open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+    guard fd >= 0 else { throw denied }
+    return fd
+}
+
+private func fingerprint(_ fd: Int32) throws -> String {
+    var info = stat()
+    guard fstat(fd, &info) == 0 else { throw denied }
+    return "\(info.st_dev):\(info.st_ino):\(info.st_birthtimespec.tv_sec):\(info.st_birthtimespec.tv_nsec)"
+}
+
+final class LocalVault: NSObject, Vault {
+    let identity: String
+    let root: URL
+    private let drafts: URL
+    private let token: String
+    private let demo: Bool
+
+    init(root: URL, drafts: URL, demo: Bool = false) throws {
+        if !demo {
+            let service = drafts.deletingLastPathComponent().standardized.pathComponents.map { $0.lowercased() }
+            let chosen = root.standardized.pathComponents.map { $0.lowercased() }
+            guard !service.starts(with: chosen), !chosen.starts(with: service) else { throw denied }
+        }
+        self.root = root
+        self.drafts = drafts
+        self.demo = demo
+        let fd = try directory(root.path)
+        defer { close(fd) }
+        token = try fingerprint(fd)
+        identity = demo ? "demo" : "local:\(token)"
+    }
+
+    // Case-insensitive volumes can silently resolve an old name after a case-only rename.
+    private func verifyName(_ fd: Int32, _ expected: String) throws {
+        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+        guard fcntl(fd, F_GETPATH, &buffer) == 0,
+              URL(fileURLWithPath: String(cString: buffer)).lastPathComponent.utf8.elementsEqual(expected.utf8)
+        else { throw denied }
+    }
+
+    private func parent(_ folder: String) throws -> Int32 {
+        guard paths.validFolder(path: folder) else { throw denied }
+        var fd = try directory(root.path)
+        do {
+            guard try fingerprint(fd) == token else { throw denied }
+            for part in folder.split(separator: "/") {
+                let next = openat(fd, String(part), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+                guard next >= 0 else { throw denied }
+                close(fd)
+                fd = next
+                try verifyName(fd, String(part))
+            }
+            return fd
+        } catch { close(fd); throw error }
+    }
+
+    private func draftDirectory(_ key: String) throws -> URL {
+        let hash = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
+        let folder = drafts.appendingPathComponent(hash)
+        try fs.createDirectory(at: drafts, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let fd = try directory(drafts.path)
+        defer { close(fd) }
+        guard mkdirat(fd, hash, 0o700) == 0 || errno == EEXIST else { throw denied }
+        close(try directory(folder.path))
+        return folder
+    }
+
+    func checkpoint(_ id: DocumentId) throws -> URL {
+        guard id.vault == identity else { throw denied }
+        return try draftDirectory(id.directoryKey).appendingPathComponent(id.draftName)
+    }
+
+    func list(_ folder: String) throws -> [Item] {
+        let fd = try parent(folder)
+        guard let dir = fdopendir(fd) else { close(fd); throw denied }
+        defer { closedir(dir) }
+        var items = [Item]()
+        var names = Set<String>()
+        while true {
+            errno = 0
+            guard let entry = readdir(dir) else {
+                if errno != 0 { throw denied }
+                break
+            }
+            let name = withUnsafePointer(to: &entry.pointee.d_name) {
+                String(validatingUTF8: UnsafeRawPointer($0).assumingMemoryBound(to: CChar.self))
+            }
+            guard let name, paths.validName(name: name) else { continue }
+            guard names.insert(name.lowercased()).inserted else { throw denied }
+            var info = stat()
+            guard fstatat(fd, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else { throw denied }
+            let kind = info.st_mode & S_IFMT
+            guard kind == S_IFDIR || kind == S_IFREG else { continue }
+            if demo && folder.isEmpty && name.hasSuffix(".md.draft") && kind == S_IFREG {
+                guard let id = paths.document(vault: identity, path: String(name.dropLast(6))) else { throw denied }
+                let destination = try checkpoint(id)
+                if !fs.fileExists(atPath: destination.path) {
+                    try fs.moveItem(at: root.appendingPathComponent(name), to: destination)
+                }
+                continue
+            }
+            items.append(Item(name: name, directory: kind == S_IFDIR, hasDraft: false))
+        }
+        let key = paths.directoryKey(vault: identity, folder: folder)
+        let files = try fs.contentsOfDirectory(atPath: draftDirectory(key).path)
+        guard let result = paths.listing(entries: items, drafts: files.compactMap { paths.fromDraft(filename: $0) }),
+              Set(result.map { $0.name.lowercased() }).count == result.count
+        else { throw denied }
+        return result
+    }
+
+    private func read(_ fd: Int32, _ name: String) throws -> String? {
+        let raw = openat(fd, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        if raw < 0 && errno == ENOENT { return nil }
+        guard raw >= 0 else { throw denied }
+        let handle = FileHandle(fileDescriptor: raw, closeOnDealloc: true)
+        defer { try? handle.close() }
+        var info = stat()
+        guard fstat(raw, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+              info.st_nlink == 1, info.st_size <= 4194304 else { throw denied }
+        try verifyName(raw, name)
+        let bytes = try handle.read(upToCount: 4194305) ?? Data()
+        guard bytes.count == info.st_size else { throw denied }
+        let text = String(decoding: bytes, as: UTF8.self)
+        return text.utf8.elementsEqual(bytes) ? text : nil
+    }
+
+    func open(_ path: String) throws -> Document {
+        guard let id = paths.document(vault: identity, path: path) else { throw denied }
+        let fd = try parent(id.folder)
+        defer { close(fd) }
+        let draft = try checkpoint(id)
+        let data = fs.fileExists(atPath: draft.path) ? try DemoFile(draft).read() : nil
+        guard let doc = Document.companion.open(store: self, id: id, disk: try read(fd, id.name), data: data)
+        else { throw CocoaError(.fileReadCorruptFile) }
+        return doc
+    }
+
+    func persist(id: DocumentId, data: String?) -> Bool {
+        do {
+            let url = try checkpoint(id)
+            try DemoFile(url, checkpoint: url).persist(data)
+            return true
+        } catch { return false }
+    }
+
+    // Stage and publish relative to the same pinned directory, even if an ancestor is swapped.
+    private func publish(_ id: DocumentId, _ text: String, _ name: String, _ base: Note?) throws -> SaveResult {
+        guard id.vault == identity, text.utf8.count <= 4194304 else { throw denied }
+        let fd = try parent(id.folder)
+        defer { close(fd) }
+        let temp = ".\(UUID().uuidString)"
+        let raw = openat(fd, temp, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+        guard raw >= 0 else { throw denied }
+        defer { unlinkat(fd, temp, 0) }
+        let handle = FileHandle(fileDescriptor: raw, closeOnDealloc: true)
+        try handle.write(contentsOf: Data(text.utf8))
+        try handle.synchronize()
+        try handle.close()
+        if let base {
+            guard let disk = try read(fd, name), base.matches(disk: disk) else { return .conflict }
+            guard faccessat(fd, name, W_OK, AT_EACCESS) == 0 else { throw denied }
+        }
+        guard renameatx_np(fd, temp, fd, name, base == nil ? UInt32(RENAME_EXCL) : 0) == 0,
+              try read(fd, name)?.utf8.elementsEqual(text.utf8) == true else { throw denied }
+        return .saved
+    }
+
+    func replace(id: DocumentId, base: Note, text: String) -> SaveResult {
+        (try? publish(id, text, id.name, base)) ?? .failed
+    }
+
+    func createCopy(id: DocumentId, text: String, conflict: Bool) -> String? {
+        let name = "конфликт-\(UUID().uuidString).md"
+        return (try? publish(id, text, name, nil)) == .saved ? name : nil
+    }
+}
