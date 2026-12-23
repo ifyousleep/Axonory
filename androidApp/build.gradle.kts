@@ -1,0 +1,22 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+android {
+    namespace = "dev.secondbrain.prototype"
+    compileSdk = 37
+    defaultConfig {
+        minSdk = 26
+        targetSdk = 37
+    }
+    buildFeatures { compose = true }
+    sourceSets["main"].assets.directories += "../fixtures"
+}
+
+dependencies {
+    implementation(project(":shared"))
+    testImplementation("junit:junit:4.13.2")
+    implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.compose.material3:material3:1.5.0")
+}
