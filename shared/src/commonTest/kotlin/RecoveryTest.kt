@@ -1,0 +1,39 @@
+package dev.secondbrain.vault
+
+import kotlin.test.*
+
+class RecoveryTest {
+    private val source = "\uFEFF---\r\next: '🌱'\r\n---\r\n[[Сад]]"
+    private val change = "[[Сад]]\nНовая строка 🌱"
+    private val checkpoint = Note(source).checkpoint(change)
+
+    @Test fun restoreAgainstOriginalSnapshot() {
+        for (disk in listOf(source, "external", null)) {
+            val session = assertNotNull(Recovery.open(disk, checkpoint))
+            assertEquals(disk != source, session.conflict)
+            assertTrue(session.recovered)
+            assertTrue(session.note.matches(source))
+            assertEquals(change, session.draft)
+            assertEquals(source + "\r\nНовая строка 🌱", session.note.render(change))
+        }
+    }
+
+    @Test fun interruptedCleanupDoesNotResurrectDraft() {
+        val disk = Note(source).render(change)
+        val session = assertNotNull(Recovery.open(disk, checkpoint))
+        assertFalse(session.recovered)
+        assertFalse(session.conflict)
+        assertTrue(session.note.matches(disk))
+    }
+
+    @Test fun emptyDraftAndCorruptionAreDistinct() {
+        assertEquals("", Recovery.open(source, Note(source).checkpoint(""))?.draft)
+        for (bad in listOf("", "SB1 0 0", "SB1 -1 0\nx", checkpoint.dropLast(2), "SB1 1 1\n🌱")) {
+            assertNull(Recovery.open(null, bad))
+            val fallback = assertNotNull(Recovery.open(source, bad))
+            assertTrue(fallback.damagedDraft)
+            assertFalse(fallback.recovered)
+            assertTrue(fallback.note.matches(source))
+        }
+    }
+}
