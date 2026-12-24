@@ -54,34 +54,34 @@ class EditorTest {
         assertTrue(home.resolve("Working").mkdir())
         vaults = Vaults(prefs, home, { error("no provider") }, { Demo(demo, it) })
         editor = start()
-        assertNull(editor.storage)
-        did { openExample() }
+        assertNull(editor.session.storage)
+        did { vaults.openExample() }
         assertEquals("", editor.message)
     }
 
     private fun start(place: Place? = null) = Editor(threads.scope, threads, vaults, place).also { threads.settle() }
     /** The process ends. Only the files and the saved place are left. */
-    private fun restart() { editor = start(editor.place) }
+    private fun restart() { editor = start(editor.vaults.place) }
     private fun did(action: Editor.() -> Unit) {
         editor.action()
         threads.settle()
         assertFalse(editor.busy)
     }
 
-    private fun type(text: String, at: Int = text.length) = did { edit(opened, TextFieldValue(text, TextRange(at))) }
-    private val id get() = (editor.storage as WorkingBrowser).identity
+    private fun type(text: String, at: Int = text.length) = did { notes.edit(notes.opened, TextFieldValue(text, TextRange(at))) }
+    private val id get() = (editor.session.storage as WorkingBrowser).identity
     private fun file(noteId: String) = home.resolve("Working/$id/$noteId.md")
-    private fun names() = editor.files.map { it.name }
+    private fun names() = editor.session.files.map { it.name }
 
     private fun openPlan() {
-        did { navigate(Section.NOTES) }
-        did { browse("Лес") }
-        did { open("Лес/План.md") }
+        did { navigator.navigate(Section.NOTES) }
+        did { navigator.browse("Лес") }
+        did { notes.open("Лес/План.md") }
     }
 
     /** A draft that cannot be written: its name is taken by a folder. */
     private fun blockDraft() {
-        val note = requireNotNull(editor.selected?.version).noteId
+        val note = requireNotNull(editor.notes.document?.version).noteId
         val draft = home.resolve("Working/$id").listFiles()!!.find { it.name.startsWith(note) && it.name.endsWith(".draft") }
         val place = draft ?: home.resolve("Working/$id/$note.draft")
         place.delete()
@@ -91,347 +91,377 @@ class EditorTest {
     private fun unblock() = home.resolve("Working/$id").listFiles()!!.filter { it.isDirectory }.forEach { it.delete() }
 
     @Test fun exampleOpensInInboxAndIsRememberedAsTheLastVault() {
-        assertEquals(Section.INBOX, editor.section)
-        assertEquals("Лес", editor.board?.project)
-        assertEquals(listOf(id), editor.ids)
+        assertEquals(Section.INBOX, editor.session.section)
+        assertEquals("Лес", editor.session.board?.project)
+        assertEquals(listOf(id), editor.vaults.ids)
         val first = id
         restart()
         assertEquals(first, id)
-        did { openVault(null) }
-        assertTrue(editor.storage is Demo)
-        assertEquals(Section.NOTES, editor.section)
+        did { vaults.open(null) }
+        assertTrue(editor.session.storage is Demo)
+        assertEquals(Section.NOTES, editor.session.section)
         assertEquals(listOf("Демо.md"), names())
         restart()
-        assertTrue(editor.storage is Demo)
-        did { openVault(first) }
+        assertTrue(editor.session.storage is Demo)
+        did { vaults.open(first) }
         assertEquals(first, id)
-        assertEquals(Section.INBOX, editor.section)
+        assertEquals(Section.INBOX, editor.session.section)
     }
 
     @Test fun vaultThatDoesNotOpenLeavesTheCurrentOne() {
         openPlan()
         type("Мой текст")
         val gone = "00000000-0000-0000-0000-000000000000"
-        did { openVault(gone) }
+        did { vaults.open(gone) }
         assertEquals("Не удалось открыть хранилище.", editor.message)
-        assertEquals("Лес/План.md", editor.selected?.id?.path)
-        assertEquals("Мой текст", editor.draft.text)
+        assertEquals("Лес/План.md", editor.notes.document?.id?.path)
+        assertEquals("Мой текст", editor.notes.draft.text)
         val first = id
-        did { openExample() }
+        did { vaults.openExample() }
         assertNotEquals(first, id)
-        assertNull(editor.selected)
-        assertEquals(2, editor.ids.size)
-        did { openVault(first) }
-        did { open("Лес/План.md") }
-        assertEquals("Мой текст", editor.draft.text)
+        assertNull(editor.notes.document)
+        assertEquals(2, editor.vaults.ids.size)
+        did { vaults.open(first) }
+        did { notes.open("Лес/План.md") }
+        assertEquals("Мой текст", editor.notes.draft.text)
     }
 
     @Test fun placeSurvivesTheEndOfTheProcess() {
         openPlan()
         type("Мой длинный текст", 4)
-        editor.anchor = 3
+        editor.notes.anchor = 3
         restart()
-        assertEquals(Section.NOTES, editor.section)
-        assertEquals("Лес", editor.folder)
-        assertEquals("Мой длинный текст", editor.draft.text)
-        assertEquals(TextRange(4), editor.draft.selection)
-        assertEquals(3, editor.anchor)
-        assertEquals(Phase.RESTORED, editor.status.phase)
+        assertEquals(Section.NOTES, editor.session.section)
+        assertEquals("Лес", editor.session.folder)
+        assertEquals("Мой длинный текст", editor.notes.draft.text)
+        assertEquals(TextRange(4), editor.notes.draft.selection)
+        assertEquals(3, editor.notes.anchor)
+        assertEquals(Phase.RESTORED, editor.notes.status.phase)
 
         // The process ends again before the vault is open.
-        val place = editor.place
+        val place = editor.vaults.place
         editor = Editor(threads.scope, threads, vaults, place)
-        assertEquals(place, editor.place)
+        assertEquals(place, editor.vaults.place)
         threads.settle()
-        assertEquals(place, editor.place)
+        assertEquals(place, editor.vaults.place)
     }
 
     @Test fun placeInsideACardSurvivesTheEndOfTheProcess() {
-        did { navigate(Section.PROJECTS) }
-        did { project("Сад") }
-        did { project("Сад", board!!.openTasks.single().change.expected.noteId) }
-        did { openTaskFile() }
-        assertEquals("Сад/План.md", editor.selected?.id?.path)
+        did { navigator.navigate(Section.PROJECTS) }
+        did { projects.open("Сад") }
+        did { projects.open("Сад", session.board!!.openTasks.single().change.expected.noteId) }
+        did { projects.openTaskFile() }
+        assertEquals("Сад/План.md", editor.notes.document?.id?.path)
         restart()
-        assertEquals("Сад/План.md", editor.selected?.id?.path)
-        assertEquals("Собрать яблоки", editor.task?.note?.title)
-        did { closeNote() }
-        assertNull(editor.selected)
-        assertEquals("Собрать яблоки", editor.task?.note?.title)
-        assertEquals("Сад", editor.projectName)
-        did { projectBack() }
-        assertNull(editor.task)
-        assertEquals("Сад", editor.projectName)
-        did { projectBack() }
-        assertNull(editor.projectName)
-        assertEquals(Section.PROJECTS, editor.section)
+        assertEquals("Сад/План.md", editor.notes.document?.id?.path)
+        assertEquals("Собрать яблоки", editor.session.task?.note?.title)
+        did { navigator.closeNote() }
+        assertNull(editor.notes.document)
+        assertEquals("Собрать яблоки", editor.session.task?.note?.title)
+        assertEquals("Сад", editor.session.projectName)
+        did { navigator.projectBack() }
+        assertNull(editor.session.task)
+        assertEquals("Сад", editor.session.projectName)
+        did { navigator.projectBack() }
+        assertNull(editor.session.projectName)
+        assertEquals(Section.PROJECTS, editor.session.section)
     }
 
     @Test fun noteReturnsToTheRowItWasOpenedFrom() {
         openPlan()
-        did { closeNote() }
-        assertNull(editor.selected)
-        assertEquals("План.md", editor.origin)
-        assertEquals("Лес", editor.folder)
-        did { browse("") }
-        assertEquals("Лес", editor.origin)
-        editor.returned()
-        assertNull(editor.origin)
+        did { navigator.closeNote() }
+        assertNull(editor.notes.document)
+        assertEquals("План.md", editor.session.origin)
+        assertEquals("Лес", editor.session.folder)
+        did { navigator.browse("") }
+        assertEquals("Лес", editor.session.origin)
+        editor.navigator.returned()
+        assertNull(editor.session.origin)
     }
 
     @Test fun unwrittenDraftHoldsTheNoteUntilTheUserGivesItUp() {
         openPlan()
-        val text = editor.draft.text
+        val text = editor.notes.draft.text
         blockDraft()
         type("Мой текст")
-        assertTrue(editor.status.unwritten)
-        for (leave in listOf<Editor.() -> Unit>({ closeNote() }, { navigate(Section.INBOX) }, { openVault(null) },
-            { openCard() }, { toggleSource() })) {
+        assertTrue(editor.notes.status.unwritten)
+        for (leave in listOf<Editor.() -> Unit>({ navigator.closeNote() }, { navigator.navigate(Section.INBOX) }, { vaults.open(null) },
+            { projects.openCard() }, { notes.toggleSource() })) {
             did(leave)
-            assertEquals("Лес/План.md", editor.selected?.id?.path)
-            assertEquals("Мой текст", editor.draft.text)
-            assertTrue(editor.status.leaving)
+            assertEquals("Лес/План.md", editor.notes.document?.id?.path)
+            assertEquals("Мой текст", editor.notes.draft.text)
+            assertTrue(editor.notes.status.leaving)
         }
-        did { discard() }
-        assertNull(editor.selected)
+        did { navigator.discard() }
+        assertNull(editor.notes.document)
         unblock()
-        did { open("Лес/План.md") }
-        assertEquals(text, editor.draft.text)
+        did { notes.open("Лес/План.md") }
+        assertEquals(text, editor.notes.draft.text)
     }
 
     @Test fun savedTextKeepsTheSessionOfTheField() {
         openPlan()
-        val session = editor.opened
+        val session = editor.notes.opened
         type("Мой текст")
-        did { save() }
-        assertEquals(session, editor.opened)
-        assertEquals(NoteStatus(), editor.status)
-        assertTrue(editor.hasCard)
-        assertTrue(file(editor.selected!!.version!!.noteId).readText().endsWith("Мой текст"))
-        did { edit(session - 1, TextFieldValue("Чужое поле")) }
-        assertEquals("Мой текст", editor.draft.text)
+        did { notes.save() }
+        assertEquals(session, editor.notes.opened)
+        assertEquals(NoteStatus(), editor.notes.status)
+        assertTrue(editor.notes.hasCard)
+        assertTrue(file(editor.notes.document!!.version!!.noteId).readText().endsWith("Мой текст"))
+        did { notes.edit(session - 1, TextFieldValue("Чужое поле")) }
+        assertEquals("Мой текст", editor.notes.draft.text)
     }
 
     @Test fun newNoteAndItsMoveExplainATakenName() {
-        did { navigate(Section.NOTES) }
-        did { createNote() }
-        editor.pathForm = editor.pathForm!!.copy(input = TextFieldValue("Лес/План.md"))
-        did { submitPath() }
-        assertTrue(editor.pathForm!!.error!!.endsWith("Измените путь."))
-        editor.pathForm = editor.pathForm!!.copy(input = TextFieldValue("Новая.md"), error = null)
-        did { submitPath() }
-        assertNull(editor.pathForm)
-        assertEquals("Новая.md", editor.selected?.id?.path)
+        did { navigator.navigate(Section.NOTES) }
+        did { notes.createNote() }
+        editor.notes.pathForm = editor.notes.pathForm!!.copy(input = TextFieldValue("Лес/План.md"))
+        did { notes.submitPath() }
+        assertTrue(editor.notes.pathForm!!.error!!.endsWith("Измените путь."))
+        editor.notes.pathForm = editor.notes.pathForm!!.copy(input = TextFieldValue("Новая.md"), error = null)
+        did { notes.submitPath() }
+        assertNull(editor.notes.pathForm)
+        assertEquals("Новая.md", editor.notes.document?.id?.path)
 
         type("Первая строка", 6)
-        did { moveNote() } // an unsaved note stays where it is
-        assertNull(editor.pathForm)
-        did { save() }
-        editor.anchor = 2
-        did { moveNote() }
-        editor.pathForm = editor.pathForm!!.copy(input = TextFieldValue("Лес/Новая.md"))
-        did { submitPath() }
-        assertEquals("Лес/Новая.md", editor.selected?.id?.path)
-        assertEquals("Лес", editor.folder)
+        did { notes.moveNote() } // an unsaved note stays where it is
+        assertNull(editor.notes.pathForm)
+        did { notes.save() }
+        editor.notes.anchor = 2
+        did { notes.moveNote() }
+        editor.notes.pathForm = editor.notes.pathForm!!.copy(input = TextFieldValue("Лес/Новая.md"))
+        did { notes.submitPath() }
+        assertEquals("Лес/Новая.md", editor.notes.document?.id?.path)
+        assertEquals("Лес", editor.session.folder)
         assertTrue("Новая.md" in names())
-        assertEquals(TextRange(6), editor.draft.selection)
-        assertEquals(2, editor.anchor)
+        assertEquals(TextRange(6), editor.notes.draft.selection)
+        assertEquals(2, editor.notes.anchor)
     }
 
     @Test fun headerIsShownWithoutLosingTheCaret() {
         openPlan()
-        val body = editor.draft.text
+        val body = editor.notes.draft.text
         type(body, 3)
-        did { toggleSource() }
-        assertTrue(editor.selected!!.source)
-        assertTrue(editor.draft.text.endsWith(body))
-        assertEquals(editor.draft.text.length - body.length + 3, editor.draft.selection.start)
+        did { notes.toggleSource() }
+        assertTrue(editor.notes.document!!.source)
+        assertTrue(editor.notes.draft.text.endsWith(body))
+        assertEquals(editor.notes.draft.text.length - body.length + 3, editor.notes.draft.selection.start)
         restart()
-        assertTrue(editor.selected!!.source)
-        did { toggleSource() }
-        assertEquals(body, editor.draft.text)
-        assertEquals(TextRange(3), editor.draft.selection)
+        assertTrue(editor.notes.document!!.source)
+        did { notes.toggleSource() }
+        assertEquals(body, editor.notes.draft.text)
+        assertEquals(TextRange(3), editor.notes.draft.selection)
     }
 
     @Test fun foreignEditLeavesTheChoiceToTheUser() {
         openPlan()
         type("Мой текст")
-        val disk = file(editor.selected!!.version!!.noteId)
+        val disk = file(editor.notes.document!!.version!!.noteId)
         disk.writeText(disk.readText().substringBefore("# Посадить") + "Чужая правка")
-        did { save() }
-        assertTrue(editor.status.conflict)
-        assertEquals("Мой текст", editor.draft.text)
-        did { saveCopy() }
-        assertEquals("Мой текст", editor.draft.text)
-        assertNotEquals("Лес/План.md", editor.selected?.id?.path)
+        did { notes.save() }
+        assertTrue(editor.notes.status.conflict)
+        assertEquals("Мой текст", editor.notes.draft.text)
+        did { navigator.saveCopy() }
+        assertEquals("Мой текст", editor.notes.draft.text)
+        assertNotEquals("Лес/План.md", editor.notes.document?.id?.path)
         assertTrue(editor.message.isNotEmpty())
-        did { open("Лес/План.md") }
-        assertEquals("Чужая правка", editor.draft.text)
-        assertFalse(editor.status.conflict)
+        did { notes.open("Лес/План.md") }
+        assertEquals("Чужая правка", editor.notes.draft.text)
+        assertFalse(editor.notes.status.conflict)
 
         type("Снова мой")
         disk.writeText(disk.readText().replace("Чужая", "Другая"))
-        did { save() }
-        assertTrue(editor.status.conflict)
-        did { acceptDisk() }
-        assertEquals("Другая правка", editor.draft.text)
-        assertEquals(NoteStatus(), editor.status)
+        did { notes.save() }
+        assertTrue(editor.notes.status.conflict)
+        did { navigator.acceptDisk() }
+        assertEquals("Другая правка", editor.notes.draft.text)
+        assertEquals(NoteStatus(), editor.notes.status)
     }
 
     @Test fun removedFileClosesItsEditorAfterTheChoice() {
         openPlan()
-        assertTrue(file(editor.selected!!.version!!.noteId).delete())
-        did { open("Лес/Полив.md") }
-        did { open("Лес/План.md") }
-        assertTrue(editor.status.missing)
-        did { acceptDisk() }
-        assertNull(editor.selected)
-        assertEquals("Лес", editor.folder)
+        assertTrue(file(editor.notes.document!!.version!!.noteId).delete())
+        did { notes.open("Лес/Полив.md") }
+        did { notes.open("Лес/План.md") }
+        assertTrue(editor.notes.status.missing)
+        did { navigator.acceptDisk() }
+        assertNull(editor.notes.document)
+        assertEquals("Лес", editor.session.folder)
         assertFalse("План.md" in names())
         assertTrue(editor.message.isNotEmpty())
     }
 
+    @Test fun removedFileLeadsBackToWhereItWasOpened() {
+        did { navigator.navigate(Section.PROJECTS) }
+        did { projects.open("Лес") }
+        did { projects.open("Лес", session.board!!.openTasks.first().change.expected.noteId) }
+        did { projects.openTaskFile() }
+        assertTrue(file(editor.notes.document!!.version!!.noteId).delete())
+        type("Мой текст")
+        did { notes.save() }
+        assertTrue(editor.notes.status.missing)
+        did { navigator.acceptDisk() }
+        assertNull(editor.notes.document)
+        assertNull(editor.session.task)
+        assertEquals("Лес", editor.session.projectName)
+        assertEquals(1, editor.session.board!!.openTasks.size)
+        assertTrue(editor.message.isNotEmpty())
+
+        did { navigator.projectBack() }
+        val note = capture("Мысль")
+        editor.inbox.finishNotice(note, open = true)
+        did { inbox.openEntry() }
+        assertTrue(file(note).delete())
+        type("Другая мысль")
+        did { notes.save() }
+        did { navigator.acceptDisk() }
+        assertNull(editor.notes.document)
+        assertNull(editor.inbox.review)
+        assertEquals(Section.INBOX, editor.session.section)
+        assertTrue(editor.session.board!!.inbox.isEmpty())
+    }
+
     private fun capture(text: String): String {
-        did { startThought() }
-        editor.thought = editor.thought!!.copy(input = TextFieldValue(text))
-        did { capture() }
-        assertNull(editor.thought)
-        return requireNotNull(editor.capturedId)
+        did { inbox.startThought() }
+        editor.inbox.thought = editor.inbox.thought!!.copy(input = TextFieldValue(text))
+        did { inbox.capture() }
+        assertNull(editor.inbox.thought)
+        return requireNotNull(editor.session.capturedId)
     }
 
     @Test fun thoughtBecomesATaskOfAProject() {
-        did { project("Река", command = NewCard(title = "Река").command(id)) }
-        assertEquals("Река", editor.projectName)
-        did { projectBack() }
-        did { navigate(Section.INBOX) }
+        did { projects.open("Река", command = NewCard(title = "Река").command(id)) }
+        assertEquals("Река", editor.session.projectName)
+        did { navigator.projectBack() }
+        did { navigator.navigate(Section.INBOX) }
         val note = capture("Купить лодку")
-        editor.finishNotice(note, open = true)
-        assertNull(editor.capturedId)
-        assertEquals(note, editor.review?.row?.expected?.noteId)
+        editor.inbox.finishNotice(note, open = true)
+        assertNull(editor.session.capturedId)
+        assertEquals(note, editor.inbox.review?.row?.expected?.noteId)
 
-        did { openEntry() }
-        assertEquals("Купить лодку", editor.draft.text)
+        did { inbox.openEntry() }
+        assertEquals("Купить лодку", editor.notes.draft.text)
         type("Купить лодку и вёсла")
-        did { save() }
+        did { notes.save() }
         restart()
-        assertEquals("Купить лодку и вёсла", editor.draft.text)
-        did { closeNote() }
-        assertNull(editor.selected)
-        assertEquals("Купить лодку и вёсла", editor.review?.row?.text)
+        assertEquals("Купить лодку и вёсла", editor.notes.draft.text)
+        did { navigator.closeNote() }
+        assertNull(editor.notes.document)
+        assertEquals("Купить лодку и вёсла", editor.inbox.review?.row?.text)
 
-        editor.review = editor.review!!.copy(title = "Лодка", projectName = "Река", priority = Priority.HIGH)
-        did { backlog("Река") }
-        did { backlog("Река", editor.review!!.command(editor.board)) }
-        assertNull(editor.review)
-        assertTrue(editor.board!!.inbox.isEmpty())
-        assertEquals("Лодка", editor.board!!.note(note)?.title)
+        editor.inbox.review = editor.inbox.review!!.copy(title = "Лодка", projectName = "Река", priority = Priority.HIGH)
+        did { navigator.backlog("Река") }
+        did { navigator.backlog("Река", editor.inbox.review!!.command(editor.session.board)) }
+        assertNull(editor.inbox.review)
+        assertTrue(editor.session.board!!.inbox.isEmpty())
+        assertEquals("Лодка", editor.session.board!!.note(note)?.title)
     }
 
     @Test fun failedCaptureKeepsTheTextAndRepeatsTheSameNote() {
-        did { startThought() }
-        editor.thought = editor.thought!!.copy(input = TextFieldValue("Мысль"))
+        did { inbox.startThought() }
+        editor.inbox.thought = editor.inbox.thought!!.copy(input = TextFieldValue("Мысль"))
         val root = home.resolve("Working/$id")
         assertTrue(root.setWritable(false))
-        did { capture() }
+        did { inbox.capture() }
         assertTrue(root.setWritable(true))
-        val form = requireNotNull(editor.thought)
+        val form = requireNotNull(editor.inbox.thought)
         assertEquals("Мысль", form.input.text)
         assertEquals(1, form.attempts)
         assertNotNull(form.failure)
-        did { capture() }
-        assertNull(editor.thought)
-        assertEquals(form.pending!!.noteId, editor.capturedId)
-        assertEquals(1, editor.board!!.inbox.size)
+        did { inbox.capture() }
+        assertNull(editor.inbox.thought)
+        assertEquals(form.pending!!.noteId, editor.session.capturedId)
+        assertEquals(1, editor.session.board!!.inbox.size)
     }
 
     @Test fun cardOpenedFromItsFileReturnsToTheSamePlace() {
         openPlan()
-        val body = editor.draft.text
+        val body = editor.notes.draft.text
         type(body, 5)
-        editor.anchor = 4
-        did { openCard() }
-        assertNull(editor.selected)
-        assertEquals("Посадить кедр", editor.task?.note?.title)
-        did { project("Лес", editor.task!!.note.version.noteId, ChangePriority(editor.task!!.note.version, Priority.LOW)) }
-        assertEquals(Priority.LOW, editor.task?.note?.priority)
-        did { projectBack() }
-        assertNull(editor.task)
-        assertNull(editor.projectName)
-        assertEquals("Лес/План.md", editor.selected?.id?.path)
-        assertEquals(TextRange(5), editor.draft.selection)
-        assertEquals(4, editor.anchor)
-        assertEquals(Section.NOTES, editor.section)
+        editor.notes.anchor = 4
+        did { projects.openCard() }
+        assertNull(editor.notes.document)
+        assertEquals("Посадить кедр", editor.session.task?.note?.title)
+        did { projects.open("Лес", editor.session.task!!.note.version.noteId, ChangePriority(editor.session.task!!.note.version, Priority.LOW)) }
+        assertEquals(Priority.LOW, editor.session.task?.note?.priority)
+        did { navigator.projectBack() }
+        assertNull(editor.session.task)
+        assertNull(editor.session.projectName)
+        assertEquals("Лес/План.md", editor.notes.document?.id?.path)
+        assertEquals(TextRange(5), editor.notes.draft.selection)
+        assertEquals(4, editor.notes.anchor)
+        assertEquals(Section.NOTES, editor.session.section)
     }
 
     @Test fun creationFormStaysUntilTheCardIsConfirmed() {
-        did { navigate(Section.PROJECTS) }
-        editor.beginCreation(NewCard(title = "Река"))
-        did { project("Река", command = editor.creation!!.command(id)) }
-        assertNull(editor.creation)
-        val river = editor.board!!.choices().single()
-        editor.beginCreation(NewCard(river, "Мост", Priority.LOW, customPath = "Лес/План.md"))
-        did { project("Река", command = editor.creation!!.command(id)) }
-        assertNotNull(editor.creation)
+        did { navigator.navigate(Section.PROJECTS) }
+        editor.projects.beginCreation(NewCard(title = "Река"))
+        did { projects.open("Река", command = editor.projects.creation!!.command(id)) }
+        assertNull(editor.projects.creation)
+        val river = editor.session.board!!.choices().single()
+        editor.projects.beginCreation(NewCard(river, "Мост", Priority.LOW, customPath = "Лес/План.md"))
+        did { projects.open("Река", command = editor.projects.creation!!.command(id)) }
+        assertNotNull(editor.projects.creation)
         assertTrue(editor.message.isNotEmpty())
-        editor.creation = editor.creation!!.copy(customPath = null)
-        did { project("Река", command = editor.creation!!.command(id)) }
-        assertNull(editor.creation)
+        editor.projects.creation = editor.projects.creation!!.copy(customPath = null)
+        did { projects.open("Река", command = editor.projects.creation!!.command(id)) }
+        assertNull(editor.projects.creation)
         assertEquals("", editor.message)
-        assertEquals(1, editor.board!!.openTasks.size)
+        assertEquals(1, editor.session.board!!.openTasks.size)
     }
 
     private fun remove(version: Version?) {
-        did { askDelete(version) }
-        assertNotNull(editor.removing)
-        did { delete() }
-        assertNull(editor.removing)
+        did { trash.ask(version) }
+        assertNotNull(editor.trash.removing)
+        did { trash.delete() }
+        assertNull(editor.trash.removing)
     }
 
     @Test fun deletedNoteReturnsFromTheTrash() {
         openPlan()
         type("Мой текст")
-        did { save() }
-        remove(editor.selected!!.version)
-        assertNull(editor.selected)
-        assertEquals(Section.NOTES, editor.section)
-        assertEquals("Лес", editor.folder)
+        did { notes.save() }
+        remove(editor.notes.document!!.version)
+        assertNull(editor.notes.document)
+        assertEquals(Section.NOTES, editor.session.section)
+        assertEquals("Лес", editor.session.folder)
         assertFalse("План.md" in names())
-        did { openTrash() }
-        did { restore(bin!!.items!!.single()) }
-        assertTrue(editor.bin!!.items!!.isEmpty())
-        editor.closeTrash()
+        did { trash.open() }
+        did { trash.restore(trash.bin!!.items!!.single()) }
+        assertTrue(editor.trash.bin!!.items!!.isEmpty())
+        editor.trash.close()
         assertTrue("План.md" in names())
-        did { open("Лес/План.md") }
-        assertEquals("Мой текст", editor.draft.text)
-        remove(editor.selected!!.version)
-        did { openTrash() }
-        did { purge(bin!!.items!!.single()) }
-        assertTrue(editor.bin!!.items!!.isEmpty())
+        did { notes.open("Лес/План.md") }
+        assertEquals("Мой текст", editor.notes.draft.text)
+        remove(editor.notes.document!!.version)
+        did { trash.open() }
+        did { trash.purge(trash.bin!!.items!!.single()) }
+        assertTrue(editor.trash.bin!!.items!!.isEmpty())
     }
 
     @Test fun deletedCardReturnsToWhereItWasOpened() {
-        did { navigate(Section.PROJECTS) }
-        did { project("Лес") }
-        did { project("Лес", board!!.openTasks.first().change.expected.noteId) }
-        remove(editor.task!!.note.version)
-        assertNull(editor.task)
-        assertEquals("Лес", editor.projectName)
-        assertEquals(1, editor.board!!.openTasks.size)
+        did { navigator.navigate(Section.PROJECTS) }
+        did { projects.open("Лес") }
+        did { projects.open("Лес", session.board!!.openTasks.first().change.expected.noteId) }
+        remove(editor.session.task!!.note.version)
+        assertNull(editor.session.task)
+        assertEquals("Лес", editor.session.projectName)
+        assertEquals(1, editor.session.board!!.openTasks.size)
 
-        val row = capture("Мысль").let { note -> editor.board!!.inbox.single { it.expected.noteId == note } }
-        editor.reviewEntry(row)
+        val row = capture("Мысль").let { note -> editor.session.board!!.inbox.single { it.expected.noteId == note } }
+        editor.inbox.reviewEntry(row)
         remove(row.expected)
-        assertNull(editor.review)
-        assertTrue(editor.board!!.inbox.isEmpty())
+        assertNull(editor.inbox.review)
+        assertTrue(editor.session.board!!.inbox.isEmpty())
     }
 
     @Test fun changedNoteIsNotDeletedByAnOldQuestion() {
         openPlan()
-        val old = editor.selected!!.version
+        val old = editor.notes.document!!.version
         type("Мой текст")
-        did { save() }
-        did { askDelete(old) }
-        assertNull(editor.removing)
+        did { notes.save() }
+        did { trash.ask(old) }
+        assertNull(editor.trash.removing)
         assertEquals("Файл изменился. Откройте его заново.", editor.message)
     }
 
@@ -439,18 +469,18 @@ class EditorTest {
         val first = id
         openPlan()
         type("Мой текст")
-        did { askVaultRemoval(first) }
-        val loss = editor.loss!!
+        did { vaults.askRemoval(first) }
+        val loss = editor.vaults.loss!!
         assertTrue(loss.open)
         assertEquals(1, loss.contents!!.drafts)
-        did { removeVault() }
-        assertNull(editor.storage)
-        assertNull(editor.selected)
-        assertNull(editor.loss)
-        assertTrue(editor.ids.isEmpty())
+        did { vaults.remove() }
+        assertNull(editor.session.storage)
+        assertNull(editor.notes.document)
+        assertNull(editor.vaults.loss)
+        assertTrue(editor.vaults.ids.isEmpty())
         assertEquals("Хранилище удалено", editor.message)
         assertTrue(home.resolve("Working").list()!!.isEmpty())
         restart()
-        assertNull(editor.storage)
+        assertNull(editor.session.storage)
     }
 }
