@@ -91,7 +91,7 @@ struct CreateSheet: View {
         let known = editor.folders.contains(form.folder) ? editor.folders : editor.folders + [form.folder]
         return ValueRow(title: "Папка") {
             PopUp(label: "Папка", titles: known.map { $0.text.isEmpty ? "Корень" : $0.text },
-                  selected: known.firstIndex(of: form.folder)) { editor.form?.folder = known[$0] }
+                  selected: known.firstIndex(of: form.folder)) { if known.indices.contains($0) { editor.form?.folder = known[$0] } }
         }
     }
 

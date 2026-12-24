@@ -129,7 +129,7 @@
 - ⌥⌘U переключает карточку задачи или запись Inbox и её исходник, ⌥⌘Y открывает файл целиком вместе с YAML. ⌘F ищет в заметке, ⌘+ и ⌘− меняют размер текста.
 - Чтобы перенести заметку, перетащите файл из списка на папку и подтвердите путь.
 
-[Согласованный дизайн](docs/design/macos/README.md) · [Каркас окна](docs/macos-shell/README.md) · [Захват и Inbox](docs/macos-inbox/README.md) · [Проекты и задачи](docs/macos-projects/README.md) · [Заметки и редактор](docs/macos-editor/README.md)
+[Согласованный дизайн](docs/design/macos/README.md) · [Каркас окна](docs/macos-shell/README.md) · [Захват и Inbox](docs/macos-inbox/README.md) · [Проекты и задачи](docs/macos-projects/README.md) · [Заметки и редактор](docs/macos-editor/README.md) · [Общая приёмка](docs/macos-acceptance/README.md)
 
 ## Вычисляемый бэклог
 

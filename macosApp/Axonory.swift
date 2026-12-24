@@ -40,7 +40,7 @@ private struct Menus: Commands {
         CommandGroup(before: .saveItem) {
             Button("Сохранить", action: editor.save).keyboardShortcut("s")
                 .disabled(!editor.canSave || editor.typing)
-            Button("Перенести…") { editor.move() }.disabled(!editor.settledNote || editor.form != nil)
+            Button("Перенести…") { editor.move() }.disabled(!editor.settledNote || editor.typing || editor.form != nil)
         }
         CommandGroup(after: .textEditing) {
             Group {
@@ -59,7 +59,7 @@ private struct Menus: Commands {
                    action: editor.flip)
                 .keyboardShortcut("u", modifiers: [.command, .option]).disabled(!editor.flips || editor.typing || editor.form != nil)
             Button(editor.doc?.source == true ? "Скрыть YAML" : "Править YAML", action: editor.toggleSource)
-                .keyboardShortcut("y", modifiers: [.command, .option]).disabled(!editor.settledNote)
+                .keyboardShortcut("y", modifiers: [.command, .option]).disabled(!editor.settledNote || editor.typing || editor.form != nil)
             Button("Перечитать", action: editor.reload).keyboardShortcut("r").disabled(editor.store == nil)
             Divider()
             Button("Увеличить текст") { size = min(size + 1, TextSize.range.upperBound) }.keyboardShortcut("+")
