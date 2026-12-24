@@ -28,6 +28,10 @@ internal data class ReviewEntry(
     val kind: Classification = Classification.TASK,
     val priority: Priority? = null
 ) {
+    /** Follow the same note to its current revision. The typed fields stay. */
+    fun refreshed(board: Backlog?): ReviewEntry =
+        copy(row = board?.inbox?.find { it.expected.noteId == row.expected.noteId } ?: row)
+
     fun command(board: Backlog?): Triage? {
         val project = board?.destination ?: return null
         if (board.project != projectName || title.isBlank() || board.inbox.none { it.expected == row.expected }) return null

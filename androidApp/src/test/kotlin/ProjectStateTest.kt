@@ -3,6 +3,8 @@ package com.ifyou.axonory
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.knowledge.TaskStatus
 import com.ifyou.axonory.sample.Sample
+import com.ifyou.axonory.vault.Status
+import com.ifyou.axonory.vault.WorkingFiles
 import com.ifyou.axonory.vault.WorkingVault
 import com.ifyou.axonory.views.BoardController
 import com.ifyou.axonory.workflow.*
@@ -104,6 +106,44 @@ class ProjectStateTest {
         val result = controller.loadProject(store, "Озеро", note.version.noteId)
         assertTrue(result.task!!.locked)
         assertTrue(result.task.body.isEmpty())
+    }
+
+    @Test fun interruptedCreationLeadsToThePublishedFile() {
+        val disk = PrivateFiles(folder.newFolder(UUID.randomUUID().toString()).canonicalFile)
+        var published: String? = null
+        val flaky = WorkingBrowser(WorkingVault(object : WorkingFiles by disk {
+            override fun put(name: String, expected: String?, value: String?): Status {
+                // The Markdown is on disk, the registry commit right after it is refused once.
+                if (name == "index" && published?.let { disk.fetch("$it.md").text } != null) {
+                    published = null
+                    return Status.ACCESS
+                }
+                return disk.put(name, expected, value)
+            }
+        }))
+        flaky.vault.initialize(Sample).checked()
+        val board = BoardController(flaky.vault)
+        fun send(form: NewCard) = board.loadProject(flaky, form.project?.name ?: form.title, null,
+            form.command(flaky.vault.identity)!!).also { result ->
+            assertFalse(result.confirmed)
+            val note = form.created(result.board)!!
+            assertEquals(form.id, note.version.noteId)
+            assertTrue(note.path in result.error)
+        }
+
+        val lake = NewCard(title = "Озеро")
+        assertNull(lake.created(board.show(null, null).board))
+        published = lake.id
+        val project = send(lake).board!!
+        val form = NewCard(ProjectChoice("Озеро", project.destination!!), "Рюкзак", Priority.LOW)
+        published = form.id
+        send(form)
+        // Another path cannot help while the UUID is taken, so the form keeps pointing at the file.
+        send(form.copy(customPath = "Другой.md"))
+        val opened = board.loadProject(flaky, "Озеро", form.id)
+        assertTrue(opened.confirmed)
+        assertEquals("Рюкзак", opened.task!!.note.title)
+        assertEquals(1, opened.board!!.openTasks.size)
     }
 
     @Test fun invalidPathAndStaleProjectDoNotCreateTasks() {

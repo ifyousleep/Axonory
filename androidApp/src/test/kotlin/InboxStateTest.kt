@@ -86,6 +86,12 @@ class InboxStateTest {
         val fresh = controller.show("Озеро", null).board!!
         assertNull(ReviewEntry(row, "Озеро", "Маршрут").command(fresh))
         assertNotNull(ReviewEntry(fresh.inbox.single(), "Озеро", "Маршрут").command(fresh))
+        val typed = ReviewEntry(row, "Озеро", "Маршрут", priority = Priority.HIGH)
+        assertEquals(typed, typed.refreshed(null))
+        val current = typed.refreshed(fresh)
+        assertEquals("Маршрут", current.title)
+        assertEquals(Priority.HIGH, current.command(fresh)!!.priority)
+        assertEquals(fresh.inbox.single().expected, current.command(fresh)!!.expected)
     }
 
     @Test fun failedPublicationRetriesTheSameCommandOnlyOnce() {
