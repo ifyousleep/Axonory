@@ -70,8 +70,6 @@ class MainActivity : ComponentActivity() {
 
 private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
 
-private class DraftError : Exception()
-
 class Editor(private val app: Application, saved: SavedStateHandle) : AndroidViewModel(app) {
     var files by mutableStateOf(emptyList<Item>())
     /** False when the folder could not be read, so that it is not shown as empty. */
@@ -82,12 +80,13 @@ class Editor(private val app: Application, saved: SavedStateHandle) : AndroidVie
     var origin by mutableStateOf<String?>(null)
         private set
     var storage by mutableStateOf<Browser?>(null)
-    var selected by mutableStateOf<Document?>(null)
-        private set
-    var draft by mutableStateOf(TextFieldValue())
-        private set
-    internal var status by mutableStateOf(NoteStatus())
-        private set
+    private val writer = Writer(viewModelScope, worker)
+    val selected get() = writer.document
+    val draft get() = writer.draft
+    internal val status get() = writer.status
+    val busy get() = writer.busy
+    val saving get() = writer.saving
+    var message by writer::message
     /** The first visible character. It survives a new width, unlike an offset in pixels. */
     var anchor = 0
     var typing = false
@@ -96,16 +95,8 @@ class Editor(private val app: Application, saved: SavedStateHandle) : AndroidVie
         private set
     private var card: KnowledgeNote? = null
     internal var pathForm by mutableStateOf<PathForm?>(null)
-    var message by mutableStateOf("")
-    var busy by mutableStateOf(false)
-    /** Typing stays possible while a save runs. */
-    var saving by mutableStateOf(false)
     /** Identity of the text field. A save keeps it, together with the cursor and focus. */
     var opened by mutableIntStateOf(0)
-    @Volatile private var revision = 0
-    private var pendingTree: Uri? = null
-    private var pendingFolder: (() -> Unit)? = null
-    private var pendingExport: Uri? = null
     private val prefs get() = app.getSharedPreferences("vault", 0)
 
     var ids by mutableStateOf(emptyList<String>())
@@ -115,51 +106,9 @@ class Editor(private val app: Application, saved: SavedStateHandle) : AndroidVie
     private val drafts get() = app.noBackupFilesDir.canonicalFile.resolve("Folders")
     private val roots get() = app.noBackupFilesDir.canonicalFile.resolve("Working")
 
-    /** Keep writes the draft of the open note first and refuses to go on without it. */
     private fun <T> perform(
         error: String, work: () -> T, failed: () -> Unit = {}, keep: Boolean = true, apply: (T) -> Unit
-    ) {
-        if (busy) return
-        val doc = selected.takeIf { keep }
-        val value = draft.text
-        busy = true
-        message = ""
-        revision++
-        worker.execute {
-            val result = runCatching {
-                if (doc?.checkpoint(value) == false) throw DraftError()
-                work()
-            }
-            viewModelScope.launch {
-                busy = false
-                saving = false
-                if (doc != null) status = if (result.exceptionOrNull() is DraftError) status.rejected(leaving = true)
-                    else status.checkpointed(doc, value)
-                result.fold(apply) {
-                    val problem = (it as? VaultError)?.result?.problem
-                    message = when {
-                        it is DraftError -> "" // the editor explains it together with the choices
-                        it is Refusal -> it.message.orEmpty()
-                        problem != null -> "$error ${problem.text}"
-                        else -> error
-                    }
-                    failed()
-                }
-                pendingTree?.let {
-                    pendingTree = null
-                    switch(it)
-                }
-                pendingFolder?.takeIf { !busy }?.let {
-                    pendingFolder = null
-                    it()
-                }
-                pendingExport?.takeIf { !busy }?.let {
-                    pendingExport = null
-                    export(it)
-                }
-            }
-        }
-    }
+    ) = writer.perform(error, work, failed, keep, apply)
 
     private class Opened(val doc: Document, val items: List<Item>?, val card: KnowledgeNote?)
 
@@ -169,9 +118,7 @@ class Editor(private val app: Application, saved: SavedStateHandle) : AndroidVie
 
     private fun show(next: Opened, notice: String = "", value: TextFieldValue = TextFieldValue(next.doc.initial)) {
         val doc = next.doc
-        selected = doc
-        draft = value
-        status = NoteStatus.opened(doc)
+        writer.open(doc, value)
         know(next.card)
         // A managed note reports recovery and conflicts through its status.
         message = notice.ifEmpty { if (doc.version == null) doc.notice?.text.orEmpty() else "" }
@@ -206,9 +153,7 @@ class Editor(private val app: Application, saved: SavedStateHandle) : AndroidVie
     }
 
     private fun close() {
-        selected = null
-        draft = TextFieldValue()
-        status = NoteStatus()
+        writer.close()
         know(null)
     }
 
@@ -240,7 +185,6 @@ class Editor(private val app: Application, saved: SavedStateHandle) : AndroidVie
         return found
     }
 
-    /** The picker returns after the process may have been recreated, so a busy editor finishes first. */
     fun createVault(tree: Uri, name: String, copy: Boolean) = enter(tree) { folders ->
         val source = if (copy) requireNotNull((storage as? WorkingBrowser)?.vault) else null
         folders.create(name, source)
@@ -259,8 +203,7 @@ class Editor(private val app: Application, saved: SavedStateHandle) : AndroidVie
 
     private fun enter(tree: Uri, found: Boolean = false, action: (Folders) -> Folders.Opened) {
         if (busy) {
-            pendingFolder = { enter(tree, found, action) }
-            return
+            return writer.later(Request.FOLDER) { enter(tree, found, action) }
         }
         switch(null, false, null, false, found) {
             val resolver = app.contentResolver
@@ -536,8 +479,7 @@ class Editor(private val app: Application, saved: SavedStateHandle) : AndroidVie
         uri: Uri?, restore: Boolean, id: String?, sample: Boolean, found: Boolean, folder: (() -> Folders.Opened)?
     ) {
         if (busy && uri != null) {
-            pendingTree = uri
-            return
+            return writer.later(Request.IMPORT) { switch(uri) }
         }
         var known: List<String>? = null
         var places = links
@@ -666,8 +608,7 @@ class Editor(private val app: Application, saved: SavedStateHandle) : AndroidVie
     fun export(uri: Uri) {
         // The process may have been recreated while the picker was open.
         if (busy) {
-            pendingExport = uri
-            return
+            return writer.later(Request.EXPORT) { export(uri) }
         }
         val vault = (storage as? WorkingBrowser)?.vault
         if (vault == null) {
@@ -760,13 +701,11 @@ class Editor(private val app: Application, saved: SavedStateHandle) : AndroidVie
 
     private fun settle(copy: Boolean = false, action: (Document, String) -> Outcome) {
         val store = storage ?: return
-        val doc = selected ?: return
-        val value = draft.text
-        perform("Не удалось завершить действие.", {
+        writer.settle({ doc, value ->
             val result = action(doc, value)
             result to if (result.removed) Opened(doc, runCatching { store.list(doc.id.folder) }.getOrNull(), null)
                 else opened(store, result.document)
-        }, keep = false, failed = { keepDraft(doc, draft.text) }) { (result, next) ->
+        }, copy) { result, next ->
             when {
                 result.removed && task != null -> {
                     close()
@@ -778,9 +717,8 @@ class Editor(private val app: Application, saved: SavedStateHandle) : AndroidVie
                     review = null
                     backlog(lastProject, notice = result.message)
                 }
-                result.removed -> show(doc.id.folder, next.items)
+                result.removed -> show(next.doc.id.folder, next.items)
                 result.success -> show(next)
-                else -> status = status.settled(result, value.takeIf { copy })
             }
             message = result.message
         }
@@ -997,72 +935,25 @@ class Editor(private val app: Application, saved: SavedStateHandle) : AndroidVie
     }
 
     fun edit(session: Int, value: TextFieldValue) {
-        val doc = selected ?: return
-        if (session != opened) return
-        if (value.text == draft.text) {
-            draft = value
-            return
-        }
-        if (busy && !saving) return
-        draft = value
-        message = ""
-        status = status.typed()
-        keepDraft(doc, value.text)
+        if (session == opened) writer.type(value)
     }
 
-    fun retryDraft() {
-        val doc = selected ?: return
-        if (!busy) keepDraft(doc, draft.text)
-    }
-
-    /** The session a running save leads to. Used on the worker only. */
-    private var successor: Document? = null
-
-    private fun keepDraft(opened: Document, value: String) {
-        val version = ++revision
-        val waiting = saving
-        worker.execute {
-            if (version != revision) return@execute
-            val doc = successor.takeIf { waiting } ?: opened
-            fun report(next: () -> NoteStatus) {
-                viewModelScope.launch { if (revision == version) status = next() }
-            }
-            report { status.copy(phase = Phase.WRITING) }
-            val success = doc.checkpoint(value)
-            report { if (success) status.checkpointed(doc, value) else status.rejected() }
-        }
-    }
+    fun retryDraft() = writer.retry()
 
     fun save() {
-        val doc = selected ?: return
-        val value = draft.text
-        if (busy || doc.conflict || value == doc.body) return
-        saving = true
-        status = status.copy(phase = Phase.SAVING, failure = null)
         val store = storage ?: return
-        perform("Ошибка записи.", {
-            successor = doc
-            val outcome = doc.save(value)
+        val doc = selected ?: return
+        writer.save({ outcome ->
             val next = outcome.document
-            successor = next
             // A demo conflict continues in a copy, which the list does not show yet.
             val items = if (next.id == doc.id) null else runCatching { store.list(next.id.folder) }.getOrNull()
-            outcome to Opened(next, items, next.describe()?.takeIf { it.isCard })
-        }, keep = false, failed = { keepDraft(doc, draft.text) }) { (outcome, result) ->
-            val next = outcome.document
-            val latest = draft.text == value
-            status = status.finished(outcome, latest)
-            if (outcome.success) {
-                selected = next
-                know(result.card)
-                if (latest) draft = draft.withText(next.initial)
-                if (next.id != doc.id) {
-                    message = outcome.message
-                    if (result.items != null) list(result.items)
-                }
+            Opened(next, items, next.describe()?.takeIf { it.isCard })
+        }) { outcome, result ->
+            know(result.card)
+            if (result.doc.id != doc.id) {
+                message = outcome.message
+                if (result.items != null) list(result.items)
             }
-            // A recovered save may leave nothing to write except the draft that is no longer needed.
-            if (!latest || !outcome.success && value == next.body) keepDraft(next, draft.text)
         }
     }
 
