@@ -9,7 +9,7 @@ import kotlin.test.*
 class WorkflowTest {
     private val disk = WorkingTest.Disk()
     private val vault = WorkingVault(disk).also { assertEquals(Status.OK, it.initialize(Sample).status) }
-    private val ws = Workspace(vault)
+    private val ws = Workspace(vault.store)
     private fun path(name: String) = Paths.document(vault.identity, name)!!
     private val name = "Ёж: 'лес' # 🌿"
     private val first = CreateProject(path("ёж.md"), name)
@@ -18,7 +18,7 @@ class WorkflowTest {
     private val title = "Чай: 'мёд' # [\"я\"] 🍵"
     private val create = CreateTask(path("Лес/чай.md"), a, title, Priority.LOW)
     private fun board(project: String) = Backlog(ws.index!!, project)
-    private fun restart() = Workspace(WorkingVault(disk)).also { assertEquals(Status.OK, it.rebuild()) }
+    private fun restart() = Workspace(WorkingVault(disk).store).also { assertEquals(Status.OK, it.rebuild()) }
 
     @Test fun projectsAndCards() {
         assertTrue(board(name).openTasks.isEmpty())
@@ -185,7 +185,7 @@ class WorkflowTest {
     @Test fun demoDoesNotTargetUnrelatedTask() {
         val project = ws.execute(CreateProject(path("Озеро.md"), "Озеро")).saved!!
         ws.execute(CreateTask(path("Озеро — Взять карту.md"), project, "Другая задача", Priority.MEDIUM))
-        val result = com.ifyou.axonory.views.BoardController(vault).show("Озеро", null)
+        val result = com.ifyou.axonory.views.BoardController(vault.store).show("Озеро", null)
         assertTrue(result.actions.none { "Взять карту" in it.label })
     }
 }

@@ -8,7 +8,7 @@ class TrashTest {
     private val both = listOf(false, true)
     private fun vault(disk: WorkingTest.Disk) = WorkingVault(disk).also { assertEquals(Status.OK, it.initialize(null).status) }
     private fun WorkingVault.add(path: String, text: String) = create(path, text).document!!.version!!
-    private fun WorkingVault.items() = Workspace(this).trash().items!!
+    private fun WorkingVault.items() = Workspace(this.store).trash().items!!
     private fun WorkingVault.texts() = buildMap { assertEquals(Status.OK, scan { v, text -> put(v.address.path, text) }.status) }
     private fun card(type: String, project: String) = "---\ntype: $type\nproject: $project\nstatus: open\n---\n"
 
@@ -221,7 +221,7 @@ class TrashTest {
     @Test fun deletedProjectLeavesItsCards() = both.forEach { visible ->
         val vault = vault(WorkingTest.Disk(visible)).also(::projects)
         val before = vault.texts()
-        val control = BoardController(vault)
+        val control = BoardController(vault.store)
         val board = control.show("Дом", null).board!!
         val project = board.description("Дом")!!.version
         val impact = board.impact(project.noteId)!!
@@ -243,7 +243,7 @@ class TrashTest {
 
     @Test fun cardsMoveBeforeTheirProjectIsDeleted() = both.forEach { visible ->
         val vault = vault(WorkingTest.Disk(visible)).also(::projects)
-        val control = BoardController(vault)
+        val control = BoardController(vault.store)
         val board = control.show("Дом", null).board!!
         val command = Delete(board.description("Дом")!!.version, board.description("Сад")!!.version)
         // A draft on one of the cards stops the whole deletion, whatever has moved by then stays readable.
@@ -264,7 +264,7 @@ class TrashTest {
 
     @Test fun restoredProjectMustNotDoubleAnother() {
         val vault = vault(WorkingTest.Disk(true)).also(::projects)
-        val control = BoardController(vault)
+        val control = BoardController(vault.store)
         control.remove(null, Delete(control.show(null, null).board!!.description("Дом")!!.version))
         vault.add("Новый дом.md", card("project", "дом"))
         val refused = control.remove(null, Restore(control.trash().items!!.single().version))
@@ -275,7 +275,7 @@ class TrashTest {
 
     @Test fun deletedThoughtLeavesTheInbox() {
         val vault = vault(WorkingTest.Disk(true))
-        val control = BoardController(vault)
+        val control = BoardController(vault.store)
         val row = control.show(null, control.capture("\n Купить лампу\nи провод")).board!!.inbox.single()
         val result = control.remove(null, Delete(row.expected))
         assertTrue(result.done && result.result.board!!.inbox.isEmpty())

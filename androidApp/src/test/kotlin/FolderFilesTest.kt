@@ -169,7 +169,7 @@ class FolderFilesTest {
                 var version = vault.create("a.md", "старый").document!!.save("текст").document.version!!
                 if (prepare) {
                     vault.delete(version).checked()
-                    version = BoardController(vault).trash().items!!.single().version
+                    version = BoardController(vault.store).trash().items!!.single().version
                 }
                 docs.budget = stop
                 work(vault, version)
@@ -177,7 +177,7 @@ class FolderFilesTest {
                 docs.budget = Int.MAX_VALUE
                 val again = folders("Документы/Заметки").open().vault
                 val live = again.list("").checked().items.map { it.name }
-                val items = BoardController(again).trash().items!!
+                val items = BoardController(again.store).trash().items!!
                 assertTrue("step $stop", items.none { it.damaged })
                 assertTrue("step $stop $live", live.size + items.size == 1 || purge && live.isEmpty() && items.isEmpty())
                 val home = base.resolve("Документы/Заметки")
@@ -197,16 +197,16 @@ class FolderFilesTest {
         base.resolve("Документы").mkdir()
         val vault = folders().create("Заметки").vault
         vault.delete(vault.create("a.md", "текст").document!!.version!!).checked()
-        val item = BoardController(vault).trash().items!!.single()
+        val item = BoardController(vault.store).trash().items!!.single()
         val file = base.resolve("Документы/Заметки/.axonory/${item.version.noteId}.trash")
         file.writeBytes(byteArrayOf(-1, -2, 0))
-        assertTrue(BoardController(vault).trash().items!!.single().damaged)
+        assertTrue(BoardController(vault.store).trash().items!!.single().damaged)
         val refused = vault.purge(item.version)
         assertEquals(Status.FAILED, refused.status)
         assertEquals(".axonory/${file.name}", refused.problem!!.path)
         assertTrue(file.delete())
         vault.purge(item.version).checked()
-        assertTrue(BoardController(vault).trash().items!!.isEmpty())
+        assertTrue(BoardController(vault.store).trash().items!!.isEmpty())
     }
 
     @Test fun theTrashDoesNotSlowDownTheNextScan() {

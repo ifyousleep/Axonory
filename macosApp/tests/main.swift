@@ -332,7 +332,7 @@ func folderVault() throws {
     precondition(again.delete(version: rose.version!).status == .ok)
     precondition(!fs.fileExists(atPath: home.appendingPathComponent("Роза.md").path))
     precondition(try! tree().contains { $0.key.hasSuffix(".trash") && $0.value == Data("роза".utf8) })
-    let binned = BoardController(vault: again)
+    let binned = BoardController(store: again.store)
     precondition(again.restore(version: binned.trash().items![0].version).document!.body == "роза")
     precondition(again.delete(version: again.read(path: "Роза.md").document!.version!).status == .ok)
     precondition(again.purge(version: binned.trash().items![0].version).status == .ok)

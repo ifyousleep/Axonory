@@ -408,7 +408,7 @@ let fourth = editor.board!.inbox.first { $0.text == "четвёртая" }!.expe
 editor.go(.inbox, .card(fourth.noteId)); rest(editor)
 editor.reviews[fourth.noteId] = Review(project: Exact("Двор"), title: "Дважды")
 let aside = editor.command(for: fourth.noteId)!
-precondition(BoardController(vault: core).show(project: nil, change: aside).message.isEmpty)
+precondition(BoardController(store: core.store).show(project: nil, change: aside).message.isEmpty)
 editor.triage(fourth.noteId); rest(editor)
 precondition(editor.place == Place(route: .inbox) && editor.trouble == nil && editor.reviews[fourth.noteId] == nil)
 precondition(editor.message.hasPrefix("Записи больше нет"))
@@ -500,7 +500,7 @@ type(editor.doc!.body, editor)
 // A version that is already old is refused, and the card shows the current one.
 editor.go(.project(yard), .card(water)); rest(editor)
 let shown = editor.task!
-let other = BoardController(vault: core)
+let other = BoardController(store: core.store)
 _ = other.show(project: nil, change: nil)
 precondition(other.show(project: nil, change: ChangePriority(expected: shown.version, target: .low)).board != nil)
 expected = expected.replacingOccurrences(of: "priority: P1", with: "priority: P3")
@@ -548,7 +548,7 @@ precondition(editor.problems(in: editor.form!).file == "Уберите проб�
 editor.form!.custom = nil
 editor.form!.title = "Потерянная"
 let lost = editor.form!
-let other2 = BoardController(vault: core)
+let other2 = BoardController(store: core.store)
 precondition(other2.show(project: nil, change: CreateTask(destination: Paths.shared.document(vault: first, path: lost.path)!,
     project: editor.board!.destinations.first { $0.project == "Двор" }!.version, title: "Потерянная", priority: .low, noteId: lost.id)).board != nil)
 editor.submit(lost); rest(editor)

@@ -24,7 +24,7 @@ class ProjectStateTest {
     @Before fun init() {
         store = WorkingBrowser(WorkingVault(PrivateFiles(folder.newFolder(UUID.randomUUID().toString()).canonicalFile)))
         vault.initialize(Sample).checked()
-        controller = BoardController(vault)
+        controller = BoardController(vault.store)
     }
 
     private fun create(name: String): ProjectChoice {
@@ -85,7 +85,7 @@ class ProjectStateTest {
         assertEquals(river.name, moved.task!!.note.project)
         assertEquals(first.path, moved.task.note.path)
         assertEquals(2, moved.board!!.openTasks.size)
-        val restored = BoardController(vault).show(lake.name, null).board!!
+        val restored = BoardController(vault.store).show(lake.name, null).board!!
         assertEquals(second.version, restored.openTasks.single().change.expected)
         assertEquals(other.version, restored.note(other.version.noteId)!!.version)
     }
@@ -122,7 +122,7 @@ class ProjectStateTest {
             }
         }))
         flaky.vault.initialize(Sample).checked()
-        val board = BoardController(flaky.vault)
+        val board = BoardController(flaky.vault.store)
         fun send(form: NewCard) = board.loadProject(flaky, form.project?.name ?: form.title, null,
             form.command(flaky.vault.identity)!!).also { result ->
             assertFalse(result.confirmed)

@@ -10,6 +10,7 @@ kotlin {
             export(project(":core:domain"))
         }
     }
+    compilerOptions { optIn.add("kotlin.experimental.ExperimentalObjCRefinement") }
     sourceSets.commonMain.dependencies { api(project(":core:domain")) }
     sourceSets.commonTest.dependencies { implementation(kotlin("test")) }
 }

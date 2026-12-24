@@ -656,7 +656,7 @@ final class Editor: ObservableObject {
             known = try workingIDs()
             guard let next = try connect(selection, from: old) else { return nil }
             known = try workingIDs()
-            let controller = (next.browser as? WorkingBrowser).map { BoardController(vault: $0.vault) }
+            let controller = (next.browser as? WorkingBrowser).map { BoardController(store: $0.vault.store) }
             let start = Place(route: controller == nil ? .folder(Exact("")) : .inbox)
             let place = Place.load(next.key, from: .standard) ?? start
             return (next, controller, try Self.read(next.browser, controller, place, rescan: true, lenient: true))

@@ -575,7 +575,7 @@ class Editor(private val app: Application, saved: SavedStateHandle) : AndroidVie
             val items = next.list("")
             known = vaults()
             places = folders()
-            val nextController = (next as? WorkingBrowser)?.let { BoardController(it.vault) }
+            val nextController = (next as? WorkingBrowser)?.let { BoardController(it.vault.store) }
             val initial = nextController?.show(null, null)
             check(prefs.edit().putString("working", chosen).putBoolean("demo", chosen == null).commit())
             val place = before?.takeIf { it.vault == chosen }

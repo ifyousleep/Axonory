@@ -54,8 +54,8 @@ class Trashed internal constructor(val version: Version, val removed: Long, note
 /** Null items mean that the trash could not be read. */
 class TrashList(val items: List<Trashed>?)
 
-/** Confined with WorkingVault to one serial worker. Hand immutable projections to the UI. */
-class Workspace(private val vault: WorkingVault) {
+/** Confined with its store to one serial worker. Hand immutable projections to the UI. */
+class Workspace(private val store: NoteStore) {
     var index: KnowledgeIndex? = null
         private set
     var problem: Problem? = null
@@ -66,7 +66,7 @@ class Workspace(private val vault: WorkingVault) {
 
     fun rebuild(): Status {
         val notes = mutableListOf<KnowledgeNote>()
-        val result = vault.scan { version, source -> notes += describe(version, source) }
+        val result = store.scan { notes += it }
         index = if (result.status == Status.OK) knowledgeIndex(notes) else null
         problem = result.problem
         skipped = result.skipped
@@ -80,8 +80,7 @@ class Workspace(private val vault: WorkingVault) {
         val status = rebuild()
         if (status != Status.OK) return WriteResult(status)
         if (index!!.projects(name).isNotEmpty()) return WriteResult(Status.CONFLICT)
-        return create(command.destination, command.noteId,
-            "---\ntype: project\nproject: ${yamlString(name)}\n---\n# $name\n")
+        return create(command.destination, command.noteId, NewNote.Project(name))
     }
 
     fun execute(command: CreateTask): WriteResult {
@@ -89,18 +88,16 @@ class Workspace(private val vault: WorkingVault) {
         val status = rebuild()
         if (status != Status.OK) return WriteResult(status)
         val project = resolve(command.project) ?: return WriteResult(Status.CONFLICT)
-        val text = "---\ntype: task\ntitle: ${yamlString(command.title)}\nproject: ${yamlString(project)}\n" +
-            "status: open\npriority: ${command.priority.token}\n---\n# ${command.title}\n"
-        return create(command.destination, command.noteId, text)
+        return create(command.destination, command.noteId, NewNote.Task(command.title, project, command.priority))
     }
 
     fun execute(command: Capture): WriteResult {
-        if (command.vaultId != vault.identity) return WriteResult(Status.CONFLICT)
+        if (command.vaultId != store.identity) return WriteResult(Status.CONFLICT)
         if (command.text.isBlank()) return WriteResult(Status.FAILED)
-        val address = Paths.document(vault.identity, "Inbox-${command.noteId}.md") ?: return WriteResult(Status.FAILED)
+        val address = Paths.document(store.identity, "Inbox-${command.noteId}.md") ?: return WriteResult(Status.FAILED)
         val status = rebuild()
         if (status != Status.OK) return WriteResult(status)
-        return create(address, command.noteId, "---\ntype: note\nstatus: inbox\n---\n" + command.text)
+        return create(address, command.noteId, NewNote.Thought(command.text))
     }
 
     fun execute(command: Triage): WriteResult {
@@ -118,11 +115,11 @@ class Workspace(private val vault: WorkingVault) {
         ) return WriteResult(Status.FAILED)
 
         val changes = buildMap {
-            if (task) put("type", "task")
-            put("status", if (task) "open" else "filed")
-            put("project", project)
-            put("title", command.title)
-            command.priority?.let { put("priority", it.token) }
+            if (task) put(NoteField.TYPE, "task")
+            put(NoteField.STATUS, if (task) "open" else "filed")
+            put(NoteField.PROJECT, project)
+            put(NoteField.TITLE, command.title)
+            command.priority?.let { put(NoteField.PRIORITY, it.token) }
         }
         return replace(note, changes)
     }
@@ -130,13 +127,13 @@ class Workspace(private val vault: WorkingVault) {
     fun execute(command: Removal): RemovalResult = when (command) {
         is Delete -> delete(command)
         is Restore -> restore(command)
-        is Purge -> vault.purge(command.expected).let {
+        is Purge -> store.purge(command.expected).let {
             if (it.status == Status.OK) RemovalResult(Status.OK, "Удалено навсегда")
             else RemovalResult(it.status, "Удаление не подтверждено" + it.reason())
         }
     }
 
-    private fun VaultResult.reason() = problem?.let { ". $it" } ?: ". Проверьте доступ к хранилищу и повторите."
+    private fun Written.reason() = problem?.let { ". $it" } ?: ". Проверьте доступ к хранилищу и повторите."
 
     private fun delete(command: Delete): RemovalResult {
         val moved = command.target?.let { target ->
@@ -152,13 +149,13 @@ class Workspace(private val vault: WorkingVault) {
             }
             val cards = index!!.cards(name)
             for ((done, card) in cards.withIndex()) {
-                val result = replace(card, mapOf("project" to destination))
+                val result = replace(card, mapOf(NoteField.PROJECT to destination))
                 if (result.status != Status.OK) return RemovalResult(result.status, "Перенесено карточек: $done из ${cards.size}. " +
                     "Не удалось изменить ${card.path}, проверьте файл и черновик. Проект не удалён.")
             }
             if (cards.isEmpty()) "" else " Карточек перенесено в «$destination»: ${cards.size}."
         }.orEmpty()
-        val result = vault.delete(command.expected)
+        val result = store.delete(command.expected)
         index = null
         return if (result.status == Status.OK) RemovalResult(Status.OK, "Перемещено в корзину.$moved")
             else RemovalResult(result.status, "Не удалено" + result.reason() + moved)
@@ -167,7 +164,7 @@ class Workspace(private val vault: WorkingVault) {
     /** Reads the vault only, the index stays as it is. */
     fun trash(): TrashList {
         val items = mutableListOf<Trashed>()
-        val result = vault.trash { version, removed, text -> items += Trashed(version, removed, text?.let { describe(version, it) }) }
+        val result = store.trash { version, removed, note -> items += Trashed(version, removed, note) }
         return TrashList(items.takeIf { result.status == Status.OK })
     }
 
@@ -178,9 +175,9 @@ class Workspace(private val vault: WorkingVault) {
         if (project != null && index!!.projects(project).isNotEmpty()) {
             return RemovalResult(Status.CONFLICT, "Проект «$project» уже есть. Второе описание помешало бы работать с ним. Ничего не изменено.")
         }
-        val result = vault.restore(command.expected)
+        val result = store.restore(command.expected)
         index = null
-        val path = result.document?.id?.path
+        val path = result.note?.path
         return when {
             result.status != Status.OK || path == null -> RemovalResult(result.status.takeIf { it != Status.OK } ?: Status.FAILED,
                 "Не восстановлено" + (result.problem?.let { ". $it" } ?: ". Проверьте доступ к хранилищу" +
@@ -192,69 +189,54 @@ class Workspace(private val vault: WorkingVault) {
 
     private fun resolve(version: Version) = index!!.projectName(version)
 
-    private fun create(id: DocumentId, noteId: String, text: String): WriteResult {
-        if (id.vault != vault.identity) return WriteResult(Status.CONFLICT)
-        if (!validLabel(id.name.dropLast(3)) || parseHeader(text) == null) return WriteResult(Status.FAILED)
-        return finish(vault.createCommitted(noteId, id.path, text), text)
+    private fun create(id: DocumentId, noteId: String, content: NewNote): WriteResult {
+        if (id.vault != store.identity) return WriteResult(Status.CONFLICT)
+        if (!validLabel(id.name.dropLast(3))) return WriteResult(Status.FAILED)
+        return finish(store.create(noteId, id.path, content))
     }
 
     fun execute(command: AssignProject): WriteResult {
         val status = rebuild()
         if (status != Status.OK) return WriteResult(status)
         val target = resolve(command.project) ?: return WriteResult(Status.CONFLICT)
-        return edit(command.expected, "project", target)
+        return edit(command.expected, NoteField.PROJECT, target)
     }
 
     fun execute(command: ChangePriority): WriteResult {
         val note = index?.get(command.expected.noteId)
         if (note?.version == command.expected && note.priority == command.target) return WriteResult(Status.FAILED)
-        return edit(command.expected, "priority", command.target.token)
+        return edit(command.expected, NoteField.PRIORITY, command.target.token)
     }
 
     fun execute(command: ChangeStatus): StatusChangeResult {
         val previous = index?.get(command.expected.noteId)?.status
-        val result = edit(command.expected, "status", command.target.token)
+        val result = edit(command.expected, NoteField.STATUS, command.target.token)
         return StatusChangeResult(result.status, result.saved?.let { StatusChanged(command, checkNotNull(previous), it) })
     }
 
-    private fun edit(expected: Version, field: String, target: String): WriteResult {
+    private fun edit(expected: Version, field: NoteField, target: String): WriteResult {
         val snapshot = index ?: return WriteResult(Status.FAILED)
         val note = snapshot.get(expected.noteId)
         if (note?.version != expected) return WriteResult(Status.CONFLICT)
-        if (note.type != "task" || note.status == null || note.property(field) == Property.Scalar(target) ||
-            field == "priority" && note.priority == null && note.property(field) != Property.Missing ||
-            field == "project" && note.project == null && note.property(field) != Property.Missing
+        if (note.type != "task" || note.status == null || note.property(field.key) == Property.Scalar(target) ||
+            field == NoteField.PRIORITY && note.priority == null && note.property(field.key) != Property.Missing ||
+            field == NoteField.PROJECT && note.project == null && note.property(field.key) != Property.Missing
         ) return WriteResult(Status.FAILED)
 
         return replace(note, mapOf(field to target))
     }
 
-    // Validate each scalar against the preceding patch, then publish the whole document once.
-    private fun replace(note: KnowledgeNote, changes: Map<String, String>): WriteResult {
-        var patched: String? = null
-        val result = vault.replaceCommitted(note.version) { source ->
-            val header = parseHeader(source) ?: return@replaceCommitted null
-            if (header.values != note.properties) return@replaceCommitted null
-            var text = source
-            for ((field, target) in changes) {
-                val current = if (text === source) header else parseHeader(text) ?: return@replaceCommitted null
-                text = current.patch(text, field, target) ?: return@replaceCommitted null
-            }
-            patched = text
-            text
-        }
-        return finish(result, patched)
-    }
+    private fun replace(note: KnowledgeNote, changes: Map<NoteField, String>) = finish(store.change(note, changes))
 
-    private fun finish(result: VaultResult, text: String?): WriteResult {
-        val saved = result.document?.version
-        if (result.status != Status.OK || saved == null || text == null) {
-            // Publication may have stopped between Markdown and registry commits.
+    private fun finish(result: Written): WriteResult {
+        val note = result.note
+        if (result.status != Status.OK || note == null) {
+            // Publication may have stopped halfway, so nothing read before counts any more.
             index = null
             problem = result.problem
             return WriteResult(if (result.status == Status.OK) Status.FAILED else result.status)
         }
-        index = index!!.updated(describe(saved, text))
-        return WriteResult(Status.OK, saved)
+        index = index!!.updated(note)
+        return WriteResult(Status.OK, note.version)
     }
 }
