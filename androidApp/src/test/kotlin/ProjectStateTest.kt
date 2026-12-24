@@ -52,6 +52,11 @@ class ProjectStateTest {
         assertEquals("Лес/Рюкзак.md", cmd.destination.path)
         assertNull(ready.copy(customPath = "../a.md").command(vault.identity))
         assertNotNull(ready.copy(customPath = "ё".repeat(65) + ".md").pathError(vault.identity, null))
+        val long = form.copy(title = "ё".repeat(200), priority = Priority.LOW)
+        assertNull(long.pathError(vault.identity, null))
+        assertEquals(120, long.path.encodeToByteArray().size)
+        assertNotNull(long.command(vault.identity))
+        assertNotNull(NewCard(title = "a\u2028b").titleError(null))
         assertNull(NewCard(title = "a/b").command(vault.identity))
         assertNull(NewCard(title = "  ").command(vault.identity))
     }

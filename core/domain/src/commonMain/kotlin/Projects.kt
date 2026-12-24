@@ -3,11 +3,27 @@ package com.ifyou.axonory.knowledge
 import com.ifyou.axonory.vault.*
 import kotlin.native.HiddenFromObjC
 
+/** These break a line of YAML or disappear from it. */
+@HiddenFromObjC
+const val UNSUPPORTED = "\u2028\u2029\uFEFF\uFFFE\uFFFF"
+
+enum class TitleFlaw { BLANK, LONG, SEVERAL_LINES, BAD_SYMBOL, SEPARATOR, BAD_NAME, PROJECT_EXISTS }
+
+/** Why a trimmed title cannot be used. A project also has to suit as a name of a file. */
+@HiddenFromObjC
+fun labelFlaw(value: String, project: Boolean = false): TitleFlaw? = when {
+    value.isBlank() -> TitleFlaw.BLANK
+    value.length > 1024 -> TitleFlaw.LONG
+    value.any { it.isISOControl() || it in "\u2028\u2029" } -> TitleFlaw.SEVERAL_LINES
+    value.any { it in UNSUPPORTED } || value.encodeToByteArray().decodeToString() != value -> TitleFlaw.BAD_SYMBOL
+    project && value.any { it in "/\\" } -> TitleFlaw.SEPARATOR
+    project && !Paths.validName(value) -> TitleFlaw.BAD_NAME
+    else -> null
+}
+
 /** One line of text that a property of a note can hold. */
 @HiddenFromObjC
-fun validLabel(value: String) = value.isNotBlank() && value == value.trim() &&
-    value.length <= 1024 && value.encodeToByteArray().decodeToString() == value &&
-    value.none { it.isISOControl() || it in "\u2028\u2029\uFEFF\uFFFE\uFFFF" }
+fun validLabel(value: String) = value == value.trim() && labelFlaw(value) == null
 
 @HiddenFromObjC
 fun projectKey(name: String) = nfc(name).lowercase()

@@ -40,6 +40,11 @@ data class KnowledgeNote(
         else -> emptyList()
     }
 
+    /** What to call the note when its content is not on the screen. */
+    val heading get() = title ?: project?.takeIf { type == "project" }
+        ?: inboxPreview?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }?.take(120)
+        ?: version.address.name
+
     /** The first property that keeps the note out of the lists or makes them wrong. */
     val issue: Issue? get() = when {
         invalidHeader -> Issue.HEADER

@@ -1,6 +1,8 @@
 package com.ifyou.axonory.texts
 
+import com.ifyou.axonory.forms.PathFlaw
 import com.ifyou.axonory.knowledge.Issue
+import com.ifyou.axonory.knowledge.TitleFlaw
 import com.ifyou.axonory.notes.*
 import com.ifyou.axonory.vault.*
 import com.ifyou.axonory.views.*
@@ -135,4 +137,24 @@ val Backlog.destinationHint get() = when (obstacle) {
     Obstacle.SEVERAL_DESCRIPTIONS -> "У проекта несколько описаний: ${descriptions.joinToString { it.path }}. Оставьте одно."
     Obstacle.OTHER_SPELLING -> "Имя совпадает с другим описанием: ${descriptions.first().path}. Проверьте свойство project."
     Obstacle.BAD_NAME -> "Имя проекта не подходит для разбора. Уберите / и \\, пробелы по краям и лишнюю длину."
+}
+
+val TitleFlaw.text get() = when (this) {
+    TitleFlaw.BLANK -> "Введите название"
+    TitleFlaw.LONG -> "Не более 1024 символов"
+    TitleFlaw.SEVERAL_LINES -> "Введите одну строку"
+    TitleFlaw.BAD_SYMBOL -> "Уберите невидимые символы"
+    TitleFlaw.SEPARATOR -> "В имени проекта нельзя / и \\"
+    TitleFlaw.BAD_NAME -> "Недопустимое имя проекта"
+    TitleFlaw.PROJECT_EXISTS -> "Проект с таким именем уже существует"
+}
+
+val PathFlaw.text get() = when (this) {
+    PathFlaw.NO_NAME -> "Введите имя файла"
+    PathFlaw.LONG_NAME -> "Имя файла слишком длинное"
+    PathFlaw.NOT_A_PATH -> "Нужен путь от корня с расширением .md"
+    PathFlaw.BAD_NAME -> "Недопустимое имя файла"
+    PathFlaw.TRAILING_SPACE -> "Уберите пробел перед .md"
+    PathFlaw.NOT_PORTABLE -> "Имя не начинается с точки и не содержит \" * : < > ? |"
+    PathFlaw.TAKEN -> "Этот путь занят. Измените имя файла."
 }
