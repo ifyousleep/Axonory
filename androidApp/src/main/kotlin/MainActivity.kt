@@ -5,8 +5,10 @@ import java.io.File
 import java.util.UUID
 import android.net.Uri
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -18,10 +20,17 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.ifyou.axonory.knowledge.KnowledgeNote
+import com.ifyou.axonory.knowledge.describe
 import com.ifyou.axonory.vault.*
 import kotlinx.coroutines.launch
 import com.ifyou.axonory.sample.Sample
@@ -30,6 +39,20 @@ import com.ifyou.axonory.workflow.*
 
 class MainActivity : ComponentActivity() {
     private val editor by viewModels<Editor>()
+
+    // The screen handles Escape itself while something in it has the focus.
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode != KeyEvent.KEYCODE_ESCAPE) return super.onKeyDown(keyCode, event)
+        event.startTracking()
+        return true
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode != KeyEvent.KEYCODE_ESCAPE) return super.onKeyUp(keyCode, event)
+        val back = event.isTracking && !event.isCanceled && onBackPressedDispatcher.hasEnabledCallbacks()
+        if (back) onBackPressedDispatcher.onBackPressed()
+        return true
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,18 +69,34 @@ private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
 
 private class DraftError : Exception()
 
-class Editor(private val app: Application) : AndroidViewModel(app) {
+class Editor(private val app: Application, saved: SavedStateHandle) : AndroidViewModel(app) {
     var files by mutableStateOf(emptyList<Item>())
+    /** False when the folder could not be read, so that it is not shown as empty. */
+    var listed by mutableStateOf(true)
+        private set
     var folder by mutableStateOf("")
+    /** The row that gets the focus back after returning to the list. */
+    var origin by mutableStateOf<String?>(null)
+        private set
     var storage by mutableStateOf<Browser?>(null)
     var selected by mutableStateOf<Document?>(null)
-    var draft by mutableStateOf("")
+        private set
+    var draft by mutableStateOf(TextFieldValue())
+        private set
+    internal var status by mutableStateOf(NoteStatus())
+        private set
+    /** The first visible character. It survives a new width, unlike an offset in pixels. */
+    var anchor = 0
+    var typing = false
+    /** Set when the open file is a task that has a card. */
+    var hasCard by mutableStateOf(false)
+        private set
+    private var card: KnowledgeNote? = null
+    internal var pathForm by mutableStateOf<PathForm?>(null)
     var message by mutableStateOf("")
     var busy by mutableStateOf(false)
     /** Typing stays possible while a save runs. */
     var saving by mutableStateOf(false)
-    /** The draft cannot be written, so leaving the editor needs an explicit choice. */
-    var stuck by mutableStateOf(false)
     /** Identity of the text field. A save keeps it, together with the cursor and focus. */
     var opened by mutableIntStateOf(0)
     @Volatile private var revision = 0
@@ -67,23 +106,31 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
 
     var ids by mutableStateOf(emptyList<String>())
     private val roots get() = app.noBackupFilesDir.canonicalFile.resolve("Working")
-    init { switch(null, restore = true) }
 
-    private fun <T> perform(error: String, work: () -> T, failed: () -> Unit = {}, apply: (T) -> Unit) {
+    /** Keep writes the draft of the open note first and refuses to go on without it. */
+    private fun <T> perform(
+        error: String, work: () -> T, failed: () -> Unit = {}, keep: Boolean = true, apply: (T) -> Unit
+    ) {
         if (busy) return
+        val doc = selected.takeIf { keep }
+        val value = draft.text
         busy = true
         message = ""
         revision++
         worker.execute {
-            val result = runCatching(work)
+            val result = runCatching {
+                if (doc?.checkpoint(value) == false) throw DraftError()
+                work()
+            }
             viewModelScope.launch {
                 busy = false
                 saving = false
+                if (doc != null) status = if (result.exceptionOrNull() is DraftError) status.rejected(leaving = true)
+                    else status.checkpointed(doc, value)
                 result.fold(apply) {
-                    stuck = it is DraftError
                     val problem = (it as? VaultError)?.result?.problem
                     message = when {
-                        stuck -> "Черновик не записан. Сохраните текст отдельной заметкой или закройте без записи."
+                        it is DraftError -> "" // the editor explains it together with the choices
                         problem != null -> "$error $problem"
                         else -> error
                     }
@@ -101,17 +148,55 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun leave(doc: Document?, value: String) {
-        if (doc?.checkpoint(value) == false) throw DraftError()
+    private class Opened(val doc: Document, val items: List<Item>?, val card: KnowledgeNote?)
+
+    /** Called on the worker. The folder is read again, because the note may be new or moved. */
+    private fun opened(store: Browser, doc: Document) =
+        Opened(doc, runCatching { store.list(doc.id.folder) }.getOrNull(), doc.describe()?.takeIf { it.isCard })
+
+    private fun show(next: Opened, notice: String = "", value: TextFieldValue = TextFieldValue(next.doc.initial)) {
+        val doc = next.doc
+        selected = doc
+        draft = value
+        status = NoteStatus.opened(doc)
+        know(next.card)
+        // A managed note reports recovery and conflicts through its status.
+        message = notice.ifEmpty { if (doc.version == null) doc.notice else "" }
+        anchor = 0
+        typing = false
+        pathForm = null
+        opened++
+        if (review == null && task == null) {
+            section = Section.NOTES
+            folder = doc.id.folder
+            list(next.items)
+        }
     }
 
-    private fun show(doc: Document, text: String) {
-        selected = doc
-        if (review == null && task == null) folder = doc.id.folder
-        draft = doc.initial
-        message = text
-        stuck = false
-        opened++
+    /** The same note again, at the place where it was left. */
+    private fun show(next: Opened, before: TextFieldValue, top: Int) {
+        val value = before.withText(next.doc.initial)
+        val line = top.coerceIn(0, value.text.length)
+        // A caret that lost its place would pull the page back to the top.
+        show(next, value = if (value.selection == TextRange.Zero) value.copy(selection = TextRange(line)) else value)
+        anchor = line
+    }
+
+    private fun know(note: KnowledgeNote?) {
+        card = note
+        hasCard = note != null && review == null && task == null
+    }
+
+    private fun list(items: List<Item>?) {
+        files = items.orEmpty()
+        listed = items != null
+    }
+
+    private fun close() {
+        selected = null
+        draft = TextFieldValue()
+        status = NoteStatus()
+        know(null)
     }
 
     private fun vaults() = roots.listFiles().orEmpty().filter {
@@ -138,12 +223,20 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
     internal var creation by mutableStateOf<NewCard?>(null)
     var board by mutableStateOf<Backlog?>(null)
 
+    /** The note that keeps the lists from loading. */
+    var problem by mutableStateOf<String?>(null)
+        private set
+    /** The card was opened from its file in the notes and returns there. */
+    private var cardFromNote = false
+    private class Left(val text: TextFieldValue, val anchor: Int, val source: Boolean)
+    private var left: Left? = null
+
     var section by mutableStateOf(Section.INBOX)
         private set
     private var lastProject: String? = null
 
     fun navigate(target: Section) {
-        if (busy || selected != null || controller == null) return
+        if (busy || controller == null) return
         if (target == Section.NOTES) browse(folder) else backlog(lastProject, target = target)
     }
 
@@ -192,7 +285,7 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
             thought = attempt.copy(failure = message)
         }) { (result, listing) ->
             if (refreshFiles) {
-                files = listing.orEmpty()
+                list(listing)
                 if (listing == null) message = "Не удалось обновить папку. Откройте «Заметки» ещё раз."
             }
             board = result.board
@@ -221,21 +314,15 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
     fun openEntry() {
         val row = review?.row ?: return
         val store = storage ?: return
-        perform("Не удалось открыть запись", { store.open(row.expected.address.path) }) { show(it, it.notice) }
+        perform("Не удалось открыть запись", { opened(store, store.open(row.expected.address.path)) }) { show(it) }
     }
 
     fun returnFromEntry(discard: Boolean = false) {
-        val doc = selected ?: return
-        val value = draft
+        if (selected == null) return
         val current = controller ?: return
         val project = review?.projectName
-        perform("Не удалось обновить Inbox", {
-            if (!discard) leave(doc, value)
-            current.show(project, null)
-        }) { result ->
-            selected = null
-            draft = ""
-            stuck = false
+        perform("Не удалось обновить Inbox", { current.show(project, null) }, keep = !discard) { result ->
+            close()
             board = result.board
             message = result.message
             review = review?.refreshed(result.board)
@@ -250,12 +337,14 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
         project: String? = null, change: WorkflowCommand? = null, target: Section = section, notice: String = ""
     ) {
         val current = controller ?: return
-        if (selected != null || busy) return
+        if (busy) return
         capturedId = null
         perform("Ошибка чтения задач", {
             // Notes always reloads the folder on entry, including after failed commands.
             current.show(project, change)
         }) {
+            close()
+            problem = it.problem?.path
             review = if (change is Triage && it.board != null && it.message.isEmpty()) null
                 else review?.refreshed(it.board)
             section = target
@@ -276,6 +365,7 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
 
     internal fun projectBack() {
         if (busy) return
+        if (creation == null && task != null && cardFromNote) return returnToNote()
         message = ""
         when {
             creation != null -> creation = null
@@ -294,19 +384,12 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
     ) {
         val current = controller ?: return
         val store = storage as? WorkingBrowser ?: return
-        val doc = selected
-        val value = draft
         val previous = projectName
         capturedId = null
         perform("Не удалось обновить проект. Проверьте файлы и повторите чтение.", {
-            if (doc != null && !discard) leave(doc, value)
             current.loadProject(store, name, taskId, command)
-        }) { result ->
-            if (doc != null) {
-                selected = null
-                draft = ""
-                stuck = false
-            }
+        }, keep = !discard) { result ->
+            close()
             board = result.board
             task = result.task
             message = joined(notice, result.error)
@@ -322,21 +405,67 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
                 }
             }
             lastProject = projectName ?: board?.project
+            if (task == null && cardFromNote) {
+                cardFromNote = false
+                section = Section.PROJECTS
+            }
+        }
+    }
+
+    /** From a task file in the notes to its card. The way back leads to the same file. */
+    internal fun openCard() {
+        val note = card ?: return
+        val current = controller ?: return
+        val store = storage as? WorkingBrowser ?: return
+        if (review != null || task != null) return
+        val place = Left(draft, anchor, selected?.source == true)
+        perform("Карточка не открылась.", {
+            current.loadProject(store, requireNotNull(note.project), note.version.noteId)
+        }) { result ->
+            val details = result.task
+            if (details == null) {
+                message = result.error.ifEmpty { "Карточка недоступна." }
+                return@perform
+            }
+            close()
+            left = place
+            board = result.board
+            task = details
+            projectName = details.note.project
+            lastProject = projectName
+            cardFromNote = true
+        }
+    }
+
+    private fun returnToNote() {
+        val path = task?.note?.path ?: return
+        val store = storage ?: return
+        fun leaveCard() {
+            resetProject()
+            board = null
+        }
+        val place = left
+        perform("Файл задачи не открылся. Проверьте его в списке.", { reopened(store, path, place?.source == true) },
+            failed = ::leaveCard) {
+            leaveCard()
+            if (place == null) show(it) else show(it, place.text, place.anchor)
         }
     }
 
     internal fun openTaskFile() {
+        if (cardFromNote) return returnToNote()
         val note = task?.note ?: return
         val store = storage ?: return
         perform("Карточка изменилась. Откройте её заново.", {
-            store.open(note.path).also { check(it.version == note.version) }
-        }) { show(it, it.notice) }
+            opened(store, store.open(note.path).also { check(it.version == note.version) })
+        }) { show(it) }
     }
 
     private fun resetProject() {
         task = null
         projectName = null
         creation = null
+        cardFromNote = false
     }
 
     fun switch(uri: Uri?, restore: Boolean = false, id: String? = null, sample: Boolean = false) {
@@ -344,16 +473,14 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
             pendingTree = uri
             return
         }
-        val old = selected
-        val value = draft
         var known: List<String>? = null
+        val before = place.takeIf { restore }
         val error = when {
             uri != null -> "Импорт отменён. Нужна папка основного тома с Markdown в UTF-8."
             restore -> "Последнее хранилище не открылось. Выберите другое."
             else -> "Не удалось открыть хранилище."
         }
         perform(error, {
-            leave(old, value)
             known = vaults()
             var report = ""
             val chosen = when {
@@ -378,8 +505,10 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
             val nextController = (next as? WorkingBrowser)?.let { BoardController(it.vault) }
             val initial = nextController?.show(null, null)
             check(prefs.edit().putString("working", chosen).putBoolean("demo", chosen == null).commit())
-            OpenedVault(next, items, report, nextController, initial)
+            val place = before?.takeIf { it.vault == chosen }
+            OpenedVault(next, items, report, nextController, initial, place?.let { visit(it, next, nextController) })
         }, failed = { known?.let { ids = it } }) { opened ->
+            place = null
             ids = known.orEmpty()
             if (opened != null) {
                 resetProject()
@@ -393,15 +522,64 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
                 if (initial != null) section = Section.INBOX
                 board = initial?.board
                 lastProject = board?.project
+                problem = initial?.problem?.path
                 message = joined(opened.report, initial?.message.orEmpty())
+                opened.visit?.let(::restore)
             }
         }
     }
 
     private data class OpenedVault(
         val browser: Browser, val files: List<Item>, val report: String,
-        val controller: BoardController?, val initial: BoardResult?
+        val controller: BoardController?, val initial: BoardResult?, val visit: Visit?
     )
+
+    private class Visit(val place: Place, val files: List<Item>?, val project: ProjectResult?, val note: Opened?)
+
+    /** Called on the worker. A screen that is gone by now is left out. */
+    private fun visit(place: Place, store: Browser, controller: BoardController?): Visit {
+        val working = store as? WorkingBrowser
+        return Visit(place, runCatching { store.list(place.folder) }.getOrNull(),
+            if (place.project == null || working == null) null
+            else controller?.loadProject(working, place.project, place.task),
+            place.note?.let { path ->
+                runCatching {
+                    reopened(store, path, place.source)
+                }.getOrNull()
+            })
+    }
+
+    private fun restore(visit: Visit) {
+        val place = visit.place
+        if (controller != null) section = place.section
+        if (visit.files != null) {
+            folder = place.folder
+            list(visit.files)
+        }
+        val project = visit.project
+        if (project?.board != null && project.board.project == place.project) {
+            board = project.board
+            projectName = place.project
+            lastProject = projectName
+            task = project.task
+            cardFromNote = place.taskFromNote && task != null
+            message = project.error
+        }
+        val row = place.review?.let { id -> board?.inbox?.find { it.expected.noteId == id } }
+        if (row != null) review = ReviewEntry(row, board?.project)
+        // Without its card or entry the file would lead back to the wrong place.
+        val note = visit.note?.takeIf { (place.task == null || task != null) && (place.review == null || row != null) }
+        if (note != null) {
+            val text = note.doc.initial
+            show(note, value = TextFieldValue(text,
+                TextRange(place.start.coerceIn(0, text.length), place.end.coerceIn(0, text.length))))
+            anchor = place.anchor.coerceIn(0, text.length)
+        }
+    }
+
+    private fun currentPlace() = Place((storage as? WorkingBrowser)?.vault?.identity, section, folder, projectName,
+        task?.note?.version?.noteId, cardFromNote, review?.row?.expected?.noteId, selected?.id?.path,
+        selected?.source == true, draft.selection.start, draft.selection.end, anchor)
 
     fun export(uri: Uri) {
         // The process may have been recreated while the picker was open.
@@ -425,138 +603,247 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
         }) { message = if (it.isEmpty()) "Экспорт завершён" else "Экспорт завершён не полностью или с заменами. $it" }
     }
 
-    fun changePath(path: String) {
+    fun createNote() {
+        if (busy || storage !is WorkingBrowser) return
         capturedId = null
-        val vault = (storage as? WorkingBrowser)?.vault ?: return
-        val old = selected
+        message = ""
+        pathForm = PathForm.create(folder, files)
+    }
+
+    fun moveNote() {
+        val doc = selected ?: return
+        if (busy || doc.version == null || status.phase != Phase.SAVED) return
+        message = ""
+        pathForm = PathForm.move(doc.id)
+    }
+
+    /** Called on the worker. Keeps the view with or without the header. */
+    private fun reopened(store: Browser, path: String, source: Boolean) = opened(store,
+        if (source && store is WorkingBrowser) requireNotNull(store.vault.readSource(path).checked().document)
+        else store.open(path))
+
+    fun submitPath() {
+        val store = storage as? WorkingBrowser ?: return
+        val form = pathForm ?: return
+        if (!form.ready(store.vault.identity)) return
+        val note = selected.takeIf { form.moving }
+        val moved = if (form.moving) note?.version ?: return else null
+        val source = note?.source == true
         val value = draft
-        perform("Проверьте ревизию, свободное имя и существование папки.", {
-            leave(old, value)
-            val result = if (old == null) vault.create(path, "") else vault.rename(requireNotNull(old.version), path)
-            requireNotNull(result.checked().document)
-        }) { show(it, "Готово") }
+        val top = anchor
+        perform((if (form.moving) "Перенос не подтверждён." else "Создание не подтверждено.") +
+            " Проверьте список файлов перед повтором.", {
+            val result = if (moved == null) store.vault.create(form.path, "") else store.vault.rename(moved, form.path)
+            // A known reason belongs to the field. Everything else leaves the outcome open.
+            val problem = result.problem
+            when {
+                result.status == Status.OK && note == null -> opened(store, requireNotNull(result.checked().document)) to null
+                result.status == Status.OK -> reopened(store, form.path, source) to null
+                problem == null -> error(result.status)
+                else -> {
+                    // No other path helps when the note itself was changed outside. Its editor shows the choices.
+                    val current = note?.let { reopened(store, it.id.path, source) }
+                    if (current?.doc?.conflict == true) current to null else null to problem
+                }
+            }
+        }, failed = {
+            // A draft that cannot be written is resolved in the editor.
+            pathForm = if (status.leaving) null else form.copy(error = message)
+            message = ""
+        }) { (next, problem) ->
+            when {
+                next == null -> pathForm = form.copy(error = "$problem. Измените путь.")
+                note == null -> show(next)
+                else -> show(next, value, top)
+            }
+        }
     }
 
     /** Switch between the text alone and the whole file with its header. */
     fun toggleSource() {
-        val vault = (storage as? WorkingBrowser)?.vault ?: return
+        val store = storage as? WorkingBrowser ?: return
         val doc = selected ?: return
         val value = draft
+        val top = anchor
         perform("Не удалось открыть заметку заново.", {
-            leave(doc, value)
+            val vault = store.vault
             val result = if (doc.source) vault.read(doc.id.path) else vault.readSource(doc.id.path)
-            requireNotNull(result.checked().document)
-        }) { show(it, it.notice) }
+            opened(store, requireNotNull(result.checked().document))
+        }) {
+            show(it, value = value.withText(it.doc.initial))
+            // From the very top the header itself should come into view.
+            anchor = if (top == 0) 0 else TextFieldValue(value.text, TextRange(top)).withText(it.doc.initial).selection.start
+        }
     }
 
-    private fun settle(action: (Document, String) -> Outcome) {
+    private fun settle(copy: Boolean = false, action: (Document, String) -> Outcome) {
         val store = storage ?: return
         val doc = selected ?: return
-        val value = draft
+        val value = draft.text
         perform("Не удалось завершить действие.", {
-            action(doc, value).let { it to if (it.removed) store.list(doc.id.folder) else emptyList() }
-        }) { (result, items) ->
+            val result = action(doc, value)
+            result to if (result.removed) Opened(doc, runCatching { store.list(doc.id.folder) }.getOrNull(), null)
+                else opened(store, result.document)
+        }, keep = false, failed = { keepDraft(doc, draft.text) }) { (result, next) ->
             when {
                 result.removed && task != null -> {
-                    selected = null
+                    close()
                     task = null
-                    draft = ""
-                    stuck = false
                     project(requireNotNull(projectName), notice = result.message)
                 }
                 result.removed && review != null -> {
+                    close()
                     review = null
-                    selected = null
-                    draft = ""
-                    stuck = false
                     backlog(lastProject, notice = result.message)
                 }
-                result.removed -> show(doc.id.folder, items)
-                result.success -> show(result.document, "")
+                result.removed -> show(doc.id.folder, next.items)
+                result.success -> show(next)
+                else -> status = status.settled(result, value.takeIf { copy })
             }
             message = result.message
         }
     }
 
     fun acceptDisk() = settle { doc, _ -> doc.acceptDisk() }
-    fun saveCopy() = settle { doc, value -> doc.saveCopy(value) }
+    fun saveCopy() = settle(copy = true) { doc, value -> doc.saveCopy(value) }
 
     fun discard() {
         task?.let { return project(requireNotNull(projectName), it.note.version.noteId, discard = true) }
         if (review != null) return returnFromEntry(discard = true)
-        selected = null
-        browse(folder)
+        browse(folder, discard = true)
     }
 
-    private fun show(path: String, items: List<Item>) {
+    private fun show(path: String, items: List<Item>?) {
         section = Section.NOTES
         board = null
-        selected = null
-        draft = ""
-        stuck = false
+        close()
         folder = path
-        files = items
+        list(items)
     }
 
-    fun browse(path: String) {
+    /** Leave the editor for the place it was opened from. */
+    fun closeNote() {
+        val note = selected ?: return
+        val details = task
+        when {
+            details != null -> project(requireNotNull(projectName), details.note.version.noteId)
+            review != null -> returnFromEntry()
+            else -> browse(note.id.folder)
+        }
+    }
+
+    fun browse(path: String, discard: Boolean = false) {
         capturedId = null
         val store = storage ?: return
-        val old = selected
-        val value = draft
+        val note = selected
+        val from = folder
         perform("Папка недоступна. Повторите выбор.", {
-            leave(old, value)
-            store.list(path)
-        }) { show(path, it) }
+            // An unreadable list must not lock the editor, its draft is written already.
+            if (note == null) store.list(path) else runCatching { store.list(path) }.getOrNull()
+        }, keep = !discard) {
+            origin = when {
+                note != null -> note.id.name
+                from.isNotEmpty() && Paths.parent(from) == path -> from.substringAfterLast('/')
+                else -> null
+            }
+            show(path, it)
+            if (it == null) message = "Папка не читается. Повторите чтение."
+        }
+    }
+
+    /** The list has given the focus back. From now on it stays where the user scrolls it. */
+    fun returned() {
+        origin = null
     }
 
     fun open(item: Item) {
-        val store = storage ?: return
-        capturedId = null
         val path = Paths.child(folder, item.name)
-        if (item.directory) return browse(path)
-        perform("Проверьте доступ, UTF-8 и черновик. Имя до 120 байт.", { store.open(path) }) { show(it, it.notice) }
+        if (item.directory) browse(path) else open(path)
     }
 
-    fun edit(session: Int, value: String) {
+    fun open(path: String) {
+        val store = storage ?: return
+        if (path == selected?.id?.path) return
+        capturedId = null
+        perform("Заметка не открылась. Проверьте доступ, UTF-8 и черновик. Имя до 120 байт.",
+            { opened(store, store.open(path)) }) { show(it) }
+    }
+
+    fun edit(session: Int, value: TextFieldValue) {
         val doc = selected ?: return
-        if (session != opened || busy && !saving) return
+        if (session != opened) return
+        if (value.text == draft.text) {
+            draft = value
+            return
+        }
+        if (busy && !saving) return
         draft = value
-        if (!saving) keepDraft(doc, value) // otherwise the finished save does it
+        message = ""
+        status = status.typed()
+        keepDraft(doc, value.text)
     }
 
-    private fun keepDraft(doc: Document, value: String) {
+    fun retryDraft() {
+        val doc = selected ?: return
+        if (!busy) keepDraft(doc, draft.text)
+    }
+
+    /** The session a running save leads to. Used on the worker only. */
+    private var successor: Document? = null
+
+    private fun keepDraft(opened: Document, value: String) {
         val version = ++revision
-        message = "Запись черновика…"
+        val waiting = saving
         worker.execute {
             if (version != revision) return@execute
-            val success = doc.checkpoint(value)
-            viewModelScope.launch {
-                if (revision == version) {
-                    if (success) stuck = false
-                    message = when {
-                        !success -> "Ошибка черновика. Не закрывайте редактор."
-                        value == doc.body -> ""
-                        else -> "Черновик записан"
-                    }
-                }
+            val doc = successor.takeIf { waiting } ?: opened
+            fun report(next: () -> NoteStatus) {
+                viewModelScope.launch { if (revision == version) status = next() }
             }
+            report { status.copy(phase = Phase.WRITING) }
+            val success = doc.checkpoint(value)
+            report { if (success) status.checkpointed(doc, value) else status.rejected() }
         }
     }
 
     fun save() {
         val doc = selected ?: return
-        val value = draft
-        if (busy) return
+        val value = draft.text
+        if (busy || doc.conflict || value == doc.body) return
         saving = true
-        perform("Ошибка записи. Правки остались в редакторе.", { doc.save(value) }) {
-            if (it.success) {
-                selected = it.document
-                stuck = false
-                if (draft == value) draft = it.document.initial
+        status = status.copy(phase = Phase.SAVING, failure = null)
+        val store = storage ?: return
+        perform("Ошибка записи.", {
+            successor = doc
+            val outcome = doc.save(value)
+            val next = outcome.document
+            successor = next
+            // A demo conflict continues in a copy, which the list does not show yet.
+            val items = if (next.id == doc.id) null else runCatching { store.list(next.id.folder) }.getOrNull()
+            outcome to Opened(next, items, next.describe()?.takeIf { it.isCard })
+        }, keep = false, failed = { keepDraft(doc, draft.text) }) { (outcome, result) ->
+            val next = outcome.document
+            val latest = draft.text == value
+            status = status.finished(outcome, latest)
+            if (outcome.success) {
+                selected = next
+                know(result.card)
+                if (latest) draft = draft.withText(next.initial)
+                if (next.id != doc.id) {
+                    message = outcome.message
+                    if (result.items != null) list(result.items)
+                }
             }
-            message = it.message
-            if (draft != value) keepDraft(selected ?: doc, draft)
+            // A recovered save may leave nothing to write except the draft that is no longer needed.
+            if (!latest || !outcome.success && value == next.body) keepDraft(next, draft.text)
         }
+    }
+
+    // Stays the answer until a vault is open. The process may end again before that.
+    private var place = Place.from(saved["place"])
+    init {
+        switch(null, restore = true)
+        saved.setSavedStateProvider("place") { (place ?: currentPlace()).bundle() }
     }
 }
 
@@ -564,83 +851,50 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
 private fun VaultScreen(editor: Editor) {
     val doc = editor.selected
     val enabled = !editor.busy
-    var dropping by remember { mutableStateOf(false) }
-    if (dropping) AlertDialog(
-        onDismissRequest = { dropping = false },
-        title = { Text("Взять версию с диска?") },
-        text = { Text("Ваш черновик этой заметки будет удалён. Чтобы оставить оба текста, сохраните свой отдельно.") },
-        confirmButton = { TextButton({ dropping = false; editor.acceptDisk() }) { Text("Взять с диска") } },
-        dismissButton = { TextButton({ dropping = false }) { Text("Отмена") } }
-    )
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) {
         if (it != null) editor.switch(it) else editor.message = "Выбор отменён"
     }
     val exportPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) {
         if (it != null) editor.export(it)
     }
-    var path by remember { mutableStateOf<String?>(null) }
     val managed = editor.storage is WorkingBrowser
-    if (path != null) AlertDialog(
-        onDismissRequest = { path = null },
-        title = { Text("Путь от корня с .md") },
-        text = { OutlinedTextField(path.orEmpty(), { path = it }, singleLine = true) },
-        confirmButton = { TextButton({ editor.changePath(path.orEmpty()); path = null }) { Text("Применить") } }
-    )
     val target = backTarget(editor.section, managed, editor.folder, doc != null)
-    fun back() {
-        if (doc != null && editor.task != null) {
-            return editor.project(requireNotNull(editor.projectName), editor.task?.note?.version?.noteId)
-        }
-        if (doc != null && editor.review != null) return editor.returnFromEntry()
-        when (target) {
-            is BackTarget.Folder -> editor.browse(target.path)
-            BackTarget.Inbox -> editor.navigate(Section.INBOX)
-            BackTarget.Exit -> Unit
+    BackHandler(target != BackTarget.Exit || editor.busy) {
+        when {
+            !enabled -> Unit
+            doc != null -> editor.closeNote()
+            target is BackTarget.Folder -> editor.browse(target.path)
+            target == BackTarget.Inbox -> editor.navigate(Section.INBOX)
         }
     }
-    BackHandler(target != BackTarget.Exit || editor.busy) { if (enabled) back() }
     val lists = key((editor.storage as? WorkingBrowser)?.vault?.identity) { rememberSaveableStateHolder() }
-    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+    val back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    var pressed by remember { mutableStateOf(false) }
+    // Otherwise a text field takes the first Back to drop its selection or focus. Escape never leaves the app.
+    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().onPreviewKeyEvent {
+        if (it.key != Key.Back && (it.key != Key.Escape || back?.hasEnabledCallbacks() != true)) return@onPreviewKeyEvent false
+        // A release alone belongs to a menu or dialog that has just closed.
+        val released = pressed && it.type == KeyEventType.KeyUp && !it.nativeKeyEvent.isCanceled
+        pressed = it.type == KeyEventType.KeyDown
+        if (released) back?.onBackPressed()
+        true
+    }) {
         if (!enabled && !editor.saving) LinearProgressIndicator(Modifier.fillMaxWidth())
-        val thought = editor.thought
-        val entry = editor.review
-        if (thought != null) {
-            CaptureScreen(editor, thought)
-        } else if (doc == null && entry != null) {
-            ReviewScreen(editor, entry)
-        } else if (doc == null && (editor.projectName != null || editor.creation != null)) {
-            ProjectScreen(editor, lists)
-        } else if (doc == null) {
-            VaultHome(editor, lists, { picker.launch(null) }, { exportPicker.launch(null) }) {
-                path = if (editor.folder.isEmpty()) "" else editor.folder + "/"
-            }
-        } else {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(doc.id.path, style = MaterialTheme.typography.titleMedium)
-                if (editor.message.isNotEmpty()) Text(editor.message)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(::back, enabled = enabled) { Text("‹ Назад") }
-                    if (managed) TextButton({ path = doc.id.path },
-                        enabled = enabled && doc.body == editor.draft) { Text("Перенести") }
-                    Button(editor::save, enabled = enabled && doc.body != editor.draft) {
-                        Text("Сохранить")
-                    }
-                }
-                if (managed && !doc.conflict) TextButton(editor::toggleSource,
-                    enabled = enabled && doc.body == editor.draft) {
-                    Text(if (doc.source) "Скрыть свойства" else "Править свойства")
-                }
-                if (doc.conflict) TextButton({ dropping = true }, enabled = enabled) { Text("Взять версию с диска") }
-                if (managed && (doc.conflict || editor.stuck)) TextButton(editor::saveCopy, enabled = enabled) {
-                    Text("Сохранить мой текст отдельно")
-                }
-                if (editor.stuck) TextButton(editor::discard, enabled = enabled) { Text("Закрыть без записи") }
-                val session = editor.opened
-                key(session) {
-                    OutlinedTextField(editor.draft, { editor.edit(session, it) }, readOnly = !enabled && !editor.saving,
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
-                        modifier = Modifier.fillMaxWidth().weight(1f))
-                }
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val thought = editor.thought
+            val form = editor.pathForm
+            val entry = editor.review
+            val project = editor.projectName != null || editor.creation != null
+            // The keyboard must not switch the layout, so the height is that of the window.
+            val tall = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } >= 480.dp
+            val panes = tall && maxWidth >= 840.dp && editor.section == Section.NOTES && entry == null && !project
+            when {
+                thought != null -> CaptureScreen(editor, thought)
+                form != null -> PathScreen(editor, form)
+                doc != null && !panes -> NoteEditor(editor, doc)
+                entry != null -> ReviewScreen(editor, entry)
+                project -> ProjectScreen(editor, lists)
+                else -> VaultHome(editor, lists, panes, { picker.launch(null) }, { exportPicker.launch(null) })
             }
         }
     }

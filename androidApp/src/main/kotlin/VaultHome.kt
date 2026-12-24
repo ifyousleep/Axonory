@@ -11,24 +11,26 @@ import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.views.*
-import com.ifyou.axonory.vault.Paths
 
 internal fun axonoryColors(dark: Boolean) = if (dark) darkColorScheme(
     primary = Color(0xFFAFC5FF), onPrimary = Color(0xFF0A2665),
     surface = Color(0xFF12141C), onSurface = Color(0xFFEDEEF9),
-    surfaceContainer = Color(0xFF1E212D), onSurfaceVariant = Color(0xFFB8C0D3),
-    secondaryContainer = Color(0xFF2C417A), onSecondaryContainer = Color(0xFFAFC5FF)
+    surfaceContainer = Color(0xFF1E212D), surfaceContainerHigh = Color(0xFF1E212D), onSurfaceVariant = Color(0xFFB8C0D3),
+    secondaryContainer = Color(0xFF2C417A), onSecondaryContainer = Color(0xFFAFC5FF),
+    errorContainer = Color(0xFF48291F), onErrorContainer = Color(0xFFFFB794), outlineVariant = Color(0xFF333745)
 ) else lightColorScheme(
     primary = Color(0xFF264BC6), onPrimary = Color.White,
     surface = Color(0xFFFCFCFF), onSurface = Color(0xFF191C25),
-    surfaceContainer = Color(0xFFEFF2FA), onSurfaceVariant = Color(0xFF545B6C),
-    secondaryContainer = Color(0xFFDCE4FF), onSecondaryContainer = Color(0xFF264BC6)
+    surfaceContainer = Color(0xFFEFF2FA), surfaceContainerHigh = Color(0xFFEFF2FA), onSurfaceVariant = Color(0xFF545B6C),
+    secondaryContainer = Color(0xFFDCE4FF), onSecondaryContainer = Color(0xFF264BC6),
+    errorContainer = Color(0xFFFFEBDF), onErrorContainer = Color(0xFF99401E), outlineVariant = Color(0xFFDFE3ED)
 )
 
 @Composable
@@ -44,8 +46,7 @@ private fun SectionIcon(section: Section) = Symbol(when (section) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun VaultHome(
-    editor: Editor, lists: SaveableStateHolder, onImport: () -> Unit,
-    onExport: () -> Unit, onCreate: () -> Unit
+    editor: Editor, lists: SaveableStateHolder, panes: Boolean, onImport: () -> Unit, onExport: () -> Unit
 ) {
     val store = editor.storage
     if (store == null) {
@@ -70,7 +71,8 @@ internal fun VaultHome(
                         { SectionIcon(tab) }, enabled = !editor.busy, label = { Text(tab.title) })
                 }
             }
-            Column(Modifier.weight(1f)) {
+            val doc = editor.selected
+            Column(if (panes) Modifier.width(360.dp) else Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).clickable(enabled = !editor.busy, role = Role.Button,
                         onClickLabel = "Выбрать хранилище") { menu = true }
@@ -81,21 +83,21 @@ internal fun VaultHome(
                         Text(store.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                         Symbol(R.drawable.expand)
                     }
-                    if (managed && editor.section != Section.INBOX) {
+                    if (managed && editor.section != Section.INBOX && doc == null) {
                         IconButton({ editor.startThought() }, enabled = !editor.busy) {
                             Icon(painterResource(R.drawable.write), "Новая мысль")
                         }
                     }
                 }
                 // Outside the list, so that a scrolled list cannot hide it.
-                if (editor.message.isNotEmpty()) Box(Modifier.fillMaxWidth().heightIn(max = 112.dp)
+                if (editor.message.isNotEmpty() && doc == null) Box(Modifier.fillMaxWidth().heightIn(max = 112.dp)
                     .verticalScroll(rememberScrollState()).semantics { liveRegion = LiveRegionMode.Polite }) {
                     Notice(editor.message)
                 }
                 Box(Modifier.weight(1f)) {
                     lists.SaveableStateProvider(editor.section.name + "/" +
                         if (editor.section == Section.NOTES) editor.folder else "") {
-                        SectionList(editor, onCreate)
+                        SectionList(editor)
                     }
                     if (managed && editor.section == Section.INBOX && !editor.busy) {
                         ExtendedFloatingActionButton(
@@ -110,8 +112,8 @@ internal fun VaultHome(
                     if (managed && editor.section == Section.PROJECTS && editor.board != null && !editor.busy) {
                         AddButton("Проект") { editor.beginCreation(NewCard()) }
                     }
-                    Box(Modifier.align(Alignment.BottomCenter)
-                        .padding(bottom = if (editor.section != Section.NOTES) 84.dp else 0.dp)) {
+                    if (managed && editor.section == Section.NOTES && !editor.busy) AddButton("Заметка", editor::createNote)
+                    Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp)) {
                         CaptureNotice(editor)
                     }
                 }
@@ -121,6 +123,12 @@ internal fun VaultHome(
                         NavigationBarItem(editor.section == tab, { editor.navigate(tab) },
                             { SectionIcon(tab) }, enabled = !editor.busy, label = { Text(tab.title) })
                     }
+                }
+            }
+            if (panes) {
+                VerticalDivider()
+                Box(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) {
+                    if (doc != null) NoteEditor(editor, doc) else Notice("Выберите заметку в списке")
                 }
             }
         }
@@ -173,8 +181,6 @@ private fun Choice(icon: Int, title: String, description: String, active: Boolea
         modifier = Modifier.semantics { selected = active }) { Text(title) }
 }
 
-private val inset = Modifier.padding(horizontal = 20.dp)
-
 @Composable
 internal fun Heading(title: String) {
     Text(title, inset.padding(vertical = 12.dp).semantics { heading() },
@@ -187,11 +193,14 @@ internal fun Notice(text: String) {
 }
 
 @Composable
-private fun SectionList(editor: Editor, onCreate: () -> Unit) {
+private fun SectionList(editor: Editor) {
     val board = editor.board
     val enabled = !editor.busy
     val section = editor.section
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = if (section != Section.NOTES) 104.dp else 24.dp)) {
+    val list = rememberLazyListState()
+    val focus = remember { FocusRequester() }
+    if (section == Section.NOTES) ReturnFocus(editor, list, focus)
+    LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 104.dp)) {
         item {
             Row(inset.padding(top = 8.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(section.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge,
@@ -202,9 +211,12 @@ private fun SectionList(editor: Editor, onCreate: () -> Unit) {
             }
         }
         when {
-            section == Section.NOTES -> notes(editor, onCreate)
+            section == Section.NOTES -> notes(editor, focus)
             board == null -> item {
                 Button({ editor.navigate(section) }, inset, enabled = enabled) { Text("Повторить чтение") }
+                editor.problem?.let { path ->
+                    TextButton({ editor.open(path) }, Modifier.padding(horizontal = 8.dp), enabled) { Text("Открыть $path") }
+                }
             }
             else -> {
                 if (section == Section.INBOX) {
@@ -215,27 +227,5 @@ private fun SectionList(editor: Editor, onCreate: () -> Unit) {
                 items(board.problems) { Text(it, inset, color = MaterialTheme.colorScheme.error) }
             }
         }
-    }
-}
-
-private fun LazyListScope.notes(editor: Editor, onCreate: () -> Unit) {
-    val enabled = !editor.busy
-    item {
-        if (editor.storage is Demo) Button({ editor.switch(null, sample = true) }, inset, enabled) {
-            Text("Создать пример задач")
-        } else {
-            if (editor.folder.isNotEmpty()) {
-                TextButton({ editor.browse(Paths.parent(editor.folder)) }, inset, enabled) {
-                    Text("‹ Вверх · " + editor.folder)
-                }
-            }
-            OutlinedButton(onCreate, inset, enabled) { Text("Создать заметку") }
-        }
-        if (editor.files.isEmpty()) Notice("В этой папке пока нет заметок")
-    }
-    items(editor.files, key = { it.name }) { file ->
-        ListItem(onClick = { editor.open(file) }, enabled = enabled,
-            leadingContent = { Symbol(if (file.directory) R.drawable.folder else R.drawable.file) },
-            trailingContent = { if (file.hasDraft) Text("Черновик") }) { Text(file.name) }
     }
 }

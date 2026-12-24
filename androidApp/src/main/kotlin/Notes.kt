@@ -1,0 +1,168 @@
+package com.ifyou.axonory
+
+import android.view.accessibility.AccessibilityManager
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
+import com.ifyou.axonory.vault.Item
+import com.ifyou.axonory.vault.Paths
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+
+internal val inset = Modifier.padding(horizontal = 20.dp)
+
+internal fun LazyListScope.notes(editor: Editor, focus: FocusRequester) {
+    val enabled = !editor.busy
+    val folder = editor.folder
+    item(key = "/") {
+        if (editor.storage is Demo) Button({ editor.switch(null, sample = true) }, inset, enabled) {
+            Text("Создать пример задач")
+        }
+        if (folder.isNotEmpty()) {
+            Trail(folder, enabled, editor::browse)
+            val parent = Paths.parent(folder)
+            ListItem(onClick = { editor.browse(parent) }, enabled = enabled,
+                leadingContent = { Symbol(R.drawable.back) },
+                supportingContent = { Text(parent.substringAfterLast('/').ifEmpty { "Заметки" }) }) {
+                Text("Вверх", fontWeight = FontWeight.Medium)
+            }
+            HorizontalDivider()
+        }
+        when {
+            !editor.listed -> Button({ editor.browse(folder) }, inset.padding(vertical = 8.dp), enabled) {
+                Text("Повторить чтение")
+            }
+            editor.files.isEmpty() -> Notice("В этой папке пока нет заметок." +
+                if (editor.storage is WorkingBrowser) " Создайте первую кнопкой «Заметка»." else "")
+        }
+    }
+    items(editor.files, key = { "/" + it.name }) { file ->
+        FileRow(editor, file, enabled, if (file.name == editor.origin) Modifier.focusRequester(focus) else Modifier)
+    }
+}
+
+@Composable
+private fun FileRow(editor: Editor, file: Item, enabled: Boolean, modifier: Modifier) {
+    val open = editor.selected?.id?.path == Paths.child(editor.folder, file.name)
+    // The listing is older than the text in the editor next to it.
+    val draft = if (open) editor.status.own else file.hasDraft
+    ListItem(onClick = { editor.open(file) }, enabled = enabled,
+        modifier = modifier.semantics { if (open) selected = true },
+        colors = if (open) ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+            else ListItemDefaults.colors(),
+        leadingContent = {
+            Icon(painterResource(if (file.directory) R.drawable.folder else R.drawable.file),
+                if (file.directory) "Папка" else null)
+        },
+        supportingContent = if (!draft) null else {
+            { Text("Черновик", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge) }
+        },
+        trailingContent = { Symbol(R.drawable.next) }) {
+        Text(file.name, fontWeight = FontWeight.Medium)
+    }
+    HorizontalDivider()
+}
+
+/** Back from a note or a folder continues at its row. Touch input without a screen reader shows no focus. */
+@Composable
+internal fun ReturnFocus(editor: Editor, list: LazyListState, focus: FocusRequester) {
+    val name = editor.origin.takeIf { editor.selected == null }
+    val input = LocalInputModeManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val reader = LocalContext.current.getSystemService(AccessibilityManager::class.java)
+    LaunchedEffect(name) {
+        val row = editor.files.indexOfFirst { it.name == name }
+        if (row < 0) return@LaunchedEffect
+        keyboard?.hide() // it may have come back with a key pressed in the editor
+        if (reader?.isTouchExplorationEnabled == true) {
+            delay(500) // TalkBack first settles on the changed screen and ignores a focus that comes earlier
+            input.requestInputMode(InputMode.Keyboard)
+        }
+        if (input.inputMode == InputMode.Keyboard) {
+            // A row outside the screen does not exist yet. The title and the folder come before the files.
+            val visible = snapshotFlow { list.layoutInfo.visibleItemsInfo }.first { it.isNotEmpty() }
+            if (visible.none { it.key == "/$name" }) list.scrollToItem(row + 2)
+            focus.requestFocus()
+        }
+        editor.returned()
+    }
+}
+
+/** The whole path is one target and opens the list of folders above. */
+@Composable
+private fun Trail(folder: String, enabled: Boolean, open: (String) -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        Row(Modifier.fillMaxWidth().clickable(enabled, "Показать папки выше", Role.Button) { menu = true }
+            .heightIn(min = 48.dp).padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(folder.replace("/", "  /  "), Modifier.weight(1f), color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.titleMedium)
+            Symbol(R.drawable.expand)
+        }
+        DropdownMenu(menu, { menu = false }) {
+            for (path in ancestors(folder)) DropdownMenuItem({ Text(path.ifEmpty { "Заметки" }) }, {
+                menu = false
+                open(path)
+            }, leadingIcon = { Symbol(R.drawable.folder) })
+        }
+    }
+}
+
+@Composable
+internal fun PathScreen(editor: Editor, form: PathForm) {
+    val vault = (editor.storage as WorkingBrowser).vault.identity
+    val enabled = !editor.busy
+    val problem = form.problem(vault)
+    var confirm by rememberSaveable { mutableStateOf(false) }
+    fun close() {
+        if (enabled) if (form.changed) confirm = true else editor.pathForm = null
+    }
+    BackHandler { close() }
+    if (confirm) ConfirmLeave("Введённый путь исчезнет из формы.", { confirm = false }) { editor.pathForm = null }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(form.error) { focus.requestFocus() }
+    Column(Modifier.fillMaxSize()) {
+        InboxBar(if (form.moving) "Перенести" else "Новая заметка", enabled, close = true, back = ::close)
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            // A field that is going away reports its last selection and must not bring the form back.
+            OutlinedTextField(form.input, { if (enabled && editor.pathForm != null) editor.pathForm = form.copy(input = it,
+                error = form.error.takeIf { _ -> it.text == form.input.text }) },
+                Modifier.fillMaxWidth().focusRequester(focus), readOnly = !enabled, label = { Text("Путь от корня") },
+                isError = problem != null, singleLine = true,
+                supportingText = problem?.let { { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) } },
+                keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { editor.submitPath() }))
+            Button(editor::submitPath, enabled = enabled && form.ready(vault)) {
+                Text(if (form.moving) "Перенести" else "Создать заметку")
+            }
+            Text(if (form.moving) "Ссылки на эту заметку в других файлах автоматически не изменятся."
+                else "Папка должна существовать. Имя файла можно изменить позже.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}

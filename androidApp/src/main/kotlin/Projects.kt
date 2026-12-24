@@ -133,7 +133,9 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder) {
                     Button({ editor.project(project) }, Modifier.padding(20.dp), enabled = !editor.busy) {
                         Text("Повторить чтение")
                     }
-                task != null -> TaskCard(editor, task, board)
+                task != null -> lists.SaveableStateProvider("task/" + task.note.version.noteId) {
+                    TaskCard(editor, task, board)
+                }
                 else -> lists.SaveableStateProvider("project/$project") { BacklogPage(editor, board, project) }
             }
         }

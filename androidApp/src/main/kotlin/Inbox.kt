@@ -58,7 +58,7 @@ internal fun CaptureNotice(editor: Editor) {
 }
 
 @Composable
-private fun InboxBar(title: String, enabled: Boolean, close: Boolean = false, back: () -> Unit) {
+internal fun InboxBar(title: String, enabled: Boolean, close: Boolean = false, back: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         IconButton(back, enabled = enabled) {
@@ -112,7 +112,6 @@ internal fun CaptureScreen(editor: Editor, form: Thought) {
     }
     BoxWithConstraints(Modifier.fillMaxSize().onPreviewKeyEvent {
         when {
-            it.key == Key.Escape -> { if (it.type == KeyEventType.KeyDown) close(); true }
             it.key == Key.Enter && it.isCtrlPressed -> {
                 if (it.type == KeyEventType.KeyDown) editor.capture()
                 true
@@ -142,7 +141,7 @@ internal fun CaptureScreen(editor: Editor, form: Thought) {
                     TextButton({ details = !details }) { Text(if (details) "Скрыть подробности" else "Подробности") }
                     TextButton(editor::checkInbox, enabled = enabled) { Text("Проверить Inbox") }
                 }
-                BasicTextField(form.input, { if (!editor.busy) editor.thought = form.copy(input = it) },
+                BasicTextField(form.input, { if (!editor.busy && editor.thought != null) editor.thought = form.copy(input = it) },
                     Modifier.fillMaxWidth().padding(top = if (compact) 0.dp else 12.dp).focusRequester(focus)
                         .semantics { contentDescription = "Мысль" },
                     readOnly = !enabled, minLines = 6,

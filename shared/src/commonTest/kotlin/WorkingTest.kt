@@ -235,6 +235,66 @@ class WorkingTest {
         assertEquals("Нет изменений", doc.save(edit).message)
     }
 
+    @Test fun rejectedSaveRevealsTheConflictInTheOpenSession() {
+        disk.files["$id.md"] = "external"
+        assertFalse(doc.conflict)
+        val outcome = doc.save("mine")
+        assertEquals(Status.CONFLICT, outcome.status)
+        assertTrue(doc.conflict && !doc.missing && doc.hasDraft && outcome.drafted)
+        // Going back to the registered text keeps the draft, no other copy of it is left.
+        assertTrue(doc.checkpoint(doc.body))
+        assertNotNull(disk.files["$id.draft"])
+        val copy = doc.saveCopy("mine").document
+        assertEquals(prefix.removeSuffix("[[Сад]]  \r\n") + "mine", disk.files["${copy.version!!.noteId}.md"])
+        assertEquals("external", vault.read("a.md").document!!.initial)
+    }
+
+    @Test fun deletedFileIsReportedAndItsTextSurvivesAsCopy() {
+        disk.files.remove("$id.md")
+        assertEquals(Status.CONFLICT, doc.save("mine").status)
+        assertTrue(doc.conflict && doc.missing)
+        assertTrue(vault.read("a.md").document!!.missing)
+        val copy = doc.saveCopy("mine")
+        assertContains(copy.message, "Исходного файла нет")
+        assertEquals(listOf(copy.document.id.name), vault.list("").items.map { it.name })
+        assertFalse(copy.document.missing)
+    }
+
+    @Test fun blockedVaultIsNotReportedAsAnExternalEdit() {
+        disk.fail = { it == "index" && disk.files["$id.md"] == prefix + "!" }
+        assertFalse(doc.save(doc.body + "!").success)
+        disk.files["$id.md"] = "external"
+        assertEquals(Status.CONFLICT, doc.save(doc.body + "!").status)
+        assertFalse(doc.conflict)
+        assertNotNull(disk.files["$id.draft"])
+    }
+
+    @Test fun outcomeTellsWhetherTheTextIsStored() {
+        disk.fail = { it.endsWith(".draft") }
+        assertFalse(doc.save("lost").drafted)
+        assertFalse(doc.hasDraft)
+        disk.fail = { it.endsWith(".md") }
+        assertTrue(doc.save("kept").drafted)
+        assertFalse(doc.conflict)
+    }
+
+    @Test fun rejectedPathsNameTheReason() {
+        assertEquals("a.md", vault.create("A.md", "").problem?.path)
+        assertEquals("Нет", vault.create("Нет/b.md", "").problem?.path)
+        assertEquals("Нет", vault.rename(doc.version!!, "Нет/a.md").problem?.path)
+        assertEquals(doc.version, vault.read("a.md").document!!.version)
+    }
+
+    @Test fun externallyChangedNoteIsNotMoved() {
+        disk.files["$id.md"] = "external"
+        val moved = vault.rename(doc.version!!, "b.md")
+        assertEquals(Status.CONFLICT, moved.status)
+        assertEquals("a.md", moved.problem?.path)
+        val open = vault.read("a.md").document!!
+        assertTrue(open.conflict && !open.missing)
+        assertEquals("external", open.body)
+    }
+
     @Test fun headerStaysEditable() {
         val typed = vault.create("task.md", "").document!!.save("---\nstatus: opne\n---\nText").document
         assertTrue(typed.source)

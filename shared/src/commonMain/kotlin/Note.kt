@@ -23,6 +23,7 @@ class Note(private var original: String, val source: Boolean) {
         }
 
     internal val header: Boolean get() = prefix.length > 1
+    internal val registered get() = original
 
     private fun hidden(text: String) = if (!source) bodyStart(text) else if (text.startsWith('\uFEFF')) 1 else 0
 

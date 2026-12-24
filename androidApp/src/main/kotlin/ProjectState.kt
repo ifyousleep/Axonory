@@ -15,6 +15,7 @@ internal fun Backlog.choices(): List<ProjectChoice> = destinations
     .map { ProjectChoice(requireNotNull(it.project), it.version) }.sortedBy { it.name }
 
 internal val KnowledgeNote.displayTitle get() = title ?: version.address.name
+internal val KnowledgeNote.isCard get() = type == "task" && project != null && status != null
 
 /** The path override and UUID belong to this creation form, including unconfirmed retries. */
 internal data class NewCard(
@@ -37,13 +38,8 @@ internal data class NewCard(
         else -> null
     }
 
-    fun pathError(vaultId: String, board: Backlog?) = when {
-        path.isEmpty() -> null
-        path.substringAfterLast('/').encodeToByteArray().size > 120 -> "Имя файла длиннее 120 байт"
-        Paths.document(vaultId, path) == null -> "Нужен путь от корня с расширением .md"
-        board?.containsPath(path) == true -> "Этот путь занят. Измените имя файла."
-        else -> null
-    }
+    fun pathError(vaultId: String, board: Backlog?) = pathProblem(vaultId, path)
+        ?: if (board?.containsPath(path) == true) "Этот путь занят. Измените имя файла." else null
 
     /** An unconfirmed attempt may still have published the file. Its UUID blocks every further attempt. */
     fun created(board: Backlog?): KnowledgeNote? = board?.note(id)
@@ -82,7 +78,7 @@ internal fun BoardController.loadProject(
     }
     if (snapshot == null || taskId == null) return ProjectResult(snapshot, null, error, confirmed)
     val note = snapshot.note(taskId)
-    if (note?.type != "task" || note.project == null || note.status == null) {
+    if (note?.isCard != true) {
         return ProjectResult(snapshot, null, "Задача больше не входит в бэклог.", confirmed)
     }
     val board = if (snapshot.project == note.project) snapshot else show(note.project, null).board

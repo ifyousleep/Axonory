@@ -59,6 +59,9 @@ internal fun describe(version: Version, source: String): KnowledgeNote {
     return KnowledgeNote(version, fields, header == null, links, inboxPreview)
 }
 
+/** Properties of the registered text behind an editor. Unsaved changes do not count. */
+fun Document.describe(): KnowledgeNote? = version?.takeUnless { conflict }?.let { describe(it, registered) }
+
 data class NoteQuery(
     val project: String? = null, val type: String? = null,
     val status: TaskStatus? = null, val priority: Priority? = null
