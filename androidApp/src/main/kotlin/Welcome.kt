@@ -19,7 +19,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import com.ifyou.axonory.vault.VaultFolder
+import com.ifyou.axonory.vault.FolderNames
 
 internal class VaultActions(
     val create: (copy: Boolean) -> Unit, val open: () -> Unit, val import: () -> Unit, val export: () -> Unit
@@ -119,7 +119,7 @@ internal fun NewVaultScreen(
     val problem = when {
         name.isEmpty() -> null
         value.isEmpty() -> "Введите имя"
-        !VaultFolder.validName(value) || value.encodeToByteArray().size > 120 ->
+        !FolderNames.valid(value) || value.encodeToByteArray().size > 120 ->
             "Уберите точку в начале и символы / \\ \" * : < > ? |"
         else -> null
     }

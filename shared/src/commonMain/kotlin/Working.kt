@@ -3,12 +3,6 @@ package com.ifyou.axonory.vault
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
-enum class Status { OK, CONFLICT, FAILED, ACCESS }
-
-class Problem(val path: String, val reason: String) {
-    override fun toString() = "$path · $reason"
-}
-
 class VaultResult(
     val status: Status,
     val document: Document? = null,
@@ -25,8 +19,6 @@ class VaultResult(
     private fun part(title: String, list: List<Problem>) = if (list.isEmpty()) "" else "$title: ${list.size}. " +
         list.take(5).joinToString("; ") + if (list.size > 5) "; …" else ""
 }
-
-data class Version(val address: DocumentId, val noteId: String, val revision: String)
 
 class FileValue(val text: String?)
 
@@ -86,17 +78,6 @@ object VaultFolder {
     /** The UUID recorded in a registry, or null when it is not one. The vault checks the rest when it reads it. */
     fun identity(index: String?): String? = index?.split('\n', limit = 3)?.getOrNull(1)?.split('\t')
         ?.takeIf { it.size == 2 && it[0] == VISIBLE }?.get(1)?.takeIf { runCatching { validId(it) }.getOrDefault(false) }
-
-    /** Names that every supported system keeps as they are. Hidden names are left to the system and the service folder. */
-    fun validName(name: String) = Paths.validName(name) && portable(name) == name
-
-    /** The closest name that a visible vault accepts. */
-    fun portable(name: String): String {
-        val clean = name.map { if (it in "\"*/:<>?\\|" || it.isISOControl()) '-' else it }.joinToString("").trim()
-        val end = clean.trimEnd('.', ' ')
-        return (if (end.length < clean.length) end + "-".repeat(clean.length - end.length) else clean)
-            .let { if (it.startsWith('.')) "-" + it.drop(1) else it }
-    }
 }
 
 private const val PRIVATE = "SBV1"
@@ -291,7 +272,7 @@ class WorkingVault(private val files: WorkingFiles) {
         val key = nfc(path).lowercase()
         rows.find { it.live && nfc(it.path).lowercase() == key }?.let { throw Rejected(Status.CONFLICT, Problem(it.path, "путь занят")) }
         if (!visible) return
-        if (!path.split('/').all(VaultFolder::validName)) {
+        if (!path.split('/').all(FolderNames::valid)) {
             throw Rejected(Status.FAILED, Problem(path, "имя не начинается с точки и не содержит \" * : < > ? |"))
         }
         val parent = Paths.parent(path)
@@ -316,7 +297,7 @@ class WorkingVault(private val files: WorkingFiles) {
                 rows += row
                 continue
             }
-            val path = if (visible) row.path.split('/').joinToString("/", transform = VaultFolder::portable) else row.path
+            val path = if (visible) row.path.split('/').joinToString("/", transform = FolderNames::portable) else row.path
             val data = if (row.kind == "dir") "" else try {
                 other.outgoing(row)
             } catch (e: Exception) {

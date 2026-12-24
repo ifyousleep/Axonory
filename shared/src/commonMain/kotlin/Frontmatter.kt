@@ -1,13 +1,5 @@
 package com.ifyou.axonory.knowledge
 
-sealed class Property {
-    object Missing : Property()
-    object Invalid : Property()
-    data class Scalar(val value: String) : Property()
-    data class Sequence(val values: List<String>) : Property()
-    data class Mapping(val values: Map<String, Property>) : Property()
-}
-
 /** Offsets refer to the unmodified UTF-16 source, including BOM and CRLF. */
 internal class Header(
     val values: Map<String, Property>,

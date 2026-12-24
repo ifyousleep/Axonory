@@ -1,6 +1,15 @@
 package com.ifyou.axonory.knowledge
 
 import com.ifyou.axonory.vault.*
+import kotlin.native.HiddenFromObjC
+
+sealed class Property {
+    object Missing : Property()
+    object Invalid : Property()
+    data class Scalar(val value: String) : Property()
+    data class Sequence(val values: List<String>) : Property()
+    data class Mapping(val values: Map<String, Property>) : Property()
+}
 
 enum class TaskStatus(val token: String) {
     OPEN("open"), ACTIVE("in-progress"), BLOCKED("blocked"), DONE("done")
@@ -9,7 +18,6 @@ enum class TaskStatus(val token: String) {
 enum class Priority(val token: String) { HIGH("P1"), MEDIUM("P2"), LOW("P3") }
 
 data class WikiLink(val target: String, val alias: String?)
-private val wiki = Regex("""\[\[([^\[\]\r\n]+)]]""")
 
 data class KnowledgeNote(
     val version: Version,
@@ -41,26 +49,6 @@ data class KnowledgeNote(
         else -> null
     }
 }
-
-internal fun describe(version: Version, source: String): KnowledgeNote {
-    val header = parseHeader(source)
-    val links = wiki.findAll(source, header?.body ?: 0).map {
-        val raw = it.groupValues[1]
-        WikiLink(raw.substringBefore('|').substringBefore('#').trim(), raw.substringAfter('|', "").ifEmpty { null })
-    }.toList()
-    val fields = header?.values.orEmpty()
-    val inboxPreview = if (header != null && fields["type"] == Property.Scalar("note") &&
-        fields["status"] == Property.Scalar("inbox")) {
-        val start = header.body
-        val end = start + 512
-        if (source.length <= end) source.substring(start)
-        else source.substring(start, if (source[end].isLowSurrogate()) end - 1 else end) + "…"
-    } else null
-    return KnowledgeNote(version, fields, header == null, links, inboxPreview)
-}
-
-/** Properties of the registered text behind an editor. Unsaved changes do not count. */
-fun Document.describe(): KnowledgeNote? = version?.takeUnless { conflict }?.let { describe(it, registered) }
 
 data class NoteQuery(
     val project: String? = null, val type: String? = null,
@@ -96,5 +84,9 @@ class KnowledgeIndex internal constructor(private val notes: Map<String, Knowled
         }.sortedBy { it.path }.map { it.version })
     }
 
-    internal fun updated(note: KnowledgeNote) = KnowledgeIndex(notes + (note.version.noteId to note))
+    @HiddenFromObjC
+    fun updated(note: KnowledgeNote) = KnowledgeIndex(notes + (note.version.noteId to note))
 }
+
+@HiddenFromObjC
+fun knowledgeIndex(notes: List<KnowledgeNote>) = KnowledgeIndex(notes.associateBy { it.version.noteId })

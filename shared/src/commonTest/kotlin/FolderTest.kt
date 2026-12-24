@@ -235,11 +235,11 @@ class FolderTest {
             val result = vault.create(name, "")
             assertEquals(Status.FAILED, result.status, name)
             assertEquals(name, result.problem?.path)
-            assertTrue(VaultFolder.validName(VaultFolder.portable(name)))
+            assertTrue(FolderNames.valid(FolderNames.portable(name)))
         }
         assertEquals(Status.FAILED, vault.create(".axonory/a.md", "").status)
-        assertEquals("Что дальше-.md", VaultFolder.portable("Что дальше?.md"))
-        assertEquals("a---", VaultFolder.portable("a. ."))
+        assertEquals("Что дальше-.md", FolderNames.portable("Что дальше?.md"))
+        assertEquals("a---", FolderNames.portable("a. ."))
     }
 
     @Test fun privateVaultMovesIntoAFolderWithItsIds() {
