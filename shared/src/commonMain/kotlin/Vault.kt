@@ -58,25 +58,43 @@ interface Vault {
     fun createCopy(id: DocumentId, text: String, conflict: Boolean): String?
 }
 
-class Outcome(val document: Document, val message: String, val success: Boolean)
+class Outcome(val document: Document, val message: String, val success: Boolean, val status: Status = if (success) Status.OK else Status.FAILED)
 
 /** Confined to a serial worker. A save returns a new session, never retargets queued edits. */
 class Document private constructor(
-    private val store: Vault,
+    private val store: Vault?,
     val id: DocumentId,
     private val note: Note,
     val initial: String,
     val notice: String,
 ) {
+    private var binding: Binding? = null
+    val version get() = binding?.version
+
+    internal constructor(binding: Binding, note: Note, initial: String, notice: String) :
+        this(null, binding.version.address, note, initial, notice) { this.binding = binding }
+
     val body = note.body
 
-    fun checkpoint(value: String): Boolean =
-        store.persist(id, if (body == value) null else note.checkpoint(value))
+    fun checkpoint(value: String): Boolean {
+        val data = if (body == value) null else note.checkpoint(value)
+        return binding?.checkpoint(data) ?: store!!.persist(id, data)
+    }
 
     fun save(value: String): Outcome {
         if (value == body) return Outcome(this, "Нет изменений", false)
         if (!checkpoint(value)) return Outcome(this, "Ошибка записи черновика. Оставьте редактор открытым.", false)
         val text = note.render(value)
+        binding?.let {
+            val result = it.vault.update(it.version, note, text, requireNotNull(it.data))
+            return Outcome(result.document ?: this, when (result.status) {
+                Status.OK -> "Сохранено"
+                Status.CONFLICT -> "Конфликт. Черновик сохранён. Проверьте рабочий файл."
+                Status.ACCESS -> "Нет доступа. Проверьте права и повторите."
+                Status.FAILED -> "Не удалось подтвердить запись. Откройте заметку заново."
+            }, result.status == Status.OK, result.status)
+        }
+        val store = requireNotNull(store)
         val result = store.replace(id, note, text)
         val conflict = result == SaveResult.CONFLICT
         val target = when (result) {

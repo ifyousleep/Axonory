@@ -6,7 +6,7 @@ private let manager = FileManager.default
 func demoRoot() throws -> URL {
     let root = try manager.url(for: .applicationSupportDirectory, in: .userDomainMask,
                                appropriateFor: nil, create: true)
-        .appendingPathComponent("dev.secondbrain.prototype", isDirectory: true)
+        .appendingPathComponent(Bundle.main.bundleIdentifier!, isDirectory: true)
     try manager.createDirectory(at: root, withIntermediateDirectories: true)
     let demo = root.appendingPathComponent("Demo", isDirectory: true)
     if !manager.fileExists(atPath: demo.path) {

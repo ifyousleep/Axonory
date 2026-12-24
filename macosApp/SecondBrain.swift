@@ -13,37 +13,55 @@ struct SecondBrain: App {
     }
 }
 
-private enum Selection { case restore, demo, folder(URL) }
+private enum Selection { case restore, demo, folder(URL), working(String) }
 
-private func connect(_ selection: Selection) throws -> (LocalVault, [Item]) {
+private func supportFolder() throws -> URL {
+    try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                appropriateFor: nil, create: true)
+        .appendingPathComponent(Bundle.main.bundleIdentifier!, isDirectory: true)
+}
+
+private func connect(_ selection: Selection) throws -> (Browser, [Item], [String]) {
     let defaults = UserDefaults.standard
-    let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
-                                              appropriateFor: nil, create: true)
-        .appendingPathComponent("dev.secondbrain.prototype", isDirectory: true)
-    var selected: URL?
+    let support = try supportFolder()
+    let roots = support.appendingPathComponent("Working")
+    let drafts = support.appendingPathComponent("Drafts")
+    let fs = FileManager.default
+    try fs.createDirectory(at: roots, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    close(try directory(roots.path))
+    let selected: String?
     switch selection {
-    case .restore:
-        if let data = defaults.data(forKey: "folder") {
-            var stale = false
-            selected = try URL(resolvingBookmarkData: data, options: [.withoutUI, .withoutMounting],
-                               relativeTo: nil, bookmarkDataIsStale: &stale)
+    case .restore: selected = defaults.string(forKey: "working")
+    case .folder: selected = UUID().uuidString.lowercased()
+    case .working(let id): selected = id
+    case .demo: selected = nil
+    }
+    let browser: Browser
+    if let selected {
+        guard UUID(uuidString: selected)?.uuidString.lowercased() == selected else { throw CocoaError(.fileReadUnknown) }
+        let root = roots.appendingPathComponent(selected)
+        if case .folder = selection {
+            try fs.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         }
-    case .folder(let url): selected = url
-    case .demo: break
+        let vault = try WorkingVault(files: PrivateFiles(root))
+        if case .folder(let source) = selection {
+            _ = try vault.initialize(source: LocalVault(root: source, drafts: drafts)).checked()
+        }
+        browser = WorkingBrowser(vault)
+    } else {
+        browser = try LocalVault(root: demoRoot(), drafts: drafts, demo: true)
     }
-    let root = try selected ?? demoRoot()
-    let vault = try LocalVault(root: root, drafts: support.appendingPathComponent("Drafts"), demo: selected == nil)
-    if case .restore = selection, selected != nil, defaults.string(forKey: "identity") != vault.identity {
-        throw CocoaError(.fileReadNoPermission)
-    }
-    let items = try vault.list("")
-    defaults.set(try selected?.bookmarkData(), forKey: "folder")
-    defaults.set(vault.identity, forKey: "identity")
-    return (vault, items)
+    let items = try browser.list("")
+    let ids = try fs.contentsOfDirectory(atPath: roots.path).filter {
+        UUID(uuidString: $0) != nil && fs.fileExists(atPath: roots.appendingPathComponent($0 + "/index").path)
+    }.sorted()
+    defaults.set(selected, forKey: "working")
+    return (browser, items, ids)
 }
 
 private final class Editor: ObservableObject {
-    @Published var store: LocalVault?
+    @Published var store: Browser?
+    @Published var ids = [String]()
     @Published var folder = ""
     @Published var files = [Item]()
     @Published var doc: VaultCore.Document?
@@ -67,7 +85,13 @@ private final class Editor: ObservableObject {
                 switch result {
                 case .success(let value): apply(value)
                 case .failure(let error):
-                    self.message = "Проверьте доступ к папке, UTF-8 и черновик. \(error.localizedDescription)"
+                    if (error as NSError).domain == "Vault" {
+                        self.message = error.localizedDescription
+                    } else if (error as? CocoaError)?.code == .fileWriteFileExists {
+                        self.message = "Для экспорта выберите пустую папку."
+                    } else {
+                        self.message = "Проверьте доступ, имя, UTF-8 и черновик. Запись не подтверждена."
+                    }
                 }
             }
         }
@@ -81,23 +105,32 @@ private final class Editor: ObservableObject {
         }) { apply() }
     }
 
-    func choose() {
+    func choose(export: Bool = false) {
         guard !busy else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
-        panel.canCreateDirectories = false
-        panel.prompt = "Выбрать"
-        if panel.runModal() == .OK, let url = panel.url { select(.folder(url)) }
+        panel.canCreateDirectories = export
+        panel.prompt = export ? "Экспорт в пустую папку" : "Импорт"
+        if panel.runModal() == .OK, let url = panel.url {
+            guard export else { select(.folder(url)); return }
+            guard let working = store as? WorkingBrowser else { return }
+            perform({
+                let target = try LocalVault(root: url, drafts: supportFolder().appendingPathComponent("Drafts"))
+                guard try target.childrenAt(folder: "").isEmpty else { throw CocoaError(.fileWriteFileExists) }
+                return try working.vault.exportTo(target: target).checked()
+            }) { _ in self.message = "Экспорт завершён" }
+        }
         else { message = "Выбор отменён" }
     }
 
     func select(_ selection: Selection) {
-        var next: (LocalVault, [Item])?
+        var next: (Browser, [Item], [String])?
         transition({ next = try connect(selection) }) {
             guard let next else { return }
             self.store = next.0
+            self.ids = next.2
             self.files = next.1
             self.folder = ""
             self.doc = nil
@@ -137,6 +170,27 @@ private final class Editor: ObservableObject {
         }
     }
 
+    func changePath(_ path: String, move: Bool) {
+        guard let working = store as? WorkingBrowser else { return }
+        let version = doc?.version
+        guard !move || version != nil else { return }
+        var target: VaultCore.Document?
+        var items = [Item]()
+        transition({
+            let result = move ? working.vault.rename(version: version!, path: path)
+                : working.vault.create(path: path, text: "")
+            target = try result.checked().document
+            items = (try? working.list(Paths.shared.parent(path: path))) ?? []
+        }) {
+            guard let target else { return }
+            self.files = items
+            self.folder = target.id.folder
+            self.doc = target
+            self.draft = target.initial
+            self.message = "Готово"
+        }
+    }
+
     func save() {
         guard let doc, let store else { return }
         let text = draft
@@ -156,11 +210,14 @@ private final class Editor: ObservableObject {
 
 private struct VaultView: View {
     @ObservedObject var editor: Editor
+    @State private var changing = false
+    @State private var moving = false
+    @State private var path = ""
 
     var body: some View {
         NavigationSplitView {
             VStack(alignment: .leading) {
-                Text(editor.store?.root.lastPathComponent ?? "SecondBrain").font(.headline)
+                Text(editor.store?.label ?? "SecondBrain").font(.headline)
                 if !editor.folder.isEmpty {
                     Button("‹ Вверх") {
                         editor.browse(Paths.shared.parent(path: editor.folder), directory: true)
@@ -176,7 +233,26 @@ private struct VaultView: View {
                             .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                     }.buttonStyle(.plain)
                 }
-                Button("Демо") { editor.select(.demo) }
+                if editor.store is WorkingBrowser {
+                    Button("Создать") {
+                        path = editor.folder.isEmpty ? "" : editor.folder + "/"
+                        moving = false
+                        changing = true
+                    }
+                    Button("Перенести") {
+                        path = editor.doc?.id.path ?? ""
+                        moving = true
+                        changing = true
+                    }.disabled(editor.doc == nil || !editor.draft.utf8.elementsEqual((editor.doc?.body ?? "").utf8))
+                    Button("Экспорт") { editor.choose(export: true) }
+                        .disabled(!editor.draft.utf8.elementsEqual((editor.doc?.body ?? "").utf8))
+                }
+                Menu("Хранилища") {
+                    Button("Демо") { editor.select(.demo) }
+                    ForEach(editor.ids, id: \.self) { id in
+                        Button("Рабочий · " + id.prefix(8)) { editor.select(.working(id)) }
+                    }
+                }
             }
             .padding()
             .navigationSplitViewColumnWidth(min: 190, ideal: 235)
@@ -197,10 +273,15 @@ private struct VaultView: View {
             }
             .padding()
             .toolbar {
-                Button("Выбрать папку", action: editor.choose).keyboardShortcut("o")
+                Button("Импорт") { editor.choose() }.keyboardShortcut("o")
                 Button("Сохранить", action: editor.save).keyboardShortcut("s")
                     .disabled(editor.doc == nil || editor.draft.utf8.elementsEqual((editor.doc?.body ?? "").utf8))
             }
+        }
+        .alert("Путь от корня с .md", isPresented: $changing) {
+            TextField("Путь", text: $path)
+            Button("Применить") { editor.changePath(path, move: moving) }
+            Button("Отмена", role: .cancel) {}
         }
         .disabled(editor.busy)
         .frame(minWidth: 650, minHeight: 370)

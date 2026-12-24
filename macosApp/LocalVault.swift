@@ -6,19 +6,26 @@ private let fs = FileManager.default
 private let paths = Paths.shared
 private let denied = CocoaError(.fileReadNoPermission)
 
-private func directory(_ path: String) throws -> Int32 {
+func directory(_ path: String) throws -> Int32 {
     let fd = Darwin.open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
     guard fd >= 0 else { throw denied }
     return fd
 }
 
-private func fingerprint(_ fd: Int32) throws -> String {
+func fingerprint(_ fd: Int32) throws -> String {
     var info = stat()
     guard fstat(fd, &info) == 0 else { throw denied }
     return "\(info.st_dev):\(info.st_ino):\(info.st_birthtimespec.tv_sec):\(info.st_birthtimespec.tv_nsec)"
 }
 
-final class LocalVault: NSObject, Vault {
+protocol Browser {
+    var label: String { get }
+    func list(_ folder: String) throws -> [Item]
+    func open(_ path: String) throws -> VaultCore.Document
+}
+
+final class LocalVault: NSObject, Vault, Browser, ImportSource, ExportTarget {
+    var label: String { root.lastPathComponent }
     let identity: String
     let root: URL
     private let drafts: URL
@@ -53,7 +60,8 @@ final class LocalVault: NSObject, Vault {
         var fd = try directory(root.path)
         do {
             guard try fingerprint(fd) == token else { throw denied }
-            for part in folder.split(separator: "/") {
+            for part in (folder as NSString).pathComponents {
+                guard paths.validName(name: part) else { throw denied }
                 let next = openat(fd, String(part), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
                 guard next >= 0 else { throw denied }
                 close(fd)
@@ -80,7 +88,13 @@ final class LocalVault: NSObject, Vault {
         return try draftDirectory(id.directoryKey).appendingPathComponent(id.draftName)
     }
 
-    func list(_ folder: String) throws -> [Item] {
+    func legacy(path: String) throws -> FileValue {
+        guard let id = paths.document(vault: identity, path: path) else { throw denied }
+        let url = try checkpoint(id)
+        return FileValue(text: fs.fileExists(atPath: url.path) ? try DemoFile(url).read() : nil)
+    }
+
+    func childrenAt(folder: String) throws -> [Item] {
         let fd = try parent(folder)
         guard let dir = fdopendir(fd) else { close(fd); throw denied }
         defer { closedir(dir) }
@@ -95,12 +109,14 @@ final class LocalVault: NSObject, Vault {
             let name = withUnsafePointer(to: &entry.pointee.d_name) {
                 String(validatingUTF8: UnsafeRawPointer($0).assumingMemoryBound(to: CChar.self))
             }
-            guard let name, paths.validName(name: name) else { continue }
+            guard let name else { throw denied }
+            if name == "." || name == ".." { continue }
+            guard paths.validName(name: name) else { throw denied }
             guard names.insert(name.lowercased()).inserted else { throw denied }
             var info = stat()
             guard fstatat(fd, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else { throw denied }
             let kind = info.st_mode & S_IFMT
-            guard kind == S_IFDIR || kind == S_IFREG else { continue }
+            guard kind == S_IFDIR || kind == S_IFREG else { throw denied }
             if demo && folder.isEmpty && name.hasSuffix(".md.draft") && kind == S_IFREG {
                 guard let id = paths.document(vault: identity, path: String(name.dropLast(6))) else { throw denied }
                 let destination = try checkpoint(id)
@@ -111,6 +127,11 @@ final class LocalVault: NSObject, Vault {
             }
             items.append(Item(name: name, directory: kind == S_IFDIR, hasDraft: false))
         }
+        return items
+    }
+
+    func list(_ folder: String) throws -> [Item] {
+        let items = try childrenAt(folder: folder)
         let key = paths.directoryKey(vault: identity, folder: folder)
         let files = try fs.contentsOfDirectory(atPath: draftDirectory(key).path)
         guard let result = paths.listing(entries: items, drafts: files.compactMap { paths.fromDraft(filename: $0) }),
@@ -119,7 +140,7 @@ final class LocalVault: NSObject, Vault {
         return result
     }
 
-    private func read(_ fd: Int32, _ name: String) throws -> String? {
+    private func bytes(_ fd: Int32, _ name: String) throws -> Data? {
         let raw = openat(fd, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         if raw < 0 && errno == ENOENT { return nil }
         guard raw >= 0 else { throw denied }
@@ -131,6 +152,43 @@ final class LocalVault: NSObject, Vault {
         try verifyName(raw, name)
         let bytes = try handle.read(upToCount: 4194305) ?? Data()
         guard bytes.count == info.st_size else { throw denied }
+        return bytes
+    }
+
+    func load(path: String, binary: Bool) throws -> String {
+        let fd = try parent(paths.parent(path: path))
+        defer { close(fd) }
+        let name = (path as NSString).lastPathComponent
+        guard paths.validName(name: name) else { throw denied }
+        guard paths.validName(name: name), let data = try bytes(fd, name) else { throw denied }
+        if binary { return data.base64EncodedString() }
+        let text = String(decoding: data, as: UTF8.self)
+        guard text.utf8.elementsEqual(data) else { throw denied }
+        return text
+    }
+
+    func add(path: String, binary: Bool, data: String?) throws -> Status {
+        guard !path.isEmpty, paths.validFolder(path: path) else { throw denied }
+        let fd = try parent(paths.parent(path: path))
+        defer { close(fd) }
+        let name = (path as NSString).lastPathComponent
+        guard paths.validName(name: name) else { throw denied }
+        guard let data else {
+            if mkdirat(fd, name, 0o700) == 0 { return .ok }
+            return errno == EEXIST ? .conflict : .access
+        }
+        guard let payload = binary ? Data(base64Encoded: data) : Data(data.utf8) else { throw denied }
+        let raw = openat(fd, name, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+        guard raw >= 0 else { return errno == EEXIST ? .conflict : .access }
+        let handle = FileHandle(fileDescriptor: raw, closeOnDealloc: true)
+        try handle.write(contentsOf: payload)
+        try handle.synchronize()
+        try handle.close()
+        return try bytes(fd, name) == payload ? .ok : .failed
+    }
+
+    private func read(_ fd: Int32, _ name: String) throws -> String? {
+        guard let bytes = try bytes(fd, name) else { return nil }
         let text = String(decoding: bytes, as: UTF8.self)
         return text.utf8.elementsEqual(bytes) ? text : nil
     }

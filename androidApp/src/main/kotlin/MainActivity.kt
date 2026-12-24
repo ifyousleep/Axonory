@@ -1,7 +1,7 @@
 package dev.secondbrain.prototype
 
 import android.app.Application
-import android.content.Intent
+import java.util.UUID
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -39,7 +39,7 @@ private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
 class Editor(private val app: Application) : AndroidViewModel(app) {
     var files by mutableStateOf(emptyList<Item>())
     var folder by mutableStateOf("")
-    var storage by mutableStateOf<Storage?>(null)
+    var storage by mutableStateOf<Browser?>(null)
     var selected by mutableStateOf<Document?>(null)
     var draft by mutableStateOf("")
     var message by mutableStateOf("")
@@ -48,6 +48,8 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
     private var pendingTree: Uri? = null
     private val prefs get() = app.getSharedPreferences("vault", 0)
 
+    var ids by mutableStateOf(emptyList<String>())
+    private val roots get() = app.noBackupFilesDir.canonicalFile.resolve("Working")
     init { switch(null, restore = true) }
 
     private fun <T> perform(error: String, work: () -> T, apply: (T) -> Unit) {
@@ -68,32 +70,62 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun switch(uri: Uri?, restore: Boolean = false) {
+    fun switch(uri: Uri?, restore: Boolean = false, id: String? = null) {
         if (busy && uri != null) {
             pendingTree = uri
             return
         }
         val old = selected
         val value = draft
-        perform("Не удалось открыть папку или записать черновик. Выберите локальную папку заново.", {
+        perform("Не удалось открыть хранилище. Для импорта выберите локальную папку основного тома с UTF-8 Markdown.", {
             check(old?.checkpoint(value) != false)
-            val previous = prefs.getString("tree", null)?.let(Uri::parse)
-            val chosen = if (restore) previous else uri
-            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-            val drafts = app.noBackupFilesDir.resolve("Drafts")
-            val next = if (chosen == null) Demo(demoRoot(app), drafts) else {
-                Tree(app.contentResolver, chosen, drafts)
+            val chosen = when {
+                restore -> prefs.getString("working", null)
+                uri != null -> UUID.randomUUID().toString()
+                else -> id
+            }
+            val next = if (chosen == null) Demo(demoRoot(app), app.noBackupFilesDir.resolve("Drafts")) else {
+                require(UUID.fromString(chosen).toString() == chosen)
+                check(roots == roots.canonicalFile)
+                val root = roots.resolve(chosen)
+                if (uri != null) check(root.mkdirs())
+                val vault = WorkingVault(PrivateFiles(root))
+                if (uri != null) vault.initialize(Tree(app.contentResolver, uri, app.noBackupFilesDir.resolve("Drafts"))).checked()
+                WorkingBrowser(vault)
             }
             val items = next.list("")
-            if (!restore && chosen != null) app.contentResolver.takePersistableUriPermission(chosen, flags)
-            check(prefs.edit().putString("tree", chosen?.toString()).commit())
-            if (previous != null && previous != chosen) {
-                runCatching { app.contentResolver.releasePersistableUriPermission(previous, flags) }
-            }
-            next to items
-        }) { (next, items) ->
+            val available = roots.listFiles().orEmpty().filter {
+                Paths.validName(it.name) && it.resolve("index").isFile
+            }.map { it.name }.sorted()
+            check(prefs.edit().putString("working", chosen).commit())
+            Triple(next, items, available)
+        }) { (next, items, available) ->
             storage = next
+            ids = available
             show("", items)
+        }
+    }
+
+    fun export(uri: Uri) {
+        val vault = (storage as? WorkingBrowser)?.vault ?: return
+        perform("Ошибка экспорта. Проверьте доступ и выберите пустую локальную папку.", {
+            val tree = Tree(app.contentResolver, uri, app.noBackupFilesDir.resolve("Drafts"))
+            check(tree.childrenAt("").isEmpty())
+            vault.exportTo(tree).checked()
+        }) { message = "Экспорт завершён" }
+    }
+
+    fun changePath(path: String) {
+        val vault = (storage as? WorkingBrowser)?.vault ?: return
+        val version = selected?.version
+        perform("Проверьте ревизию, свободное имя и существование папки.", {
+            val result = if (version == null) vault.create(path, "") else vault.rename(version, path)
+            requireNotNull(result.checked().document)
+        }) {
+            folder = it.id.folder
+            selected = it
+            draft = it.initial
+            message = "Готово"
         }
     }
 
@@ -163,19 +195,44 @@ private fun VaultScreen(editor: Editor) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) {
         if (it != null) editor.switch(it) else editor.message = "Выбор отменён"
     }
+    val exportPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) {
+        if (it != null) editor.export(it)
+    }
+    var menu by remember { mutableStateOf(false) }
+    var path by remember { mutableStateOf<String?>(null) }
+    val managed = editor.storage is WorkingBrowser
+    if (path != null) AlertDialog(
+        onDismissRequest = { path = null },
+        title = { Text("Путь от корня с .md") },
+        text = { OutlinedTextField(path.orEmpty(), { path = it }, singleLine = true) },
+        confirmButton = { TextButton({ editor.changePath(path.orEmpty()); path = null }) { Text("Применить") } }
+    )
     fun back() = editor.browse(if (doc == null) Paths.parent(editor.folder) else editor.folder)
     BackHandler(doc != null || editor.folder.isNotEmpty() || editor.busy) { if (enabled) back() }
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton({ picker.launch(null) }, enabled = enabled) { Text("Выбрать папку") }
-            TextButton({ editor.switch(null) }, enabled = enabled) { Text("Демо") }
+            OutlinedButton({ picker.launch(null) }, enabled = enabled) { Text("Импорт") }
+            Box {
+                TextButton({ menu = true }, enabled = enabled) { Text("Хранилища") }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem({ Text("Демо") }, { menu = false; editor.switch(null) })
+                    for (id in editor.ids) DropdownMenuItem({ Text("Рабочий · " + id.take(8)) },
+                        { menu = false; editor.switch(null, id = id) })
+                }
+            }
+            if (managed && doc == null) TextButton({
+                editor.message = "Выберите пустую папку для экспорта"
+                exportPicker.launch(null)
+            }, enabled = enabled) { Text("Экспорт") }
         }
         Text(editor.storage?.label ?: "SecondBrain", color = MaterialTheme.colorScheme.primary)
         Text(doc?.id?.path ?: editor.folder.ifEmpty { "/" }, style = MaterialTheme.typography.titleMedium)
         if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (editor.message.isNotEmpty()) Text(editor.message)
         if (doc == null) {
+            if (managed) TextButton({ path = if (editor.folder.isEmpty()) "" else editor.folder + "/" },
+                enabled = enabled) { Text("Создать") }
             if (editor.folder.isNotEmpty()) TextButton(::back, enabled = enabled) { Text("‹ Вверх") }
             LazyColumn {
                 items(editor.files) { item ->
@@ -189,8 +246,10 @@ private fun VaultScreen(editor: Editor) {
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(::back, enabled = enabled) { Text("‹ Назад") }
+                if (managed) TextButton({ path = doc.id.path },
+                    enabled = enabled && doc.body == editor.draft) { Text("Перенести") }
                 Button(editor::save, enabled = enabled && doc.body != editor.draft) {
-                    Text(if (editor.storage is Tree) "Сохранить копию" else "Сохранить")
+                    Text("Сохранить")
                 }
             }
             key(doc) {
