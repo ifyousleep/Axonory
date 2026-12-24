@@ -18,6 +18,14 @@ class InboxRow(note: KnowledgeNote) {
     val text = requireNotNull(note.inboxPreview)
 }
 
+/** What a deletion of a project touches. Its cards stay unless the user moves them. */
+class Impact(val project: String, val tasks: Int, val notes: Int, val targets: List<KnowledgeNote>) {
+    val cards = tasks + notes
+    /** Counters read well after a colon whatever the number is. */
+    val summary = "В корзину переместится только описание проекта. Связанные задачи: $tasks, заметки: $notes. Они не удаляются" +
+        if (targets.isEmpty()) " и останутся в проекте без описания." else ", выберите, что с ними сделать."
+}
+
 class Backlog(private val index: KnowledgeIndex, selected: String?, unread: List<Problem> = emptyList()) {
     /** Structured fields from this snapshot. Clients must not parse TaskRow.label. */
     fun note(id: String): KnowledgeNote? = index.get(id)
@@ -27,6 +35,16 @@ class Backlog(private val index: KnowledgeIndex, selected: String?, unread: List
     private val byName = projectNotes.groupBy { projectKey(requireNotNull(it.project)) }
     val destinations = byName.values.mapNotNull { it.singleOrNull() }
         .filter { validProject(requireNotNull(it.project)) }
+    /** Null for everything but the only description of a project. Deleting one of several leaves the project. */
+    fun impact(noteId: String): Impact? {
+        val note = index.get(noteId)?.takeIf { it.type == "project" } ?: return null
+        val project = note.project?.takeIf { byName[projectKey(it)]?.size == 1 } ?: return null
+        val cards = index.cards(project)
+        val tasks = cards.count { it.type == "task" }
+        return Impact(project, tasks, cards.size - tasks, destinations.filter { it.version != note.version }.sortedBy { it.project })
+    }
+    /** The description that a deletion of the project removes. */
+    fun description(project: String) = projectNotes.singleOrNull { it.project == project }
     fun hasDescription(name: String) = projectKey(name) in byName
     private val paths by lazy { notes.mapTo(mutableSetOf()) { nfc(it.path).lowercase() } }
     fun containsPath(path: String) = nfc(path).lowercase() in paths
@@ -93,6 +111,9 @@ private fun demoActions(vault: String, index: KnowledgeIndex, board: Backlog) = 
     }
 }
 
+/** The board is read again after every attempt, so it is current even when the message reports a refusal. */
+class Removed(val done: Boolean, val message: String, val result: BoardResult)
+
 /** One instance per managed browser. Re-entering the board always scans committed files. */
 class BoardController(private val vault: WorkingVault) {
     private val workspace = Workspace(vault)
@@ -101,6 +122,13 @@ class BoardController(private val vault: WorkingVault) {
     private var pending: Capture? = null
     fun capture(text: String): Capture =
         pending?.takeIf { it.text == text } ?: Capture(vault.identity, text).also { pending = it }
+
+    fun trash(): TrashList = workspace.trash()
+
+    fun remove(project: String?, command: Removal): Removed {
+        val result = workspace.execute(command)
+        return Removed(result.status == Status.OK, result.message, show(project, null))
+    }
 
     fun show(project: String?, change: WorkflowCommand?): BoardResult {
         val status = when (change) {
