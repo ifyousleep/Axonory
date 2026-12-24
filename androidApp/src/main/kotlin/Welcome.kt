@@ -78,10 +78,10 @@ internal fun Welcome(editor: Editor, actions: VaultActions) {
                     style = MaterialTheme.typography.titleMedium)
             }
             items(editor.links.entries.toList(), key = { it.key }) { (id, link) ->
-                Known(link.name, link.path, "Отключить", { editor.askVaultRemoval(id) }) { editor.switch(null, id = id) }
+                Known(link.name, link.path, "Отключить", { editor.askVaultRemoval(id) }) { editor.openVault(id) }
             }
             items(editor.ids, key = { it }) { id ->
-                Known("Рабочий · " + id.take(8), "Внутри приложения", "Удалить", { editor.askVaultRemoval(id) }) { editor.switch(null, id = id) }
+                Known(privateName(id), "Внутри приложения", "Удалить", { editor.askVaultRemoval(id) }) { editor.openVault(id) }
             }
         }
     }

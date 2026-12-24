@@ -12,6 +12,7 @@ import java.security.MessageDigest
 import java.util.Base64
 import java.util.UUID
 
+/** The open files of the window. A refusal arrives as an exception, which the writer explains. */
 interface Browser {
     val label: String
     fun list(folder: String): List<Item>
@@ -20,14 +21,18 @@ interface Browser {
 
 /** A private vault has no location, its files are reachable only through the app. */
 class WorkingBrowser(val vault: WorkingVault, val location: FolderLink? = null) : Browser {
-    override val label = location?.name ?: ("Рабочий · " + vault.identity.take(8))
-    override fun list(folder: String) = vault.list(folder).checked().items
-    override fun open(path: String) = requireNotNull(vault.read(path).checked().document)
+    val identity get() = vault.identity
+    val notes: Notes get() = vault
+    override val label = location?.name ?: privateName(identity)
+    override fun list(folder: String) = notes.list(folder).checked().items
+    override fun open(path: String) = requireNotNull(notes.read(path).checked().document)
 }
 
 class VaultError(val result: VaultResult) : Exception(result.problem?.text ?: result.status.name)
 
 fun VaultResult.checked() = apply { if (status != Status.OK) throw VaultError(this) }
+
+internal fun privateName(id: String) = "Рабочий · " + id.take(8)
 
 private const val ERASED = ".deleted"
 

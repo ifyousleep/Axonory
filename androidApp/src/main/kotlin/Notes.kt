@@ -38,7 +38,7 @@ internal fun LazyListScope.notes(editor: Editor, focus: FocusRequester) {
     val enabled = !editor.busy
     val folder = editor.folder
     item(key = "/") {
-        if (editor.storage is Demo) Button({ editor.switch(null, sample = true) }, inset, enabled) {
+        if (editor.storage is Demo) Button({ editor.openExample() }, inset, enabled) {
             Text("Создать пример задач")
         }
         if (folder.isNotEmpty()) {
@@ -140,7 +140,7 @@ private fun Trail(folder: String, enabled: Boolean, open: (String) -> Unit) {
 
 @Composable
 internal fun PathScreen(editor: Editor, form: PathForm) {
-    val vault = (editor.storage as WorkingBrowser).vault.identity
+    val vault = (editor.storage as WorkingBrowser).identity
     val enabled = !editor.busy
     val problem = form.problem(vault)
     var confirm by rememberSaveable { mutableStateOf(false) }
