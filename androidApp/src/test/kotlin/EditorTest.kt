@@ -3,6 +3,9 @@ package com.ifyou.axonory
 import android.content.SharedPreferences
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import com.ifyou.axonory.files.Demo
+import com.ifyou.axonory.files.Vaults
+import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.knowledge.*
 import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.workflow.ChangePriority

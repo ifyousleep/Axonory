@@ -4,7 +4,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose") version "2.5.0" apply false
 }
 
-// Modules keep the direction of the layers, this task keeps their edges clean. See docs/architecture.
+// Modules keep the direction of the layers, checkBoundaries keeps their edges and those of both apps clean. See docs/architecture.
 val layers = mapOf(
     ":core:domain" to emptySet(),
     ":core:application" to setOf(":core:domain"),
@@ -12,9 +12,24 @@ val layers = mapOf(
     ":shared" to setOf(":core:domain", ":core:application", ":core:data")
 )
 
+// Both apps keep everything that touches the disk in the folder files. The rest works with contracts of the core.
+class App(val sources: String, vararg disk: String) {
+    val disk = Regex("\\b(WorkingVault|WorkingFiles|PrivateFiles|FolderFiles|${disk.joinToString("|")})\\b")
+}
+val apps = listOf(
+    App("androidApp/src/main/kotlin", "ContentResolver", "contentResolver", "DocumentsContract", "SharedPreferences",
+        "getSharedPreferences", "java\\.io", "java\\.nio", "com\\.ifyou\\.axonory\\.(storage|sample)"),
+    App("macosApp", "FileManager", "FileHandle", "LocalVault", "contentsOf(File)?", "write\\(to")
+)
+// The open vault itself behind its contracts.
+val bypass = Regex("\\b(own|store|browser)[?!]?\\.vault\\b")
+// A second queue would break the order of the only writer.
+val queues = Regex("\\bExecutors\\.|\\bDispatchQueue\\(label")
+val writers = setOf("androidApp/src/main/kotlin/MainActivity.kt", "macosApp/Writer.swift")
+
 val checkBoundaries = tasks.register("checkBoundaries") {
     group = "verification"
-    description = "Fails when a layer of the core gains a dependency or platform code that it must not have."
+    description = "Fails when a layer of the core or a screen reaches for something that belongs to another layer."
     val declared = provider {
         layers.keys.associateWith { path ->
             project(path).configurations.filter { it.name.matches(Regex(".*Main(Api|Implementation|CompileOnly|RuntimeOnly)")) }
@@ -24,6 +39,12 @@ val checkBoundaries = tasks.register("checkBoundaries") {
     }
     val sources = layers.keys.associateWith { path ->
         project(path).fileTree("src") { include("*Main/**/*.kt") }
+    }
+    val root = rootDir
+    val screens = apps.associateWith { fileTree(it.sources) { include("**/*.kt", "**/*.swift"); exclude("files/**", "tests/**", "build/**") } }
+    val main = provider {
+        project(":androidApp").configurations.filter { it.name in setOf("implementation", "api") }
+            .flatMap { it.dependencies }.filterIsInstance<ProjectDependency>().map { it.path }.toSet()
     }
     // Names of files are data, so the storage may have such strings.
     val wordless = setOf(":core:domain", ":core:application")
@@ -41,6 +62,18 @@ val checkBoundaries = tasks.register("checkBoundaries") {
             // Two such files make one JVM class, which breaks the Android build.
             val name = file.useLines { it.first() }.removePrefix("package ") + "." + file.name
             classes.put(name, path)?.let { problems += "$name exists in $it and $path" }
+        }
+        for (extra in main.get() - ":shared") problems += ":androidApp must not depend on $extra"
+        fun lines(file: File, visit: (place: String, code: String) -> Unit) {
+            val name = file.relativeTo(root).invariantSeparatorsPath
+            file.readLines().forEachIndexed { i, line -> visit("$name:${i + 1}", line.substringBefore("//")) }
+        }
+        for ((app, files) in screens) {
+            if (files.isEmpty) problems += "${app.sources} has no sources, so nothing is checked"
+            for (file in files) lines(file) { place, code ->
+                (app.disk.find(code) ?: bypass.find(code))?.let { problems += "$place must leave ${it.value} to the folder files" }
+                if (place.substringBeforeLast(':') !in writers && queues.containsMatchIn(code)) problems += "$place must not have a queue of its own"
+            }
         }
         if (problems.isNotEmpty()) throw GradleException(problems.joinToString("\n"))
     }

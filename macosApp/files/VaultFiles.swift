@@ -39,6 +39,9 @@ enum VaultFiles {
         set { UserDefaults.standard.set(newValue, forKey: "working") }
     }
 
+    /// Where a new vault is offered to be made.
+    static var documents: URL? { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first }
+
     /// Private vaults by UUID.
     static func ids() throws -> [String] {
         let fs = FileManager.default, roots = try privateRoots()

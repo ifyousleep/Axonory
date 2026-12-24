@@ -8,16 +8,16 @@ cp fixtures/*.md "$app/Contents/Resources/Demo/"
 mkdir -p "$app/Contents/Resources/ru.lproj"
 cp macosApp/Info.plist "$app/Contents/"
 compile() { xcrun swiftc -target arm64-apple-macos14.0 -F shared/build/bin/macosArm64/debugFramework -framework VaultCore "$@"; }
-compile -parse-as-library macosApp/*.swift -o "$app/Contents/MacOS/Axonory" & jobs=($!)
+compile -parse-as-library macosApp/{,files/}*.swift -o "$app/Contents/MacOS/Axonory" & jobs=($!)
 if [[ "${1:-}" == test ]]; then
     # Independent programs, so they compile at the same time.
-    compile macosApp/{DemoFile,LocalVault,PrivateFiles,FolderFiles,Place}.swift macosApp/tests/main.swift \
+    compile macosApp/files/{DemoFile,LocalVault,PrivateFiles,FolderFiles}.swift macosApp/Place.swift macosApp/tests/main.swift \
         -o macosApp/build/FileTest & jobs+=($!)
     plist=macosApp/build/EditorTest.plist
     cp macosApp/Info.plist "$plist"
     plutil -replace CFBundleIdentifier -string com.ifyou.axonory.test "$plist"
     compile -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker "$plist" \
-        $(ls macosApp/*.swift | grep -v /Axonory.swift) macosApp/tests/editor/main.swift -o macosApp/build/EditorTest & jobs+=($!)
+        $(ls macosApp/{,files/}*.swift | grep -v /Axonory.swift) macosApp/tests/editor/main.swift -o macosApp/build/EditorTest & jobs+=($!)
 fi
 for job in "${jobs[@]}"; do wait "$job"; done
 codesign --force --sign - "$app"

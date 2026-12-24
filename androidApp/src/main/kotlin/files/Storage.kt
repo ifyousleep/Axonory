@@ -1,4 +1,4 @@
-package com.ifyou.axonory
+package com.ifyou.axonory.files
 
 import android.content.ContentResolver
 import android.net.Uri

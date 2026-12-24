@@ -105,7 +105,7 @@ final class VaultController: ObservableObject {
         panel.nameFieldLabel = "Имя:"
         panel.nameFieldStringValue = "Мои заметки"
         panel.prompt = "Создать"
-        panel.directoryURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        panel.directoryURL = VaultFiles.documents
         guard panel.runModal() == .OK, let url = panel.url else { return }
         select(.create(url, copy: copy))
     }

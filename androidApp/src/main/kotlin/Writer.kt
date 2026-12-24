@@ -4,6 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.TextFieldValue
+import com.ifyou.axonory.files.Refusal
+import com.ifyou.axonory.files.VaultError
 import com.ifyou.axonory.notes.Document
 import com.ifyou.axonory.notes.Outcome
 import com.ifyou.axonory.texts.text

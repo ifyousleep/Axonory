@@ -17,6 +17,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.ifyou.axonory.files.Demo
+import com.ifyou.axonory.files.WorkingBrowser
+import com.ifyou.axonory.files.privateName
 import com.ifyou.axonory.views.*
 import com.ifyou.axonory.texts.problems
 

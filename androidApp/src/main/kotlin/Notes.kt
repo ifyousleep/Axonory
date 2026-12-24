@@ -26,6 +26,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import com.ifyou.axonory.files.Demo
+import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.vault.Item
 import com.ifyou.axonory.vault.Paths
 import kotlinx.coroutines.delay

@@ -3,6 +3,9 @@ package com.ifyou.axonory
 import androidx.compose.runtime.*
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import com.ifyou.axonory.files.Browser
+import com.ifyou.axonory.files.WorkingBrowser
+import com.ifyou.axonory.files.checked
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.notes.*
 import com.ifyou.axonory.texts.message
