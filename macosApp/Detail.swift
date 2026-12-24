@@ -1,7 +1,7 @@
 import SwiftUI
 import VaultCore
 
-/// The work area. Cards and the editor keep their former controls until their own stages.
+/// The work area: a card, the text of a file or a hint what to choose.
 struct Detail: View {
     @ObservedObject var editor: Editor
     var column: FocusState<Column?>.Binding
@@ -21,6 +21,16 @@ struct Detail: View {
             .accessibilityElement(children: .contain).accessibilityLabel("Рабочая область")
             .toolbar {
                 ToolbarItem { Spacer() }
+                if editor.working, case .card = editor.place?.pick, editor.board != nil || editor.doc != nil {
+                    ToolbarItem {
+                        Picker("Вид", selection: .choice({ editor.place?.source == true }, {
+                            if $0 != editor.place?.source { editor.flip() }
+                        })) {
+                            Text(editor.place?.route == .inbox ? "Разбор" : "Карточка").tag(false)
+                            Text("Исходник").tag(true)
+                        }.pickerStyle(.segmented).disabled(!editor.flips)
+                    }
+                }
                 if let doc = editor.doc {
                     ToolbarItem(placement: .primaryAction) {
                         Button("Сохранить", action: editor.save).disabled(!editor.canSave)
@@ -38,12 +48,9 @@ struct Detail: View {
     }
 
     private var status: String {
-        if editor.saving { return "Сохранение…" }
-        if editor.slow { return "Подождите…" }
+        if editor.slow, !editor.saving { return "Подождите…" }
         if !editor.message.isEmpty { return editor.message }
-        if editor.doc?.conflict == true { return "Конфликт. Выберите, какую версию оставить." }
-        if editor.doc != nil { return editor.clean ? "Сохранено" : "Есть изменения" }
-        return editor.vault == Place.demo ? "Демо. Чтобы работать с задачами, создайте пример или импортируйте папку." : ""
+        return editor.doc == nil && editor.vault == Place.demo ? "Демо. Чтобы работать с задачами, создайте пример или импортируйте папку." : ""
     }
 
     @ViewBuilder private var content: some View {
@@ -71,44 +78,6 @@ struct Detail: View {
                 ContentUnavailableView("Выберите заметку", systemImage: "doc.text")
             default: Color.clear
             }
-        }
-    }
-}
-
-private struct NoteView: View {
-    @ObservedObject var editor: Editor
-    let doc: VaultCore.Document
-    var column: FocusState<Column?>.Binding
-    @State private var dropping = false
-
-    var body: some View {
-        let session = editor.opened
-        VStack(alignment: .leading, spacing: 0) {
-            Text(verbatim: doc.id.path).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
-                .padding(.horizontal, 24).padding(.vertical, 9)
-            Divider()
-            if doc.conflict || editor.stuck {
-                HStack {
-                    if doc.conflict { Button("Взять версию с диска…") { dropping = true } }
-                    if editor.working { Button("Сохранить мой текст отдельно") { editor.settle(keepMine: true, session: session) } }
-                    if editor.stuck { Button("Закрыть без записи") { editor.discard() } }
-                }.padding(.horizontal, 24).padding(.vertical, 8)
-                Divider()
-            }
-            TextEditor(text: Binding(get: { editor.draft }, set: { editor.edit($0, session: session) }))
-                .font(.system(.body, design: .monospaced)).autocorrectionDisabled()
-                .scrollContentBackground(.hidden)
-                .focused(column, equals: .detail).accessibilityLabel("Текст заметки")
-                .padding(.horizontal, 19).padding(.top, 12)
-                .id(session)
-        }
-        .background(Color(nsColor: .textBackgroundColor))
-        .onChange(of: session) { dropping = false }
-        .alert("Взять версию с диска?", isPresented: $dropping) {
-            Button("Взять с диска", role: .destructive) { editor.settle(keepMine: false, session: session) }
-            Button("Отмена", role: .cancel) {}
-        } message: {
-            Text("Ваш черновик этой заметки будет удалён. Чтобы оставить оба текста, сохраните свой отдельно.")
         }
     }
 }

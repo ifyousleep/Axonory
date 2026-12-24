@@ -1,0 +1,251 @@
+import SwiftUI
+import VaultCore
+
+private extension Property {
+    var words: String {
+        switch self {
+        case let value as Property.Scalar: value.value
+        case let list as Property.Sequence: list.values.joined(separator: ", ")
+        case let map as Property.Mapping: map.values.keys.sorted().map { "\($0): \(map.values[$0]!.words)" }.joined(separator: ", ")
+        default: "Не распознано"
+        }
+    }
+}
+
+/// The open file: where it lies, how its text is kept, its properties and the text itself.
+struct NoteView: View {
+    @ObservedObject var editor: Editor
+    let doc: VaultCore.Document
+    var column: FocusState<Column?>.Binding
+    @AppStorage("textSize") private var size = TextSize.normal
+    @AppStorage("properties") private var unfolded = false
+    @State private var loss: Loss?
+
+    /// The two answers that destroy a text.
+    private enum Loss { case draft, disk }
+
+    var body: some View {
+        let session = editor.opened, path = Exact(doc.id.path), text = editor.draft
+        VStack(alignment: .leading, spacing: 0) {
+            bar
+            Divider()
+            properties
+            notice
+            // A view on its way out is updated once more and must not take the text of the next note.
+            PlainText(text: Binding(get: { session == editor.opened ? editor.draft : text }, set: { editor.edit($0, session: session) }), label: "Текст заметки",
+                      editable: editor.idle,
+                      page: Page(size: doc.source ? size - 2 : size, source: doc.source, mark: editor.marks[path]) {
+                          if session == editor.opened { editor.marks[path] = $0 }
+                      }, accepts: { editor.idle && session == editor.opened }) {
+                editor.wanted = .list
+            }
+            .focused(column, equals: .detail)
+            .overlay(alignment: .topLeading) {
+                if editor.draft.isEmpty {
+                    Text("Начните писать").font(.system(size: size)).foregroundStyle(.tertiary)
+                        .padding(.leading, 24).padding(.top, 18).allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
+            .id(session)
+        }
+        .background(Color(nsColor: .textBackgroundColor))
+        .onChange(of: session) { loss = nil }
+        .alert(loss == .draft ? "Закрыть без записи?" : doc.missing ? "Убрать запись о заметке?" : "Взять версию с диска?",
+               isPresented: Binding(get: { loss != nil }, set: { if !$0 { loss = nil } }), presenting: loss) { loss in
+            Button(loss == .draft ? "Закрыть" : doc.missing ? "Убрать" : "Взять с диска", role: .destructive) {
+                if loss == .draft { editor.discard() } else { editor.settle(keepMine: false, session: session) }
+            }
+            Button("Отмена", role: .cancel) {}
+        } message: { loss in
+            Text(loss == .draft ? "Правки после последнего записанного черновика будут потеряны."
+                : doc.missing ? "Файла на диске нет. Запись о заметке исчезнет из хранилища"
+                    + (own ? " вместе с вашим черновиком. Чтобы оставить текст, сохраните его отдельно." : ".")
+                : "Ваш черновик этой заметки будет удалён. Чтобы оставить оба текста, сохраните свой отдельно.")
+        }
+    }
+
+    /// The editor holds a text of the user, not only the version from the disk.
+    private var own: Bool { !editor.clean || editor.stored }
+
+    // MARK: Path and state
+
+    private var state: (text: String, symbol: String, warns: Bool)? {
+        if editor.saving { return ("Сохранение…", "pencil", false) }
+        if editor.stuck { return ("Черновик не записан", "exclamationmark.triangle", true) }
+        if editor.unsaved != nil, !doc.conflict { return ("Файл не сохранён", "exclamationmark.triangle", true) }
+        switch editor.keeping {
+        case .writing: return ("Запись черновика…", "pencil", false)
+        case .restored: return ("Черновик восстановлен", "pencil", false)
+        case .written: return ("Черновик записан", "pencil", false)
+        default: return doc.conflict ? nil : ("Сохранено", "checkmark", false)
+        }
+    }
+
+    private var bar: some View {
+        let folder = doc.id.folder.isEmpty ? "" : doc.id.folder.replacingOccurrences(of: "/", with: " › ") + " › "
+        return HStack(spacing: 12) {
+            (Text(verbatim: folder).foregroundStyle(.secondary) + Text(verbatim: doc.id.name))
+                .lineLimit(1).truncationMode(.head).textSelection(.enabled).help(doc.id.path)
+                .accessibilityLabel(doc.id.path)
+            Spacer(minLength: 0)
+            if let state {
+                Label(state.text, systemImage: state.symbol).fixedSize()
+                    .foregroundStyle(state.warns ? AnyShapeStyle(Color.warning) : AnyShapeStyle(.secondary))
+            }
+        }
+        .font(.callout).padding(.horizontal, 24).padding(.vertical, 9)
+    }
+
+    // MARK: Properties
+
+    /// The order of the file is not known here, so the familiar names go first.
+    private var fields: [(key: String, value: String)] {
+        let known = ["type", "title", "project", "status", "priority", "tags"]
+        return (editor.header?.properties ?? [:]).map { ($0.key, $0.value.words) }.sorted {
+            let a = known.firstIndex(of: $0.0) ?? known.count, b = known.firstIndex(of: $1.0) ?? known.count
+            return a == b ? $0.0 < $1.0 : a < b
+        }
+    }
+
+    @ViewBuilder private var properties: some View {
+        let fields = fields
+        if doc.source {
+            strip {
+                Text("Файл целиком, вместе со свойствами").foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                yaml("Скрыть YAML")
+            }
+        } else if editor.header?.invalidHeader == true {
+            strip {
+                Label("Свойства не распознаны", systemImage: "exclamationmark.triangle").foregroundStyle(Color.warning)
+                Spacer(minLength: 0)
+                yaml("Открыть файл целиком")
+            }
+        } else if !fields.isEmpty {
+            strip {
+                Button { unfolded.toggle() } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: unfolded ? "chevron.down" : "chevron.right").font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary).frame(width: 10)
+                        Text("Свойства").fontWeight(.medium)
+                        Text("\(fields.count)").foregroundStyle(.secondary)
+                    }.contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityLabel("Свойства, \(fields.count)")
+                .accessibilityValue(unfolded ? "Показаны" : "Скрыты")
+                Spacer(minLength: 0)
+                if unfolded { yaml("Править YAML") }
+            } below: {
+                if unfolded {
+                    if fields.count > 7 { ScrollView { table(fields) }.frame(height: 160) } else { table(fields) }
+                }
+            }
+        }
+    }
+
+    private func yaml(_ title: String) -> some View {
+        Button(title, action: editor.toggleSource).controlSize(.small).fixedSize().disabled(!editor.settledNote)
+            .help(editor.settledNote ? "" : "Доступно без несохранённых правок")
+    }
+
+    private func table(_ fields: [(key: String, value: String)]) -> some View {
+        Grid(alignment: .topLeading, horizontalSpacing: 14, verticalSpacing: 5) {
+            ForEach(fields, id: \.key) { field in
+                GridRow {
+                    Text(verbatim: field.key).foregroundStyle(.secondary).lineLimit(1)
+                    Text(verbatim: field.value).lineLimit(3).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }.accessibilityElement(children: .combine)
+            }
+        }
+        .font(.callout).padding(.leading, 16)
+    }
+
+    private func strip(@ViewBuilder _ content: () -> some View, @ViewBuilder below: () -> some View = { EmptyView() }) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 12) { content() }.font(.callout).frame(minHeight: 20)
+                below()
+            }.padding(.horizontal, 24).padding(.vertical, 7)
+            Divider()
+        }
+    }
+
+    // MARK: Trouble
+
+    private var copy: some View { Button("Скопировать текст", action: editor.copyText) }
+
+    /// Stays above the text and never covers it.
+    @ViewBuilder private var notice: some View {
+        let session = editor.opened
+        Group {
+            if editor.stuck {
+                Notice(title: "Ошибка записи черновика", text: say("Не закрывайте редактор: последний текст есть только здесь. Выберите, что с ним сделать.")) {
+                    Button("Повторить запись черновика", action: editor.retryDraft).buttonStyle(.borderedProminent)
+                    copy
+                    if editor.working { Button("Сохранить мой текст отдельно") { editor.settle(keepMine: true, session: session) } }
+                    Button("Закрыть без записи…") { loss = .draft }
+                }
+            } else if doc.conflict {
+                Notice(title: doc.missing ? "Файл удалён с диска" : "Файл изменён на диске", text: say(
+                    own ? "Ваш текст остаётся в редакторе. Можно сохранить его " + (doc.missing ? "отдельной заметкой." : "рядом с исходным файлом.")
+                        : doc.missing ? "Черновика нет. Запись о заметке можно убрать из хранилища."
+                        : "В редакторе версия с диска. Примите её, чтобы продолжить работу.")) {
+                    if own {
+                        Button("Сохранить мой текст отдельно") { editor.settle(keepMine: true, session: session) }
+                            .buttonStyle(.borderedProminent)
+                        Button(doc.missing ? "Удалить черновик и запись…" : "Взять версию с диска…") { loss = .disk }
+                    } else if doc.missing {
+                        Button("Убрать запись…") { loss = .disk }.buttonStyle(.borderedProminent)
+                    } else {
+                        Button("Принять версию с диска") { editor.settle(keepMine: false, session: session) }
+                            .buttonStyle(.borderedProminent)
+                    }
+                }
+            } else if let reason = editor.unsaved {
+                Notice(title: "Файл не сохранён", text: reason) {
+                    Button("Повторить сохранение", action: editor.save).buttonStyle(.borderedProminent).disabled(!editor.canSave)
+                    copy
+                }
+            }
+        }
+        .disabled(editor.busy).frame(maxWidth: PlainText.Field.width).padding(.horizontal, 24).padding(.top, 14)
+    }
+
+    /// The last attempt to settle the trouble may have failed too.
+    private func say(_ text: String) -> String { editor.unsaved.map { text + "\n" + $0 } ?? text }
+}
+
+/// The size of the text in the editor. YAML is two points smaller.
+enum TextSize {
+    static let normal = 15.0
+    static let range = 12.0...24.0
+}
+
+/// Buttons in a row that continues on the next line.
+struct Flow: Layout {
+    var spacing = 8.0
+
+    private func places(_ width: Double, _ views: Subviews) -> (size: CGSize, points: [CGPoint]) {
+        var points = [CGPoint](), x = 0.0, y = 0.0, height = 0.0, right = 0.0
+        for view in views {
+            let size = view.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > width { (x, y, height) = (0, y + height + spacing, 0) }
+            points.append(CGPoint(x: x, y: y))
+            right = max(right, x + size.width)
+            height = max(height, size.height)
+            x += size.width + spacing
+        }
+        return (CGSize(width: right, height: y + height), points)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        places(proposal.width ?? .infinity, subviews).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (view, point) in zip(subviews, places(bounds.width, subviews).points) {
+            view.place(at: CGPoint(x: bounds.minX + point.x, y: bounds.minY + point.y), proposal: .unspecified)
+        }
+    }
+}

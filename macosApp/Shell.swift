@@ -1,12 +1,6 @@
 import SwiftUI
 import VaultCore
 
-extension Editor {
-    var canSave: Bool { doc != nil && !busy && !clean && doc?.conflict != true }
-    /// An open note of a working vault without unsaved text or an unresolved conflict.
-    var settledNote: Bool { working && !busy && clean && doc != nil && doc?.conflict != true }
-}
-
 /// Where I am, what is here, what I work with. A choice on the left always fills the column to its right.
 struct Shell: View {
     @ObservedObject var editor: Editor
@@ -92,6 +86,9 @@ struct Shell: View {
             editor.wanted = nil
             let unread = next == .list && editor.failure != nil && !editor.showsFiles
             focus(unread ? .sidebar : next)
+        }
+        .onChange(of: editor.clean, initial: true) {
+            DispatchQueue.main.async { vaultWindow?.isDocumentEdited = !editor.clean } // the dot in the red button
         }
         .sheet(item: $editor.form) { CreateSheet(editor: editor, shown: $0) }
         .alert("Сведения о хранилище", isPresented: $details) {

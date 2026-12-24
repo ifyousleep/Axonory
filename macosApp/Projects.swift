@@ -48,6 +48,34 @@ struct TaskDrag: Codable, Transferable {
     }
 }
 
+/// A file on its way to a folder of the same window.
+struct NoteDrag: Codable, Transferable {
+    let vault: String
+    let path: Exact
+
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: UTType(exportedAs: "com.ifyou.axonory.note")).visibility(.ownProcess)
+    }
+}
+
+/// Takes one kind of dragged rows. The target may be taller than the row, which stays as it was.
+struct Target<Value: Transferable>: ViewModifier {
+    let margin: CGFloat
+    let drop: (Value) -> Bool
+    @State private var aimed = false
+
+    func body(content: Content) -> some View {
+        content.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, margin).contentShape(Rectangle())
+            .background(aimed ? AnyShapeStyle(.tint.opacity(0.25)) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 6))
+            .dropDestination(for: Value.self) { values, _ in values.first.map(drop) ?? false } isTargeted: { aimed = $0 }
+            .padding(.vertical, -margin)
+    }
+}
+
+extension Editor {
+    func drop(_ note: NoteDrag, on folder: Exact) -> Bool { note.vault == vault && move(note.path, to: folder) }
+}
+
 /// The status glyph opens the list of statuses. The rest of the row selects the task.
 struct TaskLine: View {
     let note: KnowledgeNote
@@ -209,11 +237,11 @@ struct TaskCard: View {
                 }
                 if details?.obstacle == .draft {
                     Notice(title: "Есть несохранённый текст", text: "Сохраните правки в файле, чтобы менять свойства задачи.") {
-                        Button("Открыть файл") { editor.reveal(id) }
+                        Button("Открыть исходник", action: editor.flip)
                     }
                 } else if details?.obstacle == .conflict {
                     Notice(title: "Файл изменён вне приложения", text: "Откройте его и выберите версию, чтобы менять свойства задачи.") {
-                        Button("Открыть файл") { editor.reveal(id) }
+                        Button("Открыть исходник", action: editor.flip)
                     }
                 } else if let trouble = editor.trouble, trouble.id == id {
                     Notice(title: "Изменение не подтверждено", text: trouble.text) {}

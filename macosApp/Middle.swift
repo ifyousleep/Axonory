@@ -20,10 +20,11 @@ struct Middle: View {
     var column: FocusState<Column?>.Binding
 
     private var pick: Binding<Pick?> {
-        Binding(get: { editor.place?.pick }, set: { next in
-            guard let route = editor.place?.route else { return }
+        let route = editor.place?.route // the list the click belongs to
+        return .choice({ editor.place?.pick }) { next in
+            guard let route, route == editor.place?.route else { return }
             editor.go(route, next)
-        })
+        }
     }
 
     var body: some View {
@@ -149,7 +150,12 @@ struct Middle: View {
         case .folder(let folder):
             ForEach(editor.files, id: \.key) { item in
                 let path = Exact(Paths.shared.child(folder: folder.text, name: item.name))
-                FileRow(item: item, draft: draft(item, path)).tag(item.directory ? Pick.folder(path) : .note(path))
+                let row = FileRow(item: item, draft: draft(item, path))
+                Group {
+                    if item.directory { row.modifier(Target<NoteDrag>(margin: 0) { editor.drop($0, on: path) }) }
+                    else if editor.working { row.contentShape(Rectangle()).draggable(NoteDrag(vault: editor.vault ?? "", path: path)) }
+                    else { row }
+                }.tag(item.directory ? Pick.folder(path) : .note(path))
             }
         case nil: EmptyView()
         }

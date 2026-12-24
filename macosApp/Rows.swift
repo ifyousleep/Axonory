@@ -77,6 +77,13 @@ struct ValueRow<Control: View>: View {
     }
 }
 
+extension Binding {
+    /// Lists and pickers may report a choice in the middle of a window update, where nothing may be published.
+    static func choice(_ get: @escaping () -> Value, _ set: @escaping (Value) -> Void) -> Binding {
+        Binding(get: get, set: { value in DispatchQueue.main.async { set(value) } })
+    }
+}
+
 /// A system pop-up button that Tab always reaches. Arrows open the list and never change the value by themselves.
 struct PopUp: NSViewRepresentable {
     let label: String
@@ -85,18 +92,26 @@ struct PopUp: NSViewRepresentable {
     let choose: (Int) -> Void
 
     final class Button: NSPopUpButton {
-        private var held = false
+        private var held = false, wanted = true
 
-        /// A command disables the card for a moment. The keyboard returns unless it has gone elsewhere.
+        /// SwiftUI disables the control in the middle of its own update. A focused control then asks the window
+        /// for the next field, SwiftUI has to answer from the unfinished update and never returns. So it waits.
         override var isEnabled: Bool {
             get { super.isEnabled }
             set {
-                if !newValue, window?.firstResponder === self { held = true }
-                super.isEnabled = newValue
-                guard newValue, held else { return }
-                held = false
-                if let window, window.firstResponder === window { window.makeFirstResponder(self) }
+                wanted = newValue
+                DispatchQueue.main.async { [weak self] in self?.apply() }
             }
+        }
+
+        /// A command disables the card for a moment. The keyboard returns unless it has gone elsewhere.
+        private func apply() {
+            guard super.isEnabled != wanted else { return }
+            if !wanted, window?.firstResponder === self { held = true }
+            super.isEnabled = wanted
+            guard wanted, held else { return }
+            held = false
+            if let window, window.firstResponder === window { window.makeFirstResponder(self) }
         }
         override var acceptsFirstResponder: Bool { isEnabled }
         override var canBecomeKeyView: Bool { isEnabled && !isHiddenOrHasHiddenAncestor }
@@ -148,6 +163,18 @@ struct Segments: NSViewRepresentable {
     let choose: (Int) -> Void
 
     final class Control: NSSegmentedControl {
+        private var wanted = true
+
+        /// Waits for the end of the update, as the pop-up button does.
+        override var isEnabled: Bool {
+            get { super.isEnabled }
+            set {
+                wanted = newValue
+                DispatchQueue.main.async { [weak self] in self?.apply() }
+            }
+        }
+        private func apply() { if super.isEnabled != wanted { super.isEnabled = wanted } }
+
         override var acceptsFirstResponder: Bool { isEnabled }
         override var canBecomeKeyView: Bool { isEnabled && !isHiddenOrHasHiddenAncestor }
 

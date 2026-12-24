@@ -22,7 +22,7 @@ struct Notice<Actions: View>: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(title).fontWeight(.semibold).foregroundStyle(Color.warning)
                 Text(verbatim: text).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                HStack { actions }
+                Flow { actions }
             }
             Spacer(minLength: 0)
         }
@@ -38,7 +38,7 @@ func showWindow() {
     window.makeKeyAndOrderFront(nil)
 }
 
-private var vaultWindow: NSWindow? {
+var vaultWindow: NSWindow? {
     NSApp.windows.first { $0.identifier?.rawValue.hasPrefix(Axonory.window) == true }
 }
 
@@ -164,9 +164,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) { panel = CapturePanel(editor) }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if editor.leavesThought() { return .terminateNow }
-        // Closing the window quits the app. Staying means that the window comes back under the panel.
-        if let window = vaultWindow, !window.isMiniaturized { window.makeKeyAndOrderFront(nil) }
+        guard editor.leavesThought() else {
+            // Closing the window quits the app. Staying means that the window comes back under the panel.
+            if let window = vaultWindow, !window.isMiniaturized { window.makeKeyAndOrderFront(nil) }
+            return .terminateCancel
+        }
+        if editor.leave() { return .terminateNow }
+        showWindow() // the text exists nowhere else
         return .terminateCancel
     }
 }

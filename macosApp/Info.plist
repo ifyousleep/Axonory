@@ -12,6 +12,9 @@
     <key>UTExportedTypeDeclarations</key><array><dict>
         <key>UTTypeIdentifier</key><string>com.ifyou.axonory.task</string>
         <key>UTTypeDescription</key><string>Axonory task</string>
+    </dict><dict>
+        <key>UTTypeIdentifier</key><string>com.ifyou.axonory.note</string>
+        <key>UTTypeDescription</key><string>Axonory note</string>
     </dict></array>
 </dict>
 </plist>

@@ -27,10 +27,21 @@ enum Pick: Hashable, Codable {
 struct Place: Equatable, Codable {
     var route: Route
     var pick: Pick?
+    /// The text of the file behind a card instead of the card.
+    var source = false
 
     static let demo = "demo"
 
     var project: String? { if case .project(let name) = route { name.text } else { nil } }
+
+    init(route: Route, pick: Pick? = nil, source: Bool = false) { (self.route, self.pick, self.source) = (route, pick, source) }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        route = try values.decode(Route.self, forKey: .route)
+        pick = try values.decodeIfPresent(Pick.self, forKey: .pick)
+        source = try values.decodeIfPresent(Bool.self, forKey: .source) ?? false // older versions had no source
+    }
 
     static func load(_ vault: String, from defaults: UserDefaults) -> Place? {
         defaults.data(forKey: "place." + vault).flatMap { try? JSONDecoder().decode(Place.self, from: $0) }
