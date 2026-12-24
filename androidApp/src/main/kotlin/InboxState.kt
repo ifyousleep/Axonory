@@ -15,8 +15,7 @@ internal data class Thought(
     val attempts: Int = 0
 ) {
     val ready get() = input.text.isNotBlank()
-    fun command(vaultId: String): Capture =
-        pending?.takeIf { it.vaultId == vaultId && it.text == input.text } ?: Capture(vaultId, input.text)
+    fun command(vaultId: String): Capture = captureAgain(vaultId, input.text, pending)
 
     fun confirmed(command: Capture, captured: Boolean): Boolean = captured && input.text == command.text
 }

@@ -2,6 +2,7 @@ package com.ifyou.axonory.workflow
 
 import com.ifyou.axonory.knowledge.*
 import com.ifyou.axonory.vault.*
+import kotlin.native.HiddenFromObjC
 import kotlin.uuid.Uuid
 
 sealed interface WorkflowCommand
@@ -20,6 +21,10 @@ data class CreateTask(
 data class ChangePriority(val expected: Version, val target: Priority) : WorkflowCommand
 data class AssignProject(val expected: Version, val project: Version) : WorkflowCommand
 data class Capture(val vaultId: String, val text: String, val noteId: String = Uuid.random().toString()) : WorkflowCommand
+/** The key belongs to the text. An unconfirmed thought is sent again with the same one, so a retry never makes a twin. */
+@HiddenFromObjC
+fun captureAgain(vaultId: String, text: String, unconfirmed: Capture?) =
+    unconfirmed?.takeIf { it.vaultId == vaultId && it.text == text } ?: Capture(vaultId, text)
 enum class Classification { TASK, NOTE }
 data class Triage(
     val expected: Version, val project: Version, val kind: Classification, val title: String,
@@ -66,9 +71,7 @@ class Trashed internal constructor(val version: Version, val removed: Long, note
         note?.type == "task" -> NoteKind.TASK
         else -> NoteKind.NOTE
     }
-    val title = note?.title ?: project
-        ?: note?.inboxPreview?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }?.take(120)
-        ?: version.address.name
+    val title = note?.heading ?: version.address.name
 }
 /** Null items mean that the trash could not be read. */
 class TrashList(val items: List<Trashed>?)

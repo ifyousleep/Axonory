@@ -15,19 +15,14 @@ struct Form: Identifiable {
     /// The file name typed by the user. Until then it follows the title.
     var custom: String?
 
-    var label: String { title.trimmingCharacters(in: .whitespaces) }
+    var label: String { CardRules.shared.label(title: title) }
     var task: Bool { if case .task = kind { true } else { false } }
     /// Tasks and projects have a title, the others are only a file.
     var titled: Bool { if case .project = kind { true } else { task } }
     var isMove: Bool { if case .move = kind { true } else { false } }
 
     var name: String {
-        if let custom { return custom }
-        guard !label.isEmpty else { return "" }
-        var name = (task ? (project.map { $0.text + " — " } ?? "") : "") + label
-        name = FolderNames.shared.portable(name: String(name.map { $0.isNewline ? "-" : $0 }))
-        while name.utf8.count > 117 { name.removeLast() } // the core allows 120 bytes with .md
-        return name.trimmingCharacters(in: .whitespaces) + ".md"
+        custom ?? CardRules.shared.suggestedName(title: title, project: task ? project?.text : nil)
     }
 
     var path: String {
@@ -55,37 +50,20 @@ extension Editor {
     func problems(in form: Form) -> (title: String?, project: String?, file: String?) {
         guard made(form) == nil else { return (nil, nil, nil) } // the file is there, nothing to correct
         var title: String?, project: String?
-        if form.titled, !form.title.isEmpty {
-            if form.label.isEmpty { title = "Введите название" }
-            else if form.label.utf16.count > 1024 { title = "Не более 1024 символов" }
-            else if form.label.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) {
-                title = "Введите одну строку"
-            } else if case .project = form.kind {
-                if !Paths.shared.validName(name: form.label) { title = "В имени проекта нельзя / и \\" }
-                else if board?.hasDescription(name: form.label) == true { title = "Проект с таким именем уже существует" }
-            }
+        if form.titled {
+            title = CardRules.shared.titleFlaw(title: form.title, project: !form.task, board: board)?.text
         }
         if form.task, board != nil {
             if let name = form.project {
                 if receiving(name) == nil { project = "Проект не принимает задачи. Проверьте, что описание у него одно." }
             } else if receivers.isEmpty { project = "Сначала создайте проект с описанием" }
         }
-        var file: String?, path = form.path
-        let base = (path.components(separatedBy: "/").last ?? "").dropLast(3)
-        if !path.isEmpty {
-            if form.name.contains(where: { "/\\".contains($0) }) { file = "В имени файла нельзя / и \\" }
-            else if base.isEmpty { file = "Введите имя файла" }
-            else if form.custom != nil, base.last?.isWhitespace == true { file = "Уберите пробел перед .md" }
-            else if Paths.shared.document(vault: form.vault, path: path) == nil {
-                file = path.components(separatedBy: "/").last!.utf8.count > 120 ? "Имя файла слишком длинное" : "Недопустимое имя файла"
-            } else if location != nil, form.custom != nil, !FolderNames.shared.valid(name: form.name.trimmingCharacters(in: .whitespaces)) {
-                file = "Имя не начинается с точки и не содержит \" * : < > ? |"
-            } else if board?.containsPath(path: path) == true {
-                if case .move(let version) = form.kind { path = version.address.path }
-                // Only a new spelling of the same name may take its own place.
-                if path.lowercased() != form.path.lowercased() || !form.isMove { file = "Этот путь занят. Измените имя файла." }
-            }
-        }
+        // The folder has its own field here, so a separator can only be a mistake.
+        if form.name.contains(where: { "/\\".contains($0) }) { return (title, project, "В имени файла нельзя / и \\") }
+        var moving: Version?
+        if case .move(let version) = form.kind { moving = version }
+        let file = CardRules.shared.pathFlaw(vault: form.vault, path: form.path, strict: true, portable: location != nil,
+                                             board: board, moving: moving)?.text
         return (title, project, file)
     }
 

@@ -534,6 +534,8 @@ editor.form!.folder = Exact("Дом/Глубже")
 precondition(editor.problems(in: editor.form!).file == "Этот путь занят. Измените имя файла.")
 editor.form!.title = String(repeating: "длинное ", count: 40)
 precondition(editor.form!.path.components(separatedBy: "/").last!.utf8.count <= 120 && editor.ready(editor.form!))
+editor.form!.title = "две\u{2028}строки"
+precondition(editor.problems(in: editor.form!).title == "Введите одну строку" && !editor.ready(editor.form!))
 editor.form!.custom = String(repeating: "д", count: 60)
 precondition(editor.problems(in: editor.form!).file == "Имя файла слишком длинное")
 

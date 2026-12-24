@@ -813,8 +813,7 @@ class Editor(private val app: Application, saved: SavedStateHandle) : AndroidVie
             when {
                 board == null -> message = result.message
                 note?.version != version -> message = "Файл изменился. Откройте его заново."
-                else -> removing = Removing(version, note.title ?: note.project?.takeIf { note.type == "project" }
-                    ?: note.inboxPreview?.let { Preview.from(it).first } ?: version.address.name, board.impact(version.noteId))
+                else -> removing = Removing(version, note.heading, board.impact(version.noteId))
             }
         }
     }

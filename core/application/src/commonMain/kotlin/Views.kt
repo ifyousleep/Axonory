@@ -103,8 +103,7 @@ class BoardController(private val store: NoteStore) {
 
     // A retry from either shell keeps the same UUID until confirmation.
     private var pending: Capture? = null
-    fun capture(text: String): Capture =
-        pending?.takeIf { it.text == text } ?: Capture(store.identity, text).also { pending = it }
+    fun capture(text: String): Capture = captureAgain(store.identity, text, pending).also { pending = it }
 
     fun trash(): TrashList = workspace.trash()
 

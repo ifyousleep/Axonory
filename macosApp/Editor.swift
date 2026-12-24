@@ -1033,10 +1033,7 @@ final class Editor: ObservableObject {
                 self.message = "Файл изменился. Выберите его заново."
                 return
             }
-            let thought = note.inboxPreview?.components(separatedBy: .newlines)
-                .map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
-            self.removing = Removing(version: version, title: note.title ?? (note.type == "project" ? note.project : nil)
-                ?? thought ?? version.address.name, impact: board.impact(noteId: version.noteId))
+            self.removing = Removing(version: version, title: note.heading, impact: board.impact(noteId: version.noteId))
         }
     }
 

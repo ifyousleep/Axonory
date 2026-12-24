@@ -292,11 +292,7 @@ private fun CreationForm(editor: Editor, form: NewCard, compact: Boolean, close:
     val vault = (editor.storage as WorkingBrowser).vault.identity
     val created = form.created(editor.board)
     val pathError = if (created != null) null else form.pathError(vault, editor.board)
-    val titleError = when {
-        created != null -> null
-        !form.task && editor.board?.hasDescription(form.title.trim()) == true -> "Проект с таким именем уже существует"
-        else -> form.titleError
-    }
+    val titleError = if (created != null) null else form.titleError(editor.board)
     val command = if (created == null && pathError == null && titleError == null) form.command(vault) else null
     val enabled = !editor.busy && created == null
     val choices = remember(editor.board) { editor.board?.choices().orEmpty() }
