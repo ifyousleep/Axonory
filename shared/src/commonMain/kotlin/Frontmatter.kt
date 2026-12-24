@@ -18,23 +18,25 @@ internal class Header(
         if (body == 0 || values.values.any { it == Property.Invalid }) return null
         when (key) {
             "priority" -> if (Priority.entries.none { it.token == value }) return null
-            "status" -> if (TaskStatus.entries.none { it.token == value }) return null
-            "project" -> if (value.isBlank()) return null
+            "type" -> if (value != "task") return null
+            "status" -> if (value != "filed" && TaskStatus.entries.none { it.token == value }) return null
+            "project", "title" -> if (value.isBlank()) return null
             else -> return null
         }
+        val quote = key == "project" || key == "title"
         val span = ranges[key]
         val changed = if (span == null) {
             if (key in values) return null
             val start = source.indexOf('\n') + 1
             if (start == 0) return null
             val newline = if (source[start - 2] == '\r') "\r\n" else "\n"
-            val raw = if (key == "project") yamlString(value) else value
+            val raw = if (quote) yamlString(value) else value
             source.replaceRange(start, start, "$key: $raw$newline")
         } else {
             val raw = when (source[span.first - 1]) {
                 '\'' -> value.replace("'", "''")
                 '"' -> value.replace("\\", "\\\\").replace("\"", "\\\"")
-                else -> if (key == "project") yamlString(value) else value
+                else -> if (quote) yamlString(value) else value
             }
             source.replaceRange(span, raw)
         }

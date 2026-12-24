@@ -189,6 +189,12 @@ private final class Editor: ObservableObject {
     @Published var board: Backlog?
     private var controller: BoardController?
 
+    @Published var thought = ""
+    func capture() {
+        guard !busy, let controller else { return }
+        backlog(board?.project, change: controller.capture(text: thought))
+    }
+
     func backlog(_ project: String? = nil, change: WorkflowCommand? = nil) {
         guard let controller, let store else { return }
         let old = doc, text = draft, folder = folder
@@ -198,6 +204,9 @@ private final class Editor: ObservableObject {
             return (result, result.board == nil ? nil : try? store.list(folder))
         }) { result, listing in
             self.show(nil, result.message)
+            if result.captured, let sent = change as? Capture, self.thought.utf8.elementsEqual(sent.text.utf8) {
+                self.thought = ""
+            }
             self.board = result.board
             self.actions = result.actions
             if let listing { self.files = listing }
@@ -219,6 +228,7 @@ private final class Editor: ObservableObject {
             }
         }) {
             guard let next else { return }
+            self.thought = ""
             self.controller = (next.0 as? WorkingBrowser).map { BoardController(vault: $0.vault) }
             self.store = next.0
             self.ids = known ?? []
@@ -336,6 +346,35 @@ private final class Editor: ObservableObject {
     }
 }
 
+private struct InboxItem: View {
+    let row: InboxRow
+    let board: Backlog
+    let editor: Editor
+    @State private var title = ""
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            Text(verbatim: row.expected.address.path).font(.caption).foregroundStyle(.secondary)
+            Text(verbatim: row.text).textSelection(.enabled)
+            if let project = board.destination {
+                TextField("Заголовок · " + (board.project ?? ""), text: $title)
+                HStack {
+                    Button("Заметка") { submit(project, .note) }
+                    Button("Задача") { submit(project, .task) }
+                    ForEach([Priority.high, .medium, .low], id: \.token) { level in
+                        Button("Задача " + level.token) { submit(project, .task, level) }
+                    }
+                }.buttonStyle(.borderless).disabled(title.isEmpty)
+            }
+        }
+    }
+
+    private func submit(_ project: Version, _ kind: Classification, _ priority: Priority? = nil) {
+        editor.backlog(board.project, change: Triage(expected: row.expected, project: project,
+                                                     kind: kind, title: title, priority: priority))
+    }
+}
+
 private struct VaultView: View {
     @ObservedObject var editor: Editor
     @State private var changing = false
@@ -401,6 +440,9 @@ private struct VaultView: View {
             VStack(alignment: .leading) {
                 Text(editor.doc?.id.path ?? editor.folder).font(.headline).textSelection(.enabled)
                 if let board = editor.board {
+                    TextEditor(text: $editor.thought)
+                        .autocorrectionDisabled().frame(height: 60).accessibilityLabel("Мысль")
+                    Button("В Inbox", action: editor.capture).disabled(editor.thought.isEmpty)
                     List {
                         ForEach(editor.actions, id: \.label) { action in
                             Button(action.label) { editor.backlog(action.project, change: action.command) }
@@ -409,6 +451,14 @@ private struct VaultView: View {
                         ForEach(board.projects.indices, id: \.self) { i in
                             Button(board.projects[i]) { editor.backlog(board.projects[i]) }
                                 .disabled(board.project?.utf8.elementsEqual(board.projects[i].utf8) == true)
+                        }
+                        Section("Inbox · \(board.inbox.count)") {
+                            if !board.inbox.isEmpty && board.destination == nil {
+                                Text("Создайте или выберите проект с описанием для разбора")
+                            }
+                            ForEach(board.inbox, id: \.expected.revision) { row in
+                                InboxItem(row: row, board: board, editor: editor)
+                            }
                         }
                         ForEach(board.problems, id: \.self) { Text($0).foregroundStyle(.red) }
                         group("Открытые", board.openTasks, "Закрыть", board)

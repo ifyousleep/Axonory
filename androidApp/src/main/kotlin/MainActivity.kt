@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -26,7 +27,8 @@ import com.ifyou.axonory.vault.*
 import kotlinx.coroutines.launch
 import com.ifyou.axonory.sample.Sample
 import com.ifyou.axonory.views.*
-import com.ifyou.axonory.workflow.WorkflowCommand
+import com.ifyou.axonory.workflow.*
+import com.ifyou.axonory.knowledge.Priority
 
 class MainActivity : ComponentActivity() {
     private val editor by viewModels<Editor>()
@@ -130,10 +132,17 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
     var actions by mutableStateOf(emptyList<BoardAction>())
     var board by mutableStateOf<Backlog?>(null)
 
+    var thought by mutableStateOf("")
+    fun capture() {
+        val current = controller ?: return
+        if (!busy) backlog(board?.project, current.capture(thought))
+    }
+
     fun backlog(project: String? = null, change: WorkflowCommand? = null) {
         val current = controller ?: return
         if (selected != null) return
         perform("Ошибка чтения задач", { current.show(project, change) }) {
+            if (it.captured && thought == (change as? Capture)?.text) thought = ""
             board = it.board
             actions = it.actions
             message = it.message
@@ -178,6 +187,7 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
             check(prefs.edit().putString("working", chosen).commit())
             Triple(next, items, report)
         }, failed = { known?.let { ids = it } }) { (next, items, report) ->
+            thought = ""
             controller = (next as? WorkingBrowser)?.let { BoardController(it.vault) }
             storage = next
             ids = known.orEmpty()
@@ -377,6 +387,11 @@ private fun VaultScreen(editor: Editor) {
         if (board != null) {
             TextButton(::back, enabled = enabled) { Text("‹ Файлы") }
             LazyColumn {
+                item {
+                    OutlinedTextField(editor.thought, { editor.thought = it }, Modifier.fillMaxWidth(),
+                        enabled = enabled, label = { Text("Мысль") }, maxLines = 4)
+                    Button(editor::capture, enabled = enabled && editor.thought.isNotBlank()) { Text("В Inbox") }
+                }
                 items(editor.actions) { action ->
                     TextButton({ editor.backlog(action.project, action.command) }, enabled = enabled) {
                         Text(action.label)
@@ -388,6 +403,13 @@ private fun VaultScreen(editor: Editor) {
                     }
                 }
                 if (board.projects.isEmpty()) item { Text("Нет проектов с задачами") }
+                item { Text("Inbox · ${board.inbox.size}", style = MaterialTheme.typography.titleLarge) }
+                if (board.inbox.isNotEmpty() && board.destination == null) {
+                    item { Text("Создайте или выберите проект с описанием для разбора") }
+                }
+                items(board.inbox, key = { it.expected.revision }) { row ->
+                    InboxItem(row, board, enabled, editor)
+                }
                 items(board.problems) { Text(it, color = MaterialTheme.colorScheme.error) }
                 fun group(title: String, rows: List<TaskRow>, action: String) {
                     item { Text(title, style = MaterialTheme.typography.titleLarge) }
@@ -441,4 +463,29 @@ private fun VaultScreen(editor: Editor) {
             }
         }
     }
+}
+
+@Composable
+private fun InboxItem(row: InboxRow, board: Backlog, enabled: Boolean, editor: Editor) {
+    Text(row.expected.address.path, style = MaterialTheme.typography.labelSmall)
+    Text(row.text)
+    val project = board.destination ?: return
+    var title by rememberSaveable { mutableStateOf("") }
+    OutlinedTextField(title, { title = it }, enabled = enabled, singleLine = true,
+        label = { Text("Заголовок · ${board.project}") })
+    val ready = enabled && title.isNotBlank()
+    fun submit(kind: Classification, priority: Priority? = null) =
+        editor.backlog(board.project, Triage(row.expected, project, kind, title, priority))
+    Row {
+        TextButton({ submit(Classification.NOTE) }, enabled = ready) { Text("Заметка") }
+        TextButton({ submit(Classification.TASK) }, enabled = ready) { Text("Задача") }
+    }
+    Row {
+        for (priority in Priority.entries) {
+            TextButton({ submit(Classification.TASK, priority) }, enabled = ready) {
+                Text("Задача ${priority.token}")
+            }
+        }
+    }
+    HorizontalDivider()
 }

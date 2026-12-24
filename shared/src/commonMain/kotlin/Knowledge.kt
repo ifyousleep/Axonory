@@ -15,7 +15,8 @@ data class KnowledgeNote(
     val version: Version,
     val properties: Map<String, Property>,
     val invalidHeader: Boolean,
-    val links: List<WikiLink>
+    val links: List<WikiLink>,
+    val inboxPreview: String? = null
 ) {
     val path get() = version.address.path
     fun property(key: String) = if (invalidHeader) Property.Invalid else properties[key] ?: Property.Missing
@@ -47,7 +48,15 @@ internal fun describe(version: Version, source: String): KnowledgeNote {
         val raw = it.groupValues[1]
         WikiLink(raw.substringBefore('|').substringBefore('#').trim(), raw.substringAfter('|', "").ifEmpty { null })
     }.toList()
-    return KnowledgeNote(version, header?.values.orEmpty(), header == null, links)
+    val fields = header?.values.orEmpty()
+    val inboxPreview = if (header != null && fields["type"] == Property.Scalar("note") &&
+        fields["status"] == Property.Scalar("inbox")) {
+        val start = header.body
+        val end = start + 512
+        if (source.length <= end) source.substring(start)
+        else source.substring(start, if (source[end].isLowSurrogate()) end - 1 else end) + "…"
+    } else null
+    return KnowledgeNote(version, fields, header == null, links, inboxPreview)
 }
 
 data class NoteQuery(

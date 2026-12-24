@@ -11,18 +11,28 @@ class TaskRow(note: KnowledgeNote) {
     val change = ChangeStatus(note.version, if (note.status == TaskStatus.DONE) TaskStatus.OPEN else TaskStatus.DONE)
 }
 
+class InboxRow(note: KnowledgeNote) {
+    val expected = note.version
+    val text = requireNotNull(note.inboxPreview)
+}
+
 class Backlog(index: KnowledgeIndex, selected: String?) {
     private val notes = index.query()
     val problems = notes.mapNotNull { note -> note.issue?.let { "${note.path} · $it" } }
     val projects = notes.filter { it.type == "task" || it.type == "project" }.mapNotNull { it.project }.distinct().sorted()
     val project = selected?.takeIf { it in projects } ?: projects.firstOrNull()
+    val inbox = index.query(NoteQuery(type = "note")).filter { it.inboxPreview != null }.map(::InboxRow)
+    val destination = notes.singleOrNull { it.type == "project" && it.project == project && project != null }?.version
     private val tasks = if (project == null) emptyList() else index.query(NoteQuery(project, "task"))
     val openTasks = tasks.filter { it.status != null && it.status != TaskStatus.DONE }.map(::TaskRow)
     val doneTasks = tasks.filter { it.status == TaskStatus.DONE }.map(::TaskRow)
 }
 
 class BoardAction(val label: String, val command: WorkflowCommand, val project: String)
-class BoardResult(val board: Backlog?, val message: String, val actions: List<BoardAction> = emptyList())
+class BoardResult(
+    val board: Backlog?, val message: String, val actions: List<BoardAction> = emptyList(),
+    val captured: Boolean = false
+)
 
 /** Fixed demo inputs. Each button publishes at most one Markdown document. */
 private fun demoActions(vault: String, index: KnowledgeIndex, board: Backlog) = buildList {
@@ -54,6 +64,11 @@ private fun demoActions(vault: String, index: KnowledgeIndex, board: Backlog) = 
 class BoardController(private val vault: WorkingVault) {
     private val workspace = Workspace(vault)
 
+    // A retry from either shell keeps the same UUID until confirmation.
+    private var pending: Capture? = null
+    fun capture(text: String): Capture =
+        pending?.takeIf { it.text == text } ?: Capture(vault.identity, text).also { pending = it }
+
     fun show(project: String?, change: WorkflowCommand?): BoardResult {
         val status = when (change) {
             null -> workspace.rebuild()
@@ -61,15 +76,27 @@ class BoardController(private val vault: WorkingVault) {
             is ChangePriority -> workspace.execute(change).status
             is AssignProject -> workspace.execute(change).status
             is CreateProject -> workspace.execute(change).status
+            is Capture -> workspace.execute(change).status
+            is Triage -> workspace.execute(change).status
             is CreateTask -> workspace.execute(change).status
         }
-        if (status != Status.OK) {
+        val inboxCommand = change is Capture || change is Triage
+        val refreshed = status != Status.OK && inboxCommand && workspace.rebuild() == Status.OK
+        if (status != Status.OK && !refreshed) {
             val problem = workspace.problem?.takeIf { change == null }
             if (problem != null) return BoardResult(null, "Бэклог недоступен. $problem. Откройте эту заметку и выберите версию.")
             return BoardResult(null, "Бэклог недоступен ($status). Проверьте файл, ревизию и черновик. Откройте бэклог снова.")
         }
         val index = checkNotNull(workspace.index)
         val board = Backlog(index, project)
-        return BoardResult(board, "", demoActions(vault.identity, index, board))
+        val captured = change is Capture && status == Status.OK
+        if (captured && pending == change) pending = null
+        val message = when {
+            !refreshed -> ""
+            change is Capture && index.get(change.noteId) != null ->
+                "Нет подтверждения ($status). UUID уже занят. Проверьте Inbox и файлы. Другой текст создаст новую запись."
+            else -> "Нет подтверждения ($status). Список перечитан. Проверьте поля, ревизию и черновик."
+        }
+        return BoardResult(board, message, demoActions(vault.identity, index, board), captured)
     }
 }
