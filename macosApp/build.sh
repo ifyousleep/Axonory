@@ -33,6 +33,6 @@ if [[ "${1:-}" == test ]]; then
         -F shared/build/bin/macosArm64/debugFramework -framework VaultCore \
         -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker "$plist" \
         macosApp/DemoFile.swift macosApp/LocalVault.swift macosApp/PrivateFiles.swift macosApp/Place.swift \
-        macosApp/Editor.swift macosApp/tests/editor/main.swift -o macosApp/build/EditorTest
+        macosApp/Editor.swift macosApp/PlainText.swift macosApp/tests/editor/main.swift -o macosApp/build/EditorTest
     CFFIXED_USER_HOME="$home" macosApp/build/EditorTest
 fi

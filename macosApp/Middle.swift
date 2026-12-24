@@ -52,6 +52,8 @@ struct Middle: View {
                 unavailable(failure)
             } else {
                 List(selection: pick) { rows }
+                    // A row inserted at the top keeps the default height, so it must be the real one.
+                    .environment(\.defaultMinListRowHeight, editor.showsFiles ? 34 : 52)
                     .accessibilityLabel("Список")
                     .focused(column, equals: .list)
                     .onKeyPress(.return) { enter() }
@@ -65,11 +67,11 @@ struct Middle: View {
                         return .handled
                     }
                     .contextMenu(forSelectionType: Pick.self) { _ in } primaryAction: { _ in _ = enter() }
-                    .overlay { if let text = empty { ContentUnavailableView(text.0, systemImage: text.1) } }
+                    .overlay {
+                        if editor.place?.route == .inbox, editor.board?.inbox.isEmpty == true { filed }
+                        else if let text = empty { ContentUnavailableView(text.0, systemImage: text.1) }
+                    }
             }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if editor.place?.route == .inbox, editor.board != nil { ThoughtForm(editor: editor, column: column) }
         }
         .toolbar {
             ToolbarItemGroup {
@@ -77,18 +79,27 @@ struct Middle: View {
                     Menu("Создать", systemImage: "plus") {
                         Button("Новая заметка…") { form = .create(in: editor) }
                         ForEach(editor.actions, id: \.label) { action in
-                            Button(action.label) { editor.run(action.command, opening: action.project) }
+                            Button(action.label) { editor.run(action.command, to: Place(route: .project(Exact(action.project)))) }
                         }
                     }.menuIndicator(.hidden).disabled(editor.busy)
-                    Button("Новая мысль", systemImage: "square.and.pencil") { editor.go(.inbox, focus: .thought) }
+                    Button("Новая мысль", systemImage: "square.and.pencil") { editor.composing = true }
                 }
             }
         }
     }
 
+    private var filed: some View {
+        ContentUnavailableView {
+            Label("Все записи разобраны", systemImage: "tray")
+        } description: {
+            Text("Новую мысль можно записать из любого раздела.")
+        } actions: {
+            Button("Записать") { editor.composing = true }.buttonStyle(.borderedProminent)
+        }
+    }
+
     private var empty: (String, String)? {
         switch editor.place?.route {
-        case .inbox where editor.board?.inbox.isEmpty == true: ("Все записи разобраны", "tray")
         case .project where editor.board.map({ $0.openTasks.isEmpty && $0.doneTasks.isEmpty }) == true:
             ("В проекте пока нет задач", "square.grid.2x2")
         case .folder where editor.files.isEmpty: ("В этой папке пока нет заметок", "folder")
@@ -110,7 +121,7 @@ struct Middle: View {
     private var reachable: Bool {
         if editor.doc != nil { return true }
         guard case .card = editor.place?.pick else { return false }
-        return editor.place?.route == .inbox && editor.board?.destination != nil
+        return editor.place?.route == .inbox && !editor.receivers.isEmpty
     }
 
     private func unavailable(_ failure: (reason: String, path: String?)) -> some View {
@@ -135,8 +146,7 @@ struct Middle: View {
         switch editor.place?.route {
         case .inbox:
             ForEach(editor.board?.inbox ?? [], id: \.expected.noteId) { row in
-                Text(verbatim: row.text.trimmingCharacters(in: .whitespacesAndNewlines)).lineLimit(3)
-                    .padding(.vertical, 5).tag(Pick.card(row.expected.noteId))
+                ThoughtRow(row: row).tag(Pick.card(row.expected.noteId))
             }
         case .project:
             if let board = editor.board {
@@ -212,23 +222,5 @@ private struct FileRow: View {
         }
         .padding(.vertical, 5).accessibilityElement(children: .combine)
         .accessibilityHint(item.directory ? "Папка" : "")
-    }
-}
-
-/// Stands in for the capture panel until the next stage.
-private struct ThoughtForm: View {
-    @ObservedObject var editor: Editor
-    var column: FocusState<Column?>.Binding
-
-    var body: some View {
-        VStack(alignment: .trailing, spacing: 8) {
-            Divider()
-            TextEditor(text: $editor.thought).font(.body).autocorrectionDisabled().frame(height: 64)
-                .focused(column, equals: .thought).accessibilityLabel("Новая мысль")
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
-            Button("В Inbox", action: editor.capture).keyboardShortcut(.return, modifiers: .command)
-                .disabled(editor.busy || editor.thought.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        }
-        .padding([.horizontal, .bottom], 12).background(.bar)
     }
 }

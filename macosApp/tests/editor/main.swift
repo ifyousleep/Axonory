@@ -1,4 +1,4 @@
-import AppKit
+import SwiftUI
 import VaultCore
 
 // The window model on the real core. build.sh gives this process its own home and bundle ID.
@@ -37,6 +37,7 @@ let source = home.appendingPathComponent("source")
 let files = [
     "a.md": "альфа", "b.md": "бета", "c.md": "гамма", "Озеро.md": "занято", "Дом/Глубже/d.md": "дельта",
     "Сад/Спорная.md": "---\ntype: task\nproject: Сад\nstatus: неизвестно\n---\nспорная",
+    "Огород.md": "---\ntype: project\nproject: Огород\n---\n", "Двор.md": "---\ntype: project\nproject: Двор\n---\n",
     "Сад/Полив.md": "---\ntype: task\nproject: Сад\nstatus: open\n---\nполив",
 ]
 for (path, text) in files {
@@ -122,10 +123,11 @@ editor.settle(keepMine: false, session: editor.opened); rest(editor)
 precondition(editor.doc?.conflict == false && editor.draft == "чужая гамма" && editor.failure == nil)
 
 // A rejected command leaves the selected card alone.
+editor.go(.project(Exact("Сад"))); rest(editor)
 let card = editor.board!.openTasks[0].change.expected.noteId
 editor.go(.project(Exact("Сад")), .card(card)); rest(editor)
 let create = editor.actions.first { $0.project == "Озеро" }!
-editor.run(create.command, opening: create.project); rest(editor)
+editor.run(create.command, to: Place(route: .project(Exact(create.project)))); rest(editor)
 precondition(editor.place == Place(route: .project(Exact("Сад")), pick: .card(card)) && !editor.message.isEmpty)
 
 // A form opened for one vault does nothing in another.
@@ -171,9 +173,154 @@ precondition(editor.place?.route == .problems)
 editor.open(section: 1); rest(editor)
 precondition(editor.place?.route == .inbox)
 
+// A thought is stored byte by byte. The open note keeps its text view and its unsaved text.
+editor.go(folder(""), note("b.md")); rest(editor)
+type("бета и правка", editor)
+let session = editor.opened
+let thought = "  Йод и и\u{306}од 🌱👩‍👩‍👧\r\n---\n\"кавычки\" -- и [[Тропа]]\n\n"
+let header = "---\ntype: note\nstatus: inbox\n---\n"
+editor.composing = true
+editor.thought = thought
+editor.capture()
+editor.edit("бета и новая правка", session: session)
+rest(editor)
+precondition(editor.thought.isEmpty && !editor.composing && editor.refusal == nil)
+let written = try Data(contentsOf: stored("[[Тропа]]", first))
+precondition(written == Data((header + thought).utf8))
+precondition(editor.opened == session && editor.draft == "бета и новая правка" && editor.message == "Черновик записан")
+precondition(editor.files.contains { $0.name.hasPrefix("Inbox-") } && editor.board?.inbox.count == 1)
+editor.save(); rest(editor)
+
+// A refused capture keeps the text, and the repeated one leaves a single record.
+try disk.setAttributes([.posixPermissions: 0o500], ofItemAtPath: index.path)
+editor.thought = "вторая"
+editor.capture()
+editor.composing = false // Esc while it is being sent
+rest(editor)
+precondition(editor.thought == "вторая" && editor.composing && editor.repeating)
+precondition(editor.refusal?.path == nil && editor.refusal?.present == false)
+try disk.setAttributes([.posixPermissions: 0o700], ofItemAtPath: index.path)
+editor.capture(); rest(editor)
+precondition(editor.thought.isEmpty && !editor.composing && editor.refusal == nil)
+precondition(editor.board?.inbox.filter { $0.text == "вторая" }.count == 1)
+
+// A note changed outside stops the capture and is named.
+let beta = try stored("бета и новая правка", first), kept = try Data(contentsOf: beta)
+try Data("чужая".utf8).write(to: beta)
+editor.thought = "третья"
+editor.capture(); rest(editor)
+precondition(editor.thought == "третья" && editor.refusal?.path == "b.md" && editor.failure?.path == "b.md")
+try kept.write(to: beta)
+editor.capture(); rest(editor)
+precondition(editor.thought.isEmpty && editor.board?.inbox.count == 3 && editor.failure == nil)
+
+// Hiding the panel keeps the text. Losing it takes the user's word.
+editor.composing = true
+editor.thought = "не отправлено"
+editor.composing = false
+var asked = 0
+editor.discards = { asked += 1; return false }
+editor.select(.working(second)); rest(editor)
+precondition(asked == 1 && editor.vault == first && editor.thought == "не отправлено" && editor.composing)
+precondition(!editor.leavesThought())
+editor.discards = { true }
+precondition(editor.leavesThought())
+editor.select(.working(second)); rest(editor)
+precondition(editor.vault == second && editor.thought.isEmpty && !editor.composing)
+editor.select(.working(first)); rest(editor)
+
+// Three thoughts in a row. The form moves on by itself and remembers the project.
+func rows() -> [String] { editor.board!.inbox.map(\.expected.noteId) }
+let queue = rows()
+editor.go(.inbox, .card(queue[0])); rest(editor)
+precondition(editor.receivers == [Exact("Двор"), Exact("Огород")] || editor.receivers == [Exact("Огород"), Exact("Двор")])
+precondition(editor.review(queue[0]).project == nil && editor.command(for: queue[0]) == nil)
+let texts = Dictionary(uniqueKeysWithValues: editor.board!.inbox.map { ($0.expected.noteId, $0.text) })
+editor.triage(queue[0]); rest(editor)
+precondition(rows() == queue)
+editor.reviews[queue[0]] = Review(project: Exact("Огород"), title: "Первая задача ", priority: .high)
+editor.reviews[queue[1]] = Review(kind: .note, project: Exact("Огород"), title: "Заметка", priority: .low)
+editor.triage(queue[0]); rest(editor)
+precondition(rows() == Array(queue[1...]) && editor.place?.pick == .card(queue[1]) && editor.wanted == .detail)
+precondition(editor.message == "Задача добавлена в «Огород»" && editor.reviews[queue[0]] == nil)
+let task = editor.board!.note(id: queue[0])!
+precondition(task.type == "task" && task.title == "Первая задача" && task.priority == .high && task.project == "Огород")
+
+// The record changed after it was shown: nothing is written, the fields stay, the next attempt works.
+let core = (editor.store as! WorkingBrowser).vault
+let row = editor.board!.inbox[0].expected
+_ = try core.rename(version: row, path: "Дом/мысль.md").checked()
+editor.triage(queue[1]); rest(editor)
+precondition(editor.trouble?.id == queue[1] && editor.place?.pick == .card(queue[1]))
+precondition(editor.review(queue[1]).title == "Заметка" && rows().contains(queue[1]))
+editor.triage(queue[1]); rest(editor)
+let filed = editor.board!.note(id: queue[1])!
+precondition(editor.trouble == nil && filed.type == "note" && filed.priority == nil && filed.path == "Дом/мысль.md")
+
+// An unsaved draft of the record stops the command. The keyboard stays with the kept fields.
+editor.reviews[queue[2]] = Review(project: Exact("Двор"), title: "С черновиком")
+editor.reveal(queue[2]); rest(editor)
+let original = editor.draft
+type(original + "правка", editor)
+editor.go(.inbox, .card(queue[2])); rest(editor)
+editor.wanted = nil
+editor.triage(queue[2]); rest(editor)
+precondition(editor.trouble?.id == queue[2] && editor.wanted == .detail && editor.review(queue[2]).title == "С черновиком")
+editor.reveal(queue[2]); rest(editor)
+precondition(editor.draft == original + "правка")
+// Text put back while a thought is being sent does not leave the old draft behind.
+editor.thought = "четвёртая"
+editor.capture()
+editor.edit(original, session: editor.opened)
+rest(editor)
+precondition(editor.clean && editor.doc?.hasDraft == false && editor.thought.isEmpty)
+editor.go(.inbox); rest(editor)
+
+// A record filed behind the window's back is reported as gone, not as a wrong title.
+let fourth = editor.board!.inbox.first { $0.text == "четвёртая" }!.expected
+editor.go(.inbox, .card(fourth.noteId)); rest(editor)
+editor.reviews[fourth.noteId] = Review(project: Exact("Двор"), title: "Дважды")
+let aside = editor.command(for: fourth.noteId)!
+precondition(BoardController(vault: core).show(project: nil, change: aside).message.isEmpty)
+editor.triage(fourth.noteId); rest(editor)
+precondition(editor.place == Place(route: .inbox) && editor.trouble == nil && editor.reviews[fourth.noteId] == nil)
+precondition(editor.message.hasPrefix("Записи больше нет"))
+editor.go(.inbox, .card(queue[2])); rest(editor)
+editor.reviews[queue[2]] = nil
+
+// A refused write keeps the fields as well.
+precondition(editor.place?.pick == .card(queue[2]) && editor.review(queue[2]).project == Exact("Огород"))
+editor.reviews[queue[2]] = Review(project: Exact("Двор"), title: "Последняя")
+try disk.setAttributes([.posixPermissions: 0o500], ofItemAtPath: index.path)
+editor.triage(queue[2]); rest(editor)
+try disk.setAttributes([.posixPermissions: 0o700], ofItemAtPath: index.path)
+precondition(rows() == [queue[2]] && editor.review(queue[2]).title == "Последняя")
+editor.wanted = nil
+editor.triage(queue[2]); rest(editor)
+precondition(rows().isEmpty && editor.place == Place(route: .inbox) && editor.wanted == .list)
+for id in queue {
+    let file = try String(contentsOf: index.appendingPathComponent(id + ".md"), encoding: .utf8)
+    precondition(file.utf8.count > texts[id]!.utf8.count && Array(file.utf8.suffix(texts[id]!.utf8.count)) == Array(texts[id]!.utf8))
+}
+
 // A missing vault leaves the others to choose from.
 UserDefaults.standard.set(UUID().uuidString.lowercased(), forKey: "working")
 editor = start()
 precondition(editor.store == nil && editor.ids.count == 2 && !editor.message.isEmpty)
+
+// The text view gives back exactly what was typed or pasted, unfinished input included.
+_ = NSApplication.shared
+var typed = ""
+let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [], backing: .buffered, defer: true)
+window.contentView = NSHostingView(rootView: PlainText(text: Binding(get: { typed }, set: { typed = $0 }), label: "Мысль") {})
+window.contentView!.layoutSubtreeIfNeeded()
+func field(_ view: NSView) -> NSTextView? { view as? NSTextView ?? view.subviews.lazy.compactMap(field).first }
+let view = field(window.contentView!)!
+let anywhere = NSRange(location: NSNotFound, length: 0)
+view.insertText("--- \"и\u{306}\" 🌱\r\n", replacementRange: anywhere)
+precondition(typed.utf8.elementsEqual("--- \"и\u{306}\" 🌱\r\n".utf8))
+view.setMarkedText("nihao", selectedRange: NSRange(location: 5, length: 0), replacementRange: anywhere)
+view.unmarkText()
+precondition(typed.hasSuffix("nihao"))
 
 print("Editor OK")

@@ -52,7 +52,7 @@ struct Detail: View {
             NoteView(editor: editor, doc: doc, column: column)
         } else if case .card(let id) = editor.place?.pick, let board = editor.board {
             if let row = board.inbox.first(where: { $0.expected.noteId == id }) {
-                ThoughtCard(row: row, board: board, editor: editor, column: column).id(id)
+                ReviewCard(row: row, editor: editor, column: column).id(id)
             } else if let note = board.note(id: id),
                       let row = (board.openTasks + board.doneTasks).first(where: { $0.change.expected.noteId == id }) {
                 TaskCard(note: note, row: row, editor: editor)
@@ -127,49 +127,9 @@ private struct TaskCard: View {
             HStack {
                 Button(note.status == .done ? "Вернуть в открытые" : "Закрыть задачу") { editor.run(row.change) }
                     .buttonStyle(.borderedProminent)
-                Button("Показать в заметках") {
-                    editor.go(.folder(Exact(Paths.shared.parent(path: note.path))), .note(Exact(note.path)), focus: .detail)
-                }
+                Button("Показать в заметках") { editor.reveal(note.version.noteId) }
             }
             Spacer()
         }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-private struct ThoughtCard: View {
-    let row: InboxRow
-    let board: Backlog
-    let editor: Editor
-    var column: FocusState<Column?>.Binding
-    @State private var title = ""
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Text(verbatim: row.text).textSelection(.enabled)
-                Text(verbatim: row.expected.address.path).font(.callout).foregroundStyle(.secondary)
-                Picker("Проект", selection: Binding(get: { board.project.map(Exact.init) },
-                                                    set: { if let next = $0 { editor.receive(into: next.text) } })) {
-                    if board.projects.isEmpty { Text("Нет проектов").tag(Exact?.none) }
-                    ForEach(board.projects.map(Exact.init), id: \.self) { Text(verbatim: $0.text).tag(Exact?.some($0)) }
-                }.frame(maxWidth: 360)
-                if let project = board.destination {
-                    TextField("Заголовок", text: $title).frame(maxWidth: 360).focused(column, equals: .detail)
-                    HStack {
-                        Button("Заметка") { submit(project, .note) }
-                        Button("Задача") { submit(project, .task) }
-                        ForEach([Priority.high, .medium, .low], id: \.token) { level in
-                            Button("Задача " + level.token) { submit(project, .task, level) }
-                        }
-                    }.disabled(title.trimmingCharacters(in: .whitespaces).isEmpty)
-                } else if let hint = board.destinationHint {
-                    Text(hint).foregroundStyle(.secondary)
-                }
-            }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private func submit(_ project: Version, _ kind: Classification, _ priority: Priority? = nil) {
-        editor.run(Triage(expected: row.expected, project: project, kind: kind, title: title, priority: priority))
     }
 }

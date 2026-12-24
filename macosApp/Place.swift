@@ -30,6 +30,8 @@ struct Place: Equatable, Codable {
 
     static let demo = "demo"
 
+    var project: String? { if case .project(let name) = route { name.text } else { nil } }
+
     static func load(_ vault: String, from defaults: UserDefaults) -> Place? {
         defaults.data(forKey: "place." + vault).flatMap { try? JSONDecoder().decode(Place.self, from: $0) }
     }

@@ -2,7 +2,7 @@ import SwiftUI
 import VaultCore
 
 enum Selection { case restore, demo, sample, folder(URL), working(String) }
-enum Column: Hashable { case sidebar, list, detail, thought }
+enum Column: Hashable { case sidebar, list, detail }
 
 private func supportFolder() throws -> URL {
     try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
@@ -41,6 +41,24 @@ struct PathForm {
     static func move(in editor: Editor) -> PathForm? {
         editor.doc?.version.map { PathForm(path: $0.address.path, vault: editor.vault, moving: $0) }
     }
+}
+
+/// How a thought should be filed. Kept for every row until it leaves the Inbox.
+struct Review {
+    var kind = Classification.task
+    var project: Exact?
+    var title = ""
+    var priority: Priority?
+}
+
+/// An unconfirmed capture. The text stays in the form.
+struct Refusal {
+    let text: String
+    let reason: String
+    /// The note that keeps the vault from being read.
+    var path: String?
+    /// The Inbox already holds a note with the key of this thought.
+    var present = false
 }
 
 /// An opened vault. The key is its UUID, or "demo" for the bundled notes.
@@ -87,6 +105,8 @@ private func connect(_ selection: Selection) throws -> Connection? {
         throw error
     }
 }
+
+private func announce(_ text: String) { AccessibilityNotification.Announcement(text).post() }
 
 private struct DraftError: Error {}
 
@@ -152,14 +172,24 @@ final class Editor: ObservableObject {
     /// Why Inbox and projects cannot be read, and the note that stops them when it is known.
     @Published private(set) var failure: (reason: String, path: String?)?
     @Published private(set) var actions: [BoardAction] = []
-    /// The project that receives notes from the Inbox.
-    @Published private(set) var target: String?
+    /// The capture panel is open. The text lives in memory only and outlasts the panel.
+    @Published var composing = false
+    /// The panel has the keyboard, so commands for the note and the card behind it must wait.
+    @Published var typing = false
+    /// The panel returns by itself and must not take the keyboard.
+    var quiet = false
     @Published var thought = ""
+    @Published private(set) var capturing = false
+    @Published private(set) var refusal: Refusal?
+    @Published var reviews = [String: Review]()
+    /// Why the last attempt to file a thought was not confirmed.
+    @Published private(set) var trouble: (id: String, text: String)?
     /// A column that should receive the keyboard once the window shows the new state.
     @Published var wanted: Column?
 
     private var controller: BoardController?
     private var last = [Int: Place]()
+    private var receiver: Exact?
     private var waiting: (() -> Void)?
     private let pending = PendingDraft()
     private let queue = DispatchQueue(label: "vault", qos: .userInitiated)
@@ -167,7 +197,7 @@ final class Editor: ObservableObject {
 
     var working: Bool { controller != nil }
     var clean: Bool { draft.utf8.elementsEqual((doc?.body ?? "").utf8) }
-    var idle: Bool { !busy || saving }
+    var idle: Bool { !busy || saving || capturing }
 
     init() {
         select(.restore)
@@ -193,6 +223,7 @@ final class Editor: ObservableObject {
                 self.busy = false
                 self.slow = false
                 self.saving = false
+                self.capturing = false
                 switch result {
                 case .success(let value): apply(value)
                 case .failure(let error):
@@ -236,17 +267,15 @@ final class Editor: ObservableObject {
     // MARK: Places
 
     /// Reads a place. A lenient read, used after a restart, settles for the folder or the Inbox.
-    private static func read(_ store: Browser, _ controller: BoardController?, _ place: Place, target: String?,
+    private static func read(_ store: Browser, _ controller: BoardController?, _ place: Place,
                              rescan: Bool, lenient: Bool = false) throws -> Screen {
         var screen = Screen(place: place)
-        var project = target
-        if case .project(let name) = place.route { project = name.text }
-        if rescan { screen.result = controller?.show(project: project, change: nil) }
+        if rescan { screen.result = controller?.show(project: place.project, change: nil) }
         switch place.route {
         case .folder(let folder):
             do { screen.files = try store.list(folder.text) } catch {
                 guard lenient, !folder.text.isEmpty else { throw error }
-                return try read(store, controller, Place(route: .folder(Exact(""))), target: target, rescan: rescan)
+                return try read(store, controller, Place(route: .folder(Exact(""))), rescan: rescan)
             }
             if case .note(let path) = place.pick {
                 screen.doc = lenient ? try? store.open(path.text) : try store.open(path.text)
@@ -322,10 +351,10 @@ final class Editor: ObservableObject {
                 if let focus { wanted = focus }
                 return
             }
-            let controller = controller, target = target
+            let controller = controller
             // Entering a list reads committed files again. Moving inside it does not.
             let rescan = place?.route != route && Self.section(route) != 3
-            transition({ try Self.read(store, controller, next, target: target, rescan: rescan) }) {
+            transition({ try Self.read(store, controller, next, rescan: rescan) }) {
                 self.show($0)
                 if let focus { self.wanted = focus }
             }
@@ -344,9 +373,9 @@ final class Editor: ObservableObject {
     /// Reads the current lists again, and the open note too unless it holds unsaved text.
     func reload() {
         guard let store, let place else { return }
-        let controller = controller, target = target, doc = clean ? doc : nil
+        let controller = controller, doc = clean ? doc : nil
         transition({ () -> (Screen, VaultCore.Document?) in
-            let screen = try Self.read(store, controller, Place(route: place.route), target: target, rescan: true)
+            let screen = try Self.read(store, controller, Place(route: place.route), rescan: true)
             guard let doc else { return (screen, nil) }
             let source = doc.source ? (store as? WorkingBrowser)?.vault : nil
             return (screen, source.map { $0.readSource(path: doc.id.path).document } ?? (try? store.open(doc.id.path)))
@@ -383,12 +412,19 @@ final class Editor: ObservableObject {
 
     // MARK: Vaults
 
-    /// The thought in the form lives in memory only.
-    private func leavesThought() -> Bool {
-        guard !thought.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return true }
+    /// The thought in the panel lives in memory only.
+    func leavesThought() -> Bool {
+        guard !blank else { return true }
+        if discards() { return true }
+        composing = !blank // it may have been sent behind the question
+        return false
+    }
+
+    /// Asks before the text is lost. Tests answer for the user.
+    var discards: () -> Bool = {
         let alert = NSAlert()
-        alert.messageText = "Закрыть без сохранения?"
-        alert.informativeText = "Неотправленная мысль исчезнет из формы."
+        alert.messageText = "Мысль не отправлена в Inbox"
+        alert.informativeText = "Если продолжить, её текст исчезнет."
         alert.addButton(withTitle: "Остаться")
         alert.addButton(withTitle: "Не сохранять").hasDestructiveAction = true
         return alert.runModal() == .alertSecondButtonReturn
@@ -407,7 +443,7 @@ final class Editor: ObservableObject {
             let controller = (next.browser as? WorkingBrowser).map { BoardController(vault: $0.vault) }
             let start = Place(route: controller == nil ? .folder(Exact("")) : .inbox)
             let place = Place.load(next.key, from: .standard) ?? start
-            return (next, controller, try Self.read(next.browser, controller, place, target: nil, rescan: true, lenient: true))
+            return (next, controller, try Self.read(next.browser, controller, place, rescan: true, lenient: true))
         }, failed: {
             if let known { self.ids = known }
             if case .restore = selection {
@@ -419,7 +455,11 @@ final class Editor: ObservableObject {
             UserDefaults.standard.set(next.key, forKey: "working")
             // A long import leaves time to type another thought. It stays in the form.
             if self.thought.utf8.elementsEqual(left.utf8) { self.thought = "" }
-            self.target = nil
+            if self.thought.isEmpty { self.composing = false }
+            self.refusal = nil
+            self.reviews = [:]
+            self.trouble = nil
+            self.receiver = nil
             self.board = nil
             self.failure = nil
             self.actions = []
@@ -453,49 +493,138 @@ final class Editor: ObservableObject {
         }) { self.message = $0.isEmpty ? "Экспорт завершён" : "Экспорт завершён не полностью. " + $0 }
     }
 
+    // MARK: Inbox
+
+    private var blank: Bool { thought.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    var canCapture: Bool { working && !busy && !blank }
+    /// The same text goes again under the same key, so it cannot become a duplicate.
+    var repeating: Bool { refusal.map { $0.text.utf8.elementsEqual(thought.utf8) } ?? false }
+
+    func forget() {
+        thought = ""
+        refusal = nil
+        composing = false
+    }
+
+    /// Leaves the window alone: the open note keeps its text, cursor and undo history.
+    func capture() {
+        guard canCapture, let store, let controller, let place else { return }
+        let command = controller.capture(text: thought)
+        capturing = true
+        perform({ () -> (Bool, Bool, BoardResult, [Item]?) in
+            var result = controller.show(project: place.project, change: command)
+            let captured = result.captured
+            if result.board == nil { result = controller.show(project: place.project, change: nil) }
+            let present = result.board?.note(id: command.noteId) != nil
+            guard case .folder(let folder) = place.route else { return (captured, present, result, nil) }
+            return (captured, present, result, try? store.list(folder.text))
+        }) { captured, present, result, files in
+            self.accept(result)
+            if let files { self.files = files }
+            self.place = self.settled(place)
+            self.remember()
+            if let doc = self.doc, !self.clean { self.keepDraft(doc) } // restores the status that this step has cleared
+            if captured {
+                self.refusal = nil
+                if self.thought.utf8.elementsEqual(command.text.utf8) { self.forget() }
+            } else {
+                self.refusal = Refusal(text: command.text, reason: self.failure?.reason ?? (present
+                    ? "Похоже, мысль уже записана. Проверьте Inbox. Повтор не создаст вторую запись."
+                    : "Проверьте Inbox перед повтором. Если изменить текст, он будет отправлен как новая мысль."),
+                    path: self.failure?.path, present: present)
+                if !self.composing { // hidden meanwhile, so the keyboard is needed elsewhere
+                    self.quiet = true
+                    self.composing = true
+                }
+            }
+            announce(captured ? "Добавлено в Inbox" : "Запись не подтверждена")
+        }
+    }
+
+    /// Projects with a single valid description. The core offers them and checks again.
+    var receivers: [Exact] { (board?.destinations ?? []).compactMap { $0.project.map(Exact.init) } }
+
+    /// The project of the previous record is the likely one for the next.
+    func review(_ id: String) -> Review {
+        let known = receivers
+        var review = reviews[id] ?? Review(project: receiver.flatMap { known.contains($0) ? $0 : nil } ?? (known.count == 1 ? known[0] : nil))
+        if let project = review.project, !known.contains(project) { review.project = nil }
+        return review
+    }
+
+    /// Nil while something is missing.
+    func command(for id: String) -> Triage? {
+        let review = review(id)
+        guard let board, let row = board.inbox.first(where: { $0.expected.noteId == id }),
+              let name = review.project,
+              let project = board.destinations.first(where: { $0.project.map(Exact.init) == name }),
+              !review.title.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        return Triage(expected: row.expected, project: project.version, kind: review.kind, title: review.title,
+                      priority: review.kind == .task ? review.priority : nil)
+    }
+
+    /// Files the thought and moves on to the next one.
+    func triage(_ id: String) {
+        guard !busy, place?.pick == .card(id), let command = command(for: id), let rows = board?.inbox.map(\.expected.noteId),
+              let index = rows.firstIndex(of: id) else { return }
+        let review = review(id)
+        let next = index + 1 < rows.count ? rows[index + 1] : index > 0 ? rows[index - 1] : nil
+        trouble = nil
+        run(command, to: Place(route: .inbox, pick: next.map(Pick.card))) { [self] rejected in
+            if rejected {
+                if failure != nil {
+                    message = "Запись не разобрана. Поля сохранены."
+                } else if place?.pick == .card(id) {
+                    message = ""
+                    trouble = (id, "Проверьте заголовок и проект. Если у записи есть черновик, сохраните его в заметках. "
+                        + "Если она изменилась, здесь уже новая версия.")
+                    wanted = .detail
+                } else {
+                    reviews[id] = nil
+                    message = "Записи больше нет в Inbox. Возможно, она уже разобрана. Проверьте проект."
+                    wanted = .list
+                }
+                announce("Запись не разобрана")
+            } else {
+                reviews[id] = nil
+                receiver = review.project
+                wanted = place?.pick == nil ? .list : .detail
+                let result = review.kind == .task ? "Задача добавлена в" : "Заметка добавлена в"
+                message = "\(result) «\(review.project?.text ?? "")»"
+                announce(message)
+            }
+        }
+    }
+
     // MARK: Workflow
 
-    func capture() {
-        guard !busy, let controller else { return }
-        run(controller.capture(text: thought))
+    /// Opens the file behind a card.
+    func reveal(_ id: String) {
+        guard let path = board?.note(id: id)?.path else { return }
+        go(.folder(Exact(Paths.shared.parent(path: path))), .note(Exact(path)), focus: .detail)
     }
 
-    func receive(into project: String) {
-        target = project
-        run(nil)
-    }
-
-    func run(_ change: WorkflowCommand?, opening project: String? = nil) {
+    /// Runs one command. The window moves to the next place only when the core has confirmed it.
+    func run(_ change: WorkflowCommand, to next: Place? = nil, done: @escaping (_ rejected: Bool) -> Void = { _ in }) {
         guard let store, let controller, let place else { return }
-        let next = project.map { Place(route: .project(Exact($0))) } ?? place
-        let target = target
-        func name(_ place: Place) -> String? {
-            if case .project(let name) = place.route { name.text } else { target }
-        }
-        transition({ () -> (BoardResult, String?, Screen?, Bool) in
-            var result = controller.show(project: name(next), change: change)
-            let captured = result.captured
-            var rejection: String?
-            if let change, result.board == nil {
-                rejection = change is Capture || change is Triage ? result.message
-                    : "Изменение не подтверждено. Проверьте актуальные свойства и черновик."
-                result = controller.show(project: name(place), change: nil)
-            }
+        let next = next ?? place
+        transition({ () -> (BoardResult, Bool, Screen?) in
+            var result = controller.show(project: next.project, change: change)
+            let rejected = result.board == nil || change is Triage && !result.message.isEmpty
+            if result.board == nil { result = controller.show(project: place.project, change: nil) }
             // The command is over by now. Trouble with the lists must not look like its failure.
-            var screen = try? Self.read(store, controller, rejection == nil ? next : place, target: target,
-                                        rescan: false, lenient: true)
+            var screen = try? Self.read(store, controller, rejected ? place : next, rescan: false, lenient: true)
             screen?.result = result
-            return (result, rejection, screen, captured)
-        }) { result, rejection, screen, captured in
-            if captured, let sent = change as? Capture,
-               self.thought.utf8.elementsEqual(sent.text.utf8) { self.thought = "" }
+            return (result, rejected, screen)
+        }) { result, rejected, screen in
             if let screen {
                 self.show(screen)
             } else {
                 self.accept(result)
                 self.message = "Не удалось обновить список. Перечитайте хранилище."
             }
-            if let rejection { self.message = rejection }
+            if rejected { self.message = "Изменение не подтверждено. Проверьте актуальные свойства и черновик." }
+            done(rejected)
         }
     }
 
@@ -526,13 +655,13 @@ final class Editor: ObservableObject {
     /// The form keeps the vault and the version it was opened for: the window may show another note by now.
     func changePath(_ form: PathForm) {
         guard let working = store as? WorkingBrowser, form.vault == vault else { return }
-        let controller = controller, target = target, path = form.path
+        let controller = controller, path = form.path
         transition({ () -> Screen? in
             let result = form.moving.map { working.vault.rename(version: $0, path: path) }
                 ?? working.vault.create(path: path, text: "")
             _ = try result.checked()
             let place = Place(route: .folder(Exact(Paths.shared.parent(path: path))), pick: .note(Exact(path)))
-            return try? Self.read(working, controller, place, target: target, rescan: true)
+            return try? Self.read(working, controller, place, rescan: true)
         }) {
             guard let screen = $0 else {
                 self.place?.pick = nil
@@ -560,8 +689,7 @@ final class Editor: ObservableObject {
     /// Lists around the open note after its file changed. Failure to read them does not undo the change.
     private func surroundings(_ doc: VaultCore.Document) -> () -> ([Item]?, BoardResult?) {
         let store = store, controller = controller
-        var project = target
-        if case .project(let name) = place?.route { project = name.text }
+        let project = place?.project
         return { (try? store?.list(doc.id.folder), controller?.show(project: project, change: nil)) }
     }
 
