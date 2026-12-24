@@ -1,5 +1,6 @@
 package com.ifyou.axonory.storage
 
+import com.ifyou.axonory.contract.StoreContract
 import com.ifyou.axonory.knowledge.*
 import com.ifyou.axonory.notes.*
 import com.ifyou.axonory.vault.*
@@ -21,6 +22,12 @@ class WorkflowTest {
     private val create = CreateTask(path("Лес/чай.md"), a, title, Priority.LOW)
     private fun board(project: String) = Backlog(ws.index!!, project)
     private fun restart() = Workspace(WorkingVault(disk).store).also { assertEquals(Status.OK, it.rebuild()) }
+
+    @Test fun markdownKeepsTheContract() {
+        val disk = WorkingTest.Disk()
+        assertEquals(Status.OK, WorkingVault(disk).initialize(null).status)
+        StoreContract.verify { WorkingVault(disk).store }
+    }
 
     @Test fun projectsAndCards() {
         assertTrue(board(name).openTasks.isEmpty())

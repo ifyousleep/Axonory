@@ -1,5 +1,6 @@
 package com.ifyou.axonory.files
 
+import com.ifyou.axonory.contract.StoreContract
 import com.ifyou.axonory.storage.*
 import com.ifyou.axonory.vault.*
 import com.ifyou.axonory.views.BoardController
@@ -12,6 +13,12 @@ import java.util.UUID
 
 class PrivateFilesTest {
     @get:Rule val folder = TemporaryFolder()
+
+    @Test fun privateStoreKeepsTheContract() {
+        val root = folder.newFolder(UUID.randomUUID().toString()).canonicalFile
+        WorkingVault(PrivateFiles(root)).initialize(null).checked()
+        StoreContract.verify { WorkingVault(PrivateFiles(root)).store }
+    }
 
     @Test fun importEditExportAndConflict() {
         val root = folder.newFolder(UUID.randomUUID().toString()).canonicalFile

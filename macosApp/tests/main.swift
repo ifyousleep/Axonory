@@ -394,7 +394,22 @@ func folderVault() throws {
     precondition(try! FolderFiles.open(link.url, drafts: fresh()).0.identity == vault.identity)
     print("Folder vault OK")
 }
+
+/// The same steps as in the tests of the core and of Android.
+func storeContract() throws {
+    let base = root.appendingPathComponent("contract")
+    let work = base.appendingPathComponent(UUID().uuidString.lowercased())
+    let place = base.appendingPathComponent("Документы")
+    for dir in [work, place] { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
+    _ = try WorkingVault(files: PrivateFiles(work)).initialize(source: nil).checked()
+    try StoreContract.shared.verify { WorkingVault(files: try! PrivateFiles(work)).store }
+    let drafts = base.appendingPathComponent("app/Folders")
+    let (_, home, _) = try FolderFiles.create(at: place.appendingPathComponent("Заметки"), drafts: drafts)
+    try StoreContract.shared.verify { try! FolderFiles.open(home, drafts: drafts).0.store }
+    print("Store contract OK")
+}
 try folderVault()
+try storeContract()
 
 // Where the window returns after a restart.
 let composed = "\u{439}", decomposed = "\u{438}\u{306}"

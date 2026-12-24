@@ -34,7 +34,8 @@ class Scan(val status: Status, val problem: Problem? = null, val skipped: List<P
 interface NoteStore {
     val identity: String
     @HiddenFromObjC fun scan(visit: (KnowledgeNote) -> Unit): Scan
-    /** A taken id or path is a conflict, also after an attempt that was never confirmed. */
+    /** A taken id or path is a conflict, also after an attempt that was never confirmed.
+     * A store with folders refuses a path in a missing one. */
     @HiddenFromObjC fun create(noteId: String, path: String, content: NewNote): Written
     /** Everything else in the note stays as it was. */
     @HiddenFromObjC fun change(note: KnowledgeNote, fields: Map<NoteField, String>): Written
