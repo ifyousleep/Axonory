@@ -41,15 +41,15 @@ private enum class Loss { DISK, DISCARD }
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun NoteEditor(editor: Editor, doc: Document) {
-    val status = editor.status
+    val status = editor.notes.status
     val trouble = status.trouble
     val enabled = !editor.busy
     val manager = LocalFocusManager.current
     val root = remember { FocusRequester() }
-    var loss by rememberSaveable(editor.opened) { mutableStateOf<Loss?>(null) }
+    var loss by rememberSaveable(editor.notes.opened) { mutableStateOf<Loss?>(null) }
     loss?.let { LossDialog(it, editor, status) { loss = null } }
     // Shortcuts have to work before the text gets the focus.
-    LaunchedEffect(editor.opened) { root.requestFocus() }
+    LaunchedEffect(editor.notes.opened) { root.requestFocus() }
     // A failed draft may be fixed while typing goes on. The other states wait for a choice, so make room for it.
     LaunchedEffect(trouble, status.leaving) {
         if (status.leaving || trouble == Trouble.CONFLICT || trouble == Trouble.SAVE) root.requestFocus()
@@ -57,7 +57,7 @@ internal fun NoteEditor(editor: Editor, doc: Document) {
     BoxWithConstraints(Modifier.fillMaxSize().focusRequester(root).focusTarget().onPreviewKeyEvent {
         val down = it.type == KeyEventType.KeyDown
         when {
-            it.key == Key.S && it.isCtrlPressed -> { if (down) editor.save(); true }
+            it.key == Key.S && it.isCtrlPressed -> { if (down) editor.notes.save(); true }
             it.key == Key.Tab && !it.isCtrlPressed && !it.isAltPressed -> {
                 if (down) manager.moveFocus(if (it.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
                 true
@@ -70,7 +70,7 @@ internal fun NoteEditor(editor: Editor, doc: Document) {
         val half = maxHeight * 0.55f
         val savable = trouble == null && status.phase != Phase.SAVED
         val save: @Composable () -> Unit = {
-            if (savable) TextButton(editor::save, enabled = enabled) {
+            if (savable) TextButton(editor.notes::save, enabled = enabled) {
                 Text("Сохранить", style = MaterialTheme.typography.titleMedium)
             }
         }
@@ -84,7 +84,7 @@ internal fun NoteEditor(editor: Editor, doc: Document) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().heightIn(min = if (compact) 48.dp else 56.dp).padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                IconButton(editor::closeNote, enabled = enabled) { Icon(painterResource(R.drawable.back), "Назад") }
+                IconButton(editor.navigator::closeNote, enabled = enabled) { Icon(painterResource(R.drawable.back), "Назад") }
                 Column(Modifier.weight(1f).padding(start = 8.dp)) {
                     Text(doc.id.name, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
                         maxLines = if (compact) 1 else 4)
@@ -112,7 +112,7 @@ internal fun NoteEditor(editor: Editor, doc: Document) {
                 Modifier.fillMaxWidth().heightIn(max = half / 2).verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            TextArea(editor, enabled || editor.saving, Modifier.weight(1f))
+            TextArea(editor, enabled || editor.notes.saving, Modifier.weight(1f))
         }
     }
 }
@@ -132,7 +132,7 @@ private fun StatusLine(phase: Phase) {
 @Composable
 private fun Menu(editor: Editor, doc: Document, enabled: Boolean) {
     var open by remember { mutableStateOf(false) }
-    val clean = enabled && editor.status.phase == Phase.SAVED && editor.status.trouble == null
+    val clean = enabled && editor.notes.status.phase == Phase.SAVED && editor.notes.status.trouble == null
     Box {
         IconButton({ open = true }, enabled = enabled) { Icon(painterResource(R.drawable.more), "Действия с заметкой") }
         DropdownMenu(open, { open = false }) {
@@ -141,10 +141,10 @@ private fun Menu(editor: Editor, doc: Document, enabled: Boolean) {
                 open = false
                 action()
             }, enabled = active)
-            if (editor.hasCard) entry("Открыть карточку задачи", enabled, editor::openCard)
-            entry(if (doc.source) "Скрыть свойства" else "Править свойства", action = editor::toggleSource)
-            entry("Перенести", action = editor::moveNote)
-            entry("Удалить…") { editor.askDelete(doc.version) }
+            if (editor.notes.hasCard) entry("Открыть карточку задачи", enabled, editor.projects::openCard)
+            entry(if (doc.source) "Скрыть свойства" else "Править свойства", action = editor.notes::toggleSource)
+            entry("Перенести", action = editor.notes::moveNote)
+            entry("Удалить…") { editor.trash.ask(doc.version) }
             if (!clean) Text("Свойства, перенос и удаление доступны после сохранения.",
                 Modifier.widthIn(max = 260.dp).padding(horizontal = 12.dp, vertical = 8.dp),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -162,7 +162,7 @@ private fun Trouble.title(status: NoteStatus) = when (this) {
 @Composable
 private fun TroublePanel(editor: Editor, status: NoteStatus, trouble: Trouble, height: Dp, done: () -> Unit, ask: (Loss) -> Unit) {
     val context = LocalContext.current
-    val managed = editor.selected?.version != null
+    val managed = editor.notes.document?.version != null
     val enabled = !editor.busy
     val color = MaterialTheme.colorScheme.onErrorContainer
     @Composable
@@ -171,7 +171,7 @@ private fun TroublePanel(editor: Editor, status: NoteStatus, trouble: Trouble, h
     @Composable
     fun secondary(label: String, action: () -> Unit) = TextButton({ done(); action() }, enabled = enabled,
         colors = ButtonDefaults.textButtonColors(contentColor = color)) { Text(label) }
-    val copy = @Composable { secondary("Скопировать текст") { editor.message = context.copyText(editor.draft.text) } }
+    val copy = @Composable { secondary("Скопировать текст") { editor.message = context.copyText(editor.notes.draft.text) } }
     Surface(color = MaterialTheme.colorScheme.errorContainer, contentColor = color) {
         Column(Modifier.fillMaxWidth().heightIn(max = height).verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -196,18 +196,18 @@ private fun TroublePanel(editor: Editor, status: NoteStatus, trouble: Trouble, h
             }, Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 12.dp))
             when (trouble) {
                 Trouble.DRAFT -> {
-                    primary("Повторить запись черновика", editor::retryDraft)
+                    primary("Повторить запись черновика", editor.notes::retryDraft)
                     copy()
-                    if (managed) secondary("Сохранить мой текст отдельно", editor::saveCopy)
+                    if (managed) secondary("Сохранить мой текст отдельно", editor.navigator::saveCopy)
                     if (status.leaving) secondary("Закрыть без записи…") { ask(Loss.DISCARD) }
                 }
                 Trouble.CONFLICT -> if (status.own) {
-                    primary("Сохранить мой текст отдельно", editor::saveCopy)
+                    primary("Сохранить мой текст отдельно", editor.navigator::saveCopy)
                     secondary(if (status.missing) "Удалить черновик и запись…" else "Взять версию с диска…") { ask(Loss.DISK) }
                 } else if (status.missing) primary("Убрать запись…") { ask(Loss.DISK) }
-                else primary("Принять версию с диска", editor::acceptDisk)
+                else primary("Принять версию с диска", editor.navigator::acceptDisk)
                 Trouble.SAVE -> {
-                    primary("Повторить сохранение", editor::save)
+                    primary("Повторить сохранение", editor.notes::save)
                     copy()
                 }
             }
@@ -237,7 +237,7 @@ private fun LossDialog(loss: Loss, editor: Editor, status: NoteStatus, close: ()
         }) },
         confirmButton = { TextButton({
             close()
-            if (disk) editor.acceptDisk() else editor.discard()
+            if (disk) editor.navigator.acceptDisk() else editor.navigator.discard()
         }) { Text(when {
             !disk -> "Закрыть"
             status.missing -> "Убрать"
@@ -248,7 +248,7 @@ private fun LossDialog(loss: Loss, editor: Editor, status: NoteStatus, close: ()
 
 @Composable
 private fun TextArea(editor: Editor, writable: Boolean, modifier: Modifier) {
-    val session = editor.opened
+    val session = editor.notes.opened
     val keyboard = LocalSoftwareKeyboardController.current
     // A window that is going away drops its focus and selection. The next one needs them.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -260,30 +260,30 @@ private fun TextArea(editor: Editor, writable: Boolean, modifier: Modifier) {
         key(session) {
             val scroll = remember { ScrollState(0) }
             val focus = remember { FocusRequester() }
-            val typing = remember { editor.typing } // before the new field reports that it has no focus yet
+            val typing = remember { editor.notes.typing } // before the new field reports that it has no focus yet
             val layout = remember { mutableStateOf<TextLayoutResult?>(null) }
             LaunchedEffect(Unit) {
                 val first = snapshotFlow { layout.value }.first { it != null }!!
-                val anchor = editor.anchor.coerceAtMost(first.layoutInput.text.length)
+                val anchor = editor.notes.anchor.coerceAtMost(first.layoutInput.text.length)
                 if (anchor > 0) scroll.scrollTo(first.getLineTop(first.getLineForOffset(anchor)).toInt())
-                if (typing || editor.draft.text.isEmpty() && editor.status.trouble == null) focus.requestFocus()
+                if (typing || editor.notes.draft.text.isEmpty() && editor.notes.status.trouble == null) focus.requestFocus()
                 snapshotFlow { scroll.value }.drop(1).collect { y ->
                     val text = layout.value ?: return@collect
-                    editor.anchor = text.getLineStart(text.getLineForVerticalPosition(y.toFloat()))
+                    editor.notes.anchor = text.getLineStart(text.getLineForVerticalPosition(y.toFloat()))
                     // Focus first shows the caret. Left far above, it would pull the page away from the tapped line.
-                    if (!editor.typing) editor.edit(session, editor.draft.copy(selection = TextRange(editor.anchor)))
+                    if (!editor.notes.typing) editor.notes.edit(session, editor.notes.draft.copy(selection = TextRange(editor.notes.anchor)))
                 }
             }
             // The scroll belongs to a parent, otherwise a screen reader takes the field for a list.
             Box(Modifier.verticalScroll(scroll).fillMaxWidth()) {
-                BasicTextField(editor.draft, { if (live() || it.text != editor.draft.text) editor.edit(session, it) },
+                BasicTextField(editor.notes.draft, { if (live() || it.text != editor.notes.draft.text) editor.notes.edit(session, it) },
                     Modifier.widthIn(max = width).fillMaxWidth().heightIn(min = height)
                         .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp).focusRequester(focus)
                         .onFocusChanged {
                             if (live()) {
                                 // After Tab the keyboard would stay and cover the list next to the editor.
-                                if (editor.typing && !it.isFocused) keyboard?.hide()
-                                editor.typing = it.isFocused
+                                if (editor.notes.typing && !it.isFocused) keyboard?.hide()
+                                editor.notes.typing = it.isFocused
                             }
                         },
                     readOnly = !writable, onTextLayout = { layout.value = it },
@@ -292,7 +292,7 @@ private fun TextArea(editor: Editor, writable: Boolean, modifier: Modifier) {
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     decorationBox = { field ->
                         Box {
-                            if (editor.draft.text.isEmpty()) Text("Начните писать", fontSize = 18.sp,
+                            if (editor.notes.draft.text.isEmpty()) Text("Начните писать", fontSize = 18.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                             field()
                         }

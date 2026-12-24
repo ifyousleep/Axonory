@@ -73,15 +73,15 @@ internal fun Welcome(editor: Editor, actions: VaultActions) {
                     }
                 }
             }
-            if (editor.links.isNotEmpty() || editor.ids.isNotEmpty()) item {
+            if (editor.vaults.links.isNotEmpty() || editor.vaults.ids.isNotEmpty()) item {
                 Text("Уже на этом устройстве", Modifier.padding(top = 8.dp).semantics { heading() },
                     style = MaterialTheme.typography.titleMedium)
             }
-            items(editor.links.entries.toList(), key = { it.key }) { (id, link) ->
-                Known(link.name, link.path, "Отключить", { editor.askVaultRemoval(id) }) { editor.openVault(id) }
+            items(editor.vaults.links.entries.toList(), key = { it.key }) { (id, link) ->
+                Known(link.name, link.path, "Отключить", { editor.vaults.askRemoval(id) }) { editor.vaults.open(id) }
             }
-            items(editor.ids, key = { it }) { id ->
-                Known(privateName(id), "Внутри приложения", "Удалить", { editor.askVaultRemoval(id) }) { editor.openVault(id) }
+            items(editor.vaults.ids, key = { it }) { id ->
+                Known(privateName(id), "Внутри приложения", "Удалить", { editor.vaults.askRemoval(id) }) { editor.vaults.open(id) }
             }
         }
     }
@@ -147,13 +147,13 @@ internal fun NewVaultScreen(
 internal fun FirstStep(editor: Editor) {
     Column(inset.padding(vertical = 8.dp), Arrangement.spacedBy(12.dp)) {
         Text("Хранилище готово. С чего начнём?", style = MaterialTheme.typography.titleMedium)
-        (editor.storage as? WorkingBrowser)?.location?.let {
+        editor.session.own?.location?.let {
             Text("Заметки сохраняются в папке ${it.path}", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Button({ editor.beginCreation(NewCard()) }, Modifier.fillMaxWidth(), enabled = !editor.busy) {
+        Button({ editor.projects.beginCreation(NewCard()) }, Modifier.fillMaxWidth(), enabled = !editor.busy) {
             Text("Создать первый проект")
         }
-        FilledTonalButton({ editor.startThought() }, Modifier.fillMaxWidth(), enabled = !editor.busy) {
+        FilledTonalButton({ editor.inbox.startThought() }, Modifier.fillMaxWidth(), enabled = !editor.busy) {
             Text("Записать мысль")
         }
     }

@@ -4,6 +4,7 @@ import com.ifyou.axonory.notes.*
 import com.ifyou.axonory.storage.*
 import com.ifyou.axonory.texts.text
 import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.workflow.NoteStore
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
@@ -23,6 +24,7 @@ interface Browser {
 class WorkingBrowser(val vault: WorkingVault, val location: FolderLink? = null) : Browser {
     val identity get() = vault.identity
     val notes: Notes get() = vault
+    val store: NoteStore get() = vault.store
     override val label = location?.name ?: privateName(identity)
     override fun list(folder: String) = notes.list(folder).checked().items
     override fun open(path: String) = requireNotNull(notes.read(path).checked().document)
