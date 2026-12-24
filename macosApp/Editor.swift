@@ -99,8 +99,6 @@ private func connect(_ selection: Selection) throws -> Connection? {
     }
 }
 
-private func announce(_ text: String) { AccessibilityNotification.Announcement(text).post() }
-
 private struct DraftError: Error {}
 
 /** Only the newest draft waits for the disk. Older ones are replaced before they are written. */
@@ -229,6 +227,15 @@ final class Editor: ObservableObject {
 
     var working: Bool { controller != nil }
 
+    /// VoiceOver says it. Tests listen instead.
+    var speaks: (String) -> Void = { AccessibilityNotification.Announcement($0).post() }
+    private var spoken = false
+
+    private func announce(_ text: String) {
+        spoken = true
+        speaks(text)
+    }
+
     private func compare() {
         let next = same(draft, doc?.body ?? "")
         if next != clean { clean = next }
@@ -268,6 +275,7 @@ final class Editor: ObservableObject {
                 self.slow = false
                 self.saving = false
                 self.capturing = false
+                self.spoken = false
                 switch result {
                 case .success(let value): apply(value)
                 case .failure(let error):
@@ -282,6 +290,7 @@ final class Editor: ObservableObject {
                     }
                     failed()
                 }
+                if !self.message.isEmpty, !self.spoken { self.announce(self.message) } // the window shows it as text only
                 let next = self.waiting
                 self.waiting = nil
                 if !self.stuck { next?() }
@@ -294,6 +303,17 @@ final class Editor: ObservableObject {
         guard busy else { return step() }
         let from = vault
         waiting = { if self.vault == from { step() } }
+    }
+
+    /// Runs a step after the choices that are still on their way.
+    func afterwards(_ step: @escaping () -> Void) {
+        guard busy else { return step() }
+        let from = vault, first = waiting
+        waiting = {
+            guard self.vault == from else { return }
+            first?()
+            self.afterwards(step)
+        }
     }
 
     private func transition<T>(_ work: @escaping () throws -> T, failed: @escaping () -> Void = {},
@@ -674,7 +694,7 @@ final class Editor: ObservableObject {
                     self.composing = true
                 }
             }
-            announce(captured ? "Добавлено в Inbox" : "Запись не подтверждена")
+            self.announce(captured ? "Добавлено в Inbox" : "Запись не подтверждена")
         }
     }
 
@@ -857,13 +877,13 @@ final class Editor: ObservableObject {
                 guard self.strokes == next.revision else { return }
                 self.stored = stored
                 self.compare() // the core may have finished an unconfirmed save
-                if !ok, !self.stuck { announce("Черновик не записан") }
+                if !ok, !self.stuck { self.announce("Черновик не записан") }
                 self.keeping = !ok ? .failed : self.clean ? .settled : .written
             }
         }
     }
 
-    func retryDraft() { transition({}) { announce("Черновик записан") } }
+    func retryDraft() { transition({}) { self.announce("Черновик записан") } }
 
     func copyText() {
         PlainText.finish()
@@ -1052,7 +1072,7 @@ final class Editor: ObservableObject {
                 self.unsaved = result.message
                 if keepMine { self.keeping = result.drafted ? .written : .failed }
             }
-            announce(result.message)
+            self.announce(result.message)
         }
     }
 
@@ -1090,7 +1110,7 @@ final class Editor: ObservableObject {
                 self.keeping = result.drafted ? .written : .failed
                 if result.drafted, !doc.conflict { self.unsaved = result.message }
             }
-            announce(result.message)
+            self.announce(result.message)
             if typed, let doc = self.doc { self.keepDraft(doc) }
         }
     }

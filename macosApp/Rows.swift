@@ -107,7 +107,10 @@ struct PopUp: NSViewRepresentable {
         /// A command disables the card for a moment. The keyboard returns unless it has gone elsewhere.
         private func apply() {
             guard super.isEnabled != wanted else { return }
-            if !wanted, window?.firstResponder === self { held = true }
+            if !wanted, window?.firstResponder === self {
+                held = true
+                window?.makeFirstResponder(nil) // or AppKit hands it to the sidebar, where arrows change the place
+            }
             super.isEnabled = wanted
             guard wanted, held else { return }
             held = false

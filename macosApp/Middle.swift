@@ -6,11 +6,12 @@ private extension Item {
 }
 
 extension Color {
-    /// Warnings and P1. The same pair as on Android.
+    /// Warnings and P1. The same pair as on Android, and a stronger one for increased contrast.
     static let warning = Color(nsColor: NSColor(name: nil) {
-        $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            ? NSColor(srgbRed: 1, green: 0xB7 / 255, blue: 0x94 / 255, alpha: 1)
-            : NSColor(srgbRed: 0x99 / 255, green: 0x40 / 255, blue: 0x1E / 255, alpha: 1)
+        let strong = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        return $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            ? NSColor(srgbRed: 1, green: (strong ? 0xD9 : 0xB7) / 255, blue: (strong ? 0xC7 : 0x94) / 255, alpha: 1)
+            : NSColor(srgbRed: (strong ? 0x6E : 0x99) / 255, green: (strong ? 0x2A : 0x40) / 255, blue: (strong ? 0x10 : 0x1E) / 255, alpha: 1)
     })
 }
 
@@ -55,7 +56,7 @@ struct Middle: View {
                             if case .project = editor.place?.route, case .card(let id) = picks.first, let note = editor.board?.note(id: id) {
                                 TaskItems(note: note, editor: editor)
                             }
-                        } primaryAction: { _ in _ = enter() }
+                        } primaryAction: { _ = enter($0.first) }
                         .overlay {
                             if editor.place?.route == .inbox, editor.board?.inbox.isEmpty == true { filed }
                             else if let text = empty { ContentUnavailableView(text.0, systemImage: text.1) }
@@ -94,8 +95,13 @@ struct Middle: View {
         }
     }
 
-    private func enter() -> KeyPress.Result {
-        switch editor.place?.pick {
+    /// Return may follow an arrow before the disk has answered, and it means the new row.
+    private func enter(_ picked: Pick? = nil) -> KeyPress.Result {
+        guard !editor.busy else {
+            editor.afterwards { _ = enter(picked) }
+            return .handled
+        }
+        switch picked ?? editor.place?.pick {
         case .folder(let path): editor.go(.folder(path), focus: .list)
         default:
             guard reachable else { return .ignored }

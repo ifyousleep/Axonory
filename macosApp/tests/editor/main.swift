@@ -831,6 +831,61 @@ for index in 0..<4 {
     precondition(editor.doc != nil)
     flip(to: 0)
 }
+
+// A command disables the menus for a moment. The keyboard must come back to the same menu, not go to the sidebar.
+for index in 0..<2 {
+    let menus = { all(PopUp.Button.self, in: stage.contentView!) }
+    spin { menus().count > 1 && menus().allSatisfy(\.isEnabled) }
+    let menu = menus()[index]
+    precondition(stage.makeFirstResponder(menu))
+    var off = false
+    let task = editor.task!
+    if index == 0 { editor.set(task, status: task.status == .active ? .blocked : .active) }
+    else { editor.set(task, priority: task.priority == .medium ? .low : .medium) }
+    spin {
+        if !menu.isEnabled {
+            off = true
+            precondition(stage.firstResponder === stage, "The keyboard has gone to another control")
+        }
+        return editor.idle && off && menu.isEnabled
+    }
+    precondition(stage.firstResponder === menu, "The keyboard has left the card")
+}
+stage.orderOut(nil)
+
+// The same without SwiftUI: AppKit offers the keyboard of a disabled control to the next one, which must not get it.
+let menu = PopUp.Button(frame: NSRect(x: 0, y: 40, width: 100, height: 24), pullsDown: false)
+let neighbour = PopUp.Button(frame: NSRect(x: 0, y: 0, width: 100, height: 24), pullsDown: false)
+let desk = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: .titled, backing: .buffered, defer: false)
+desk.autorecalculatesKeyViewLoop = false
+for view in [menu, neighbour] { desk.contentView!.addSubview(view) }
+(menu.nextKeyView, neighbour.nextKeyView) = (neighbour, menu)
+precondition(desk.makeFirstResponder(menu))
+menu.isEnabled = false
+spin { !menu.isEnabled }
+precondition(desk.firstResponder === desk, "The keyboard has gone to the next control")
+menu.isEnabled = true
+spin { menu.isEnabled }
+precondition(desk.firstResponder === menu)
 watchdog.cancel()
+
+// VoiceOver hears every result once, and a step after fast arrows waits for the newest row.
+var heard: [String] = []
+editor.speaks = { heard.append($0) }
+editor.go(folder("Нет такой папки")); rest(editor)
+precondition(!editor.message.isEmpty && heard == [editor.message])
+heard = []
+editor.select(.folder(source)); rest(editor)
+editor.go(folder("")); rest(editor)
+let items = editor.files.map { $0.directory ? Pick.folder(Exact($0.name)) : note($0.name) }
+precondition(items.count > 2)
+var entered: Pick?
+editor.go(folder(""), items[0])
+editor.go(folder(""), items[1])
+editor.go(folder(""), items[2])
+editor.afterwards { entered = editor.place?.pick }
+precondition(entered == nil)
+rest(editor); spin { entered != nil }
+precondition(entered == items[2])
 
 print("Editor OK")
