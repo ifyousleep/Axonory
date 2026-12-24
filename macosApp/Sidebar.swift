@@ -46,7 +46,7 @@ struct Sidebar: View {
         if let board = editor.board {
             let names = board.projects.map(Exact.init)
             ForEach(names.filter { board.hasDescription(name: $0.text) }, id: \.self) { name in
-                Label(name.text, systemImage: "square.grid.2x2").tag(Route.project(name))
+                ProjectRow(editor: editor, name: name, accepts: editor.receivers.contains(name)).tag(Route.project(name))
             }
             ForEach(names.filter { !board.hasDescription(name: $0.text) }, id: \.self) { name in
                 Label(name.text, systemImage: "square.dashed").foregroundStyle(.secondary)
@@ -86,6 +86,30 @@ struct Sidebar: View {
         .accessibilityLabel("Хранилище")
         .accessibilityValue(editor.store?.label ?? "Не выбрано")
         .padding(.horizontal, 16).padding(.vertical, 8)
+    }
+}
+
+/// Only a project with a single valid description takes a dropped task.
+private struct ProjectRow: View {
+    let editor: Editor
+    let name: Exact
+    let accepts: Bool // compared by SwiftUI, unlike the state of the editor
+    @State private var aimed = false
+
+    var body: some View {
+        let label = Label(name.text, systemImage: "square.grid.2x2")
+        if accepts {
+            // The target is as tall as the row, the row itself stays as it was.
+            label.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6).contentShape(Rectangle())
+                .background(aimed ? AnyShapeStyle(.tint.opacity(0.25)) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 6))
+                .dropDestination(for: TaskDrag.self) { tasks, _ in
+                    guard let task = tasks.first, task.vault == editor.vault else { return false }
+                    return editor.assign(task.id, to: name)
+                } isTargeted: { aimed = $0 }
+                .padding(.vertical, -6)
+        } else {
+            label
+        }
     }
 }
 
