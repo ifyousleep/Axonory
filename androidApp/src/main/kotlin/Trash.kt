@@ -15,6 +15,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.ifyou.axonory.files.VaultLoss
 import com.ifyou.axonory.notes.Contents
 import com.ifyou.axonory.texts.kind
 import com.ifyou.axonory.texts.summary
@@ -30,21 +31,6 @@ internal data class Removing(val version: Version, val title: String, val impact
 
 /** Null items mean that the trash could not be read. */
 internal class Bin(val items: List<Trashed>?)
-
-/** A vault that leaves the list. Only a private one takes its contents along. */
-internal class VaultLoss(
-    val id: String, val name: String, val link: FolderLink?, val contents: Contents?, val drafts: Int, val open: Boolean
-) {
-    val text get() = when {
-        link != null -> "Хранилище исчезнет из списка. Файлы не изменятся и останутся в папке «${link.path}». " +
-            "Чтобы вернуть его, нажмите «Открыть существующее» и укажите эту папку." +
-            if (drafts == 0) "" else " Несохранённые черновики ($drafts) останутся в приложении и появятся вместе с ним."
-        contents == null -> "Содержимое не читается, поэтому неизвестно, что будет стёрто. Вернуть его будет нельзя."
-        else -> "Будут стёрты заметки: ${contents.notes}, несохранённые черновики: ${contents.drafts}, " +
-            "вложения: ${contents.attachments}, записи в корзине: ${contents.trashed}. Вернуть их будет нельзя. " +
-            "Папки, из которых вы импортировали или куда экспортировали, не изменятся."
-    }
-}
 
 /** The only entry of a menu in a title bar, so that a deletion always takes two steps before its question. */
 @Composable

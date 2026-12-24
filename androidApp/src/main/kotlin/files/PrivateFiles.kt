@@ -1,4 +1,4 @@
-package com.ifyou.axonory
+package com.ifyou.axonory.files
 
 import com.ifyou.axonory.notes.*
 import com.ifyou.axonory.storage.*

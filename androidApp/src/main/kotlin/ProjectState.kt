@@ -1,5 +1,6 @@
 package com.ifyou.axonory
 
+import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.forms.CardRules
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.knowledge.Priority

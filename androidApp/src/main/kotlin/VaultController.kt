@@ -6,6 +6,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import com.ifyou.axonory.files.Browser
+import com.ifyou.axonory.files.FolderLink
+import com.ifyou.axonory.files.Source
+import com.ifyou.axonory.files.VaultLoss
+import com.ifyou.axonory.files.Vaults
+import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.texts.*
 import com.ifyou.axonory.vault.Item
 import com.ifyou.axonory.views.*

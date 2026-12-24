@@ -1,5 +1,8 @@
 package com.ifyou.axonory
 
+import com.ifyou.axonory.files.PrivateFiles
+import com.ifyou.axonory.files.WorkingBrowser
+import com.ifyou.axonory.files.checked
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.knowledge.TaskStatus
 import com.ifyou.axonory.sample.Sample
