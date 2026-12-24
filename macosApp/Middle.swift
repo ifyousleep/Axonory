@@ -21,29 +21,29 @@ struct Middle: View {
     var column: FocusState<Column?>.Binding
 
     private var pick: Binding<Pick?> {
-        let route = editor.place?.route // the list the click belongs to
-        return .choice({ editor.place?.pick }) { next in
-            guard let route, route == editor.place?.route else { return }
-            editor.go(route, next)
+        let route = editor.session.place?.route // the list the click belongs to
+        return .choice({ editor.session.place?.pick }) { next in
+            guard let route, route == editor.session.place?.route else { return }
+            editor.navigator.go(route, next)
         }
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            if case .project = editor.place?.route { ProjectNotes(editor: editor) }
+            if case .project = editor.session.place?.route { ProjectNotes(editor: editor) }
             Group {
-                if let failure = editor.failure, !editor.showsFiles {
+                if let failure = editor.session.failure, !editor.session.showsFiles {
                     unavailable(failure)
                 } else {
                     List(selection: pick) { rows }
                         // A row inserted at the top keeps the default height, so it must be the real one.
-                        .environment(\.defaultMinListRowHeight, editor.showsFiles ? 34 : 52)
+                        .environment(\.defaultMinListRowHeight, editor.session.showsFiles ? 34 : 52)
                         // The same goes for a group title, so every place gets a list of its own.
-                        .id(editor.place?.route)
+                        .id(editor.session.place?.route)
                         .accessibilityLabel("Список")
                         .focused(column, equals: .list)
                         .onKeyPress(.return) { enter() }
-                        .onDeleteCommand { if !editor.asking { editor.askDelete(editor.deletable) } }
+                        .onDeleteCommand { if !editor.asking { editor.trash.ask(editor.trash.deletable) } }
                         .onKeyPress(keys: [.tab, "\u{19}"]) { press in // Shift turns Tab into the second one
                             if press.modifiers == .shift {
                                 column.wrappedValue = .sidebar
@@ -54,20 +54,20 @@ struct Middle: View {
                             return .handled
                         }
                         .contextMenu(forSelectionType: Pick.self) { picks in
-                            if case .project = editor.place?.route, case .card(let id) = picks.first, let note = editor.board?.note(id: id) {
+                            if case .project = editor.session.place?.route, case .card(let id) = picks.first, let note = editor.session.board?.note(id: id) {
                                 TaskItems(note: note, editor: editor)
                                 Divider()
-                                Button("Удалить задачу…") { editor.askDelete(note.version) }.disabled(editor.busy || editor.locks(note))
-                            } else if editor.place?.route == .inbox, case .card(let id) = picks.first, let note = editor.board?.note(id: id) {
-                                Button("Удалить запись…") { editor.askDelete(note.version) }.disabled(editor.busy || editor.locks(note))
-                            } else if editor.place?.route == .trash, case .card(let id) = picks.first,
-                                      let item = editor.trash?.first(where: { $0.version.noteId == id }) {
+                                Button("Удалить задачу…") { editor.trash.ask(note.version) }.disabled(editor.busy || editor.projects.locks(note))
+                            } else if editor.session.place?.route == .inbox, case .card(let id) = picks.first, let note = editor.session.board?.note(id: id) {
+                                Button("Удалить запись…") { editor.trash.ask(note.version) }.disabled(editor.busy || editor.projects.locks(note))
+                            } else if editor.session.place?.route == .trash, case .card(let id) = picks.first,
+                                      let item = editor.session.trash?.first(where: { $0.version.noteId == id }) {
                                 TrashItems(item: item, editor: editor)
                             }
                         } primaryAction: { _ = enter($0.first) }
                         .overlay {
-                            if editor.place?.route == .inbox, editor.board?.blank == true { start }
-                            else if editor.place?.route == .inbox, editor.board?.inbox.isEmpty == true { filed }
+                            if editor.session.place?.route == .inbox, editor.session.board?.blank == true { start }
+                            else if editor.session.place?.route == .inbox, editor.session.board?.inbox.isEmpty == true { filed }
                             else if let text = empty { ContentUnavailableView(text.0, systemImage: text.1) }
                         }
                 }
@@ -75,11 +75,11 @@ struct Middle: View {
         }
         .toolbar {
             ToolbarItemGroup {
-                if editor.working {
+                if editor.session.working {
                     Menu("Создать", systemImage: "plus") {
                         Creation(editor: editor)
                     }.menuIndicator(.hidden).disabled(editor.busy)
-                    Button("Новая мысль", systemImage: "square.and.pencil") { editor.composing = true }
+                    Button("Новая мысль", systemImage: "square.and.pencil") { editor.inbox.composing = true }
                 }
             }
         }
@@ -90,11 +90,11 @@ struct Middle: View {
         ContentUnavailableView {
             Label("Хранилище готово", systemImage: "checkmark.circle")
         } description: {
-            if let url = editor.location { Text("Заметки сохраняются в папке \((url.path as NSString).abbreviatingWithTildeInPath)") }
+            if let url = editor.session.location { Text("Заметки сохраняются в папке \((url.path as NSString).abbreviatingWithTildeInPath)") }
         } actions: {
             VStack {
-                Button("Создать первый проект") { editor.propose(.project) }.buttonStyle(.borderedProminent)
-                Button("Записать мысль") { editor.composing = true }
+                Button("Создать первый проект") { editor.forms.propose(.project) }.buttonStyle(.borderedProminent)
+                Button("Записать мысль") { editor.inbox.composing = true }
             }
         }.padding(.horizontal, 12)
     }
@@ -105,17 +105,17 @@ struct Middle: View {
         } description: {
             Text("Новую мысль можно записать из любого раздела.")
         } actions: {
-            Button("Записать") { editor.composing = true }.buttonStyle(.borderedProminent)
+            Button("Записать") { editor.inbox.composing = true }.buttonStyle(.borderedProminent)
         }
     }
 
     private var empty: (String, String)? {
-        switch editor.place?.route {
-        case .project where editor.board.map({ $0.openTasks.isEmpty && $0.doneTasks.isEmpty }) == true:
+        switch editor.session.place?.route {
+        case .project where editor.session.board.map({ $0.openTasks.isEmpty && $0.doneTasks.isEmpty }) == true:
             ("В проекте пока нет задач", "square.grid.2x2")
-        case .trash where editor.trash == nil: ("Корзина не прочитана", "exclamationmark.triangle")
-        case .trash where editor.trash?.isEmpty == true: ("Корзина пуста", "trash")
-        case .folder where editor.files.isEmpty: ("В этой папке пока нет заметок", "folder")
+        case .trash where editor.session.trash == nil: ("Корзина не прочитана", "exclamationmark.triangle")
+        case .trash where editor.session.trash?.isEmpty == true: ("Корзина пуста", "trash")
+        case .folder where editor.session.files.isEmpty: ("В этой папке пока нет заметок", "folder")
         default: nil
         }
     }
@@ -123,11 +123,11 @@ struct Middle: View {
     /// Return may follow an arrow before the disk has answered, and it means the new row.
     private func enter(_ picked: Pick? = nil) -> KeyPress.Result {
         guard !editor.busy else {
-            editor.afterwards { _ = enter(picked) }
+            editor.writer.afterwards { _ = enter(picked) }
             return .handled
         }
-        switch picked ?? editor.place?.pick {
-        case .folder(let path): editor.go(.folder(path), focus: .list)
+        switch picked ?? editor.session.place?.pick {
+        case .folder(let path): editor.navigator.go(.folder(path), focus: .list)
         default:
             guard reachable else { return .ignored }
             column.wrappedValue = .detail
@@ -137,10 +137,10 @@ struct Middle: View {
 
     /// The work area holds a text to edit: an open note or the title of a thought.
     private var reachable: Bool {
-        if editor.doc != nil { return true }
-        guard case .card = editor.place?.pick else { return false }
-        if editor.task != nil { return editor.details?.obstacle == nil }
-        return editor.place?.route == .inbox && !editor.receivers.isEmpty
+        if editor.writer.doc != nil { return true }
+        guard case .card = editor.session.place?.pick else { return false }
+        if editor.projects.task != nil { return editor.session.details?.obstacle == nil }
+        return editor.session.place?.route == .inbox && !editor.projects.receivers.isEmpty
     }
 
     private func unavailable(_ failure: (reason: String, path: String?)) -> some View {
@@ -152,41 +152,41 @@ struct Middle: View {
             VStack { // side by side they do not fit into the narrowest column
                 if let path = failure.path {
                     Button("Открыть заметку") {
-                        editor.go(.folder(Exact(Paths.shared.parent(path: path))), .note(Exact(path)), focus: .detail)
+                        editor.navigator.go(.folder(Exact(Paths.shared.parent(path: path))), .note(Exact(path)), focus: .detail)
                     }.buttonStyle(.borderedProminent)
                 }
-                Button("Повторить чтение", action: editor.reload)
+                Button("Повторить чтение", action: editor.navigator.reload)
             }
         }
         .padding(.horizontal, 12)
     }
 
     @ViewBuilder private var rows: some View {
-        switch editor.place?.route {
+        switch editor.session.place?.route {
         case .inbox:
-            ForEach(editor.board?.inbox ?? [], id: \.expected.noteId) { row in
+            ForEach(editor.session.board?.inbox ?? [], id: \.expected.noteId) { row in
                 ThoughtRow(row: row).tag(Pick.card(row.expected.noteId))
             }
         case .project:
-            if let board = editor.board {
+            if let board = editor.session.board {
                 // Only the groups with tasks: an empty one would leave its gap above the next.
                 ForEach([("Открытые", board.openTasks), ("Готово", board.doneTasks)].filter { !$0.1.isEmpty }, id: \.0) {
                     tasks($0.0, $0.1, board)
                 }
             }
         case .problems:
-            ForEach(editor.board?.problems ?? [], id: \.self) {
+            ForEach(editor.session.board?.problems ?? [], id: \.self) {
                 Text(verbatim: $0).textSelection(.enabled).padding(.vertical, 5)
             }
         case .trash:
-            ForEach(editor.trash ?? [], id: \.version.noteId) { TrashRow(item: $0).tag(Pick.card($0.version.noteId)) }
+            ForEach(editor.session.trash ?? [], id: \.version.noteId) { TrashRow(item: $0).tag(Pick.card($0.version.noteId)) }
         case .folder(let folder):
-            ForEach(editor.files, id: \.key) { item in
+            ForEach(editor.session.files, id: \.key) { item in
                 let path = Exact(Paths.shared.child(folder: folder.text, name: item.name))
                 let row = FileRow(item: item, draft: draft(item, path))
                 Group {
-                    if item.directory { row.modifier(Target<NoteDrag>(margin: 0) { editor.drop($0, on: path) }) }
-                    else if editor.working { row.contentShape(Rectangle()).draggable(NoteDrag(vault: editor.vault ?? "", path: path)) }
+                    if item.directory { row.modifier(Target<NoteDrag>(margin: 0) { editor.forms.drop($0, on: path) }) }
+                    else if editor.session.working { row.contentShape(Rectangle()).draggable(NoteDrag(vault: editor.session.vault ?? "", path: path)) }
                     else { row }
                 }.tag(item.directory ? Pick.folder(path) : .note(path))
             }
@@ -196,8 +196,8 @@ struct Middle: View {
 
     /// The open note knows about its draft before the list is read again.
     private func draft(_ item: Item, _ path: Exact) -> Bool {
-        guard let doc = editor.doc, Exact(doc.id.path) == path else { return item.hasDraft }
-        return !editor.clean
+        guard let doc = editor.writer.doc, Exact(doc.id.path) == path else { return item.hasDraft }
+        return !editor.writer.clean
     }
 
     private func tasks(_ title: String, _ rows: [TaskRow], _ board: Backlog) -> some View {
@@ -235,11 +235,11 @@ struct Creation: View {
     var shortcuts = false
 
     var body: some View {
-        Button("Новая задача…") { editor.propose(.task) }
+        Button("Новая задача…") { editor.forms.propose(.task) }
             .keyboardShortcut(shortcuts ? KeyboardShortcut("n", modifiers: [.command, .shift]) : nil)
-            .disabled(editor.receivers.isEmpty)
-        Button("Новая заметка…") { editor.propose(.note) }
+            .disabled(editor.projects.receivers.isEmpty)
+        Button("Новая заметка…") { editor.forms.propose(.note) }
             .keyboardShortcut(shortcuts ? KeyboardShortcut("n", modifiers: [.command, .option]) : nil)
-        Button("Новый проект…") { editor.propose(.project) }.disabled(editor.board == nil)
+        Button("Новый проект…") { editor.forms.propose(.project) }.disabled(editor.session.board == nil)
     }
 }

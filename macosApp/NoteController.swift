@@ -1,0 +1,106 @@
+import SwiftUI
+import VaultCore
+
+/// Lists around the open note after its file changed. Failure to read them does not undo the change.
+typealias Around = (files: [Item]?, result: BoardResult?)
+
+/// The open note in its text view.
+final class NoteController: ObservableObject {
+    private let session: Session
+    private let writer: Writer
+    /// Identity of the text view. A save keeps it, together with the cursor, focus and undo history.
+    @Published private(set) var opened = 0
+    /// Where the reader was in every note opened since the vault was chosen.
+    var marks = [Exact: Mark]()
+    /// The place in the text while the whole file is shown.
+    private var aside: Mark?
+
+    init(_ session: Session) { (self.session, writer) = (session, session.writer) }
+
+    func show(_ next: VaultCore.Document?, _ text: String = "") {
+        let typing = next != nil && PlainText.typing
+        if next?.source != true { aside = nil }
+        writer.show(next, text)
+        opened += 1
+        if typing, session.wanted == nil { session.wanted = .detail } // the new text view takes over the keyboard
+    }
+
+    /// A text view that is on its way out still reports, so it names its session.
+    func edit(_ text: String, session: Int) {
+        if session == opened { writer.type(text) }
+    }
+
+    func retryDraft() { writer.retry() }
+
+    func copyText() {
+        PlainText.finish()
+        NSPasteboard.general.clearContents()
+        writer.message = NSPasteboard.general.setString(writer.draft, forType: .string) ? "Текст скопирован" : "Текст не скопирован"
+        writer.announce(writer.message)
+    }
+
+    /// Switch between the text alone and the whole file with its header.
+    func toggleSource() {
+        guard let own = session.own, let doc = writer.doc else { return }
+        let key = Exact(doc.id.path)
+        writer.transition({
+            let path = doc.id.path
+            return try (doc.source ? own.notes.read(path: path) : own.notes.readSource(path: path))
+                .checked().document
+        }) { target in
+            // YAML opens at its beginning. Without it the text returns to its place.
+            if doc.source { self.marks[key] = self.aside ?? self.marks[key] }
+            self.aside = doc.source ? nil : self.marks[key]
+            if !doc.source { self.marks[key] = nil }
+            if let target { self.show(target, target.notice?.text ?? "") }
+            self.session.wanted = .detail
+        }
+    }
+
+    private func surroundings(_ doc: VaultCore.Document) -> () -> Around {
+        let store = session.store, controller = session.controller
+        let project = session.place?.project
+        return { (try? store?.list(doc.id.folder), controller?.show(project: project, change: nil)) }
+    }
+
+    private func refresh(_ around: Around) {
+        if let items = around.files { session.files = items }
+        if let result = around.result { session.accept(result) }
+    }
+
+    /// Keeps the row of a file that has just been written, possibly as a new one.
+    private func follow(_ doc: VaultCore.Document?) {
+        guard var next = session.place else { return }
+        if case .folder = next.route {
+            next.pick = doc.map { .note(Exact($0.id.path)) }
+        } else if let id = doc?.version?.noteId {
+            next.pick = .card(id)
+            // The text may have named another project.
+            if let name = next.project, let note = session.board?.note(id: id), note.type == "task",
+               let project = note.project, Exact(project) != Exact(name) { session.moved = (id, Exact(project)) }
+        } else {
+            (next.pick, next.source) = (nil, false)
+        }
+        session.place = next
+        session.remember()
+    }
+
+    func settle(keepMine: Bool, session field: Int) {
+        guard field == opened, let doc = writer.doc else { return }
+        writer.settle(keepMine: keepMine, around: surroundings(doc)) { result, around in
+            self.refresh(around)
+            guard result.success else { return }
+            self.marks[Exact(result.document.id.path)] = self.marks[Exact(doc.id.path)]
+            self.show(result.removed ? nil : result.document, result.message)
+            self.follow(self.writer.doc)
+        }
+    }
+
+    func save() {
+        guard let doc = writer.doc else { return }
+        writer.save(around: surroundings(doc)) { result, around in
+            self.refresh(around)
+            if result.success { self.follow(result.document) } // a conflict may have opened a copy
+        }
+    }
+}

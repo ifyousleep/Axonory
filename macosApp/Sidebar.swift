@@ -6,23 +6,23 @@ struct Vaults: View {
     @ObservedObject var editor: Editor
 
     private func row(_ title: String, _ key: String, _ selection: Selection) -> some View {
-        Toggle(title, isOn: Binding(get: { editor.vault == key }, set: { _ in editor.select(selection) }))
+        Toggle(title, isOn: Binding(get: { editor.session.vault == key }, set: { _ in editor.vaults.select(selection) }))
     }
 
     var body: some View {
-        ForEach(editor.ids, id: \.self) { id in row(title(id), id, .working(id)) }
+        ForEach(editor.vaults.ids, id: \.self) { id in row(title(id), id, .working(id)) }
         Divider()
         Menu("Для испытаний") {
             row("Демо", Place.demo, .demo)
-            Button("Создать пример задач") { editor.select(.sample) }
-            Button("Импортировать копию папки…") { editor.choose() }
+            Button("Создать пример задач") { editor.vaults.select(.sample) }
+            Button("Импортировать копию папки…") { editor.vaults.choose() }
         }
     }
 
     /// Two folders may have the same name.
     private func title(_ id: String) -> String {
-        let name = editor.name(id)
-        guard let link = editor.links[id], editor.ids.contains(where: { $0 != id && editor.name($0) == name }) else { return name }
+        let name = editor.vaults.name(id)
+        guard let link = editor.vaults.links[id], editor.vaults.ids.contains(where: { $0 != id && editor.vaults.name($0) == name }) else { return name }
         return "\(name) — \(link.shown)"
     }
 }
@@ -33,13 +33,13 @@ struct VaultCommands: View {
     var shortcuts = false
 
     var body: some View {
-        Button("Новое хранилище…") { editor.createVault() }
-        Button("Открыть хранилище…") { editor.openVault() }
+        Button("Новое хранилище…") { editor.vaults.create() }
+        Button("Открыть хранилище…") { editor.vaults.open() }
             .keyboardShortcut(shortcuts ? KeyboardShortcut("o") : nil)
-        if editor.working, editor.location == nil {
-            Button("Сохранить копию в папке…") { editor.createVault(copy: true) }.disabled(!editor.clean)
+        if editor.session.working, editor.session.location == nil {
+            Button("Сохранить копию в папке…") { editor.vaults.create(copy: true) }.disabled(!editor.writer.clean)
         }
-        if let url = editor.location {
+        if let url = editor.session.location {
             Button("Показать в Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
         }
     }
@@ -50,22 +50,22 @@ struct Sidebar: View {
     @Binding var details: Bool
 
     var body: some View {
-        List(selection: .choice({ editor.place?.route }, { if let next = $0 { editor.go(next) } })) {
-            if editor.working {
-                Label("Inbox", systemImage: "tray").badge(editor.board?.inbox.count ?? 0).tag(Route.inbox)
-                if let problems = editor.board?.problems, !problems.isEmpty {
+        List(selection: .choice({ editor.session.place?.route }, { if let next = $0 { editor.navigator.go(next) } })) {
+            if editor.session.working {
+                Label("Inbox", systemImage: "tray").badge(editor.session.board?.inbox.count ?? 0).tag(Route.inbox)
+                if let problems = editor.session.board?.problems, !problems.isEmpty {
                     Label("Проблемы хранилища", systemImage: "exclamationmark.triangle")
                         .badge(problems.count).tag(Route.problems)
                 }
                 Section("Проекты") { projects }
             }
-            if editor.store != nil {
+            if editor.session.store != nil {
                 Section("Заметки") {
                     Label("Корень", systemImage: "folder")
-                        .modifier(Target<NoteDrag>(margin: 6) { editor.drop($0, on: Exact("")) }).tag(Route.folder(Exact("")))
-                    ForEach(editor.branches[Exact("")] ?? [], id: \.self) { Branch(editor: editor, folder: $0) }
+                        .modifier(Target<NoteDrag>(margin: 6) { editor.forms.drop($0, on: Exact("")) }).tag(Route.folder(Exact("")))
+                    ForEach(editor.session.branches[Exact("")] ?? [], id: \.self) { Branch(editor: editor, folder: $0) }
                 }
-                if editor.working { Label("Корзина", systemImage: "trash").tag(Route.trash) }
+                if editor.session.working { Label("Корзина", systemImage: "trash").tag(Route.trash) }
             }
         }
         .accessibilityLabel("Навигация")
@@ -73,13 +73,13 @@ struct Sidebar: View {
     }
 
     @ViewBuilder private var projects: some View {
-        if let board = editor.board {
+        if let board = editor.session.board {
             let names = board.projects.map(Exact.init)
             ForEach(names.filter { board.hasDescription(name: $0.text) }, id: \.self) { name in
-                ProjectRow(editor: editor, name: name, accepts: editor.receivers.contains(name)).tag(Route.project(name))
+                ProjectRow(editor: editor, name: name, accepts: editor.projects.receivers.contains(name)).tag(Route.project(name))
                     .contextMenu {
-                        Button("Удалить проект…") { editor.askDelete(editor.description(name)) }
-                            .disabled(editor.busy || editor.description(name) == nil)
+                        Button("Удалить проект…") { editor.trash.ask(editor.projects.description(name)) }
+                            .disabled(editor.busy || editor.projects.description(name) == nil)
                     }
             }
             ForEach(names.filter { !board.hasDescription(name: $0.text) }, id: \.self) { name in
@@ -98,17 +98,17 @@ struct Sidebar: View {
             Vaults(editor: editor)
             Divider()
             VaultCommands(editor: editor)
-            Button("Экспортировать в пустую папку…") { editor.choose(export: true) }
-                .disabled(!editor.working || !editor.clean)
+            Button("Экспортировать в пустую папку…") { editor.vaults.choose(export: true) }
+                .disabled(!editor.session.working || !editor.writer.clean)
             Divider()
             VaultRemoval(editor: editor)
-            if editor.working {
+            if editor.session.working {
                 Button("Сведения о хранилище…") { details = true }
             }
         } label: {
             HStack(spacing: 7) {
                 Image(systemName: "square.3.layers.3d").foregroundStyle(.secondary).accessibilityHidden(true)
-                Text(editor.store == nil ? "Нет хранилища" : editor.vault == Place.demo ? "Демо" : editor.store!.label)
+                Text(editor.session.store == nil ? "Нет хранилища" : editor.session.vault == Place.demo ? "Демо" : editor.session.store!.label)
                     .fontWeight(.medium).lineLimit(1)
                 Spacer(minLength: 2)
                 Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(.secondary)
@@ -119,7 +119,7 @@ struct Sidebar: View {
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
         .disabled(editor.busy)
         .accessibilityLabel("Хранилище")
-        .accessibilityValue(editor.store?.label ?? "Не выбрано")
+        .accessibilityValue(editor.session.store?.label ?? "Не выбрано")
         .padding(.horizontal, 16).padding(.vertical, 8)
     }
 }
@@ -133,7 +133,7 @@ private struct ProjectRow: View {
     var body: some View {
         let label = Label(name.text, systemImage: "square.grid.2x2")
         if accepts {
-            label.modifier(Target<TaskDrag>(margin: 6) { $0.vault == editor.vault && editor.assign($0.id, to: name) })
+            label.modifier(Target<TaskDrag>(margin: 6) { $0.vault == editor.session.vault && editor.projects.assign($0.id, to: name) })
         } else {
             label
         }
@@ -146,13 +146,13 @@ private struct Branch: View {
 
     private var label: some View {
         Label(folder.text.components(separatedBy: "/").last!, systemImage: "folder")
-            .modifier(Target<NoteDrag>(margin: 6) { editor.drop($0, on: folder) }).tag(Route.folder(folder))
+            .modifier(Target<NoteDrag>(margin: 6) { editor.forms.drop($0, on: folder) }).tag(Route.folder(folder))
     }
 
     var body: some View {
-        if let children = editor.branches[folder], !children.isEmpty {
-            DisclosureGroup(isExpanded: Binding(get: { editor.expanded.contains(folder) },
-                                                set: { editor.expand(folder, $0) })) {
+        if let children = editor.session.branches[folder], !children.isEmpty {
+            DisclosureGroup(isExpanded: Binding(get: { editor.session.expanded.contains(folder) },
+                                                set: { editor.navigator.expand(folder, $0) })) {
                 ForEach(children, id: \.self) { Branch(editor: editor, folder: $0) }
             } label: { label }
         } else {
