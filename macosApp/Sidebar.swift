@@ -10,10 +10,38 @@ struct Vaults: View {
     }
 
     var body: some View {
-        ForEach(editor.ids, id: \.self) { id in row("Рабочий · " + id.prefix(8), id, .working(id)) }
-        row("Демо", Place.demo, .demo)
+        ForEach(editor.ids, id: \.self) { id in row(title(id), id, .working(id)) }
         Divider()
-        Button("Создать пример задач") { editor.select(.sample) }
+        Menu("Для испытаний") {
+            row("Демо", Place.demo, .demo)
+            Button("Создать пример задач") { editor.select(.sample) }
+            Button("Импортировать копию папки…") { editor.choose() }
+        }
+    }
+
+    /// Two folders may have the same name.
+    private func title(_ id: String) -> String {
+        let name = editor.name(id)
+        guard let link = editor.links[id], editor.ids.contains(where: { $0 != id && editor.name($0) == name }) else { return name }
+        return "\(name) — \(link.shown)"
+    }
+}
+
+/// The ways to a vault in a folder of the user, in the sidebar and in the File menu.
+struct VaultCommands: View {
+    @ObservedObject var editor: Editor
+    var shortcuts = false
+
+    var body: some View {
+        Button("Новое хранилище…") { editor.createVault() }
+        Button("Открыть хранилище…") { editor.openVault() }
+            .keyboardShortcut(shortcuts ? KeyboardShortcut("o") : nil)
+        if editor.working, editor.location == nil {
+            Button("Сохранить копию в папке…") { editor.createVault(copy: true) }.disabled(!editor.clean)
+        }
+        if let url = editor.location {
+            Button("Показать в Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+        }
     }
 }
 
@@ -64,7 +92,7 @@ struct Sidebar: View {
         Menu {
             Vaults(editor: editor)
             Divider()
-            Button("Импортировать папку…") { editor.choose() }
+            VaultCommands(editor: editor)
             Button("Экспортировать в пустую папку…") { editor.choose(export: true) }
                 .disabled(!editor.working || !editor.clean)
             if editor.working {

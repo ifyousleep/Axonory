@@ -43,10 +43,7 @@ struct Shell: View {
     var body: some View {
         Group {
             if editor.store == nil {
-                NavigationSplitView {
-                    Sidebar(editor: editor, details: $details)
-                        .navigationSplitViewColumnWidth(min: 200, ideal: 232, max: 300)
-                } detail: { Welcome(editor: editor) }
+                Welcome(editor: editor)
             } else {
                 NavigationSplitView(columnVisibility: $columns) {
                     Sidebar(editor: editor, details: $details)
@@ -96,9 +93,15 @@ struct Shell: View {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(editor.vault ?? "", forType: .string)
             }
+            if let url = editor.location {
+                Button("Показать в Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+            }
             Button("Закрыть", role: .cancel) {}
         } message: {
-            Text("ID: \(editor.vault ?? "")\n\nХранилище — отдельная копия на этом Mac. Исходная папка после импорта не меняется.")
+            Text(editor.location.map {
+                "\($0.path)\n\nСохранённые заметки — обычные файлы в этой папке. Они останутся, если удалить Axonory. Чтобы вернуться к ним, выберите «Открыть хранилище…» и укажите эту же папку. Скрытая папка .axonory хранит ID и предыдущие версии, не удаляйте её. Несохранённые черновики есть только на этом Mac."
+            } ?? "Хранилище лежит внутри данных приложения и исчезнет вместе с ними. Чтобы держать заметки в своей папке, выберите «Сохранить копию в папке…».")
+            + Text("\n\nID: \(editor.vault ?? "")")
         }
     }
 }
@@ -107,19 +110,67 @@ extension Editor {
     var showsFiles: Bool { if case .folder = place?.route { true } else { false } }
 }
 
+/// The first launch, and every launch that finds no vault to open.
 private struct Welcome: View {
     @ObservedObject var editor: Editor
 
     var body: some View {
-        ContentUnavailableView {
-            Label("Выберите хранилище", systemImage: "square.3.layers.3d")
-        } description: {
-            Text("Импорт создаёт отдельную копию папки. Исходные файлы не меняются.")
-            if editor.slow { Text("Подождите…") } else if !editor.message.isEmpty { Text(editor.message) }
-        } actions: {
-            Button("Импортировать папку…") { editor.choose() }.buttonStyle(.borderedProminent)
-            Button("Открыть демо") { editor.select(.demo) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Где хранить заметки?").font(.largeTitle.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                    Text("Axonory работает с обычными файлами Markdown. Аккаунт не нужен.").foregroundStyle(.secondary)
+                }.padding(.bottom, 8)
+                if editor.slow { Text("Подождите…").foregroundStyle(.secondary) } else if !editor.message.isEmpty {
+                    Label(editor.message, systemImage: "exclamationmark.triangle").foregroundStyle(Color.warning)
+                        .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                }
+                card("Локальное хранилище", "folder", "Заметки лежат в папке, которую вы выберете на этом Mac.") {
+                    HStack {
+                        Button("Создать новое…") { editor.createVault() }.buttonStyle(.borderedProminent)
+                        Button("Открыть существующее…") { editor.openVault() }
+                    }.controlSize(.large).padding(.top, 6)
+                    Text("Сохранённые заметки останутся в папке, даже если удалить Axonory. Чтобы вернуться к ним, нажмите «Открыть существующее…» и укажите ту же папку.")
+                        .font(.callout).foregroundStyle(.secondary).padding(.top, 4)
+                }
+                card("Подключить сервер", "server.rack", "Синхронизация через ваш собственный сервер.") {} note: { "Скоро" }
+                    .opacity(0.6).accessibilityElement(children: .combine).accessibilityHint("Пока недоступно")
+                if !editor.ids.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Уже на этом Mac").font(.headline).padding(.top, 8).accessibilityAddTraits(.isHeader)
+                        ForEach(editor.ids, id: \.self) { id in
+                            HStack {
+                                Button(editor.name(id)) { editor.select(.working(id)) }.buttonStyle(.link)
+                                Text(editor.links[id]?.shown ?? "внутри приложения").foregroundStyle(.secondary)
+                                    .lineLimit(1).truncationMode(.middle)
+                            }
+                        }
+                    }
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: 520, alignment: .leading).padding(32).frame(maxWidth: .infinity)
         }
+        .defaultScrollAnchor(.center)
         .disabled(editor.busy)
+    }
+
+    private func card(_ title: String, _ symbol: String, _ text: String, @ViewBuilder actions: () -> some View,
+                      note: () -> String? = { nil }) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: symbol).font(.title2).foregroundStyle(.secondary).frame(width: 28).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text(title).font(.headline)
+                    Spacer()
+                    if let note = note() { Text(note).foregroundStyle(.secondary) }
+                }
+                Text(text).fixedSize(horizontal: false, vertical: true)
+                actions()
+            }
+        }
+        .padding(16)
+        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
+        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Color(nsColor: .separatorColor)) }
     }
 }

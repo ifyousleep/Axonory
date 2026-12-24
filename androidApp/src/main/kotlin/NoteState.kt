@@ -87,6 +87,10 @@ internal fun pathProblem(vaultId: String, path: String) = when {
     else -> null
 }
 
+/** The text belongs under the field, the core refuses such names in a folder of the user. */
+internal fun badName(path: String) = if (path.isEmpty() || VaultFolder.validName(path.substringAfterLast('/'))) null
+    else "Имя не начинается с точки и не содержит \" * : < > ? |"
+
 /** One form for a new note and for moving the open one. The core checks the folder and collisions. */
 internal data class PathForm(val initial: String, val moving: Boolean, val input: TextFieldValue, val error: String? = null) {
     val path get() = input.text.trim()
