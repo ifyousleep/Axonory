@@ -4,7 +4,6 @@ import VaultCore
 /// The work area. Cards and the editor keep their former controls until their own stages.
 struct Detail: View {
     @ObservedObject var editor: Editor
-    @Binding var form: PathForm?
     var column: FocusState<Column?>.Binding
 
     var body: some View {
@@ -30,7 +29,7 @@ struct Detail: View {
                         ToolbarItem(placement: .primaryAction) {
                             Menu("Действия", systemImage: "ellipsis") {
                                 Button(doc.source ? "Скрыть YAML" : "Править YAML", action: editor.toggleSource)
-                                Button("Перенести…") { form = .move(in: editor) }
+                                Button("Перенести…") { editor.move() }
                             }.menuIndicator(.hidden).disabled(!editor.settledNote)
                         }
                     }
@@ -53,9 +52,8 @@ struct Detail: View {
         } else if case .card(let id) = editor.place?.pick, let board = editor.board {
             if let row = board.inbox.first(where: { $0.expected.noteId == id }) {
                 ReviewCard(row: row, editor: editor, column: column).id(id)
-            } else if let note = board.note(id: id),
-                      let row = (board.openTasks + board.doneTasks).first(where: { $0.change.expected.noteId == id }) {
-                TaskCard(note: note, row: row, editor: editor)
+            } else if let note = editor.task {
+                TaskCard(note: note, editor: editor, column: column).id(id)
             }
         } else if editor.vault == Place.demo, editor.files.isEmpty == false {
             ContentUnavailableView {
@@ -112,24 +110,5 @@ private struct NoteView: View {
         } message: {
             Text("Ваш черновик этой заметки будет удалён. Чтобы оставить оба текста, сохраните свой отдельно.")
         }
-    }
-}
-
-private struct TaskCard: View {
-    let note: KnowledgeNote
-    let row: TaskRow
-    let editor: Editor
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(verbatim: note.title ?? note.version.address.name).font(.title.weight(.semibold))
-            Text(verbatim: note.path).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
-            HStack {
-                Button(note.status == .done ? "Вернуть в открытые" : "Закрыть задачу") { editor.run(row.change) }
-                    .buttonStyle(.borderedProminent)
-                Button("Показать в заметках") { editor.reveal(note.version.noteId) }
-            }
-            Spacer()
-        }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
     }
 }

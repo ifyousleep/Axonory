@@ -10,7 +10,6 @@ extension Editor {
 /// Where I am, what is here, what I work with. A choice on the left always fills the column to its right.
 struct Shell: View {
     @ObservedObject var editor: Editor
-    @Binding var form: PathForm?
     @AppStorage("sidebar") private var sidebar = true
     @State private var columns = UserDefaults.standard.object(forKey: "sidebar") as? Bool == false
         ? NavigationSplitViewVisibility.doubleColumn : .all
@@ -65,10 +64,10 @@ struct Shell: View {
                         }
                         .navigationSplitViewColumnWidth(min: 200, ideal: 232, max: 300)
                 } content: {
-                    Middle(editor: editor, form: $form, column: $column)
+                    Middle(editor: editor, column: $column)
                         .navigationSplitViewColumnWidth(min: 260, ideal: 312, max: 420)
                 } detail: {
-                    Detail(editor: editor, form: $form, column: $column)
+                    Detail(editor: editor, column: $column)
                         // All three columns fit into the narrowest window when the sidebar is called back.
                         .frame(minWidth: 300)
                         .onExitCommand { column = .list }
@@ -86,7 +85,6 @@ struct Shell: View {
         })
         .onChange(of: columns) { _, next in if !rule.narrow { sidebar = next == .all } }
         .onChange(of: editor.vault) {
-            form = nil
             details = false
         }
         .onChange(of: editor.wanted, initial: true) { _, next in
@@ -95,17 +93,7 @@ struct Shell: View {
             let unread = next == .list && editor.failure != nil && !editor.showsFiles
             focus(unread ? .sidebar : next)
         }
-        .alert(form?.moving != nil ? "Перенести заметку" : "Новая заметка",
-               isPresented: Binding(get: { form != nil }, set: { if !$0 { form = nil } }), presenting: form) { shown in
-            TextField("Путь", text: Binding(get: { form?.path ?? "" }, set: { form?.path = $0 }))
-            Button(shown.moving != nil ? "Перенести" : "Создать") {
-                if let form { editor.changePath(form) }
-            }
-            Button("Отмена", role: .cancel) {}
-        } message: { shown in
-            Text(shown.moving != nil ? "Путь от корня с .md. Ссылки на эту заметку в других файлах автоматически не изменятся."
-                : "Путь от корня с .md. Папка должна существовать.")
-        }
+        .sheet(item: $editor.form) { CreateSheet(editor: editor, shown: $0) }
         .alert("Сведения о хранилище", isPresented: $details) {
             Button("Скопировать ID") {
                 NSPasteboard.general.clearContents()

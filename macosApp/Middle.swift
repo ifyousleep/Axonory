@@ -5,25 +5,6 @@ private extension Item {
     var key: Exact { Exact(name) }
 }
 
-private extension TaskStatus {
-    var caption: String {
-        switch self {
-        case .open: "Открыта"
-        case .active: "В работе"
-        case .blocked: "Заблокирована"
-        default: "Готово"
-        }
-    }
-    var symbol: String {
-        switch self {
-        case .open: "circle"
-        case .active: "clock"
-        case .blocked: "minus.circle"
-        default: "checkmark.circle"
-        }
-    }
-}
-
 extension Color {
     /// Warnings and P1. The same pair as on Android.
     static let warning = Color(nsColor: NSColor(name: nil) {
@@ -36,7 +17,6 @@ extension Color {
 /// The contents of the sidebar choice.
 struct Middle: View {
     @ObservedObject var editor: Editor
-    @Binding var form: PathForm?
     var column: FocusState<Column?>.Binding
 
     private var pick: Binding<Pick?> {
@@ -47,40 +27,46 @@ struct Middle: View {
     }
 
     var body: some View {
-        Group {
-            if let failure = editor.failure, !editor.showsFiles {
-                unavailable(failure)
-            } else {
-                List(selection: pick) { rows }
-                    // A row inserted at the top keeps the default height, so it must be the real one.
-                    .environment(\.defaultMinListRowHeight, editor.showsFiles ? 34 : 52)
-                    .accessibilityLabel("Список")
-                    .focused(column, equals: .list)
-                    .onKeyPress(.return) { enter() }
-                    .onKeyPress(keys: [.tab, "\u{19}"]) { press in // Shift turns Tab into the second one
-                        if press.modifiers == .shift {
-                            column.wrappedValue = .sidebar
+        VStack(spacing: 0) {
+            if case .project = editor.place?.route { ProjectNotes(editor: editor) }
+            Group {
+                if let failure = editor.failure, !editor.showsFiles {
+                    unavailable(failure)
+                } else {
+                    List(selection: pick) { rows }
+                        // A row inserted at the top keeps the default height, so it must be the real one.
+                        .environment(\.defaultMinListRowHeight, editor.showsFiles ? 34 : 52)
+                        // The same goes for a group title, so every place gets a list of its own.
+                        .id(editor.place?.route)
+                        .accessibilityLabel("Список")
+                        .focused(column, equals: .list)
+                        .onKeyPress(.return) { enter() }
+                        .onKeyPress(keys: [.tab, "\u{19}"]) { press in // Shift turns Tab into the second one
+                            if press.modifiers == .shift {
+                                column.wrappedValue = .sidebar
+                                return .handled
+                            }
+                            guard press.modifiers.isEmpty, reachable else { return .ignored }
+                            column.wrappedValue = .detail
                             return .handled
                         }
-                        guard press.modifiers.isEmpty, reachable else { return .ignored }
-                        column.wrappedValue = .detail
-                        return .handled
-                    }
-                    .contextMenu(forSelectionType: Pick.self) { _ in } primaryAction: { _ in _ = enter() }
-                    .overlay {
-                        if editor.place?.route == .inbox, editor.board?.inbox.isEmpty == true { filed }
-                        else if let text = empty { ContentUnavailableView(text.0, systemImage: text.1) }
-                    }
+                        .contextMenu(forSelectionType: Pick.self) { picks in
+                            if case .project = editor.place?.route, case .card(let id) = picks.first, let note = editor.board?.note(id: id) {
+                                TaskItems(note: note, editor: editor)
+                            }
+                        } primaryAction: { _ in _ = enter() }
+                        .overlay {
+                            if editor.place?.route == .inbox, editor.board?.inbox.isEmpty == true { filed }
+                            else if let text = empty { ContentUnavailableView(text.0, systemImage: text.1) }
+                        }
+                }
             }
         }
         .toolbar {
             ToolbarItemGroup {
                 if editor.working {
                     Menu("Создать", systemImage: "plus") {
-                        Button("Новая заметка…") { form = .create(in: editor) }
-                        ForEach(editor.actions, id: \.label) { action in
-                            Button(action.label) { editor.run(action.command, to: Place(route: .project(Exact(action.project)))) }
-                        }
+                        Creation(editor: editor)
                     }.menuIndicator(.hidden).disabled(editor.busy)
                     Button("Новая мысль", systemImage: "square.and.pencil") { editor.composing = true }
                 }
@@ -121,6 +107,7 @@ struct Middle: View {
     private var reachable: Bool {
         if editor.doc != nil { return true }
         guard case .card = editor.place?.pick else { return false }
+        if editor.task != nil { return editor.details?.obstacle == nil }
         return editor.place?.route == .inbox && !editor.receivers.isEmpty
     }
 
@@ -150,8 +137,10 @@ struct Middle: View {
             }
         case .project:
             if let board = editor.board {
-                tasks("Открытые", board.openTasks, board)
-                tasks("Готово", board.doneTasks, board)
+                // Only the groups with tasks: an empty one would leave its gap above the next.
+                ForEach([("Открытые", board.openTasks), ("Готово", board.doneTasks)].filter { !$0.1.isEmpty }, id: \.0) {
+                    tasks($0.0, $0.1, board)
+                }
             }
         case .problems:
             ForEach(editor.board?.problems ?? [], id: \.self) {
@@ -172,39 +161,15 @@ struct Middle: View {
         return !editor.clean
     }
 
-    @ViewBuilder private func tasks(_ title: String, _ rows: [TaskRow], _ board: Backlog) -> some View {
+    private func tasks(_ title: String, _ rows: [TaskRow], _ board: Backlog) -> some View {
         let notes = rows.compactMap { board.note(id: $0.change.expected.noteId) }
-        if !notes.isEmpty {
-            Section("\(title) · \(notes.count)") {
-                ForEach(notes, id: \.version.noteId) { note in
-                    TaskLine(note: note, selected: editor.place?.pick == .card(note.version.noteId))
-                        .tag(Pick.card(note.version.noteId))
-                }
+        let titles = Dictionary(grouping: (board.openTasks + board.doneTasks)
+            .compactMap { board.note(id: $0.change.expected.noteId)?.title }.map(Exact.init), by: { $0 })
+        return Section("\(title) · \(notes.count)") {
+            ForEach(notes, id: \.version.noteId) { note in
+                TaskLine(note: note, twin: note.title.map { titles[Exact($0)]?.count ?? 0 > 1 } ?? false, editor: editor).tag(Pick.card(note.version.noteId))
             }
         }
-    }
-}
-
-private struct TaskLine: View {
-    let note: KnowledgeNote
-    let selected: Bool
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: note.status?.symbol ?? "circle").font(.system(size: 15))
-                .foregroundStyle(.secondary).frame(width: 18).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: note.title ?? note.version.address.name).fontWeight(.medium).lineLimit(1)
-                Text(note.status?.caption ?? "").font(.callout).foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 4)
-            if let priority = note.priority {
-                Text(priority.token).font(.callout.weight(.semibold))
-                    .foregroundStyle(selected ? AnyShapeStyle(.primary)
-                        : priority == .high ? AnyShapeStyle(Color.warning) : AnyShapeStyle(.secondary))
-            }
-        }
-        .padding(.vertical, 5).accessibilityElement(children: .combine)
     }
 }
 
@@ -222,5 +187,20 @@ private struct FileRow: View {
         }
         .padding(.vertical, 5).accessibilityElement(children: .combine)
         .accessibilityHint(item.directory ? "Папка" : "")
+    }
+}
+
+/// The same forms in the toolbar and in the File menu.
+struct Creation: View {
+    @ObservedObject var editor: Editor
+    var shortcuts = false
+
+    var body: some View {
+        Button("Новая задача…") { editor.propose(.task) }
+            .keyboardShortcut(shortcuts ? KeyboardShortcut("n", modifiers: [.command, .shift]) : nil)
+            .disabled(editor.receivers.isEmpty)
+        Button("Новая заметка…") { editor.propose(.note) }
+            .keyboardShortcut(shortcuts ? KeyboardShortcut("n", modifiers: [.command, .option]) : nil)
+        Button("Новый проект…") { editor.propose(.project) }.disabled(editor.board == nil)
     }
 }

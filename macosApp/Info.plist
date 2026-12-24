@@ -9,5 +9,9 @@
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>UTExportedTypeDeclarations</key><array><dict>
+        <key>UTTypeIdentifier</key><string>com.ifyou.axonory.task</string>
+        <key>UTTypeDescription</key><string>Axonory task</string>
+    </dict></array>
 </dict>
 </plist>

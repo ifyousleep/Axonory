@@ -25,22 +25,12 @@ private func workingIDs() throws -> [String] {
     }.sorted()
 }
 
-/// One form for a new note and for moving one. The core checks the folder and collisions.
-struct PathForm {
-    var path: String
-    let vault: String?
-    /// The note to move, nil for a new one.
-    let moving: Version?
-
-    static func create(in editor: Editor) -> PathForm {
-        var path = ""
-        if case .folder(let folder) = editor.place?.route, !folder.text.isEmpty { path = folder.text + "/" }
-        return PathForm(path: path, vault: editor.vault, moving: nil)
-    }
-
-    static func move(in editor: Editor) -> PathForm? {
-        editor.doc?.version.map { PathForm(path: $0.address.path, vault: editor.vault, moving: $0) }
-    }
+/// The text behind a task card. Properties wait while the file has something unresolved.
+struct Details {
+    enum Obstacle { case draft, conflict }
+    let id: String
+    let text: String
+    let obstacle: Obstacle?
 }
 
 /// How a thought should be filed. Kept for every row until it leaves the Inbox.
@@ -126,6 +116,19 @@ private struct Screen {
     var branches = [Exact: [Exact]]()
     var doc: VaultCore.Document?
     var result: BoardResult?
+    var details: Details?
+}
+
+private func cardDetails(_ store: Browser, _ note: KnowledgeNote) -> Details? {
+    guard let doc = try? store.open(note.path) else { return nil }
+    var text = doc.source ? "" : doc.body
+    let heading = "# " + (note.title ?? "")
+    if let first = text.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).first,
+       first.trimmingCharacters(in: .whitespacesAndNewlines) == heading { text.removeFirst(first.count) }
+    text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    if text.count > 4000 { text = text.prefix(4000) + "…" }
+    let draft = doc.source || doc.hasDraft || !doc.initial.utf8.elementsEqual(doc.body.utf8)
+    return Details(id: note.version.noteId, text: text, obstacle: doc.conflict ? .conflict : draft ? .draft : nil)
 }
 
 /// Child folders of the given folder and of each child, so that disclosure triangles are known in advance.
@@ -171,7 +174,12 @@ final class Editor: ObservableObject {
     @Published private(set) var board: Backlog?
     /// Why Inbox and projects cannot be read, and the note that stops them when it is known.
     @Published private(set) var failure: (reason: String, path: String?)?
-    @Published private(set) var actions: [BoardAction] = []
+    @Published private(set) var details: Details?
+    @Published var form: Form?
+    @Published private(set) var refusedForm: String?
+    @Published private(set) var folders = [Exact("")]
+    /// The task that has just left this list, and its new project.
+    @Published var moved: (id: String, project: Exact)?
     /// The capture panel is open. The text lives in memory only and outlasts the panel.
     @Published var composing = false
     /// The panel has the keyboard, so commands for the note and the card behind it must wait.
@@ -182,7 +190,7 @@ final class Editor: ObservableObject {
     @Published private(set) var capturing = false
     @Published private(set) var refusal: Refusal?
     @Published var reviews = [String: Review]()
-    /// Why the last attempt to file a thought was not confirmed.
+    /// Why the last command of a card was not confirmed.
     @Published private(set) var trouble: (id: String, text: String)?
     /// A column that should receive the keyboard once the window shows the new state.
     @Published var wanted: Column?
@@ -267,7 +275,7 @@ final class Editor: ObservableObject {
     // MARK: Places
 
     /// Reads a place. A lenient read, used after a restart, settles for the folder or the Inbox.
-    private static func read(_ store: Browser, _ controller: BoardController?, _ place: Place,
+    private static func read(_ store: Browser, _ controller: BoardController?, _ place: Place, board: Backlog? = nil,
                              rescan: Bool, lenient: Bool = false) throws -> Screen {
         var screen = Screen(place: place)
         if rescan { screen.result = controller?.show(project: place.project, change: nil) }
@@ -284,11 +292,16 @@ final class Editor: ObservableObject {
             screen.branches = try openBranches(store, to: folder.text)
         case .project, .inbox, .problems:
             screen.branches = try openBranches(store, to: "")
+            if case .project = place.route, case .card(let id) = place.pick,
+               let note = (screen.result?.board ?? board)?.note(id: id) { screen.details = cardDetails(store, note) }
         }
         return screen
     }
 
     private func show(_ screen: Screen) {
+        if screen.place.route != place?.route { moved = nil }
+        if screen.place != place { trouble = nil }
+        details = screen.details
         if let result = screen.result { accept(result) }
         branches.merge(screen.branches) { $1 }
         files = screen.files
@@ -317,7 +330,6 @@ final class Editor: ObservableObject {
 
     private func accept(_ result: BoardResult) {
         board = result.board
-        actions = result.actions
         failure = result.board == nil ? (result.message, result.problem?.path) : nil
     }
 
@@ -351,10 +363,10 @@ final class Editor: ObservableObject {
                 if let focus { wanted = focus }
                 return
             }
-            let controller = controller
+            let controller = controller, board = board
             // Entering a list reads committed files again. Moving inside it does not.
             let rescan = place?.route != route && Self.section(route) != 3
-            transition({ try Self.read(store, controller, next, rescan: rescan) }) {
+            transition({ try Self.read(store, controller, next, board: board, rescan: rescan) }) {
                 self.show($0)
                 if let focus { self.wanted = focus }
             }
@@ -373,9 +385,12 @@ final class Editor: ObservableObject {
     /// Reads the current lists again, and the open note too unless it holds unsaved text.
     func reload() {
         guard let store, let place else { return }
+        var lists = place // the open note is read separately
+        if case .note = place.pick { lists.pick = nil }
+        trouble = nil
         let controller = controller, doc = clean ? doc : nil
         transition({ () -> (Screen, VaultCore.Document?) in
-            let screen = try Self.read(store, controller, Place(route: place.route), rescan: true)
+            let screen = try Self.read(store, controller, lists, rescan: true)
             guard let doc else { return (screen, nil) }
             let source = doc.source ? (store as? WorkingBrowser)?.vault : nil
             return (screen, source.map { $0.readSource(path: doc.id.path).document } ?? (try? store.open(doc.id.path)))
@@ -383,6 +398,7 @@ final class Editor: ObservableObject {
             self.stuck = false
             if let result = screen.result { self.accept(result) }
             self.files = screen.files
+            self.details = screen.details
             self.branches.merge(screen.branches) { $1 }
             self.place = self.settled(place)
             self.remember()
@@ -462,7 +478,9 @@ final class Editor: ObservableObject {
             self.receiver = nil
             self.board = nil
             self.failure = nil
-            self.actions = []
+            self.form = nil
+            self.folders = [Exact("")]
+            self.moved = nil
             self.branches = [:]
             self.expanded = []
             self.last = [:]
@@ -542,6 +560,10 @@ final class Editor: ObservableObject {
     }
 
     /// Projects with a single valid description. The core offers them and checks again.
+    func receiving(_ project: Exact) -> Version? {
+        board?.destinations.first { $0.project.map(Exact.init) == project }?.version
+    }
+
     var receivers: [Exact] { (board?.destinations ?? []).compactMap { $0.project.map(Exact.init) } }
 
     /// The project of the previous record is the likely one for the next.
@@ -557,9 +579,9 @@ final class Editor: ObservableObject {
         let review = review(id)
         guard let board, let row = board.inbox.first(where: { $0.expected.noteId == id }),
               let name = review.project,
-              let project = board.destinations.first(where: { $0.project.map(Exact.init) == name }),
+              let project = receiving(name),
               !review.title.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
-        return Triage(expected: row.expected, project: project.version, kind: review.kind, title: review.title,
+        return Triage(expected: row.expected, project: project, kind: review.kind, title: review.title,
                       priority: review.kind == .task ? review.priority : nil)
     }
 
@@ -604,8 +626,66 @@ final class Editor: ObservableObject {
         go(.folder(Exact(Paths.shared.parent(path: path))), .note(Exact(path)), focus: .detail)
     }
 
+    /// The selected task.
+    var task: KnowledgeNote? {
+        guard case .project = place?.route, case .card(let id) = place?.pick else { return nil }
+        return board?.note(id: id)
+    }
+
+    /// Known only for the selected task. The core refuses the others.
+    func locks(_ note: KnowledgeNote) -> Bool { details?.id == note.version.noteId && details?.obstacle != nil }
+
+    func set(_ note: KnowledgeNote, status: TaskStatus) {
+        if note.status != status { change(note, ChangeStatus(expected: note.version, target: status)) }
+    }
+
+    func set(_ note: KnowledgeNote, priority: Priority) {
+        if note.priority != priority { change(note, ChangePriority(expected: note.version, target: priority)) }
+    }
+
+    func toggle(_ note: KnowledgeNote) { set(note, status: note.status == .done ? .open : .done) }
+
+    /// The same command for the card, the menus and a drop on a project.
+    @discardableResult
+    func assign(_ id: String, to project: Exact) -> Bool {
+        guard !busy, let board, let place, let note = board.note(id: id), note.project.map(Exact.init) != project,
+              let target = receiving(project) else { return false }
+        var next = place
+        let rows = (board.openTasks + board.doneTasks).map(\.change.expected.noteId)
+        if place.pick == .card(id), let index = rows.firstIndex(of: id) {
+            next.pick = (index + 1 < rows.count ? rows[index + 1] : index > 0 ? rows[index - 1] : nil).map(Pick.card)
+        }
+        change(note, AssignProject(expected: note.version, project: target), to: next) { [self] in
+            // A project without a description is gone together with its last task.
+            guard self.place?.route == place.route else { return go(.project(project), .card(id), focus: .list) }
+            moved = (id, project)
+            wanted = .list
+        }
+        return true
+    }
+
+    private func change(_ note: KnowledgeNote, _ command: WorkflowCommand, to next: Place? = nil,
+                        done: @escaping () -> Void = {}) {
+        guard !busy else { return }
+        let id = note.version.noteId
+        trouble = nil
+        moved = nil
+        run(command, to: next) { [self] rejected in
+            guard rejected else {
+                announce("Изменение сохранено")
+                return done()
+            }
+            if place?.pick == .card(id), failure == nil {
+                trouble = (id, "Показаны значения из файла. Если у задачи есть черновик, сначала сохраните его.")
+                message = ""
+            }
+            announce("Изменение не подтверждено")
+        }
+    }
+
     /// Runs one command. The window moves to the next place only when the core has confirmed it.
-    func run(_ change: WorkflowCommand, to next: Place? = nil, done: @escaping (_ rejected: Bool) -> Void = { _ in }) {
+    func run(_ change: WorkflowCommand, to next: Place? = nil, done: @escaping (_ rejected: Bool) -> Void = { _ in },
+             failed: @escaping () -> Void = {}) {
         guard let store, let controller, let place else { return }
         let next = next ?? place
         transition({ () -> (BoardResult, Bool, Screen?) in
@@ -613,11 +693,14 @@ final class Editor: ObservableObject {
             let rejected = result.board == nil || change is Triage && !result.message.isEmpty
             if result.board == nil { result = controller.show(project: place.project, change: nil) }
             // The command is over by now. Trouble with the lists must not look like its failure.
-            var screen = try? Self.read(store, controller, rejected ? place : next, rescan: false, lenient: true)
+            var screen = try? Self.read(store, controller, rejected ? place : next, board: result.board,
+                                        rescan: false, lenient: true)
             screen?.result = result
             return (result, rejected, screen)
-        }) { result, rejected, screen in
-            if let screen {
+        }, failed: failed) { result, rejected, screen in
+            if rejected, self.doc != nil {
+                self.accept(result) // the open note stays as it is, together with its cursor
+            } else if let screen {
                 self.show(screen)
             } else {
                 self.accept(result)
@@ -652,17 +735,83 @@ final class Editor: ObservableObject {
         }
     }
 
-    /// The form keeps the vault and the version it was opened for: the window may show another note by now.
-    func changePath(_ form: PathForm) {
-        guard let working = store as? WorkingBrowser, form.vault == vault else { return }
+    // MARK: Forms
+
+    func propose(_ kind: Form.Kind, title: String = "") {
+        guard working, !busy, let vault, let store else { return }
+        var next = Form(kind: kind, vault: vault, title: title)
+        if case .folder(let folder) = place?.route { next.folder = folder }
+        if case .move(let version) = kind {
+            next.folder = Exact(Paths.shared.parent(path: version.address.path))
+            next.custom = version.address.name
+        }
+        let known = receivers, current = place?.project.map(Exact.init) ?? receiver
+        next.project = current.flatMap { known.contains($0) ? $0 : nil } ?? (known.count == 1 ? known[0] : nil)
+        refusedForm = nil
+        form = next
+        queue.async {
+            let found = allFolders(store)
+            DispatchQueue.main.async { if self.vault == vault { self.folders = found } }
+        }
+    }
+
+    func move() { if let version = doc?.version { propose(.move(version)) } }
+
+    /// An unconfirmed attempt may still have made the file. Its key stops every further attempt.
+    func made(_ form: Form) -> KnowledgeNote? { board?.note(id: form.id) }
+
+    func submit(_ form: Form) {
+        guard !busy, form.vault == vault, let working = store as? WorkingBrowser, ready(form),
+              let destination = Paths.shared.document(vault: working.vault.identity, path: form.path) else { return }
+        refusedForm = nil
+        moved = nil
+        switch form.kind {
+        case .task:
+            guard let name = form.project, let project = receiving(name), let priority = form.priority else { return }
+            finish(form, CreateTask(destination: destination, project: project, title: form.label, priority: priority,
+                                    noteId: form.id), Place(route: .project(name), pick: .card(form.id)))
+        case .project:
+            finish(form, CreateProject(destination: destination, name: form.label, noteId: form.id),
+                   Place(route: .project(Exact(form.label))))
+        case .note: place(form, in: working, moving: nil)
+        case .move(let version): place(form, in: working, moving: version)
+        }
+    }
+
+    private func finish(_ form: Form, _ command: WorkflowCommand, _ next: Place) {
+        run(command, to: next) { [self] rejected in
+            if rejected {
+                refuse(made(form).map { "Файл уже создан · \($0.path). Повтор не нужен, откройте его." }
+                    ?? failure?.reason ?? (problems(in: form).project == nil ? nil : "Проект изменился, пока лист был открыт.") ?? "Создание не подтверждено. Проверьте имя, папку и список файлов перед повтором.")
+            } else {
+                self.form = nil
+                wanted = .list
+                announce("Создано")
+            }
+        } failed: { self.refuse(self.message) }
+    }
+
+    private func refuse(_ reason: String) {
+        refusedForm = reason
+        message = ""
+        announce(reason)
+    }
+
+    private func place(_ form: Form, in working: WorkingBrowser, moving: Version?) {
         let controller = controller, path = form.path
         transition({ () -> Screen? in
-            let result = form.moving.map { working.vault.rename(version: $0, path: path) }
-                ?? working.vault.create(path: path, text: "")
-            _ = try result.checked()
+            let free = (try? working.open(path)) == nil
+            do {
+                _ = try (moving.map { working.vault.rename(version: $0, path: path) }
+                    ?? working.vault.create(path: path, text: "")).checked()
+            } catch {
+                // The confirmation may be lost after the write. A path that was free and is taken now is the answer.
+                guard free, (try? working.open(path)) != nil else { throw error }
+            }
             let place = Place(route: .folder(Exact(Paths.shared.parent(path: path))), pick: .note(Exact(path)))
             return try? Self.read(working, controller, place, rescan: true)
-        }) {
+        }, failed: { self.refuse(self.message) }) {
+            self.form = nil
             guard let screen = $0 else {
                 self.place?.pick = nil
                 self.show(nil, "Готово. Не удалось обновить список, перечитайте хранилище.")
@@ -673,6 +822,15 @@ final class Editor: ObservableObject {
             self.wanted = .detail
         }
     }
+
+    /// Opens what an unconfirmed attempt has made after all.
+    func open(_ note: KnowledgeNote) {
+        guard let name = note.project else { return }
+        form = nil
+        go(.project(Exact(name)), note.type == "task" ? .card(note.version.noteId) : nil, focus: .list)
+    }
+
+    // MARK: Text
 
     /// Switch between the text alone and the whole file with its header.
     func toggleSource() {
