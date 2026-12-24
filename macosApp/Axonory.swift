@@ -201,7 +201,7 @@ private final class Editor: ObservableObject {
         perform({
             guard old?.checkpoint(value: text) != false else { throw DraftError() }
             let result = controller.show(project: project, change: change)
-            return (result, result.board == nil ? nil : try? store.list(folder))
+            return (result, try? store.list(folder))
         }) { result, listing in
             self.show(nil, result.message)
             if result.captured, let sent = change as? Capture, self.thought.utf8.elementsEqual(sent.text.utf8) {
@@ -453,8 +453,8 @@ private struct VaultView: View {
                                 .disabled(board.project?.utf8.elementsEqual(board.projects[i].utf8) == true)
                         }
                         Section("Inbox · \(board.inbox.count)") {
-                            if !board.inbox.isEmpty && board.destination == nil {
-                                Text("Создайте или выберите проект с описанием для разбора")
+                            if !board.inbox.isEmpty, let hint = board.destinationHint {
+                                Text(hint)
                             }
                             ForEach(board.inbox, id: \.expected.revision) { row in
                                 InboxItem(row: row, board: board, editor: editor)

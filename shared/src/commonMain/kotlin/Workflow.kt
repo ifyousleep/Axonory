@@ -33,6 +33,21 @@ private fun validLabel(value: String) = value.isNotBlank() && value == value.tri
 
 private fun key(name: String) = nfc(name).lowercase()
 
+/** Descriptions whose keys differ only in case or Unicode form collide. */
+internal fun KnowledgeIndex.projects(name: String): List<KnowledgeNote> {
+    val normalized = key(name)
+    return query(NoteQuery(type = "project")).filter { it.project?.let(::key) == normalized }
+}
+
+internal fun validProject(name: String) = validLabel(name) && Paths.validName(name)
+
+/** The only rule for a project that commands accept. Views use it to offer the same projects. */
+internal fun KnowledgeIndex.projectName(version: Version): String? {
+    val note = get(version.noteId) ?: return null
+    return note.project?.takeIf { note.version == version && validProject(it) &&
+        projects(it).singleOrNull()?.version == version }
+}
+
 /** Confined with WorkingVault to one serial worker. Hand immutable projections to the UI. */
 class Workspace(private val vault: WorkingVault) {
     var index: KnowledgeIndex? = null
@@ -51,10 +66,10 @@ class Workspace(private val vault: WorkingVault) {
     // Refresh before resolving a cross-document reference, including recovery of pending creates.
     fun execute(command: CreateProject): WriteResult {
         val name = command.name
-        if (!validLabel(name) || !Paths.validName(name)) return WriteResult(Status.FAILED)
+        if (!validProject(name)) return WriteResult(Status.FAILED)
         val status = rebuild()
         if (status != Status.OK) return WriteResult(status)
-        if (projects(name).isNotEmpty()) return WriteResult(Status.CONFLICT)
+        if (index!!.projects(name).isNotEmpty()) return WriteResult(Status.CONFLICT)
         return create(command.destination, command.noteId,
             "---\ntype: project\nproject: ${yamlString(name)}\n---\n# $name\n")
     }
@@ -86,7 +101,7 @@ class Workspace(private val vault: WorkingVault) {
         val project = resolve(command.project) ?: return WriteResult(Status.CONFLICT)
         val note = index!!.get(command.expected.noteId)
         if (note?.version != command.expected) return WriteResult(Status.CONFLICT)
-        if (note.inboxPreview == null ||
+        if (note.inboxPreview == null || note.properties.values.any { it == Property.Invalid } ||
             note.property("priority") != Property.Missing && note.priority == null ||
             note.property("project") != Property.Missing && note.project == null ||
             note.property("title") != Property.Missing && note.title == null
@@ -102,17 +117,7 @@ class Workspace(private val vault: WorkingVault) {
         return replace(note, changes)
     }
 
-    private fun projects(name: String): List<KnowledgeNote> {
-        val normalized = key(name)
-        return index!!.query(NoteQuery(type = "project")).filter { it.project?.let(::key) == normalized }
-    }
-
-    private fun resolve(version: Version): String? {
-        val note = index!!.get(version.noteId) ?: return null
-        val name = note.project ?: return null
-        return name.takeIf { note.version == version && validLabel(it) && Paths.validName(it) &&
-            projects(it).singleOrNull()?.version == version }
-    }
+    private fun resolve(version: Version) = index!!.projectName(version)
 
     private fun create(id: DocumentId, noteId: String, text: String): WriteResult {
         if (id.vault != vault.identity) return WriteResult(Status.CONFLICT)

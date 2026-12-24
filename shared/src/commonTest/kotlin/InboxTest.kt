@@ -140,6 +140,34 @@ class InboxTest {
         assertNotEquals(next.noteId, ui.capture(next.text).noteId)
     }
 
+    @Test fun controllerTrimsTitle() {
+        val version = ws.execute(capture).saved!!
+        val result = BoardController(vault).show("O'Neil", task(version).copy(title = " Поход  "))
+        assertEquals("", result.message)
+        assertTrue(result.board!!.inbox.isEmpty())
+        assertEquals("Поход", restart().index!!.get(version.noteId)!!.title)
+    }
+
+    @Test fun destinationMatchesWhatTriageAccepts() {
+        val note = ws.execute(capture).saved!!
+        assertEquals(project, ws.board().destination)
+        assertNull(ws.board().destinationHint)
+        fun describe(path: String, name: String) =
+            vault.create(path, "---\ntype: project\nproject: ${yamlString(name)}\n---\n").document!!.version!!
+        val invalid = listOf("Дом/Сад", " Дом", "x".repeat(1025)).mapIndexed { i, name -> name to describe("bad$i.md", name) }
+        val twins = listOf("Озеро", "озеро").mapIndexed { i, name -> name to describe("twin$i.md", name) }
+        ws.rebuild()
+        for ((name, version) in invalid + twins) {
+            val board = Backlog(ws.index!!, name)
+            assertEquals(name, board.project)
+            assertNull(board.destination, name)
+            assertNotNull(board.destinationHint, name)
+            assertEquals(Status.CONFLICT, ws.execute(task(note).copy(project = version)).status)
+        }
+        assertContains(Backlog(ws.index!!, "Озеро").destinationHint!!, "twin1.md")
+        assertNotNull(ws.execute(task(note)).saved)
+    }
+
     @Test fun previewDoesNotSplitSurrogateOrTruncateSource() {
         val text = "a".repeat(511) + body.trimStart()
         val version = ws.execute(capture.copy(text = text)).saved!!
