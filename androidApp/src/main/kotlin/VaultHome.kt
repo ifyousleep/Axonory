@@ -143,13 +143,13 @@ private fun VaultChoices(editor: Editor, actions: VaultActions, close: () -> Uni
         close()
         when (choice) {
             "import" -> actions.import()
-            "sample" -> editor.switch(null, sample = true)
-            "demo" -> editor.switch(null)
-            else -> editor.switch(null, id = choice)
+            "sample" -> editor.openExample()
+            "demo" -> editor.openVault(null)
+            else -> editor.openVault(choice)
         }
     }
     fun choose(choice: String) {
-        if (choice == working?.vault?.identity || (choice == "demo" && editor.storage is Demo)) close()
+        if (choice == working?.identity || (choice == "demo" && editor.storage is Demo)) close()
         else switch(choice)
     }
     LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 20.dp)) {
@@ -189,12 +189,12 @@ private fun VaultChoices(editor: Editor, actions: VaultActions, close: () -> Uni
 
 /** Vaults of this device, wherever they lie. */
 private fun LazyListScope.known(editor: Editor, choose: (String) -> Unit, remove: (String) -> Unit) {
-    val open = (editor.storage as? WorkingBrowser)?.vault?.identity
+    val open = (editor.storage as? WorkingBrowser)?.identity
     items(editor.links.entries.toList(), key = { it.key }) { (id, link) ->
         Choice(R.drawable.folder, link.name, link.path, open == id, { remove(id) }, "Отключить") { choose(id) }
     }
     items(editor.ids, key = { it }) { id ->
-        Choice(R.drawable.layers, "Рабочий · " + id.take(8), "Внутри приложения", open == id, { remove(id) }, "Удалить") { choose(id) }
+        Choice(R.drawable.layers, privateName(id), "Внутри приложения", open == id, { remove(id) }, "Удалить") { choose(id) }
     }
 }
 

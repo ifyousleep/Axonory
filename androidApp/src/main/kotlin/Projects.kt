@@ -289,7 +289,7 @@ private fun TaskCard(editor: Editor, details: TaskDetails, board: Backlog) {
 
 @Composable
 private fun CreationForm(editor: Editor, form: NewCard, compact: Boolean, close: () -> Unit) {
-    val vault = (editor.storage as WorkingBrowser).vault.identity
+    val vault = (editor.storage as WorkingBrowser).identity
     val created = form.created(editor.board)
     val pathError = if (created != null) null else form.pathError(vault, editor.board)
     val titleError = if (created != null) null else form.titleError(editor.board)
