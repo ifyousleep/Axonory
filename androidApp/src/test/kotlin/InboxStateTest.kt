@@ -49,7 +49,7 @@ class InboxStateTest {
 
     @Test fun reviewUsesExactRevisionAndProjectAndClearsPriorityForNotes() {
         val vault = vault()
-        val controller = BoardController(vault)
+        val controller = BoardController(vault.store)
         val before = controller.show("Лес", form.command(vault.identity)).board!!
         val entry = ReviewEntry(before.inbox.single(), "Озеро", "  Маршрут ", priority = Priority.HIGH)
         assertNull(entry.command(before))
@@ -73,7 +73,7 @@ class InboxStateTest {
 
     @Test fun repeatedSuccessfulCaptureAndStaleEntry() {
         val vault = vault()
-        val controller = BoardController(vault)
+        val controller = BoardController(vault.store)
         val project = CreateProject(Paths.document(vault.identity, "Озеро.md")!!, "Озеро")
         controller.show("Озеро", project)
         val sent = form.command(vault.identity)
@@ -108,7 +108,7 @@ class InboxStateTest {
             }
         })
         vault.initialize(Sample).checked()
-        val controller = BoardController(vault)
+        val controller = BoardController(vault.store)
         val failed = controller.show(null, sent)
         assertFalse(failed.captured)
         assertFalse(fail)

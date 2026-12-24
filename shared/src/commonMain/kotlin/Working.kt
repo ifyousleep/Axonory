@@ -1,5 +1,6 @@
 package com.ifyou.axonory.vault
 
+import com.ifyou.axonory.workflow.NoteStore
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
@@ -126,6 +127,9 @@ class WorkingVault(private val files: WorkingFiles) {
     private val visible = files.visible
     private val header = "${if (visible) VISIBLE else PRIVATE}\t$identity"
     private var snapshot: String? = null
+
+    /** The same notes for the scenarios, which know nothing of files. */
+    val store: NoteStore = MarkdownStore(this)
 
     init { require(validId(identity)) }
 

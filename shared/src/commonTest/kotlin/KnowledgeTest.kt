@@ -9,7 +9,7 @@ import kotlin.test.*
 class KnowledgeTest {
     private val disk = WorkingTest.Disk()
     private val vault = WorkingVault(disk).also { assertEquals(Status.OK, it.initialize(Sample).status) }
-    private val workspace = Workspace(vault).also { assertEquals(Status.OK, it.rebuild()) }
+    private val workspace = Workspace(vault.store).also { assertEquals(Status.OK, it.rebuild()) }
     private val initial = workspace.index!!
     private val board = Backlog(initial, "Лес")
     private val command = board.openTasks.first().change
@@ -37,7 +37,7 @@ class KnowledgeTest {
         assertEquals("task", vault.readSource(version.address.path).document!!.describe()!!.type)
         disk.files[filename] = "external"
         assertNull(vault.read(version.address.path).document!!.describe())
-        val blocked = BoardController(vault).show(null, null)
+        val blocked = BoardController(vault.store).show(null, null)
         assertNull(blocked.board)
         assertEquals(version.address.path, blocked.problem?.path)
     }
@@ -58,7 +58,7 @@ class KnowledgeTest {
         assertEquals(event.saved, Backlog(updated, "Лес").doneTasks.first().change.expected)
         assertEquals(1, Backlog(updated, "Лес").openTasks.size)
         assertEquals(Status.CONFLICT, workspace.execute(command).status)
-        for (session in listOf(workspace, Workspace(WorkingVault(disk)))) {
+        for (session in listOf(workspace, Workspace(WorkingVault(disk).store))) {
             assertEquals(Status.OK, session.rebuild())
             assertEquals(updated.query(), session.index!!.query())
         }
@@ -103,7 +103,7 @@ class KnowledgeTest {
 
     @Test fun changedNoteIsNamedAndCanBeSettled() {
         disk.files[filename] = disk.files.getValue(filename) + "external"
-        val controller = BoardController(vault)
+        val controller = BoardController(vault.store)
         assertContains(controller.show("Лес", null).message, version.address.path)
         assertTrue(vault.read(version.address.path).document!!.acceptDisk().success)
         assertNotNull(controller.show("Лес", null).board)

@@ -4,7 +4,6 @@ import com.ifyou.axonory.vault.nfc
 import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.vault.Problem
 import com.ifyou.axonory.vault.Status
-import com.ifyou.axonory.vault.WorkingVault
 import com.ifyou.axonory.knowledge.*
 import com.ifyou.axonory.workflow.*
 
@@ -114,14 +113,14 @@ private fun demoActions(vault: String, index: KnowledgeIndex, board: Backlog) = 
 /** The board is read again after every attempt, so it is current even when the message reports a refusal. */
 class Removed(val done: Boolean, val message: String, val result: BoardResult)
 
-/** One instance per managed browser. Re-entering the board always scans committed files. */
-class BoardController(private val vault: WorkingVault) {
-    private val workspace = Workspace(vault)
+/** One instance per open vault. Re-entering the board always scans committed files. */
+class BoardController(private val store: NoteStore) {
+    private val workspace = Workspace(store)
 
     // A retry from either shell keeps the same UUID until confirmation.
     private var pending: Capture? = null
     fun capture(text: String): Capture =
-        pending?.takeIf { it.text == text } ?: Capture(vault.identity, text).also { pending = it }
+        pending?.takeIf { it.text == text } ?: Capture(store.identity, text).also { pending = it }
 
     fun trash(): TrashList = workspace.trash()
 
@@ -159,6 +158,6 @@ class BoardController(private val vault: WorkingVault) {
                 "Нет подтверждения ($status). UUID уже занят. Проверьте Inbox и файлы. Другой текст создаст новую запись."
             else -> "Нет подтверждения ($status). Список перечитан. Проверьте поля, ревизию и черновик."
         }
-        return BoardResult(board, message, demoActions(vault.identity, index, board), captured)
+        return BoardResult(board, message, demoActions(store.identity, index, board), captured)
     }
 }

@@ -70,7 +70,7 @@ class PrivateFilesTest {
         val root = folder.newFolder(UUID.randomUUID().toString()).canonicalFile
         val vault = WorkingVault(PrivateFiles(root))
         vault.initialize(null).checked()
-        val control = BoardController(vault)
+        val control = BoardController(vault.store)
         val note = vault.create("a.md", "один").document!!.save("два").document.version!!
         vault.delete(note).checked()
         assertEquals("два", vault.restore(control.trash().items!!.single().version).checked().document!!.body)

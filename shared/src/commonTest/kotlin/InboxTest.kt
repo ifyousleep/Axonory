@@ -8,13 +8,13 @@ import kotlin.test.*
 class InboxTest {
     private val disk = WorkingTest.Disk()
     private val vault = WorkingVault(disk).also { assertEquals(Status.OK, it.initialize(null).status) }
-    private val ws = Workspace(vault)
+    private val ws = Workspace(vault.store)
     private val project = ws.execute(CreateProject(Paths.document(vault.identity, "p.md")!!, "O'Neil")).saved!!
     private val body = "  🌿\r\n[[Лес#часть|я]]  \n---\nstatus: inbox"
     private val capture = Capture(vault.identity, body)
     private val file = "${capture.noteId}.md"
     private val source = "---\ntype: note\nstatus: inbox\n---\n$body"
-    private fun restart() = Workspace(WorkingVault(disk)).also { assertEquals(Status.OK, it.rebuild()) }
+    private fun restart() = Workspace(WorkingVault(disk).store).also { assertEquals(Status.OK, it.rebuild()) }
     private fun Workspace.board() = Backlog(index!!, "O'Neil")
     private fun task(version: Version) = Triage(version, project, Classification.TASK, "Чай: '🍵'", Priority.HIGH)
 
@@ -119,7 +119,7 @@ class InboxTest {
     }
 
     @Test fun controllerRecoversWithoutReportingSuccessOrBlockingNextThought() {
-        val ui = BoardController(vault)
+        val ui = BoardController(vault.store)
         val command = ui.capture(body)
         var failOnce = true
         disk.fail = {
@@ -142,7 +142,7 @@ class InboxTest {
 
     @Test fun controllerTrimsTitle() {
         val version = ws.execute(capture).saved!!
-        val result = BoardController(vault).show("O'Neil", task(version).copy(title = " Поход  "))
+        val result = BoardController(vault.store).show("O'Neil", task(version).copy(title = " Поход  "))
         assertEquals("", result.message)
         assertTrue(result.board!!.inbox.isEmpty())
         assertEquals("Поход", restart().index!!.get(version.noteId)!!.title)

@@ -28,7 +28,7 @@ class FolderTest {
     }
 
     @Test fun everythingConfirmedSurvivesReinstallation() {
-        val board = BoardController(vault)
+        val board = BoardController(vault.store)
         board.show(null, CreateProject(Paths.document(vault.identity, "Сад.md")!!, "Сад"))
         val project = board.show("Сад", null).board!!.destination!!
         board.show("Сад", CreateTask(Paths.document(vault.identity, "Полив.md")!!, project, "Полив", Priority.HIGH))
@@ -40,7 +40,7 @@ class FolderTest {
         val again = reinstall()
         assertEquals(before, ids(again))
         assertEquals("saved", again.read("a.md").document!!.initial)
-        val restored = BoardController(again).show("Сад", null).board!!
+        val restored = BoardController(again.store).show("Сад", null).board!!
         assertEquals(1, restored.openTasks.size)
         assertEquals(1, restored.inbox.size)
         assertEquals("text", again.previous(saved.version!!).text)
@@ -111,17 +111,17 @@ class FolderTest {
     @Test fun missingAndUnreadableNotesDoNotHideTheRest() {
         vault.create("b.md", "---\ntype: note\nstatus: inbox\n---\nмысль")
         disk.files.remove("/a.md")
-        val board = BoardController(vault).show(null, null).board!!
+        val board = BoardController(vault.store).show(null, null).board!!
         assertEquals(1, board.inbox.size)
         assertContains(board.problems.single(), "a.md")
         // The file may only be late, for example in a synchronized folder.
         disk.files["/a.md"] = "text"
-        assertTrue(BoardController(vault).show(null, null).board!!.problems.isEmpty())
+        assertTrue(BoardController(vault.store).show(null, null).board!!.problems.isEmpty())
         assertEquals(id, vault.read("a.md").document!!.version!!.noteId)
     }
 
     @Test fun commandAfterAnOutsideEditKeepsBothChanges() {
-        val board = BoardController(vault)
+        val board = BoardController(vault.store)
         board.show(null, CreateProject(Paths.document(vault.identity, "Сад.md")!!, "Сад"))
         val project = board.show("Сад", null).board!!.destination!!
         board.show("Сад", CreateTask(Paths.document(vault.identity, "Полив.md")!!, project, "Полив", Priority.HIGH))
