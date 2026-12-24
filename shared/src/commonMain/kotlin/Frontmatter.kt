@@ -1,0 +1,149 @@
+package com.ifyou.axonory.knowledge
+
+sealed class Property {
+    object Missing : Property()
+    object Invalid : Property()
+    data class Scalar(val value: String) : Property()
+    data class Sequence(val values: List<String>) : Property()
+    data class Mapping(val values: Map<String, Property>) : Property()
+}
+
+/** Offsets refer to the unmodified UTF-16 source, including BOM and CRLF. */
+internal class Header(
+    val values: Map<String, Property>,
+    val body: Int,
+    private val ranges: Map<String, IntRange>
+) {
+    fun patch(source: String, key: String, value: String): String? {
+        val span = ranges[key] ?: return null
+        if (!safeToken.matches(value)) return null
+        val changed = source.replaceRange(span, value)
+        return changed.takeIf { parseHeader(it)?.values == values + (key to Property.Scalar(value)) }
+    }
+}
+
+private val safeToken = Regex("[a-z][a-z0-9_-]*")
+private val field = Regex("([A-Za-z_][A-Za-z0-9_-]*) *:( .*)?")
+private val forbidden = setOf('[', ']', '{', '}', ',', '#')
+private val indicators = "-?:!&*|>'\"%@`"
+
+// Restricted single-line YAML. Quotes are consumed before looking for comments or commas.
+private class ValueReader(private val line: String, var pos: Int) {
+    private fun spaces() {
+        while (line.getOrNull(pos) == ' ') pos++
+    }
+
+    private fun scalar(): IntRange {
+        spaces()
+        val first = line[pos]
+        if (first == '\'' || first == '"') {
+            val start = ++pos
+            while (line[pos] != first) {
+                require(first != '"' || line[pos] != '\\')
+                pos++
+            }
+            return start until pos++
+        }
+        require(first !in indicators)
+        val start = pos
+        while (pos < line.length && line[pos] !in forbidden) pos++
+        val raw = line.substring(start, pos).trimEnd(' ')
+        require(raw !in setOf("~", "null", "Null", "NULL"))
+        require(raw.isNotEmpty() && ": " !in raw && !raw.endsWith(':'))
+        return start until start + raw.length
+    }
+
+    fun read(record: (IntRange) -> Unit): Property? {
+        spaces()
+        if (pos == line.length || line[pos] == '#') return null
+        val value = if (line[pos] == '[') {
+            pos++
+            spaces()
+            val items = mutableListOf<String>()
+            if (line[pos] != ']') {
+                while (true) {
+                    items += line.substring(scalar())
+                    spaces()
+                    if (line[pos] == ']') break
+                    require(line[pos++] == ',')
+                }
+            }
+            pos++
+            Property.Sequence(items)
+        } else {
+            val range = scalar()
+            record(range)
+            Property.Scalar(line.substring(range))
+        }
+        spaces()
+        require(pos == line.length || (line[pos] == '#' && line[pos - 1] == ' '))
+        return value
+    }
+}
+
+internal fun parseHeader(source: String): Header? = try {
+    readHeader(source)
+} catch (_: IllegalArgumentException) {
+    null
+} catch (_: IndexOutOfBoundsException) {
+    null
+}
+
+private fun readHeader(source: String): Header {
+    var offset = if (source.startsWith('\uFEFF')) 1 else 0
+    val start = offset
+    val fields = mutableMapOf<String, Property>()
+    val ranges = mutableMapOf<String, IntRange>()
+    val keys = mutableSetOf<String>()
+    val childKeys = mutableSetOf<String>()
+    var parent: String? = null
+    var children = mutableMapOf<String, Property>()
+    var list = mutableListOf<String>()
+    while (offset < source.length) {
+        val end = source.indexOf('\n', offset).let { if (it < 0) source.length else it }
+        val line = source.substring(offset, end).removeSuffix("\r")
+        val base = offset
+        offset = minOf(end + 1, source.length)
+        if (base == start) {
+            if (line.trimEnd(' ') != "---") {
+                require(line.trimEnd() != "---")
+                return Header(fields, start, ranges)
+            }
+            continue
+        }
+        require(base - start <= 65536 && line.length <= 8192)
+        require(line.none { it.isISOControl() || it in "\u2028\u2029\uFEFF\uFFFE\uFFFF" })
+        if (line.trimEnd(' ') in listOf("---", "...")) return Header(fields, offset, ranges)
+        if (line.trimStart(' ').let { it.isEmpty() || it.startsWith('#') }) continue
+        val nested = line.startsWith("  ")
+        if (nested && line.startsWith("  - ")) {
+            require(children.isEmpty())
+            val item = ValueReader(line, 4).read {}
+            require(item is Property.Scalar)
+            list += item.value
+            fields[requireNotNull(parent)] = Property.Sequence(list)
+            continue
+        }
+        val match = requireNotNull(field.matchEntire(if (nested) line.drop(2) else line))
+        val key = match.groupValues[1]
+        val colon = line.indexOf(':')
+        require(colon - (if (nested) 2 else 0) <= 1024)
+        val value = ValueReader(line, colon + 1).read {
+            if (!nested) ranges[key] = base + it.first .. base + it.last
+        }
+        if (nested) {
+            require(list.isEmpty() && childKeys.add(key.lowercase()))
+            children[key] = requireNotNull(value)
+            fields[requireNotNull(parent)] = Property.Mapping(children)
+        } else {
+            require(keys.add(key.lowercase()))
+            childKeys.clear()
+            fields[key] = value ?: Property.Invalid
+            parent = key.takeIf { value == null }
+            children = mutableMapOf()
+            list = mutableListOf()
+        }
+    }
+    require(start == offset)
+    return Header(fields, start, ranges)
+}

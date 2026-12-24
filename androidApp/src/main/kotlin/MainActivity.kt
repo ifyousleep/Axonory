@@ -23,6 +23,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ifyou.axonory.vault.*
 import kotlinx.coroutines.launch
+import com.ifyou.axonory.sample.Sample
+import com.ifyou.axonory.views.*
+import com.ifyou.axonory.workflow.ChangeStatus
 
 class MainActivity : ComponentActivity() {
     private val editor by viewModels<Editor>()
@@ -70,7 +73,19 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun switch(uri: Uri?, restore: Boolean = false, id: String? = null) {
+    private var controller: BoardController? = null
+    var board by mutableStateOf<Backlog?>(null)
+
+    fun backlog(project: String? = null, change: ChangeStatus? = null) {
+        val current = controller ?: return
+        if (selected != null) return
+        perform("Ошибка чтения задач", { current.show(project, change) }) {
+            board = it.board
+            message = it.message
+        }
+    }
+
+    fun switch(uri: Uri?, restore: Boolean = false, id: String? = null, sample: Boolean = false) {
         if (busy && uri != null) {
             pendingTree = uri
             return
@@ -81,16 +96,17 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
             check(old?.checkpoint(value) != false)
             val chosen = when {
                 restore -> prefs.getString("working", null)
-                uri != null -> UUID.randomUUID().toString()
+                uri != null || sample -> UUID.randomUUID().toString()
                 else -> id
             }
             val next = if (chosen == null) Demo(demoRoot(app), app.noBackupFilesDir.resolve("Drafts")) else {
                 require(UUID.fromString(chosen).toString() == chosen)
                 check(roots == roots.canonicalFile)
                 val root = roots.resolve(chosen)
-                if (uri != null) check(root.mkdirs())
+                if (uri != null || sample) check(root.mkdirs())
                 val vault = WorkingVault(PrivateFiles(root))
                 if (uri != null) vault.initialize(Tree(app.contentResolver, uri, app.noBackupFilesDir.resolve("Drafts"))).checked()
+                if (sample) vault.initialize(Sample).checked()
                 WorkingBrowser(vault)
             }
             val items = next.list("")
@@ -100,6 +116,7 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
             check(prefs.edit().putString("working", chosen).commit())
             Triple(next, items, available)
         }) { (next, items, available) ->
+            controller = (next as? WorkingBrowser)?.let { BoardController(it.vault) }
             storage = next
             ids = available
             show("", items)
@@ -130,6 +147,7 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
     }
 
     private fun show(path: String, items: List<Item>) {
+        board = null
         selected = null
         draft = ""
         folder = path
@@ -207,8 +225,9 @@ private fun VaultScreen(editor: Editor) {
         text = { OutlinedTextField(path.orEmpty(), { path = it }, singleLine = true) },
         confirmButton = { TextButton({ editor.changePath(path.orEmpty()); path = null }) { Text("Применить") } }
     )
-    fun back() = editor.browse(if (doc == null) Paths.parent(editor.folder) else editor.folder)
-    BackHandler(doc != null || editor.folder.isNotEmpty() || editor.busy) { if (enabled) back() }
+    val board = editor.board
+    fun back() = editor.browse(if (doc == null && board == null) Paths.parent(editor.folder) else editor.folder)
+    BackHandler(board != null || doc != null || editor.folder.isNotEmpty() || editor.busy) { if (enabled) back() }
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -230,7 +249,30 @@ private fun VaultScreen(editor: Editor) {
         Text(doc?.id?.path ?: editor.folder.ifEmpty { "/" }, style = MaterialTheme.typography.titleMedium)
         if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (editor.message.isNotEmpty()) Text(editor.message)
-        if (doc == null) {
+        if (board != null) {
+            TextButton(::back, enabled = enabled) { Text("‹ Файлы") }
+            LazyColumn {
+                items(board.projects) { project ->
+                    TextButton({ editor.backlog(project) }, enabled = enabled && board.project != project) {
+                        Text(project)
+                    }
+                }
+                if (board.projects.isEmpty()) item { Text("Нет проектов с задачами") }
+                items(board.problems) { Text(it, color = MaterialTheme.colorScheme.error) }
+                fun group(title: String, rows: List<TaskRow>, action: String) {
+                    item { Text(title, style = MaterialTheme.typography.titleLarge) }
+                    items(rows) { row ->
+                        TextButton({ editor.backlog(board.project, row.change) }, enabled = enabled) {
+                            Text("$action · ${row.label}")
+                        }
+                    }
+                }
+                group("Открытые", board.openTasks, "Закрыть")
+                group("Готово", board.doneTasks, "Вернуть")
+            }
+        } else if (doc == null) {
+            if (managed) TextButton({ editor.backlog() }, enabled = enabled) { Text("Бэклог") }
+            else TextButton({ editor.switch(null, sample = true) }, enabled = enabled) { Text("Создать пример задач") }
             if (managed) TextButton({ path = if (editor.folder.isEmpty()) "" else editor.folder + "/" },
                 enabled = enabled) { Text("Создать") }
             if (editor.folder.isNotEmpty()) TextButton(::back, enabled = enabled) { Text("‹ Вверх") }

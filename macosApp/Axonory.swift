@@ -13,7 +13,7 @@ struct Axonory: App {
     }
 }
 
-private enum Selection { case restore, demo, folder(URL), working(String) }
+private enum Selection { case restore, demo, sample, folder(URL), working(String) }
 
 private func supportFolder() throws -> URL {
     try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
@@ -32,7 +32,7 @@ private func connect(_ selection: Selection) throws -> (Browser, [Item], [String
     let selected: String?
     switch selection {
     case .restore: selected = defaults.string(forKey: "working")
-    case .folder: selected = UUID().uuidString.lowercased()
+    case .folder, .sample: selected = UUID().uuidString.lowercased()
     case .working(let id): selected = id
     case .demo: selected = nil
     }
@@ -40,13 +40,16 @@ private func connect(_ selection: Selection) throws -> (Browser, [Item], [String
     if let selected {
         guard UUID(uuidString: selected)?.uuidString.lowercased() == selected else { throw CocoaError(.fileReadUnknown) }
         let root = roots.appendingPathComponent(selected)
-        if case .folder = selection {
+        switch selection {
+        case .sample, .folder:
             try fs.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        default: break
         }
         let vault = try WorkingVault(files: PrivateFiles(root))
         if case .folder(let source) = selection {
             _ = try vault.initialize(source: LocalVault(root: source, drafts: drafts)).checked()
         }
+        if case .sample = selection { _ = try vault.initialize(source: Sample.shared).checked() }
         browser = WorkingBrowser(vault)
     } else {
         browser = try LocalVault(root: demoRoot(), drafts: drafts, demo: true)
@@ -125,10 +128,29 @@ private final class Editor: ObservableObject {
         else { message = "Выбор отменён" }
     }
 
+    @Published var board: Backlog?
+    private var controller: BoardController?
+
+    func backlog(_ project: String? = nil, change: ChangeStatus? = nil) {
+        guard let controller else { return }
+        let old = doc, text = draft
+        perform({
+            guard old?.checkpoint(value: text) != false else { throw CocoaError(.fileWriteUnknown) }
+            return controller.show(project: project, change: change)
+        }) { result in
+            self.doc = nil
+            self.draft = ""
+            self.board = result.board
+            self.message = result.message
+        }
+    }
+
     func select(_ selection: Selection) {
         var next: (Browser, [Item], [String])?
         transition({ next = try connect(selection) }) {
             guard let next else { return }
+            self.board = nil
+            self.controller = (next.0 as? WorkingBrowser).map { BoardController(vault: $0.vault) }
             self.store = next.0
             self.ids = next.2
             self.files = next.1
@@ -148,6 +170,7 @@ private final class Editor: ObservableObject {
         }) {
             self.files = files
             self.folder = opened?.id.folder ?? path
+            self.board = nil
             self.doc = opened
             self.draft = opened?.initial ?? ""
             self.message = opened?.notice ?? ""
@@ -185,6 +208,7 @@ private final class Editor: ObservableObject {
             guard let target else { return }
             self.files = items
             self.folder = target.id.folder
+            self.board = nil
             self.doc = target
             self.draft = target.initial
             self.message = "Готово"
@@ -214,6 +238,14 @@ private struct VaultView: View {
     @State private var moving = false
     @State private var path = ""
 
+    private func group(_ title: String, _ rows: [TaskRow], _ action: String, _ board: Backlog) -> some View {
+        Section(title) {
+            ForEach(rows, id: \.change.expected.noteId) { row in
+                Button(action + " · " + row.label) { editor.backlog(board.project, change: row.change) }
+            }
+        }
+    }
+
     var body: some View {
         NavigationSplitView {
             VStack(alignment: .leading) {
@@ -234,6 +266,7 @@ private struct VaultView: View {
                     }.buttonStyle(.plain)
                 }
                 if editor.store is WorkingBrowser {
+                    Button("Бэклог") { editor.backlog() }
                     Button("Создать") {
                         path = editor.folder.isEmpty ? "" : editor.folder + "/"
                         moving = false
@@ -247,6 +280,9 @@ private struct VaultView: View {
                     Button("Экспорт") { editor.choose(export: true) }
                         .disabled(!editor.draft.utf8.elementsEqual((editor.doc?.body ?? "").utf8))
                 }
+                if editor.store != nil && !(editor.store is WorkingBrowser) {
+                    Button("Создать пример задач") { editor.select(.sample) }
+                }
                 Menu("Хранилища") {
                     Button("Демо") { editor.select(.demo) }
                     ForEach(editor.ids, id: \.self) { id in
@@ -259,7 +295,18 @@ private struct VaultView: View {
         } detail: {
             VStack(alignment: .leading) {
                 Text(editor.doc?.id.path ?? editor.folder).font(.headline).textSelection(.enabled)
-                if let doc = editor.doc {
+                if let board = editor.board {
+                    List {
+                        if board.projects.isEmpty { Text("Нет проектов с задачами") }
+                        ForEach(board.projects.indices, id: \.self) { i in
+                            Button(board.projects[i]) { editor.backlog(board.projects[i]) }
+                                .disabled(board.project?.utf8.elementsEqual(board.projects[i].utf8) == true)
+                        }
+                        ForEach(board.problems, id: \.self) { Text($0).foregroundStyle(.red) }
+                        group("Открытые", board.openTasks, "Закрыть", board)
+                        group("Готово", board.doneTasks, "Вернуть", board)
+                    }
+                } else if let doc = editor.doc {
                     TextEditor(text: Binding(get: { editor.draft }, set: { editor.edit($0, for: doc) }))
                         .font(.system(.body, design: .monospaced))
                         .autocorrectionDisabled()

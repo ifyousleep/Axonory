@@ -279,6 +279,28 @@ class WorkingVault(private val files: WorkingFiles) {
         ensure(files.get(row.draft) == draft)
         val before = content(row)
         ensure(base.matches(before))
+        publish(index, row, before, text)
+    }
+
+    /** Committed Markdown only. Never open or consume editor checkpoints during a scan. */
+    internal fun scan(visit: (Version, String) -> Unit): Status = attempt {
+        for (row in current().entries) {
+            if (row.kind == "md") visit(row.version(identity), content(row))
+        }
+        VaultResult(Status.OK)
+    }.status
+
+    internal fun replaceCommitted(version: Version, transform: (String) -> String?): VaultResult = attempt {
+        ensure(version.address.vault == identity)
+        val index = current()
+        val row = index.find(version)
+        ensure(files.get(row.draft) == null)
+        val before = content(row)
+        val after = transform(before) ?: return@attempt VaultResult(Status.FAILED)
+        publish(index, row, before, after)
+    }
+
+    private fun publish(index: Index, row: Entry, before: String, text: String): VaultResult {
         require(text.encodeToByteArray(throwOnInvalidSequence = true).size <= 4194304)
         val slot = if (row.backup == "0") "1" else "0"
         val backup = "${row.id}.$slot"
@@ -287,7 +309,7 @@ class WorkingVault(private val files: WorkingFiles) {
         commit(Index(index.entries, next))
         put(row.filename, before, text)
         commit(index.replace(next))
-        confirmed(next, text)
+        return confirmed(next, text)
     }
 
     private fun confirmed(row: Entry, text: String): VaultResult {
