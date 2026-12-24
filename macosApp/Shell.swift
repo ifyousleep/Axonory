@@ -31,11 +31,19 @@ struct Shell: View {
     private var subtitle: String {
         if editor.failure != nil, !editor.showsFiles { return "Не прочитано" }
         switch editor.place?.route {
-        case .inbox: return "Записей: \(editor.board?.inbox.count ?? 0)"
+        case .inbox: return editor.board?.inbox.isEmpty == false ? "Записей: \(editor.board!.inbox.count)" : "Нет записей"
         case .problems: return "Заметок: \(editor.board?.problems.count ?? 0)"
         case .project: return "Открытых: \(editor.board?.openTasks.count ?? 0) · готово: \(editor.board?.doneTasks.count ?? 0)"
         case .folder: return "Заметок: \(editor.files.filter { !$0.directory }.count)"
         case nil: return ""
+        }
+    }
+
+    /// The column may appear together with the change, and SwiftUI drops the focus of a missing view.
+    private func focus(_ next: Column, tries: Int = 5) {
+        DispatchQueue.main.async { column = next }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            if column == nil, editor.wanted == nil, tries > 1 { focus(next, tries: tries - 1) }
         }
     }
 
@@ -85,8 +93,7 @@ struct Shell: View {
             guard let next else { return }
             editor.wanted = nil
             let unread = next == .list && editor.failure != nil && !editor.showsFiles
-            // The column may appear together with this change.
-            DispatchQueue.main.async { column = unread ? .sidebar : next }
+            focus(unread ? .sidebar : next)
         }
         .alert(form?.moving != nil ? "Перенести заметку" : "Новая заметка",
                isPresented: Binding(get: { form != nil }, set: { if !$0 { form = nil } }), presenting: form) { shown in
