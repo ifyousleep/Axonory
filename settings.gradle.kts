@@ -11,5 +11,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "SecondBrain"
+rootProject.name = "Axonory"
 include(":shared", ":androidApp")

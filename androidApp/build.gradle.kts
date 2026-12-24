@@ -4,9 +4,10 @@ plugins {
 }
 
 android {
-    namespace = "dev.secondbrain.prototype"
+    namespace = "com.ifyou.axonory"
     compileSdk = 37
     defaultConfig {
+        applicationId = "com.ifyou.axonory"
         minSdk = 26
         targetSdk = 37
     }

@@ -1,6 +1,6 @@
-package dev.secondbrain.prototype
+package com.ifyou.axonory
 
-import dev.secondbrain.vault.*
+import com.ifyou.axonory.vault.*
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test

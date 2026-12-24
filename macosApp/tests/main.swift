@@ -75,9 +75,9 @@ func verifyVaults() throws {
     let drafts = root.appendingPathComponent("private/Drafts")
     let a = root.appendingPathComponent("A")
     let b = root.appendingPathComponent("B")
-    let sub = "Projects/SecondBrain/2026/12"
+    let sub = "Projects/Axonory/2026/12"
     let path = sub + "/backlog.md"
-    let year = "Projects/SecondBrain/2026/backlog.md"
+    let year = "Projects/Axonory/2026/backlog.md"
     let body = "[[Сад]]  \r\n🌱"
     let source = Data((prefix + body).utf8)
     for folder in [a, b] {

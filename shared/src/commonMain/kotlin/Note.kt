@@ -1,4 +1,4 @@
-package dev.secondbrain.vault
+package com.ifyou.axonory.vault
 
 enum class SaveResult { SAVED, CONFLICT, FAILED, COPY_ONLY }
 

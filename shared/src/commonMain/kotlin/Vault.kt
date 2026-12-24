@@ -1,4 +1,4 @@
-package dev.secondbrain.vault
+package com.ifyou.axonory.vault
 
 @ConsistentCopyVisibility
 data class DocumentId internal constructor(val vault: String, val path: String) {
