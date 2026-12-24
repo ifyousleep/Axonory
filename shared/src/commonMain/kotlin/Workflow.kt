@@ -54,12 +54,16 @@ class Workspace(private val vault: WorkingVault) {
         private set
     var problem: Problem? = null
         private set
+    /** Notes that the last scan could not read while the rest of the vault stayed usable. */
+    var skipped = emptyList<Problem>()
+        private set
 
     fun rebuild(): Status {
         val notes = mutableMapOf<String, KnowledgeNote>()
         val result = vault.scan { version, source -> notes[version.noteId] = describe(version, source) }
         index = if (result.status == Status.OK) KnowledgeIndex(notes) else null
         problem = result.problem
+        skipped = result.skipped
         return result.status
     }
 

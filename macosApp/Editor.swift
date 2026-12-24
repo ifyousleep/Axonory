@@ -45,7 +45,7 @@ struct Review {
 }
 
 /// An unconfirmed capture. The text stays in the form.
-struct Refusal {
+struct Unsent {
     let text: String
     let reason: String
     /// The note that keeps the vault from being read.
@@ -206,7 +206,7 @@ final class Editor: ObservableObject {
     var quiet = false
     @Published var thought = ""
     @Published private(set) var capturing = false
-    @Published private(set) var refusal: Refusal?
+    @Published private(set) var refusal: Unsent?
     @Published var reviews = [String: Review]()
     /// Why the last command of a card was not confirmed.
     @Published private(set) var trouble: (id: String, text: String)?
@@ -685,7 +685,7 @@ final class Editor: ObservableObject {
                 self.refusal = nil
                 if self.thought.utf8.elementsEqual(command.text.utf8) { self.forget() }
             } else {
-                self.refusal = Refusal(text: command.text, reason: self.failure?.reason ?? (present
+                self.refusal = Unsent(text: command.text, reason: self.failure?.reason ?? (present
                     ? "Похоже, мысль уже записана. Проверьте Inbox. Повтор не создаст вторую запись."
                     : "Проверьте Inbox перед повтором. Если изменить текст, он будет отправлен как новая мысль."),
                     path: self.failure?.path, present: present)

@@ -16,23 +16,40 @@ class VaultResult(
     val skipped: List<Problem> = emptyList(),
     /** The entry that stopped a failed operation, when it is known. */
     val problem: Problem? = null,
+    /** Notes that were copied under another name, because a folder does not accept theirs. */
+    val renamed: List<Problem> = emptyList(),
 ) {
-    val report get() = if (skipped.isEmpty()) "" else "Пропущено: ${skipped.size}. " +
-        skipped.take(5).joinToString("; ") + if (skipped.size > 5) "; …" else ""
+    val report get() = listOf(part("Пропущено", skipped), part("Имя изменено", renamed)).filter { it.isNotEmpty() }.joinToString(" ")
+
+    private fun part(title: String, list: List<Problem>) = if (list.isEmpty()) "" else "$title: ${list.size}. " +
+        list.take(5).joinToString("; ") + if (list.size > 5) "; …" else ""
 }
 
 data class Version(val address: DocumentId, val noteId: String, val revision: String)
 
 class FileValue(val text: String?)
 
-/** Flat private directory, confined to a serial worker. Missing differs from unreadable.
+/** Confined to a serial worker. Missing differs from unreadable.
  * put stages, compares immediately before publication and verifies after publication.
- * Null expected means exclusive creation. Binary payloads use Base64 across the bridge. */
+ * Null expected means exclusive creation, null value removes. Binary payloads use Base64 across the bridge.
+ *
+ * A private vault is one flat directory with a UUID for every name. In a visible vault the user has chosen the folder:
+ * a name that starts with a slash is the path of a note there, every other name belongs to the service folder.
+ * Drafts always stay on the device. */
 interface WorkingFiles {
     val identity: String
+    val visible: Boolean
+    /** Make one new directory of a visible vault. */
+    @Throws(Exception::class) fun mkdir(path: String): Status
     fun digest(text: String): String
     @Throws(Exception::class) fun fetch(name: String): FileValue
     @Throws(Exception::class) fun put(name: String, expected: String?, value: String?): Status
+}
+
+/** Storage where every access is slow, so a scan asks for all its files at once. */
+interface BatchFiles {
+    /** Names that cannot be read are left out. A file whose date and size are the same may come from memory. */
+    fun fetchAll(names: List<String>): Map<String, FileValue>
 }
 
 private fun WorkingFiles.get(name: String) = fetch(name).text
@@ -60,6 +77,30 @@ private fun attempt(action: () -> VaultResult): VaultResult = try {
     VaultResult(Status.FAILED)
 }
 
+/** What a folder must hold to be opened again as the same vault. */
+object VaultFolder {
+    /** Registry, revisions and previous versions. Travels together with the notes. */
+    const val SERVICE = ".axonory"
+
+    /** The UUID recorded in a registry, or null when it is not one. The vault checks the rest when it reads it. */
+    fun identity(index: String?): String? = index?.split('\n', limit = 3)?.getOrNull(1)?.split('\t')
+        ?.takeIf { it.size == 2 && it[0] == VISIBLE }?.get(1)?.takeIf { runCatching { validId(it) }.getOrDefault(false) }
+
+    /** Names that every supported system keeps as they are. Hidden names are left to the system and the service folder. */
+    fun validName(name: String) = Paths.validName(name) && portable(name) == name
+
+    /** The closest name that a visible vault accepts. */
+    fun portable(name: String): String {
+        val clean = name.map { if (it in "\"*/:<>?\\|" || it.isISOControl()) '-' else it }.joinToString("").trim()
+        val end = clean.trimEnd('.', ' ')
+        return (if (end.length < clean.length) end + "-".repeat(clean.length - end.length) else clean)
+            .let { if (it.startsWith('.')) "-" + it.drop(1) else it }
+    }
+}
+
+private const val PRIVATE = "SBV1"
+private const val VISIBLE = "SBV2"
+
 private fun uuid() = Uuid.random().toString()
 private fun validId(value: String) = Uuid.parse(value).toString() == value
 
@@ -67,7 +108,6 @@ private data class Entry(
     val id: String, val revision: String, val kind: String, val hash: String,
     val backup: String, val path: String
 ) {
-    val filename get() = if (kind == "md") "$id.md" else "$id.bin"
     val draft get() = "$id.draft"
     fun encode() = listOf(id, revision, kind, hash, backup, path).joinToString("\t")
     fun version(vault: String) = Version(requireNotNull(Paths.document(vault, path)), id, revision)
@@ -85,9 +125,17 @@ private class Index(val entries: List<Entry>, val pending: Entry? = null) {
 /** One writer per managed vault. No filesystem paths supplied by the editor reach private I/O. */
 class WorkingVault(private val files: WorkingFiles) {
     val identity = files.identity
+    private val visible = files.visible
+    private val header = "${if (visible) VISIBLE else PRIVATE}\t$identity"
     private var snapshot: String? = null
 
     init { require(validId(identity)) }
+
+    private fun name(row: Entry) = when {
+        visible -> "/" + row.path
+        row.kind == "md" -> "${row.id}.md"
+        else -> "${row.id}.bin"
+    }
 
     private fun put(name: String, expected: String?, value: String?) {
         val status = files.put(name, expected, value)
@@ -115,7 +163,7 @@ class WorkingVault(private val files: WorkingFiles) {
     private fun commit(index: Index) {
         validate(index.entries)
         val body = buildString {
-            append("SBV1\t$identity\n")
+            append("$header\n")
             append(index.pending?.encode().orEmpty())
             for (row in index.entries) append("\n" + row.encode())
         }
@@ -130,7 +178,7 @@ class WorkingVault(private val files: WorkingFiles) {
         val body = raw.substringAfter('\n')
         require(raw.substringBefore('\n') == files.digest(body))
         val lines = body.split('\n')
-        require(lines.first() == "SBV1\t$identity")
+        require(lines.first() == header)
         fun parse(line: String): Entry {
             val p = line.split('\t')
             require(p.size == 6)
@@ -146,38 +194,113 @@ class WorkingVault(private val files: WorkingFiles) {
         require(next.kind == "md")
         validate(index.replace(next).entries)
         if (next.backup == "-") {
+            if (visible && index.entries.any { it.id == next.id }) return settleMove(index, next)
             ensure(index.entries.none { it.id == next.id })
-            val data = files.get(next.filename)
-            ensure(data == null || files.digest(data) == next.hash)
-            val recovered = if (data == null) index else index.replace(next)
+            val data = files.get(name(next))
+            ensure(visible || data == null || files.digest(data) == next.hash)
+            // The path was free before the intent, so in a visible folder other bytes are a later edit of this note.
+            val recovered = if (data == null) index else index.replace(next.with(data))
             commit(recovered)
             return recovered
         }
         val old = index.entries.single { it.id == next.id && it.kind == "md" }
+        if (visible && next.path != old.path) return settleMove(index, next)
         require(next.path == old.path && next.kind == old.kind && next.backup in listOf("0", "1"))
         ensure(files.get("${old.id}.${next.backup}")?.let(files::digest) == old.hash)
-        val hash = files.get(old.filename)?.let(files::digest)
-        val recovered = when (hash) {
-            next.hash -> index.replace(next)
-            old.hash -> index
+        val hash = files.get(name(old))?.let(files::digest)
+        val recovered = when {
+            hash == next.hash -> index.replace(next)
+            // Publication in a visible folder is atomic. Other bytes came later from outside and are met as such.
+            hash == old.hash || visible -> index
             else -> throw Rejected(Status.CONFLICT)
         }
         commit(recovered)
         return recovered
     }
 
-    private fun content(row: Entry): String {
-        val text = files.get(row.filename)
-        if (text == null || files.digest(text) != row.hash) {
-            throw Rejected(Status.CONFLICT, Problem(row.path, if (text == null) "файл удалён" else "файл изменён вне приложения"))
+    private fun Entry.with(data: String) = files.digest(data).let { if (it == hash) this else copy(hash = it, revision = uuid()) }
+
+    /** A visible file moves as a verified copy followed by removal of the old one, so its text always exists. */
+    private fun settleMove(index: Index, next: Entry): Index {
+        val old = index.entries.single { it.id == next.id && it.kind == "md" }
+        require(next.hash == old.hash && next.backup == old.backup)
+        fun remove(row: Entry, text: String) =
+            runCatching { files.put(name(row), text, null) }.getOrNull() == Status.OK
+        val before = files.get(name(old))
+        val after = files.get(name(next))
+        val same = after != null && files.digest(after) == next.hash
+        val recovered = when {
+            after == null -> index
+            before == null -> index.replace(next.with(after))
+            // Whoever changed either copy keeps it. An untouched copy at the new path is only a leftover.
+            files.digest(before) == old.hash && same && remove(old, before) -> index.replace(next)
+            else -> index.also { if (same) remove(next, after) }
         }
+        commit(recovered)
+        return recovered
+    }
+
+    private fun problem(row: Entry, missing: Boolean) =
+        Problem(row.path, if (missing) "файл удалён" else "файл изменён вне приложения")
+
+    private fun content(row: Entry): String {
+        val text = files.get(name(row))
+        if (text == null || files.digest(text) != row.hash) throw Rejected(Status.CONFLICT, problem(row, text == null))
         return text
     }
+
+    /** An attachment has no editor that would accept an edit from outside, and a folder of the user is what it holds. */
+    private fun outgoing(row: Entry) = if (!visible) content(row)
+        else files.get(name(row)) ?: throw Rejected(Status.CONFLICT, problem(row, true))
 
     // Checked for new names only. Older vaults that already hold such twins must stay readable.
     private fun ensureFree(rows: List<Entry>, path: String) {
         val key = nfc(path).lowercase()
         rows.find { nfc(it.path).lowercase() == key }?.let { throw Rejected(Status.CONFLICT, Problem(it.path, "путь занят")) }
+        if (!visible) return
+        if (!path.split('/').all(VaultFolder::validName)) {
+            throw Rejected(Status.FAILED, Problem(path, "имя не начинается с точки и не содержит \" * : < > ? |"))
+        }
+        val parent = Paths.parent(path)
+        if (parent.isNotEmpty() && rows.none { it.kind == "dir" && it.path == parent }) {
+            throw Rejected(Status.CONFLICT, Problem(parent, "папки нет"))
+        }
+        // Files that the vault does not know belong to the user.
+        // A system that ignores case refuses to read a file under another spelling of its name.
+        if (runCatching { files.get("/$path") }.getOrDefault("") != null) throw Rejected(Status.CONFLICT, Problem(path, "в папке уже есть такой файл"))
+    }
+
+    /** Fill a new vault with committed notes of another one. Notes keep their UUIDs, the other vault stays as it is. */
+    fun initializeFrom(other: WorkingVault): VaultResult = attempt {
+        require(other.identity != identity)
+        ensure(files.get("index") == null)
+        snapshot = null
+        val skipped = mutableListOf<Problem>()
+        val renamed = mutableListOf<Problem>()
+        val rows = mutableListOf<Entry>()
+        for (row in other.current().entries.sortedBy { it.path.count { c -> c == '/' } }) {
+            val path = if (visible) row.path.split('/').joinToString("/", transform = VaultFolder::portable) else row.path
+            val data = if (row.kind == "dir") "" else try {
+                other.outgoing(row)
+            } catch (e: Exception) {
+                skipped += (e as? Rejected)?.problem ?: Problem(row.path, "файл не читается")
+                continue
+            }
+            val next = row.copy(path = path, backup = "-")
+            try {
+                ensureFree(rows, path)
+                validate(rows + next)
+                if (row.kind != "dir") put(name(next), null, data)
+                else if (visible) files.mkdir(path).let { ensure(it == Status.OK, it) }
+            } catch (e: Exception) {
+                throw Rejected((e as? Rejected)?.status ?: Status.FAILED,
+                    (e as? Rejected)?.problem ?: Problem(row.path, "не записан в новую папку"))
+            }
+            if (path != row.path) renamed += Problem(row.path, "сохранён как $path")
+            rows += next
+        }
+        commit(Index(rows))
+        VaultResult(Status.OK, skipped = skipped, renamed = renamed)
     }
 
     fun initialize(source: ImportSource?): VaultResult = attempt {
@@ -217,7 +340,8 @@ class WorkingVault(private val files: WorkingFiles) {
                     }
                 }
                 val row = Entry(uuid(), uuid(), kind, files.digest(data), "-", path)
-                if (!item.directory) put(row.filename, null, data)
+                if (!item.directory) put(name(row), null, data)
+                else if (visible) files.mkdir(path).let { ensure(it == Status.OK, it) }
                 if (kind == "md") source!!.legacy(path).text?.let { checkpoint ->
                     val session = requireNotNull(Recovery.open(data, checkpoint))
                     if (session.damagedDraft || session.conflict) {
@@ -239,7 +363,7 @@ class WorkingVault(private val files: WorkingFiles) {
         val skipped = mutableListOf<Problem>()
         for (row in current().entries.sortedBy { it.path.count { c -> c == '/' } }) {
             val data = if (row.kind == "dir") null else try {
-                content(row)
+                outgoing(row)
             } catch (e: Exception) {
                 skipped += (e as? Rejected)?.problem ?: Problem(row.path, "файл не читается")
                 continue
@@ -270,9 +394,16 @@ class WorkingVault(private val files: WorkingFiles) {
     fun readSource(path: String): VaultResult = open(path, true)
 
     private fun open(path: String, source: Boolean): VaultResult = attempt {
-        val row = current().entries.single { it.path == path && it.kind == "md" }
+        val index = current()
+        var row = index.entries.single { it.path == path && it.kind == "md" }
         val data = files.get(row.draft)
-        val disk = files.get(row.filename)
+        val disk = files.get(name(row))
+        // In a folder of the user an edit from outside is normal. Without a draft there is nothing to choose from.
+        if (visible && disk != null && data == null && files.digest(disk) != row.hash) {
+            // A folder that cannot be written stays readable, the difference is then shown as a conflict.
+            val next = row.with(disk)
+            if (runCatching { commit(index.replace(next)) }.isSuccess) row = next
+        }
         val changed = disk == null || files.digest(disk) != row.hash
         val session = if (changed && data == null) Note(disk.orEmpty(), source).let { EditingSession(it, it.body, true) }
             else requireNotNull(Recovery.open(if (changed) null else disk, data, source))
@@ -301,9 +432,10 @@ class WorkingVault(private val files: WorkingFiles) {
         val next = index.replace(row)
         ensureFree(index.entries, path)
         validate(next.entries)
-        ensure(listOf(row.filename, row.draft, "$id.0", "$id.1", "$id.bin").all { files.get(it) == null })
+        ensure((listOf(row.draft, "$id.0", "$id.1") + if (visible) emptyList() else listOf("$id.md", "$id.bin"))
+            .all { files.get(it) == null })
         commit(Index(index.entries, row))
-        put(row.filename, null, text)
+        put(name(row), null, text)
         commit(next)
         confirmed(row, text, false)
     }
@@ -315,8 +447,15 @@ class WorkingVault(private val files: WorkingFiles) {
         require(Paths.document(identity, path) != null)
         ensure(files.get(row.draft) == null && path != row.path)
         ensureFree(index.entries - row, path)
-        content(row)
-        commit(index.replace(row.copy(path = path, revision = uuid())))
+        val text = content(row)
+        val next = row.copy(path = path, revision = uuid())
+        validate(index.replace(next).entries)
+        if (visible) {
+            commit(Index(index.entries, next))
+            put(name(next), null, text)
+            put(name(row), text, null)
+        }
+        commit(index.replace(next))
         read(path)
     }
 
@@ -331,7 +470,7 @@ class WorkingVault(private val files: WorkingFiles) {
     /** Current bytes behind a registered revision. Null when the registry cannot vouch for it. */
     internal fun disk(version: Version): FileValue? = runCatching {
         ensure(version.address.vault == identity)
-        files.fetch(current().find(version).filename)
+        files.fetch(name(current().find(version)))
     }.getOrNull()
 
     internal fun checkpoint(version: Version, expected: String?, value: String?): Boolean = runCatching {
@@ -373,7 +512,7 @@ class WorkingVault(private val files: WorkingFiles) {
         val index = current()
         val row = index.find(version)
         ensure(files.get(row.draft) == draft)
-        val disk = files.get(row.filename)
+        val disk = files.get(name(row))
         commit(if (disk == null) Index(index.entries - row)
             else index.replace(row.copy(revision = uuid(), hash = files.digest(disk))))
         if (draft != null) put(row.draft, draft, null)
@@ -387,12 +526,50 @@ class WorkingVault(private val files: WorkingFiles) {
         return create(path, text)
     }
 
+    /** The registered text has moved on under an open session that has no draft yet. */
+    internal fun superseded(version: Version): Version? = runCatching {
+        ensure(visible && version.address.vault == identity)
+        val row = current().entries.single { it.id == version.noteId && it.kind == "md" }
+        ensure(row.path == version.address.path && row.revision != version.revision && files.get(row.draft) == null)
+        row.version(identity)
+    }.getOrNull()
+
     /** Committed Markdown only. Never open or consume editor checkpoints during a scan. */
     internal fun scan(visit: (Version, String) -> Unit): VaultResult = attempt {
+        if (visible) return@attempt scanFolder(visit)
         for (row in current().entries) {
             if (row.kind == "md") visit(row.version(identity), content(row))
         }
         VaultResult(Status.OK)
+    }
+
+    /** One file that is gone or unreadable must not hide the others. Edits from outside become new revisions,
+     * unless a draft still waits for the choice of the user. */
+    private fun scanFolder(visit: (Version, String) -> Unit): VaultResult {
+        val index = current()
+        val skipped = mutableListOf<Problem>()
+        val texts = mutableListOf<Pair<Entry, String>>()
+        val batch = (files as? BatchFiles)?.fetchAll(index.entries.filter { it.kind == "md" }.map(::name))
+        val rows = index.entries.map { row ->
+            if (row.kind != "md") return@map row
+            val text = try {
+                (if (batch == null) files.fetch(name(row)) else batch.getValue(name(row))).text
+            } catch (_: Exception) {
+                skipped += Problem(row.path, "файл не читается")
+                return@map row
+            }
+            if (text == null) {
+                skipped += problem(row, true)
+                return@map row
+            }
+            val next = if (files.digest(text) == row.hash || files.get(row.draft) != null) row else row.with(text)
+            next.also { texts += it to text }
+        }
+        // A folder that cannot be written stays readable. The old revisions then refuse every change.
+        val kept = rows == index.entries || runCatching { commit(Index(rows)) }.isSuccess
+        val known = index.entries.associateBy { it.id }
+        for ((row, text) in texts) visit((if (kept) row else known.getValue(row.id)).version(identity), text)
+        return VaultResult(Status.OK, skipped = skipped)
     }
 
     internal fun replaceCommitted(version: Version, transform: (String) -> String?): VaultResult = attempt {
@@ -412,7 +589,7 @@ class WorkingVault(private val files: WorkingFiles) {
         put(backup, files.get(backup), before)
         val next = row.copy(revision = uuid(), hash = files.digest(text), backup = slot)
         commit(Index(index.entries, next))
-        put(row.filename, before, text)
+        put(name(row), before, text)
         commit(index.replace(next))
         return confirmed(next, text, source)
     }

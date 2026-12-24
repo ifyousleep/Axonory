@@ -109,7 +109,17 @@ class Document private constructor(
 
     fun checkpoint(value: String): Boolean {
         val bound = binding ?: return store!!.persist(id, payload(value))
-        return bound.checkpoint(payload(value)) || (advance(bound) && binding!!.checkpoint(payload(value)))
+        return bound.checkpoint(payload(value)) ||
+            ((advance(bound) || diverge(bound)) && binding!!.checkpoint(payload(value)))
+    }
+
+    /** The file was edited outside and read again while this session was open. Its text continues as a conflict. */
+    private fun diverge(bound: Binding): Boolean {
+        if (bound.data != null) return false
+        val version = bound.vault.superseded(bound.version) ?: return false
+        binding = Binding(bound.vault, version, null)
+        conflict = true
+        return true
     }
 
     /** A save may publish the text and then fail. Recovery finishes it under a new revision; follow that revision. */

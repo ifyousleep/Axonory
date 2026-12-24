@@ -15,8 +15,9 @@ interface Browser {
     fun open(path: String): Document
 }
 
-class WorkingBrowser(val vault: WorkingVault) : Browser {
-    override val label = "Рабочий · " + vault.identity.take(8)
+/** A private vault has no location, its files are reachable only through the app. */
+class WorkingBrowser(val vault: WorkingVault, val location: FolderLink? = null) : Browser {
+    override val label = location?.name ?: ("Рабочий · " + vault.identity.take(8))
     override fun list(folder: String) = vault.list(folder).checked().items
     override fun open(path: String) = requireNotNull(vault.read(path).checked().document)
 }
@@ -27,10 +28,13 @@ fun VaultResult.checked() = apply { if (status != Status.OK) throw VaultError(th
 
 class PrivateFiles(private val root: File) : WorkingFiles {
     override val identity = root.name
+    override val visible = false
     init {
         require(UUID.fromString(identity).toString() == identity)
         require(root.absoluteFile == root.canonicalFile && Files.isDirectory(root.toPath(), NOFOLLOW_LINKS))
     }
+
+    override fun mkdir(path: String) = Status.OK
 
     override fun digest(text: String) =
         MessageDigest.getInstance("SHA-256").digest(text.encodeToByteArray()).toHexString()

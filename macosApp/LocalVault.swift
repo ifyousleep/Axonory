@@ -18,6 +18,39 @@ func fingerprint(_ fd: Int32) throws -> String {
     return "\(info.st_dev):\(info.st_ino):\(info.st_birthtimespec.tv_sec):\(info.st_birthtimespec.tv_nsec)"
 }
 
+/// Case-insensitive volumes can silently resolve an old name after a case-only rename.
+/// HFS+ returns letters such as й and ё decomposed. Swift takes both forms for the same text, as every Mac volume does.
+func verifyName(_ fd: Int32, _ expected: String) throws {
+    guard try location(fd).components(separatedBy: "/").last == expected else { throw denied }
+}
+
+/// Where an open file or folder is now, even after somebody has moved it.
+func location(_ fd: Int32) throws -> String {
+    var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+    guard fcntl(fd, F_GETPATH, &buffer) == 0 else { throw denied }
+    return String(cString: buffer)
+}
+
+/// There is no such folder, which is certain. Every other failure may be temporary.
+struct Gone: Error {}
+
+/// A new descriptor of a folder below the given one. Links are never followed.
+func descend(_ root: Int32, _ folder: String) throws -> Int32 {
+    guard paths.validFolder(path: folder) else { throw denied }
+    var fd = openat(root, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+    guard fd >= 0 else { throw denied }
+    do {
+        for part in folder.isEmpty ? [] : folder.components(separatedBy: "/") {
+            let next = openat(fd, part, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+            guard next >= 0 else { throw errno == ENOENT ? Gone() : denied }
+            close(fd)
+            fd = next
+            try verifyName(fd, part)
+        }
+        return fd
+    } catch { close(fd); throw error }
+}
+
 protocol Browser {
     var label: String { get }
     func list(_ folder: String) throws -> [Item]
@@ -47,30 +80,11 @@ final class LocalVault: NSObject, Vault, Browser, ImportSource, ExportTarget {
         identity = demo ? "demo" : "local:\(token)"
     }
 
-    // Case-insensitive volumes can silently resolve an old name after a case-only rename.
-    // Compare raw bytes: URL would decompose letters such as й and ё.
-    private func verifyName(_ fd: Int32, _ expected: String) throws {
-        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
-        guard fcntl(fd, F_GETPATH, &buffer) == 0,
-              String(cString: buffer).utf8.split(separator: UInt8(ascii: "/")).last?.elementsEqual(expected.utf8) == true
-        else { throw denied }
-    }
-
     private func parent(_ folder: String) throws -> Int32 {
-        guard paths.validFolder(path: folder) else { throw denied }
-        var fd = try directory(root.path)
-        do {
-            guard try fingerprint(fd) == token else { throw denied }
-            for part in (folder as NSString).pathComponents {
-                guard paths.validName(name: part) else { throw denied }
-                let next = openat(fd, String(part), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-                guard next >= 0 else { throw denied }
-                close(fd)
-                fd = next
-                try verifyName(fd, String(part))
-            }
-            return fd
-        } catch { close(fd); throw error }
+        let fd = try directory(root.path)
+        defer { close(fd) }
+        guard try fingerprint(fd) == token else { throw denied }
+        return try descend(fd, folder)
     }
 
     private func draftDirectory(_ key: String) throws -> URL {
