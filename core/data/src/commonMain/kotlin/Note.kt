@@ -1,4 +1,4 @@
-package com.ifyou.axonory.vault
+package com.ifyou.axonory.storage
 
 enum class SaveResult { SAVED, CONFLICT, FAILED, COPY_ONLY }
 

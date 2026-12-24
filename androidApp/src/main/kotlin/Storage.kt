@@ -4,6 +4,8 @@ import android.content.ContentResolver
 import android.net.Uri
 import android.provider.DocumentsContract as DC
 import android.provider.DocumentsContract.Document as D
+import com.ifyou.axonory.notes.*
+import com.ifyou.axonory.storage.*
 import com.ifyou.axonory.vault.*
 import java.io.File
 import java.nio.file.Files
@@ -37,7 +39,7 @@ abstract class Storage(private val drafts: File, final override val identity: St
         val id = requireNotNull(Paths.document(identity, path))
         val draft = checkpoint(id)
         val data = if (Files.notExists(draft.toPath())) null else DemoFile(draft).read()
-        return checkNotNull(Document.open(this, id, read(id), data))
+        return checkNotNull(StoredDocument.open(this, id, read(id), data))
     }
 
     override fun persist(id: DocumentId, data: String?) = runCatching {

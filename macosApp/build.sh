@@ -1,7 +1,7 @@
 #!/bin/bash
 set -eu
 cd "$(dirname "$0")/.."
-./gradlew :shared:linkDebugFrameworkMacosArm64
+./gradlew checkBoundaries :shared:linkDebugFrameworkMacosArm64
 app=macosApp/build/Axonory.app
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/Demo"
 cp fixtures/*.md "$app/Contents/Resources/Demo/"

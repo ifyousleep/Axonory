@@ -1,5 +1,6 @@
 package com.ifyou.axonory.sample
 
+import com.ifyou.axonory.storage.*
 import com.ifyou.axonory.vault.*
 
 /** A fresh managed import for exercising the same workflow in both shells. */

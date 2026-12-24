@@ -67,8 +67,8 @@ androidApp, macosApp ──→ :shared ──→ :core:data ──→ :core:appl
 | --- | --- | --- |
 | `:core:domain` | `DocumentId`, `Version`, `Paths`, `Status`, `Problem`, `KnowledgeNote`, `KnowledgeIndex`, `TaskStatus`, `Priority`, правила названий и имён файлов | — |
 | `:core:application` | Команды, `Workspace`, `BoardController`, `Backlog`, форма карточки, контракты `NoteStore`, `Notes`, `Document` | domain |
-| `:core:data` | `WorkingVault`, реестр SBV, YAML, черновики SB1/SB2, `WorkingFiles`, импорт и экспорт | application, domain |
-| `:shared` | Сборка `VaultCore`, пример задач, русские тексты | все три |
+| `:core:data` | `WorkingVault`, реестр SBV, YAML, черновики SB1/SB2, `WorkingFiles`, импорт и экспорт, пример задач | application, domain |
+| `:shared` | Сборка `VaultCore`, русские тексты | все три |
 
 Модуль означает слой, пакет внутри него — функцию. Отдельных модулей на Vault, Knowledge, Views и Workflow не делаем: они меняются вместе, и границы между ними пока никого не защищают. DI-фреймворк не нужен, зависимости передаются в конструкторы.
 
@@ -80,24 +80,27 @@ interface NoteStore {
     val identity: String
     fun scan(visit: (KnowledgeNote) -> Unit): Scan
     fun create(noteId: String, path: String, content: NewNote): Written
-    fun change(note: KnowledgeNote, fields: Map<Field, String>): Written
+    fun change(note: KnowledgeNote, fields: Map<NoteField, String>): Written
     fun delete(version: Version): Written
     fun restore(version: Version): Written
     fun purge(version: Version): Written
     fun trash(visit: (Version, Long, KnowledgeNote?) -> Unit): Scan
 }
 
-/** Файлы заметок для списка и редактора. Заменяет Browser обеих платформ. */
+/** Файлы заметок для списка и редактора. */
 interface Notes {
-    fun list(folder: String): List<Item>
-    fun open(path: String, source: Boolean): Document
-    fun create(path: String): Document
-    fun move(version: Version, path: String): Document
+    val identity: String
+    fun list(folder: String): VaultResult
+    fun read(path: String): VaultResult
+    fun readSource(path: String): VaultResult
+    fun create(path: String, text: String): VaultResult
+    fun rename(version: Version, path: String): VaultResult
 }
 ```
 
 - `NoteStore` получает содержимое и поля, YAML остаётся в data. Тестовое хранилище в памяти обходится без Markdown.
-- `Document` становится интерфейсом с прежними именами методов. У него две реализации вместо режима по `null`: рабочая и для демо.
+- `Document` становится интерфейсом с прежними именами методов. У него две реализации вместо режима по `null`: `WorkingDocument` и `StoredDocument` для демо.
+- `Notes` реализует `WorkingVault`. Обёртки `Browser` на платформах пока остаются и заменяются на этапе 3.
 - Результат команды — перечисление: подтверждено, отклонено, уже создано, не прочитано. Причина типизирована, текст к ней подбирается отдельно.
 - `CardForm` в application хранит название, проект, папку и ключ повтора, предлагает имя файла и возвращает типизированные ошибки. Платформы оставляют себе поля ввода и фокус.
 
@@ -116,8 +119,9 @@ interface Notes {
 ### Защита границ
 
 - Направление зависимостей ядра проверяет компилятор: обратный импорт между модулями не соберётся.
-- Задача Gradle `checkBoundaries` входит в `check`. Она отклоняет `java.*`, `android.*` и `platform.*` в общем коде domain и application и лишние зависимости этих модулей.
-- На платформах файловые адаптеры и сборка зависимостей лежат в отдельной папке `files`. Вне её та же проверка запрещает `WorkingVault`, `WorkingFiles`, `FileManager`, `ContentResolver` и `java.io.File`. `macosApp/build.sh` вызывает её перед компиляцией.
+- Общий код ядра собирается для JVM и macOS, поэтому `java.*`, `android.*` и `platform.*` в нём не скомпилируются.
+- Задача Gradle `checkBoundaries` входит в `check`, её же вызывает `macosApp/build.sh`. Она отклоняет лишние зависимости модулей, платформенный код в ядре (кроме `nfc`) и файлы с одинаковым именем и пакетом в разных модулях.
+- На платформах файловые адаптеры и сборка зависимостей лежат в отдельной папке `files`. Вне её та же проверка запретит `WorkingVault`, `WorkingFiles`, `FileManager`, `ContentResolver` и `java.io.File`. Это этап 4.
 
 ## План
 

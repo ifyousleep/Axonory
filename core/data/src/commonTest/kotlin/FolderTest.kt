@@ -1,6 +1,8 @@
-package com.ifyou.axonory.vault
+package com.ifyou.axonory.storage
 
 import com.ifyou.axonory.knowledge.*
+import com.ifyou.axonory.notes.*
+import com.ifyou.axonory.vault.*
 import com.ifyou.axonory.views.*
 import com.ifyou.axonory.workflow.*
 import kotlin.test.*
@@ -255,7 +257,7 @@ class FolderTest {
         assertEquals(Status.OK, result.status)
         assertEquals(listOf("gone.md"), result.skipped.map { it.path })
         assertEquals(listOf("Вопрос?.md"), result.renamed.map { it.path })
-        assertContains(result.report, "Имя изменено: 1")
+        assertEquals(1, result.renamed.size)
         assertEquals(kept, next.read("Вопрос-.md").document!!.version!!.noteId)
         assertEquals("a", target.files["/Вопрос-.md"])
         assertEquals(before, private.files)

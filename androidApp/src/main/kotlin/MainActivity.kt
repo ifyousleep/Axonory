@@ -31,7 +31,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.ifyou.axonory.knowledge.KnowledgeNote
-import com.ifyou.axonory.knowledge.describe
+import com.ifyou.axonory.notes.*
+import com.ifyou.axonory.storage.*
+import com.ifyou.axonory.texts.report
 import com.ifyou.axonory.vault.*
 import kotlinx.coroutines.launch
 import com.ifyou.axonory.sample.Sample

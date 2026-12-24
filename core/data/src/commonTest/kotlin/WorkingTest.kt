@@ -1,5 +1,10 @@
-package com.ifyou.axonory.vault
+package com.ifyou.axonory.storage
 
+import com.ifyou.axonory.knowledge.*
+import com.ifyou.axonory.notes.*
+import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.views.*
+import com.ifyou.axonory.workflow.*
 import kotlin.test.*
 import kotlin.uuid.Uuid
 
@@ -151,7 +156,7 @@ class WorkingTest {
         assertEquals(Status.OK, result.status)
         assertEquals(listOf("b.md", "c.md"), written)
         assertEquals("a.md", result.skipped.single().path)
-        assertContains(result.report, "a.md")
+        assertTrue(result.skipped.any { it.path.endsWith("a.md") })
         val repeated = vault.exportTo(target)
         assertEquals(Status.CONFLICT, repeated.status)
         assertEquals("b.md", repeated.problem?.path)

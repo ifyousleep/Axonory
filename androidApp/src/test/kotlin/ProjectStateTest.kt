@@ -4,8 +4,8 @@ import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.knowledge.TaskStatus
 import com.ifyou.axonory.sample.Sample
 import com.ifyou.axonory.vault.Status
-import com.ifyou.axonory.vault.WorkingFiles
-import com.ifyou.axonory.vault.WorkingVault
+import com.ifyou.axonory.storage.WorkingFiles
+import com.ifyou.axonory.storage.WorkingVault
 import com.ifyou.axonory.views.BoardController
 import com.ifyou.axonory.workflow.*
 import java.util.UUID

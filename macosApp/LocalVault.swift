@@ -214,7 +214,7 @@ final class LocalVault: NSObject, Vault, Browser, ImportSource, ExportTarget {
         defer { close(fd) }
         let draft = try checkpoint(id)
         let data = fs.fileExists(atPath: draft.path) ? try DemoFile(draft).read() : nil
-        guard let doc = Document.companion.open(store: self, id: id, disk: try read(fd, id.name), data: data)
+        guard let doc = StoredDocument.companion.open(store: self, id: id, disk: try read(fd, id.name), data: data)
         else { throw CocoaError(.fileReadCorruptFile) }
         return doc
     }

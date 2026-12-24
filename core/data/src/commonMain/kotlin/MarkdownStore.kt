@@ -1,6 +1,8 @@
-package com.ifyou.axonory.vault
+package com.ifyou.axonory.storage
 
 import com.ifyou.axonory.knowledge.*
+import com.ifyou.axonory.notes.VaultResult
+import com.ifyou.axonory.vault.*
 import com.ifyou.axonory.workflow.*
 
 /** Notes of a vault as Markdown files with a YAML header. */
@@ -41,7 +43,7 @@ internal class MarkdownStore(private val vault: WorkingVault) : NoteStore {
     }
 
     override fun delete(version: Version) = vault.delete(version).written()
-    override fun restore(version: Version) = vault.restore(version).let { it.written(it.document?.registered) }
+    override fun restore(version: Version) = vault.restore(version).let { it.written(it.session?.registered) }
     override fun purge(version: Version) = vault.purge(version).written()
 
     override fun trash(visit: (Version, Long, KnowledgeNote?) -> Unit) = vault.trash { version, removed, text ->

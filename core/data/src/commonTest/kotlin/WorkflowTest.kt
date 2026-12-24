@@ -1,9 +1,11 @@
-package com.ifyou.axonory.workflow
+package com.ifyou.axonory.storage
 
 import com.ifyou.axonory.knowledge.*
-import com.ifyou.axonory.sample.Sample
+import com.ifyou.axonory.notes.*
 import com.ifyou.axonory.vault.*
-import com.ifyou.axonory.views.Backlog
+import com.ifyou.axonory.views.*
+import com.ifyou.axonory.workflow.*
+import com.ifyou.axonory.sample.Sample
 import kotlin.test.*
 
 class WorkflowTest {
@@ -185,7 +187,7 @@ class WorkflowTest {
     @Test fun demoDoesNotTargetUnrelatedTask() {
         val project = ws.execute(CreateProject(path("Озеро.md"), "Озеро")).saved!!
         ws.execute(CreateTask(path("Озеро — Взять карту.md"), project, "Другая задача", Priority.MEDIUM))
-        val result = com.ifyou.axonory.views.BoardController(vault.store).show("Озеро", null)
+        val result = BoardController(vault.store).show("Озеро", null)
         assertTrue(result.actions.none { "Взять карту" in it.label })
     }
 }

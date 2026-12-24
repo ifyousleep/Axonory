@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.ifyou.axonory.vault.Document
+import com.ifyou.axonory.notes.Document
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 

@@ -1,5 +1,10 @@
-package com.ifyou.axonory.vault
+package com.ifyou.axonory.storage
 
+import com.ifyou.axonory.knowledge.*
+import com.ifyou.axonory.notes.*
+import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.views.*
+import com.ifyou.axonory.workflow.*
 import kotlin.test.*
 
 class VaultTest {
@@ -34,7 +39,7 @@ class VaultTest {
         }
 
         fun open(path: String, text: String?) =
-            Document.open(this, Paths.document(identity, path)!!, text, drafts[path])!!
+            StoredDocument.open(this, Paths.document(identity, path)!!, text, drafts[path])!!
     }
 
     @Test fun pathsRejectTraversalAndAmbiguity() {
@@ -58,7 +63,7 @@ class VaultTest {
         val other = b.open(december, "Other")
         val annual = a.open(year, "Year")
         assertEquals(3, listOf(first, other, annual).map { it.id.directoryKey }.distinct().size)
-        assertNull(Document.open(b, first.id, "text", null))
+        assertNull(StoredDocument.open(b, first.id, "text", null))
         assertTrue(first.checkpoint("local"))
         assertEquals("local", a.open(december, null).initial)
         assertEquals("Other", b.open(december, "Other").initial)
@@ -110,7 +115,7 @@ class VaultTest {
     @Test fun damagedCheckpointCannotBeOverwrittenByOpening() {
         val store = Store("A")
         store.drafts[year] = "damaged"
-        assertNull(Document.open(store, Paths.document("A", year)!!, "valid", store.drafts[year]))
+        assertNull(StoredDocument.open(store, Paths.document("A", year)!!, "valid", store.drafts[year]))
         assertEquals("damaged", store.drafts[year])
     }
 }

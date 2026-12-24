@@ -1,5 +1,6 @@
-package com.ifyou.axonory.knowledge
+package com.ifyou.axonory.storage
 
+import com.ifyou.axonory.knowledge.*
 import com.ifyou.axonory.vault.*
 
 private val wiki = Regex("""\[\[([^\[\]\r\n]+)]]""")
@@ -20,6 +21,3 @@ internal fun describe(version: Version, source: String): KnowledgeNote {
     } else null
     return KnowledgeNote(version, fields, header == null, links, inboxPreview)
 }
-
-/** Properties of the registered text behind an editor. Unsaved changes do not count. */
-fun Document.describe(): KnowledgeNote? = version?.takeUnless { conflict }?.let { describe(it, registered) }
