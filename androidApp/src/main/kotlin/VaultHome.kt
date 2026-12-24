@@ -3,6 +3,8 @@ package com.ifyou.axonory
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.SaveableStateHolder
@@ -84,6 +86,11 @@ internal fun VaultHome(
                             Icon(painterResource(R.drawable.write), "Новая мысль")
                         }
                     }
+                }
+                // Outside the list, so that a scrolled list cannot hide it.
+                if (editor.message.isNotEmpty()) Box(Modifier.fillMaxWidth().heightIn(max = 112.dp)
+                    .verticalScroll(rememberScrollState()).semantics { liveRegion = LiveRegionMode.Polite }) {
+                    Notice(editor.message)
                 }
                 Box(Modifier.weight(1f)) {
                     lists.SaveableStateProvider(editor.section.name + "/" +
@@ -193,7 +200,6 @@ private fun SectionList(editor: Editor, onCreate: () -> Unit) {
                     (if (section == Section.INBOX) board.inbox.size else board.projects.size),
                     style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (editor.message.isNotEmpty()) Notice(editor.message)
         }
         when {
             section == Section.NOTES -> notes(editor, onCreate)

@@ -45,6 +45,9 @@ internal data class NewCard(
         else -> null
     }
 
+    /** An unconfirmed attempt may still have published the file. Its UUID blocks every further attempt. */
+    fun created(board: Backlog?): KnowledgeNote? = board?.note(id)
+
     fun command(vaultId: String): WorkflowCommand? {
         val destination = Paths.document(vaultId, path) ?: return null
         val label = title.trim()
@@ -67,8 +70,11 @@ internal fun BoardController.loadProject(
     val result = show(name, command)
     val confirmed = result.board != null && result.message.isEmpty()
     val snapshot = result.board ?: if (command != null) show(name, null).board else null
+    val createdId = (command as? CreateTask)?.noteId ?: (command as? CreateProject)?.noteId
+    val created = createdId?.let { snapshot?.note(it) }
     val error = when {
         confirmed -> ""
+        created != null -> "Файл уже создан · ${created.path}. Повтор не нужен, откройте его."
         command == null -> result.message
         command is CreateTask || command is CreateProject ->
             "Создание не подтверждено. Проверьте имя, папку и список файлов перед повтором."

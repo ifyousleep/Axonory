@@ -238,13 +238,17 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
             stuck = false
             board = result.board
             message = result.message
-            val row = result.board?.inbox?.find { it.expected.noteId == review?.row?.expected?.noteId }
-            if (row != null) review = review?.copy(row = row)
-            else if (result.board != null) message = "Запись больше не в Inbox. Проверьте файл."
+            review = review?.refreshed(result.board)
+            val id = review?.row?.expected?.noteId
+            if (result.board?.inbox?.none { it.expected.noteId == id } == true)
+                message = "Запись больше не в Inbox. Проверьте файл."
         }
     }
 
-    fun backlog(project: String? = null, change: WorkflowCommand? = null, target: Section = section) {
+    /** The notice reports an action that already finished. It stays visible after the reload. */
+    fun backlog(
+        project: String? = null, change: WorkflowCommand? = null, target: Section = section, notice: String = ""
+    ) {
         val current = controller ?: return
         if (selected != null || busy) return
         capturedId = null
@@ -252,13 +256,16 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
             // Notes always reloads the folder on entry, including after failed commands.
             current.show(project, change)
         }) {
-            if (change is Triage && it.board != null && it.message.isEmpty()) review = null
+            review = if (change is Triage && it.board != null && it.message.isEmpty()) null
+                else review?.refreshed(it.board)
             section = target
             board = it.board
             lastProject = it.board?.project ?: project
-            message = it.message
+            message = joined(notice, it.message)
         }
     }
+
+    private fun joined(vararg parts: String) = parts.filter { it.isNotBlank() }.joinToString("\n")
 
     internal fun beginCreation(form: NewCard) {
         if (busy) return
@@ -282,7 +289,8 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
     }
 
     internal fun project(
-        name: String, taskId: String? = null, command: WorkflowCommand? = null, discard: Boolean = false
+        name: String, taskId: String? = null, command: WorkflowCommand? = null, discard: Boolean = false,
+        notice: String = ""
     ) {
         val current = controller ?: return
         val store = storage as? WorkingBrowser ?: return
@@ -301,7 +309,7 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
             }
             board = result.board
             task = result.task
-            message = result.error
+            message = joined(notice, result.error)
             if (creation != null && !result.confirmed) return@perform
             creation = null
             projectName = when {
@@ -385,7 +393,7 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
                 if (initial != null) section = Section.INBOX
                 board = initial?.board
                 lastProject = board?.project
-                message = listOf(opened.report, initial?.message.orEmpty()).filter { it.isNotBlank() }.joinToString("\n")
+                message = joined(opened.report, initial?.message.orEmpty())
             }
         }
     }
@@ -454,14 +462,14 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
                     task = null
                     draft = ""
                     stuck = false
-                    project(requireNotNull(projectName))
+                    project(requireNotNull(projectName), notice = result.message)
                 }
                 result.removed && review != null -> {
                     review = null
                     selected = null
                     draft = ""
                     stuck = false
-                    backlog(lastProject)
+                    backlog(lastProject, notice = result.message)
                 }
                 result.removed -> show(doc.id.folder, items)
                 result.success -> show(result.document, "")
