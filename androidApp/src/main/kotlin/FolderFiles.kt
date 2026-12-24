@@ -221,7 +221,7 @@ internal class Folders(private val docs: Docs, private val tree: String, private
 
     /** The vault gets a folder of its own, so the notes never mix with what is already there. */
     fun create(name: String, from: WorkingVault? = null): Opened {
-        if (!VaultFolder.validName(name) || name.encodeToByteArray().size > 120) throw Refusal(BAD_NAME)
+        if (!FolderNames.valid(name) || name.encodeToByteArray().size > 120) throw Refusal(BAD_NAME)
         val here = docs.children(root)
         if (here.service() != null) throw Refusal("Здесь уже есть хранилище Axonory. Нажмите «Открыть существующее» или выберите другое место.")
         fun String.key() = Normalizer.normalize(this, Normalizer.Form.NFC).lowercase()

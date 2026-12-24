@@ -74,7 +74,7 @@ final class FolderFiles: NSObject, WorkingFiles {
     /// The vault gets a new or empty folder of its own, so the notes never mix with what is already there.
     static func create(at url: URL, drafts: URL, from: WorkingVault? = nil) throws -> (WorkingVault, URL, String) {
         let name = url.lastPathComponent.precomposedStringWithCanonicalMapping
-        guard VaultFolder.shared.validName(name: name) else {
+        guard FolderNames.shared.valid(name: name) else {
             throw Refusal(text: "Такое имя папки не подойдёт. Уберите точку в начале и символы / \\ \" * : < > ? |")
         }
         let parent = URL(fileURLWithPath: try resolved(url.deletingLastPathComponent()), isDirectory: true)

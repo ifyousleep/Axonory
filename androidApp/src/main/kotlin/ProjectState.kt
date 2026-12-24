@@ -4,7 +4,7 @@ import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.vault.Version
-import com.ifyou.axonory.vault.VaultFolder
+import com.ifyou.axonory.vault.FolderNames
 import com.ifyou.axonory.views.Backlog
 import com.ifyou.axonory.views.BoardController
 import com.ifyou.axonory.workflow.*
@@ -28,7 +28,7 @@ internal data class NewCard(
 ) {
     val task get() = project != null
     val path get() = customPath ?: if (title.isBlank()) "" else
-        ((if (task) "${project!!.name} — " else "") + title.trim() + ".md").let(VaultFolder::portable)
+        ((if (task) "${project!!.name} — " else "") + title.trim() + ".md").let(FolderNames::portable)
 
     val titleError get() = when {
         title.isEmpty() -> null

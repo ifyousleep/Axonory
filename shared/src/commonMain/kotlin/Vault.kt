@@ -2,57 +2,6 @@ package com.ifyou.axonory.vault
 
 import kotlin.concurrent.Volatile
 
-@ConsistentCopyVisibility
-data class DocumentId internal constructor(val vault: String, val path: String) {
-    val folder get() = path.substringBeforeLast('/', "")
-    val name get() = path.substringAfterLast('/')
-    val directoryKey get() = Paths.directoryKey(vault, folder)
-    val draftName get() = name.encodeToByteArray().toHexString() + ".draft"
-}
-
-/** Unsupported marks links and special files, which an import skips and reports. */
-class Item(val name: String, val directory: Boolean, val hasDraft: Boolean = false, val unsupported: Boolean = false)
-
-object Paths {
-    fun directoryKey(vault: String, folder: String) = "${vault.length}:$vault$folder"
-
-    fun validName(name: String): Boolean =
-        name.isNotBlank() && name != "." && name != ".." &&
-            name.none { it.isISOControl() || it == '/' || it == '\\' } &&
-            name.encodeToByteArray().decodeToString() == name
-
-    fun validFolder(path: String) = path.isEmpty() || path.split('/').all(::validName)
-
-    fun document(vault: String, path: String): DocumentId? {
-        val name = path.substringAfterLast('/')
-        if (vault.isBlank() || !validFolder(path) || !name.endsWith(".md", true) ||
-            name.encodeToByteArray().size > 120) return null
-        return DocumentId(vault, path)
-    }
-
-    fun child(folder: String, name: String) = if (folder.isEmpty()) name else "$folder/$name"
-    fun parent(path: String) = path.substringBeforeLast('/', "")
-
-    fun fromDraft(filename: String): String? = runCatching {
-        if (!filename.endsWith(".draft")) return null
-        filename.removeSuffix(".draft").hexToByteArray().decodeToString(throwOnInvalidSequence = true)
-            .takeIf { validName(it) && it.endsWith(".md", true) }
-    }.getOrNull()
-
-    fun listing(entries: List<Item>, drafts: List<String>): List<Item>? {
-        val names = entries.map { it.name.lowercase() }
-        if (names.distinct().size != names.size) return null
-        val files = entries.filter { validName(it.name) && (it.directory || it.name.endsWith(".md", true)) }
-            .associateBy { it.name }.toMutableMap()
-        for (name in drafts) {
-            if (!validName(name) || !name.endsWith(".md", true) || files[name]?.directory == true) return null
-            files[name] = Item(name, false, true)
-        }
-        if (files.keys.map { it.lowercase() }.distinct().size != files.size) return null
-        return files.values.sortedWith(compareBy({ !it.directory }, { it.name }))
-    }
-}
-
 interface Vault {
     val identity: String
     fun persist(id: DocumentId, data: String?): Boolean

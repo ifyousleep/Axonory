@@ -6,7 +6,10 @@ kotlin {
         binaries.framework {
             baseName = "VaultCore"
             isStatic = true
+            // Without the export Swift would see DomainVersion instead of Version.
+            export(project(":core:domain"))
         }
     }
+    sourceSets.commonMain.dependencies { api(project(":core:domain")) }
     sourceSets.commonTest.dependencies { implementation(kotlin("test")) }
 }

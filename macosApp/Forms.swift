@@ -25,7 +25,7 @@ struct Form: Identifiable {
         if let custom { return custom }
         guard !label.isEmpty else { return "" }
         var name = (task ? (project.map { $0.text + " — " } ?? "") : "") + label
-        name = VaultFolder.shared.portable(name: String(name.map { $0.isNewline ? "-" : $0 }))
+        name = FolderNames.shared.portable(name: String(name.map { $0.isNewline ? "-" : $0 }))
         while name.utf8.count > 117 { name.removeLast() } // the core allows 120 bytes with .md
         return name.trimmingCharacters(in: .whitespaces) + ".md"
     }
@@ -78,7 +78,7 @@ extension Editor {
             else if form.custom != nil, base.last?.isWhitespace == true { file = "Уберите пробел перед .md" }
             else if Paths.shared.document(vault: form.vault, path: path) == nil {
                 file = path.components(separatedBy: "/").last!.utf8.count > 120 ? "Имя файла слишком длинное" : "Недопустимое имя файла"
-            } else if location != nil, form.custom != nil, !VaultFolder.shared.validName(name: form.name.trimmingCharacters(in: .whitespaces)) {
+            } else if location != nil, form.custom != nil, !FolderNames.shared.valid(name: form.name.trimmingCharacters(in: .whitespaces)) {
                 file = "Имя не начинается с точки и не содержит \" * : < > ? |"
             } else if board?.containsPath(path: path) == true {
                 if case .move(let version) = form.kind { path = version.address.path }

@@ -54,30 +54,6 @@ class Trashed internal constructor(val version: Version, val removed: Long, note
 /** Null items mean that the trash could not be read. */
 class TrashList(val items: List<Trashed>?)
 
-private fun validLabel(value: String) = value.isNotBlank() && value == value.trim() &&
-    value.length <= 1024 && value.encodeToByteArray().decodeToString() == value &&
-    value.none { it.isISOControl() || it in "\u2028\u2029\uFEFF\uFFFE\uFFFF" }
-
-internal fun projectKey(name: String) = nfc(name).lowercase()
-
-/** Descriptions whose keys differ only in case or Unicode form collide. */
-internal fun KnowledgeIndex.projects(name: String): List<KnowledgeNote> {
-    val normalized = projectKey(name)
-    return query(NoteQuery(type = "project")).filter { it.project?.let(::projectKey) == normalized }
-}
-
-/** Tasks and notes that name the project, without its description. */
-internal fun KnowledgeIndex.cards(project: String) = query(NoteQuery(project)).filter { it.type != "project" }
-
-internal fun validProject(name: String) = validLabel(name) && Paths.validName(name)
-
-/** The only rule for a project that commands accept. Views use it to offer the same projects. */
-internal fun KnowledgeIndex.projectName(version: Version): String? {
-    val note = get(version.noteId) ?: return null
-    return note.project?.takeIf { note.version == version && validProject(it) &&
-        projects(it).singleOrNull()?.version == version }
-}
-
 /** Confined with WorkingVault to one serial worker. Hand immutable projections to the UI. */
 class Workspace(private val vault: WorkingVault) {
     var index: KnowledgeIndex? = null
@@ -89,9 +65,9 @@ class Workspace(private val vault: WorkingVault) {
         private set
 
     fun rebuild(): Status {
-        val notes = mutableMapOf<String, KnowledgeNote>()
-        val result = vault.scan { version, source -> notes[version.noteId] = describe(version, source) }
-        index = if (result.status == Status.OK) KnowledgeIndex(notes) else null
+        val notes = mutableListOf<KnowledgeNote>()
+        val result = vault.scan { version, source -> notes += describe(version, source) }
+        index = if (result.status == Status.OK) knowledgeIndex(notes) else null
         problem = result.problem
         skipped = result.skipped
         return result.status
@@ -170,10 +146,11 @@ class Workspace(private val vault: WorkingVault) {
             val listed = index!!.get(command.expected.noteId) ?: return@let ""
             val project = listed.takeIf { it.version == command.expected && it.type == "project" }
             val destination = resolve(target)
-            if (project?.project == null || destination == null || destination == project.project) {
+            val name = project?.project
+            if (name == null || destination == null || destination == name) {
                 return RemovalResult(Status.CONFLICT, "Проект изменился, пока окно было открыто. Ничего не изменено.")
             }
-            val cards = index!!.cards(project.project)
+            val cards = index!!.cards(name)
             for ((done, card) in cards.withIndex()) {
                 val result = replace(card, mapOf("project" to destination))
                 if (result.status != Status.OK) return RemovalResult(result.status, "Перенесено карточек: $done из ${cards.size}. " +
