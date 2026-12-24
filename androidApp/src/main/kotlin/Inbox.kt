@@ -70,7 +70,7 @@ private fun InboxBar(title: String, enabled: Boolean, close: Boolean = false, ba
 }
 
 @Composable
-private fun ConfirmLeave(text: String, stay: () -> Unit, leave: () -> Unit) {
+internal fun ConfirmLeave(text: String, stay: () -> Unit, leave: () -> Unit) {
     AlertDialog(onDismissRequest = stay, title = { Text("Закрыть без сохранения?") },
         text = { Text(text) },
         confirmButton = { TextButton(leave) { Text("Закрыть") } },
@@ -164,7 +164,7 @@ internal fun CaptureScreen(editor: Editor, form: Thought) {
 }
 
 @Composable
-private fun Options(labels: List<String>, index: Int, enabled: Boolean, select: (Int) -> Unit) {
+internal fun Options(labels: List<String>, index: Int, enabled: Boolean, select: (Int) -> Unit) {
     if (LocalDensity.current.fontScale > 1.3f) {
         labels.forEachIndexed { i, label ->
             FilterChip(index == i, { select(i) }, { Text(label) }, Modifier.fillMaxWidth(), enabled)

@@ -107,7 +107,7 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
 
     private fun show(doc: Document, text: String) {
         selected = doc
-        if (review == null) folder = doc.id.folder
+        if (review == null && task == null) folder = doc.id.folder
         draft = doc.initial
         message = text
         stuck = false
@@ -131,7 +131,11 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
     }
 
     private var controller: BoardController? = null
-    var actions by mutableStateOf(emptyList<BoardAction>())
+    internal var projectName by mutableStateOf<String?>(null)
+        private set
+    internal var task by mutableStateOf<TaskDetails?>(null)
+        private set
+    internal var creation by mutableStateOf<NewCard?>(null)
     var board by mutableStateOf<Backlog?>(null)
 
     var section by mutableStateOf(Section.INBOX)
@@ -192,7 +196,6 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
                 if (listing == null) message = "Не удалось обновить папку. Откройте «Заметки» ещё раз."
             }
             board = result.board
-            actions = result.actions
             if (form.confirmed(command, result.captured)) {
                 thought = null
                 capturedId = command.noteId
@@ -210,7 +213,6 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
             thought = form.copy(failure = message)
         }) { result ->
             board = result.board
-            actions = result.actions
             thought = if (result.board != null) form.copy(checking = true)
                 else form.copy(failure = result.message)
         }
@@ -235,7 +237,6 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
             draft = ""
             stuck = false
             board = result.board
-            actions = result.actions
             message = result.message
             val row = result.board?.inbox?.find { it.expected.noteId == review?.row?.expected?.noteId }
             if (row != null) review = review?.copy(row = row)
@@ -255,9 +256,79 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
             section = target
             board = it.board
             lastProject = it.board?.project ?: project
-            actions = it.actions
             message = it.message
         }
+    }
+
+    internal fun beginCreation(form: NewCard) {
+        if (busy) return
+        capturedId = null
+        message = ""
+        creation = form
+    }
+
+    internal fun projectBack() {
+        if (busy) return
+        message = ""
+        when {
+            creation != null -> creation = null
+            task != null -> task = null
+            else -> projectName = null
+        }
+        if (creation == null && (board == null || projectName != null && board?.project != projectName)) {
+            val name = projectName
+            if (name != null) project(name) else navigate(Section.PROJECTS)
+        }
+    }
+
+    internal fun project(
+        name: String, taskId: String? = null, command: WorkflowCommand? = null, discard: Boolean = false
+    ) {
+        val current = controller ?: return
+        val store = storage as? WorkingBrowser ?: return
+        val doc = selected
+        val value = draft
+        val previous = projectName
+        capturedId = null
+        perform("Не удалось обновить проект. Проверьте файлы и повторите чтение.", {
+            if (doc != null && !discard) leave(doc, value)
+            current.loadProject(store, name, taskId, command)
+        }) { result ->
+            if (doc != null) {
+                selected = null
+                draft = ""
+                stuck = false
+            }
+            board = result.board
+            task = result.task
+            message = result.error
+            if (creation != null && !result.confirmed) return@perform
+            creation = null
+            projectName = when {
+                result.task != null -> result.task.note.project
+                result.board == null -> previous ?: name
+                result.board.project == name -> name
+                else -> {
+                    if (message.isEmpty()) message = "Проект больше не доступен."
+                    null
+                }
+            }
+            lastProject = projectName ?: board?.project
+        }
+    }
+
+    internal fun openTaskFile() {
+        val note = task?.note ?: return
+        val store = storage ?: return
+        perform("Карточка изменилась. Откройте её заново.", {
+            store.open(note.path).also { check(it.version == note.version) }
+        }) { show(it, it.notice) }
+    }
+
+    private fun resetProject() {
+        task = null
+        projectName = null
+        creation = null
     }
 
     fun switch(uri: Uri?, restore: Boolean = false, id: String? = null, sample: Boolean = false) {
@@ -303,6 +374,7 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
         }, failed = { known?.let { ids = it } }) { opened ->
             ids = known.orEmpty()
             if (opened != null) {
+                resetProject()
                 thought = null
                 review = null
                 capturedId = null
@@ -313,7 +385,6 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
                 if (initial != null) section = Section.INBOX
                 board = initial?.board
                 lastProject = board?.project
-                actions = initial?.actions.orEmpty()
                 message = listOf(opened.report, initial?.message.orEmpty()).filter { it.isNotBlank() }.joinToString("\n")
             }
         }
@@ -378,6 +449,13 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
             action(doc, value).let { it to if (it.removed) store.list(doc.id.folder) else emptyList() }
         }) { (result, items) ->
             when {
+                result.removed && task != null -> {
+                    selected = null
+                    task = null
+                    draft = ""
+                    stuck = false
+                    project(requireNotNull(projectName))
+                }
                 result.removed && review != null -> {
                     review = null
                     selected = null
@@ -396,6 +474,7 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
     fun saveCopy() = settle { doc, value -> doc.saveCopy(value) }
 
     fun discard() {
+        task?.let { return project(requireNotNull(projectName), it.note.version.noteId, discard = true) }
         if (review != null) return returnFromEntry(discard = true)
         selected = null
         browse(folder)
@@ -501,6 +580,9 @@ private fun VaultScreen(editor: Editor) {
     )
     val target = backTarget(editor.section, managed, editor.folder, doc != null)
     fun back() {
+        if (doc != null && editor.task != null) {
+            return editor.project(requireNotNull(editor.projectName), editor.task?.note?.version?.noteId)
+        }
         if (doc != null && editor.review != null) return editor.returnFromEntry()
         when (target) {
             is BackTarget.Folder -> editor.browse(target.path)
@@ -518,6 +600,8 @@ private fun VaultScreen(editor: Editor) {
             CaptureScreen(editor, thought)
         } else if (doc == null && entry != null) {
             ReviewScreen(editor, entry)
+        } else if (doc == null && (editor.projectName != null || editor.creation != null)) {
+            ProjectScreen(editor, lists)
         } else if (doc == null) {
             VaultHome(editor, lists, { picker.launch(null) }, { exportPicker.launch(null) }) {
                 path = if (editor.folder.isEmpty()) "" else editor.folder + "/"

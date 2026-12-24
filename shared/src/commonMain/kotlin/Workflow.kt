@@ -31,12 +31,12 @@ private fun validLabel(value: String) = value.isNotBlank() && value == value.tri
     value.length <= 1024 && value.encodeToByteArray().decodeToString() == value &&
     value.none { it.isISOControl() || it in "\u2028\u2029\uFEFF\uFFFE\uFFFF" }
 
-private fun key(name: String) = nfc(name).lowercase()
+internal fun projectKey(name: String) = nfc(name).lowercase()
 
 /** Descriptions whose keys differ only in case or Unicode form collide. */
 internal fun KnowledgeIndex.projects(name: String): List<KnowledgeNote> {
-    val normalized = key(name)
-    return query(NoteQuery(type = "project")).filter { it.project?.let(::key) == normalized }
+    val normalized = projectKey(name)
+    return query(NoteQuery(type = "project")).filter { it.project?.let(::projectKey) == normalized }
 }
 
 internal fun validProject(name: String) = validLabel(name) && Paths.validName(name)
