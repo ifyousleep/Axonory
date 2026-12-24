@@ -26,7 +26,7 @@ import com.ifyou.axonory.vault.*
 import kotlinx.coroutines.launch
 import com.ifyou.axonory.sample.Sample
 import com.ifyou.axonory.views.*
-import com.ifyou.axonory.workflow.ChangeStatus
+import com.ifyou.axonory.workflow.WorkflowCommand
 
 class MainActivity : ComponentActivity() {
     private val editor by viewModels<Editor>()
@@ -127,13 +127,15 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
     }
 
     private var controller: BoardController? = null
+    var actions by mutableStateOf(emptyList<BoardAction>())
     var board by mutableStateOf<Backlog?>(null)
 
-    fun backlog(project: String? = null, change: ChangeStatus? = null) {
+    fun backlog(project: String? = null, change: WorkflowCommand? = null) {
         val current = controller ?: return
         if (selected != null) return
         perform("Ошибка чтения задач", { current.show(project, change) }) {
             board = it.board
+            actions = it.actions
             message = it.message
         }
     }
@@ -375,6 +377,11 @@ private fun VaultScreen(editor: Editor) {
         if (board != null) {
             TextButton(::back, enabled = enabled) { Text("‹ Файлы") }
             LazyColumn {
+                items(editor.actions) { action ->
+                    TextButton({ editor.backlog(action.project, action.command) }, enabled = enabled) {
+                        Text(action.label)
+                    }
+                }
                 items(board.projects) { project ->
                     TextButton({ editor.backlog(project) }, enabled = enabled && board.project != project) {
                         Text(project)

@@ -6,7 +6,7 @@ enum class TaskStatus(val token: String) {
     OPEN("open"), ACTIVE("in-progress"), BLOCKED("blocked"), DONE("done")
 }
 
-enum class Priority { HIGH, MEDIUM, LOW }
+enum class Priority(val token: String) { HIGH("P1"), MEDIUM("P2"), LOW("P3") }
 
 data class WikiLink(val target: String, val alias: String?)
 private val wiki = Regex("""\[\[([^\[\]\r\n]+)]]""")
@@ -24,7 +24,7 @@ data class KnowledgeNote(
     val title = scalar("title")
     val project = scalar("project")
     val status = TaskStatus.entries.find { it.token == scalar("status") }
-    val priority = Priority.entries.find { it.name.lowercase() == scalar("priority") }
+    val priority = Priority.entries.find { it.token == scalar("priority") || it.name.lowercase() == scalar("priority") }
     val tags = when (val tags = property("tags")) {
         is Property.Sequence -> tags.values
         is Property.Scalar -> listOf(tags.value)
@@ -33,6 +33,7 @@ data class KnowledgeNote(
 
     val issue: String? get() = when {
         invalidHeader -> "Ошибка или неподдерживаемый YAML"
+        type == "project" && project == null -> "Проверьте project"
         type == "task" && project == null -> "Проверьте project"
         type == "task" && status == null -> "Проверьте status"
         type == "task" && priority == null && property("priority") != Property.Missing -> "Проверьте priority"

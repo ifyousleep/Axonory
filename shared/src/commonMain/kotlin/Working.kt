@@ -288,18 +288,22 @@ class WorkingVault(private val files: WorkingFiles) {
         VaultResult(Status.OK, Document(binding, session.note, session.draft, notice, changed || session.conflict))
     }
 
-    fun create(path: String, text: String): VaultResult = attempt {
+    fun create(path: String, text: String): VaultResult = createCommitted(uuid(), path, text)
+
+    internal fun createCommitted(id: String, path: String, text: String): VaultResult = attempt {
+        require(validId(id) && text.encodeToByteArray(throwOnInvalidSequence = true).size <= 4194304)
         val index = current()
         require(Paths.document(identity, path) != null)
-        val row = Entry(uuid(), uuid(), "md", files.digest(text), "-", path)
+        ensure(index.entries.none { it.id == id })
+        val row = Entry(id, uuid(), "md", files.digest(text), "-", path)
         val next = index.replace(row)
         ensureFree(index.entries, path)
         validate(next.entries)
-        ensure(files.get(row.filename) == null)
+        ensure(listOf(row.filename, row.draft, "$id.0", "$id.1", "$id.bin").all { files.get(it) == null })
         commit(Index(index.entries, row))
         put(row.filename, null, text)
         commit(next)
-        read(path)
+        confirmed(row, text, false)
     }
 
     fun rename(version: Version, path: String): VaultResult = attempt {
