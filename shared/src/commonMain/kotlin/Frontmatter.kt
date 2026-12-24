@@ -15,14 +15,35 @@ internal class Header(
     private val ranges: Map<String, IntRange>
 ) {
     fun patch(source: String, key: String, value: String): String? {
-        val span = ranges[key] ?: return null
-        if (!safeToken.matches(value)) return null
-        val changed = source.replaceRange(span, value)
+        if (body == 0 || values.values.any { it == Property.Invalid }) return null
+        when (key) {
+            "priority" -> if (Priority.entries.none { it.token == value }) return null
+            "status" -> if (TaskStatus.entries.none { it.token == value }) return null
+            "project" -> if (value.isBlank()) return null
+            else -> return null
+        }
+        val span = ranges[key]
+        val changed = if (span == null) {
+            if (key in values) return null
+            val start = source.indexOf('\n') + 1
+            if (start == 0) return null
+            val newline = if (source[start - 2] == '\r') "\r\n" else "\n"
+            val raw = if (key == "project") yamlString(value) else value
+            source.replaceRange(start, start, "$key: $raw$newline")
+        } else {
+            val raw = when (source[span.first - 1]) {
+                '\'' -> value.replace("'", "''")
+                '"' -> value.replace("\\", "\\\\").replace("\"", "\\\"")
+                else -> if (key == "project") yamlString(value) else value
+            }
+            source.replaceRange(span, raw)
+        }
         return changed.takeIf { parseHeader(it)?.values == values + (key to Property.Scalar(value)) }
     }
 }
 
-private val safeToken = Regex("[a-z][a-z0-9_-]*")
+internal fun yamlString(value: String) = "'" + value.replace("'", "''") + "'"
+
 private val field = Regex("([A-Za-z_][A-Za-z0-9_-]*) *:( .*)?")
 private val flow = setOf('[', ']', '{', '}', ',', '#')
 private val indicators = "-?:!&*|>'\"%@`"

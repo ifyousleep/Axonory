@@ -185,18 +185,23 @@ private final class Editor: ObservableObject {
         else { message = "Выбор отменён" }
     }
 
+    @Published var actions: [BoardAction] = []
     @Published var board: Backlog?
     private var controller: BoardController?
 
-    func backlog(_ project: String? = nil, change: ChangeStatus? = nil) {
-        guard let controller else { return }
-        let old = doc, text = draft
+    func backlog(_ project: String? = nil, change: WorkflowCommand? = nil) {
+        guard let controller, let store else { return }
+        let old = doc, text = draft, folder = folder
         perform({
             guard old?.checkpoint(value: text) != false else { throw DraftError() }
-            return controller.show(project: project, change: change)
-        }) { result in
+            let result = controller.show(project: project, change: change)
+            return (result, result.board == nil ? nil : try? store.list(folder))
+        }) { result, listing in
             self.show(nil, result.message)
             self.board = result.board
+            self.actions = result.actions
+            if let listing { self.files = listing }
+            else if result.board != nil { self.message = "Не удалось обновить список файлов." }
         }
     }
 
@@ -397,6 +402,9 @@ private struct VaultView: View {
                 Text(editor.doc?.id.path ?? editor.folder).font(.headline).textSelection(.enabled)
                 if let board = editor.board {
                     List {
+                        ForEach(editor.actions, id: \.label) { action in
+                            Button(action.label) { editor.backlog(action.project, change: action.command) }
+                        }
                         if board.projects.isEmpty { Text("Нет проектов с задачами") }
                         ForEach(board.projects.indices, id: \.self) { i in
                             Button(board.projects[i]) { editor.backlog(board.projects[i]) }
@@ -405,7 +413,7 @@ private struct VaultView: View {
                         ForEach(board.problems, id: \.self) { Text($0).foregroundStyle(.red) }
                         group("Открытые", board.openTasks, "Закрыть", board)
                         group("Готово", board.doneTasks, "Вернуть", board)
-                    }
+                    }.id(board.project)
                 } else if let doc = editor.doc {
                     let session = editor.opened
                     if doc.conflict || editor.stuck {
