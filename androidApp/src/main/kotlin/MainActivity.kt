@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -28,7 +27,6 @@ import kotlinx.coroutines.launch
 import com.ifyou.axonory.sample.Sample
 import com.ifyou.axonory.views.*
 import com.ifyou.axonory.workflow.*
-import com.ifyou.axonory.knowledge.Priority
 
 class MainActivity : ComponentActivity() {
     private val editor by viewModels<Editor>()
@@ -109,7 +107,7 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
 
     private fun show(doc: Document, text: String) {
         selected = doc
-        folder = doc.id.folder
+        if (review == null) folder = doc.id.folder
         draft = doc.initial
         message = text
         stuck = false
@@ -145,20 +143,115 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
         if (target == Section.NOTES) browse(folder) else backlog(lastProject, target = target)
     }
 
-    var thought by mutableStateOf("")
+    internal var thought by mutableStateOf<Thought?>(null)
+    internal var review by mutableStateOf<ReviewEntry?>(null)
+    internal var capturedId by mutableStateOf<String?>(null)
+        private set
+
+    fun startThought() {
+        if (busy || selected != null || controller == null) return
+        capturedId = null
+        thought = Thought()
+    }
+
+    fun finishNotice(id: String, open: Boolean) {
+        if (id != capturedId) return
+        capturedId = null
+        if (!open || busy || selected != null || thought != null) return
+        val row = board?.inbox?.find { it.expected.noteId == id } ?: return
+        section = Section.INBOX
+        review = ReviewEntry(row, board?.project)
+    }
+
+    internal fun reviewEntry(row: InboxRow) {
+        capturedId = null
+        review = ReviewEntry(row, board?.project)
+        message = ""
+    }
+
     fun capture() {
+        val form = thought ?: return
         val current = controller ?: return
-        if (!busy) backlog(board?.project, current.capture(thought))
+        if (busy || !form.ready || form.checking) return
+        val store = storage as? WorkingBrowser ?: return
+        val command = form.command(store.vault.identity)
+        val attempt = form.copy(pending = command, attempts = form.attempts + 1)
+        val project = lastProject
+        val path = folder
+        val refreshFiles = section == Section.NOTES
+        perform("Запись не подтверждена", {
+            val result = current.show(project, command)
+            val listing = if (refreshFiles) runCatching { store.list(path) }.getOrNull() else null
+            result to listing
+        }, failed = {
+            board = null
+            thought = attempt.copy(failure = message)
+        }) { (result, listing) ->
+            if (refreshFiles) {
+                files = listing.orEmpty()
+                if (listing == null) message = "Не удалось обновить папку. Откройте «Заметки» ещё раз."
+            }
+            board = result.board
+            actions = result.actions
+            if (form.confirmed(command, result.captured)) {
+                thought = null
+                capturedId = command.noteId
+            } else {
+                thought = attempt.copy(failure = result.message.ifBlank { "Запись не подтверждена" })
+            }
+        }
+    }
+
+    fun checkInbox() {
+        val current = controller ?: return
+        val form = thought ?: return
+        val project = lastProject
+        perform("Не удалось проверить Inbox", { current.show(project, null) }, failed = {
+            thought = form.copy(failure = message)
+        }) { result ->
+            board = result.board
+            actions = result.actions
+            thought = if (result.board != null) form.copy(checking = true)
+                else form.copy(failure = result.message)
+        }
+    }
+
+    fun openEntry() {
+        val row = review?.row ?: return
+        val store = storage ?: return
+        perform("Не удалось открыть запись", { store.open(row.expected.address.path) }) { show(it, it.notice) }
+    }
+
+    fun returnFromEntry(discard: Boolean = false) {
+        val doc = selected ?: return
+        val value = draft
+        val current = controller ?: return
+        val project = review?.projectName
+        perform("Не удалось обновить Inbox", {
+            if (!discard) leave(doc, value)
+            current.show(project, null)
+        }) { result ->
+            selected = null
+            draft = ""
+            stuck = false
+            board = result.board
+            actions = result.actions
+            message = result.message
+            val row = result.board?.inbox?.find { it.expected.noteId == review?.row?.expected?.noteId }
+            if (row != null) review = review?.copy(row = row)
+            else if (result.board != null) message = "Запись больше не в Inbox. Проверьте файл."
+        }
     }
 
     fun backlog(project: String? = null, change: WorkflowCommand? = null, target: Section = section) {
         val current = controller ?: return
-        if (selected != null) return
+        if (selected != null || busy) return
+        capturedId = null
         perform("Ошибка чтения задач", {
             // Notes always reloads the folder on entry, including after failed commands.
             current.show(project, change)
         }) {
-            if (it.captured && thought == (change as? Capture)?.text) thought = ""
+            if (change is Triage && it.board != null && it.message.isEmpty()) review = null
             section = target
             board = it.board
             lastProject = it.board?.project ?: project
@@ -210,7 +303,9 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
         }, failed = { known?.let { ids = it } }) { opened ->
             ids = known.orEmpty()
             if (opened != null) {
-                thought = ""
+                thought = null
+                review = null
+                capturedId = null
                 controller = opened.controller
                 storage = opened.browser
                 show("", opened.files)
@@ -252,6 +347,7 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun changePath(path: String) {
+        capturedId = null
         val vault = (storage as? WorkingBrowser)?.vault ?: return
         val old = selected
         val value = draft
@@ -282,6 +378,13 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
             action(doc, value).let { it to if (it.removed) store.list(doc.id.folder) else emptyList() }
         }) { (result, items) ->
             when {
+                result.removed && review != null -> {
+                    review = null
+                    selected = null
+                    draft = ""
+                    stuck = false
+                    backlog(lastProject)
+                }
                 result.removed -> show(doc.id.folder, items)
                 result.success -> show(result.document, "")
             }
@@ -293,6 +396,7 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
     fun saveCopy() = settle { doc, value -> doc.saveCopy(value) }
 
     fun discard() {
+        if (review != null) return returnFromEntry(discard = true)
         selected = null
         browse(folder)
     }
@@ -308,6 +412,7 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun browse(path: String) {
+        capturedId = null
         val store = storage ?: return
         val old = selected
         val value = draft
@@ -319,6 +424,7 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
 
     fun open(item: Item) {
         val store = storage ?: return
+        capturedId = null
         val path = Paths.child(folder, item.name)
         if (item.directory) return browse(path)
         perform("Проверьте доступ, UTF-8 и черновик. Имя до 120 байт.", { store.open(path) }) { show(it, it.notice) }
@@ -395,6 +501,7 @@ private fun VaultScreen(editor: Editor) {
     )
     val target = backTarget(editor.section, managed, editor.folder, doc != null)
     fun back() {
+        if (doc != null && editor.review != null) return editor.returnFromEntry()
         when (target) {
             is BackTarget.Folder -> editor.browse(target.path)
             BackTarget.Inbox -> editor.navigate(Section.INBOX)
@@ -405,7 +512,13 @@ private fun VaultScreen(editor: Editor) {
     val lists = key((editor.storage as? WorkingBrowser)?.vault?.identity) { rememberSaveableStateHolder() }
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
         if (!enabled && !editor.saving) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (doc == null) {
+        val thought = editor.thought
+        val entry = editor.review
+        if (thought != null) {
+            CaptureScreen(editor, thought)
+        } else if (doc == null && entry != null) {
+            ReviewScreen(editor, entry)
+        } else if (doc == null) {
             VaultHome(editor, lists, { picker.launch(null) }, { exportPicker.launch(null) }) {
                 path = if (editor.folder.isEmpty()) "" else editor.folder + "/"
             }
@@ -439,29 +552,4 @@ private fun VaultScreen(editor: Editor) {
             }
         }
     }
-}
-
-@Composable
-internal fun InboxItem(row: InboxRow, board: Backlog, enabled: Boolean, editor: Editor) {
-    Text(row.expected.address.path, style = MaterialTheme.typography.labelSmall)
-    Text(row.text)
-    val project = board.destination ?: return
-    var title by rememberSaveable { mutableStateOf("") }
-    OutlinedTextField(title, { title = it }, enabled = enabled, singleLine = true,
-        label = { Text("Заголовок · ${board.project}") })
-    val ready = enabled && title.isNotBlank()
-    fun submit(kind: Classification, priority: Priority? = null) =
-        editor.backlog(board.project, Triage(row.expected, project, kind, title, priority))
-    Row {
-        TextButton({ submit(Classification.NOTE) }, enabled = ready) { Text("Заметка") }
-        TextButton({ submit(Classification.TASK) }, enabled = ready) { Text("Задача") }
-    }
-    Row {
-        for (priority in Priority.entries) {
-            TextButton({ submit(Classification.TASK, priority) }, enabled = ready) {
-                Text("Задача ${priority.token}")
-            }
-        }
-    }
-    HorizontalDivider()
 }

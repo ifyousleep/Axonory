@@ -69,19 +69,40 @@ internal fun VaultHome(
                 }
             }
             Column(Modifier.weight(1f)) {
-                Row(Modifier.fillMaxWidth().clickable(enabled = !editor.busy, role = Role.Button,
-                    onClickLabel = "Выбрать хранилище") { menu = true }
-                    .padding(horizontal = 20.dp).heightIn(min = 56.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Symbol(R.drawable.layers)
-                    Text(store.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                    Symbol(R.drawable.expand)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).clickable(enabled = !editor.busy, role = Role.Button,
+                        onClickLabel = "Выбрать хранилище") { menu = true }
+                        .padding(horizontal = 20.dp).heightIn(min = 56.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Symbol(R.drawable.layers)
+                        Text(store.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        Symbol(R.drawable.expand)
+                    }
+                    if (managed && editor.section != Section.INBOX) {
+                        IconButton({ editor.startThought() }, enabled = !editor.busy) {
+                            Icon(painterResource(R.drawable.write), "Новая мысль")
+                        }
+                    }
                 }
                 Box(Modifier.weight(1f)) {
                     lists.SaveableStateProvider(editor.section.name + "/" +
                         if (editor.section == Section.NOTES) editor.folder else "") {
                         SectionList(editor, onCreate)
+                    }
+                    if (managed && editor.section == Section.INBOX && !editor.busy) {
+                        ExtendedFloatingActionButton(
+                            onClick = { editor.startThought() },
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)
+                                .semantics { contentDescription = "Записать" },
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            icon = { Symbol(R.drawable.write) }, text = { Text("Записать") }
+                        )
+                    }
+                    Box(Modifier.align(Alignment.BottomCenter)
+                        .padding(bottom = if (editor.section == Section.INBOX) 84.dp else 0.dp)) {
+                        CaptureNotice(editor)
                     }
                 }
                 if (managed && !rail) NavigationBar(windowInsets = WindowInsets(0),
@@ -99,7 +120,6 @@ internal fun VaultHome(
 @Composable
 private fun VaultChoices(editor: Editor, onImport: () -> Unit, onExport: () -> Unit, close: () -> Unit) {
     val working = editor.storage as? WorkingBrowser
-    var pending by rememberSaveable { mutableStateOf<String?>(null) }
     fun switch(choice: String) {
         close()
         when (choice) {
@@ -109,18 +129,8 @@ private fun VaultChoices(editor: Editor, onImport: () -> Unit, onExport: () -> U
         }
     }
     fun choose(choice: String) {
-        when {
-            choice == working?.vault?.identity || (choice == "demo" && editor.storage is Demo) -> close()
-            editor.thought.isEmpty() -> switch(choice)
-            else -> pending = choice
-        }
-    }
-    pending?.let { choice ->
-        AlertDialog(onDismissRequest = { pending = null },
-            title = { Text("Сменить хранилище?") },
-            text = { Text("Неотправленная мысль будет потеряна. Можно вернуться и записать её в Inbox.") },
-            confirmButton = { TextButton({ pending = null; switch(choice) }) { Text("Сменить") } },
-            dismissButton = { TextButton({ pending = null; close() }) { Text("Остаться") } })
+        if (choice == working?.vault?.identity || (choice == "demo" && editor.storage is Demo)) close()
+        else switch(choice)
     }
     LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 20.dp)) {
         if (editor.storage == null) item {
@@ -171,7 +181,7 @@ private fun SectionList(editor: Editor, onCreate: () -> Unit) {
     val board = editor.board
     val enabled = !editor.busy
     val section = editor.section
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = if (section == Section.INBOX) 104.dp else 24.dp)) {
         item {
             Row(inset.padding(top = 8.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(section.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge,
@@ -187,7 +197,10 @@ private fun SectionList(editor: Editor, onCreate: () -> Unit) {
                 Button({ editor.navigate(section) }, inset, enabled = enabled) { Text("Повторить чтение") }
             }
             else -> {
-                if (section == Section.INBOX) inbox(editor, board) else projects(editor, board)
+                if (section == Section.INBOX) {
+                    if (board.inbox.isEmpty()) item { Notice("Все записи разобраны. Новую мысль можно записать здесь.") }
+                    inboxRows(board.inbox, enabled) { editor.reviewEntry(it) }
+                } else projects(editor, board)
                 if (board.problems.isNotEmpty()) item { Heading("Проблемы хранилища") }
                 items(board.problems) { Text(it, inset, color = MaterialTheme.colorScheme.error) }
             }
@@ -214,26 +227,6 @@ private fun LazyListScope.notes(editor: Editor, onCreate: () -> Unit) {
         ListItem(onClick = { editor.open(file) }, enabled = enabled,
             leadingContent = { Symbol(if (file.directory) R.drawable.folder else R.drawable.file) },
             trailingContent = { if (file.hasDraft) Text("Черновик") }) { Text(file.name) }
-    }
-}
-
-private fun LazyListScope.inbox(editor: Editor, board: Backlog) {
-    val enabled = !editor.busy
-    item {
-        OutlinedTextField(editor.thought, { editor.thought = it }, inset.fillMaxWidth(),
-            enabled = enabled, label = { Text("Мысль") }, maxLines = 4)
-        Button(editor::capture, inset.padding(vertical = 8.dp), enabled && editor.thought.isNotBlank()) {
-            Text("В Inbox")
-        }
-        if (board.inbox.isEmpty()) Notice("Здесь появятся мысли для разбора.")
-        else {
-            Heading("Разобрать в проект")
-            ProjectSelector(editor, board)
-            board.destinationHint?.let { Notice(it) }
-        }
-    }
-    items(board.inbox, key = { it.expected.revision }) { row ->
-        Column(inset.padding(top = 12.dp)) { InboxItem(row, board, enabled, editor) }
     }
 }
 
