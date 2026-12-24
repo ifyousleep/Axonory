@@ -144,7 +144,8 @@ private fun Menu(editor: Editor, doc: Document, enabled: Boolean) {
             if (editor.hasCard) entry("Открыть карточку задачи", enabled, editor::openCard)
             entry(if (doc.source) "Скрыть свойства" else "Править свойства", action = editor::toggleSource)
             entry("Перенести", action = editor::moveNote)
-            if (!clean) Text("Свойства и перенос доступны после сохранения.",
+            entry("Удалить…") { editor.askDelete(doc.version) }
+            if (!clean) Text("Свойства, перенос и удаление доступны после сохранения.",
                 Modifier.widthIn(max = 260.dp).padding(horizontal = 12.dp, vertical = 8.dp),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

@@ -78,21 +78,24 @@ internal fun Welcome(editor: Editor, actions: VaultActions) {
                     style = MaterialTheme.typography.titleMedium)
             }
             items(editor.links.entries.toList(), key = { it.key }) { (id, link) ->
-                Known(link.name, link.path) { editor.switch(null, id = id) }
+                Known(link.name, link.path, "Отключить", { editor.askVaultRemoval(id) }) { editor.switch(null, id = id) }
             }
             items(editor.ids, key = { it }) { id ->
-                Known("Рабочий · " + id.take(8), "Внутри приложения") { editor.switch(null, id = id) }
+                Known("Рабочий · " + id.take(8), "Внутри приложения", "Удалить", { editor.askVaultRemoval(id) }) { editor.switch(null, id = id) }
             }
         }
     }
 }
 
 @Composable
-private fun Known(title: String, place: String, action: () -> Unit) {
+private fun Known(title: String, place: String, verb: String, remove: () -> Unit, action: () -> Unit) {
     OutlinedCard(action, Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Text(title)
-            Text(place, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(16.dp)) {
+                Text(title)
+                Text(place, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            RemoveVault(title, verb, remove)
         }
     }
 }

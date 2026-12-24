@@ -214,9 +214,7 @@ class Editor(private val app: Application, saved: SavedStateHandle) : AndroidVie
         FolderLink.decode(value as? String)?.let { key.removePrefix("folder.") to it }
     }.sortedBy { it.second.name }.toMap()
 
-    private fun vaults() = roots.listFiles().orEmpty().filter {
-        Paths.validName(it.name) && it.resolve("index").isFile
-    }.map { it.name }.sorted()
+    private fun vaults() = privateVaults(roots)
 
     /** A vault that was not filled completely is unusable and must not keep a copy of the data. */
     private fun build(root: File, source: ImportSource): Pair<WorkingVault, String> {
@@ -593,6 +591,7 @@ class Editor(private val app: Application, saved: SavedStateHandle) : AndroidVie
                 resetProject()
                 thought = null
                 review = null
+                bin = null
                 capturedId = null
                 controller = opened.controller
                 storage = opened.browser
@@ -794,6 +793,152 @@ class Editor(private val app: Application, saved: SavedStateHandle) : AndroidVie
         browse(folder, discard = true)
     }
 
+    // Deletion. The core decides, the questions are asked before.
+
+    internal var removing by mutableStateOf<Removing?>(null)
+    internal var bin by mutableStateOf<Bin?>(null)
+        private set
+    internal var loss by mutableStateOf<VaultLoss?>(null)
+
+    /** The question names what a deletion touches, so the lists are read first. */
+    internal fun askDelete(version: Version?) {
+        val current = controller ?: return
+        if (version == null) return
+        val project = projectName ?: lastProject
+        perform("Не удалось проверить, что затронет удаление.", { current.show(project, null) }) { result ->
+            val board = result.board
+            val note = board?.note(version.noteId)
+            when {
+                board == null -> message = result.message
+                note?.version != version -> message = "Файл изменился. Откройте его заново."
+                else -> removing = Removing(version, note.title ?: note.project?.takeIf { note.type == "project" }
+                    ?: note.inboxPreview?.let { Preview.from(it).first } ?: version.address.name, board.impact(version.noteId))
+            }
+        }
+    }
+
+    internal fun delete() {
+        val form = removing ?: return
+        val current = controller ?: return
+        val store = storage as? WorkingBrowser ?: return
+        val project = projectName ?: lastProject
+        val path = folder
+        capturedId = null
+        perform("Удаление не подтверждено. Проверьте список и корзину.", {
+            current.remove(project, Delete(form.version, form.target)) to runCatching { store.list(path) }.getOrNull()
+        }, failed = { removing = null }) { (removed, items) ->
+            removing = null
+            val fresh = removed.result.board
+            val name = projectName
+            val details = task
+            when {
+                !removed.done && details != null && selected == null ->
+                    return@perform project(requireNotNull(name), details.note.version.noteId, notice = removed.message)
+                !removed.done -> {
+                    review = review?.refreshed(fresh)
+                    if (section != Section.NOTES || name != null) board = fresh
+                }
+                review != null -> {
+                    close()
+                    review = null
+                    board = fresh
+                }
+                name != null && !cardFromNote -> {
+                    close()
+                    val left = details != null && fresh?.project == name
+                    resetProject()
+                    if (left) projectName = name
+                    board = fresh
+                    lastProject = fresh?.project
+                }
+                else -> {
+                    resetProject()
+                    show(path, items)
+                }
+            }
+            message = removed.message
+        }
+    }
+
+    internal fun openTrash() {
+        val current = controller ?: return
+        perform("Корзина не прочитана.", { current.trash() }) {
+            bin = Bin(it.items)
+            if (it.items == null) message = "Корзина не прочитана. Проверьте доступ к хранилищу."
+        }
+    }
+
+    internal fun closeTrash() {
+        if (busy) return
+        bin = null
+        message = ""
+    }
+
+    internal fun restore(item: Trashed) = change(Restore(item.version))
+    internal fun purge(item: Trashed) = change(Purge(item.version))
+
+    private fun change(command: Removal) {
+        val current = controller ?: return
+        val store = storage ?: return
+        val project = lastProject
+        val path = folder
+        perform("Действие не подтверждено. Откройте корзину заново.", {
+            val result = current.remove(project, command)
+            Triple(result, current.trash(), runCatching { store.list(path) }.getOrNull())
+        }) { (result, trash, items) ->
+            bin = Bin(trash.items)
+            list(items)
+            message = result.message
+        }
+    }
+
+    internal fun askVaultRemoval(id: String) {
+        val link = links[id]
+        val open = id == (storage as? WorkingBrowser)?.vault?.identity
+        // The draft of the open note is written before anything is counted.
+        perform("Не удалось проверить хранилище.", {
+            val contents = if (link != null) null
+                else runCatching { WorkingVault(PrivateFiles(roots.resolve(id))).contents() }.getOrNull()
+            contents to drafts.resolve(id).list().orEmpty().count { it.endsWith(".draft") }
+        }) { (contents, waiting) ->
+            loss = VaultLoss(id, link?.name ?: ("Рабочий · " + id.take(8)), link, contents, waiting, open)
+        }
+    }
+
+    /** A vault in a folder is only forgotten. Its files are never touched, its drafts wait on the device. */
+    internal fun removeVault() {
+        val form = loss ?: return
+        perform("Не удалось убрать хранилище. Повторите.", {
+            val last = prefs.getString("working", null) == form.id
+            if (form.link == null) eraseVault(roots, form.id)
+            check(prefs.edit().remove("folder." + form.id).apply { if (last) remove("working") }.commit())
+            if (form.link != null && folders().values.none { it.tree == form.link.tree }) {
+                Folders.release(app.contentResolver, Uri.parse(form.link.tree))
+            }
+            vaults() to folders()
+        }, failed = { loss = null }) { (found, places) ->
+            loss = null
+            ids = found
+            links = places
+            if (form.open) leaveVault()
+            message = if (form.link == null) "Хранилище удалено"
+                else "Хранилище отключено. Файлы остались в папке «${form.link.path}»."
+        }
+    }
+
+    private fun leaveVault() {
+        resetProject()
+        thought = null
+        review = null
+        capturedId = null
+        controller = null
+        storage = null
+        lastProject = null
+        problem = null
+        show("", emptyList())
+        section = Section.INBOX
+    }
+
     private fun show(path: String, items: List<Item>?) {
         section = Section.NOTES
         board = null
@@ -957,6 +1102,8 @@ private fun VaultScreen(editor: Editor) {
         },
         open = { folderPicker.launch(DOCUMENTS) }, import = { picker.launch(null) }, export = { exportPicker.launch(null) }
     )
+    editor.removing?.let { RemovalDialog(editor, it) }
+    editor.loss?.let { VaultLossDialog(editor, it) { actions.create(true) } }
     val managed = editor.storage is WorkingBrowser
     val target = backTarget(editor.section, managed, editor.folder, doc != null)
     BackHandler(target != BackTarget.Exit || editor.busy) {
@@ -989,10 +1136,12 @@ private fun VaultScreen(editor: Editor) {
             val tall = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } >= 480.dp
             val panes = tall && maxWidth >= 840.dp && editor.section == Section.NOTES && entry == null && !project
             val name = newVault
+            val bin = editor.bin
             when {
                 name != null -> NewVaultScreen(name, copying, editor.busy, { newVault = it }, { newVault = null }) {
                     placePicker.launch(DOCUMENTS)
                 }
+                bin != null -> TrashScreen(editor, bin)
                 thought != null -> CaptureScreen(editor, thought)
                 form != null -> PathScreen(editor, form)
                 doc != null && !panes -> NoteEditor(editor, doc)

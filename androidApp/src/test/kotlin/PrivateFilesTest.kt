@@ -1,6 +1,7 @@
 package com.ifyou.axonory
 
 import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.views.BoardController
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -63,6 +64,37 @@ class PrivateFilesTest {
         file.delete()
         Files.createSymbolicLink(file.toPath(), folder.newFile().toPath())
         assertNotEquals(Status.OK, vault.read(path).status)
+    }
+
+    @Test fun deletedNoteReturnsAndPurgedOneLeavesNoText() {
+        val root = folder.newFolder(UUID.randomUUID().toString()).canonicalFile
+        val vault = WorkingVault(PrivateFiles(root))
+        vault.initialize(null).checked()
+        val control = BoardController(vault)
+        val note = vault.create("a.md", "один").document!!.save("два").document.version!!
+        vault.delete(note).checked()
+        assertEquals("два", vault.restore(control.trash().items!!.single().version).checked().document!!.body)
+        vault.delete(vault.read("a.md").document!!.version!!).checked()
+        vault.purge(control.trash().items!!.single().version).checked()
+        assertEquals(listOf("index"), root.list()!!.toList())
+        assertThrows(IllegalArgumentException::class.java) { PrivateFiles(root).put("index", "", null) }
+    }
+
+    @Test fun erasedVaultLeavesTheOthersAlone() {
+        val roots = folder.root.canonicalFile
+        val ids = List(2) { UUID.randomUUID().toString() }.sorted()
+        for (id in ids) WorkingVault(PrivateFiles(folder.newFolder(id).canonicalFile)).also { it.initialize(null) }.create("a.md", id)
+        assertEquals(ids, privateVaults(roots))
+        for (wrong in listOf("..", "", ids[0] + "/../" + ids[1])) {
+            assertThrows(IllegalArgumentException::class.java) { eraseVault(roots, wrong) }
+        }
+        eraseVault(roots, ids[0])
+        assertEquals(listOf(ids[1]), roots.list()!!.toList())
+        // The process ended between the two steps.
+        assertTrue(folder.newFolder(ids[0] + ".deleted").resolve("index").createNewFile())
+        assertEquals(listOf(ids[1]), privateVaults(roots))
+        assertEquals(listOf(ids[1]), roots.list()!!.toList())
+        assertEquals(ids[1], WorkingBrowser(WorkingVault(PrivateFiles(roots.resolve(ids[1])))).open("a.md").body)
     }
 
     @Test fun restartAfterPublication() {

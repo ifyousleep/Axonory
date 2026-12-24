@@ -153,7 +153,10 @@ private fun VaultChoices(editor: Editor, actions: VaultActions, close: () -> Uni
     }
     LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 20.dp)) {
         item { Heading("Хранилища") }
-        known(editor, ::choose)
+        known(editor, ::choose) {
+            close()
+            editor.askVaultRemoval(it)
+        }
         item {
             HorizontalDivider()
             Choice(R.drawable.plus, "Создать новое", "Папка с заметками на этом устройстве") {
@@ -184,22 +187,34 @@ private fun VaultChoices(editor: Editor, actions: VaultActions, close: () -> Uni
 }
 
 /** Vaults of this device, wherever they lie. */
-private fun LazyListScope.known(editor: Editor, choose: (String) -> Unit) {
+private fun LazyListScope.known(editor: Editor, choose: (String) -> Unit, remove: (String) -> Unit) {
     val open = (editor.storage as? WorkingBrowser)?.vault?.identity
     items(editor.links.entries.toList(), key = { it.key }) { (id, link) ->
-        Choice(R.drawable.folder, link.name, link.path, open == id) { choose(id) }
+        Choice(R.drawable.folder, link.name, link.path, open == id, { remove(id) }, "Отключить") { choose(id) }
     }
     items(editor.ids, key = { it }) { id ->
-        Choice(R.drawable.layers, "Рабочий · " + id.take(8), "Внутри приложения", open == id) { choose(id) }
+        Choice(R.drawable.layers, "Рабочий · " + id.take(8), "Внутри приложения", open == id, { remove(id) }, "Удалить") { choose(id) }
     }
 }
 
 @Composable
-private fun Choice(icon: Int, title: String, description: String, active: Boolean = false, action: () -> Unit) {
+private fun Choice(icon: Int, title: String, description: String, active: Boolean = false,
+                   remove: (() -> Unit)? = null, verb: String = "", action: () -> Unit) {
     ListItem(onClick = action, supportingContent = { Text(description) },
         leadingContent = { Symbol(icon) },
-        trailingContent = { if (active) Symbol(R.drawable.check) },
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (active) Symbol(R.drawable.check)
+                if (remove != null) RemoveVault(title, verb, remove)
+            }
+        },
         modifier = Modifier.semantics { selected = active }) { Text(title) }
+}
+
+/** A vault in a folder is disconnected, a private one deleted. The question follows. */
+@Composable
+internal fun RemoveVault(title: String, verb: String, action: () -> Unit) = IconButton(action) {
+    Icon(painterResource(if (verb == "Удалить") R.drawable.trash else R.drawable.close), "$verb «$title»…")
 }
 
 @Composable

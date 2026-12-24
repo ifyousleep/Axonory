@@ -120,8 +120,14 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder) {
                     task != null -> project.orEmpty()
                     else -> "Проекты"
                 }
-                Text(label, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium,
+                Text(label, Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleMedium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val description = project?.let { board?.description(it) }
+                if (form == null && task != null) DeleteMenu("Удалить задачу…", !editor.busy && !task.locked) {
+                    editor.askDelete(task.note.version)
+                } else if (form == null && description != null) DeleteMenu("Удалить проект…", !editor.busy) {
+                    editor.askDelete(description.version)
+                }
             }
             if (editor.message.isNotEmpty() && !compact) Text(editor.message, Modifier.fillMaxWidth()
                 .heightIn(max = 112.dp).verticalScroll(rememberScrollState()).padding(16.dp)
