@@ -1,0 +1,97 @@
+package com.ifyou.axonory.contract
+
+import com.ifyou.axonory.knowledge.*
+import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.workflow.*
+
+/** What the scenarios rely on, whatever keeps the notes. The same steps run in memory and on the files of both platforms. */
+object StoreContract {
+    /** Open gives the store again as after a restart. The first one is empty. Throws at the first step that differs. */
+    @Throws(IllegalStateException::class)
+    fun verify(open: () -> NoteStore) {
+        var store = open()
+
+        fun same(expected: Any?, found: Any?, step: String) = check(expected == found) { "$step: expected $expected, found $found" }
+        fun Written.ok(step: String): KnowledgeNote {
+            same(Status.OK, status, step)
+            return checkNotNull(note) { "$step: no note" }
+        }
+        fun all(): Map<String, KnowledgeNote> {
+            val found = mutableMapOf<String, KnowledgeNote>()
+            val scan = store.scan { check(found.put(it.version.noteId, it) == null) { "a note was visited twice" } }
+            same(Status.OK, scan.status, "scan")
+            same(0, scan.skipped.size, "skipped notes")
+            return found
+        }
+        fun bin(): List<Version> {
+            val found = mutableListOf<Version>()
+            same(Status.OK, store.trash { version, _, _ -> found += version }.status, "trash")
+            return found
+        }
+        /** Nothing may depend on what the store remembers. */
+        fun restart(step: String) {
+            val before = all().mapValues { it.value.version }
+            store = open()
+            same(before, all().mapValues { it.value.version }, "$step after a restart")
+        }
+
+        same(emptyMap<String, KnowledgeNote>(), all(), "a new store")
+        val ids = List(4) { "0000000$it-0000-4000-8000-000000000000" }
+        val (home, task, thought, other) = ids
+
+        // New notes keep their words.
+        val project = store.create(home, "Дом.md", NewNote.Project("Дом: 'ёж' # 1")).ok("a project")
+        same("project" to "Дом: 'ёж' # 1", project.type to project.project, "a project")
+        val card = store.create(task, "Чай.md", NewNote.Task("Чай \"мёд\"", "Дом: 'ёж' # 1", Priority.LOW)).ok("a task")
+        same(listOf("task", "Чай \"мёд\"", project.project, TaskStatus.OPEN, Priority.LOW),
+            listOf(card.type, card.title, card.project, card.status, card.priority), "a task")
+        val text = store.create(thought, "Мысль.md", NewNote.Thought("---\nпервая\n\nвторая 🌿")).ok("a thought")
+        checkNotNull(text.inboxPreview) { "a thought must be in the Inbox" }
+        same(mapOf(home to project.version, task to card.version, thought to text.version), all().mapValues { it.value.version }, "the scan")
+        same("Чай.md", card.path, "a path")
+        restart("new notes")
+
+        // An id and a path belong to one note, whatever the case and the form of the letters.
+        same(Status.CONFLICT, store.create(home, "Новый.md", NewNote.Thought("а")).status, "a taken id")
+        same(Status.CONFLICT, store.create(other, "дом.md", NewNote.Thought("а")).status, "a taken path")
+        same(3, all().size, "notes after refused creations")
+
+        // A step names the version it saw, and nothing else changes.
+        val done = store.change(card, mapOf(NoteField.STATUS to "done", NoteField.TITLE to "Чай: готов")).ok("a change")
+        same(listOf(task, "Чай.md", TaskStatus.DONE, "Чай: готов", Priority.LOW, card.project),
+            listOf(done.version.noteId, done.path, done.status, done.title, done.priority, done.project), "a change")
+        check(done.version != card.version) { "a change must give a new version" }
+        same(Status.CONFLICT, store.change(card, mapOf(NoteField.PRIORITY to Priority.HIGH.token)).status, "a change of an old version")
+        same(Status.CONFLICT, store.delete(card.version).status, "a deletion of an old version")
+        same(done.version, all().getValue(task).version, "a note after refused steps")
+        same(text.inboxPreview, all().getValue(thought).inboxPreview, "an untouched note")
+        val filed = store.change(text, mapOf(NoteField.TYPE to "task", NoteField.STATUS to "open", NoteField.TITLE to "Мысль",
+            NoteField.PROJECT to "Дом: 'ёж' # 1", NoteField.PRIORITY to Priority.HIGH.token)).ok("new properties")
+        same(listOf("task", "Мысль", Priority.HIGH, null), listOf(filed.type, filed.title, filed.priority, filed.inboxPreview), "new properties")
+        restart("changes")
+
+        // The trash keeps a note until it is purged. Repeated steps do no harm.
+        same(Status.OK, store.delete(done.version).status, "a deletion")
+        same(Status.OK, store.delete(done.version).status, "a repeated deletion")
+        same(setOf(home, thought), all().keys, "notes after a deletion")
+        same(listOf(task), bin().map { it.noteId }, "the trash")
+        same(Status.CONFLICT, store.create(task, "Ещё.md", NewNote.Thought("а")).status, "the id of a deleted note")
+        restart("a deletion")
+        same(listOf(task), bin().map { it.noteId }, "the trash after a restart")
+
+        store.create(other, "чай.md", NewNote.Thought("на месте")).ok("a note at a free path")
+        val back = store.restore(bin().single()).ok("a restoration")
+        check(back.path != "Чай.md") { "a restored note must not take the path of another" }
+        same(listOf(task, "Чай: готов", TaskStatus.DONE), listOf(back.version.noteId, back.title, back.status), "a restoration")
+        same(emptyList<Version>(), bin(), "the trash after a restoration")
+        same(setOf(home, task, thought, other), all().keys, "notes after a restoration")
+
+        same(Status.OK, store.delete(back.version).status, "a second deletion")
+        val item = bin().single()
+        same(Status.OK, store.purge(item).status, "a purge")
+        same(Status.OK, store.purge(item).status, "a repeated purge")
+        same(emptyList<Version>(), bin(), "the trash after a purge")
+        same(setOf(home, thought, other), all().keys, "notes after a purge")
+        restart("a purge")
+    }
+}

@@ -1,17 +1,21 @@
 #!/bin/bash
 set -eu
 cd "$(dirname "$0")/.."
-./gradlew checkBoundaries :shared:linkDebugFrameworkMacosArm64
+tasks=(checkBoundaries :shared:linkDebugFrameworkMacosArm64)
+if [[ "${1:-}" == test ]]; then tasks+=(:core:contract:linkDebugFrameworkMacosArm64); fi
+./gradlew --parallel "${tasks[@]}"
 app=macosApp/build/Axonory.app
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/Demo"
 cp fixtures/*.md "$app/Contents/Resources/Demo/"
 mkdir -p "$app/Contents/Resources/ru.lproj"
 cp macosApp/Info.plist "$app/Contents/"
-compile() { xcrun swiftc -target arm64-apple-macos14.0 -F shared/build/bin/macosArm64/debugFramework -framework VaultCore "$@"; }
+core=shared
+compile() { xcrun swiftc -target arm64-apple-macos14.0 -F "$core/build/bin/macosArm64/debugFramework" -framework VaultCore "$@"; }
 compile -parse-as-library macosApp/{,files/}*.swift -o "$app/Contents/MacOS/Axonory" & jobs=($!)
 if [[ "${1:-}" == test ]]; then
     # Independent programs, so they compile at the same time.
-    compile macosApp/files/{DemoFile,LocalVault,PrivateFiles,FolderFiles}.swift macosApp/Place.swift macosApp/tests/main.swift \
+    # This one also needs the contract of the stores, which the app does not have.
+    core=core/contract compile macosApp/files/{DemoFile,LocalVault,PrivateFiles,FolderFiles}.swift macosApp/Place.swift macosApp/tests/main.swift \
         -o macosApp/build/FileTest & jobs+=($!)
     plist=macosApp/build/EditorTest.plist
     cp macosApp/Info.plist "$plist"

@@ -1,5 +1,6 @@
 package com.ifyou.axonory.files
 
+import com.ifyou.axonory.contract.StoreContract
 import com.ifyou.axonory.storage.*
 import com.ifyou.axonory.vault.*
 import com.ifyou.axonory.views.BoardController
@@ -60,6 +61,12 @@ class FolderFilesTest {
     private fun folders(root: String = "Документы") = Folders(docs, "tree", root, temporary.newFolder("app${installs++}").canonicalFile)
     private fun refusal(action: () -> Unit) = assertThrows(Refusal::class.java) { action() }.message!!
     private fun tree() = base.walk().filter { it.isFile }.associate { it.relativeTo(base).path to it.readText() }
+
+    @Test fun storeOfAFolderKeepsTheContract() {
+        base.resolve("Документы").mkdir()
+        val key = folders().create("Заметки").link.key
+        StoreContract.verify { folders(key).open().vault.store }
+    }
 
     @Test fun createdVaultIsFoundAgainAfterReinstallation() {
         base.resolve("Документы").mkdir()

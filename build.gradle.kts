@@ -9,7 +9,9 @@ val layers = mapOf(
     ":core:domain" to emptySet(),
     ":core:application" to setOf(":core:domain"),
     ":core:data" to setOf(":core:application"),
-    ":shared" to setOf(":core:domain", ":core:application", ":core:data")
+    ":shared" to setOf(":core:domain", ":core:application", ":core:data"),
+    // For tests only. The Mac framework of the contract holds the whole core.
+    ":core:contract" to setOf(":core:application", ":shared")
 )
 
 // Both apps keep everything that touches the disk in the folder files. The rest works with contracts of the core.

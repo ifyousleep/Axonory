@@ -1,5 +1,6 @@
 package com.ifyou.axonory.workflow
 
+import com.ifyou.axonory.contract.StoreContract
 import com.ifyou.axonory.knowledge.*
 import com.ifyou.axonory.vault.*
 import com.ifyou.axonory.views.*
@@ -80,6 +81,8 @@ class ScenarioTest {
     private fun task(project: Version, title: String) =
         ws.execute(CreateTask(path("$title.md"), project, title, Priority.MEDIUM)).saved!!
     private fun note(id: String) = store.notes.getValue(id)
+
+    @Test fun memoryKeepsTheContract() = StoreContract.verify { store }
 
     @Test fun thoughtBecomesTaskAndIsDone() {
         val home = project("Дом")
