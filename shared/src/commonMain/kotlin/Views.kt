@@ -1,5 +1,6 @@
 package com.ifyou.axonory.views
 
+import com.ifyou.axonory.vault.nfc
 import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.vault.WorkingVault
@@ -16,19 +17,32 @@ class InboxRow(note: KnowledgeNote) {
     val text = requireNotNull(note.inboxPreview)
 }
 
-class Backlog(index: KnowledgeIndex, selected: String?) {
+class Backlog(private val index: KnowledgeIndex, selected: String?) {
+    /** Structured fields from this snapshot. Clients must not parse TaskRow.label. */
+    fun note(id: String): KnowledgeNote? = index.get(id)
+
     private val notes = index.query()
+    val projectNotes = notes.filter { it.type == "project" && it.project != null }
+    private val byName = projectNotes.groupBy { projectKey(requireNotNull(it.project)) }
+    val destinations = byName.values.mapNotNull { it.singleOrNull() }
+        .filter { validProject(requireNotNull(it.project)) }
+    fun hasDescription(name: String) = projectKey(name) in byName
+    private val paths by lazy { notes.mapTo(mutableSetOf()) { nfc(it.path).lowercase() } }
+    fun containsPath(path: String) = nfc(path).lowercase() in paths
+
     val problems = notes.mapNotNull { note -> note.issue?.let { "${note.path} · $it" } }
     val projects = notes.filter { it.type == "task" || it.type == "project" }.mapNotNull { it.project }.distinct().sorted()
     val project = selected?.takeIf { it in projects } ?: projects.firstOrNull()
     val inbox = index.query(NoteQuery(type = "note")).filter { it.inboxPreview != null }.map(::InboxRow)
-    private val descriptions = project?.let(index::projects).orEmpty()
+    private val descriptions = project?.let { byName[projectKey(it)] }.orEmpty()
     val destination = descriptions.singleOrNull()
         ?.takeIf { it.project == project && index.projectName(it.version) != null }?.version
     /** Why Inbox notes cannot be assigned to the selected project. */
     val destinationHint = when {
         destination != null -> null
         descriptions.size > 1 -> "У проекта несколько описаний: ${descriptions.joinToString { it.path }}. Оставьте одно."
+        descriptions.isNotEmpty() && descriptions.none { it.project == project } ->
+            "Имя совпадает с другим описанием: ${descriptions.first().path}. Проверьте свойство project."
         descriptions.any { it.project == project } ->
             "Имя проекта не подходит для разбора. Уберите / и \\, пробелы по краям и лишнюю длину."
         else -> "Создайте или выберите проект с описанием для разбора"

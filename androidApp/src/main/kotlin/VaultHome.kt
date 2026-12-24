@@ -30,7 +30,7 @@ internal fun axonoryColors(dark: Boolean) = if (dark) darkColorScheme(
 )
 
 @Composable
-private fun Symbol(id: Int) = Icon(painterResource(id), contentDescription = null)
+internal fun Symbol(id: Int) = Icon(painterResource(id), contentDescription = null)
 
 @Composable
 private fun SectionIcon(section: Section) = Symbol(when (section) {
@@ -100,8 +100,11 @@ internal fun VaultHome(
                             icon = { Symbol(R.drawable.write) }, text = { Text("Записать") }
                         )
                     }
+                    if (managed && editor.section == Section.PROJECTS && editor.board != null && !editor.busy) {
+                        AddButton("Проект") { editor.beginCreation(NewCard()) }
+                    }
                     Box(Modifier.align(Alignment.BottomCenter)
-                        .padding(bottom = if (editor.section == Section.INBOX) 84.dp else 0.dp)) {
+                        .padding(bottom = if (editor.section != Section.NOTES) 84.dp else 0.dp)) {
                         CaptureNotice(editor)
                     }
                 }
@@ -166,13 +169,13 @@ private fun Choice(icon: Int, title: String, description: String, active: Boolea
 private val inset = Modifier.padding(horizontal = 20.dp)
 
 @Composable
-private fun Heading(title: String) {
+internal fun Heading(title: String) {
     Text(title, inset.padding(vertical = 12.dp).semantics { heading() },
         style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
 }
 
 @Composable
-private fun Notice(text: String) {
+internal fun Notice(text: String) {
     Text(text, inset.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
@@ -181,12 +184,13 @@ private fun SectionList(editor: Editor, onCreate: () -> Unit) {
     val board = editor.board
     val enabled = !editor.busy
     val section = editor.section
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = if (section == Section.INBOX) 104.dp else 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = if (section != Section.NOTES) 104.dp else 24.dp)) {
         item {
             Row(inset.padding(top = 8.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(section.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge,
                     fontWeight = FontWeight.Medium)
-                if (section == Section.INBOX && board != null) Text("  " + board.inbox.size,
+                if (section != Section.NOTES && board != null) Text("  " +
+                    (if (section == Section.INBOX) board.inbox.size else board.projects.size),
                     style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (editor.message.isNotEmpty()) Notice(editor.message)
@@ -228,42 +232,4 @@ private fun LazyListScope.notes(editor: Editor, onCreate: () -> Unit) {
             leadingContent = { Symbol(if (file.directory) R.drawable.folder else R.drawable.file) },
             trailingContent = { if (file.hasDraft) Text("Черновик") }) { Text(file.name) }
     }
-}
-
-@Composable
-private fun ProjectSelector(editor: Editor, board: Backlog) {
-    var expanded by remember { mutableStateOf(false) }
-    Box(inset) {
-        OutlinedButton({ expanded = true }, enabled = !editor.busy && board.projects.isNotEmpty()) {
-            Text(board.project ?: "Нет проектов")
-            Symbol(R.drawable.expand)
-        }
-        DropdownMenu(expanded, { expanded = false }) {
-            board.projects.forEach { project ->
-                DropdownMenuItem({ Text(project) }, { expanded = false; editor.backlog(project) })
-            }
-        }
-    }
-}
-
-private fun LazyListScope.projects(editor: Editor, board: Backlog) {
-    val enabled = !editor.busy
-    item {
-        ProjectSelector(editor, board)
-        if (editor.actions.isNotEmpty()) Heading("Примеры действий")
-    }
-    items(editor.actions) { action ->
-        TextButton({ editor.backlog(action.project, action.command) }, inset, enabled) { Text(action.label) }
-    }
-    if (board.project == null) return
-    fun group(title: String, rows: List<TaskRow>, action: String) {
-        item { Heading("$title · " + rows.size) }
-        items(rows) { row ->
-            TextButton({ editor.backlog(board.project, row.change) }, inset, enabled) {
-                Text("$action · " + row.label)
-            }
-        }
-    }
-    group("Открытые", board.openTasks, "Закрыть")
-    group("Готово", board.doneTasks, "Вернуть")
 }
