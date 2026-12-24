@@ -13,6 +13,6 @@ codesign --force --sign - "$app"
 if [[ "${1:-}" == test ]]; then
     xcrun swiftc -target arm64-apple-macos14.0 \
         -F shared/build/bin/macosArm64/debugFramework -framework VaultCore \
-        macosApp/DemoFile.swift macosApp/LocalVault.swift macosApp/tests/main.swift -o macosApp/build/FileTest
+        macosApp/DemoFile.swift macosApp/LocalVault.swift macosApp/PrivateFiles.swift macosApp/tests/main.swift -o macosApp/build/FileTest
     macosApp/build/FileTest
 fi

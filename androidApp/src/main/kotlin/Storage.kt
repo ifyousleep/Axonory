@@ -8,15 +8,15 @@ import dev.secondbrain.vault.*
 import java.io.File
 import java.nio.file.Files
 import java.security.MessageDigest
-import java.util.UUID
+import java.util.Base64
 
 private fun folderFor(root: File, directoryKey: String): File {
     val key = MessageDigest.getInstance("SHA-256").digest(directoryKey.encodeToByteArray()).toHexString()
     return root.resolve(key).also { check(it.isDirectory || it.mkdirs()) }
 }
 
-abstract class Storage(private val drafts: File, final override val identity: String) : Vault {
-    abstract val label: String
+abstract class Storage(private val drafts: File, final override val identity: String) : Vault, Browser {
+    abstract override val label: String
     abstract fun entries(folder: String): List<Item>
     abstract fun read(id: DocumentId): String?
 
@@ -25,7 +25,7 @@ abstract class Storage(private val drafts: File, final override val identity: St
         return folderFor(drafts, id.directoryKey).resolve(id.draftName)
     }
 
-    fun list(folder: String): List<Item> {
+    override fun list(folder: String): List<Item> {
         require(Paths.validFolder(folder))
         val key = Paths.directoryKey(identity, folder)
         val items = entries(folder)
@@ -33,7 +33,7 @@ abstract class Storage(private val drafts: File, final override val identity: St
         return checkNotNull(Paths.listing(items, names))
     }
 
-    fun open(path: String): Document {
+    override fun open(path: String): Document {
         val id = requireNotNull(Paths.document(identity, path))
         val draft = checkpoint(id)
         val data = if (Files.notExists(draft.toPath())) null else DemoFile(draft).read()
@@ -71,10 +71,8 @@ class Demo(private val root: File, drafts: File) : Storage(drafts, "demo") {
         runCatching { file(id).conflictCopy(text).name }.getOrNull()
 }
 
-class Tree(private val resolver: ContentResolver, val tree: Uri, drafts: File) :
-    Storage(drafts, "saf:$tree") {
+class Tree(private val resolver: ContentResolver, val tree: Uri, private val drafts: File) : ImportSource, ExportTarget {
     private val root = DC.getTreeDocumentId(tree)
-    override val label = root
     private data class Node(val name: String, val key: String, val directory: Boolean, val flags: Int)
 
     init {
@@ -111,12 +109,23 @@ class Tree(private val resolver: ContentResolver, val tree: Uri, drafts: File) :
         return key
     }
 
-    override fun entries(folder: String) = children(folder(folder)).map { Item(it.name, it.directory) }
+    override fun legacy(path: String): FileValue {
+        val id = requireNotNull(Paths.document("saf:$tree", path))
+        val draft = folderFor(drafts, id.directoryKey).resolve(id.draftName)
+        return FileValue(if (Files.notExists(draft.toPath())) null else DemoFile(draft).read())
+    }
 
-    override fun read(id: DocumentId): String? {
-        check(id.vault == identity)
-        val node = children(folder(id.folder)).singleOrNull { it.name == id.name } ?: return null
-        require(!node.directory)
+    override fun childrenAt(folder: String) = children(folder(folder)).map { Item(it.name, it.directory) }
+
+    override fun load(path: String, binary: Boolean): String {
+        val parent = folder(Paths.parent(path))
+        val node = children(parent).single { it.name == path.substringAfterLast('/') && !it.directory }
+        val bytes = readBytes(node)
+        return if (binary) Base64.getEncoder().encodeToString(bytes)
+        else bytes.decodeToString(throwOnInvalidSequence = true)
+    }
+
+    private fun readBytes(node: Node): ByteArray {
         val bytes = checkNotNull(resolver.openInputStream(uri(node.key))).use { input ->
             val output = java.io.ByteArrayOutputStream()
             val buffer = ByteArray(8192)
@@ -128,31 +137,36 @@ class Tree(private val resolver: ContentResolver, val tree: Uri, drafts: File) :
             }
             output.toByteArray()
         }
-        return try { bytes.decodeToString(throwOnInvalidSequence = true) }
-        catch (_: java.nio.charset.CharacterCodingException) { null }
+        return bytes
     }
 
-    override fun replace(id: DocumentId, base: Note, text: String) = try {
-        if (read(id)?.let(base::matches) == true) SaveResult.COPY_ONLY else SaveResult.CONFLICT
-    } catch (_: Exception) { SaveResult.FAILED }
-
-    override fun createCopy(id: DocumentId, text: String, conflict: Boolean): String? = runCatching {
-        check(id.vault == identity)
-        val parent = folder(id.folder)
+    override fun add(path: String, binary: Boolean, data: String?): Status {
+        require(Paths.validFolder(path) && path.isNotEmpty())
+        val parent = folder(Paths.parent(path))
+        val name = path.substringAfterLast('/')
+        if (children(parent).any { it.name.equals(name, true) }) return Status.CONFLICT
         val flags = checkNotNull(resolver.query(uri(parent), arrayOf(D.COLUMN_FLAGS), null, null, null))
             .use { check(it.moveToFirst()); it.getInt(0) }
-        check(flags and D.FLAG_DIR_SUPPORTS_CREATE != 0)
-        val kind = if (conflict) "конфликт" else "копия"
-        val name = "$kind-${UUID.randomUUID()}.md"
-        val copy = checkNotNull(Paths.document(identity, Paths.child(id.folder, name)))
-        val bytes = text.encodeToByteArray(throwOnInvalidSequence = true)
-        check(bytes.size <= 4 * 1024 * 1024 && children(parent).none { it.name.equals(name, true) })
-        val created = checkNotNull(DC.createDocument(resolver, uri(parent), "text/markdown", name))
+        if (flags and D.FLAG_DIR_SUPPORTS_CREATE == 0) return Status.ACCESS
+        val mime = when {
+            data == null -> D.MIME_TYPE_DIR
+            binary -> "application/octet-stream"
+            else -> "text/markdown"
+        }
+        val created = checkNotNull(DC.createDocument(resolver, uri(parent), mime, name))
         val node = children(parent).single { it.name == name }
-        check(!node.directory && created == uri(node.key) && node.flags and D.FLAG_SUPPORTS_WRITE != 0)
-        check(read(copy) == "")
-        checkNotNull(resolver.openOutputStream(created, "wt")).use { it.write(bytes) }
-        check(read(copy) == text)
-        name
-    }.getOrNull()
+        check(created == uri(node.key) && node.directory == (data == null))
+        if (data != null) {
+            check(node.flags and D.FLAG_SUPPORTS_WRITE != 0 && readBytes(node).isEmpty())
+            val bytes = if (binary) Base64.getDecoder().decode(data)
+                else data.encodeToByteArray(throwOnInvalidSequence = true)
+            val descriptor = checkNotNull(resolver.openFileDescriptor(created, "rw"))
+            android.os.ParcelFileDescriptor.AutoCloseOutputStream(descriptor).use {
+                check(it.channel.size() == 0L)
+                it.write(bytes)
+            }
+            check(readBytes(node).contentEquals(bytes))
+        }
+        return Status.OK
+    }
 }

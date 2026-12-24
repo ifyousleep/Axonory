@@ -1,0 +1,75 @@
+package dev.secondbrain.prototype
+
+import dev.secondbrain.vault.*
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.security.MessageDigest
+import java.util.Base64
+import java.util.UUID
+
+interface Browser {
+    val label: String
+    fun list(folder: String): List<Item>
+    fun open(path: String): Document
+}
+
+class WorkingBrowser(val vault: WorkingVault) : Browser {
+    override val label = "Рабочий · " + vault.identity.take(8)
+    override fun list(folder: String) = vault.list(folder).checked().items
+    override fun open(path: String) = requireNotNull(vault.read(path).checked().document)
+}
+
+fun VaultResult.checked() = apply { check(status == Status.OK) { status.name } }
+
+class PrivateFiles(private val root: File) : WorkingFiles {
+    override val identity = root.name
+    init {
+        require(UUID.fromString(identity).toString() == identity)
+        require(root.absoluteFile == root.canonicalFile && Files.isDirectory(root.toPath(), NOFOLLOW_LINKS))
+    }
+
+    override fun digest(text: String) =
+        MessageDigest.getInstance("SHA-256").digest(text.encodeToByteArray()).toHexString()
+
+    private fun file(name: String): File {
+        require(Paths.validName(name) && root.canonicalFile == root.absoluteFile)
+        return root.resolve(name)
+    }
+
+    override fun fetch(name: String) = FileValue(get(name))
+
+    private fun get(name: String): String? {
+        val path = file(name).toPath()
+        if (Files.notExists(path, NOFOLLOW_LINKS)) return null
+        require(Files.isRegularFile(path, NOFOLLOW_LINKS) && Files.size(path) <= 16 * 1024 * 1024)
+        val bytes = Files.readAllBytes(path)
+        return if (name.endsWith(".bin")) Base64.getEncoder().encodeToString(bytes)
+        else bytes.decodeToString(throwOnInvalidSequence = true)
+    }
+
+    override fun put(name: String, expected: String?, value: String?): Status {
+        val path = file(name).toPath()
+        if (value == null) {
+            require(name.endsWith(".draft") && expected != null)
+            if (get(name) != expected) return Status.CONFLICT
+            Files.delete(path)
+        } else {
+            val bytes = if (name.endsWith(".bin")) Base64.getDecoder().decode(value)
+                else value.encodeToByteArray(throwOnInvalidSequence = true)
+            require(bytes.size <= if (name.endsWith(".draft")) 16 * 1024 * 1024 else 4194304)
+            val temp = File.createTempFile("stage", ".tmp", root)
+            try {
+                temp.outputStream().use { it.write(bytes); it.fd.sync() }
+                if (get(name) != expected) return Status.CONFLICT
+                if (expected == null) Files.move(temp.toPath(), path)
+                else {
+                    if (!Files.isWritable(path)) return Status.ACCESS
+                    Files.move(temp.toPath(), path, ATOMIC_MOVE)
+                }
+            } finally { temp.delete() }
+        }
+        return if (get(name) == value) Status.OK else Status.FAILED
+    }
+}
