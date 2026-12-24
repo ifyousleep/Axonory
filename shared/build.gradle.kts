@@ -16,3 +16,8 @@ kotlin {
     sourceSets.commonMain.dependencies { for (layer in layers) api(project(layer)) }
     sourceSets.commonTest.dependencies { implementation(kotlin("test")) }
 }
+
+// The documented commands name this module only and must still run every test of the core.
+for (name in listOf("allTests", "jvmTest", "macosArm64Test")) {
+    tasks.named(name) { dependsOn(layers.map { "$it:$name" }) }
+}
