@@ -71,15 +71,24 @@ class Demo(private val root: File, drafts: File) : Storage(drafts, "demo") {
         runCatching { file(id).conflictCopy(text).name }.getOrNull()
 }
 
-class Tree(private val resolver: ContentResolver, val tree: Uri, private val drafts: File) : ImportSource, ExportTarget {
-    private val root = DC.getTreeDocumentId(tree)
-    private data class Node(val name: String, val key: String, val directory: Boolean, val flags: Int)
+internal class Node(val name: String, val key: String, val directory: Boolean, val flags: Int = -1, val stamp: Stamp? = null)
 
-    // One instance serves one import or export, so a listing is requested only once per folder.
-    private val listings = mutableMapOf<String, List<Node>>()
-    private val created = mutableMapOf("" to root)
-    /** Exported entries whose names the provider had to change, for example because of a question mark. */
-    val renamed = mutableListOf<String>()
+/** Tells a changed file from an unchanged one without reading it. */
+internal data class Stamp(val modified: Long, val size: Long)
+
+/** The few operations of a document provider that the app relies on. A key is the path of a document. */
+internal interface Docs {
+    fun children(parent: String): List<Node>
+    fun read(key: String): ByteArray
+    /** Never overwrites. Null data makes a directory. The provider may choose another name, so check the result. */
+    fun create(parent: String, name: String, data: ByteArray?): Node
+    fun rename(key: String, name: String): Node
+    fun delete(key: String)
+}
+
+/** One granted folder of the primary volume. */
+internal class Saf(private val resolver: ContentResolver, val tree: Uri) : Docs {
+    val root: String = DC.getTreeDocumentId(tree)
 
     init {
         require(tree.authority == "com.android.externalstorage.documents" &&
@@ -89,18 +98,18 @@ class Tree(private val resolver: ContentResolver, val tree: Uri, private val dra
 
     private fun uri(key: String) = DC.buildDocumentUriUsingTree(tree, key)
 
-    private fun children(parent: String) = listings.getOrPut(parent) { query(parent) }
-
-    private fun query(parent: String): List<Node> {
+    override fun children(parent: String): List<Node> {
         val rows = mutableListOf<Node>()
-        val columns = arrayOf(D.COLUMN_DISPLAY_NAME, D.COLUMN_DOCUMENT_ID, D.COLUMN_MIME_TYPE, D.COLUMN_FLAGS)
+        val columns = arrayOf(D.COLUMN_DISPLAY_NAME, D.COLUMN_DOCUMENT_ID, D.COLUMN_MIME_TYPE, D.COLUMN_FLAGS,
+            D.COLUMN_LAST_MODIFIED, D.COLUMN_SIZE)
         val query = DC.buildChildDocumentsUriUsingTree(tree, parent)
         checkNotNull(resolver.query(query, columns, null, null, null)).use { cursor ->
             while (cursor.moveToNext()) {
                 val name = cursor.getString(0)
                 val key = cursor.getString(1)
                 require(Paths.validName(name) && key == "$parent/$name")
-                rows += Node(name, key, cursor.getString(2) == D.MIME_TYPE_DIR, cursor.getInt(3))
+                rows += Node(name, key, cursor.getString(2) == D.MIME_TYPE_DIR, cursor.getInt(3),
+                    if (cursor.isNull(4) || cursor.isNull(5)) null else Stamp(cursor.getLong(4), cursor.getLong(5)))
             }
             check(!cursor.extras.getBoolean(DC.EXTRA_LOADING) && !cursor.extras.containsKey(DC.EXTRA_ERROR))
         }
@@ -108,9 +117,81 @@ class Tree(private val resolver: ContentResolver, val tree: Uri, private val dra
         return rows
     }
 
+    override fun read(key: String): ByteArray = checkNotNull(resolver.openInputStream(uri(key))).use { input ->
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        while (true) {
+            val n = input.read(buffer)
+            if (n < 0) break
+            check(output.size() + n <= 4 * 1024 * 1024)
+            output.write(buffer, 0, n)
+        }
+        output.toByteArray()
+    }
+
+    fun describe(key: String): Node {
+        val columns = arrayOf(D.COLUMN_DISPLAY_NAME, D.COLUMN_MIME_TYPE, D.COLUMN_FLAGS)
+        return checkNotNull(resolver.query(uri(key), columns, null, null, null)).use {
+            check(it.moveToFirst())
+            Node(it.getString(0), key, it.getString(1) == D.MIME_TYPE_DIR, it.getInt(2))
+        }
+    }
+
+    override fun create(parent: String, name: String, data: ByteArray?): Node {
+        val mime = when {
+            data == null -> D.MIME_TYPE_DIR
+            name.endsWith(".md", true) -> "text/markdown"
+            else -> "application/octet-stream"
+        }
+        // The provider never overwrites. It replaces characters that FAT forbids, so trust the returned document.
+        val document = checkNotNull(DC.createDocument(resolver, uri(parent), mime, name))
+        val key = DC.getDocumentId(document)
+        val node = describe(key)
+        check(document == uri(key) && Paths.validName(node.name) && key == "$parent/${node.name}" &&
+            node.directory == (data == null))
+        if (data != null) {
+            check(node.flags and D.FLAG_SUPPORTS_WRITE != 0 && read(key).isEmpty())
+            val descriptor = checkNotNull(resolver.openFileDescriptor(document, "rw"))
+            android.os.ParcelFileDescriptor.AutoCloseOutputStream(descriptor).use {
+                check(it.channel.size() == 0L)
+                it.write(data)
+                descriptor.fileDescriptor.sync()
+            }
+            check(read(key).contentEquals(data))
+        }
+        return node
+    }
+
+    override fun rename(key: String, name: String): Node {
+        val parent = key.substringBeforeLast('/')
+        val renamed = try {
+            DC.getDocumentId(checkNotNull(DC.renameDocument(resolver, uri(key), name)))
+        } catch (e: Exception) {
+            // Android 9 renames the file and then fails looking for it under the old name. Only a listing tells.
+            val nodes = runCatching { children(parent) }.getOrElse { throw e }
+            if (nodes.any { it.key == key }) throw e
+            (nodes.find { it.name == name } ?: throw e).key
+        }
+        return describe(renamed).also { check(it.key == "$parent/${it.name}") }
+    }
+
+    override fun delete(key: String) = check(DC.deleteDocument(resolver, uri(key)))
+}
+
+class Tree(resolver: ContentResolver, val tree: Uri, private val drafts: File) : ImportSource, ExportTarget {
+    private val docs = Saf(resolver, tree)
+
+    // One instance serves one import or export, so a listing is requested only once per folder.
+    private val listings = mutableMapOf<String, List<Node>>()
+    private val created = mutableMapOf("" to docs.root)
+    /** Exported entries whose names the provider had to change, for example because of a question mark. */
+    val renamed = mutableListOf<String>()
+
+    private fun children(parent: String) = listings.getOrPut(parent) { docs.children(parent) }
+
     private fun folder(path: String): String {
         require(Paths.validFolder(path))
-        var key = root
+        var key = docs.root
         if (path.isNotEmpty()) for (part in path.split('/')) {
             key = children(key).single { it.name == part && it.directory }.key
         }
@@ -128,32 +209,9 @@ class Tree(private val resolver: ContentResolver, val tree: Uri, private val dra
     override fun load(path: String, binary: Boolean): String {
         val parent = folder(Paths.parent(path))
         val node = children(parent).single { it.name == path.substringAfterLast('/') && !it.directory }
-        val bytes = readBytes(node.key)
+        val bytes = docs.read(node.key)
         return if (binary) Base64.getEncoder().encodeToString(bytes)
         else bytes.decodeToString(throwOnInvalidSequence = true)
-    }
-
-    private fun readBytes(key: String): ByteArray {
-        val bytes = checkNotNull(resolver.openInputStream(uri(key))).use { input ->
-            val output = java.io.ByteArrayOutputStream()
-            val buffer = ByteArray(8192)
-            while (true) {
-                val n = input.read(buffer)
-                if (n < 0) break
-                check(output.size() + n <= 4 * 1024 * 1024)
-                output.write(buffer, 0, n)
-            }
-            output.toByteArray()
-        }
-        return bytes
-    }
-
-    private fun describe(key: String): Node {
-        val columns = arrayOf(D.COLUMN_DISPLAY_NAME, D.COLUMN_MIME_TYPE, D.COLUMN_FLAGS)
-        return checkNotNull(resolver.query(uri(key), columns, null, null, null)).use {
-            check(it.moveToFirst())
-            Node(it.getString(0), key, it.getString(1) == D.MIME_TYPE_DIR, it.getInt(2))
-        }
     }
 
     override fun add(path: String, binary: Boolean, data: String?): Status {
@@ -161,31 +219,12 @@ class Tree(private val resolver: ContentResolver, val tree: Uri, private val dra
         if (path in created) return Status.CONFLICT
         val parent = checkNotNull(created[Paths.parent(path)])
         val name = path.substringAfterLast('/')
-        if (describe(parent).flags and D.FLAG_DIR_SUPPORTS_CREATE == 0) return Status.ACCESS
-        val mime = when {
-            data == null -> D.MIME_TYPE_DIR
-            binary -> "application/octet-stream"
-            else -> "text/markdown"
-        }
-        // The provider never overwrites. It replaces characters that FAT forbids, so trust the returned document.
-        val document = checkNotNull(DC.createDocument(resolver, uri(parent), mime, name))
-        val key = DC.getDocumentId(document)
-        val node = describe(key)
-        check(document == uri(key) && Paths.validName(node.name) && key == "$parent/${node.name}" &&
-            node.directory == (data == null))
-        created[path] = key
+        if (docs.describe(parent).flags and D.FLAG_DIR_SUPPORTS_CREATE == 0) return Status.ACCESS
+        val node = docs.create(parent, name, data?.let {
+            if (binary) Base64.getDecoder().decode(it) else it.encodeToByteArray(throwOnInvalidSequence = true)
+        })
+        created[path] = node.key
         if (node.name != name) renamed += "$path → ${node.name}"
-        if (data != null) {
-            check(node.flags and D.FLAG_SUPPORTS_WRITE != 0 && readBytes(key).isEmpty())
-            val bytes = if (binary) Base64.getDecoder().decode(data)
-                else data.encodeToByteArray(throwOnInvalidSequence = true)
-            val descriptor = checkNotNull(resolver.openFileDescriptor(document, "rw"))
-            android.os.ParcelFileDescriptor.AutoCloseOutputStream(descriptor).use {
-                check(it.channel.size() == 0L)
-                it.write(bytes)
-            }
-            check(readBytes(key).contentEquals(bytes))
-        }
         return Status.OK
     }
 }

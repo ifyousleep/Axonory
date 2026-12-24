@@ -202,6 +202,8 @@ final class InterruptedFiles: NSObject, WorkingFiles {
     let disk: PrivateFiles
     var identity: String { disk.identity }
     init(_ disk: PrivateFiles) { self.disk = disk }
+    let visible = false
+    func mkdir(path: String) throws -> Status { .ok }
     func digest(text: String) -> String { disk.digest(text: text) }
     func fetch(name: String) throws -> FileValue { try disk.fetch(name: name) }
     func put(name: String, expected: String?, value: String?) throws -> Status {
@@ -266,6 +268,121 @@ func namesAndSkippedEntries() throws {
     print("Names and skipped entries OK")
 }
 try namesAndSkippedEntries()
+
+// A vault in a folder of the user. Private data of the app may disappear at any moment.
+func folderVault() throws {
+    let fs = FileManager.default
+    let base = root.appendingPathComponent("folders")
+    let place = base.appendingPathComponent("Документы")
+    try fs.createDirectory(at: place, withIntermediateDirectories: true)
+    var installs = 0
+    func fresh() -> URL { installs += 1; return base.appendingPathComponent("app\(installs)/Folders") }
+    func refusal(_ work: () throws -> Void) -> String {
+        do { try work() } catch { return (error as? Refusal)?.text ?? "\(error)" }
+        return ""
+    }
+    func tree() throws -> [String: Data] {
+        var result = [String: Data]()
+        for path in try fs.subpathsOfDirectory(atPath: place.path) {
+            result[path] = fs.contents(atPath: place.appendingPathComponent(path).path) ?? Data()
+        }
+        return result
+    }
+    let (vault, home, _) = try FolderFiles.create(at: place.appendingPathComponent("Заметки"), drafts: fresh())
+    let file = home.appendingPathComponent("Мой ёж.md")
+    let first = vault.create(path: "Мой ёж.md", text: "один").document!
+    try fs.setAttributes([.posixPermissions: 0o640], ofItemAtPath: file.path)
+    precondition(setxattr(file.path, "user.tag", "x", 1, 0, 0) == 0)
+    let saved = first.save(value: "два").document
+    precondition(try! String(contentsOf: file, encoding: .utf8) == "два")
+    // The file keeps what its owner has set on it.
+    precondition(try! fs.attributesOfItem(atPath: file.path)[.posixPermissions] as! Int == 0o640)
+    precondition(getxattr(file.path, "user.tag", nil, 0, 0, 0) == 1)
+    precondition(saved.checkpoint(value: "черновик"))
+    precondition(try! tree().values.allSatisfy { !String(decoding: $0, as: UTF8.self).contains("черновик") })
+    precondition(try! fs.contentsOfDirectory(atPath: home.path).sorted() == [".axonory", "Мой ёж.md"])
+
+    // Removed and installed again: the same identity, the confirmed text, no draft and no second copy.
+    let before = try tree()
+    let (again, _) = try FolderFiles.open(home, drafts: fresh())
+    let note = again.read(path: "Мой ёж.md").document!
+    precondition(again.identity == vault.identity && note.version == saved.version && note.initial == "два")
+    precondition(again.previous(version: note.version!).text == "один")
+    precondition(try! tree() == before)
+
+    // An edit from outside is taken over, but never against a draft.
+    try Data("снаружи".utf8).write(to: file)
+    precondition(again.read(path: "Мой ёж.md").document!.body == "снаружи")
+    let mine = again.read(path: "Мой ёж.md").document!
+    precondition(mine.checkpoint(value: "моё"))
+    try Data("снаружи 2".utf8).write(to: file)
+    precondition(mine.save(value: "моё").status == .conflict)
+    precondition(try! String(contentsOf: file, encoding: .utf8) == "снаружи 2")
+    let taken = mine.acceptDisk().document
+    let moved = again.rename(version: taken.version!, path: "Ёж.md").document!
+    precondition(moved.version!.noteId == note.version!.noteId && !fs.fileExists(atPath: file.path))
+    let other = again.create(path: "ёж.md", text: "")
+    precondition(other.status == .conflict)
+    try fs.createSymbolicLink(at: home.appendingPathComponent("link.md"), withDestinationURL: base)
+    precondition(again.create(path: "link.md", text: "").status == .conflict)
+    try fs.removeItem(at: home.appendingPathComponent("link.md"))
+
+    // Folders that are not ours stay as they are.
+    let foreign = place.appendingPathComponent("Obsidian")
+    try fs.createDirectory(at: foreign.appendingPathComponent(".obsidian"), withIntermediateDirectories: true)
+    try Data("чужое".utf8).write(to: foreign.appendingPathComponent("a.md"))
+    let all = try tree()
+    precondition(refusal { _ = try FolderFiles.open(foreign, drafts: fresh()) }.contains("пока не поддерживается"))
+    precondition(refusal { _ = try FolderFiles.open(place, drafts: fresh()) }.contains("Заметки"))
+    precondition(refusal { _ = try FolderFiles.open(place.appendingPathComponent("Нет"), drafts: fresh()) }.contains("недоступна"))
+    precondition(refusal { _ = try FolderFiles.create(at: foreign, drafts: fresh()) }.contains("уже есть"))
+    precondition(refusal { _ = try FolderFiles.create(at: home, drafts: fresh()) }.contains("уже есть хранилище"))
+    precondition(refusal { _ = try FolderFiles.create(at: home.appendingPathComponent("Внутри"), drafts: fresh()) }.contains("внутри хранилища"))
+    precondition(refusal { _ = try FolderFiles.create(at: place.appendingPathComponent(".скрытое"), drafts: fresh()) }.contains("имя"))
+    let own = fresh()
+    precondition(refusal { _ = try FolderFiles.create(at: own.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("app\(installs)"), drafts: own) }.contains("служебных"))
+    precondition(try! tree() == all)
+
+    // A place without write access leaves nothing behind, neither does a damaged registry get replaced.
+    try fs.setAttributes([.posixPermissions: 0o500], ofItemAtPath: foreign.path)
+    precondition(!refusal { _ = try FolderFiles.create(at: foreign.appendingPathComponent("Новое"), drafts: fresh()) }.isEmpty)
+    try fs.setAttributes([.posixPermissions: 0o700], ofItemAtPath: foreign.path)
+    let index = home.appendingPathComponent(".axonory/index")
+    let registry = try Data(contentsOf: index)
+    try Data("?".utf8).write(to: index)
+    precondition(refusal { _ = try FolderFiles.open(home, drafts: fresh()) }.contains("повреждена"))
+    precondition(try! Data(contentsOf: index) == Data("?".utf8))
+    try registry.write(to: index)
+
+    // An empty folder made in the Finder is used as it is.
+    let empty = place.appendingPathComponent("Пустая")
+    try fs.createDirectory(at: empty, withIntermediateDirectories: false)
+    try Data().write(to: empty.appendingPathComponent(".DS_Store"))
+    let (copy, there, _) = try FolderFiles.create(at: empty, drafts: fresh(), from: again)
+    precondition(FolderFiles.same(there, empty) && copy.identity != again.identity)
+    precondition(copy.read(path: "Ёж.md").document!.version!.noteId == note.version!.noteId)
+
+    // A folder deleted in the Finder takes its notes along: they are gone, not unreadable.
+    let origin = base.appendingPathComponent("origin"), nested = place.appendingPathComponent("С папкой")
+    try fs.createDirectory(at: origin.appendingPathComponent("Дом"), withIntermediateDirectories: true)
+    try Data("ё".utf8).write(to: origin.appendingPathComponent("Дом/a.md"))
+    let hidden = base.appendingPathComponent(UUID().uuidString.lowercased())
+    try fs.createDirectory(at: hidden, withIntermediateDirectories: false)
+    let inner = WorkingVault(files: try PrivateFiles(hidden))
+    let filled = try LocalVault(root: origin, drafts: base.appendingPathComponent("other/d"))
+    precondition(inner.initialize(source: filled).status == .ok)
+    let (outer, _, _) = try FolderFiles.create(at: nested, drafts: fresh(), from: inner)
+    precondition(outer.read(path: "Дом/a.md").document!.body == "ё")
+    try fs.removeItem(at: nested.appendingPathComponent("Дом"))
+    precondition(outer.read(path: "Дом/a.md").document?.missing == true)
+
+    // The Finder renames the folder. The link still leads to it.
+    let link = FolderLink(home)
+    try fs.moveItem(at: home, to: place.appendingPathComponent("Другое имя"))
+    precondition(try! FolderFiles.open(link.url, drafts: fresh()).0.identity == vault.identity)
+    print("Folder vault OK")
+}
+try folderVault()
 
 // Where the window returns after a restart.
 let composed = "\u{439}", decomposed = "\u{438}\u{306}"

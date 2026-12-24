@@ -1,0 +1,230 @@
+package com.ifyou.axonory
+
+import com.ifyou.axonory.vault.*
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+/** Behaves like the storage provider of the system: never overwrites, renames to a free name. */
+private class DiskDocs(private val base: File) : Docs {
+    var budget = Int.MAX_VALUE
+    var before: (String) -> Unit = {}
+    private fun file(key: String) = base.resolve(key)
+    private fun change(name: String) {
+        before(name)
+        if (budget-- <= 0) error("stopped")
+    }
+    private fun free(parent: File, name: String) = generateSequence(0) { it + 1 }
+        .map { parent.resolve(if (it == 0) name else "$name ($it)") }.first { !it.exists() }
+    private fun node(file: File) = Node(file.name, file.relativeTo(base).path, file.isDirectory,
+        stamp = Stamp(file.lastModified(), file.length()))
+
+    override fun children(parent: String) = checkNotNull(file(parent).listFiles()).map(::node)
+    val reads = java.util.concurrent.atomic.AtomicInteger()
+    override fun read(key: String) = file(key).readBytes().also { if (key.endsWith(".md")) reads.incrementAndGet() }
+    override fun create(parent: String, name: String, data: ByteArray?): Node {
+        val target = free(file(parent).also { check(it.isDirectory) }, name.replace('?', '_'))
+        if (data == null) {
+            change("mkdir")
+            check(target.mkdir())
+        } else {
+            // A stop may leave an empty file or a part of the text.
+            change("create"); target.createNewFile()
+            change("part"); target.writeBytes(data.copyOf(data.size / 2))
+            change("write"); target.writeBytes(data)
+        }
+        return node(target)
+    }
+    override fun rename(key: String, name: String): Node {
+        change("rename")
+        val target = free(file(key).parentFile!!, name)
+        check(file(key).renameTo(target))
+        return node(target)
+    }
+    override fun delete(key: String) {
+        change("delete")
+        check(file(key).deleteRecursively())
+    }
+}
+
+class FolderFilesTest {
+    @get:Rule val temporary = TemporaryFolder()
+    private val base by lazy { temporary.newFolder("disk").canonicalFile }
+    private val docs by lazy { DiskDocs(base) }
+    private var installs = 0
+    /** Every installation starts with empty private data. */
+    private fun folders(root: String = "Документы") = Folders(docs, "tree", root, temporary.newFolder("app${installs++}").canonicalFile)
+    private fun refusal(action: () -> Unit) = assertThrows(Refusal::class.java) { action() }.message!!
+    private fun tree() = base.walk().filter { it.isFile }.associate { it.relativeTo(base).path to it.readText() }
+
+    @Test fun createdVaultIsFoundAgainAfterReinstallation() {
+        base.resolve("Документы").mkdir()
+        val opened = folders().create("Заметки")
+        assertEquals("Документы/Заметки", opened.link.key)
+        assertEquals("Заметки", opened.link.name)
+        val doc = opened.vault.create("Мысль.md", "один").document!!.save("два").document
+        assertEquals("два", base.resolve("Документы/Заметки/Мысль.md").readText())
+        assertTrue(doc.checkpoint("черновик"))
+        assertFalse(tree().values.any { "черновик" in it })
+        val again = folders("Документы/Заметки").open()
+        assertEquals(opened.vault.identity, again.vault.identity)
+        val note = again.vault.read("Мысль.md").document!!
+        assertEquals(doc.version, note.version)
+        assertEquals("два", note.initial)
+        assertEquals("один", again.vault.previous(note.version!!).text)
+        assertTrue(note.save("три").success)
+        assertEquals("три", base.resolve("Документы/Заметки/Мысль.md").readText())
+    }
+
+    @Test fun emptyFolderWithTheSameNameIsUsedAsItIs() {
+        base.resolve("Документы/Заметки").mkdirs()
+        assertEquals("Документы/Заметки", folders("Документы/Заметки").create("Заметки").link.key)
+        base.resolve("Документы/Дом").mkdirs()
+        assertEquals("Документы/Дом", folders().create("дом").link.key)
+        assertTrue(refusal { folders("Документы/Дом").create("Другое") }.contains("уже есть хранилище"))
+    }
+
+    @Test fun foreignFoldersAreRefusedAndStayUntouched() {
+        base.resolve("Документы/Obsidian/.obsidian").mkdirs()
+        base.resolve("Документы/Obsidian/a.md").writeText("чужое")
+        base.resolve("Битое/.axonory").mkdirs()
+        base.resolve("Битое/.axonory/index").writeText("?")
+        folders().create("Моё")
+        val before = tree()
+        docs.budget = 0
+        assertTrue(refusal { folders("Документы/Obsidian").open() }.contains("пока не поддерживается"))
+        assertTrue(refusal { folders().open() }.contains("Моё"))
+        assertTrue(refusal { folders("Битое").open() }.contains("повреждена"))
+        assertTrue(refusal { folders("Документы/Нет").open() }.contains("Нет доступа"))
+        assertTrue(refusal { folders().create("Obsidian") }.contains("уже есть"))
+        assertTrue(refusal { folders().create("a/b") }.contains("имя"))
+        assertEquals(before, tree())
+    }
+
+    @Test fun failedCreationLeavesNothing() {
+        base.resolve("Документы").mkdir()
+        for (stop in 0..6) {
+            docs.budget = stop
+            val result = runCatching { folders().create("Заметки") }
+            docs.budget = Int.MAX_VALUE
+            if (result.isSuccess) continue
+            // The app may also have been stopped before it could clean up. What is left is no vault or an empty one.
+            base.resolve("Документы").listFiles()!!.forEach {
+                val left = runCatching { folders("Документы/${it.name}").open() }
+                left.onSuccess { found -> assertTrue(found.vault.list("").checked().items.isEmpty()) }
+                    .onFailure { error -> assertTrue("$error", error is Refusal) }
+                it.deleteRecursively()
+            }
+        }
+        base.resolve("Документы").listFiles()!!.forEach { it.deleteRecursively() }
+        assertEquals("Заметки", folders().create("Заметки").link.name)
+    }
+
+    /** Stop before every change on the disk, with half written files, and open the folder on a new installation. */
+    @Test fun anyStopKeepsConfirmedText() {
+        fun run(work: (WorkingVault) -> Unit): Int {
+            var stop = 0
+            while (true) {
+                base.listFiles()!!.forEach { it.deleteRecursively() }
+                base.resolve("Документы").mkdir()
+                docs.budget = Int.MAX_VALUE
+                val vault = folders().create("Заметки").vault
+                vault.create("a.md", "старый").document!!
+                docs.budget = stop
+                work(vault)
+                if (docs.budget > 0) return stop
+                docs.budget = Int.MAX_VALUE
+                val again = folders("Документы/Заметки").open().vault
+                val items = again.list("").checked().items.map { it.name }
+                assertTrue("step $stop $items", items.any { it == "a.md" || it == "b.md" })
+                for (name in items) {
+                    val note = again.read(name).document!!
+                    assertFalse("step $stop", note.conflict)
+                    assertTrue(note.body, note.body in listOf("старый", "новый текст"))
+                    assertEquals(note.body, base.resolve("Документы/Заметки/$name").readText())
+                    assertTrue(note.save(note.body + "!").success)
+                }
+                val shown = base.resolve("Документы/Заметки").listFiles()!!.map { it.name }.filter { !it.startsWith(".") }
+                assertEquals("step $stop", items.sorted(), shown.sorted())
+                stop++
+            }
+        }
+        assertTrue(run { it.read("a.md").document!!.save("новый текст") } > 15)
+        assertTrue(run { it.create("b.md", "новый текст") } > 10)
+        assertTrue(run { it.rename(it.read("a.md").document!!.version!!, "b.md") } > 10)
+    }
+
+    @Test fun editFromOutsideDuringASaveIsNotOverwritten() {
+        base.resolve("Документы").mkdir()
+        val vault = folders().create("Заметки").vault
+        val doc = vault.create("a.md", "старый").document!!
+        val file = base.resolve("Документы/Заметки/a.md")
+        docs.before = { if (it == "write" && file.parentFile!!.listFiles()!!.any { f -> f.name.startsWith(".a.md.") }) file.writeText("чужой") }
+        assertEquals(Status.CONFLICT, doc.save("мой").status)
+        docs.before = {}
+        assertEquals("чужой", file.readText())
+        assertEquals("мой", vault.read("a.md").document!!.initial)
+        assertEquals(listOf(".axonory", "a.md"), file.parentFile!!.list()!!.sorted())
+    }
+
+    @Test fun aScanReadsOnlyChangedNotesAgain() {
+        base.resolve("Документы").mkdir()
+        val vault = folders().create("Заметки").vault
+        val home = base.resolve("Документы/Заметки")
+        repeat(20) {
+            vault.create("$it.md", "текст $it")
+            home.resolve("$it.md").setLastModified(1_000_000L)
+        }
+        val store = FolderStore(docs, "Документы/Заметки") { error("nothing to recover") }
+        fun scan() = store.readAll(List(20) { "/$it.md" }).entries
+            .mapNotNull { (name, bytes) -> bytes?.let { name.drop(1) to it.decodeToString() } }.toMap()
+        val first = scan()
+        assertEquals(20, first.size)
+        docs.reads.set(0)
+        assertEquals(first, scan())
+        assertEquals(0, docs.reads.get())
+        home.resolve("3.md").writeText("другой 3") // just now, so it is not trusted yet
+        home.resolve("4.md").delete()
+        assertEquals("другой 3", scan()["3.md"])
+        home.resolve("3.md").writeText("другое 3")
+        assertEquals("другое 3", scan()["3.md"])
+        assertFalse("4.md" in scan())
+        assertTrue(docs.reads.get() < 10)
+        // Saving never relies on the memory.
+        val doc = vault.read("5.md").document!!
+        home.resolve("5.md").apply { writeText("чужой 5"); setLastModified(1_000_000L) }
+        assertEquals(Status.CONFLICT, doc.save("мой").status)
+        assertEquals("чужой 5", home.resolve("5.md").readText())
+    }
+
+    @Test fun nameTakenDuringCreationIsNotOverwritten() {
+        base.resolve("Документы").mkdir()
+        val vault = folders().create("Заметки").vault
+        val file = base.resolve("Документы/Заметки/a.md")
+        docs.before = { if (it == "rename" && file.parentFile!!.listFiles()!!.any { f -> f.name.startsWith(".a.md.") }) file.writeText("чужой") }
+        assertNotEquals(Status.OK, vault.create("a.md", "мой").status)
+        docs.before = {}
+        assertEquals("чужой", file.readText())
+    }
+
+    @Test fun privateVaultIsCopiedWithAttachments() {
+        base.resolve("Документы").mkdir()
+        val root = temporary.newFolder(java.util.UUID.randomUUID().toString()).canonicalFile
+        val old = WorkingVault(PrivateFiles(root))
+        old.initialize(object : ImportSource {
+            override fun legacy(path: String) = FileValue(null)
+            override fun childrenAt(folder: String) = if (folder == "") listOf(Item("Дом", true)) else listOf(Item("x.png", false), Item("a.md", false))
+            override fun load(path: String, binary: Boolean) = if (binary) "AP8=" else "текст"
+        }).checked()
+        val next = folders().create("Копия", old)
+        assertEquals("", next.report)
+        assertArrayEquals(byteArrayOf(0, -1), base.resolve("Документы/Копия/Дом/x.png").readBytes())
+        assertEquals(old.read("Дом/a.md").document!!.version!!.noteId, next.vault.read("Дом/a.md").document!!.version!!.noteId)
+        assertNotEquals(old.identity, next.vault.identity)
+        // Without the folder its notes are deleted, not unreadable.
+        base.resolve("Документы/Копия/Дом").deleteRecursively()
+        assertTrue(next.vault.read("Дом/a.md").document!!.missing)
+    }
+}

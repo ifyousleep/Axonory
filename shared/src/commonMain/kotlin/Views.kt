@@ -18,7 +18,7 @@ class InboxRow(note: KnowledgeNote) {
     val text = requireNotNull(note.inboxPreview)
 }
 
-class Backlog(private val index: KnowledgeIndex, selected: String?) {
+class Backlog(private val index: KnowledgeIndex, selected: String?, unread: List<Problem> = emptyList()) {
     /** Structured fields from this snapshot. Clients must not parse TaskRow.label. */
     fun note(id: String): KnowledgeNote? = index.get(id)
 
@@ -31,7 +31,13 @@ class Backlog(private val index: KnowledgeIndex, selected: String?) {
     private val paths by lazy { notes.mapTo(mutableSetOf()) { nfc(it.path).lowercase() } }
     fun containsPath(path: String) = nfc(path).lowercase() in paths
 
-    val problems = notes.mapNotNull { note -> note.issue?.let { "${note.path} · $it" } }
+    /** What was found, for the user who opens a vault again. */
+    val summary = "Проекты: ${projectNotes.size} · задачи: ${notes.count { it.type == "task" }} · " +
+        "записи и заметки: ${notes.count { it.type != "task" && it.type != "project" }}"
+    /** Nothing has been written yet, so the window offers the first step. */
+    val blank = notes.isEmpty() && unread.isEmpty()
+
+    val problems = unread.map { it.toString() } + notes.mapNotNull { note -> note.issue?.let { "${note.path} · $it" } }
     val projects = notes.filter { it.type == "task" || it.type == "project" }.mapNotNull { it.project }.distinct().sorted()
     val project = selected?.takeIf { it in projects } ?: projects.firstOrNull()
     val inbox = index.query(NoteQuery(type = "note")).filter { it.inboxPreview != null }.map(::InboxRow)
@@ -116,7 +122,7 @@ class BoardController(private val vault: WorkingVault) {
             return BoardResult(null, "Бэклог недоступен ($status). Проверьте файл, ревизию и черновик. Откройте бэклог снова.")
         }
         val index = checkNotNull(workspace.index)
-        val board = Backlog(index, project)
+        val board = Backlog(index, project, workspace.skipped)
         val captured = change is Capture && status == Status.OK
         if (captured && pending == change) pending = null
         val message = when {

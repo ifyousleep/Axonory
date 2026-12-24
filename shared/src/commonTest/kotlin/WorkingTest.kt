@@ -4,8 +4,9 @@ import kotlin.test.*
 import kotlin.uuid.Uuid
 
 class WorkingTest {
-    internal class Disk : WorkingFiles {
+    internal class Disk(override val visible: Boolean = false) : WorkingFiles {
         override val identity = Uuid.random().toString()
+        override fun mkdir(path: String) = Status.OK
         val files = mutableMapOf<String, String>()
         var fail: (String) -> Boolean = { false }
         override fun digest(text: String) = text.hashCode().toString()
