@@ -4,7 +4,7 @@ import kotlin.test.*
 import kotlin.uuid.Uuid
 
 class WorkingTest {
-    private class Disk : WorkingFiles {
+    internal class Disk : WorkingFiles {
         override val identity = Uuid.random().toString()
         val files = mutableMapOf<String, String>()
         var fail: (String) -> Boolean = { false }
