@@ -46,11 +46,11 @@ private fun SectionIcon(section: Section) = Symbol(when (section) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun VaultHome(
-    editor: Editor, lists: SaveableStateHolder, panes: Boolean, onImport: () -> Unit, onExport: () -> Unit
+    editor: Editor, lists: SaveableStateHolder, panes: Boolean, actions: VaultActions
 ) {
     val store = editor.storage
     if (store == null) {
-        if (!editor.busy) VaultChoices(editor, onImport, onExport) {}
+        if (!editor.busy) Welcome(editor, actions)
         return
     }
     var menu by rememberSaveable { mutableStateOf(false) }
@@ -59,7 +59,7 @@ internal fun VaultHome(
         containerColor = MaterialTheme.colorScheme.surface,
         sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
     ) {
-        VaultChoices(editor, onImport, onExport) { menu = false }
+        VaultChoices(editor, actions) { menu = false }
     }
     val managed = store is WorkingBrowser
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -136,12 +136,13 @@ internal fun VaultHome(
 }
 
 @Composable
-private fun VaultChoices(editor: Editor, onImport: () -> Unit, onExport: () -> Unit, close: () -> Unit) {
+private fun VaultChoices(editor: Editor, actions: VaultActions, close: () -> Unit) {
     val working = editor.storage as? WorkingBrowser
     fun switch(choice: String) {
         close()
         when (choice) {
-            "import" -> onImport()
+            "import" -> actions.import()
+            "sample" -> editor.switch(null, sample = true)
             "demo" -> editor.switch(null)
             else -> editor.switch(null, id = choice)
         }
@@ -151,25 +152,45 @@ private fun VaultChoices(editor: Editor, onImport: () -> Unit, onExport: () -> U
         else switch(choice)
     }
     LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 20.dp)) {
-        if (editor.storage == null) item {
-            Text("Axonory", Modifier.padding(20.dp), style = MaterialTheme.typography.headlineLarge)
-            Notice("Выберите хранилище или откройте демо, чтобы попробовать Axonory.")
-            if (editor.message.isNotEmpty()) Notice(editor.message)
-        }
         item { Heading("Хранилища") }
-        items(editor.ids, key = { it }) { id ->
-            Choice(R.drawable.layers, "Рабочий · " + id.take(8), "На этом устройстве",
-                working?.vault?.identity == id) { choose(id) }
-        }
+        known(editor, ::choose)
         item {
-            Choice(R.drawable.file, "Демо", "Заметки и пример задач", editor.storage is Demo) { choose("demo") }
             HorizontalDivider()
-            Choice(R.drawable.down, "Импортировать папку", "Создаст отдельную локальную копию") { choose("import") }
+            Choice(R.drawable.plus, "Создать новое", "Папка с заметками на этом устройстве") {
+                close()
+                actions.create(false)
+            }
+            Choice(R.drawable.folder, "Открыть существующее", "Папка, созданная в Axonory") {
+                close()
+                actions.open()
+            }
+            if (working != null && working.location == null) Choice(R.drawable.up, "Сохранить копию в папке",
+                "Это хранилище исчезнет вместе с приложением, копия останется") {
+                close()
+                actions.create(true)
+            }
             if (working != null) Choice(R.drawable.up, "Экспортировать", "В пустую папку, без черновиков") {
                 close()
-                onExport()
+                actions.export()
             }
+            if (working?.location != null) Notice(KEEPING)
+            HorizontalDivider()
+            Heading("Для испытаний")
+            Choice(R.drawable.file, "Демо", "Заметки для пробы редактора", editor.storage is Demo) { choose("demo") }
+            Choice(R.drawable.projects, "Создать пример задач", "Новое хранилище внутри приложения") { choose("sample") }
+            Choice(R.drawable.down, "Импортировать копию папки", "Исходная папка не меняется") { choose("import") }
         }
+    }
+}
+
+/** Vaults of this device, wherever they lie. */
+private fun LazyListScope.known(editor: Editor, choose: (String) -> Unit) {
+    val open = (editor.storage as? WorkingBrowser)?.vault?.identity
+    items(editor.links.entries.toList(), key = { it.key }) { (id, link) ->
+        Choice(R.drawable.folder, link.name, link.path, open == id) { choose(id) }
+    }
+    items(editor.ids, key = { it }) { id ->
+        Choice(R.drawable.layers, "Рабочий · " + id.take(8), "Внутри приложения", open == id) { choose(id) }
     }
 }
 
@@ -220,7 +241,8 @@ private fun SectionList(editor: Editor) {
             }
             else -> {
                 if (section == Section.INBOX) {
-                    if (board.inbox.isEmpty()) item { Notice("Все записи разобраны. Новую мысль можно записать здесь.") }
+                    if (board.blank) item { FirstStep(editor) }
+                    else if (board.inbox.isEmpty()) item { Notice("Все записи разобраны. Новую мысль можно записать здесь.") }
                     inboxRows(board.inbox, enabled) { editor.reviewEntry(it) }
                 } else projects(editor, board)
                 if (board.problems.isNotEmpty()) item { Heading("Проблемы хранилища") }

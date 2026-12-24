@@ -4,6 +4,7 @@ import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.vault.Version
+import com.ifyou.axonory.vault.VaultFolder
 import com.ifyou.axonory.views.Backlog
 import com.ifyou.axonory.views.BoardController
 import com.ifyou.axonory.workflow.*
@@ -27,7 +28,7 @@ internal data class NewCard(
 ) {
     val task get() = project != null
     val path get() = customPath ?: if (title.isBlank()) "" else
-        (if (task) "${project!!.name} — " else "") + title.trim().replace('/', '-').replace('\\', '-') + ".md"
+        ((if (task) "${project!!.name} — " else "") + title.trim() + ".md").let(VaultFolder::portable)
 
     val titleError get() = when {
         title.isEmpty() -> null
@@ -39,7 +40,7 @@ internal data class NewCard(
     }
 
     fun pathError(vaultId: String, board: Backlog?) = pathProblem(vaultId, path)
-        ?: if (board?.containsPath(path) == true) "Этот путь занят. Измените имя файла." else null
+        ?: badName(path) ?: if (board?.containsPath(path) == true) "Этот путь занят. Измените имя файла." else null
 
     /** An unconfirmed attempt may still have published the file. Its UUID blocks every further attempt. */
     fun created(board: Backlog?): KnowledgeNote? = board?.note(id)

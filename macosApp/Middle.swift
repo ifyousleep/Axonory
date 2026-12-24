@@ -58,7 +58,8 @@ struct Middle: View {
                             }
                         } primaryAction: { _ = enter($0.first) }
                         .overlay {
-                            if editor.place?.route == .inbox, editor.board?.inbox.isEmpty == true { filed }
+                            if editor.place?.route == .inbox, editor.board?.blank == true { start }
+                            else if editor.place?.route == .inbox, editor.board?.inbox.isEmpty == true { filed }
                             else if let text = empty { ContentUnavailableView(text.0, systemImage: text.1) }
                         }
                 }
@@ -74,6 +75,20 @@ struct Middle: View {
                 }
             }
         }
+    }
+
+    /// An empty vault offers the first step instead of an empty list.
+    private var start: some View {
+        ContentUnavailableView {
+            Label("Хранилище готово", systemImage: "checkmark.circle")
+        } description: {
+            if let url = editor.location { Text("Заметки сохраняются в папке \((url.path as NSString).abbreviatingWithTildeInPath)") }
+        } actions: {
+            VStack {
+                Button("Создать первый проект") { editor.propose(.project) }.buttonStyle(.borderedProminent)
+                Button("Записать мысль") { editor.composing = true }
+            }
+        }.padding(.horizontal, 12)
     }
 
     private var filed: some View {

@@ -33,7 +33,7 @@ private struct Menus: Commands {
             Creation(editor: editor, shortcuts: true).disabled(!editor.working || editor.busy || editor.form != nil)
             Divider()
             Menu("Хранилище") { Vaults(editor: editor) }.disabled(editor.form != nil)
-            Button("Импортировать папку…") { editor.choose() }.keyboardShortcut("o").disabled(editor.busy || editor.form != nil)
+            VaultCommands(editor: editor, shortcuts: true).disabled(editor.busy || editor.form != nil)
             Button("Экспортировать в пустую папку…") { editor.choose(export: true) }
                 .disabled(!editor.working || !editor.clean || editor.busy)
         }

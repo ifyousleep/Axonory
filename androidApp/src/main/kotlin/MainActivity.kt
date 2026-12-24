@@ -16,6 +16,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -101,10 +102,15 @@ class Editor(private val app: Application, saved: SavedStateHandle) : AndroidVie
     var opened by mutableIntStateOf(0)
     @Volatile private var revision = 0
     private var pendingTree: Uri? = null
+    private var pendingFolder: (() -> Unit)? = null
     private var pendingExport: Uri? = null
     private val prefs get() = app.getSharedPreferences("vault", 0)
 
     var ids by mutableStateOf(emptyList<String>())
+    /** Vaults in folders of the user by UUID. Only the way to a folder is kept here, everything else lies in it. */
+    var links by mutableStateOf(emptyMap<String, FolderLink>())
+        private set
+    private val drafts get() = app.noBackupFilesDir.canonicalFile.resolve("Folders")
     private val roots get() = app.noBackupFilesDir.canonicalFile.resolve("Working")
 
     /** Keep writes the draft of the open note first and refuses to go on without it. */
@@ -131,6 +137,7 @@ class Editor(private val app: Application, saved: SavedStateHandle) : AndroidVie
                     val problem = (it as? VaultError)?.result?.problem
                     message = when {
                         it is DraftError -> "" // the editor explains it together with the choices
+                        it is Refusal -> it.message.orEmpty()
                         problem != null -> "$error $problem"
                         else -> error
                     }
@@ -139,6 +146,10 @@ class Editor(private val app: Application, saved: SavedStateHandle) : AndroidVie
                 pendingTree?.let {
                     pendingTree = null
                     switch(it)
+                }
+                pendingFolder?.takeIf { !busy }?.let {
+                    pendingFolder = null
+                    it()
                 }
                 pendingExport?.takeIf { !busy }?.let {
                     pendingExport = null
@@ -199,6 +210,10 @@ class Editor(private val app: Application, saved: SavedStateHandle) : AndroidVie
         know(null)
     }
 
+    private fun folders() = prefs.all.filterKeys { it.startsWith("folder.") }.mapNotNull { (key, value) ->
+        FolderLink.decode(value as? String)?.let { key.removePrefix("folder.") to it }
+    }.sortedBy { it.second.name }.toMap()
+
     private fun vaults() = roots.listFiles().orEmpty().filter {
         Paths.validName(it.name) && it.resolve("index").isFile
     }.map { it.name }.sorted()
@@ -212,6 +227,51 @@ class Editor(private val app: Application, saved: SavedStateHandle) : AndroidVie
         } catch (e: Exception) {
             root.deleteRecursively()
             throw e
+        }
+    }
+
+    private fun attach(opened: Folders.Opened) = opened.also {
+        check(prefs.edit().putString("folder." + it.vault.identity, it.link.encode()).commit())
+    }
+
+    private fun openFolder(id: String, link: FolderLink): Folders.Opened {
+        val found = Folders.at(app.contentResolver, Uri.parse(link.tree), drafts).open(link.key)
+        if (found.vault.identity != id) throw Refusal("В папке «${link.path}» теперь другое хранилище. Нажмите «Открыть существующее» и укажите нужную.")
+        return found
+    }
+
+    /** The picker returns after the process may have been recreated, so a busy editor finishes first. */
+    fun createVault(tree: Uri, name: String, copy: Boolean) = enter(tree) { folders ->
+        val source = if (copy) requireNotNull((storage as? WorkingBrowser)?.vault) else null
+        folders.create(name, source)
+    }
+
+    fun openVault(tree: Uri) = enter(tree, found = true) { folders ->
+        val opened = folders.open()
+        val known = folders()[opened.vault.identity]
+        // Two folders with one identity would share drafts and revisions.
+        if (known != null && known.key != opened.link.key &&
+            runCatching { openFolder(opened.vault.identity, known) }.isSuccess) {
+            throw Refusal("Это копия хранилища, которое уже подключено: ${known.path}. Копия не открыта и не изменена.")
+        }
+        opened
+    }
+
+    private fun enter(tree: Uri, found: Boolean = false, action: (Folders) -> Folders.Opened) {
+        if (busy) {
+            pendingFolder = { enter(tree, found, action) }
+            return
+        }
+        switch(null, false, null, false, found) {
+            val resolver = app.contentResolver
+            val held = resolver.persistedUriPermissions.any { it.uri == tree }
+            Folders.keep(resolver, tree)
+            try {
+                attach(action(Folders.at(resolver, tree, drafts)))
+            } catch (e: Exception) {
+                if (!held) Folders.release(resolver, tree)
+                throw e
+            }
         }
     }
 
@@ -468,28 +528,42 @@ class Editor(private val app: Application, saved: SavedStateHandle) : AndroidVie
         cardFromNote = false
     }
 
-    fun switch(uri: Uri?, restore: Boolean = false, id: String? = null, sample: Boolean = false) {
+    fun switch(
+        uri: Uri?, restore: Boolean = false, id: String? = null, sample: Boolean = false
+    ) = switch(uri, restore, id, sample, false, null)
+
+    private fun switch(
+        uri: Uri?, restore: Boolean, id: String?, sample: Boolean, found: Boolean, folder: (() -> Folders.Opened)?
+    ) {
         if (busy && uri != null) {
             pendingTree = uri
             return
         }
         var known: List<String>? = null
+        var places = links
         val before = place.takeIf { restore }
         val error = when {
+            folder != null -> "Хранилище не открыто. Проверьте доступ к папке и свободное место."
             uri != null -> "Импорт отменён. Нужна папка основного тома с Markdown в UTF-8."
             restore -> "Последнее хранилище не открылось. Выберите другое."
             else -> "Не удалось открыть хранилище."
         }
         perform(error, {
             known = vaults()
+            places = folders()
             var report = ""
+            val entered = folder?.invoke()?.also { report = it.report }
             val chosen = when {
+                entered != null -> entered.vault.identity
                 restore -> prefs.getString("working", null)
                 uri != null || sample -> UUID.randomUUID().toString()
                 else -> id
             }
             if (restore && chosen == null && !prefs.getBoolean("demo", false)) return@perform null
-            val next = if (chosen == null) Demo(demoRoot(app), app.noBackupFilesDir.resolve("Drafts")) else {
+            val link = chosen?.let { places[it] }
+            val next = if (entered != null) WorkingBrowser(entered.vault, entered.link)
+            else if (link != null) openFolder(chosen, link).let { WorkingBrowser(it.vault, it.link) }
+            else if (chosen == null) Demo(demoRoot(app), app.noBackupFilesDir.resolve("Drafts")) else {
                 require(UUID.fromString(chosen).toString() == chosen)
                 check(roots == roots.canonicalFile)
                 val root = roots.resolve(chosen)
@@ -502,14 +576,19 @@ class Editor(private val app: Application, saved: SavedStateHandle) : AndroidVie
             }
             val items = next.list("")
             known = vaults()
+            places = folders()
             val nextController = (next as? WorkingBrowser)?.let { BoardController(it.vault) }
             val initial = nextController?.show(null, null)
             check(prefs.edit().putString("working", chosen).putBoolean("demo", chosen == null).commit())
             val place = before?.takeIf { it.vault == chosen }
             OpenedVault(next, items, report, nextController, initial, place?.let { visit(it, next, nextController) })
-        }, failed = { known?.let { ids = it } }) { opened ->
+        }, failed = {
+            known?.let { ids = it }
+            links = places
+        }) { opened ->
             place = null
             ids = known.orEmpty()
+            links = places
             if (opened != null) {
                 resetProject()
                 thought = null
@@ -523,7 +602,9 @@ class Editor(private val app: Application, saved: SavedStateHandle) : AndroidVie
                 board = initial?.board
                 lastProject = board?.project
                 problem = initial?.problem?.path
-                message = joined(opened.report, initial?.message.orEmpty())
+                val path = (opened.browser as? WorkingBrowser)?.location?.path
+                message = joined(opened.report, initial?.message.orEmpty(),
+                    initial?.board?.takeIf { found }?.let { "Хранилище открыто: $path. ${it.summary}" }.orEmpty())
                 opened.visit?.let(::restore)
             }
         }
@@ -857,6 +938,25 @@ private fun VaultScreen(editor: Editor) {
     val exportPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) {
         if (it != null) editor.export(it)
     }
+    var newVault by rememberSaveable { mutableStateOf<String?>(null) }
+    var copying by rememberSaveable { mutableStateOf(false) }
+    val placePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) {
+        val name = newVault
+        if (it != null && name != null) {
+            newVault = null
+            editor.createVault(it, name.trim(), copying)
+        } // Without a place the name stays in the form.
+    }
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) {
+        if (it != null) editor.openVault(it)
+    }
+    val actions = VaultActions(
+        create = { copy ->
+            copying = copy
+            newVault = DEFAULT_VAULT
+        },
+        open = { folderPicker.launch(DOCUMENTS) }, import = { picker.launch(null) }, export = { exportPicker.launch(null) }
+    )
     val managed = editor.storage is WorkingBrowser
     val target = backTarget(editor.section, managed, editor.folder, doc != null)
     BackHandler(target != BackTarget.Exit || editor.busy) {
@@ -888,13 +988,17 @@ private fun VaultScreen(editor: Editor) {
             // The keyboard must not switch the layout, so the height is that of the window.
             val tall = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } >= 480.dp
             val panes = tall && maxWidth >= 840.dp && editor.section == Section.NOTES && entry == null && !project
+            val name = newVault
             when {
+                name != null -> NewVaultScreen(name, copying, editor.busy, { newVault = it }, { newVault = null }) {
+                    placePicker.launch(DOCUMENTS)
+                }
                 thought != null -> CaptureScreen(editor, thought)
                 form != null -> PathScreen(editor, form)
                 doc != null && !panes -> NoteEditor(editor, doc)
                 entry != null -> ReviewScreen(editor, entry)
                 project -> ProjectScreen(editor, lists)
-                else -> VaultHome(editor, lists, panes, { picker.launch(null) }, { exportPicker.launch(null) })
+                else -> VaultHome(editor, lists, panes, actions)
             }
         }
     }

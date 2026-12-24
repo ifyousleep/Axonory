@@ -1,7 +1,8 @@
 import SwiftUI
 import VaultCore
 
-enum Selection { case restore, demo, sample, folder(URL), working(String) }
+/// A new vault may start with a copy of the private one that is open.
+enum Selection { case restore, demo, sample, folder(URL), working(String), create(URL, copy: Bool), open(URL) }
 enum Column: Hashable { case sidebar, list, detail }
 
 private func supportFolder() throws -> URL {
@@ -62,12 +63,32 @@ private struct Connection {
 }
 
 /// Nil means that no vault has been chosen on this Mac yet.
-private func connect(_ selection: Selection) throws -> Connection? {
+private func connect(_ selection: Selection, from old: Browser?) throws -> Connection? {
     let roots = try workingRoots()
     let drafts = try supportFolder().appendingPathComponent("Drafts")
+    let locals = try supportFolder().appendingPathComponent("Folders")
     let fs = FileManager.default
+    var links = FolderLink.all()
+    func attach(_ vault: WorkingVault, _ url: URL, _ report: String) -> Connection {
+        links[vault.identity] = FolderLink(url)
+        FolderLink.store(links)
+        return Connection(key: vault.identity, browser: WorkingBrowser(vault, folder: url), report: report)
+    }
     let key: String
     switch selection {
+    case .create(let url, let copy):
+        let source = copy ? (old as? WorkingBrowser)?.vault : nil
+        guard !copy || source != nil else { throw CocoaError(.fileReadUnknown) }
+        let (vault, folder, report) = try FolderFiles.create(at: url, drafts: locals, from: source)
+        return attach(vault, folder, report)
+    case .open(let url):
+        let (vault, folder) = try FolderFiles.open(url, drafts: locals)
+        // Two folders with one identity would share drafts and revisions.
+        if let known = links[vault.identity]?.url, !FolderFiles.same(known, folder),
+           let (twin, _) = try? FolderFiles.open(known, drafts: locals), twin.identity == vault.identity {
+            throw Refusal(text: "Это копия хранилища, которое уже подключено: \((known.path as NSString).abbreviatingWithTildeInPath). Копия не открыта и не изменена.")
+        }
+        return attach(vault, folder, "")
     case .restore:
         guard let last = UserDefaults.standard.string(forKey: "working") else { return nil }
         key = last
@@ -77,6 +98,11 @@ private func connect(_ selection: Selection) throws -> Connection? {
     }
     if key == Place.demo {
         return Connection(key: key, browser: try LocalVault(root: demoRoot(), drafts: drafts, demo: true), report: "")
+    }
+    if let link = links[key] {
+        let (vault, folder) = try FolderFiles.open(link.url, drafts: locals)
+        guard vault.identity == key else { throw Refusal(text: "По адресу \(link.shown) теперь другое хранилище. Откройте нужную папку заново.") }
+        return attach(vault, folder, "")
     }
     guard UUID(uuidString: key)?.uuidString.lowercased() == key else { throw CocoaError(.fileReadUnknown) }
     let root = roots.appendingPathComponent(key)
@@ -155,7 +181,9 @@ private func openBranches(_ store: Browser, to folder: String) throws -> [Exact:
 final class Editor: ObservableObject {
     @Published private(set) var store: Browser?
     @Published private(set) var vault: String?
+    /// Private vaults, then those in folders of the user.
     @Published private(set) var ids = [String]()
+    @Published private(set) var links = [String: FolderLink]()
     @Published private(set) var place: Place?
     @Published private(set) var files = [Item]()
     @Published private(set) var branches = [Exact: [Exact]]()
@@ -226,6 +254,10 @@ final class Editor: ObservableObject {
     private var strokes = 0
 
     var working: Bool { controller != nil }
+    /// The folder of the open vault. Nil for a private one.
+    var location: URL? { (store as? WorkingBrowser)?.folder }
+
+    func name(_ id: String) -> String { links[id]?.name ?? WorkingBrowser.name(id) }
 
     /// VoiceOver says it. Tests listen instead.
     var speaks: (String) -> Void = { AccessibilityNotification.Announcement($0).post() }
@@ -281,7 +313,7 @@ final class Editor: ObservableObject {
                 case .failure(let error):
                     if error is DraftError {
                         self.lose()
-                    } else if (error as NSError).domain == "Vault" {
+                    } else if error is Refusal || (error as NSError).domain == "Vault" {
                         self.message = error.localizedDescription
                     } else if (error as? CocoaError)?.code == .fileWriteFileExists {
                         self.message = "Для экспорта выберите пустую папку."
@@ -589,23 +621,23 @@ final class Editor: ObservableObject {
         if case .working(let id) = selection, id == vault { return }
         if case .demo = selection, vault == Place.demo { return }
         guard !busy, leavesThought() else { return }
-        let left = thought
+        let left = thought, old = store
         var known: [String]?
         transition({ () -> (Connection, BoardController?, Screen)? in
             known = try workingIDs()
-            guard let next = try connect(selection) else { return nil }
+            guard let next = try connect(selection, from: old) else { return nil }
             known = try workingIDs()
             let controller = (next.browser as? WorkingBrowser).map { BoardController(vault: $0.vault) }
             let start = Place(route: controller == nil ? .folder(Exact("")) : .inbox)
             let place = Place.load(next.key, from: .standard) ?? start
             return (next, controller, try Self.read(next.browser, controller, place, rescan: true, lenient: true))
         }, failed: {
-            if let known { self.ids = known }
-            if case .restore = selection {
-                self.message = "Последнее хранилище не открылось. Выберите другое в меню слева."
+            self.know(known)
+            if case .restore = selection, self.message.isEmpty || self.links[UserDefaults.standard.string(forKey: "working") ?? ""] == nil {
+                self.message = "Последнее хранилище не открылось. Выберите другое."
             }
         }) { found in
-            self.ids = known ?? []
+            self.know(known ?? [])
             guard let (next, controller, screen) = found else { return }
             UserDefaults.standard.set(next.key, forKey: "working")
             // A long import leaves time to type another thought. It stays in the form.
@@ -630,7 +662,43 @@ final class Editor: ObservableObject {
             self.show(screen)
             self.wanted = .list
             if !next.report.isEmpty { self.message = next.report }
+            if case .open = selection, let board = self.board, let folder = self.location, self.message.isEmpty {
+                self.message = "Хранилище открыто: " + (folder.path as NSString).abbreviatingWithTildeInPath + ". " + board.summary
+                self.announce(self.message)
+            }
         }
+    }
+
+    private func know(_ found: [String]?) {
+        links = FolderLink.all()
+        if let found { ids = found + links.keys.sorted { (name($0), $0) < (name($1), $1) } }
+    }
+
+    /// The name and the place are chosen together, as for any new document.
+    func createVault(copy: Bool = false) {
+        guard !busy else { return }
+        let panel = NSSavePanel()
+        panel.title = copy ? "Копия хранилища в папке" : "Новое хранилище"
+        panel.message = "Axonory создаст папку с этим именем. Сохранённые заметки будут лежать в ней обычными файлами Markdown."
+        panel.nameFieldLabel = "Имя:"
+        panel.nameFieldStringValue = "Мои заметки"
+        panel.prompt = "Создать"
+        panel.directoryURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        select(.create(url, copy: copy))
+    }
+
+    /// The same files again, for example after the app was removed.
+    func openVault() {
+        guard !busy else { return }
+        let panel = NSOpenPanel()
+        panel.message = "Выберите папку хранилища, созданную в Axonory."
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Открыть"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        select(.open(url))
     }
 
     func choose(export: Bool = false) {
