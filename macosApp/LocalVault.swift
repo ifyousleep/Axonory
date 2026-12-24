@@ -48,10 +48,11 @@ final class LocalVault: NSObject, Vault, Browser, ImportSource, ExportTarget {
     }
 
     // Case-insensitive volumes can silently resolve an old name after a case-only rename.
+    // Compare raw bytes: URL would decompose letters such as й and ё.
     private func verifyName(_ fd: Int32, _ expected: String) throws {
         var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
         guard fcntl(fd, F_GETPATH, &buffer) == 0,
-              URL(fileURLWithPath: String(cString: buffer)).lastPathComponent.utf8.elementsEqual(expected.utf8)
+              String(cString: buffer).utf8.split(separator: UInt8(ascii: "/")).last?.elementsEqual(expected.utf8) == true
         else { throw denied }
     }
 
@@ -111,12 +112,10 @@ final class LocalVault: NSObject, Vault, Browser, ImportSource, ExportTarget {
             }
             guard let name else { throw denied }
             if name == "." || name == ".." { continue }
-            guard paths.validName(name: name) else { throw denied }
             guard names.insert(name.lowercased()).inserted else { throw denied }
             var info = stat()
             guard fstatat(fd, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else { throw denied }
             let kind = info.st_mode & S_IFMT
-            guard kind == S_IFDIR || kind == S_IFREG else { throw denied }
             if demo && folder.isEmpty && name.hasSuffix(".md.draft") && kind == S_IFREG {
                 guard let id = paths.document(vault: identity, path: String(name.dropLast(6))) else { throw denied }
                 let destination = try checkpoint(id)
@@ -125,13 +124,15 @@ final class LocalVault: NSObject, Vault, Browser, ImportSource, ExportTarget {
                 }
                 continue
             }
-            items.append(Item(name: name, directory: kind == S_IFDIR, hasDraft: false))
+            items.append(Item(name: name, directory: kind == S_IFDIR, hasDraft: false,
+                              unsupported: kind != S_IFDIR && kind != S_IFREG))
         }
         return items
     }
 
     func list(_ folder: String) throws -> [Item] {
         let items = try childrenAt(folder: folder)
+        guard !items.contains(where: { $0.unsupported }) else { throw denied }
         let key = paths.directoryKey(vault: identity, folder: folder)
         let files = try fs.contentsOfDirectory(atPath: draftDirectory(key).path)
         guard let result = paths.listing(entries: items, drafts: files.compactMap { paths.fromDraft(filename: $0) }),

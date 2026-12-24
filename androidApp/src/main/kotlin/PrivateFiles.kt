@@ -21,7 +21,9 @@ class WorkingBrowser(val vault: WorkingVault) : Browser {
     override fun open(path: String) = requireNotNull(vault.read(path).checked().document)
 }
 
-fun VaultResult.checked() = apply { check(status == Status.OK) { status.name } }
+class VaultError(val result: VaultResult) : Exception(result.problem?.toString() ?: result.status.name)
+
+fun VaultResult.checked() = apply { if (status != Status.OK) throw VaultError(this) }
 
 class PrivateFiles(private val root: File) : WorkingFiles {
     override val identity = root.name

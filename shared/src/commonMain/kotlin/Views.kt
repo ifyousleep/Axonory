@@ -29,6 +29,8 @@ class BoardController(vault: WorkingVault) {
     fun show(project: String?, change: ChangeStatus?): BoardResult {
         val status = if (change == null) workspace.rebuild() else workspace.execute(change).status
         if (status != Status.OK) {
+            val problem = workspace.problem?.takeIf { change == null }
+            if (problem != null) return BoardResult(null, "Бэклог недоступен. $problem. Откройте эту заметку и выберите версию.")
             return BoardResult(null, "Бэклог недоступен ($status). Проверьте файл, ревизию и черновик. Откройте бэклог снова.")
         }
         return BoardResult(Backlog(checkNotNull(workspace.index), project), "")

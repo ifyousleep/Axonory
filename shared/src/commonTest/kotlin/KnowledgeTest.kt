@@ -70,6 +70,33 @@ class KnowledgeTest {
         assertEquals(before, disk.files)
     }
 
+    @Test fun plainAndQuotedValues() {
+        for ((raw, value) in listOf("Починить поиск, фильтры" to "Починить поиск, фильтры",
+            "Fix [bug] in {list}  # note" to "Fix [bug] in {list}", "C# notes" to "C# notes",
+            "'it''s'" to "it's", "\"a \\\"b\\\" \\\\\"" to "a \"b\" \\", "''" to "")) {
+            assertEquals(Property.Scalar(value), parseHeader("---\ntitle: $raw\n---")?.values?.get("title"), raw)
+        }
+        for (bad in listOf("[a]b", "]a", ", a", "{a}", "\"a \\n\"", "\"a\\\"", "'a''", "[a, b c]d", "[a#b]")) {
+            assertNull(parseHeader("---\ntitle: $bad\n---"), bad)
+        }
+        val card = "---\ntype: task\ntitle: 'Дом, ''сад'''\nproject: Сад, дом\nstatus: 'open'\n---\n"
+        assertEquals(card.replace("open", "done"), parseHeader(card)!!.patch(card, "status", "done"))
+    }
+
+    @Test fun linksIgnoreUnicodeForm() {
+        vault.create("Мой ёж.md".decomposed(), "")
+        workspace.rebuild()
+        assertEquals(Resolution.FOUND, workspace.index!!.resolve(WikiLink("Мой ёж", null)).resolution)
+    }
+
+    @Test fun changedNoteIsNamedAndCanBeSettled() {
+        disk.files[filename] = disk.files.getValue(filename) + "external"
+        val controller = BoardController(vault)
+        assertContains(controller.show("Лес", null).message, version.address.path)
+        assertTrue(vault.read(version.address.path).document!!.acceptDisk().success)
+        assertNotNull(controller.show("Лес", null).board)
+    }
+
     @Test fun missingAndWrongFields() {
         for (header in listOf("type: task", "type: task\nstatus: [open]", "type: task\nstatus: other",
             "type: idea\nstatus: open", "status: open", "type: task\nstatus:")) {

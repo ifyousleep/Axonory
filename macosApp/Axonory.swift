@@ -21,14 +21,27 @@ private func supportFolder() throws -> URL {
         .appendingPathComponent(Bundle.main.bundleIdentifier!, isDirectory: true)
 }
 
-private func connect(_ selection: Selection) throws -> (Browser, [Item], [String]) {
-    let defaults = UserDefaults.standard
-    let support = try supportFolder()
-    let roots = support.appendingPathComponent("Working")
-    let drafts = support.appendingPathComponent("Drafts")
-    let fs = FileManager.default
-    try fs.createDirectory(at: roots, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+private func workingRoots() throws -> URL {
+    let roots = try supportFolder().appendingPathComponent("Working")
+    try FileManager.default.createDirectory(at: roots, withIntermediateDirectories: true,
+                                            attributes: [.posixPermissions: 0o700])
     close(try directory(roots.path))
+    return roots
+}
+
+private func workingIDs() throws -> [String] {
+    let fs = FileManager.default, roots = try workingRoots()
+    return try fs.contentsOfDirectory(atPath: roots.path).filter {
+        UUID(uuidString: $0) != nil && fs.fileExists(atPath: roots.appendingPathComponent($0 + "/index").path)
+    }.sorted()
+}
+
+private func connect(_ selection: Selection) throws -> (Browser, [Item], String) {
+    let defaults = UserDefaults.standard
+    let roots = try workingRoots()
+    let drafts = try supportFolder().appendingPathComponent("Drafts")
+    let fs = FileManager.default
+    var report = ""
     let selected: String?
     switch selection {
     case .restore: selected = defaults.string(forKey: "working")
@@ -40,26 +53,43 @@ private func connect(_ selection: Selection) throws -> (Browser, [Item], [String
     if let selected {
         guard UUID(uuidString: selected)?.uuidString.lowercased() == selected else { throw CocoaError(.fileReadUnknown) }
         let root = roots.appendingPathComponent(selected)
+        var source: ImportSource?
         switch selection {
-        case .sample, .folder:
-            try fs.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        case .folder(let folder): source = try LocalVault(root: folder, drafts: drafts)
+        case .sample: source = Sample.shared
         default: break
         }
-        let vault = try WorkingVault(files: PrivateFiles(root))
-        if case .folder(let source) = selection {
-            _ = try vault.initialize(source: LocalVault(root: source, drafts: drafts)).checked()
+        if let source {
+            try fs.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            do {
+                let vault = try WorkingVault(files: PrivateFiles(root))
+                report = try vault.initialize(source: source).checked().report
+                browser = WorkingBrowser(vault)
+            } catch {
+                // A vault that was not filled completely is unusable and must not keep a copy of the data.
+                try? fs.removeItem(at: root)
+                throw error
+            }
+        } else {
+            browser = WorkingBrowser(try WorkingVault(files: PrivateFiles(root)))
         }
-        if case .sample = selection { _ = try vault.initialize(source: Sample.shared).checked() }
-        browser = WorkingBrowser(vault)
     } else {
         browser = try LocalVault(root: demoRoot(), drafts: drafts, demo: true)
     }
     let items = try browser.list("")
-    let ids = try fs.contentsOfDirectory(atPath: roots.path).filter {
-        UUID(uuidString: $0) != nil && fs.fileExists(atPath: roots.appendingPathComponent($0 + "/index").path)
-    }.sorted()
     defaults.set(selected, forKey: "working")
-    return (browser, items, ids)
+    return (browser, items, report)
+}
+
+private struct DraftError: Error {}
+
+/** Only the newest draft waits for the disk. Older ones are replaced before they are written. */
+private final class PendingDraft {
+    typealias Value = (doc: VaultCore.Document, text: String, revision: Int)
+    private let lock = NSLock()
+    private var value: Value?
+    func put(_ next: Value) { lock.withLock { value = next } }
+    func take() -> Value? { lock.withLock { defer { value = nil }; return value } }
 }
 
 private final class Editor: ObservableObject {
@@ -71,12 +101,24 @@ private final class Editor: ObservableObject {
     @Published var draft = ""
     @Published var message = ""
     @Published var busy = false
+    /// Typing stays possible while a save runs.
+    @Published var saving = false
+    /// The draft cannot be written, so leaving the editor needs an explicit choice.
+    @Published var stuck = false
+    /// Identity of the text view. A save keeps it, together with the cursor, focus and undo history.
+    @Published var opened = 0
+    private let pending = PendingDraft()
     private let queue = DispatchQueue(label: "vault", qos: .userInitiated)
     private var revision = 0
 
-    init() { select(.restore) }
+    init() {
+        select(.restore)
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
+                                               object: nil, queue: nil) { [queue] _ in queue.sync {} }
+    }
 
-    private func perform<T>(_ work: @escaping () throws -> T, apply: @escaping (T) -> Void) {
+    private func perform<T>(_ work: @escaping () throws -> T, failed: @escaping () -> Void = {},
+                            apply: @escaping (T) -> Void) {
         guard !busy else { return }
         busy = true
         message = ""
@@ -85,27 +127,42 @@ private final class Editor: ObservableObject {
             let result = Result { try work() }
             DispatchQueue.main.async {
                 self.busy = false
+                self.saving = false
                 switch result {
                 case .success(let value): apply(value)
                 case .failure(let error):
-                    if (error as NSError).domain == "Vault" {
+                    self.stuck = error is DraftError
+                    if self.stuck {
+                        self.message = "Черновик не записан. Сохраните текст отдельной заметкой или закройте без записи."
+                    } else if (error as NSError).domain == "Vault" {
                         self.message = error.localizedDescription
                     } else if (error as? CocoaError)?.code == .fileWriteFileExists {
                         self.message = "Для экспорта выберите пустую папку."
                     } else {
                         self.message = "Проверьте доступ, имя, UTF-8 и черновик. Запись не подтверждена."
                     }
+                    failed()
                 }
             }
         }
     }
 
-    private func transition(_ work: @escaping () throws -> Void, apply: @escaping () -> Void) {
+    private func transition(_ work: @escaping () throws -> Void, failed: @escaping () -> Void = {},
+                            apply: @escaping () -> Void) {
         let old = doc, text = draft
         perform({
-            guard old?.checkpoint(value: text) != false else { throw CocoaError(.fileWriteUnknown) }
+            guard old?.checkpoint(value: text) != false else { throw DraftError() }
             try work()
-        }) { apply() }
+        }, failed: failed) { apply() }
+    }
+
+    private func show(_ next: VaultCore.Document?, _ text: String = "") {
+        doc = next
+        draft = next?.initial ?? ""
+        message = text
+        board = nil
+        stuck = false
+        opened += 1
     }
 
     func choose(export: Bool = false) {
@@ -122,8 +179,8 @@ private final class Editor: ObservableObject {
             perform({
                 let target = try LocalVault(root: url, drafts: supportFolder().appendingPathComponent("Drafts"))
                 guard try target.childrenAt(folder: "").isEmpty else { throw CocoaError(.fileWriteFileExists) }
-                return try working.vault.exportTo(target: target).checked()
-            }) { _ in self.message = "Экспорт завершён" }
+                return try working.vault.exportTo(target: target).checked().report
+            }) { self.message = $0.isEmpty ? "Экспорт завершён" : "Экспорт завершён не полностью. " + $0 }
         }
         else { message = "Выбор отменён" }
     }
@@ -135,28 +192,34 @@ private final class Editor: ObservableObject {
         guard let controller else { return }
         let old = doc, text = draft
         perform({
-            guard old?.checkpoint(value: text) != false else { throw CocoaError(.fileWriteUnknown) }
+            guard old?.checkpoint(value: text) != false else { throw DraftError() }
             return controller.show(project: project, change: change)
         }) { result in
-            self.doc = nil
-            self.draft = ""
+            self.show(nil, result.message)
             self.board = result.board
-            self.message = result.message
         }
     }
 
     func select(_ selection: Selection) {
-        var next: (Browser, [Item], [String])?
-        transition({ next = try connect(selection) }) {
+        var next: (Browser, [Item], String)?
+        var known: [String]?
+        transition({
+            known = try workingIDs()
+            next = try connect(selection)
+            known = try workingIDs()
+        }, failed: {
+            if let known { self.ids = known }
+            if case .restore = selection {
+                self.message = "Последнее хранилище не открылось. Выберите другое в меню «Хранилища»."
+            }
+        }) {
             guard let next else { return }
-            self.board = nil
             self.controller = (next.0 as? WorkingBrowser).map { BoardController(vault: $0.vault) }
             self.store = next.0
-            self.ids = next.2
+            self.ids = known ?? []
             self.files = next.1
             self.folder = ""
-            self.doc = nil
-            self.draft = ""
+            self.show(nil, next.2)
         }
     }
 
@@ -170,24 +233,27 @@ private final class Editor: ObservableObject {
         }) {
             self.files = files
             self.folder = opened?.id.folder ?? path
-            self.board = nil
-            self.doc = opened
-            self.draft = opened?.initial ?? ""
-            self.message = opened?.notice ?? ""
+            self.show(opened, opened?.notice ?? "")
         }
     }
 
-    func edit(_ text: String, for current: VaultCore.Document) {
-        guard !busy, current === doc, !text.utf8.elementsEqual(draft.utf8) else { return }
+    func edit(_ text: String, session: Int) {
+        guard let doc, !busy || saving, session == opened, !text.utf8.elementsEqual(draft.utf8) else { return }
         draft = text
+        if !saving { keepDraft(doc) } // otherwise the finished save does it
+    }
+
+    private func keepDraft(_ doc: VaultCore.Document) {
         revision += 1
-        let version = revision
         message = "Запись черновика…"
-        queue.async {
-            let ok = current.checkpoint(value: text)
+        pending.put((doc, draft, revision))
+        queue.async { [pending] in
+            guard let next = pending.take() else { return }
+            let ok = next.doc.checkpoint(value: next.text)
             DispatchQueue.main.async {
-                guard self.revision == version else { return }
-                self.message = ok ? (text.utf8.elementsEqual(current.body.utf8) ? "" : "Черновик записан")
+                guard self.revision == next.revision else { return }
+                if ok { self.stuck = false }
+                self.message = ok ? (next.text.utf8.elementsEqual(next.doc.body.utf8) ? "" : "Черновик записан")
                     : "Ошибка черновика. Не закрывайте редактор."
             }
         }
@@ -208,26 +274,59 @@ private final class Editor: ObservableObject {
             guard let target else { return }
             self.files = items
             self.folder = target.id.folder
-            self.board = nil
-            self.doc = target
-            self.draft = target.initial
-            self.message = "Готово"
+            self.show(target, "Готово")
         }
     }
 
-    func save() {
+    /// Switch between the text alone and the whole file with its header.
+    func toggleSource() {
+        guard let working = store as? WorkingBrowser, let doc else { return }
+        var target: VaultCore.Document?
+        transition({
+            let path = doc.id.path
+            target = try (doc.source ? working.vault.read(path: path) : working.vault.readSource(path: path))
+                .checked().document
+        }) {
+            if let target { self.show(target, target.notice) }
+        }
+    }
+
+    func settle(keepMine: Bool) {
         guard let doc, let store else { return }
         let text = draft
+        perform({
+            let result = keepMine ? doc.saveCopy(value: text) : doc.acceptDisk()
+            return (result, try? store.list(doc.id.folder))
+        }) { result, items in
+            if let items { self.files = items }
+            if result.success { self.show(result.removed ? nil : result.document) }
+            self.message = result.message
+        }
+    }
+
+    func discard() {
+        guard !busy else { return }
+        doc = nil
+        browse(folder, directory: true)
+    }
+
+    func save() {
+        guard let doc, let store, !busy else { return }
+        let text = draft
+        saving = true
         perform({
             let result = doc.save(value: text)
             return (result, try? store.list(doc.id.folder))
         }) { result, items in
             if result.success {
                 self.doc = result.document
-                self.draft = result.document.initial
+                self.stuck = false
+                if self.draft.utf8.elementsEqual(text.utf8) { self.draft = result.document.initial }
             }
             if let items { self.files = items }
             self.message = result.message
+            if let doc = self.doc, !self.draft.utf8.elementsEqual(text.utf8),
+               !self.draft.utf8.elementsEqual(result.document.initial.utf8) { self.keepDraft(doc) }
         }
     }
 }
@@ -236,6 +335,8 @@ private struct VaultView: View {
     @ObservedObject var editor: Editor
     @State private var changing = false
     @State private var moving = false
+    @State private var dropping = false
+    private var clean: Bool { editor.draft.utf8.elementsEqual((editor.doc?.body ?? "").utf8) }
     @State private var path = ""
 
     private func group(_ title: String, _ rows: [TaskRow], _ action: String, _ board: Backlog) -> some View {
@@ -276,9 +377,8 @@ private struct VaultView: View {
                         path = editor.doc?.id.path ?? ""
                         moving = true
                         changing = true
-                    }.disabled(editor.doc == nil || !editor.draft.utf8.elementsEqual((editor.doc?.body ?? "").utf8))
-                    Button("Экспорт") { editor.choose(export: true) }
-                        .disabled(!editor.draft.utf8.elementsEqual((editor.doc?.body ?? "").utf8))
+                    }.disabled(editor.doc == nil || !clean)
+                    Button("Экспорт") { editor.choose(export: true) }.disabled(!clean)
                 }
                 if editor.store != nil && !(editor.store is WorkingBrowser) {
                     Button("Создать пример задач") { editor.select(.sample) }
@@ -307,22 +407,36 @@ private struct VaultView: View {
                         group("Готово", board.doneTasks, "Вернуть", board)
                     }
                 } else if let doc = editor.doc {
-                    TextEditor(text: Binding(get: { editor.draft }, set: { editor.edit($0, for: doc) }))
+                    let session = editor.opened
+                    if doc.conflict || editor.stuck {
+                        HStack {
+                            if doc.conflict { Button("Взять версию с диска") { dropping = true } }
+                            if editor.store is WorkingBrowser {
+                                Button("Сохранить мой текст отдельно") { editor.settle(keepMine: true) }
+                            }
+                            if editor.stuck { Button("Закрыть без записи") { editor.discard() } }
+                        }
+                    }
+                    TextEditor(text: Binding(get: { editor.draft }, set: { editor.edit($0, session: session) }))
                         .font(.system(.body, design: .monospaced))
                         .autocorrectionDisabled()
-                        .id(ObjectIdentifier(doc))
+                        .id(session)
                 } else {
                     ContentUnavailableView("Выберите заметку", systemImage: "doc.text")
                 }
                 Divider()
-                Text(editor.busy ? "Подождите…" : editor.message.isEmpty ? "Markdown" : editor.message)
+                Text(editor.busy && !editor.saving ? "Подождите…" : editor.message.isEmpty ? "Markdown" : editor.message)
                     .font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
             }
             .padding()
             .toolbar {
                 Button("Импорт") { editor.choose() }.keyboardShortcut("o")
                 Button("Сохранить", action: editor.save).keyboardShortcut("s")
-                    .disabled(editor.doc == nil || editor.draft.utf8.elementsEqual((editor.doc?.body ?? "").utf8))
+                    .disabled(editor.doc == nil || clean)
+                if let doc = editor.doc, editor.store is WorkingBrowser, !doc.conflict {
+                    Button(doc.source ? "Скрыть свойства" : "Править свойства", action: editor.toggleSource)
+                        .disabled(!clean)
+                }
             }
         }
         .alert("Путь от корня с .md", isPresented: $changing) {
@@ -330,7 +444,13 @@ private struct VaultView: View {
             Button("Применить") { editor.changePath(path, move: moving) }
             Button("Отмена", role: .cancel) {}
         }
-        .disabled(editor.busy)
+        .alert("Взять версию с диска?", isPresented: $dropping) {
+            Button("Взять с диска", role: .destructive) { editor.settle(keepMine: false) }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("Ваш черновик этой заметки будет удалён. Чтобы оставить оба текста, сохраните свой отдельно.")
+        }
+        .disabled(editor.busy && !editor.saving)
         .frame(minWidth: 650, minHeight: 370)
     }
 }

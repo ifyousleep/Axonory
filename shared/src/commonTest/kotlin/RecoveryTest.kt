@@ -26,6 +26,15 @@ class RecoveryTest {
         assertTrue(session.note.matches(disk))
     }
 
+    @Test fun sourceDraftKeepsItsMode() {
+        val note = Note(source, true)
+        assertEquals(source.drop(1).replace("\r\n", "\n"), note.body)
+        val edit = note.body.replace("ext", "other")
+        val session = assertNotNull(Recovery.open(source, note.checkpoint(edit)))
+        assertTrue(session.note.source && session.recovered && !session.conflict)
+        assertEquals(source.replace("ext", "other"), session.note.render(session.draft))
+    }
+
     @Test fun emptyDraftAndCorruptionAreDistinct() {
         assertEquals("", Recovery.open(source, Note(source).checkpoint(""))?.draft)
         for (bad in listOf("", "SB1 0 0", "SB1 -1 0\nx", checkpoint.dropLast(2), "SB1 1 1\n🌱")) {

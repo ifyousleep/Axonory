@@ -8,7 +8,8 @@ extension VaultResult {
     func checked() throws -> VaultResult {
         guard status == .ok else {
             throw NSError(domain: "Vault", code: 1, userInfo: [NSLocalizedDescriptionKey:
-                status == .conflict ? "Конфликт файла, пути или ревизии." : "Операция не подтверждена."])
+                (status == .conflict ? "Конфликт файла, пути или ревизии." : "Операция не подтверждена.")
+                    + (problem.map { " \($0)" } ?? "")])
         }
         return self
     }

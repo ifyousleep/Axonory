@@ -7,9 +7,12 @@ interface NoteFile {
     fun replace(base: Note, text: String): SaveResult
 }
 
-/** One editing session. Only a successful replacement advances the snapshot. */
-class Note(private var original: String) {
-    private var prefix = original.take(bodyStart(original))
+/** One editing session. Only a successful replacement advances the snapshot.
+ * In source mode the header is part of the editable text and only a BOM stays hidden. */
+class Note(private var original: String, val source: Boolean) {
+    constructor(original: String) : this(original, false)
+
+    private var prefix = original.take(hidden(original))
     private val crlf = (original.substring(prefix.length).takeIf { '\n' in it } ?: prefix).let {
         "\r\n" in it && '\n' !in it.replace("\r\n", "")
     }
@@ -19,10 +22,18 @@ class Note(private var original: String) {
             if (crlf) it.replace("\r\n", "\n") else it
         }
 
+    internal val header: Boolean get() = prefix.length > 1
+
+    private fun hidden(text: String) = if (!source) bodyStart(text) else if (text.startsWith('\uFEFF')) 1 else 0
+
+    /** A header typed into a note without one stays visible after the save. */
+    internal fun reopened(text: String): Note =
+        Note(text, source || (!header && Note(text).header))
+
     fun matches(disk: String): Boolean = original == disk
 
     fun checkpoint(draft: String): String =
-        "SB1 ${original.length} ${draft.length}\n$original$draft"
+        "${if (source) "SB2" else "SB1"} ${original.length} ${draft.length}\n$original$draft"
 
     fun render(draft: String): String {
         // A header-only file may end directly after its closing delimiter.
@@ -36,7 +47,7 @@ class Note(private var original: String) {
         val text = render(draft)
         val result = file.replace(this, text)
         if (result == SaveResult.SAVED) {
-            prefix = text.take(bodyStart(text))
+            prefix = text.take(hidden(text))
             original = text
         }
         return result
@@ -72,29 +83,32 @@ class EditingSession(
 
 // Lengths count Kotlin UTF-16 code units. Only the core interprets this private format.
 object Recovery {
-    fun open(disk: String?, checkpoint: String?): EditingSession? {
+    fun open(disk: String?, checkpoint: String?): EditingSession? = open(disk, checkpoint, false)
+
+    /** An unsaved draft keeps the mode it was typed in. Otherwise the requested mode applies. */
+    internal fun open(disk: String?, checkpoint: String?, source: Boolean): EditingSession? {
         if (checkpoint == null) {
-            val note = Note(disk ?: return null)
+            val note = Note(disk ?: return null, source)
             return EditingSession(note, note.body, false)
         }
-        val session = decode(disk, checkpoint)
+        val session = decode(disk, checkpoint, source)
         if (session != null || disk == null) return session
-        val note = Note(disk)
+        val note = Note(disk, source)
         return EditingSession(note, note.body, false, damagedDraft = true)
     }
 
-    private fun decode(disk: String?, checkpoint: String): EditingSession? {
+    private fun decode(disk: String?, checkpoint: String, source: Boolean): EditingSession? {
         val fields = checkpoint.substringBefore('\n').split(' ')
-        if (fields.size != 3 || fields.first() != "SB1") return null
+        if (fields.size != 3 || fields.first() !in listOf("SB1", "SB2")) return null
         val size = fields[1].toIntOrNull() ?: return null
         val draftSize = fields[2].toIntOrNull() ?: return null
         val content = checkpoint.substringAfter('\n', "")
         if ('\n' !in checkpoint || size !in 0..content.length || content.length - size != draftSize) return null
         if (size in 1 until content.length && content[size].isLowSurrogate()) return null
-        val base = Note(content.take(size))
+        val base = Note(content.take(size), fields.first() == "SB2")
         val draft = content.drop(size)
         // The app may have stopped after replacing Markdown but before deleting the checkpoint.
-        if (disk != null && disk == base.render(draft)) return open(disk, null)
+        if (disk != null && disk == base.render(draft)) return open(disk, null, source)
         return EditingSession(base, draft, disk == null || !base.matches(disk))
     }
 }

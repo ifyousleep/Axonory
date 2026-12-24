@@ -76,9 +76,10 @@ class KnowledgeIndex internal constructor(private val notes: Map<String, Knowled
     fun resolve(link: WikiLink): LinkResult {
         val name = link.target.removePrefix("/")
         val path = if (name.endsWith(".md", true)) name else "$name.md"
+        val key = nfc(path).lowercase()
         return LinkResult(notes.values.filter {
             val candidate = if ('/' in link.target) it.path else it.version.address.name
-            candidate.lowercase() == path.lowercase()
+            nfc(candidate).lowercase() == key
         }.sortedBy { it.path }.map { it.version })
     }
 
