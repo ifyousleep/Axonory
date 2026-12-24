@@ -43,6 +43,7 @@ struct Middle: View {
                         .accessibilityLabel("Список")
                         .focused(column, equals: .list)
                         .onKeyPress(.return) { enter() }
+                        .onDeleteCommand { if !editor.asking { editor.askDelete(editor.deletable) } }
                         .onKeyPress(keys: [.tab, "\u{19}"]) { press in // Shift turns Tab into the second one
                             if press.modifiers == .shift {
                                 column.wrappedValue = .sidebar
@@ -55,6 +56,13 @@ struct Middle: View {
                         .contextMenu(forSelectionType: Pick.self) { picks in
                             if case .project = editor.place?.route, case .card(let id) = picks.first, let note = editor.board?.note(id: id) {
                                 TaskItems(note: note, editor: editor)
+                                Divider()
+                                Button("Удалить задачу…") { editor.askDelete(note.version) }.disabled(editor.busy || editor.locks(note))
+                            } else if editor.place?.route == .inbox, case .card(let id) = picks.first, let note = editor.board?.note(id: id) {
+                                Button("Удалить запись…") { editor.askDelete(note.version) }.disabled(editor.busy || editor.locks(note))
+                            } else if editor.place?.route == .trash, case .card(let id) = picks.first,
+                                      let item = editor.trash?.first(where: { $0.version.noteId == id }) {
+                                TrashItems(item: item, editor: editor)
                             }
                         } primaryAction: { _ = enter($0.first) }
                         .overlay {
@@ -105,6 +113,8 @@ struct Middle: View {
         switch editor.place?.route {
         case .project where editor.board.map({ $0.openTasks.isEmpty && $0.doneTasks.isEmpty }) == true:
             ("В проекте пока нет задач", "square.grid.2x2")
+        case .trash where editor.trash == nil: ("Корзина не прочитана", "exclamationmark.triangle")
+        case .trash where editor.trash?.isEmpty == true: ("Корзина пуста", "trash")
         case .folder where editor.files.isEmpty: ("В этой папке пока нет заметок", "folder")
         default: nil
         }
@@ -168,6 +178,8 @@ struct Middle: View {
             ForEach(editor.board?.problems ?? [], id: \.self) {
                 Text(verbatim: $0).textSelection(.enabled).padding(.vertical, 5)
             }
+        case .trash:
+            ForEach(editor.trash ?? [], id: \.version.noteId) { TrashRow(item: $0).tag(Pick.card($0.version.noteId)) }
         case .folder(let folder):
             ForEach(editor.files, id: \.key) { item in
                 let path = Exact(Paths.shared.child(folder: folder.text, name: item.name))

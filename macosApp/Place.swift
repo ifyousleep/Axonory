@@ -15,7 +15,7 @@ struct Exact: Hashable, Codable {
 
 /// What the sidebar selects. The middle column lists its contents.
 enum Route: Hashable, Codable {
-    case inbox, problems, project(Exact), folder(Exact)
+    case inbox, problems, trash, project(Exact), folder(Exact)
 }
 
 /// What the middle column selects. Notes are addressed by path, cards and thoughts by UUID.

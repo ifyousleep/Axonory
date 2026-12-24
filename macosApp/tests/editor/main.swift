@@ -975,4 +975,119 @@ precondition(entered == nil)
 rest(editor); spin { entered != nil }
 precondition(entered == items[2])
 
+// Deletion. A vault of its own in a folder: every file is in sight.
+editor.speaks = { _ in }
+let bed = home.appendingPathComponent("Грядка")
+editor.select(.create(bed, copy: false)); rest(editor)
+let bedID = editor.vault!
+func visible() -> Set<String> { Set(try! disk.contentsOfDirectory(atPath: bed.path).filter { !$0.hasPrefix(".") }) }
+fill(.project) { $0.title = "Сад" }
+fill(.project) { $0.title = "Дом" }
+for title in ["Раз", "Два"] { fill(.task) { ($0.title, $0.project, $0.priority) = (title, Exact("Сад"), .medium) } }
+fill(.note) { $0.custom = "Заметка" }
+type("нужный текст", editor)
+precondition(editor.deletable == nil, "Unsaved text must stop a deletion")
+editor.askDelete(editor.doc!.version); rest(editor)
+editor.delete(); rest(editor)
+precondition(visible().contains("Заметка.md") && editor.draft == "нужный текст" && !editor.message.isEmpty)
+editor.removing = nil
+editor.save(); rest(editor)
+
+// The open note goes to the trash and comes back with its text.
+editor.askDelete(editor.deletable); rest(editor)
+precondition(editor.removing?.title == "Заметка.md" && editor.removing?.impact == nil && editor.asking)
+editor.delete(); rest(editor)
+precondition(editor.doc == nil && editor.place == Place(route: folder("")) && editor.message.contains("корзин"), editor.message)
+precondition(!visible().contains("Заметка.md") && !editor.files.contains { $0.name == "Заметка.md" })
+editor.go(.trash); rest(editor)
+precondition(editor.trash?.count == 1 && editor.place == Place(route: .trash))
+editor.go(.trash, .card(editor.trash![0].version.noteId)); rest(editor)
+precondition(editor.deletable == nil && editor.doc == nil && editor.task == nil)
+editor.restore(editor.trash![0]); rest(editor)
+precondition(editor.trash?.isEmpty == true && editor.place == Place(route: .trash), editor.message)
+precondition(try! String(contentsOf: bed.appendingPathComponent("Заметка.md"), encoding: .utf8) == "нужный текст")
+
+// A task leaves its neighbour selected.
+editor.go(.project(Exact("Сад"))); rest(editor)
+let pair = editor.board!.openTasks.map(\.change.expected.noteId)
+precondition(pair.count == 2)
+editor.go(.project(Exact("Сад")), .card(pair[0])); rest(editor)
+editor.askDelete(editor.deletable); rest(editor)
+precondition(editor.removing != nil && editor.removing?.impact == nil)
+editor.delete(); rest(editor)
+precondition(editor.place?.pick == .card(pair[1]) && editor.board!.openTasks.count == 1)
+
+// A stale question changes nothing.
+let outdated = editor.deletable!
+editor.toggle(editor.task!); rest(editor)
+editor.askDelete(outdated); rest(editor)
+precondition(editor.removing == nil && !editor.message.isEmpty)
+editor.toggle(editor.task!); rest(editor)
+
+// The project takes no cards along. They stay, or move first.
+let standing = visible()
+editor.askDelete(editor.description(Exact("Сад"))); rest(editor)
+precondition(editor.removing?.impact?.tasks == 1 && editor.removing?.impact?.targets.compactMap(\.project) == ["Дом"])
+editor.delete(); rest(editor)
+precondition(visible() == standing.subtracting(["Сад.md"]) && editor.place?.route == .project(Exact("Сад")))
+precondition(editor.description(Exact("Сад")) == nil && editor.board!.openTasks.count == 1)
+editor.go(.trash); rest(editor)
+let described = editor.trash!.first { $0.project == "Сад" }!
+editor.restore(described); rest(editor)
+precondition(visible() == standing)
+editor.go(.project(Exact("Сад"))); rest(editor)
+editor.askDelete(editor.description(Exact("Сад"))); rest(editor)
+editor.delete(moving: editor.removing!.impact!.targets[0]); rest(editor)
+precondition(editor.place?.route == .project(Exact("Дом")) && editor.board!.projects == ["Дом"] && editor.board!.openTasks.count == 1, editor.message)
+
+// Purging takes one entry and leaves the rest.
+editor.go(.trash); rest(editor)
+precondition(editor.trash?.count == 2)
+editor.purge(editor.trash![0]); rest(editor)
+precondition(editor.trash?.count == 1 && visible().count == 3)
+
+// A vault in a folder is only disconnected. Its draft waits on this Mac.
+editor.go(folder(""), note("Заметка.md")); rest(editor)
+type("нужный текст и черновик", editor)
+let all = try disk.subpathsOfDirectory(atPath: bed.path).sorted()
+let others = editor.ids.filter { $0 != bedID }
+precondition(!others.isEmpty)
+editor.askVaultRemoval(bedID); rest(editor)
+let question = editor.loss!
+precondition(question.link != nil && question.open && question.drafts == 1 && question.contents == nil)
+editor.removeVault(question); rest(editor)
+precondition(editor.store == nil && editor.vault == nil && editor.ids == others && editor.parted)
+precondition(try! disk.subpathsOfDirectory(atPath: bed.path).sorted() == all)
+editor = start()
+precondition(editor.store == nil && editor.ids == others)
+editor.select(.open(bed)); rest(editor)
+editor.go(folder(""), note("Заметка.md")); rest(editor)
+precondition(editor.vault == bedID && editor.draft == "нужный текст и черновик")
+
+// A private vault is erased, although another one is open. The rest is untouched.
+let victim = others.first { editor.links[$0] == nil }!
+let place2 = app.appendingPathComponent("Working/" + victim)
+precondition(disk.fileExists(atPath: place2.path))
+editor.askVaultRemoval(victim); rest(editor)
+precondition(editor.loss?.link == nil && editor.loss?.open == false && (editor.loss?.contents?.notes ?? 0) > 0)
+editor.removeVault(editor.loss!); rest(editor)
+precondition(!disk.fileExists(atPath: place2.path) && !editor.ids.contains(victim) && editor.vault == bedID)
+precondition(editor.draft == "нужный текст и черновик" && (try! disk.subpathsOfDirectory(atPath: bed.path).sorted()) == all)
+precondition(files.keys.allSatisfy { disk.fileExists(atPath: source.appendingPathComponent($0).path) }, "The imported folder is not ours")
+precondition(editor.ids == editor.ids.filter { $0 != victim } && editor.message == "Хранилище удалено")
+
+// The same for the open one. A thought that was not sent takes the user's word.
+editor.select(.sample); rest(editor)
+let last = editor.vault!
+editor.thought = "не отправлено"
+editor.askVaultRemoval(last); rest(editor)
+editor.discards = { false }
+editor.removeVault(editor.loss!); rest(editor)
+precondition(editor.vault == last && editor.thought == "не отправлено")
+editor.discards = { true }
+editor.askVaultRemoval(last); rest(editor)
+editor.removeVault(editor.loss!); rest(editor)
+precondition(editor.vault == nil && editor.thought.isEmpty && !editor.ids.contains(last))
+precondition(!disk.fileExists(atPath: app.appendingPathComponent("Working/" + last).path))
+
 print("Editor OK")

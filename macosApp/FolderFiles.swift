@@ -189,7 +189,7 @@ final class FolderFiles: NSObject, WorkingFiles {
     func put(name: String, expected: String?, value: String?) throws -> Status {
         if local(name) { return try drafts.put(name: name, expected: expected, value: value) }
         guard name.hasPrefix("/") else {
-            guard value != nil else { return .conflict }
+            guard value != nil || name != "index" else { return .conflict }
             return try shelf.put(name, expected: expected, value: value)
         }
         return try note(name) { try $0.put($1, expected: expected, value: value, binary: $2) }
