@@ -183,11 +183,4 @@ class WorkflowTest {
         assertEquals(Status.CONFLICT, restart().execute(first).status)
         assertEquals(snapshot, disk.files)
     }
-
-    @Test fun demoDoesNotTargetUnrelatedTask() {
-        val project = ws.execute(CreateProject(path("Озеро.md"), "Озеро")).saved!!
-        ws.execute(CreateTask(path("Озеро — Взять карту.md"), project, "Другая задача", Priority.MEDIUM))
-        val result = BoardController(vault.store).show("Озеро", null)
-        assertTrue(result.actions.none { "Взять карту" in it.label })
-    }
 }

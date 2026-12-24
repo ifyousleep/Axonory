@@ -115,10 +115,10 @@ class FolderTest {
         disk.files.remove("/a.md")
         val board = BoardController(vault.store).show(null, null).board!!
         assertEquals(1, board.inbox.size)
-        assertContains(board.problems.single(), "a.md")
+        assertEquals("a.md", board.unread.single().path)
         // The file may only be late, for example in a synchronized folder.
         disk.files["/a.md"] = "text"
-        assertTrue(BoardController(vault.store).show(null, null).board!!.problems.isEmpty())
+        assertTrue(BoardController(vault.store).show(null, null).board!!.unread.isEmpty())
         assertEquals(id, vault.read("a.md").document!!.version!!.noteId)
     }
 
@@ -229,7 +229,8 @@ class FolderTest {
     }
 
     @Test fun missingFolderIsNotATakenPath() {
-        assertEquals("Нет · папки нет", vault.create("Нет/a.md", "").problem.toString())
+        val problem = vault.create("Нет/a.md", "").problem!!
+        assertEquals("Нет" to Reason.FOLDER_MISSING, problem.path to problem.reason)
     }
 
     @Test fun namesMustSuitEverySystem() {

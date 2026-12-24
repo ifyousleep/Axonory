@@ -9,7 +9,7 @@ extension VaultResult {
         guard status == .ok else {
             throw NSError(domain: "Vault", code: 1, userInfo: [NSLocalizedDescriptionKey:
                 (status == .conflict ? "Конфликт файла, пути или ревизии." : "Операция не подтверждена.")
-                    + (problem.map { " \($0)" } ?? "")])
+                    + (problem.map { " " + $0.text } ?? "")])
         }
         return self
     }

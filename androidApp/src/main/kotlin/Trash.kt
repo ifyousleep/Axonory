@@ -16,6 +16,8 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.notes.Contents
+import com.ifyou.axonory.texts.kind
+import com.ifyou.axonory.texts.summary
 import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.views.Impact
 import com.ifyou.axonory.workflow.Trashed

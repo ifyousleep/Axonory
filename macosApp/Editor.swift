@@ -459,7 +459,7 @@ final class Editor: ObservableObject {
         let loose = screen.doc.map { $0.conflict || !same($0.initial, $0.body) } ?? false
         place = screen.place.source && loose ? screen.place : settled(screen.place)
         let doc = place?.pick == nil ? nil : screen.doc
-        show(doc, doc?.notice ?? "")
+        show(doc, doc?.notice?.text ?? "")
         if let result = screen.result, screen.doc == nil, result.board != nil { message = result.message }
         if case .folder(let folder) = screen.place.route { expanded.formUnion(ancestors(folder.text).map(Exact.init)) }
         remember()
@@ -605,13 +605,13 @@ final class Editor: ObservableObject {
                 self.doc = fresh
                 self.unsaved = nil
                 self.keepDraft(fresh)
-                self.tell(fresh.notice)
+                self.tell(fresh.notice?.text ?? "")
             } else if fresh.initial.utf8.elementsEqual(self.draft.utf8) {
                 self.doc = fresh // the same text keeps the cursor
                 self.unsaved = nil
-                self.tell(fresh.notice)
+                self.tell(fresh.notice?.text ?? "")
             } else {
-                self.show(fresh, fresh.notice)
+                self.show(fresh, fresh.notice?.text ?? "")
             }
         }
     }
@@ -982,7 +982,7 @@ final class Editor: ObservableObject {
         let next = next ?? place, whole = doc?.source == true && next == place
         transition({ () -> (BoardResult, Bool, Screen?) in
             var result = controller.show(project: next.project, change: change)
-            let rejected = result.board == nil || change is Triage && !result.message.isEmpty
+            let rejected = !result.confirmed
             if result.board == nil { result = controller.show(project: place.project, change: nil) }
             // The command is over by now. Trouble with the lists must not look like its failure.
             var screen = try? Self.read(store, controller, rejected ? place : next, board: result.board,
@@ -1264,7 +1264,7 @@ final class Editor: ObservableObject {
             if doc.source { self.marks[key] = self.aside ?? self.marks[key] }
             self.aside = doc.source ? nil : self.marks[key]
             if !doc.source { self.marks[key] = nil }
-            if let target { self.show(target, target.notice) }
+            if let target { self.show(target, target.notice?.text ?? "") }
             self.wanted = .detail
         }
     }
@@ -1349,7 +1349,7 @@ final class Editor: ObservableObject {
                 self.follow(result.document) // a conflict may have opened a copy
                 if !typed { self.draft = result.document.initial }
                 self.keeping = .settled
-                self.message = result.message == "Сохранено" ? "" : result.message
+                self.message = result.reply == .saved && !result.draftLeft ? "" : result.message
             } else {
                 self.stored = result.document.hasDraft
                 self.keeping = result.drafted ? .written : .failed

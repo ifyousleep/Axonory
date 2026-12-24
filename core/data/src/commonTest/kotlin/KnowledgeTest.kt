@@ -106,7 +106,9 @@ class KnowledgeTest {
     @Test fun changedNoteIsNamedAndCanBeSettled() {
         disk.files[filename] = disk.files.getValue(filename) + "external"
         val controller = BoardController(vault.store)
-        assertContains(controller.show("Лес", null).message, version.address.path)
+        val blocked = controller.show("Лес", null)
+        assertEquals(BoardReply.UNREAD, blocked.reply)
+        assertEquals(version.address.path, blocked.problem?.path)
         assertTrue(vault.read(version.address.path).document!!.acceptDisk().success)
         assertNotNull(controller.show("Лес", null).board)
     }

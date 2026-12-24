@@ -25,6 +25,9 @@ val checkBoundaries = tasks.register("checkBoundaries") {
     val sources = layers.keys.associateWith { path ->
         project(path).fileTree("src") { include("*Main/**/*.kt") }
     }
+    // Names of files are data, so the storage may have such strings.
+    val wordless = setOf(":core:domain", ":core:application")
+    val words = Regex("\"[^\"\\n]*[а-яёА-ЯЁ]")
     doLast {
         val problems = mutableListOf<String>()
         for ((path, found) in declared.get()) for (extra in found - layers.getValue(path)) problems += "$path must not depend on $extra"
@@ -34,6 +37,7 @@ val checkBoundaries = tasks.register("checkBoundaries") {
             // Unicode normalization is the only thing the rules need from a platform.
             if (!common && !(path == ":core:domain" && file.name.startsWith("Unicode."))) problems += "$path must not have platform code: ${file.name}"
             if (!common) continue
+            if (path in wordless && file.readText().contains(words)) problems += "$path must not have texts for the user: ${file.name}"
             // Two such files make one JVM class, which breaks the Android build.
             val name = file.useLines { it.first() }.removePrefix("package ") + "." + file.name
             classes.put(name, path)?.let { problems += "$name exists in $it and $path" }

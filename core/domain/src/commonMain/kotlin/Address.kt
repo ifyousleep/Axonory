@@ -2,7 +2,17 @@ package com.ifyou.axonory.vault
 
 enum class Status { OK, CONFLICT, FAILED, ACCESS }
 
-class Problem(val path: String, val reason: String) {
+/** Why a file was refused, left out or renamed. The words for the user belong to the outer layer. */
+enum class Reason {
+    FOLDER_MISSING, FOLDER_UNREADABLE, FILE_MISSING, FILE_UNREADABLE, FILE_CHANGED, HAS_DRAFT, DRAFT_DIFFERS,
+    PATH_TAKEN, FILE_EXISTS, BAD_NAME, LONG_NAME, NOT_PORTABLE, CASE_COLLISION, TOO_DEEP,
+    NOT_A_FILE, BAD_TEXT, BAD_ATTACHMENT, NOT_COPIED, NOT_EXPORTED, NOT_ERASED,
+    /** The note exists under another path. */
+    RENAMED
+}
+
+class Problem(val path: String, val reason: Reason, val target: String? = null) {
+    /** For logs and tests only. */
     override fun toString() = "$path · $reason"
 }
 

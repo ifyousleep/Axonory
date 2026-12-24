@@ -1,7 +1,6 @@
 package com.ifyou.axonory.views
 
 import com.ifyou.axonory.vault.nfc
-import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.vault.Problem
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.knowledge.*
@@ -20,12 +19,9 @@ class InboxRow(note: KnowledgeNote) {
 /** What a deletion of a project touches. Its cards stay unless the user moves them. */
 class Impact(val project: String, val tasks: Int, val notes: Int, val targets: List<KnowledgeNote>) {
     val cards = tasks + notes
-    /** Counters read well after a colon whatever the number is. */
-    val summary = "В корзину переместится только описание проекта. Связанные задачи: $tasks, заметки: $notes. Они не удаляются" +
-        if (targets.isEmpty()) " и останутся в проекте без описания." else ", выберите, что с ними сделать."
 }
 
-class Backlog(private val index: KnowledgeIndex, selected: String?, unread: List<Problem> = emptyList()) {
+class Backlog(private val index: KnowledgeIndex, selected: String?, val unread: List<Problem> = emptyList()) {
     /** Structured fields from this snapshot. Clients must not parse TaskRow.label. */
     fun note(id: String): KnowledgeNote? = index.get(id)
 
@@ -48,70 +44,58 @@ class Backlog(private val index: KnowledgeIndex, selected: String?, unread: List
     private val paths by lazy { notes.mapTo(mutableSetOf()) { nfc(it.path).lowercase() } }
     fun containsPath(path: String) = nfc(path).lowercase() in paths
 
-    /** What was found, for the user who opens a vault again. */
-    val summary = "Проекты: ${projectNotes.size} · задачи: ${notes.count { it.type == "task" }} · " +
-        "записи и заметки: ${notes.count { it.type != "task" && it.type != "project" }}"
+    val taskCount = notes.count { it.type == "task" }
+    /** Everything that is neither a project nor a task. */
+    val noteCount = notes.count { it.type != "task" && it.type != "project" }
     /** Nothing has been written yet, so the window offers the first step. */
     val blank = notes.isEmpty() && unread.isEmpty()
 
-    val problems = unread.map { it.toString() } + notes.mapNotNull { note -> note.issue?.let { "${note.path} · $it" } }
+    /** Notes with a property that must be fixed by hand. */
+    val invalid = notes.filter { it.issue != null }
     val projects = notes.filter { it.type == "task" || it.type == "project" }.mapNotNull { it.project }.distinct().sorted()
     val project = selected?.takeIf { it in projects } ?: projects.firstOrNull()
     val inbox = index.query(NoteQuery(type = "note")).filter { it.inboxPreview != null }.map(::InboxRow)
-    private val descriptions = project?.let { byName[projectKey(it)] }.orEmpty()
+    /** Notes that describe the selected project, whatever the spelling. More than one must be sorted out as files. */
+    val descriptions = project?.let { byName[projectKey(it)] }.orEmpty()
     val destination = descriptions.singleOrNull()
         ?.takeIf { it.project == project && index.projectName(it.version) != null }?.version
     /** Why Inbox notes cannot be assigned to the selected project. */
-    val destinationHint = when {
+    val obstacle = when {
         destination != null -> null
-        descriptions.size > 1 -> "У проекта несколько описаний: ${descriptions.joinToString { it.path }}. Оставьте одно."
-        descriptions.isNotEmpty() && descriptions.none { it.project == project } ->
-            "Имя совпадает с другим описанием: ${descriptions.first().path}. Проверьте свойство project."
-        descriptions.any { it.project == project } ->
-            "Имя проекта не подходит для разбора. Уберите / и \\, пробелы по краям и лишнюю длину."
-        else -> "Создайте или выберите проект с описанием для разбора"
+        descriptions.size > 1 -> Obstacle.SEVERAL_DESCRIPTIONS
+        descriptions.isEmpty() -> Obstacle.NO_DESCRIPTION
+        descriptions.single().project == project -> Obstacle.BAD_NAME
+        else -> Obstacle.OTHER_SPELLING
     }
     private val tasks = if (project == null) emptyList() else index.query(NoteQuery(project, "task"))
     val openTasks = tasks.filter { it.status != null && it.status != TaskStatus.DONE }.map(::TaskRow)
     val doneTasks = tasks.filter { it.status == TaskStatus.DONE }.map(::TaskRow)
 }
 
-class BoardAction(val label: String, val command: WorkflowCommand, val project: String)
-class BoardResult(
-    val board: Backlog?, val message: String, val actions: List<BoardAction> = emptyList(),
-    val captured: Boolean = false,
-    /** The note that keeps the board from loading, when it is known. */
-    val problem: Problem? = null
-)
+enum class Obstacle { NO_DESCRIPTION, SEVERAL_DESCRIPTIONS, OTHER_SPELLING, BAD_NAME }
 
-/** Fixed demo inputs. Each button publishes at most one Markdown document. */
-private fun demoActions(vault: String, index: KnowledgeIndex, board: Backlog) = buildList {
-    fun destination(path: String) = checkNotNull(Paths.document(vault, path))
-    val notes = index.query()
-    for (name in listOf("Озеро", "Река")) {
-        val projects = index.query(NoteQuery(name, "project"))
-        if (projects.isEmpty()) {
-            add(BoardAction("Создать проект $name", CreateProject(destination("$name.md"), name), name))
-            continue
-        }
-        val project = projects.singleOrNull() ?: continue
-        if (board.project != name) continue
-        for ((title, priority) in listOf("Взять карту" to Priority.LOW, "Собрать рюкзак" to Priority.MEDIUM)) {
-            val path = "$name — $title.md"
-            val task = notes.singleOrNull { it.path == path }
-            if (task == null) {
-                if (notes.any { it.type == "task" && it.project == name && it.title == title }) continue
-                add(BoardAction("Создать · $title", CreateTask(destination(path), project.version, title, priority), name))
-            } else if (task.type == "task" && task.project == name && task.title == title &&
-                task.issue == null && task.priority != Priority.HIGH) {
-                add(BoardAction("P1 · $title", ChangePriority(task.version, Priority.HIGH), name))
-            }
-        }
-    }
+/** DONE is the only confirmation. */
+enum class BoardReply {
+    DONE,
+    /** Not confirmed. The lists are read again and show what is there. */
+    REFUSED,
+    /** Not confirmed, yet a note with the key of the thought exists. */
+    TAKEN,
+    /** Neither the command nor the lists can be trusted, there is no board. */
+    UNREAD
 }
 
-/** The board is read again after every attempt, so it is current even when the message reports a refusal. */
-class Removed(val done: Boolean, val message: String, val result: BoardResult)
+class BoardResult(
+    val board: Backlog?, val reply: BoardReply, val status: Status,
+    /** The note that keeps the board from loading, when it is known. */
+    val problem: Problem? = null,
+    val captured: Boolean = false
+) {
+    val confirmed get() = reply == BoardReply.DONE
+}
+
+/** The board is read again after every attempt, so it is current even after a refusal. */
+class Removed(val done: Boolean, val outcome: RemovalOutcome, val result: BoardResult)
 
 /** One instance per open vault. Re-entering the board always scans committed files. */
 class BoardController(private val store: NoteStore) {
@@ -126,7 +110,7 @@ class BoardController(private val store: NoteStore) {
 
     fun remove(project: String?, command: Removal): Removed {
         val result = workspace.execute(command)
-        return Removed(result.status == Status.OK, result.message, show(project, null))
+        return Removed(result.status == Status.OK, result.outcome, show(project, null))
     }
 
     fun show(project: String?, change: WorkflowCommand?): BoardResult {
@@ -144,20 +128,17 @@ class BoardController(private val store: NoteStore) {
         val inboxCommand = change is Capture || change is Triage
         val refreshed = status != Status.OK && inboxCommand && workspace.rebuild() == Status.OK
         if (status != Status.OK && !refreshed) {
-            val problem = workspace.problem?.takeIf { change == null }
-            if (problem != null) return BoardResult(null, "Бэклог недоступен. $problem. Откройте эту заметку и выберите версию.", problem = problem)
-            return BoardResult(null, "Бэклог недоступен ($status). Проверьте файл, ревизию и черновик. Откройте бэклог снова.")
+            return BoardResult(null, BoardReply.UNREAD, status, workspace.problem?.takeIf { change == null })
         }
         val index = checkNotNull(workspace.index)
         val board = Backlog(index, project, workspace.skipped)
         val captured = change is Capture && status == Status.OK
         if (captured && pending == change) pending = null
-        val message = when {
-            !refreshed -> ""
-            change is Capture && index.get(change.noteId) != null ->
-                "Нет подтверждения ($status). UUID уже занят. Проверьте Inbox и файлы. Другой текст создаст новую запись."
-            else -> "Нет подтверждения ($status). Список перечитан. Проверьте поля, ревизию и черновик."
+        val reply = when {
+            !refreshed -> BoardReply.DONE
+            change is Capture && index.get(change.noteId) != null -> BoardReply.TAKEN
+            else -> BoardReply.REFUSED
         }
-        return BoardResult(board, message, demoActions(store.identity, index, board), captured)
+        return BoardResult(board, reply, status, captured = captured)
     }
 }

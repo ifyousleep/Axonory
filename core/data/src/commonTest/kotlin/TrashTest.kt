@@ -59,7 +59,7 @@ class TrashTest {
         assertTrue(doc.checkpoint("mine"))
         val refused = vault.delete(doc.version!!)
         assertEquals(Status.CONFLICT, refused.status)
-        assertContains(refused.problem.toString(), "черновик")
+        assertEquals(Reason.HAS_DRAFT, refused.problem?.reason)
         assertEquals("mine", vault.read("a.md").document!!.initial)
         assertTrue(doc.checkpoint(doc.body))
         disk.files[if (visible) "/a.md" else "${doc.version!!.noteId}.md"] = "outside"
@@ -239,7 +239,7 @@ class TrashTest {
         assertEquals(1, after.openTasks.size)
         assertFalse(after.hasDescription("Дом"))
         val item = control.trash().items!!.single()
-        assertEquals(listOf("Проект", "Дом"), listOf(item.kind, item.title))
+        assertEquals(NoteKind.PROJECT to "Дом", item.type to item.title)
         assertTrue(control.remove("Дом", Restore(item.version)).result.board!!.hasDescription("Дом"))
         assertEquals(before, vault.texts())
     }
@@ -253,12 +253,12 @@ class TrashTest {
         val draft = vault.read("t.md").document!!.also { assertTrue(it.checkpoint("mine")) }
         val refused = control.remove("Дом", command)
         assertFalse(refused.done)
-        assertContains(refused.message, "t.md")
+        assertEquals("t.md", (refused.outcome as RemovalOutcome.CardNotMoved).path)
         assertTrue(refused.result.board!!.hasDescription("Дом"))
         assertEquals("mine", vault.read("t.md").document!!.initial)
         assertTrue(draft.checkpoint(draft.body))
         val result = control.remove("Дом", command)
-        assertTrue(result.done, result.message)
+        assertTrue(result.done)
         assertTrue(control.remove("Дом", command).done)
         assertEquals(listOf("Сад"), result.result.board!!.projects)
         assertEquals(setOf("Сад.md", "t.md", "n.md", "other.md"), vault.texts().keys)
@@ -272,7 +272,7 @@ class TrashTest {
         vault.add("Новый дом.md", card("project", "дом"))
         val refused = control.remove(null, Restore(control.trash().items!!.single().version))
         assertFalse(refused.done)
-        assertContains(refused.message, "уже есть")
+        assertIs<RemovalOutcome.ProjectExists>(refused.outcome)
         assertEquals(1, control.trash().items!!.size)
     }
 

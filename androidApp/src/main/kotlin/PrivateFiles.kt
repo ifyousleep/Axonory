@@ -2,6 +2,7 @@ package com.ifyou.axonory
 
 import com.ifyou.axonory.notes.*
 import com.ifyou.axonory.storage.*
+import com.ifyou.axonory.texts.text
 import com.ifyou.axonory.vault.*
 import java.io.File
 import java.nio.file.Files
@@ -24,7 +25,7 @@ class WorkingBrowser(val vault: WorkingVault, val location: FolderLink? = null) 
     override fun open(path: String) = requireNotNull(vault.read(path).checked().document)
 }
 
-class VaultError(val result: VaultResult) : Exception(result.problem?.toString() ?: result.status.name)
+class VaultError(val result: VaultResult) : Exception(result.problem?.text ?: result.status.name)
 
 fun VaultResult.checked() = apply { if (status != Status.OK) throw VaultError(this) }
 

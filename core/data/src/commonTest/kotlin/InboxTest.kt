@@ -131,7 +131,7 @@ class InboxTest {
         }
         val uncertain = ui.show(null, command)
         assertFalse(uncertain.captured)
-        assertTrue(uncertain.message.isNotEmpty())
+        assertEquals(BoardReply.TAKEN, uncertain.reply)
         assertEquals(command.noteId, uncertain.board!!.inbox.single().expected.noteId)
         assertEquals(command, ui.capture(body))
         assertFalse(ui.show(null, ui.capture(body)).captured)
@@ -145,7 +145,7 @@ class InboxTest {
     @Test fun controllerTrimsTitle() {
         val version = ws.execute(capture).saved!!
         val result = BoardController(vault.store).show("O'Neil", task(version).copy(title = " Поход  "))
-        assertEquals("", result.message)
+        assertTrue(result.confirmed)
         assertTrue(result.board!!.inbox.isEmpty())
         assertEquals("Поход", restart().index!!.get(version.noteId)!!.title)
     }
@@ -153,7 +153,7 @@ class InboxTest {
     @Test fun destinationMatchesWhatTriageAccepts() {
         val note = ws.execute(capture).saved!!
         assertEquals(project, ws.board().destination)
-        assertNull(ws.board().destinationHint)
+        assertNull(ws.board().obstacle)
         fun describe(path: String, name: String) =
             vault.create(path, "---\ntype: project\nproject: ${yamlString(name)}\n---\n").document!!.version!!
         val invalid = listOf("Дом/Сад", " Дом", "x".repeat(1025)).mapIndexed { i, name -> name to describe("bad$i.md", name) }
@@ -163,10 +163,10 @@ class InboxTest {
             val board = Backlog(ws.index!!, name)
             assertEquals(name, board.project)
             assertNull(board.destination, name)
-            assertNotNull(board.destinationHint, name)
+            assertEquals(if (name in twins.map { it.first }) Obstacle.SEVERAL_DESCRIPTIONS else Obstacle.BAD_NAME, board.obstacle, name)
             assertEquals(Status.CONFLICT, ws.execute(task(note).copy(project = version)).status)
         }
-        assertContains(Backlog(ws.index!!, "Озеро").destinationHint!!, "twin1.md")
+        assertEquals(listOf("twin0.md", "twin1.md"), Backlog(ws.index!!, "Озеро").descriptions.map { it.path }.sorted())
         assertNotNull(ws.execute(task(note)).saved)
     }
 

@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ifyou.axonory.knowledge.Priority
+import com.ifyou.axonory.texts.destinationHint
 import com.ifyou.axonory.views.InboxRow
 import com.ifyou.axonory.workflow.Classification
 

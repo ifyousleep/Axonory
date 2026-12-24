@@ -6,7 +6,7 @@ import kotlin.concurrent.Volatile
 
 /** A note of a working vault, tied to the revision it was read from. */
 internal class WorkingDocument(
-    private var binding: Binding, private var note: Note, override val initial: String, override val notice: String,
+    private var binding: Binding, private var note: Note, override val initial: String, override val notice: OpenNotice?,
     conflict: Boolean, missing: Boolean = false
 ) : Document {
     override val id = binding.version.address
@@ -59,11 +59,11 @@ internal class WorkingDocument(
     }
 
     override fun save(value: String): Outcome {
-        if (value == body) return Outcome(this, "Нет изменений", false)
-        if (!checkpoint(value)) return Outcome(this, "Ошибка записи черновика. Оставьте редактор открытым.", false,
+        if (value == body) return Outcome(this, SaveReply.UNCHANGED, false)
+        if (!checkpoint(value)) return Outcome(this, SaveReply.DRAFT_FAILED, false,
             drafted = false)
         // The way there may have finished an earlier save of the same text.
-        if (value == body) return Outcome(WorkingDocument(binding, note, body, "", false), "Сохранено", true)
+        if (value == body) return Outcome(WorkingDocument(binding, note, body, null, false), SaveReply.SAVED, true)
         val text = note.render(value)
         val result = binding.vault.update(binding.version, note, text, requireNotNull(binding.data))
         if (result.status != Status.OK) unconfirmed = value
@@ -74,33 +74,32 @@ internal class WorkingDocument(
             }
         }
         return Outcome(result.document ?: this, when (result.status) {
-            Status.OK -> "Сохранено"
-            Status.CONFLICT -> if (conflict) "Конфликт. Черновик сохранён. Выберите, какую версию оставить."
-                else "Хранилище отклонило запись. Черновик сохранён."
-            Status.ACCESS -> "Нет доступа. Проверьте права и повторите."
-            Status.FAILED -> "Не удалось подтвердить запись. Откройте заметку заново."
+            Status.OK -> SaveReply.SAVED
+            Status.CONFLICT -> if (conflict) SaveReply.CONFLICT else SaveReply.REJECTED
+            Status.ACCESS -> SaveReply.NO_ACCESS
+            Status.FAILED -> SaveReply.UNCONFIRMED
         }, result.status == Status.OK, result.status)
     }
 
     override fun acceptDisk(): Outcome {
         val result = binding.vault.adopt(binding.version, binding.data)
-        if (result.status != Status.OK) return Outcome(this, "Не удалось принять версию с диска. Повторите.", false, result.status)
+        if (result.status != Status.OK) return Outcome(this, SaveReply.NOT_ADOPTED, false, result.status)
         val document = result.document
-            ?: return Outcome(this, "Файла на диске нет. Заметка убрана из хранилища.", true, removed = true)
-        return Outcome(document, "Принята версия с диска", true)
+            ?: return Outcome(this, SaveReply.REMOVED, true, removed = true)
+        return Outcome(document, SaveReply.ADOPTED, true)
     }
 
     override fun saveCopy(value: String): Outcome {
         val kept = checkpoint(value)
         val copy = binding.vault.createCopy(id, note.render(value))
         val document = copy.document
-            ?: return Outcome(this, "Не удалось создать копию. Скопируйте текст вручную.", false, copy.status,
+            ?: return Outcome(this, SaveReply.NOT_COPIED, false, copy.status,
                 drafted = kept)
         val settled = if (kept) binding.vault.adopt(binding.version, binding.data) else null
-        return Outcome(document, "Ваш текст сохранён отдельной заметкой." + when {
-            settled?.status != Status.OK -> " Проверьте исходную заметку."
-            settled.document == null -> " Исходного файла нет, запись о нём убрана."
-            else -> " В исходной осталась версия с диска."
+        return Outcome(document, when {
+            settled?.status != Status.OK -> SaveReply.COPIED_UNSETTLED
+            settled.document == null -> SaveReply.COPIED_REMOVED
+            else -> SaveReply.COPIED
         }, true)
     }
 }

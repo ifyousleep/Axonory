@@ -238,7 +238,7 @@ class WorkingTest {
         assertTrue(doc.checkpoint(edit + "?"))
         assertTrue(doc.checkpoint(edit))
         assertNull(disk.files["$id.draft"])
-        assertEquals("Нет изменений", doc.save(edit).message)
+        assertEquals(SaveReply.UNCHANGED, doc.save(edit).reply)
     }
 
     @Test fun rejectedSaveRevealsTheConflictInTheOpenSession() {
@@ -261,7 +261,7 @@ class WorkingTest {
         assertTrue(doc.conflict && doc.missing)
         assertTrue(vault.read("a.md").document!!.missing)
         val copy = doc.saveCopy("mine")
-        assertContains(copy.message, "Исходного файла нет")
+        assertEquals(SaveReply.COPIED_REMOVED, copy.reply)
         assertEquals(listOf(copy.document.id.name), vault.list("").items.map { it.name })
         assertFalse(copy.document.missing)
     }

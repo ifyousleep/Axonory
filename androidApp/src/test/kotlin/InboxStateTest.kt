@@ -7,6 +7,7 @@ import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.storage.WorkingFiles
 import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.storage.WorkingVault
+import com.ifyou.axonory.texts.message
 import com.ifyou.axonory.views.BoardController
 import com.ifyou.axonory.workflow.Classification
 import com.ifyou.axonory.workflow.CreateProject

@@ -15,7 +15,8 @@ interface Document {
     val source: Boolean
     /** What the editor starts with: the draft if there is one. */
     val initial: String
-    val notice: String
+    /** What the user should know about the text that was just opened. */
+    val notice: OpenNotice?
     /** The working file differs from the registered revision or from the draft's base. A rejected save may reveal it. */
     val conflict: Boolean
     /** The conflict is about a working file that no longer exists. */
@@ -33,12 +34,30 @@ interface Document {
     fun saveCopy(value: String): Outcome
 }
 
+enum class OpenNotice { DRAFT_RESTORED, DRAFT_LEFT, FILE_MISSING, FILE_CHANGED, CONFLICT_COPY }
+
+/** What a step of the editor came to. */
+enum class SaveReply {
+    SAVED, UNCHANGED, DRAFT_FAILED, NOT_WRITTEN, NO_ACCESS, UNCONFIRMED, UNSUPPORTED,
+    /** The file differs from the text behind the editor, so the user chooses. */
+    CONFLICT,
+    /** The vault has moved on, although the file itself is the same. */
+    REJECTED,
+    ADOPTED, NOT_ADOPTED, REMOVED,
+    /** The text became a note of its own. The name tells what happened to the original. */
+    COPIED, COPIED_REMOVED, COPIED_UNSETTLED, NOT_COPIED,
+    /** Plain files never lose a foreign edit, the text goes to a copy beside them. */
+    COPY_ONLY, CONFLICT_COPY, COPY_UNCONFIRMED, CONFLICT_COPY_UNCONFIRMED
+}
+
 /** Removed means the note no longer exists and its editor must close.
  * Drafted is false when the submitted text exists only in the editor. */
 class Outcome(
-    val document: Document, val message: String, val success: Boolean,
+    val document: Document, val reply: SaveReply, val success: Boolean,
     val status: Status = if (success) Status.OK else Status.FAILED, val removed: Boolean = false,
-    val drafted: Boolean = true
+    val drafted: Boolean = true,
+    /** The text is saved, but its draft could not be removed. */
+    val draftLeft: Boolean = false
 )
 
 /** Notes of an open vault as files: for the folder tree and the editor. */
