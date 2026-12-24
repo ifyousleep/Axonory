@@ -1,0 +1,613 @@
+import SwiftUI
+import VaultCore
+
+enum Selection { case restore, demo, sample, folder(URL), working(String) }
+enum Column: Hashable { case sidebar, list, detail, thought }
+
+private func supportFolder() throws -> URL {
+    try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                appropriateFor: nil, create: true)
+        .appendingPathComponent(Bundle.main.bundleIdentifier!, isDirectory: true)
+}
+
+private func workingRoots() throws -> URL {
+    let roots = try supportFolder().appendingPathComponent("Working")
+    try FileManager.default.createDirectory(at: roots, withIntermediateDirectories: true,
+                                            attributes: [.posixPermissions: 0o700])
+    close(try directory(roots.path))
+    return roots
+}
+
+private func workingIDs() throws -> [String] {
+    let fs = FileManager.default, roots = try workingRoots()
+    return try fs.contentsOfDirectory(atPath: roots.path).filter {
+        UUID(uuidString: $0) != nil && fs.fileExists(atPath: roots.appendingPathComponent($0 + "/index").path)
+    }.sorted()
+}
+
+/// One form for a new note and for moving one. The core checks the folder and collisions.
+struct PathForm {
+    var path: String
+    let vault: String?
+    /// The note to move, nil for a new one.
+    let moving: Version?
+
+    static func create(in editor: Editor) -> PathForm {
+        var path = ""
+        if case .folder(let folder) = editor.place?.route, !folder.text.isEmpty { path = folder.text + "/" }
+        return PathForm(path: path, vault: editor.vault, moving: nil)
+    }
+
+    static func move(in editor: Editor) -> PathForm? {
+        editor.doc?.version.map { PathForm(path: $0.address.path, vault: editor.vault, moving: $0) }
+    }
+}
+
+/// An opened vault. The key is its UUID, or "demo" for the bundled notes.
+private struct Connection {
+    let key: String
+    let browser: Browser
+    let report: String
+}
+
+/// Nil means that no vault has been chosen on this Mac yet.
+private func connect(_ selection: Selection) throws -> Connection? {
+    let roots = try workingRoots()
+    let drafts = try supportFolder().appendingPathComponent("Drafts")
+    let fs = FileManager.default
+    let key: String
+    switch selection {
+    case .restore:
+        guard let last = UserDefaults.standard.string(forKey: "working") else { return nil }
+        key = last
+    case .folder, .sample: key = UUID().uuidString.lowercased()
+    case .working(let id): key = id
+    case .demo: key = Place.demo
+    }
+    if key == Place.demo {
+        return Connection(key: key, browser: try LocalVault(root: demoRoot(), drafts: drafts, demo: true), report: "")
+    }
+    guard UUID(uuidString: key)?.uuidString.lowercased() == key else { throw CocoaError(.fileReadUnknown) }
+    let root = roots.appendingPathComponent(key)
+    let source: ImportSource
+    switch selection {
+    case .folder(let folder): source = try LocalVault(root: folder, drafts: drafts)
+    case .sample: source = Sample.shared
+    default:
+        return Connection(key: key, browser: WorkingBrowser(try WorkingVault(files: PrivateFiles(root))), report: "")
+    }
+    try fs.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+    do {
+        let vault = try WorkingVault(files: PrivateFiles(root))
+        let report = try vault.initialize(source: source).checked().report
+        return Connection(key: key, browser: WorkingBrowser(vault), report: report)
+    } catch {
+        // A vault that was not filled completely is unusable and must not keep a copy of the data.
+        try? fs.removeItem(at: root)
+        throw error
+    }
+}
+
+private struct DraftError: Error {}
+
+/** Only the newest draft waits for the disk. Older ones are replaced before they are written. */
+private final class PendingDraft {
+    typealias Value = (doc: VaultCore.Document, text: String, revision: Int)
+    private let lock = NSLock()
+    private var value: Value?
+    func put(_ next: Value) { lock.withLock { value = next } }
+    func take() -> Value? { lock.withLock { defer { value = nil }; return value } }
+}
+
+/// Everything one navigation step reads on the vault queue. The window changes only after all of it succeeded.
+private struct Screen {
+    var place: Place
+    var files = [Item]()
+    var branches = [Exact: [Exact]]()
+    var doc: VaultCore.Document?
+    var result: BoardResult?
+}
+
+/// Child folders of the given folder and of each child, so that disclosure triangles are known in advance.
+private func level(_ store: Browser, _ folder: String) throws -> [Exact: [Exact]] {
+    func children(_ path: String) throws -> [Exact] {
+        try store.list(path).filter(\.directory).map { Exact(Paths.shared.child(folder: path, name: $0.name)) }
+    }
+    let first = try children(folder)
+    var result = [Exact(folder): first]
+    for child in first { result[child] = (try? children(child.text)) ?? [] } // it reports the trouble when opened
+    return result
+}
+
+/// Every level that must be open to show the folder in the sidebar.
+private func openBranches(_ store: Browser, to folder: String) throws -> [Exact: [Exact]] {
+    var result = try level(store, "")
+    for part in folder.isEmpty ? [] : ancestors(folder) + [folder] {
+        result.merge(try level(store, part)) { $1 }
+    }
+    return result
+}
+
+final class Editor: ObservableObject {
+    @Published private(set) var store: Browser?
+    @Published private(set) var vault: String?
+    @Published private(set) var ids = [String]()
+    @Published private(set) var place: Place?
+    @Published private(set) var files = [Item]()
+    @Published private(set) var branches = [Exact: [Exact]]()
+    @Published var expanded = Set<Exact>()
+    @Published private(set) var doc: VaultCore.Document?
+    @Published private(set) var draft = ""
+    @Published private(set) var message = ""
+    @Published private(set) var busy = false
+    /// Typing stays possible while a save runs.
+    @Published private(set) var saving = false
+    /// The disk has kept the window waiting long enough to say so.
+    @Published private(set) var slow = false
+    /// The draft cannot be written, so leaving the editor needs an explicit choice.
+    @Published private(set) var stuck = false
+    /// Identity of the text view. A save keeps it, together with the cursor, focus and undo history.
+    @Published private(set) var opened = 0
+    @Published private(set) var board: Backlog?
+    /// Why Inbox and projects cannot be read, and the note that stops them when it is known.
+    @Published private(set) var failure: (reason: String, path: String?)?
+    @Published private(set) var actions: [BoardAction] = []
+    /// The project that receives notes from the Inbox.
+    @Published private(set) var target: String?
+    @Published var thought = ""
+    /// A column that should receive the keyboard once the window shows the new state.
+    @Published var wanted: Column?
+
+    private var controller: BoardController?
+    private var last = [Int: Place]()
+    private var waiting: (() -> Void)?
+    private let pending = PendingDraft()
+    private let queue = DispatchQueue(label: "vault", qos: .userInitiated)
+    private var revision = 0
+
+    var working: Bool { controller != nil }
+    var clean: Bool { draft.utf8.elementsEqual((doc?.body ?? "").utf8) }
+    var idle: Bool { !busy || saving }
+
+    init() {
+        select(.restore)
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
+                                               object: nil, queue: nil) { [queue] _ in queue.sync {} }
+    }
+
+    // MARK: Vault queue
+
+    private func perform<T>(_ work: @escaping () throws -> T, failed: @escaping () -> Void = {},
+                            apply: @escaping (T) -> Void) {
+        guard !busy else { return }
+        busy = true
+        message = ""
+        revision += 1
+        let turn = revision
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            if self.busy, self.revision == turn { self.slow = true }
+        }
+        queue.async {
+            let result = Result { try work() }
+            DispatchQueue.main.async {
+                self.busy = false
+                self.slow = false
+                self.saving = false
+                switch result {
+                case .success(let value): apply(value)
+                case .failure(let error):
+                    self.stuck = error is DraftError
+                    if self.stuck {
+                        self.message = "Черновик не записан. "
+                            + (self.working ? "Сохраните текст отдельной заметкой или закройте без записи."
+                                : "Освободите место и повторите сохранение или закройте без записи.")
+                    } else if (error as NSError).domain == "Vault" {
+                        self.message = error.localizedDescription
+                    } else if (error as? CocoaError)?.code == .fileWriteFileExists {
+                        self.message = "Для экспорта выберите пустую папку."
+                    } else {
+                        self.message = "Проверьте доступ, имя, UTF-8 и черновик. Запись не подтверждена."
+                    }
+                    failed()
+                }
+                let next = self.waiting
+                self.waiting = nil
+                if !self.stuck { next?() }
+            }
+        }
+    }
+
+    /// Fast arrow keys select faster than the disk answers. Only the newest choice is carried out.
+    private func navigate(_ step: @escaping () -> Void) {
+        guard busy else { return step() }
+        let from = vault
+        waiting = { if self.vault == from { step() } }
+    }
+
+    private func transition<T>(_ work: @escaping () throws -> T, failed: @escaping () -> Void = {},
+                               apply: @escaping (T) -> Void) {
+        let old = doc, text = draft
+        perform({
+            guard old?.checkpoint(value: text) != false else { throw DraftError() }
+            return try work()
+        }, failed: failed, apply: apply)
+    }
+
+    // MARK: Places
+
+    /// Reads a place. A lenient read, used after a restart, settles for the folder or the Inbox.
+    private static func read(_ store: Browser, _ controller: BoardController?, _ place: Place, target: String?,
+                             rescan: Bool, lenient: Bool = false) throws -> Screen {
+        var screen = Screen(place: place)
+        var project = target
+        if case .project(let name) = place.route { project = name.text }
+        if rescan { screen.result = controller?.show(project: project, change: nil) }
+        switch place.route {
+        case .folder(let folder):
+            do { screen.files = try store.list(folder.text) } catch {
+                guard lenient, !folder.text.isEmpty else { throw error }
+                return try read(store, controller, Place(route: .folder(Exact(""))), target: target, rescan: rescan)
+            }
+            if case .note(let path) = place.pick {
+                screen.doc = lenient ? try? store.open(path.text) : try store.open(path.text)
+                if screen.doc == nil { screen.place.pick = nil }
+            }
+            screen.branches = try openBranches(store, to: folder.text)
+        case .project, .inbox, .problems:
+            screen.branches = try openBranches(store, to: "")
+        }
+        return screen
+    }
+
+    private func show(_ screen: Screen) {
+        if let result = screen.result { accept(result) }
+        branches.merge(screen.branches) { $1 }
+        files = screen.files
+        place = settled(screen.place)
+        show(screen.doc, screen.doc?.notice ?? "")
+        if let result = screen.result, screen.doc == nil, result.board != nil { message = result.message }
+        if case .folder(let folder) = screen.place.route { expanded.formUnion(ancestors(folder.text).map(Exact.init)) }
+        remember()
+    }
+
+    /// A project or card may be gone after a command or an external change.
+    private func settled(_ place: Place) -> Place {
+        guard let board else { return place }
+        var place = place
+        if case .project(let name) = place.route, !board.projects.contains(where: { Exact($0) == name }) {
+            return Place(route: .inbox)
+        }
+        if case .problems = place.route, board.problems.isEmpty { return Place(route: .inbox) }
+        if case .card(let id) = place.pick {
+            let rows = place.route == .inbox ? board.inbox.map(\.expected.noteId)
+                : (board.openTasks + board.doneTasks).map(\.change.expected.noteId)
+            if !rows.contains(id) { place.pick = nil }
+        }
+        return place
+    }
+
+    private func accept(_ result: BoardResult) {
+        board = result.board
+        actions = result.actions
+        failure = result.board == nil ? (result.message, result.problem?.path) : nil
+    }
+
+    private func remember() {
+        guard let place, let vault else { return }
+        if place.route != .problems { last[Self.section(place.route)] = place }
+        place.store(vault, in: .standard)
+    }
+
+    private static func section(_ route: Route) -> Int {
+        switch route {
+        case .inbox, .problems: 1
+        case .project: 2
+        case .folder: 3
+        }
+    }
+
+    private func show(_ next: VaultCore.Document?, _ text: String = "") {
+        doc = next
+        draft = next?.initial ?? ""
+        message = text
+        stuck = false
+        opened += 1
+    }
+
+    func go(_ route: Route, _ pick: Pick? = nil, focus: Column? = nil) {
+        let next = Place(route: route, pick: pick)
+        navigate { [self] in
+            guard let store else { return }
+            guard next != place else {
+                if let focus { wanted = focus }
+                return
+            }
+            let controller = controller, target = target
+            // Entering a list reads committed files again. Moving inside it does not.
+            let rescan = place?.route != route && Self.section(route) != 3
+            transition({ try Self.read(store, controller, next, target: target, rescan: rescan) }) {
+                self.show($0)
+                if let focus { self.wanted = focus }
+            }
+        }
+    }
+
+    /// Menu commands return to the last place of a section.
+    func open(section: Int) {
+        guard working || section == 3 else { return }
+        let first = board?.projects.first.map { Route.project(Exact($0)) }
+        let start: Route? = section == 1 ? .inbox : section == 2 ? first : .folder(Exact(""))
+        guard let next = last[section] ?? start.map({ Place(route: $0) }) else { return }
+        go(next.route, next.pick, focus: .list)
+    }
+
+    /// Reads the current lists again, and the open note too unless it holds unsaved text.
+    func reload() {
+        guard let store, let place else { return }
+        let controller = controller, target = target, doc = clean ? doc : nil
+        transition({ () -> (Screen, VaultCore.Document?) in
+            let screen = try Self.read(store, controller, Place(route: place.route), target: target, rescan: true)
+            guard let doc else { return (screen, nil) }
+            let source = doc.source ? (store as? WorkingBrowser)?.vault : nil
+            return (screen, source.map { $0.readSource(path: doc.id.path).document } ?? (try? store.open(doc.id.path)))
+        }) { screen, fresh in
+            self.stuck = false
+            if let result = screen.result { self.accept(result) }
+            self.files = screen.files
+            self.branches.merge(screen.branches) { $1 }
+            self.place = self.settled(place)
+            self.remember()
+            guard let fresh else { return }
+            if fresh.missing, !self.draft.isEmpty {
+                // The window may hold the last copy of a deleted file.
+                self.doc = fresh
+                self.keepDraft(fresh)
+            } else if fresh.initial.utf8.elementsEqual(self.draft.utf8) {
+                self.doc = fresh // the same text keeps the cursor
+                self.message = fresh.notice
+            } else {
+                self.show(fresh, fresh.notice)
+            }
+        }
+    }
+
+    func expand(_ folder: Exact, _ open: Bool) {
+        guard open else { expanded.remove(folder); return }
+        expanded.insert(folder)
+        guard let store, let vault else { return }
+        queue.async {
+            guard let found = try? level(store, folder.text) else { return }
+            DispatchQueue.main.async { if self.vault == vault { self.branches.merge(found) { $1 } } }
+        }
+    }
+
+    // MARK: Vaults
+
+    /// The thought in the form lives in memory only.
+    private func leavesThought() -> Bool {
+        guard !thought.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return true }
+        let alert = NSAlert()
+        alert.messageText = "Закрыть без сохранения?"
+        alert.informativeText = "Неотправленная мысль исчезнет из формы."
+        alert.addButton(withTitle: "Остаться")
+        alert.addButton(withTitle: "Не сохранять").hasDestructiveAction = true
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+
+    func select(_ selection: Selection) {
+        if case .working(let id) = selection, id == vault { return }
+        if case .demo = selection, vault == Place.demo { return }
+        guard !busy, leavesThought() else { return }
+        let left = thought
+        var known: [String]?
+        transition({ () -> (Connection, BoardController?, Screen)? in
+            known = try workingIDs()
+            guard let next = try connect(selection) else { return nil }
+            known = try workingIDs()
+            let controller = (next.browser as? WorkingBrowser).map { BoardController(vault: $0.vault) }
+            let start = Place(route: controller == nil ? .folder(Exact("")) : .inbox)
+            let place = Place.load(next.key, from: .standard) ?? start
+            return (next, controller, try Self.read(next.browser, controller, place, target: nil, rescan: true, lenient: true))
+        }, failed: {
+            if let known { self.ids = known }
+            if case .restore = selection {
+                self.message = "Последнее хранилище не открылось. Выберите другое в меню слева."
+            }
+        }) { found in
+            self.ids = known ?? []
+            guard let (next, controller, screen) = found else { return }
+            UserDefaults.standard.set(next.key, forKey: "working")
+            // A long import leaves time to type another thought. It stays in the form.
+            if self.thought.utf8.elementsEqual(left.utf8) { self.thought = "" }
+            self.target = nil
+            self.board = nil
+            self.failure = nil
+            self.actions = []
+            self.branches = [:]
+            self.expanded = []
+            self.last = [:]
+            self.controller = controller
+            self.store = next.browser
+            self.vault = next.key
+            self.show(screen)
+            self.wanted = .list
+            if !next.report.isEmpty { self.message = next.report }
+        }
+    }
+
+    func choose(export: Bool = false) {
+        guard !busy else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = export
+        panel.prompt = export ? "Экспорт в пустую папку" : "Импорт"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard export else { select(.folder(url)); return }
+        guard let working = store as? WorkingBrowser else { return }
+        perform({
+            let target = try LocalVault(root: url, drafts: supportFolder().appendingPathComponent("Drafts"))
+            guard try target.childrenAt(folder: "").isEmpty else { throw CocoaError(.fileWriteFileExists) }
+            return try working.vault.exportTo(target: target).checked().report
+        }) { self.message = $0.isEmpty ? "Экспорт завершён" : "Экспорт завершён не полностью. " + $0 }
+    }
+
+    // MARK: Workflow
+
+    func capture() {
+        guard !busy, let controller else { return }
+        run(controller.capture(text: thought))
+    }
+
+    func receive(into project: String) {
+        target = project
+        run(nil)
+    }
+
+    func run(_ change: WorkflowCommand?, opening project: String? = nil) {
+        guard let store, let controller, let place else { return }
+        let next = project.map { Place(route: .project(Exact($0))) } ?? place
+        let target = target
+        func name(_ place: Place) -> String? {
+            if case .project(let name) = place.route { name.text } else { target }
+        }
+        transition({ () -> (BoardResult, String?, Screen?, Bool) in
+            var result = controller.show(project: name(next), change: change)
+            let captured = result.captured
+            var rejection: String?
+            if let change, result.board == nil {
+                rejection = change is Capture || change is Triage ? result.message
+                    : "Изменение не подтверждено. Проверьте актуальные свойства и черновик."
+                result = controller.show(project: name(place), change: nil)
+            }
+            // The command is over by now. Trouble with the lists must not look like its failure.
+            var screen = try? Self.read(store, controller, rejection == nil ? next : place, target: target,
+                                        rescan: false, lenient: true)
+            screen?.result = result
+            return (result, rejection, screen, captured)
+        }) { result, rejection, screen, captured in
+            if captured, let sent = change as? Capture,
+               self.thought.utf8.elementsEqual(sent.text.utf8) { self.thought = "" }
+            if let screen {
+                self.show(screen)
+            } else {
+                self.accept(result)
+                self.message = "Не удалось обновить список. Перечитайте хранилище."
+            }
+            if let rejection { self.message = rejection }
+        }
+    }
+
+    // MARK: Text
+
+    func edit(_ text: String, session: Int) {
+        guard let doc, idle, session == opened, !text.utf8.elementsEqual(draft.utf8) else { return }
+        draft = text
+        if !saving { keepDraft(doc) } // otherwise the finished save does it
+    }
+
+    private func keepDraft(_ doc: VaultCore.Document) {
+        revision += 1
+        message = "Запись черновика…"
+        pending.put((doc, draft, revision))
+        queue.async { [pending] in
+            guard let next = pending.take() else { return }
+            let ok = next.doc.checkpoint(value: next.text)
+            DispatchQueue.main.async {
+                guard self.revision == next.revision else { return }
+                if ok { self.stuck = false }
+                self.message = ok ? (next.text.utf8.elementsEqual(next.doc.body.utf8) ? "" : "Черновик записан")
+                    : "Ошибка черновика. Не закрывайте редактор."
+            }
+        }
+    }
+
+    /// The form keeps the vault and the version it was opened for: the window may show another note by now.
+    func changePath(_ form: PathForm) {
+        guard let working = store as? WorkingBrowser, form.vault == vault else { return }
+        let controller = controller, target = target, path = form.path
+        transition({ () -> Screen? in
+            let result = form.moving.map { working.vault.rename(version: $0, path: path) }
+                ?? working.vault.create(path: path, text: "")
+            _ = try result.checked()
+            let place = Place(route: .folder(Exact(Paths.shared.parent(path: path))), pick: .note(Exact(path)))
+            return try? Self.read(working, controller, place, target: target, rescan: true)
+        }) {
+            guard let screen = $0 else {
+                self.place?.pick = nil
+                self.show(nil, "Готово. Не удалось обновить список, перечитайте хранилище.")
+                return
+            }
+            self.show(screen)
+            self.message = "Готово"
+            self.wanted = .detail
+        }
+    }
+
+    /// Switch between the text alone and the whole file with its header.
+    func toggleSource() {
+        guard let working = store as? WorkingBrowser, let doc else { return }
+        transition({
+            let path = doc.id.path
+            return try (doc.source ? working.vault.read(path: path) : working.vault.readSource(path: path))
+                .checked().document
+        }) { target in
+            if let target { self.show(target, target.notice) }
+        }
+    }
+
+    /// Lists around the open note after its file changed. Failure to read them does not undo the change.
+    private func surroundings(_ doc: VaultCore.Document) -> () -> ([Item]?, BoardResult?) {
+        let store = store, controller = controller
+        var project = target
+        if case .project(let name) = place?.route { project = name.text }
+        return { (try? store?.list(doc.id.folder), controller?.show(project: project, change: nil)) }
+    }
+
+    private func refresh(_ around: ([Item]?, BoardResult?)) {
+        if let items = around.0 { files = items }
+        if let result = around.1 { accept(result) }
+    }
+
+    func settle(keepMine: Bool, session: Int) {
+        guard let doc, session == opened else { return }
+        let text = draft, around = surroundings(doc)
+        perform({ (keepMine ? doc.saveCopy(value: text) : doc.acceptDisk(), around()) }) { result, lists in
+            self.refresh(lists)
+            if result.success {
+                self.show(result.removed ? nil : result.document)
+                self.place?.pick = self.doc.map { .note(Exact($0.id.path)) }
+                self.remember()
+            }
+            self.message = result.message
+        }
+    }
+
+    func discard() {
+        guard !busy else { return }
+        place?.pick = nil
+        show(nil)
+        remember()
+        reload()
+    }
+
+    func save() {
+        guard let doc, !busy, !clean, !doc.conflict else { return }
+        let text = draft, around = surroundings(doc)
+        saving = true
+        perform({ (doc.save(value: text), around()) }) { result, lists in
+            if result.success {
+                self.doc = result.document
+                self.place?.pick = .note(Exact(result.document.id.path)) // a conflict may have opened a copy
+                self.remember()
+                self.stuck = false
+                if self.draft.utf8.elementsEqual(text.utf8) { self.draft = result.document.initial }
+            }
+            self.refresh(lists)
+            self.message = result.message
+            if let doc = self.doc, !self.draft.utf8.elementsEqual(text.utf8),
+               !self.draft.utf8.elementsEqual(result.document.initial.utf8) { self.keepDraft(doc) }
+        }
+    }
+}

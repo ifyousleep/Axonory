@@ -266,3 +266,33 @@ func namesAndSkippedEntries() throws {
     print("Names and skipped entries OK")
 }
 try namesAndSkippedEntries()
+
+// Where the window returns after a restart.
+let composed = "\u{439}", decomposed = "\u{438}\u{306}"
+precondition(composed == decomposed && Exact(composed) != Exact(decomposed))
+precondition(Set([Exact(composed), Exact(decomposed), Exact(composed)]).count == 2)
+let suite = "com.ifyou.axonory.test.place"
+let settings = UserDefaults(suiteName: suite)!
+defer { settings.removePersistentDomain(forName: suite) }
+let places = [Place(route: .inbox, pick: .card("a")), Place(route: .problems), Place(route: .project(Exact(composed))),
+              Place(route: .folder(Exact("")), pick: .folder(Exact("Проекты"))),
+              Place(route: .folder(Exact("Проекты/Сад")), pick: .note(Exact("Проекты/Сад/\(decomposed).md")))]
+for place in places {
+    place.store("one", in: settings)
+    precondition(Place.load("one", from: settings) == place)
+    precondition(Place.load("two", from: settings) == nil)
+}
+settings.set(Data("{}".utf8), forKey: "place.one")
+precondition(Place.load("one", from: settings) == nil)
+precondition(ancestors("") == [] && ancestors("a.md") == [] && ancestors("a/b/c.md") == ["a", "a/b"])
+
+// The sidebar hides in a narrow window and comes back, but never against the user's choice.
+var wide = SidebarRule()
+precondition(wide.resized(to: 1180, visible: true) == nil)
+precondition(wide.resized(to: 800, visible: true) == false)
+precondition(wide.resized(to: 780, visible: false) == nil)
+precondition(wide.resized(to: 900, visible: false) == true)
+precondition(wide.resized(to: 800, visible: false) == nil)
+precondition(wide.resized(to: 1000, visible: false) == nil)
+precondition(wide.resized(to: 0, visible: true) == nil)
+print("Place OK")
