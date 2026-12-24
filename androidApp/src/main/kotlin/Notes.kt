@@ -62,6 +62,12 @@ internal fun LazyListScope.notes(editor: Editor, focus: FocusRequester) {
     items(editor.files, key = { "/" + it.name }) { file ->
         FileRow(editor, file, enabled, if (file.name == editor.origin) Modifier.focusRequester(focus) else Modifier)
     }
+    if (folder.isEmpty() && editor.storage is WorkingBrowser) item(key = "trash") {
+        ListItem(onClick = editor::openTrash, enabled = enabled, leadingContent = { Symbol(R.drawable.trash) },
+            supportingContent = { Text("Удалённые заметки, задачи и проекты") }, trailingContent = { Symbol(R.drawable.next) }) {
+            Text("Корзина", fontWeight = FontWeight.Medium)
+        }
+    }
 }
 
 @Composable

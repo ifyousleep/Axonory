@@ -1,6 +1,7 @@
 package com.ifyou.axonory
 
 import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.views.BoardController
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -154,6 +155,70 @@ class FolderFilesTest {
         assertTrue(run { it.read("a.md").document!!.save("новый текст") } > 15)
         assertTrue(run { it.create("b.md", "новый текст") } > 10)
         assertTrue(run { it.rename(it.read("a.md").document!!.version!!, "b.md") } > 10)
+    }
+
+    /** The same for the way to the trash, back and out of it. The provider has no atomic step at all. */
+    @Test fun anyStopLeavesADeletedNoteInOnePlace() {
+        fun run(prepare: Boolean, purge: Boolean = false, work: (WorkingVault, Version) -> Unit): Int {
+            var stop = 0
+            while (true) {
+                base.listFiles()!!.forEach { it.deleteRecursively() }
+                base.resolve("Документы").mkdir()
+                docs.budget = Int.MAX_VALUE
+                val vault = folders().create("Заметки").vault
+                var version = vault.create("a.md", "старый").document!!.save("текст").document.version!!
+                if (prepare) {
+                    vault.delete(version).checked()
+                    version = BoardController(vault).trash().items!!.single().version
+                }
+                docs.budget = stop
+                work(vault, version)
+                if (docs.budget > 0) return stop
+                docs.budget = Int.MAX_VALUE
+                val again = folders("Документы/Заметки").open().vault
+                val live = again.list("").checked().items.map { it.name }
+                val items = BoardController(again).trash().items!!
+                assertTrue("step $stop", items.none { it.damaged })
+                assertTrue("step $stop $live", live.size + items.size == 1 || purge && live.isEmpty() && items.isEmpty())
+                val home = base.resolve("Документы/Заметки")
+                assertEquals("step $stop", live, home.list()!!.filter { !it.startsWith(".") })
+                live.forEach { assertEquals("текст", home.resolve(it).readText()) }
+                if (items.isEmpty()) assertFalse(home.resolve(".axonory").list()!!.any { it.endsWith(".trash") })
+                else assertEquals("текст", again.restore(items.single().version).document!!.body)
+                stop++
+            }
+        }
+        assertTrue(run(false) { vault, note -> vault.delete(note) } > 10)
+        assertTrue(run(true) { vault, note -> vault.restore(note) } > 10)
+        assertTrue(run(true, true) { vault, note -> vault.purge(note) } > 8)
+    }
+
+    @Test fun unreadableTrashIsNamedAndLeftToTheUser() {
+        base.resolve("Документы").mkdir()
+        val vault = folders().create("Заметки").vault
+        vault.delete(vault.create("a.md", "текст").document!!.version!!).checked()
+        val item = BoardController(vault).trash().items!!.single()
+        val file = base.resolve("Документы/Заметки/.axonory/${item.version.noteId}.trash")
+        file.writeBytes(byteArrayOf(-1, -2, 0))
+        assertTrue(BoardController(vault).trash().items!!.single().damaged)
+        val refused = vault.purge(item.version)
+        assertEquals(Status.FAILED, refused.status)
+        assertEquals(".axonory/${file.name}", refused.problem!!.path)
+        assertTrue(file.delete())
+        vault.purge(item.version).checked()
+        assertTrue(BoardController(vault).trash().items!!.isEmpty())
+    }
+
+    @Test fun theTrashDoesNotSlowDownTheNextScan() {
+        base.resolve("Документы").mkdir()
+        val store = folders().create("Заметки").vault.let { FolderStore(docs, "Документы/Заметки") { error("nothing to recover") } }
+        val home = base.resolve("Документы/Заметки")
+        for (name in listOf("a.md", ".axonory/b.trash")) home.resolve(name).apply { writeText("x"); setLastModified(1_000_000L) }
+        store.readAll(listOf("/a.md"))
+        store.readAll(listOf("b.trash"))
+        docs.reads.set(0)
+        store.readAll(listOf("/a.md"))
+        assertEquals(0, docs.reads.get())
     }
 
     @Test fun editFromOutsideDuringASaveIsNotOverwritten() {

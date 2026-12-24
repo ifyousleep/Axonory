@@ -58,14 +58,17 @@ internal fun CaptureNotice(editor: Editor) {
 }
 
 @Composable
-internal fun InboxBar(title: String, enabled: Boolean, close: Boolean = false, back: () -> Unit) {
+internal fun InboxBar(
+    title: String, enabled: Boolean, close: Boolean = false, actions: @Composable () -> Unit = {}, back: () -> Unit
+) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         IconButton(back, enabled = enabled) {
             Icon(painterResource(if (close) R.drawable.close else R.drawable.back),
                 if (close) "Закрыть" else "Назад")
         }
-        Text(title, Modifier.padding(start = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+        Text(title, Modifier.weight(1f).padding(start = 8.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+        actions()
     }
 }
 
@@ -203,7 +206,9 @@ internal fun ReviewScreen(editor: Editor, entry: ReviewEntry) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val compact = maxHeight < 250.dp && WindowInsets.isImeVisible
         Column(Modifier.fillMaxSize()) {
-            if (!compact) InboxBar("Разобрать", enabled, back = ::close)
+            if (!compact) InboxBar("Разобрать", enabled, actions = {
+                DeleteMenu("Удалить запись…", enabled) { editor.askDelete(entry.row.expected) }
+            }, back = ::close)
             Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (editor.message.isNotEmpty()) Text(editor.message, color = MaterialTheme.colorScheme.error)

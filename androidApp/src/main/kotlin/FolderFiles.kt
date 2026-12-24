@@ -103,7 +103,9 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
                 }.forEach { it() }
             }
         } finally { pool.shutdownNow() }
-        known.keys.retainAll(names.toSet())
+        // The trash and the notes are asked for separately and must not push each other out.
+        val folders = names.map(::parent).toSet()
+        known.keys.removeAll((known.keys.filter { parent(it) in folders } - names.toSet()).toSet())
         return result
     }
 
@@ -192,7 +194,7 @@ internal class FolderFiles(private val store: FolderStore, private val drafts: P
         if (local(name)) return drafts.put(name, expected, value)
         val before = expected?.let { encode(name, it) }
         if (value == null) {
-            require(name.startsWith('/') && before != null)
+            require(name != "index" && before != null)
             return store.remove(name, before)
         }
         val bytes = encode(name, value)

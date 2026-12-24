@@ -26,6 +26,23 @@ class VaultError(val result: VaultResult) : Exception(result.problem?.toString()
 
 fun VaultResult.checked() = apply { if (status != Status.OK) throw VaultError(this) }
 
+private const val ERASED = ".deleted"
+
+/** Private vaults by UUID. What an interrupted removal has left is finished on the way. */
+internal fun privateVaults(roots: File): List<String> {
+    val (erased, rest) = roots.listFiles().orEmpty().partition { it.name.endsWith(ERASED) }
+    erased.forEach { it.deleteRecursively() }
+    return rest.filter { Paths.validName(it.name) && it.resolve("index").isFile }.map { it.name }.sorted()
+}
+
+/** A vault disappears at once or not at all, never by halves. */
+internal fun eraseVault(roots: File, id: String) {
+    require(UUID.fromString(id).toString() == id && roots == roots.canonicalFile)
+    val gone = roots.resolve(id + ERASED)
+    Files.move(roots.resolve(id).toPath(), gone.toPath(), ATOMIC_MOVE)
+    gone.deleteRecursively()
+}
+
 class PrivateFiles(private val root: File) : WorkingFiles {
     override val identity = root.name
     override val visible = false
@@ -58,7 +75,7 @@ class PrivateFiles(private val root: File) : WorkingFiles {
     override fun put(name: String, expected: String?, value: String?): Status {
         val path = file(name).toPath()
         if (value == null) {
-            require(name.endsWith(".draft") && expected != null)
+            require(name != "index" && expected != null)
             if (get(name) != expected) return Status.CONFLICT
             Files.delete(path)
         } else {
