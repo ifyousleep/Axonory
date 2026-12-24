@@ -3,6 +3,8 @@ package com.ifyou.axonory
 import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
+import com.ifyou.axonory.storage.*
+import com.ifyou.axonory.texts.report
 import com.ifyou.axonory.vault.*
 import java.io.File
 import java.text.Normalizer

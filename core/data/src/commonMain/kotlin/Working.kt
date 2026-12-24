@@ -1,25 +1,10 @@
-package com.ifyou.axonory.vault
+package com.ifyou.axonory.storage
 
+import com.ifyou.axonory.notes.*
+import com.ifyou.axonory.vault.*
 import com.ifyou.axonory.workflow.NoteStore
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
-
-class VaultResult(
-    val status: Status,
-    val document: Document? = null,
-    val items: List<Item> = emptyList(),
-    /** Entries left out of an otherwise successful import or export. */
-    val skipped: List<Problem> = emptyList(),
-    /** The entry that stopped a failed operation, when it is known. */
-    val problem: Problem? = null,
-    /** Notes that were copied under another name, because a folder does not accept theirs. */
-    val renamed: List<Problem> = emptyList(),
-) {
-    val report get() = listOf(part("Пропущено", skipped), part("Имя изменено", renamed)).filter { it.isNotEmpty() }.joinToString(" ")
-
-    private fun part(title: String, list: List<Problem>) = if (list.isEmpty()) "" else "$title: ${list.size}. " +
-        list.take(5).joinToString("; ") + if (list.size > 5) "; …" else ""
-}
 
 class FileValue(val text: String?)
 
@@ -89,9 +74,6 @@ private const val DELETED = "del"
 /** Removed for good. The mark keeps the UUID taken and will tell other devices about the deletion. */
 private const val GONE = "gone"
 
-/** What disappears together with a vault. */
-class Contents(val notes: Int, val drafts: Int, val trashed: Int, val attachments: Int)
-
 private fun uuid() = Uuid.random().toString()
 private fun validId(value: String) = Uuid.parse(value).toString() == value
 
@@ -122,8 +104,8 @@ private class Index(val entries: List<Entry>, val pending: Entry? = null) {
 }
 
 /** One writer per managed vault. No filesystem paths supplied by the editor reach private I/O. */
-class WorkingVault(private val files: WorkingFiles) {
-    val identity = files.identity
+class WorkingVault(private val files: WorkingFiles) : Notes {
+    override val identity = files.identity
     private val visible = files.visible
     private val header = "${if (visible) VISIBLE else PRIVATE}\t$identity"
     private var snapshot: String? = null
@@ -400,7 +382,7 @@ class WorkingVault(private val files: WorkingFiles) {
         VaultResult(Status.OK, skipped = skipped)
     }
 
-    fun list(folder: String): VaultResult = attempt {
+    override fun list(folder: String): VaultResult = attempt {
         require(Paths.validFolder(folder))
         val rows = current().entries
         ensure(folder.isEmpty() || rows.any { it.path == folder && it.kind == "dir" })
@@ -410,10 +392,9 @@ class WorkingVault(private val files: WorkingFiles) {
         VaultResult(Status.OK, items = requireNotNull(Paths.listing(items, emptyList())))
     }
 
-    fun read(path: String): VaultResult = open(path, false)
+    override fun read(path: String): VaultResult = open(path, false)
 
-    /** Edit the header together with the text. */
-    fun readSource(path: String): VaultResult = open(path, true)
+    override fun readSource(path: String): VaultResult = open(path, true)
 
     private fun open(path: String, source: Boolean): VaultResult = attempt {
         val index = current()
@@ -440,10 +421,10 @@ class WorkingVault(private val files: WorkingFiles) {
         if (!changed && !session.conflict && !session.recovered && data != null) {
             ensure(binding.checkpoint(null), Status.FAILED)
         }
-        VaultResult(Status.OK, Document(binding, session.note, session.draft, notice, changed || session.conflict, disk == null))
+        VaultResult(Status.OK, WorkingDocument(binding, session.note, session.draft, notice, changed || session.conflict, disk == null))
     }
 
-    fun create(path: String, text: String): VaultResult = createCommitted(uuid(), path, text)
+    override fun create(path: String, text: String): VaultResult = createCommitted(uuid(), path, text)
 
     internal fun createCommitted(id: String, path: String, text: String): VaultResult = attempt {
         require(validId(id) && text.encodeToByteArray(throwOnInvalidSequence = true).size <= 4194304)
@@ -462,7 +443,7 @@ class WorkingVault(private val files: WorkingFiles) {
         confirmed(row, text, false)
     }
 
-    fun rename(version: Version, path: String): VaultResult = attempt {
+    override fun rename(version: Version, path: String): VaultResult = attempt {
         ensure(version.address.vault == identity)
         val index = current()
         val row = index.find(version)
@@ -710,15 +691,7 @@ class WorkingVault(private val files: WorkingFiles) {
         ensure(content(row) == text)
         val result = open(row.path, source)
         ensure(result.status == Status.OK, result.status)
-        ensure(result.document?.version == row.version(identity) && result.document.notice.isEmpty())
+        ensure(result.document?.let { it.version == row.version(identity) && it.notice.isEmpty() } == true)
         return result
-    }
-}
-
-internal class Binding(val vault: WorkingVault, val version: Version, var data: String?) {
-    fun checkpoint(value: String?): Boolean {
-        if (!vault.checkpoint(version, data, value)) return false
-        data = value
-        return true
     }
 }

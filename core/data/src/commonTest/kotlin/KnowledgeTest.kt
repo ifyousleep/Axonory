@@ -1,9 +1,11 @@
-package com.ifyou.axonory.vault
+package com.ifyou.axonory.storage
 
 import com.ifyou.axonory.knowledge.*
-import com.ifyou.axonory.sample.Sample
+import com.ifyou.axonory.notes.*
+import com.ifyou.axonory.vault.*
 import com.ifyou.axonory.views.*
 import com.ifyou.axonory.workflow.*
+import com.ifyou.axonory.sample.Sample
 import kotlin.test.*
 
 class KnowledgeTest {

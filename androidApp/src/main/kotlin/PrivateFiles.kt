@@ -1,5 +1,7 @@
 package com.ifyou.axonory
 
+import com.ifyou.axonory.notes.*
+import com.ifyou.axonory.storage.*
 import com.ifyou.axonory.vault.*
 import java.io.File
 import java.nio.file.Files

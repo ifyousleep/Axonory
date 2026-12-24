@@ -1,5 +1,6 @@
 package com.ifyou.axonory
 
+import com.ifyou.axonory.storage.*
 import com.ifyou.axonory.vault.*
 import org.junit.Assert.*
 import org.junit.Rule

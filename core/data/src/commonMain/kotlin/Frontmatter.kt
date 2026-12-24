@@ -1,4 +1,6 @@
-package com.ifyou.axonory.knowledge
+package com.ifyou.axonory.storage
+
+import com.ifyou.axonory.knowledge.*
 
 /** Offsets refer to the unmodified UTF-16 source, including BOM and CRLF. */
 internal class Header(
