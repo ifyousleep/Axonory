@@ -1,4 +1,4 @@
-package dev.secondbrain.vault
+package com.ifyou.axonory.vault
 
 import kotlin.test.*
 import kotlin.uuid.Uuid

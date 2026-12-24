@@ -1,7 +1,7 @@
-package dev.secondbrain.prototype
+package com.ifyou.axonory
 
 import android.content.Context
-import dev.secondbrain.vault.*
+import com.ifyou.axonory.vault.*
 import java.io.File
 import java.nio.charset.CharacterCodingException
 import java.nio.file.Files

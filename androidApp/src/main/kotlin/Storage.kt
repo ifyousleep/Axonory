@@ -1,10 +1,10 @@
-package dev.secondbrain.prototype
+package com.ifyou.axonory
 
 import android.content.ContentResolver
 import android.net.Uri
 import android.provider.DocumentsContract as DC
 import android.provider.DocumentsContract.Document as D
-import dev.secondbrain.vault.*
+import com.ifyou.axonory.vault.*
 import java.io.File
 import java.nio.file.Files
 import java.security.MessageDigest

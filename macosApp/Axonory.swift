@@ -2,11 +2,11 @@ import SwiftUI
 import VaultCore
 
 @main
-struct SecondBrain: App {
+struct Axonory: App {
     @StateObject private var editor = Editor()
 
     var body: some Scene {
-        Window("SecondBrain", id: "vault") {
+        Window("Axonory", id: "vault") {
             VaultView(editor: editor)
         }
         .defaultSize(width: 840, height: 540)
@@ -217,7 +217,7 @@ private struct VaultView: View {
     var body: some View {
         NavigationSplitView {
             VStack(alignment: .leading) {
-                Text(editor.store?.label ?? "SecondBrain").font(.headline)
+                Text(editor.store?.label ?? "Axonory").font(.headline)
                 if !editor.folder.isEmpty {
                     Button("‹ Вверх") {
                         editor.browse(Paths.shared.parent(path: editor.folder), directory: true)

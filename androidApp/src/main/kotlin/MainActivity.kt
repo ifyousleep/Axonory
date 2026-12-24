@@ -1,4 +1,4 @@
-package dev.secondbrain.prototype
+package com.ifyou.axonory
 
 import android.app.Application
 import java.util.UUID
@@ -21,7 +21,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import dev.secondbrain.vault.*
+import com.ifyou.axonory.vault.*
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -226,7 +226,7 @@ private fun VaultScreen(editor: Editor) {
                 exportPicker.launch(null)
             }, enabled = enabled) { Text("Экспорт") }
         }
-        Text(editor.storage?.label ?: "SecondBrain", color = MaterialTheme.colorScheme.primary)
+        Text(editor.storage?.label ?: "Axonory", color = MaterialTheme.colorScheme.primary)
         Text(doc?.id?.path ?: editor.folder.ifEmpty { "/" }, style = MaterialTheme.typography.titleMedium)
         if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (editor.message.isNotEmpty()) Text(editor.message)

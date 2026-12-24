@@ -1,6 +1,6 @@
-package dev.secondbrain.prototype
+package com.ifyou.axonory
 
-import dev.secondbrain.vault.*
+import com.ifyou.axonory.vault.*
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS

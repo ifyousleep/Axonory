@@ -1,10 +1,10 @@
-package dev.secondbrain.vault
+package com.ifyou.axonory.vault
 
 import kotlin.test.*
 
 class VaultTest {
-    private val december = "Projects/SecondBrain/2026/12/backlog.md"
-    private val year = "Projects/SecondBrain/2026/backlog.md"
+    private val december = "Projects/Axonory/2026/12/backlog.md"
+    private val year = "Projects/Axonory/2026/backlog.md"
     private val prefix = "\uFEFF---\r\nunknown: [я, 🌱] # keep  \r\n---\r\n"
 
     private class Store(override val identity: String) : Vault {
