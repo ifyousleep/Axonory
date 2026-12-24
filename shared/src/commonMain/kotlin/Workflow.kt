@@ -19,6 +19,12 @@ data class CreateTask(
 ) : WorkflowCommand
 data class ChangePriority(val expected: Version, val target: Priority) : WorkflowCommand
 data class AssignProject(val expected: Version, val project: Version) : WorkflowCommand
+data class Capture(val vaultId: String, val text: String, val noteId: String = Uuid.random().toString()) : WorkflowCommand
+enum class Classification { TASK, NOTE }
+data class Triage(
+    val expected: Version, val project: Version, val kind: Classification, val title: String,
+    val priority: Priority? = null
+) : WorkflowCommand
 data class WriteResult(val status: Status, val saved: Version? = null)
 
 private fun validLabel(value: String) = value.isNotBlank() && value == value.trim() &&
@@ -61,6 +67,39 @@ class Workspace(private val vault: WorkingVault) {
         val text = "---\ntype: task\ntitle: ${yamlString(command.title)}\nproject: ${yamlString(project)}\n" +
             "status: open\npriority: ${command.priority.token}\n---\n# ${command.title}\n"
         return create(command.destination, command.noteId, text)
+    }
+
+    fun execute(command: Capture): WriteResult {
+        if (command.vaultId != vault.identity) return WriteResult(Status.CONFLICT)
+        if (command.text.isBlank()) return WriteResult(Status.FAILED)
+        val address = Paths.document(vault.identity, "Inbox-${command.noteId}.md") ?: return WriteResult(Status.FAILED)
+        val status = rebuild()
+        if (status != Status.OK) return WriteResult(status)
+        return create(address, command.noteId, "---\ntype: note\nstatus: inbox\n---\n" + command.text)
+    }
+
+    fun execute(command: Triage): WriteResult {
+        val task = command.kind == Classification.TASK
+        if (!validLabel(command.title) || !task && command.priority != null) return WriteResult(Status.FAILED)
+        val status = rebuild()
+        if (status != Status.OK) return WriteResult(status)
+        val project = resolve(command.project) ?: return WriteResult(Status.CONFLICT)
+        val note = index!!.get(command.expected.noteId)
+        if (note?.version != command.expected) return WriteResult(Status.CONFLICT)
+        if (note.inboxPreview == null ||
+            note.property("priority") != Property.Missing && note.priority == null ||
+            note.property("project") != Property.Missing && note.project == null ||
+            note.property("title") != Property.Missing && note.title == null
+        ) return WriteResult(Status.FAILED)
+
+        val changes = buildMap {
+            if (task) put("type", "task")
+            put("status", if (task) "open" else "filed")
+            put("project", project)
+            put("title", command.title)
+            command.priority?.let { put("priority", it.token) }
+        }
+        return replace(note, changes)
     }
 
     private fun projects(name: String): List<KnowledgeNote> {
@@ -109,11 +148,22 @@ class Workspace(private val vault: WorkingVault) {
             field == "project" && note.project == null && note.property(field) != Property.Missing
         ) return WriteResult(Status.FAILED)
 
+        return replace(note, mapOf(field to target))
+    }
+
+    // Validate each scalar against the preceding patch, then publish the whole document once.
+    private fun replace(note: KnowledgeNote, changes: Map<String, String>): WriteResult {
         var patched: String? = null
-        val result = vault.replaceCommitted(expected) { source ->
+        val result = vault.replaceCommitted(note.version) { source ->
             val header = parseHeader(source) ?: return@replaceCommitted null
             if (header.values != note.properties) return@replaceCommitted null
-            header.patch(source, field, target).also { patched = it }
+            var text = source
+            for ((field, target) in changes) {
+                val current = if (text === source) header else parseHeader(text) ?: return@replaceCommitted null
+                text = current.patch(text, field, target) ?: return@replaceCommitted null
+            }
+            patched = text
+            text
         }
         return finish(result, patched)
     }
