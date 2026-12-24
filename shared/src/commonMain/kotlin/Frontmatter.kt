@@ -24,8 +24,11 @@ internal class Header(
 
 private val safeToken = Regex("[a-z][a-z0-9_-]*")
 private val field = Regex("([A-Za-z_][A-Za-z0-9_-]*) *:( .*)?")
-private val forbidden = setOf('[', ']', '{', '}', ',', '#')
+private val flow = setOf('[', ']', '{', '}', ',', '#')
 private val indicators = "-?:!&*|>'\"%@`"
+
+/** The span covers the raw text between the quotes, the value has escapes resolved. */
+private class Token(val span: IntRange, val value: String)
 
 // Restricted single-line YAML. Quotes are consumed before looking for comments or commas.
 private class ValueReader(private val line: String, var pos: Int) {
@@ -33,24 +36,37 @@ private class ValueReader(private val line: String, var pos: Int) {
         while (line.getOrNull(pos) == ' ') pos++
     }
 
-    private fun scalar(): IntRange {
+    private fun quoted(quote: Char): Token {
+        val start = ++pos
+        val value = StringBuilder()
+        while (true) {
+            var next = line[pos]
+            if (next == quote) {
+                if (quote == '"' || line.getOrNull(pos + 1) != quote) break
+                pos++ // '' inside single quotes
+            } else if (quote == '"' && next == '\\') {
+                next = line[++pos]
+                require(next in "\"\\/")
+            }
+            value.append(next)
+            pos++
+        }
+        return Token(start until pos++, value.toString())
+    }
+
+    /** Commas, brackets and a # inside a word end a plain value only between [ and ]. */
+    private fun scalar(inList: Boolean): Token {
         spaces()
         val first = line[pos]
-        if (first == '\'' || first == '"') {
-            val start = ++pos
-            while (line[pos] != first) {
-                require(first != '"' || line[pos] != '\\')
-                pos++
-            }
-            return start until pos++
-        }
-        require(first !in indicators)
+        if (first == '\'' || first == '"') return quoted(first)
+        require(first !in indicators && first !in flow)
         val start = pos
-        while (pos < line.length && line[pos] !in forbidden) pos++
+        while (pos < line.length &&
+            if (inList) line[pos] !in flow else line[pos] != '#' || line[pos - 1] != ' ') pos++
         val raw = line.substring(start, pos).trimEnd(' ')
         require(raw !in setOf("~", "null", "Null", "NULL"))
         require(raw.isNotEmpty() && ": " !in raw && !raw.endsWith(':'))
-        return start until start + raw.length
+        return Token(start until start + raw.length, raw)
     }
 
     fun read(record: (IntRange) -> Unit): Property? {
@@ -62,7 +78,7 @@ private class ValueReader(private val line: String, var pos: Int) {
             val items = mutableListOf<String>()
             if (line[pos] != ']') {
                 while (true) {
-                    items += line.substring(scalar())
+                    items += scalar(true).value
                     spaces()
                     if (line[pos] == ']') break
                     require(line[pos++] == ',')
@@ -71,9 +87,9 @@ private class ValueReader(private val line: String, var pos: Int) {
             pos++
             Property.Sequence(items)
         } else {
-            val range = scalar()
-            record(range)
-            Property.Scalar(line.substring(range))
+            val token = scalar(false)
+            record(token.span)
+            Property.Scalar(token.value)
         }
         spaces()
         require(pos == line.length || (line[pos] == '#' && line[pos - 1] == ' '))

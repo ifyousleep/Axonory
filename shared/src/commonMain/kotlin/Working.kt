@@ -4,11 +4,22 @@ import kotlin.uuid.Uuid
 
 enum class Status { OK, CONFLICT, FAILED, ACCESS }
 
+class Problem(val path: String, val reason: String) {
+    override fun toString() = "$path · $reason"
+}
+
 class VaultResult(
     val status: Status,
     val document: Document? = null,
     val items: List<Item> = emptyList(),
-)
+    /** Entries left out of an otherwise successful import or export. */
+    val skipped: List<Problem> = emptyList(),
+    /** The entry that stopped a failed operation, when it is known. */
+    val problem: Problem? = null,
+) {
+    val report get() = if (skipped.isEmpty()) "" else "Пропущено: ${skipped.size}. " +
+        skipped.take(5).joinToString("; ") + if (skipped.size > 5) "; …" else ""
+}
 
 data class Version(val address: DocumentId, val noteId: String, val revision: String)
 
@@ -37,14 +48,14 @@ interface ExportTarget {
     @Throws(Exception::class) fun add(path: String, binary: Boolean, data: String?): Status
 }
 
-private class Rejected(val status: Status) : Exception()
+private class Rejected(val status: Status, val problem: Problem? = null) : Exception()
 private fun ensure(ok: Boolean, status: Status = Status.CONFLICT) {
     if (!ok) throw Rejected(status)
 }
 private fun attempt(action: () -> VaultResult): VaultResult = try {
     action()
 } catch (e: Rejected) {
-    VaultResult(e.status)
+    VaultResult(e.status, problem = e.problem)
 } catch (_: Exception) {
     VaultResult(Status.FAILED)
 }
@@ -155,28 +166,61 @@ class WorkingVault(private val files: WorkingFiles) {
 
     private fun content(row: Entry): String {
         val text = files.get(row.filename)
-        ensure(text != null && files.digest(text) == row.hash)
-        return text!!
+        if (text == null || files.digest(text) != row.hash) {
+            throw Rejected(Status.CONFLICT, Problem(row.path, if (text == null) "файл удалён" else "файл изменён вне приложения"))
+        }
+        return text
+    }
+
+    // Checked for new names only. Older vaults that already hold such twins must stay readable.
+    private fun ensureFree(rows: List<Entry>, path: String) {
+        val key = nfc(path).lowercase()
+        ensure(rows.none { nfc(it.path).lowercase() == key })
     }
 
     fun initialize(source: ImportSource?): VaultResult = attempt {
         ensure(files.get("index") == null)
         snapshot = null
         val rows = mutableListOf<Entry>()
+        val skipped = mutableListOf<Problem>()
+        fun <T> guarded(path: String, reason: String, action: () -> T): T = try {
+            action()
+        } catch (_: Exception) {
+            throw Rejected(Status.FAILED, Problem(path, reason))
+        }
         fun visit(folder: String) {
-            require(folder.count { it == '/' } < 64)
-            val children = source!!.childrenAt(folder)
-            require(children.distinctBy { it.name.lowercase() }.size == children.size)
+            val shown = folder.ifEmpty { "/" }
+            guarded(shown, "слишком глубокая вложенность") { require(folder.count { it == '/' } < 63) }
+            val children = guarded(shown, "папка не читается") { source!!.childrenAt(folder) }
+            guarded(shown, "имена различаются только регистром") {
+                require(children.distinctBy { it.name.lowercase() }.size == children.size)
+            }
             for (item in children) {
-                require(Paths.validName(item.name))
                 val path = Paths.child(folder, item.name)
+                if (item.unsupported) {
+                    skipped += Problem(path, "ссылка или особый файл")
+                    continue
+                }
+                guarded(path, "недопустимое имя") { require(Paths.validName(item.name)) }
                 val kind = if (item.directory) "dir" else if (path.endsWith(".md", true)) "md" else "bin"
-                val data = if (item.directory) "" else source.load(path, kind == "bin")
+                if (kind == "md") guarded(path, "имя длиннее 120 байт") { requireNotNull(Paths.document(identity, path)) }
+                val data = when (kind) {
+                    "dir" -> ""
+                    "md" -> guarded(path, "не UTF-8, больше 4 МиБ или нет доступа") { source!!.load(path, false) }
+                    else -> try {
+                        source!!.load(path, true)
+                    } catch (_: Exception) {
+                        skipped += Problem(path, "вложение больше 4 МиБ или нет доступа")
+                        continue
+                    }
+                }
                 val row = Entry(uuid(), uuid(), kind, files.digest(data), "-", path)
                 if (!item.directory) put(row.filename, null, data)
-                if (kind == "md") source.legacy(path).text?.let { checkpoint ->
+                if (kind == "md") source!!.legacy(path).text?.let { checkpoint ->
                     val session = requireNotNull(Recovery.open(data, checkpoint))
-                    ensure(!session.damagedDraft && !session.conflict)
+                    if (session.damagedDraft || session.conflict) {
+                        throw Rejected(Status.CONFLICT, Problem(path, "прежний черновик расходится с файлом"))
+                    }
                     if (session.recovered) put(row.draft, null, checkpoint)
                 }
                 rows += row
@@ -185,15 +229,27 @@ class WorkingVault(private val files: WorkingFiles) {
         }
         if (source != null) visit("")
         commit(Index(rows))
-        VaultResult(Status.OK)
+        VaultResult(Status.OK, skipped = skipped)
     }
 
+    /** A damaged source entry is skipped and reported. A failing target stops the export. */
     fun exportTo(target: ExportTarget): VaultResult = attempt {
+        val skipped = mutableListOf<Problem>()
         for (row in current().entries.sortedBy { it.path.count { c -> c == '/' } }) {
-            val status = target.add(row.path, row.kind == "bin", if (row.kind == "dir") null else content(row))
-            ensure(status == Status.OK, status)
+            val data = if (row.kind == "dir") null else try {
+                content(row)
+            } catch (e: Exception) {
+                skipped += (e as? Rejected)?.problem ?: Problem(row.path, "файл не читается")
+                continue
+            }
+            val status = try {
+                target.add(row.path, row.kind == "bin", data)
+            } catch (_: Exception) {
+                Status.FAILED
+            }
+            if (status != Status.OK) throw Rejected(status, Problem(row.path, "не записан в папку экспорта"))
         }
-        VaultResult(Status.OK)
+        VaultResult(Status.OK, skipped = skipped)
     }
 
     fun list(folder: String): VaultResult = attempt {
@@ -206,24 +262,30 @@ class WorkingVault(private val files: WorkingFiles) {
         VaultResult(Status.OK, items = requireNotNull(Paths.listing(items, emptyList())))
     }
 
-    fun read(path: String): VaultResult = attempt {
+    fun read(path: String): VaultResult = open(path, false)
+
+    /** Edit the header together with the text. */
+    fun readSource(path: String): VaultResult = open(path, true)
+
+    private fun open(path: String, source: Boolean): VaultResult = attempt {
         val row = current().entries.single { it.path == path && it.kind == "md" }
         val data = files.get(row.draft)
         val disk = files.get(row.filename)
         val changed = disk == null || files.digest(disk) != row.hash
-        ensure(!changed || data != null)
-        val session = requireNotNull(Recovery.open(if (changed) null else disk, data))
+        val session = if (changed && data == null) Note(disk.orEmpty(), source).let { EditingSession(it, it.body, true) }
+            else requireNotNull(Recovery.open(if (changed) null else disk, data, source))
         require(!session.damagedDraft)
         val binding = Binding(this, row.version(identity), data)
         val notice = when {
-            changed || session.conflict -> "Конфликт. Скопируйте черновик, проверьте рабочий файл."
+            disk == null -> "Конфликт. Рабочий файл удалён. Выберите, что оставить."
+            changed || session.conflict -> "Конфликт. Файл изменён вне приложения. Выберите, какую версию оставить."
             session.recovered -> "Черновик восстановлен"
             else -> ""
         }
         if (!changed && !session.conflict && !session.recovered && data != null) {
             ensure(binding.checkpoint(null), Status.FAILED)
         }
-        VaultResult(Status.OK, Document(binding, session.note, session.draft, notice))
+        VaultResult(Status.OK, Document(binding, session.note, session.draft, notice, changed || session.conflict))
     }
 
     fun create(path: String, text: String): VaultResult = attempt {
@@ -231,6 +293,7 @@ class WorkingVault(private val files: WorkingFiles) {
         require(Paths.document(identity, path) != null)
         val row = Entry(uuid(), uuid(), "md", files.digest(text), "-", path)
         val next = index.replace(row)
+        ensureFree(index.entries, path)
         validate(next.entries)
         ensure(files.get(row.filename) == null)
         commit(Index(index.entries, row))
@@ -245,6 +308,7 @@ class WorkingVault(private val files: WorkingFiles) {
         val row = index.find(version)
         require(Paths.document(identity, path) != null)
         ensure(files.get(row.draft) == null && path != row.path)
+        ensureFree(index.entries - row, path)
         content(row)
         commit(index.replace(row.copy(path = path, revision = uuid())))
         read(path)
@@ -272,23 +336,52 @@ class WorkingVault(private val files: WorkingFiles) {
     internal fun update(version: Version, base: Note, text: String, draft: String): VaultResult = attempt {
         ensure(version.address.vault == identity)
         val index = current()
-        val existing = index.entries.singleOrNull { it.id == version.noteId && it.path == version.address.path }
-        if (existing != null && existing.revision != version.revision && files.get(existing.draft) == draft &&
-            content(existing) == text) return@attempt confirmed(existing, text)
+        finished(index, version, text, draft)?.let { return@attempt confirmed(it, text, base.reopened(text).source) }
         val row = index.find(version)
         ensure(files.get(row.draft) == draft)
         val before = content(row)
         ensure(base.matches(before))
-        publish(index, row, before, text)
+        publish(index, row, before, text, base.reopened(text).source)
+    }
+
+    // The same draft and text under a newer revision mean that recovery completed this session's save.
+    private fun finished(index: Index, version: Version, text: String, draft: String): Entry? =
+        index.entries.singleOrNull { it.id == version.noteId && it.path == version.address.path }
+            ?.takeIf { it.revision != version.revision && files.get(it.draft) == draft && content(it) == text }
+
+    internal fun published(version: Version, base: Note, text: String, draft: String): VaultResult = attempt {
+        ensure(version.address.vault == identity)
+        val row = finished(current(), version, text, draft) ?: throw Rejected(Status.CONFLICT)
+        confirmed(row, text, base.reopened(text).source)
+    }
+
+    /** Resolve a conflict in favour of the disk. The entry of a deleted file is dropped, its backup slots stay. */
+    internal fun adopt(version: Version, draft: String?): VaultResult = attempt {
+        ensure(version.address.vault == identity)
+        val index = current()
+        val row = index.find(version)
+        ensure(files.get(row.draft) == draft)
+        val disk = files.get(row.filename)
+        commit(if (disk == null) Index(index.entries - row)
+            else index.replace(row.copy(revision = uuid(), hash = files.digest(disk))))
+        if (draft != null) put(row.draft, draft, null)
+        if (disk == null) VaultResult(Status.OK) else read(row.path)
+    }
+
+    internal fun createCopy(id: DocumentId, text: String): VaultResult {
+        val tag = uuid().take(8)
+        val path = listOf("${id.name.dropLast(3)} (конфликт $tag).md", "конфликт-$tag.md")
+            .map { Paths.child(id.folder, it) }.first { Paths.document(identity, it) != null }
+        return create(path, text)
     }
 
     /** Committed Markdown only. Never open or consume editor checkpoints during a scan. */
-    internal fun scan(visit: (Version, String) -> Unit): Status = attempt {
+    internal fun scan(visit: (Version, String) -> Unit): VaultResult = attempt {
         for (row in current().entries) {
             if (row.kind == "md") visit(row.version(identity), content(row))
         }
         VaultResult(Status.OK)
-    }.status
+    }
 
     internal fun replaceCommitted(version: Version, transform: (String) -> String?): VaultResult = attempt {
         ensure(version.address.vault == identity)
@@ -297,10 +390,10 @@ class WorkingVault(private val files: WorkingFiles) {
         ensure(files.get(row.draft) == null)
         val before = content(row)
         val after = transform(before) ?: return@attempt VaultResult(Status.FAILED)
-        publish(index, row, before, after)
+        publish(index, row, before, after, false)
     }
 
-    private fun publish(index: Index, row: Entry, before: String, text: String): VaultResult {
+    private fun publish(index: Index, row: Entry, before: String, text: String, source: Boolean): VaultResult {
         require(text.encodeToByteArray(throwOnInvalidSequence = true).size <= 4194304)
         val slot = if (row.backup == "0") "1" else "0"
         val backup = "${row.id}.$slot"
@@ -309,12 +402,12 @@ class WorkingVault(private val files: WorkingFiles) {
         commit(Index(index.entries, next))
         put(row.filename, before, text)
         commit(index.replace(next))
-        return confirmed(next, text)
+        return confirmed(next, text, source)
     }
 
-    private fun confirmed(row: Entry, text: String): VaultResult {
+    private fun confirmed(row: Entry, text: String, source: Boolean): VaultResult {
         ensure(content(row) == text)
-        val result = read(row.path)
+        val result = open(row.path, source)
         ensure(result.status == Status.OK, result.status)
         ensure(result.document?.version == row.version(identity) && result.document.notice.isEmpty())
         return result

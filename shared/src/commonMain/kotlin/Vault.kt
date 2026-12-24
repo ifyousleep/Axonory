@@ -1,5 +1,7 @@
 package com.ifyou.axonory.vault
 
+import kotlin.concurrent.Volatile
+
 @ConsistentCopyVisibility
 data class DocumentId internal constructor(val vault: String, val path: String) {
     val folder get() = path.substringBeforeLast('/', "")
@@ -8,7 +10,8 @@ data class DocumentId internal constructor(val vault: String, val path: String) 
     val draftName get() = name.encodeToByteArray().toHexString() + ".draft"
 }
 
-class Item(val name: String, val directory: Boolean, val hasDraft: Boolean = false)
+/** Unsupported marks links and special files, which an import skips and reports. */
+class Item(val name: String, val directory: Boolean, val hasDraft: Boolean = false, val unsupported: Boolean = false)
 
 object Paths {
     fun directoryKey(vault: String, folder: String) = "${vault.length}:$vault$folder"
@@ -58,38 +61,67 @@ interface Vault {
     fun createCopy(id: DocumentId, text: String, conflict: Boolean): String?
 }
 
-class Outcome(val document: Document, val message: String, val success: Boolean, val status: Status = if (success) Status.OK else Status.FAILED)
+/** Removed means the note no longer exists and its editor must close. */
+class Outcome(
+    val document: Document, val message: String, val success: Boolean,
+    val status: Status = if (success) Status.OK else Status.FAILED, val removed: Boolean = false
+)
 
 /** Confined to a serial worker. A save returns a new session, never retargets queued edits. */
 class Document private constructor(
     private val store: Vault?,
     val id: DocumentId,
-    private val note: Note,
+    private var note: Note,
     val initial: String,
     val notice: String,
+    /** The working file differs from the registered revision or from the draft's base. */
+    val conflict: Boolean = false,
 ) {
     private var binding: Binding? = null
+    private var unconfirmed: String? = null
     val version get() = binding?.version
 
-    internal constructor(binding: Binding, note: Note, initial: String, notice: String) :
-        this(null, binding.version.address, note, initial, notice) { this.binding = binding }
+    internal constructor(binding: Binding, note: Note, initial: String, notice: String, conflict: Boolean) :
+        this(null, binding.version.address, note, initial, notice, conflict) { this.binding = binding }
 
-    val body = note.body
+    /** Read by the UI while the worker may advance the session. */
+    @Volatile var body = note.body
+        private set
+    @Volatile var source = note.source
+        private set
+
+    // During a conflict the draft may hold the only copy of the registered text, so never drop it.
+    private fun payload(value: String) =
+        if (value == body && (!conflict || binding?.data == null)) null else note.checkpoint(value)
 
     fun checkpoint(value: String): Boolean {
-        val data = if (body == value) null else note.checkpoint(value)
-        return binding?.checkpoint(data) ?: store!!.persist(id, data)
+        val bound = binding ?: return store!!.persist(id, payload(value))
+        return bound.checkpoint(payload(value)) || (advance(bound) && binding!!.checkpoint(payload(value)))
+    }
+
+    /** A save may publish the text and then fail. Recovery finishes it under a new revision; follow that revision. */
+    private fun advance(bound: Binding): Boolean {
+        val text = note.render(unconfirmed ?: return false)
+        val fresh = bound.vault.published(bound.version, note, text, bound.data ?: return false).document ?: return false
+        note = fresh.note
+        body = note.body
+        source = note.source
+        binding = fresh.binding
+        unconfirmed = null
+        return true
     }
 
     fun save(value: String): Outcome {
         if (value == body) return Outcome(this, "Нет изменений", false)
         if (!checkpoint(value)) return Outcome(this, "Ошибка записи черновика. Оставьте редактор открытым.", false)
+        if (value == body) return Outcome(Document(binding!!, note, body, "", false), "Сохранено", true)
         val text = note.render(value)
         binding?.let {
             val result = it.vault.update(it.version, note, text, requireNotNull(it.data))
+            if (result.status != Status.OK) unconfirmed = value
             return Outcome(result.document ?: this, when (result.status) {
                 Status.OK -> "Сохранено"
-                Status.CONFLICT -> "Конфликт. Черновик сохранён. Проверьте рабочий файл."
+                Status.CONFLICT -> "Конфликт. Черновик сохранён. Выберите, какую версию оставить."
                 Status.ACCESS -> "Нет доступа. Проверьте права и повторите."
                 Status.FAILED -> "Не удалось подтвердить запись. Откройте заметку заново."
             }, result.status == Status.OK, result.status)
@@ -110,7 +142,7 @@ class Document private constructor(
                 copy
             }
         }
-        val saved = Note(text)
+        val saved = note.reopened(text)
         val status = when {
             conflict -> "Конфликт. Открыта отдельная копия."
             target != id -> "Сохранена отдельная копия, оригинал не изменён."
@@ -118,6 +150,28 @@ class Document private constructor(
         }
         val cleanup = if (store.persist(id, null)) "" else " Не удалось удалить черновик."
         return Outcome(Document(store, target, saved, saved.body, ""), status + cleanup, true)
+    }
+
+    /** Drop the draft and register the bytes that are on disk now. */
+    fun acceptDisk(): Outcome {
+        val bound = binding ?: return Outcome(this, "Действие доступно только в рабочем хранилище.", false)
+        val result = bound.vault.adopt(bound.version, bound.data)
+        if (result.status != Status.OK) return Outcome(this, "Не удалось принять версию с диска. Повторите.", false, result.status)
+        val document = result.document
+            ?: return Outcome(this, "Файла на диске нет. Заметка убрана из хранилища.", true, removed = true)
+        return Outcome(document, "Принята версия с диска", true)
+    }
+
+    /** Keep the edited text as a sibling note. Works even when this session can no longer write its draft. */
+    fun saveCopy(value: String): Outcome {
+        val kept = checkpoint(value)
+        val bound = binding ?: return Outcome(this, "Действие доступно только в рабочем хранилище.", false)
+        val copy = bound.vault.createCopy(id, note.render(value))
+        val document = copy.document
+            ?: return Outcome(this, "Не удалось создать копию. Скопируйте текст вручную.", false, copy.status)
+        val settled = kept && bound.vault.adopt(bound.version, bound.data).status == Status.OK
+        return Outcome(document, "Ваш текст сохранён отдельной заметкой." +
+            if (settled) " В исходной осталась версия с диска." else " Проверьте исходную заметку.", true)
     }
 
     companion object {

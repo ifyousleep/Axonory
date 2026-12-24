@@ -11,12 +11,16 @@ data class StatusChangeResult(val status: Status, val event: StatusChanged? = nu
 class Workspace(private val vault: WorkingVault) {
     var index: KnowledgeIndex? = null
         private set
+    /** The note that made the last rebuild fail, when it is known. */
+    var problem: Problem? = null
+        private set
 
     fun rebuild(): Status {
         val notes = mutableMapOf<String, KnowledgeNote>()
         val result = vault.scan { version, source -> notes[version.noteId] = describe(version, source) }
-        index = if (result == Status.OK) KnowledgeIndex(notes) else null
-        return result
+        index = if (result.status == Status.OK) KnowledgeIndex(notes) else null
+        problem = result.problem
+        return result.status
     }
 
     fun execute(command: ChangeStatus): StatusChangeResult {

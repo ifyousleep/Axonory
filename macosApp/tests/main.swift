@@ -233,3 +233,36 @@ func restartAfterPublication() throws {
     print("Interrupted publication OK")
 }
 try restartAfterPublication()
+
+// Composed and decomposed names, attachments over the limit and links in one import.
+func namesAndSkippedEntries() throws {
+    let fs = FileManager.default
+    let base = root.appendingPathComponent("names")
+    let source = base.appendingPathComponent("source"), out = base.appendingPathComponent("out")
+    let work = base.appendingPathComponent(UUID().uuidString.lowercased())
+    for dir in [source, out, work] { try fs.createDirectory(at: dir, withIntermediateDirectories: true) }
+    // Raw calls keep the exact bytes of a name.
+    let folder = "Мой ёж".precomposedStringWithCanonicalMapping
+    let note = folder + ".md"
+    let decomposed = "Чай.md".decomposedStringWithCanonicalMapping
+    precondition(mkdir(source.path + "/" + folder, 0o700) == 0)
+    for path in [folder + "/" + note, decomposed] {
+        let fd = open(source.path + "/" + path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
+        precondition(fd >= 0 && write(fd, "text", 4) == 4)
+        close(fd)
+    }
+    try Data(count: 4194305).write(to: source.appendingPathComponent("large.png"))
+    try fs.createSymbolicLink(at: source.appendingPathComponent("link"), withDestinationURL: out)
+    let drafts = base.appendingPathComponent("private/Drafts")
+    let vault = try WorkingVault(files: PrivateFiles(work))
+    let imported = try vault.initialize(source: LocalVault(root: source, drafts: drafts)).checked()
+    precondition(Set(imported.skipped.map { $0.path }) == ["large.png", "link"])
+    precondition(vault.read(path: folder + "/" + note).document?.body == "text")
+    precondition(vault.create(path: "Чай.md".precomposedStringWithCanonicalMapping, text: "").status == .conflict)
+    let exported = try vault.exportTo(target: LocalVault(root: out, drafts: drafts)).checked()
+    precondition(exported.skipped.isEmpty)
+    let names = try LocalVault(root: out, drafts: drafts).childrenAt(folder: "").map { Array($0.name.utf8) }
+    precondition(names.count == 2 && names.contains(Array(folder.utf8)) && names.contains(Array(decomposed.utf8)))
+    print("Names and skipped entries OK")
+}
+try namesAndSkippedEntries()

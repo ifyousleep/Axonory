@@ -133,4 +133,150 @@ class WorkingTest {
         assertEquals(Status.CONFLICT, WorkingVault(other).initialize(source).status)
         assertNull(other.files["index"])
     }
+
+    @Test fun exportSkipsOnlyTheDamagedNote() {
+        vault.create("b.md", "B")
+        vault.create("c.md", "C")
+        disk.files["$id.md"] = "external"
+        val written = mutableListOf<String>()
+        val target = object : ExportTarget {
+            override fun add(path: String, binary: Boolean, data: String?): Status {
+                if (path in written) return Status.CONFLICT
+                written += path
+                return Status.OK
+            }
+        }
+        val result = vault.exportTo(target)
+        assertEquals(Status.OK, result.status)
+        assertEquals(listOf("b.md", "c.md"), written)
+        assertEquals("a.md", result.skipped.single().path)
+        assertContains(result.report, "a.md")
+        val repeated = vault.exportTo(target)
+        assertEquals(Status.CONFLICT, repeated.status)
+        assertEquals("b.md", repeated.problem?.path)
+    }
+
+    @Test fun conflictKeepsDraftUntilOneVersionIsChosen() {
+        assertTrue(doc.checkpoint("mine"))
+        disk.files["$id.md"] = "external"
+        val open = vault.read("a.md").document!!
+        assertTrue(open.conflict)
+        assertEquals("mine", open.initial)
+        assertEquals(Status.CONFLICT, open.save("mine").status)
+        assertTrue(open.checkpoint(open.body))
+        assertNotNull(disk.files["$id.draft"])
+        assertEquals(doc.body, vault.read("a.md").document!!.initial)
+        val accepted = vault.read("a.md").document!!.acceptDisk()
+        assertTrue(accepted.success)
+        assertEquals("external", accepted.document.body)
+        assertEquals(id, accepted.document.version!!.noteId)
+        assertFalse(accepted.document.conflict)
+        assertNull(disk.files["$id.draft"])
+        assertTrue(accepted.document.save("next").success)
+    }
+
+    @Test fun conflictWithoutDraftOpensTheDiskText() {
+        disk.files["$id.md"] = "external"
+        val before = disk.files.toMap()
+        val open = vault.read("a.md").document!!
+        assertTrue(open.conflict)
+        assertEquals("external", open.initial)
+        assertTrue(open.checkpoint(open.initial))
+        assertEquals(before, disk.files)
+        assertEquals(Status.CONFLICT, open.save("edit").status)
+        assertEquals("external", disk.files["$id.md"])
+    }
+
+    @Test fun ownVersionCanBeKeptAsCopy() {
+        disk.files["$id.md"] = "external"
+        val copy = vault.read("a.md").document!!.saveCopy("mine")
+        assertTrue(copy.success)
+        assertEquals("mine", copy.document.body)
+        assertNotEquals(id, copy.document.version!!.noteId)
+        val original = vault.read("a.md").document!!
+        assertEquals("external", original.body)
+        assertFalse(original.conflict)
+        assertNull(disk.files["$id.draft"])
+    }
+
+    @Test fun deletedNoteCanBeDropped() {
+        disk.files.remove("$id.md")
+        val result = vault.read("a.md").document!!.acceptDisk()
+        assertTrue(result.success && result.removed)
+        assertTrue(vault.list("").items.isEmpty())
+        assertEquals(Status.OK, vault.create("a.md", "new").status)
+    }
+
+    @Test fun typingContinuesAfterUnconfirmedSave() {
+        disk.fail = { it == "index" && disk.files["$id.md"] == prefix + "!" }
+        val edit = doc.body + "!"
+        assertFalse(doc.save(edit).success)
+        assertFalse(doc.checkpoint(edit + "?"))
+        disk.fail = { false }
+        assertTrue(doc.checkpoint(edit + "?"))
+        assertEquals(edit, doc.body)
+        val restored = WorkingVault(disk).read("a.md").document!!
+        assertFalse(restored.conflict)
+        assertEquals(edit + "?", restored.initial)
+        val saved = doc.save(edit + "?")
+        assertTrue(saved.success)
+        assertEquals(prefix + "!?", disk.files["$id.md"])
+        assertEquals(prefix + "!", vault.previous(saved.document.version!!).text)
+    }
+
+    @Test fun revertingAfterUnconfirmedSaveIsClean() {
+        disk.fail = { it == "index" && disk.files["$id.md"] == prefix + "!" }
+        val edit = doc.body + "!"
+        assertFalse(doc.save(edit).success)
+        disk.fail = { false }
+        assertTrue(doc.checkpoint(edit + "?"))
+        assertTrue(doc.checkpoint(edit))
+        assertNull(disk.files["$id.draft"])
+        assertEquals("Нет изменений", doc.save(edit).message)
+    }
+
+    @Test fun headerStaysEditable() {
+        val typed = vault.create("task.md", "").document!!.save("---\nstatus: opne\n---\nText").document
+        assertTrue(typed.source)
+        assertEquals("---\nstatus: opne\n---\nText", typed.initial)
+        assertTrue(typed.save(typed.body.replace("opne", "open")).success)
+        assertEquals("Text", vault.read("task.md").document!!.body)
+        val source = vault.readSource("task.md").document!!
+        assertEquals("---\nstatus: open\n---\nText", source.body)
+        assertTrue(source.checkpoint(source.body + "!"))
+        assertTrue(vault.read("task.md").document!!.source)
+        val whole = vault.readSource("a.md").document!!
+        assertTrue(whole.save(whole.body.replace("keep", "kept")).success)
+        assertEquals(prefix.replace("keep", "kept"), disk.files["$id.md"])
+    }
+
+    @Test fun visuallyEqualNamesAreRejected() {
+        assertEquals(Status.OK, vault.create("Мой ёж.md".decomposed(), "").status)
+        assertEquals(Status.CONFLICT, vault.create("Мой ёж.md", "").status)
+        assertEquals(Status.CONFLICT, vault.rename(doc.version!!, "МОЙ ЁЖ.md").status)
+        val twin = vault.read("Мой ёж.md".decomposed()).document!!
+        assertEquals(Status.OK, vault.rename(twin.version!!, "Мой ёж.md").status)
+    }
+
+    @Test fun importNamesTheProblemAndSkipsAttachments() {
+        fun source(vararg items: Item, load: (String) -> String) = object : ImportSource {
+            override fun childrenAt(folder: String) = items.toList()
+            override fun load(path: String, binary: Boolean) = load(path)
+            override fun legacy(path: String) = FileValue(null)
+        }
+        val copy = WorkingVault(Disk())
+        val result = copy.initialize(source(Item("a.md", false), Item("big.png", false),
+            Item("link", false, unsupported = true)) { if (it == "big.png") error("large") else "A" })
+        assertEquals(Status.OK, result.status)
+        assertEquals(listOf("big.png", "link"), result.skipped.map { it.path })
+        assertEquals("A", copy.read("a.md").document!!.body)
+        for (name in listOf("bad.md", "ж".repeat(61) + ".md", "a\\b.md")) {
+            val failed = WorkingVault(Disk()).initialize(source(Item(name, false)) { error("bad") })
+            assertEquals(Status.FAILED, failed.status)
+            assertEquals(name, failed.problem?.path)
+        }
+    }
 }
+
+// Enough for the letters used in tests, common Kotlin has no normalizer.
+internal fun String.decomposed() = replace("й", "и\u0306").replace("ё", "е\u0308")
