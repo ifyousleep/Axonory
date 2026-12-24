@@ -15,6 +15,7 @@ struct Shell: View {
         switch editor.place?.route {
         case .inbox: "Inbox"
         case .problems: "Проблемы хранилища"
+        case .trash: "Корзина"
         case .project(let name): name.text
         case .folder(let folder): folder.text.isEmpty ? "Корень" : folder.text.components(separatedBy: "/").last!
         case nil: "Axonory"
@@ -26,6 +27,7 @@ struct Shell: View {
         switch editor.place?.route {
         case .inbox: return editor.board?.inbox.isEmpty == false ? "Записей: \(editor.board!.inbox.count)" : "Нет записей"
         case .problems: return "Заметок: \(editor.board?.problems.count ?? 0)"
+        case .trash: return "Записей: \(editor.trash?.count ?? 0)"
         case .project: return "Открытых: \(editor.board?.openTasks.count ?? 0) · готово: \(editor.board?.doneTasks.count ?? 0)"
         case .folder: return "Заметок: \(editor.files.filter { !$0.directory }.count)"
         case nil: return ""
@@ -88,6 +90,7 @@ struct Shell: View {
             DispatchQueue.main.async { vaultWindow?.isDocumentEdited = !editor.clean } // the dot in the red button
         }
         .sheet(item: $editor.form) { CreateSheet(editor: editor, shown: $0) }
+        .modifier(Farewells(editor: editor))
         .alert("Сведения о хранилище", isPresented: $details) {
             Button("Скопировать ID") {
                 NSPasteboard.general.clearContents()
@@ -122,7 +125,8 @@ private struct Welcome: View {
                     Text("Axonory работает с обычными файлами Markdown. Аккаунт не нужен.").foregroundStyle(.secondary)
                 }.padding(.bottom, 8)
                 if editor.slow { Text("Подождите…").foregroundStyle(.secondary) } else if !editor.message.isEmpty {
-                    Label(editor.message, systemImage: "exclamationmark.triangle").foregroundStyle(Color.warning)
+                    Label(editor.message, systemImage: editor.parted ? "checkmark" : "exclamationmark.triangle")
+                        .foregroundStyle(editor.parted ? Color.primary : Color.warning)
                         .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 }
                 card("Локальное хранилище", "folder", "Заметки лежат в папке, которую вы выберете на этом Mac.") {
@@ -143,6 +147,10 @@ private struct Welcome: View {
                                 Button(editor.name(id)) { editor.select(.working(id)) }.buttonStyle(.link)
                                 Text(editor.links[id]?.shown ?? "внутри приложения").foregroundStyle(.secondary)
                                     .lineLimit(1).truncationMode(.middle)
+                                Spacer(minLength: 8)
+                                Button(editor.links[id] == nil ? "Удалить…" : "Отключить…") { editor.askVaultRemoval(id) }
+                                    .controlSize(.small).fixedSize()
+                                    .accessibilityLabel((editor.links[id] == nil ? "Удалить " : "Отключить ") + editor.name(id))
                             }
                         }
                     }

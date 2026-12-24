@@ -21,7 +21,7 @@ struct Detail: View {
             .accessibilityElement(children: .contain).accessibilityLabel("Рабочая область")
             .toolbar {
                 ToolbarItem { Spacer() }
-                if editor.working, case .card = editor.place?.pick, editor.board != nil || editor.doc != nil {
+                if editor.working, editor.place?.route != .trash, case .card = editor.place?.pick, editor.board != nil || editor.doc != nil {
                     ToolbarItem {
                         Picker("Вид", selection: .choice({ editor.place?.source == true }, {
                             if $0 != editor.place?.source { editor.flip() }
@@ -40,6 +40,8 @@ struct Detail: View {
                             Menu("Действия", systemImage: "ellipsis") {
                                 Button(doc.source ? "Скрыть YAML" : "Править YAML", action: editor.toggleSource)
                                 Button("Перенести…") { editor.move() }
+                                Divider()
+                                Button("Удалить…") { editor.askDelete(doc.version) }
                             }.menuIndicator(.hidden).disabled(!editor.settledNote)
                         }
                     }
@@ -56,6 +58,8 @@ struct Detail: View {
     @ViewBuilder private var content: some View {
         if let doc = editor.doc {
             NoteView(editor: editor, doc: doc, column: column)
+        } else if editor.place?.route == .trash, case .card(let id) = editor.place?.pick {
+            if let item = editor.trash?.first(where: { $0.version.noteId == id }) { TrashCard(item: item, editor: editor).id(id) }
         } else if case .card(let id) = editor.place?.pick, let board = editor.board {
             if let row = board.inbox.first(where: { $0.expected.noteId == id }) {
                 ReviewCard(row: row, editor: editor, column: column).id(id)
@@ -74,6 +78,8 @@ struct Detail: View {
                 ContentUnavailableView("Выберите запись", systemImage: "tray")
             case .project where editor.board.map({ $0.openTasks.isEmpty && $0.doneTasks.isEmpty }) == false:
                 ContentUnavailableView("Выберите задачу", systemImage: "checkmark.circle")
+            case .trash where editor.trash?.isEmpty == false:
+                ContentUnavailableView("Выберите запись", systemImage: "trash")
             case .folder where editor.files.contains(where: { !$0.directory }):
                 ContentUnavailableView("Выберите заметку", systemImage: "doc.text")
             default: Color.clear

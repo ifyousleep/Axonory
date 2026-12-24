@@ -19,8 +19,24 @@ private func workingRoots() throws -> URL {
     return roots
 }
 
+private let erased = ".deleted"
+
+private func localRoots() throws -> URL { try supportFolder().appendingPathComponent("Folders") }
+
+/// A private vault disappears at once or not at all, never by halves.
+private func eraseVault(_ id: String) throws {
+    guard UUID(uuidString: id)?.uuidString.lowercased() == id else { throw CocoaError(.fileNoSuchFile) }
+    let roots = try workingRoots(), gone = roots.appendingPathComponent(id + erased)
+    try FileManager.default.moveItem(at: roots.appendingPathComponent(id), to: gone)
+    try? FileManager.default.removeItem(at: gone)
+}
+
 private func workingIDs() throws -> [String] {
     let fs = FileManager.default, roots = try workingRoots()
+    // What an interrupted removal has left.
+    for name in try fs.contentsOfDirectory(atPath: roots.path) where name.hasSuffix(erased) {
+        try? fs.removeItem(at: roots.appendingPathComponent(name))
+    }
     return try fs.contentsOfDirectory(atPath: roots.path).filter {
         UUID(uuidString: $0) != nil && fs.fileExists(atPath: roots.appendingPathComponent($0 + "/index").path)
     }.sorted()
@@ -66,7 +82,7 @@ private struct Connection {
 private func connect(_ selection: Selection, from old: Browser?) throws -> Connection? {
     let roots = try workingRoots()
     let drafts = try supportFolder().appendingPathComponent("Drafts")
-    let locals = try supportFolder().appendingPathComponent("Folders")
+    let locals = try localRoots()
     let fs = FileManager.default
     var links = FolderLink.all()
     func attach(_ vault: WorkingVault, _ url: URL, _ report: String) -> Connection {
@@ -144,6 +160,7 @@ private struct Screen {
     var doc: VaultCore.Document?
     var result: BoardResult?
     var details: Details?
+    var trash: [Trashed]?
 }
 
 private func cardDetails(_ store: Browser, _ note: KnowledgeNote) -> Details? {
@@ -221,6 +238,14 @@ final class Editor: ObservableObject {
     /// Why Inbox and projects cannot be read, and the note that stops them when it is known.
     @Published private(set) var failure: (reason: String, path: String?)?
     @Published private(set) var details: Details?
+    /// Nil until the trash is opened, and when it cannot be read.
+    @Published private(set) var trash: [Trashed]?
+    /// The questions that wait for an answer.
+    @Published var removing: Removing?
+    @Published var purging: Trashed?
+    @Published var loss: VaultLoss?
+    /// The message tells about a success, although no vault is open.
+    @Published private(set) var parted = false
     @Published var form: Form?
     @Published private(set) var refusedForm: String?
     @Published private(set) var folders = [Exact("")]
@@ -294,6 +319,7 @@ final class Editor: ObservableObject {
         guard !busy else { return }
         busy = true
         message = ""
+        parted = false
         revision += 1
         let turn = revision
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
@@ -409,7 +435,8 @@ final class Editor: ObservableObject {
                 if screen.doc == nil { screen.place.pick = nil }
             }
             screen.branches = try openBranches(store, to: folder.text)
-        case .project, .inbox, .problems:
+        case .project, .inbox, .problems, .trash:
+            if place.route == .trash { screen.trash = controller?.trash().items }
             screen.branches = try openBranches(store, to: "")
             if case .card(let id) = place.pick, let note = (screen.result?.board ?? board)?.note(id: id) {
                 if place.source { screen.doc = lenient ? try? open(note.path) : try open(note.path) }
@@ -424,6 +451,7 @@ final class Editor: ObservableObject {
         if screen.place.route != place?.route { moved = nil }
         if screen.place != place { trouble = nil }
         details = screen.details
+        trash = screen.trash
         if let result = screen.result { accept(result) }
         branches.merge(screen.branches) { $1 }
         files = screen.files
@@ -446,7 +474,7 @@ final class Editor: ObservableObject {
         }
         if case .problems = place.route, board.problems.isEmpty { return Place(route: .inbox) }
         if case .card(let id) = place.pick {
-            let rows = place.route == .inbox ? board.inbox.map(\.expected.noteId)
+            let rows = place.route == .trash ? (trash ?? []).map(\.version.noteId) : place.route == .inbox ? board.inbox.map(\.expected.noteId)
                 : (board.openTasks + board.doneTasks).map(\.change.expected.noteId)
             if !rows.contains(id) { (place.pick, place.source) = (nil, false) }
         }
@@ -466,13 +494,13 @@ final class Editor: ObservableObject {
 
     private func remember() {
         guard let place, let vault else { return }
-        if place.route != .problems { last[Self.section(place.route)] = place }
+        if place.route != .problems, place.route != .trash { last[Self.section(place.route)] = place }
         place.store(vault, in: .standard)
     }
 
     private static func section(_ route: Route) -> Int {
         switch route {
-        case .inbox, .problems: 1
+        case .inbox, .problems, .trash: 1
         case .project: 2
         case .folder: 3
         }
@@ -530,7 +558,7 @@ final class Editor: ObservableObject {
     }
 
     var flips: Bool {
-        guard working, !busy, let place, case .card = place.pick else { return false }
+        guard working, !busy, let place, place.route != .trash, case .card = place.pick else { return false }
         return !place.source || settled(place).pick != nil
     }
 
@@ -566,6 +594,7 @@ final class Editor: ObservableObject {
             if let result = screen.result { self.accept(result) }
             self.files = screen.files
             self.details = screen.details
+            self.trash = screen.trash
             self.branches.merge(screen.branches) { $1 }
             if place.source, !own, self.settled(place).pick == nil { self.show(nil) }
             self.place = self.held(place)
@@ -643,19 +672,9 @@ final class Editor: ObservableObject {
             // A long import leaves time to type another thought. It stays in the form.
             if self.thought.utf8.elementsEqual(left.utf8) { self.thought = "" }
             if self.thought.isEmpty { self.composing = false }
-            self.refusal = nil
-            self.reviews = [:]
-            self.trouble = nil
-            self.receiver = nil
+            self.clearVault()
             self.board = nil
             self.failure = nil
-            self.form = nil
-            self.folders = [Exact("")]
-            self.marks = [:]
-            self.moved = nil
-            self.branches = [:]
-            self.expanded = []
-            self.last = [:]
             self.controller = controller
             self.store = next.browser
             self.vault = next.key
@@ -667,6 +686,65 @@ final class Editor: ObservableObject {
                 self.announce(self.message)
             }
         }
+    }
+
+    func askVaultRemoval(_ id: String) {
+        let link = links[id], open = id == vault, name = name(id)
+        // The draft of the open note is written before anything is counted.
+        transition({ () -> VaultLoss in
+            let local = try localRoots().appendingPathComponent(id)
+            let drafts = ((try? FileManager.default.contentsOfDirectory(atPath: local.path)) ?? []).filter { $0.hasSuffix(".draft") }
+            let root = try workingRoots().appendingPathComponent(id)
+            let contents = link == nil ? (try? PrivateFiles(root)).flatMap { WorkingVault(files: $0).contents() } : nil
+            return VaultLoss(id: id, name: name, link: link, contents: contents, drafts: drafts.count, open: open)
+        }) { self.loss = $0 }
+    }
+
+    /// A vault in a folder is only forgotten. Its files are never touched, its drafts wait on this Mac.
+    func removeVault(_ loss: VaultLoss) {
+        self.loss = nil
+        guard !busy, !loss.open || leavesThought() else { return }
+        transition({ () -> [String] in
+            if loss.link == nil { try eraseVault(loss.id) } else {
+                var links = FolderLink.all()
+                links[loss.id] = nil
+                FolderLink.store(links)
+            }
+            return try workingIDs()
+        }) { found in
+            let settings = UserDefaults.standard
+            if settings.string(forKey: "working") == loss.id { settings.removeObject(forKey: "working") }
+            if loss.link == nil { settings.removeObject(forKey: "place." + loss.id) }
+            self.know(found)
+            if loss.open { self.leaveVault() }
+            self.message = loss.link.map { "Хранилище отключено. Файлы остались в папке \($0.shown)." } ?? "Хранилище удалено"
+            self.announce(self.message)
+        }
+    }
+
+    private func leaveVault() {
+        show(nil)
+        (store, vault, controller, place, board, failure, trash, details) = (nil, nil, nil, nil, nil, nil, nil, nil)
+        clearVault()
+        files = []
+        thought = ""
+        composing = false
+        parted = true
+    }
+
+    /// Nothing that belongs to one vault may reach the next.
+    private func clearVault() {
+        refusal = nil
+        reviews = [:]
+        trouble = nil
+        receiver = nil
+        form = nil
+        folders = [Exact("")]
+        marks = [:]
+        moved = nil
+        branches = [:]
+        expanded = []
+        last = [:]
     }
 
     private func know(_ found: [String]?) {
@@ -922,6 +1000,105 @@ final class Editor: ObservableObject {
             }
             if rejected { self.message = "Изменение не подтверждено. Проверьте актуальные свойства и черновик." }
             done(rejected)
+        }
+    }
+
+    // MARK: Trash
+
+    /// A question is open, so the commands of the window behind it must wait.
+    var asking: Bool { form != nil || removing != nil || purging != nil || loss != nil }
+
+    /// What the delete command takes: the open note or the selected card, once nothing in it is unsaved.
+    var deletable: Version? {
+        guard working, !busy else { return nil }
+        switch place?.route {
+        case .folder: return settledNote ? doc?.version : nil
+        case .inbox, .project:
+            guard !locked, case .card(let id) = place?.pick, let note = board?.note(id: id), !locks(note) else { return nil }
+            return note.version
+        default: return nil
+        }
+    }
+
+    /// The only description of a project. Several must be sorted out as files.
+    func description(_ project: Exact) -> Version? { board?.description(project: project.text)?.version }
+
+    /// The question names what a deletion touches, so the lists are read first.
+    func askDelete(_ version: Version?) {
+        guard let version, let controller, let place, !busy else { return }
+        transition({ controller.show(project: place.project, change: nil) }) { result in
+            guard let board = result.board else { return self.message = result.message }
+            self.accept(result)
+            guard let note = board.note(id: version.noteId), note.version == version else {
+                self.message = "Файл изменился. Выберите его заново."
+                return
+            }
+            let thought = note.inboxPreview?.components(separatedBy: .newlines)
+                .map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
+            self.removing = Removing(version: version, title: note.title ?? (note.type == "project" ? note.project : nil)
+                ?? thought ?? version.address.name, impact: board.impact(noteId: version.noteId))
+        }
+    }
+
+    func delete(moving target: KnowledgeNote? = nil) {
+        guard let removing, let board, var next = place, !busy else { return }
+        let id = removing.version.noteId
+        self.removing = nil
+        if let project = removing.impact?.project, next.route == .project(Exact(project)) {
+            next = Place(route: .project(Exact(target?.project ?? project)))
+        } else if next.pick == .card(id) {
+            next = after(id, next.route == .inbox ? board.inbox.map(\.expected.noteId)
+                : (board.openTasks + board.doneTasks).map(\.change.expected.noteId), next)
+        } else if case .note(let path) = next.pick, path == Exact(removing.version.address.path) {
+            next.pick = nil
+        }
+        remove(Delete(expected: removing.version, target: target?.version), to: next) { self.reviews[id] = nil }
+    }
+
+    func restore(_ item: Trashed) { leaveTrash(item, Restore(expected: item.version)) }
+    func purge(_ item: Trashed) {
+        purging = nil
+        leaveTrash(item, Purge(expected: item.version))
+    }
+
+    private func leaveTrash(_ item: Trashed, _ command: Removal) {
+        guard let place else { return }
+        remove(command, to: after(item.version.noteId, (trash ?? []).map(\.version.noteId), place))
+    }
+
+    /// The neighbour of a row that is about to leave the list.
+    private func after(_ id: String, _ rows: [String], _ place: Place) -> Place {
+        guard let index = rows.firstIndex(of: id) else { return place }
+        return Place(route: place.route, pick: (index + 1 < rows.count ? rows[index + 1] : index > 0 ? rows[index - 1] : nil).map(Pick.card))
+    }
+
+    private func remove(_ command: Removal, to next: Place, done: @escaping () -> Void = {}) {
+        guard let store, let controller, let place else { return }
+        trouble = nil
+        moved = nil
+        transition({ () -> (Removed, Screen?) in
+            let removed = controller.remove(project: next.project, command: command)
+            // The command is over by now. Trouble with the lists must not look like its failure.
+            var screen = try? Self.read(store, controller, removed.done ? next : place, board: removed.result.board,
+                                        rescan: false, lenient: true)
+            screen?.result = removed.result
+            return (removed, screen)
+        }) { removed, screen in
+            if !removed.done, self.doc != nil {
+                self.accept(removed.result) // the open note stays as it is, together with its cursor
+            } else if let screen {
+                self.show(screen)
+            } else {
+                self.show(nil)
+                self.place?.pick = nil
+                self.accept(removed.result)
+            }
+            if removed.done {
+                done()
+                self.wanted = .list
+            }
+            self.message = removed.message
+            self.announce(self.message)
         }
     }
 

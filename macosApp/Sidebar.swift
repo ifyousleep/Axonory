@@ -65,6 +65,7 @@ struct Sidebar: View {
                         .modifier(Target<NoteDrag>(margin: 6) { editor.drop($0, on: Exact("")) }).tag(Route.folder(Exact("")))
                     ForEach(editor.branches[Exact("")] ?? [], id: \.self) { Branch(editor: editor, folder: $0) }
                 }
+                if editor.working { Label("Корзина", systemImage: "trash").tag(Route.trash) }
             }
         }
         .accessibilityLabel("Навигация")
@@ -76,6 +77,10 @@ struct Sidebar: View {
             let names = board.projects.map(Exact.init)
             ForEach(names.filter { board.hasDescription(name: $0.text) }, id: \.self) { name in
                 ProjectRow(editor: editor, name: name, accepts: editor.receivers.contains(name)).tag(Route.project(name))
+                    .contextMenu {
+                        Button("Удалить проект…") { editor.askDelete(editor.description(name)) }
+                            .disabled(editor.busy || editor.description(name) == nil)
+                    }
             }
             ForEach(names.filter { !board.hasDescription(name: $0.text) }, id: \.self) { name in
                 Label(name.text, systemImage: "square.dashed").foregroundStyle(.secondary)
@@ -95,8 +100,9 @@ struct Sidebar: View {
             VaultCommands(editor: editor)
             Button("Экспортировать в пустую папку…") { editor.choose(export: true) }
                 .disabled(!editor.working || !editor.clean)
+            Divider()
+            VaultRemoval(editor: editor)
             if editor.working {
-                Divider()
                 Button("Сведения о хранилище…") { details = true }
             }
         } label: {

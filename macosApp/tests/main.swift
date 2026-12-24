@@ -327,6 +327,18 @@ func folderVault() throws {
     precondition(again.create(path: "link.md", text: "").status == .conflict)
     try fs.removeItem(at: home.appendingPathComponent("link.md"))
 
+    // The trash keeps the file inside the service folder, purging leaves no text at all.
+    let rose = again.create(path: "Роза.md", text: "роза").document!
+    precondition(again.delete(version: rose.version!).status == .ok)
+    precondition(!fs.fileExists(atPath: home.appendingPathComponent("Роза.md").path))
+    precondition(try! tree().contains { $0.key.hasSuffix(".trash") && $0.value == Data("роза".utf8) })
+    let binned = BoardController(vault: again)
+    precondition(again.restore(version: binned.trash().items![0].version).document!.body == "роза")
+    precondition(again.delete(version: again.read(path: "Роза.md").document!.version!).status == .ok)
+    precondition(again.purge(version: binned.trash().items![0].version).status == .ok)
+    precondition(try! tree().values.allSatisfy { !String(decoding: $0, as: UTF8.self).contains("роза") })
+    precondition(binned.trash().items!.isEmpty)
+
     // Folders that are not ours stay as they are.
     let foreign = place.appendingPathComponent("Obsidian")
     try fs.createDirectory(at: foreign.appendingPathComponent(".obsidian"), withIntermediateDirectories: true)

@@ -113,7 +113,7 @@ final class PrivateFiles: NSObject, WorkingFiles {
 
     func put(name: String, expected: String?, value: String?) throws -> Status {
         let draft = name.hasSuffix(".draft")
-        guard value != nil || draft else { return .conflict }
+        guard value != nil || name != "index" else { return .conflict }
         return try shelf.put(name, expected: expected, value: value, binary: name.hasSuffix(".bin"), limit: draft ? 16777216 : 4194304)
     }
 }
