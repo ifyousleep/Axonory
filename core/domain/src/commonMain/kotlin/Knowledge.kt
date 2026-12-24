@@ -40,15 +40,17 @@ data class KnowledgeNote(
         else -> emptyList()
     }
 
-    val issue: String? get() = when {
-        invalidHeader -> "Ошибка или неподдерживаемый YAML"
-        type == "project" && project == null -> "Проверьте project"
-        type == "task" && project == null -> "Проверьте project"
-        type == "task" && status == null -> "Проверьте status"
-        type == "task" && priority == null && property("priority") != Property.Missing -> "Проверьте priority"
+    /** The first property that keeps the note out of the lists or makes them wrong. */
+    val issue: Issue? get() = when {
+        invalidHeader -> Issue.HEADER
+        (type == "project" || type == "task") && project == null -> Issue.PROJECT
+        type == "task" && status == null -> Issue.STATUS
+        type == "task" && priority == null && property("priority") != Property.Missing -> Issue.PRIORITY
         else -> null
     }
 }
+
+enum class Issue { HEADER, PROJECT, STATUS, PRIORITY }
 
 data class NoteQuery(
     val project: String? = null, val type: String? = null,

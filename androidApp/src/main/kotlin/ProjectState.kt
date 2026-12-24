@@ -2,6 +2,7 @@ package com.ifyou.axonory
 
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.knowledge.Priority
+import com.ifyou.axonory.texts.message
 import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.vault.FolderNames
@@ -65,7 +66,7 @@ internal fun BoardController.loadProject(
     store: WorkingBrowser, name: String, taskId: String?, command: WorkflowCommand? = null
 ): ProjectResult {
     val result = show(name, command)
-    val confirmed = result.board != null && result.message.isEmpty()
+    val confirmed = result.confirmed
     val snapshot = result.board ?: if (command != null) show(name, null).board else null
     val createdId = (command as? CreateTask)?.noteId ?: (command as? CreateProject)?.noteId
     val created = createdId?.let { snapshot?.note(it) }

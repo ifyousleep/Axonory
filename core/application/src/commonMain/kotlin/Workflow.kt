@@ -33,8 +33,27 @@ sealed interface Removal
 data class Delete(val expected: Version, val target: Version? = null) : Removal
 data class Restore(val expected: Version) : Removal
 data class Purge(val expected: Version) : Removal
-/** The message is meant for the user. */
-data class RemovalResult(val status: Status, val message: String)
+class RemovalResult(val status: Status, val outcome: RemovalOutcome)
+
+/** How a removal ended. A refusal changes nothing, except for the cards that it names as moved. */
+sealed interface RemovalOutcome {
+    class Deleted(val moved: Moved?) : RemovalOutcome
+    class NotDeleted(val problem: Problem?, val moved: Moved?) : RemovalOutcome
+    data object CardsUnread : RemovalOutcome
+    data object ProjectChanged : RemovalOutcome
+    /** The project stays, the cards before this one have moved. */
+    class CardNotMoved(val path: String, val done: Int, val total: Int) : RemovalOutcome
+    class Restored(val path: String, val renamed: Boolean) : RemovalOutcome
+    class NotRestored(val problem: Problem?, val folder: String) : RemovalOutcome
+    data object NamesUnread : RemovalOutcome
+    /** A second description would block the work with the project. */
+    class ProjectExists(val project: String) : RemovalOutcome
+    data object Purged : RemovalOutcome
+    class NotPurged(val problem: Problem?) : RemovalOutcome
+}
+class Moved(val project: String, val cards: Int)
+
+enum class NoteKind { PROJECT, TASK, NOTE }
 
 /** A deleted note. It is damaged when its text is gone or was changed outside, then it cannot be restored. */
 class Trashed internal constructor(val version: Version, val removed: Long, note: KnowledgeNote?) {
@@ -42,10 +61,10 @@ class Trashed internal constructor(val version: Version, val removed: Long, note
     val damaged = note == null
     /** The project that this note describes. */
     val project = note?.takeIf { it.type == "project" }?.project
-    val kind = when {
-        project != null -> "Проект"
-        note?.type == "task" -> "Задача"
-        else -> "Заметка"
+    val type = when {
+        project != null -> NoteKind.PROJECT
+        note?.type == "task" -> NoteKind.TASK
+        else -> NoteKind.NOTE
     }
     val title = note?.title ?: project
         ?: note?.inboxPreview?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }?.take(120)
@@ -128,37 +147,35 @@ class Workspace(private val store: NoteStore) {
         is Delete -> delete(command)
         is Restore -> restore(command)
         is Purge -> store.purge(command.expected).let {
-            if (it.status == Status.OK) RemovalResult(Status.OK, "Удалено навсегда")
-            else RemovalResult(it.status, "Удаление не подтверждено" + it.reason())
+            if (it.status == Status.OK) RemovalResult(Status.OK, RemovalOutcome.Purged)
+            else RemovalResult(it.status, RemovalOutcome.NotPurged(it.problem))
         }
     }
-
-    private fun Written.reason() = problem?.let { ". $it" } ?: ". Проверьте доступ к хранилищу и повторите."
 
     private fun delete(command: Delete): RemovalResult {
         val moved = command.target?.let { target ->
             val status = rebuild()
-            if (status != Status.OK) return RemovalResult(status, "Не удалось прочитать карточки проекта. Ничего не изменено.")
+            if (status != Status.OK) return RemovalResult(status, RemovalOutcome.CardsUnread)
             // A project that is gone was deleted by this very command, or the vault will refuse.
-            val listed = index!!.get(command.expected.noteId) ?: return@let ""
+            val listed = index!!.get(command.expected.noteId) ?: return@let null
             val project = listed.takeIf { it.version == command.expected && it.type == "project" }
             val destination = resolve(target)
             val name = project?.project
             if (name == null || destination == null || destination == name) {
-                return RemovalResult(Status.CONFLICT, "Проект изменился, пока окно было открыто. Ничего не изменено.")
+                return RemovalResult(Status.CONFLICT, RemovalOutcome.ProjectChanged)
             }
             val cards = index!!.cards(name)
             for ((done, card) in cards.withIndex()) {
                 val result = replace(card, mapOf(NoteField.PROJECT to destination))
-                if (result.status != Status.OK) return RemovalResult(result.status, "Перенесено карточек: $done из ${cards.size}. " +
-                    "Не удалось изменить ${card.path}, проверьте файл и черновик. Проект не удалён.")
+                if (result.status != Status.OK) return RemovalResult(result.status,
+                    RemovalOutcome.CardNotMoved(card.path, done, cards.size))
             }
-            if (cards.isEmpty()) "" else " Карточек перенесено в «$destination»: ${cards.size}."
-        }.orEmpty()
+            if (cards.isEmpty()) null else Moved(destination, cards.size)
+        }
         val result = store.delete(command.expected)
         index = null
-        return if (result.status == Status.OK) RemovalResult(Status.OK, "Перемещено в корзину.$moved")
-            else RemovalResult(result.status, "Не удалено" + result.reason() + moved)
+        return if (result.status == Status.OK) RemovalResult(Status.OK, RemovalOutcome.Deleted(moved))
+            else RemovalResult(result.status, RemovalOutcome.NotDeleted(result.problem, moved))
     }
 
     /** Reads the vault only, the index stays as it is. */
@@ -171,20 +188,18 @@ class Workspace(private val store: NoteStore) {
     private fun restore(command: Restore): RemovalResult {
         val project = trash().items?.find { it.version == command.expected }?.project
         val status = if (project == null) Status.OK else rebuild()
-        if (status != Status.OK) return RemovalResult(status, "Не удалось проверить, нет ли проекта с таким именем. Ничего не изменено.")
+        if (status != Status.OK) return RemovalResult(status, RemovalOutcome.NamesUnread)
         if (project != null && index!!.projects(project).isNotEmpty()) {
-            return RemovalResult(Status.CONFLICT, "Проект «$project» уже есть. Второе описание помешало бы работать с ним. Ничего не изменено.")
+            return RemovalResult(Status.CONFLICT, RemovalOutcome.ProjectExists(project))
         }
         val result = store.restore(command.expected)
         index = null
         val path = result.note?.path
-        return when {
-            result.status != Status.OK || path == null -> RemovalResult(result.status.takeIf { it != Status.OK } ?: Status.FAILED,
-                "Не восстановлено" + (result.problem?.let { ". $it" } ?: ". Проверьте доступ к хранилищу" +
-                    command.expected.address.folder.let { if (it.isEmpty()) "." else " и папку «$it»." }))
-            path != command.expected.address.path -> RemovalResult(Status.OK, "Прежнее имя занято. Восстановлено как $path")
-            else -> RemovalResult(Status.OK, "Восстановлено · $path")
+        if (result.status != Status.OK || path == null) {
+            return RemovalResult(result.status.takeIf { it != Status.OK } ?: Status.FAILED,
+                RemovalOutcome.NotRestored(result.problem, command.expected.address.folder))
         }
+        return RemovalResult(Status.OK, RemovalOutcome.Restored(path, path != command.expected.address.path))
     }
 
     private fun resolve(version: Version) = index!!.projectName(version)

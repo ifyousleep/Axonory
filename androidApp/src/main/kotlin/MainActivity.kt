@@ -33,7 +33,7 @@ import androidx.lifecycle.viewModelScope
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.notes.*
 import com.ifyou.axonory.storage.*
-import com.ifyou.axonory.texts.report
+import com.ifyou.axonory.texts.*
 import com.ifyou.axonory.vault.*
 import kotlinx.coroutines.launch
 import com.ifyou.axonory.sample.Sample
@@ -140,7 +140,7 @@ class Editor(private val app: Application, saved: SavedStateHandle) : AndroidVie
                     message = when {
                         it is DraftError -> "" // the editor explains it together with the choices
                         it is Refusal -> it.message.orEmpty()
-                        problem != null -> "$error $problem"
+                        problem != null -> "$error ${problem.text}"
                         else -> error
                     }
                     failed()
@@ -174,7 +174,7 @@ class Editor(private val app: Application, saved: SavedStateHandle) : AndroidVie
         status = NoteStatus.opened(doc)
         know(next.card)
         // A managed note reports recovery and conflicts through its status.
-        message = notice.ifEmpty { if (doc.version == null) doc.notice else "" }
+        message = notice.ifEmpty { if (doc.version == null) doc.notice?.text.orEmpty() else "" }
         anchor = 0
         typing = false
         pathForm = null
@@ -405,7 +405,7 @@ class Editor(private val app: Application, saved: SavedStateHandle) : AndroidVie
         }) {
             close()
             problem = it.problem?.path
-            review = if (change is Triage && it.board != null && it.message.isEmpty()) null
+            review = if (change is Triage && it.confirmed) null
                 else review?.refreshed(it.board)
             section = target
             board = it.board
@@ -734,7 +734,7 @@ class Editor(private val app: Application, saved: SavedStateHandle) : AndroidVie
             message = ""
         }) { (next, problem) ->
             when {
-                next == null -> pathForm = form.copy(error = "$problem. Измените путь.")
+                next == null -> pathForm = form.copy(error = "${problem?.text}. Измените путь.")
                 note == null -> show(next)
                 else -> show(next, value, top)
             }

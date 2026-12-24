@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import com.ifyou.axonory.notes.*
+import com.ifyou.axonory.texts.message
 import com.ifyou.axonory.vault.*
 
 /** What the status line may claim about the text on the screen. */

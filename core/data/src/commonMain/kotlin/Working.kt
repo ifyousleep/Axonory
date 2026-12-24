@@ -143,7 +143,7 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
         }
         val dirs = rows.filter { it.kind == "dir" }.map { it.path }.toSet()
         for (row in rows) if (row.live) Paths.parent(row.path).let {
-            if (it.isNotEmpty() && it !in dirs) throw Rejected(Status.CONFLICT, Problem(it, "папки нет"))
+            if (it.isNotEmpty() && it !in dirs) throw Rejected(Status.CONFLICT, Problem(it, Reason.FOLDER_MISSING))
         }
     }
 
@@ -241,7 +241,7 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
     private fun remains(row: Entry) = listOf("${row.id}.0", "${row.id}.1", name(row))
 
     private fun problem(row: Entry, missing: Boolean) =
-        Problem(row.path, if (missing) "файл удалён" else "файл изменён вне приложения")
+        Problem(row.path, if (missing) Reason.FILE_MISSING else Reason.FILE_CHANGED)
 
     private fun content(row: Entry): String {
         val text = files.get(name(row))
@@ -256,18 +256,18 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
     // Checked for new names only. Older vaults that already hold such twins must stay readable.
     private fun ensureFree(rows: List<Entry>, path: String) {
         val key = nfc(path).lowercase()
-        rows.find { it.live && nfc(it.path).lowercase() == key }?.let { throw Rejected(Status.CONFLICT, Problem(it.path, "путь занят")) }
+        rows.find { it.live && nfc(it.path).lowercase() == key }?.let { throw Rejected(Status.CONFLICT, Problem(it.path, Reason.PATH_TAKEN)) }
         if (!visible) return
         if (!path.split('/').all(FolderNames::valid)) {
-            throw Rejected(Status.FAILED, Problem(path, "имя не начинается с точки и не содержит \" * : < > ? |"))
+            throw Rejected(Status.FAILED, Problem(path, Reason.NOT_PORTABLE))
         }
         val parent = Paths.parent(path)
         if (parent.isNotEmpty() && rows.none { it.kind == "dir" && it.path == parent }) {
-            throw Rejected(Status.CONFLICT, Problem(parent, "папки нет"))
+            throw Rejected(Status.CONFLICT, Problem(parent, Reason.FOLDER_MISSING))
         }
         // Files that the vault does not know belong to the user.
         // A system that ignores case refuses to read a file under another spelling of its name.
-        if (runCatching { files.get("/$path") }.getOrDefault("") != null) throw Rejected(Status.CONFLICT, Problem(path, "в папке уже есть такой файл"))
+        if (runCatching { files.get("/$path") }.getOrDefault("") != null) throw Rejected(Status.CONFLICT, Problem(path, Reason.FILE_EXISTS))
     }
 
     /** Fill a new vault with committed notes of another one. Notes keep their UUIDs, the other vault stays as it is. */
@@ -287,7 +287,7 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
             val data = if (row.kind == "dir") "" else try {
                 other.outgoing(row)
             } catch (e: Exception) {
-                skipped += (e as? Rejected)?.problem ?: Problem(row.path, "файл не читается")
+                skipped += (e as? Rejected)?.problem ?: Problem(row.path, Reason.FILE_UNREADABLE)
                 continue
             }
             val next = row.copy(path = path, backup = "-")
@@ -298,9 +298,9 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
                 else if (visible) files.mkdir(path).let { ensure(it == Status.OK, it) }
             } catch (e: Exception) {
                 throw Rejected((e as? Rejected)?.status ?: Status.FAILED,
-                    (e as? Rejected)?.problem ?: Problem(row.path, "не записан в новую папку"))
+                    (e as? Rejected)?.problem ?: Problem(row.path, Reason.NOT_COPIED))
             }
-            if (path != row.path && row.live) renamed += Problem(row.path, "сохранён как $path")
+            if (path != row.path && row.live) renamed += Problem(row.path, Reason.RENAMED, path)
             rows += next
         }
         commit(Index(rows))
@@ -312,34 +312,34 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
         snapshot = null
         val rows = mutableListOf<Entry>()
         val skipped = mutableListOf<Problem>()
-        fun <T> guarded(path: String, reason: String, action: () -> T): T = try {
+        fun <T> guarded(path: String, reason: Reason, action: () -> T): T = try {
             action()
         } catch (_: Exception) {
             throw Rejected(Status.FAILED, Problem(path, reason))
         }
         fun visit(folder: String) {
             val shown = folder.ifEmpty { "/" }
-            guarded(shown, "слишком глубокая вложенность") { require(folder.count { it == '/' } < 63) }
-            val children = guarded(shown, "папка не читается") { source!!.childrenAt(folder) }
-            guarded(shown, "имена различаются только регистром") {
+            guarded(shown, Reason.TOO_DEEP) { require(folder.count { it == '/' } < 63) }
+            val children = guarded(shown, Reason.FOLDER_UNREADABLE) { source!!.childrenAt(folder) }
+            guarded(shown, Reason.CASE_COLLISION) {
                 require(children.distinctBy { it.name.lowercase() }.size == children.size)
             }
             for (item in children) {
                 val path = Paths.child(folder, item.name)
                 if (item.unsupported) {
-                    skipped += Problem(path, "ссылка или особый файл")
+                    skipped += Problem(path, Reason.NOT_A_FILE)
                     continue
                 }
-                guarded(path, "недопустимое имя") { require(Paths.validName(item.name)) }
+                guarded(path, Reason.BAD_NAME) { require(Paths.validName(item.name)) }
                 val kind = if (item.directory) "dir" else if (path.endsWith(".md", true)) "md" else "bin"
-                if (kind == "md") guarded(path, "имя длиннее 120 байт") { requireNotNull(Paths.document(identity, path)) }
+                if (kind == "md") guarded(path, Reason.LONG_NAME) { requireNotNull(Paths.document(identity, path)) }
                 val data = when (kind) {
                     "dir" -> ""
-                    "md" -> guarded(path, "не UTF-8, больше 4 МиБ или нет доступа") { source!!.load(path, false) }
+                    "md" -> guarded(path, Reason.BAD_TEXT) { source!!.load(path, false) }
                     else -> try {
                         source!!.load(path, true)
                     } catch (_: Exception) {
-                        skipped += Problem(path, "вложение больше 4 МиБ или нет доступа")
+                        skipped += Problem(path, Reason.BAD_ATTACHMENT)
                         continue
                     }
                 }
@@ -349,7 +349,7 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
                 if (kind == "md") source!!.legacy(path).text?.let { checkpoint ->
                     val session = requireNotNull(Recovery.open(data, checkpoint))
                     if (session.damagedDraft || session.conflict) {
-                        throw Rejected(Status.CONFLICT, Problem(path, "прежний черновик расходится с файлом"))
+                        throw Rejected(Status.CONFLICT, Problem(path, Reason.DRAFT_DIFFERS))
                     }
                     if (session.recovered) put(row.draft, null, checkpoint)
                 }
@@ -369,7 +369,7 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
             val data = if (row.kind == "dir") null else try {
                 outgoing(row)
             } catch (e: Exception) {
-                skipped += (e as? Rejected)?.problem ?: Problem(row.path, "файл не читается")
+                skipped += (e as? Rejected)?.problem ?: Problem(row.path, Reason.FILE_UNREADABLE)
                 continue
             }
             val status = try {
@@ -377,7 +377,7 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
             } catch (_: Exception) {
                 Status.FAILED
             }
-            if (status != Status.OK) throw Rejected(status, Problem(row.path, "не записан в папку экспорта"))
+            if (status != Status.OK) throw Rejected(status, Problem(row.path, Reason.NOT_EXPORTED))
         }
         VaultResult(Status.OK, skipped = skipped)
     }
@@ -413,10 +413,10 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
         require(!session.damagedDraft)
         val binding = Binding(this, row.version(identity), data)
         val notice = when {
-            disk == null -> "Конфликт. Рабочий файл удалён. Выберите, что оставить."
-            changed || session.conflict -> "Конфликт. Файл изменён вне приложения. Выберите, какую версию оставить."
-            session.recovered -> "Черновик восстановлен"
-            else -> ""
+            disk == null -> OpenNotice.FILE_MISSING
+            changed || session.conflict -> OpenNotice.FILE_CHANGED
+            session.recovered -> OpenNotice.DRAFT_RESTORED
+            else -> null
         }
         if (!changed && !session.conflict && !session.recovered && data != null) {
             ensure(binding.checkpoint(null), Status.FAILED)
@@ -478,7 +478,7 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
         if (index.entries.any { it.id == version.noteId && !it.live }) return@attempt VaultResult(Status.OK)
         val row = index.find(version)
         if (files.get(row.draft) != null) {
-            throw Rejected(Status.CONFLICT, Problem(row.path, "есть несохранённый черновик"))
+            throw Rejected(Status.CONFLICT, Problem(row.path, Reason.HAS_DRAFT))
         }
         val text = content(row)
         shift(index, row, row.copy(revision = uuid(), kind = DELETED, removed = now()), text)
@@ -525,7 +525,7 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
         // Files are compared as text before they are removed. Other bytes are left for the user to look at.
         for (file in remains(row)) if (runCatching { files.get(file) }.isFailure) {
             throw Rejected(Status.FAILED, Problem(if (visible) "${VaultFolder.SERVICE}/$file" else file,
-                "файл не читается. Если доступ к папке есть, удалите его сами и повторите"))
+                Reason.NOT_ERASED))
         }
         val next = Entry(row.id, uuid(), GONE, "-", "-", "-", now())
         commit(Index(index.entries, next))
@@ -648,7 +648,7 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
             val text = try {
                 (if (batch == null) files.fetch(name(row)) else batch.getValue(name(row))).text
             } catch (_: Exception) {
-                skipped += Problem(row.path, "файл не читается")
+                skipped += Problem(row.path, Reason.FILE_UNREADABLE)
                 return@map row
             }
             if (text == null) {
@@ -691,7 +691,7 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
         ensure(content(row) == text)
         val result = open(row.path, source)
         ensure(result.status == Status.OK, result.status)
-        ensure(result.document?.let { it.version == row.version(identity) && it.notice.isEmpty() } == true)
+        ensure(result.document?.let { it.version == row.version(identity) && it.notice == null } == true)
         return result
     }
 }

@@ -15,7 +15,7 @@ interface Vault {
 /** A note of such files. A conflict never replaces the file, the text goes to a copy beside it. */
 class StoredDocument private constructor(
     private val store: Vault, override val id: DocumentId, private val note: Note,
-    override val initial: String, override val notice: String
+    override val initial: String, override val notice: OpenNotice?
 ) : Document {
     override val version get() = null
     override val body = note.body
@@ -29,36 +29,35 @@ class StoredDocument private constructor(
     override fun checkpoint(value: String) = store.persist(id, if (value == body) null else note.checkpoint(value))
 
     override fun save(value: String): Outcome {
-        if (value == body) return Outcome(this, "Нет изменений", false)
-        if (!checkpoint(value)) return Outcome(this, "Ошибка записи черновика. Оставьте редактор открытым.", false,
+        if (value == body) return Outcome(this, SaveReply.UNCHANGED, false)
+        if (!checkpoint(value)) return Outcome(this, SaveReply.DRAFT_FAILED, false,
             drafted = false)
         val text = note.render(value)
         val result = store.replace(id, note, text)
         val conflict = result == SaveResult.CONFLICT
         val target = when (result) {
             SaveResult.SAVED -> id
-            SaveResult.FAILED -> return Outcome(this, "Ошибка записи или нет доступа. Черновик сохранён.", false)
+            SaveResult.FAILED -> return Outcome(this, SaveReply.NOT_WRITTEN, false)
             SaveResult.CONFLICT, SaveResult.COPY_ONLY -> {
                 val name = store.createCopy(id, text, conflict)
                 val copy = name?.takeIf(Paths::validName)?.let {
                     Paths.document(id.vault, Paths.child(id.folder, it))
                 }
                 if (copy == null || copy.path.equals(id.path, ignoreCase = true)) return Outcome(this,
-                    (if (conflict) "Конфликт. " else "") + "Не удалось подтвердить копию. Черновик сохранён.", false)
+                    if (conflict) SaveReply.CONFLICT_COPY_UNCONFIRMED else SaveReply.COPY_UNCONFIRMED, false)
                 copy
             }
         }
         val saved = note.reopened(text)
-        val status = when {
-            conflict -> "Конфликт. Открыта отдельная копия."
-            target != id -> "Сохранена отдельная копия, оригинал не изменён."
-            else -> "Сохранено"
+        val reply = when {
+            conflict -> SaveReply.CONFLICT_COPY
+            target != id -> SaveReply.COPY_ONLY
+            else -> SaveReply.SAVED
         }
-        val cleanup = if (store.persist(id, null)) "" else " Не удалось удалить черновик."
-        return Outcome(StoredDocument(store, target, saved, saved.body, ""), status + cleanup, true)
+        return Outcome(StoredDocument(store, target, saved, saved.body, null), reply, true, draftLeft = !store.persist(id, null))
     }
 
-    override fun acceptDisk() = Outcome(this, "Действие доступно только в рабочем хранилище.", false)
+    override fun acceptDisk() = Outcome(this, SaveReply.UNSUPPORTED, false)
     override fun saveCopy(value: String): Outcome {
         checkpoint(value)
         return acceptDisk()
@@ -70,10 +69,10 @@ class StoredDocument private constructor(
             val loaded = Recovery.open(disk, data) ?: return null
             if (loaded.damagedDraft) return null // preserve unreadable checkpoint
             val notice = when {
-                loaded.conflict -> "Конфликт. Черновик восстановлен, правки сохранятся отдельно."
-                loaded.recovered -> "Черновик восстановлен"
-                data != null && !store.persist(id, null) -> "Не удалось удалить применённый черновик"
-                else -> ""
+                loaded.conflict -> OpenNotice.CONFLICT_COPY
+                loaded.recovered -> OpenNotice.DRAFT_RESTORED
+                data != null && !store.persist(id, null) -> OpenNotice.DRAFT_LEFT
+                else -> null
             }
             return StoredDocument(store, id, loaded.note, loaded.draft, notice)
         }
