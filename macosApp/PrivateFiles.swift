@@ -20,11 +20,15 @@ final class WorkingBrowser: Browser {
     /// The folder of the user. A private vault has none, its files are reachable only through the app.
     let folder: URL?
     init(_ vault: WorkingVault, folder: URL? = nil) { (self.vault, self.folder) = (vault, folder) }
-    var label: String { folder?.lastPathComponent ?? WorkingBrowser.name(vault.identity) }
+    var identity: String { vault.identity }
+    var notes: VaultCore.Notes { vault }
+    /// Projects, tasks, the Inbox and the trash of this vault.
+    func scenarios() -> BoardController { BoardController(store: vault.store) }
+    var label: String { folder?.lastPathComponent ?? WorkingBrowser.name(identity) }
     static func name(_ id: String) -> String { "Рабочий · " + id.prefix(8) }
-    func list(_ folder: String) throws -> [Item] { try vault.list(folder: folder).checked().items }
+    func list(_ folder: String) throws -> [Item] { try notes.list(folder: folder).checked().items }
     func open(_ path: String) throws -> VaultCore.Document {
-        guard let document = try vault.read(path: path).checked().document else { throw denied }
+        guard let document = try notes.read(path: path).checked().document else { throw denied }
         return document
     }
 }

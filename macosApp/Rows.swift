@@ -77,6 +77,13 @@ struct ValueRow<Control: View>: View {
     }
 }
 
+extension ObservableObject {
+    /// What $ gives for the watched object itself, for a part of it.
+    func bind<Value>(_ path: ReferenceWritableKeyPath<Self, Value>) -> Binding<Value> {
+        Binding(get: { self[keyPath: path] }, set: { self[keyPath: path] = $0 })
+    }
+}
+
 extension Binding {
     /// Lists and pickers may report a choice in the middle of a window update, where nothing may be published.
     static func choice(_ get: @escaping () -> Value, _ set: @escaping (Value) -> Void) -> Binding {

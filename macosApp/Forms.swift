@@ -44,37 +44,3 @@ func allFolders(_ store: Browser) -> [Exact] {
     }
     return result.sorted { $0.text.localizedStandardCompare($1.text) == .orderedAscending }
 }
-
-extension Editor {
-    /// What stops the form, next to the field it is about. The core checks everything again.
-    func problems(in form: Form) -> (title: String?, project: String?, file: String?) {
-        guard made(form) == nil else { return (nil, nil, nil) } // the file is there, nothing to correct
-        var title: String?, project: String?
-        if form.titled {
-            title = CardRules.shared.titleFlaw(title: form.title, project: !form.task, board: board)?.text
-        }
-        if form.task, board != nil {
-            if let name = form.project {
-                if receiving(name) == nil { project = "Проект не принимает задачи. Проверьте, что описание у него одно." }
-            } else if receivers.isEmpty { project = "Сначала создайте проект с описанием" }
-        }
-        // The folder has its own field here, so a separator can only be a mistake.
-        if form.name.contains(where: { "/\\".contains($0) }) { return (title, project, "В имени файла нельзя / и \\") }
-        var moving: Version?
-        if case .move(let version) = form.kind { moving = version }
-        let file = CardRules.shared.pathFlaw(vault: form.vault, path: form.path, strict: true, portable: location != nil,
-                                             board: board, moving: moving)?.text
-        return (title, project, file)
-    }
-
-    func ready(_ form: Form) -> Bool {
-        let problems = problems(in: form)
-        guard made(form) == nil, problems.title == nil, problems.project == nil, problems.file == nil, !form.path.isEmpty else { return false }
-        switch form.kind {
-        case .task: return !form.label.isEmpty && form.priority != nil && form.project.flatMap(receiving) != nil
-        case .project: return !form.label.isEmpty
-        case .note: return true
-        case .move(let version): return !version.address.path.utf8.elementsEqual(form.path.utf8)
-        }
-    }
-}

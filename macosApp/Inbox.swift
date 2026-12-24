@@ -28,7 +28,7 @@ struct ReviewCard: View {
 
     private var id: String { row.expected.noteId }
     private var review: Binding<Review> {
-        Binding(get: { editor.review(id) }, set: { editor.reviews[id] = $0 })
+        Binding(get: { editor.inbox.review(id) }, set: { editor.inbox.reviews[id] = $0 })
     }
     private let kinds = [Classification.task, .note]
     private let priorities: [Priority?] = [nil, .high, .medium, .low]
@@ -37,9 +37,9 @@ struct ReviewCard: View {
         let task = review.wrappedValue.kind == .task
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                if let trouble = editor.trouble, trouble.id == id {
+                if let trouble = editor.session.trouble, trouble.id == id {
                     Notice(title: "Запись не разобрана", text: trouble.text) {
-                        Button("Открыть исходник", action: editor.flip)
+                        Button("Открыть исходник", action: editor.navigator.flip)
                     }
                 }
                 VStack(alignment: .leading, spacing: 8) {
@@ -48,10 +48,10 @@ struct ReviewCard: View {
                         Text(verbatim: row.expected.address.path).font(.callout).foregroundStyle(.secondary)
                             .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                         Spacer(minLength: 0)
-                        Button("Показать в заметках") { editor.reveal(id) }.controlSize(.small).fixedSize()
+                        Button("Показать в заметках") { editor.navigator.reveal(id) }.controlSize(.small).fixedSize()
                     }
                 }
-                if editor.receivers.isEmpty {
+                if editor.projects.receivers.isEmpty {
                     Text("Нет проектов с описанием. Создайте проект, чтобы разобрать запись.").foregroundStyle(.secondary)
                 } else {
                     form(task)
@@ -69,11 +69,11 @@ struct ReviewCard: View {
         Text("Запись уйдёт из Inbox. Текст и путь файла сохранятся.").font(.callout).foregroundStyle(.secondary)
     }
 
-    private func submit() { editor.triage(id) }
+    private func submit() { editor.inbox.triage(id) }
 
     private func button(_ task: Bool) -> some View {
         Button(task ? "Сделать задачей" : "Сделать заметкой") { submit() }
-            .buttonStyle(.borderedProminent).disabled(editor.busy || editor.command(for: id) == nil)
+            .buttonStyle(.borderedProminent).disabled(editor.busy || editor.inbox.command(for: id) == nil)
     }
 
     private func form(_ task: Bool) -> some View {
@@ -85,10 +85,10 @@ struct ReviewCard: View {
                 }.pickerStyle(.segmented)
             }
             Divider()
-            ChoiceRow(title: "Проект", values: editor.receivers.map(Exact?.some), value: review.project, submit: submit) {
+            ChoiceRow(title: "Проект", values: editor.projects.receivers.map(Exact?.some), value: review.project, submit: submit) {
                 Picker("Проект", selection: review.project) {
                     if review.wrappedValue.project == nil { Text("Выберите проект").tag(Exact?.none) }
-                    ForEach(editor.receivers, id: \.self) { Text(verbatim: $0.text).tag(Exact?.some($0)) }
+                    ForEach(editor.projects.receivers, id: \.self) { Text(verbatim: $0.text).tag(Exact?.some($0)) }
                 }
             }
             Divider()
@@ -112,7 +112,7 @@ struct ReviewMenu: View {
     @ObservedObject var editor: Editor
 
     private var id: String? {
-        guard editor.place?.route == .inbox, editor.board != nil, case .card(let id) = editor.place?.pick else { return nil }
+        guard editor.session.place?.route == .inbox, editor.session.board != nil, case .card(let id) = editor.session.place?.pick else { return nil }
         return id
     }
 
@@ -122,11 +122,11 @@ struct ReviewMenu: View {
     }
 
     private func item<Value: Equatable>(_ title: String, _ field: WritableKeyPath<Review, Value>, _ value: Value) -> some View {
-        Toggle(title, isOn: Binding(get: { id.map { editor.review($0)[keyPath: field] == value } ?? false }, set: { _ in
+        Toggle(title, isOn: Binding(get: { id.map { editor.inbox.review($0)[keyPath: field] == value } ?? false }, set: { _ in
             guard let id else { return }
-            var review = editor.review(id)
+            var review = editor.inbox.review(id)
             review[keyPath: field] = value
-            editor.reviews[id] = review
+            editor.inbox.reviews[id] = review
         }))
     }
 
@@ -135,19 +135,19 @@ struct ReviewMenu: View {
             item("Задачей", \.kind, .task)
             item("Заметкой", \.kind, .note)
             Divider()
-            Menu("Проект") { ForEach(editor.receivers, id: \.self) { item($0.text, \.project, $0) } }
-                .disabled(editor.receivers.isEmpty)
+            Menu("Проект") { ForEach(editor.projects.receivers, id: \.self) { item($0.text, \.project, $0) } }
+                .disabled(editor.projects.receivers.isEmpty)
             Menu("Приоритет") {
                 item("Без изменения", \.priority, nil)
                 item("P1", \.priority, .high).keyboardShortcut(key("1", [.command, .control]))
                 item("P2", \.priority, .medium).keyboardShortcut(key("2", [.command, .control]))
                 item("P3", \.priority, .low).keyboardShortcut(key("3", [.command, .control]))
-            }.disabled(id.map { editor.review($0).kind == .note } ?? true)
+            }.disabled(id.map { editor.inbox.review($0).kind == .note } ?? true)
             Divider()
         }.disabled(id == nil)
-        Button("Разобрать") { if let id { editor.triage(id) } }
-            .disabled(editor.busy || editor.locked || id.flatMap(editor.command) == nil)
-        Button("Показать в заметках") { if let id { editor.reveal(id) } }
+        Button("Разобрать") { if let id { editor.inbox.triage(id) } }
+            .disabled(editor.busy || editor.writer.locked || id.flatMap(editor.inbox.command) == nil)
+        Button("Показать в заметках") { if let id { editor.navigator.reveal(id) } }
             .keyboardShortcut(key("j", [.command, .shift])).disabled(id == nil)
     }
 }
