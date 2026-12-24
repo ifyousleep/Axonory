@@ -30,6 +30,18 @@ class KnowledgeTest {
         assertEquals("Сад/План.md", initial.resolve(WikiLink("Сад/План.md", null)).candidates.single().address.path)
     }
 
+    @Test fun openDocumentDescribesTheRegisteredTextOnly() {
+        val doc = vault.read(version.address.path).document!!
+        assertEquals(initial.get(version.noteId), doc.describe())
+        assertTrue(doc.checkpoint("---\ntype: note\n---\n"))
+        assertEquals("task", vault.readSource(version.address.path).document!!.describe()!!.type)
+        disk.files[filename] = "external"
+        assertNull(vault.read(version.address.path).document!!.describe())
+        val blocked = BoardController(vault).show(null, null)
+        assertNull(blocked.board)
+        assertEquals(version.address.path, blocked.problem?.path)
+    }
+
     @Test fun exactBytesEventAndRestart() {
         val before = disk.files.filterKeys { it.endsWith(".md") }
         val result = workspace.execute(command)

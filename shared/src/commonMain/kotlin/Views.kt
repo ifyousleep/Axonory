@@ -2,6 +2,7 @@ package com.ifyou.axonory.views
 
 import com.ifyou.axonory.vault.nfc
 import com.ifyou.axonory.vault.Paths
+import com.ifyou.axonory.vault.Problem
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.vault.WorkingVault
 import com.ifyou.axonory.knowledge.*
@@ -55,7 +56,9 @@ class Backlog(private val index: KnowledgeIndex, selected: String?) {
 class BoardAction(val label: String, val command: WorkflowCommand, val project: String)
 class BoardResult(
     val board: Backlog?, val message: String, val actions: List<BoardAction> = emptyList(),
-    val captured: Boolean = false
+    val captured: Boolean = false,
+    /** The note that keeps the board from loading, when it is known. */
+    val problem: Problem? = null
 )
 
 /** Fixed demo inputs. Each button publishes at most one Markdown document. */
@@ -109,7 +112,7 @@ class BoardController(private val vault: WorkingVault) {
         val refreshed = status != Status.OK && inboxCommand && workspace.rebuild() == Status.OK
         if (status != Status.OK && !refreshed) {
             val problem = workspace.problem?.takeIf { change == null }
-            if (problem != null) return BoardResult(null, "Бэклог недоступен. $problem. Откройте эту заметку и выберите версию.")
+            if (problem != null) return BoardResult(null, "Бэклог недоступен. $problem. Откройте эту заметку и выберите версию.", problem = problem)
             return BoardResult(null, "Бэклог недоступен ($status). Проверьте файл, ревизию и черновик. Откройте бэклог снова.")
         }
         val index = checkNotNull(workspace.index)

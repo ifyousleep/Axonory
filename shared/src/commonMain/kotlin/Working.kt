@@ -107,7 +107,9 @@ class WorkingVault(private val files: WorkingFiles) {
             ensure(names.put(row.path.lowercase(), row.path) == null)
         }
         val dirs = rows.filter { it.kind == "dir" }.map { it.path }.toSet()
-        ensure(rows.all { Paths.parent(it.path).let { parent -> parent.isEmpty() || parent in dirs } })
+        for (row in rows) Paths.parent(row.path).let {
+            if (it.isNotEmpty() && it !in dirs) throw Rejected(Status.CONFLICT, Problem(it, "папки нет"))
+        }
     }
 
     private fun commit(index: Index) {
@@ -175,7 +177,7 @@ class WorkingVault(private val files: WorkingFiles) {
     // Checked for new names only. Older vaults that already hold such twins must stay readable.
     private fun ensureFree(rows: List<Entry>, path: String) {
         val key = nfc(path).lowercase()
-        ensure(rows.none { nfc(it.path).lowercase() == key })
+        rows.find { nfc(it.path).lowercase() == key }?.let { throw Rejected(Status.CONFLICT, Problem(it.path, "путь занят")) }
     }
 
     fun initialize(source: ImportSource?): VaultResult = attempt {
@@ -285,7 +287,7 @@ class WorkingVault(private val files: WorkingFiles) {
         if (!changed && !session.conflict && !session.recovered && data != null) {
             ensure(binding.checkpoint(null), Status.FAILED)
         }
-        VaultResult(Status.OK, Document(binding, session.note, session.draft, notice, changed || session.conflict))
+        VaultResult(Status.OK, Document(binding, session.note, session.draft, notice, changed || session.conflict, disk == null))
     }
 
     fun create(path: String, text: String): VaultResult = createCommitted(uuid(), path, text)
@@ -325,6 +327,12 @@ class WorkingVault(private val files: WorkingFiles) {
     } catch (_: Exception) {
         FileValue(null)
     }
+
+    /** Current bytes behind a registered revision. Null when the registry cannot vouch for it. */
+    internal fun disk(version: Version): FileValue? = runCatching {
+        ensure(version.address.vault == identity)
+        files.fetch(current().find(version).filename)
+    }.getOrNull()
 
     internal fun checkpoint(version: Version, expected: String?, value: String?): Boolean = runCatching {
         ensure(version.address.vault == identity)
