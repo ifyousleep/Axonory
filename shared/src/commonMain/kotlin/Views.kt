@@ -22,7 +22,17 @@ class Backlog(index: KnowledgeIndex, selected: String?) {
     val projects = notes.filter { it.type == "task" || it.type == "project" }.mapNotNull { it.project }.distinct().sorted()
     val project = selected?.takeIf { it in projects } ?: projects.firstOrNull()
     val inbox = index.query(NoteQuery(type = "note")).filter { it.inboxPreview != null }.map(::InboxRow)
-    val destination = notes.singleOrNull { it.type == "project" && it.project == project && project != null }?.version
+    private val descriptions = project?.let(index::projects).orEmpty()
+    val destination = descriptions.singleOrNull()
+        ?.takeIf { it.project == project && index.projectName(it.version) != null }?.version
+    /** Why Inbox notes cannot be assigned to the selected project. */
+    val destinationHint = when {
+        destination != null -> null
+        descriptions.size > 1 -> "У проекта несколько описаний: ${descriptions.joinToString { it.path }}. Оставьте одно."
+        descriptions.any { it.project == project } ->
+            "Имя проекта не подходит для разбора. Уберите / и \\, пробелы по краям и лишнюю длину."
+        else -> "Создайте или выберите проект с описанием для разбора"
+    }
     private val tasks = if (project == null) emptyList() else index.query(NoteQuery(project, "task"))
     val openTasks = tasks.filter { it.status != null && it.status != TaskStatus.DONE }.map(::TaskRow)
     val doneTasks = tasks.filter { it.status == TaskStatus.DONE }.map(::TaskRow)
@@ -77,7 +87,8 @@ class BoardController(private val vault: WorkingVault) {
             is AssignProject -> workspace.execute(change).status
             is CreateProject -> workspace.execute(change).status
             is Capture -> workspace.execute(change).status
-            is Triage -> workspace.execute(change).status
+            // Keyboards append a space after a suggestion. The command itself accepts trimmed titles only.
+            is Triage -> workspace.execute(change.copy(title = change.title.trim())).status
             is CreateTask -> workspace.execute(change).status
         }
         val inboxCommand = change is Capture || change is Triage

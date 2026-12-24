@@ -140,8 +140,14 @@ class Editor(private val app: Application) : AndroidViewModel(app) {
 
     fun backlog(project: String? = null, change: WorkflowCommand? = null) {
         val current = controller ?: return
+        val store = storage ?: return
         if (selected != null) return
-        perform("Ошибка чтения задач", { current.show(project, change) }) {
+        val path = folder
+        perform("Ошибка чтения задач", {
+            // A failed command may close the board, so the list behind it must show earlier creations.
+            current.show(project, change) to runCatching { store.list(path) }.getOrNull()
+        }) { (it, listing) ->
+            if (listing != null) files = listing
             if (it.captured && thought == (change as? Capture)?.text) thought = ""
             board = it.board
             actions = it.actions
@@ -404,9 +410,7 @@ private fun VaultScreen(editor: Editor) {
                 }
                 if (board.projects.isEmpty()) item { Text("Нет проектов с задачами") }
                 item { Text("Inbox · ${board.inbox.size}", style = MaterialTheme.typography.titleLarge) }
-                if (board.inbox.isNotEmpty() && board.destination == null) {
-                    item { Text("Создайте или выберите проект с описанием для разбора") }
-                }
+                board.destinationHint?.takeIf { board.inbox.isNotEmpty() }?.let { hint -> item { Text(hint) } }
                 items(board.inbox, key = { it.expected.revision }) { row ->
                     InboxItem(row, board, enabled, editor)
                 }

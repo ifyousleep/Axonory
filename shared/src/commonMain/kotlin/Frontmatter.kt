@@ -15,7 +15,7 @@ internal class Header(
     private val ranges: Map<String, IntRange>
 ) {
     fun patch(source: String, key: String, value: String): String? {
-        if (body == 0 || values.values.any { it == Property.Invalid }) return null
+        if (body == 0) return null
         when (key) {
             "priority" -> if (Priority.entries.none { it.token == value }) return null
             "type" -> if (value != "task") return null

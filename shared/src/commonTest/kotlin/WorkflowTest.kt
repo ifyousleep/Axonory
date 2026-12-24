@@ -67,6 +67,21 @@ class WorkflowTest {
         }
     }
 
+    @Test fun emptyUnrelatedPropertiesDoNotBlockTaskCommands() {
+        val raw = "---\ntype: task\nproject: Дом\nstatus: open\ndue:\ntags: # later\n---\n# x\n"
+        val v = vault.create("empty.md", raw).document!!.version!!
+        ws.rebuild()
+        val done = ws.execute(ChangeStatus(v, TaskStatus.DONE)).event!!.saved
+        assertEquals(raw.replace("open", "done"), disk.files["${v.noteId}.md"])
+        val high = ws.execute(ChangePriority(done, Priority.HIGH)).saved!!
+        val moved = ws.execute(AssignProject(high, a)).saved!!
+        assertEquals(raw.replace("open", "done").replaceFirst("\n", "\npriority: P1\n")
+            .replace("project: Дом", "project: ${yamlString(name)}"), disk.files["${moved.noteId}.md"])
+        val empty = vault.create("priority.md", raw.replace("due:", "priority:")).document!!.version!!
+        ws.rebuild()
+        assertEquals(Status.FAILED, ws.execute(ChangePriority(empty, Priority.HIGH)).status)
+    }
+
     @Test fun rejectInvalidAndCollidingCreates() {
         val before = disk.files.toMap()
         for (bad in listOf("", " ", " x", "x\nstatus: done", "x\u0000", "\uD800", "x".repeat(1025))) {
