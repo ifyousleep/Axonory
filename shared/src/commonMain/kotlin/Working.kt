@@ -1,5 +1,6 @@
 package com.ifyou.axonory.vault
 
+import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
 enum class Status { OK, CONFLICT, FAILED, ACCESS }
@@ -31,7 +32,7 @@ class FileValue(val text: String?)
 
 /** Confined to a serial worker. Missing differs from unreadable.
  * put stages, compares immediately before publication and verifies after publication.
- * Null expected means exclusive creation, null value removes. Binary payloads use Base64 across the bridge.
+ * Null expected means exclusive creation, null value removes any file but the registry. Binary payloads use Base64 across the bridge.
  *
  * A private vault is one flat directory with a UUID for every name. In a visible vault the user has chosen the folder:
  * a name that starts with a slash is the path of a note there, every other name belongs to the service folder.
@@ -101,15 +102,26 @@ object VaultFolder {
 private const val PRIVATE = "SBV1"
 private const val VISIBLE = "SBV2"
 
+/** In the trash. The text waits in the service folder, or under its old private name. */
+private const val DELETED = "del"
+/** Removed for good. The mark keeps the UUID taken and will tell other devices about the deletion. */
+private const val GONE = "gone"
+
+/** What disappears together with a vault. */
+class Contents(val notes: Int, val drafts: Int, val trashed: Int, val attachments: Int)
+
 private fun uuid() = Uuid.random().toString()
 private fun validId(value: String) = Uuid.parse(value).toString() == value
 
 private data class Entry(
     val id: String, val revision: String, val kind: String, val hash: String,
-    val backup: String, val path: String
+    val backup: String, val path: String,
+    /** When the note was deleted, in milliseconds. */
+    val removed: Long? = null
 ) {
     val draft get() = "$id.draft"
-    fun encode() = listOf(id, revision, kind, hash, backup, path).joinToString("\t")
+    val live get() = removed == null
+    fun encode() = listOfNotNull(id, revision, kind, hash, backup, path, removed?.toString()).joinToString("\t")
     fun version(vault: String) = Version(requireNotNull(Paths.document(vault, path)), id, revision)
 }
 
@@ -118,6 +130,11 @@ private class Index(val entries: List<Entry>, val pending: Entry? = null) {
     fun find(version: Version): Entry {
         val row = entries.singleOrNull { it.id == version.noteId && it.kind == "md" }
         ensure(row != null && row.revision == version.revision && row.path == version.address.path)
+        return row!!
+    }
+    fun trashed(version: Version): Entry {
+        val row = entries.singleOrNull { it.id == version.noteId && it.kind == DELETED }
+        ensure(row != null && row.revision == version.revision)
         return row!!
     }
 }
@@ -132,8 +149,8 @@ class WorkingVault(private val files: WorkingFiles) {
     init { require(validId(identity)) }
 
     private fun name(row: Entry) = when {
-        visible -> "/" + row.path
-        row.kind == "md" -> "${row.id}.md"
+        visible -> if (row.kind == DELETED) "${row.id}.trash" else "/" + row.path
+        row.kind == "md" || row.kind == DELETED -> "${row.id}.md"
         else -> "${row.id}.bin"
     }
 
@@ -148,14 +165,17 @@ class WorkingVault(private val files: WorkingFiles) {
         for (row in rows) {
             require(validId(row.id) && validId(row.revision) && ids.add(row.id))
             require(row.backup in listOf("-", "0", "1"))
-            require(row.kind in listOf("md", "dir", "bin"))
+            require(row.kind in if (row.live) listOf("md", "dir", "bin") else listOf(DELETED, GONE))
+            if (row.kind == GONE) continue
             require(row.path.isNotEmpty() && Paths.validFolder(row.path) && row.path.count { it == '/' } < 64)
-            require(row.kind == "dir" || (row.kind == "md") == row.path.endsWith(".md", true))
-            if (row.kind == "md") require(Paths.document(identity, row.path) != null)
-            ensure(names.put(row.path.lowercase(), row.path) == null)
+            val note = row.kind == "md" || row.kind == DELETED
+            require(row.kind == "dir" || note == row.path.endsWith(".md", true))
+            if (note) require(Paths.document(identity, row.path) != null)
+            // A deleted note only remembers its path, others may take it.
+            if (row.live) ensure(names.put(row.path.lowercase(), row.path) == null)
         }
         val dirs = rows.filter { it.kind == "dir" }.map { it.path }.toSet()
-        for (row in rows) Paths.parent(row.path).let {
+        for (row in rows) if (row.live) Paths.parent(row.path).let {
             if (it.isNotEmpty() && it !in dirs) throw Rejected(Status.CONFLICT, Problem(it, "папки нет"))
         }
     }
@@ -181,8 +201,8 @@ class WorkingVault(private val files: WorkingFiles) {
         require(lines.first() == header)
         fun parse(line: String): Entry {
             val p = line.split('\t')
-            require(p.size == 6)
-            return Entry(p[0], p[1], p[2], p[3], p[4], p[5])
+            require(p.size == if (p[2] == DELETED || p[2] == GONE) 7 else 6)
+            return Entry(p[0], p[1], p[2], p[3], p[4], p[5], p.getOrNull(6)?.toLong())
         }
         val index = Index(lines.drop(2).map(::parse))
         validate(index.entries)
@@ -191,8 +211,9 @@ class WorkingVault(private val files: WorkingFiles) {
 
         // Create and update span two publications. Never replay a write over unknown bytes.
         val next = parse(lines[1])
-        require(next.kind == "md")
+        require(next.kind != "dir" && next.kind != "bin")
         validate(index.replace(next).entries)
+        if (next.kind == GONE) return settlePurge(index, next)
         if (next.backup == "-") {
             if (visible && index.entries.any { it.id == next.id }) return settleMove(index, next)
             ensure(index.entries.none { it.id == next.id })
@@ -203,8 +224,8 @@ class WorkingVault(private val files: WorkingFiles) {
             commit(recovered)
             return recovered
         }
-        val old = index.entries.single { it.id == next.id && it.kind == "md" }
-        if (visible && next.path != old.path) return settleMove(index, next)
+        val old = index.entries.single { it.id == next.id }
+        if (visible && (next.path != old.path || next.kind != old.kind)) return settleMove(index, next)
         require(next.path == old.path && next.kind == old.kind && next.backup in listOf("0", "1"))
         ensure(files.get("${old.id}.${next.backup}")?.let(files::digest) == old.hash)
         val hash = files.get(name(old))?.let(files::digest)
@@ -220,9 +241,10 @@ class WorkingVault(private val files: WorkingFiles) {
 
     private fun Entry.with(data: String) = files.digest(data).let { if (it == hash) this else copy(hash = it, revision = uuid()) }
 
-    /** A visible file moves as a verified copy followed by removal of the old one, so its text always exists. */
+    /** A visible file moves as a verified copy followed by removal of the old one, so its text always exists.
+     * The way to the trash and back is the same move. */
     private fun settleMove(index: Index, next: Entry): Index {
-        val old = index.entries.single { it.id == next.id && it.kind == "md" }
+        val old = index.entries.single { it.id == next.id }
         require(next.hash == old.hash && next.backup == old.backup)
         fun remove(row: Entry, text: String) =
             runCatching { files.put(name(row), text, null) }.getOrNull() == Status.OK
@@ -240,6 +262,17 @@ class WorkingVault(private val files: WorkingFiles) {
         return recovered
     }
 
+    /** Removes what is left of a deleted note. The text goes last: until then the note can still be restored. */
+    private fun settlePurge(index: Index, next: Entry): Index {
+        val old = index.entries.single { it.id == next.id && it.kind == DELETED }
+        val done = runCatching {
+            for (file in remains(old)) files.get(file)?.let { put(file, it, null) }
+        }.isSuccess
+        return (if (done) index.replace(next) else index).also(::commit)
+    }
+
+    private fun remains(row: Entry) = listOf("${row.id}.0", "${row.id}.1", name(row))
+
     private fun problem(row: Entry, missing: Boolean) =
         Problem(row.path, if (missing) "файл удалён" else "файл изменён вне приложения")
 
@@ -256,7 +289,7 @@ class WorkingVault(private val files: WorkingFiles) {
     // Checked for new names only. Older vaults that already hold such twins must stay readable.
     private fun ensureFree(rows: List<Entry>, path: String) {
         val key = nfc(path).lowercase()
-        rows.find { nfc(it.path).lowercase() == key }?.let { throw Rejected(Status.CONFLICT, Problem(it.path, "путь занят")) }
+        rows.find { it.live && nfc(it.path).lowercase() == key }?.let { throw Rejected(Status.CONFLICT, Problem(it.path, "путь занят")) }
         if (!visible) return
         if (!path.split('/').all(VaultFolder::validName)) {
             throw Rejected(Status.FAILED, Problem(path, "имя не начинается с точки и не содержит \" * : < > ? |"))
@@ -279,6 +312,10 @@ class WorkingVault(private val files: WorkingFiles) {
         val renamed = mutableListOf<Problem>()
         val rows = mutableListOf<Entry>()
         for (row in other.current().entries.sortedBy { it.path.count { c -> c == '/' } }) {
+            if (row.kind == GONE) {
+                rows += row
+                continue
+            }
             val path = if (visible) row.path.split('/').joinToString("/", transform = VaultFolder::portable) else row.path
             val data = if (row.kind == "dir") "" else try {
                 other.outgoing(row)
@@ -288,7 +325,7 @@ class WorkingVault(private val files: WorkingFiles) {
             }
             val next = row.copy(path = path, backup = "-")
             try {
-                ensureFree(rows, path)
+                if (row.live) ensureFree(rows, path)
                 validate(rows + next)
                 if (row.kind != "dir") put(name(next), null, data)
                 else if (visible) files.mkdir(path).let { ensure(it == Status.OK, it) }
@@ -296,7 +333,7 @@ class WorkingVault(private val files: WorkingFiles) {
                 throw Rejected((e as? Rejected)?.status ?: Status.FAILED,
                     (e as? Rejected)?.problem ?: Problem(row.path, "не записан в новую папку"))
             }
-            if (path != row.path) renamed += Problem(row.path, "сохранён как $path")
+            if (path != row.path && row.live) renamed += Problem(row.path, "сохранён как $path")
             rows += next
         }
         commit(Index(rows))
@@ -358,10 +395,10 @@ class WorkingVault(private val files: WorkingFiles) {
         VaultResult(Status.OK, skipped = skipped)
     }
 
-    /** A damaged source entry is skipped and reported. A failing target stops the export. */
+    /** A damaged source entry is skipped and reported. A failing target stops the export. The trash stays here. */
     fun exportTo(target: ExportTarget): VaultResult = attempt {
         val skipped = mutableListOf<Problem>()
-        for (row in current().entries.sortedBy { it.path.count { c -> c == '/' } }) {
+        for (row in current().entries.filter { it.live }.sortedBy { it.path.count { c -> c == '/' } }) {
             val data = if (row.kind == "dir") null else try {
                 outgoing(row)
             } catch (e: Exception) {
@@ -382,7 +419,7 @@ class WorkingVault(private val files: WorkingFiles) {
         require(Paths.validFolder(folder))
         val rows = current().entries
         ensure(folder.isEmpty() || rows.any { it.path == folder && it.kind == "dir" })
-        val items = rows.filter { it.kind != "bin" && Paths.parent(it.path) == folder }.map {
+        val items = rows.filter { it.live && it.kind != "bin" && Paths.parent(it.path) == folder }.map {
             Item(it.path.substringAfterLast('/'), it.kind == "dir", it.kind == "md" && files.get(it.draft) != null)
         }
         VaultResult(Status.OK, items = requireNotNull(Paths.listing(items, emptyList())))
@@ -450,14 +487,104 @@ class WorkingVault(private val files: WorkingFiles) {
         val text = content(row)
         val next = row.copy(path = path, revision = uuid())
         validate(index.replace(next).entries)
+        shift(index, row, next, text)
+        read(path)
+    }
+
+    /** A private file keeps its name wherever its note goes, so there the registry alone decides. */
+    private fun shift(index: Index, row: Entry, next: Entry, text: String) {
         if (visible) {
             commit(Index(index.entries, next))
-            put(name(next), null, text)
+            // Only an earlier attempt could have left this note in the trash. A file at a path belongs to the user.
+            put(name(next), if (next.live) null else files.get(name(next)), text)
             put(name(row), text, null)
         }
         commit(index.replace(next))
-        read(path)
     }
+
+    private fun now() = Clock.System.now().toEpochMilliseconds()
+
+    /** Move a note to the trash of this vault. Unsaved text is never thrown away, so a draft must be settled before.
+     * A repeated command finds the note in the trash and succeeds. */
+    fun delete(version: Version): VaultResult = attempt {
+        ensure(version.address.vault == identity)
+        val index = current()
+        if (index.entries.any { it.id == version.noteId && !it.live }) return@attempt VaultResult(Status.OK)
+        val row = index.find(version)
+        if (files.get(row.draft) != null) {
+            throw Rejected(Status.CONFLICT, Problem(row.path, "есть несохранённый черновик"))
+        }
+        val text = content(row)
+        shift(index, row, row.copy(revision = uuid(), kind = DELETED, removed = now()), text)
+        VaultResult(Status.OK)
+    }
+
+    /** Bring a note back with its UUID and history. A taken name gets an addition, no other file is replaced. */
+    fun restore(version: Version): VaultResult = attempt {
+        ensure(version.address.vault == identity)
+        val index = current()
+        index.entries.find { it.id == version.noteId && it.kind == "md" }?.let { return@attempt read(it.path) }
+        val row = index.trashed(version)
+        val text = content(row)
+        val next = row.copy(path = vacant(index.entries, row.path), revision = uuid(), kind = "md", removed = null)
+        validate(index.replace(next).entries)
+        shift(index, row, next, text)
+        read(next.path)
+    }
+
+    private fun vacant(rows: List<Entry>, path: String): String {
+        val stem = path.substringAfterLast('/').dropLast(3)
+        val names = listOf(path.substringAfterLast('/'), "$stem (восстановлено).md", "$stem (${uuid().take(8)}).md",
+            "восстановлено-${uuid().take(8)}.md")
+        var taken: Rejected? = null
+        for (name in names) {
+            val next = Paths.child(Paths.parent(path), name)
+            if (Paths.document(identity, next) == null) continue
+            try {
+                ensureFree(rows, next)
+                return next
+            } catch (e: Rejected) {
+                taken = e
+            }
+        }
+        throw taken!!
+    }
+
+    /** Remove a note from the trash for good, together with its previous versions. */
+    fun purge(version: Version): VaultResult = attempt {
+        ensure(version.address.vault == identity)
+        val index = current()
+        if (index.entries.any { it.id == version.noteId && it.kind == GONE }) return@attempt VaultResult(Status.OK)
+        val row = index.trashed(version)
+        // Files are compared as text before they are removed. Other bytes are left for the user to look at.
+        for (file in remains(row)) if (runCatching { files.get(file) }.isFailure) {
+            throw Rejected(Status.FAILED, Problem(if (visible) "${VaultFolder.SERVICE}/$file" else file,
+                "файл не читается. Если доступ к папке есть, удалите его сами и повторите"))
+        }
+        val next = Entry(row.id, uuid(), GONE, "-", "-", "-", now())
+        commit(Index(index.entries, next))
+        ensure(next in settlePurge(index, next).entries, Status.ACCESS)
+        VaultResult(Status.OK)
+    }
+
+    /** The newest deletion comes first. Null text means that it cannot be read or was changed by somebody. */
+    internal fun trash(visit: (Version, Long, String?) -> Unit): VaultResult = attempt {
+        val rows = current().entries.filter { it.kind == DELETED }.sortedByDescending { it.removed }
+        val batch = (files as? BatchFiles)?.fetchAll(rows.map(::name))
+        for (row in rows) {
+            val text = runCatching { (if (batch == null) files.fetch(name(row)) else batch[name(row)])?.text }.getOrNull()
+            visit(row.version(identity), row.removed!!, text?.takeIf { files.digest(it) == row.hash })
+        }
+        VaultResult(Status.OK)
+    }
+
+    /** Null when the registry cannot be read. */
+    fun contents(): Contents? = runCatching {
+        val rows = current().entries
+        val notes = rows.filter { it.kind == "md" }
+        Contents(notes.size, notes.count { files.get(it.draft) != null }, rows.count { it.kind == DELETED },
+            rows.count { it.kind == "bin" })
+    }.getOrNull()
 
     fun previous(version: Version): FileValue = try {
         ensure(version.address.vault == identity)
@@ -497,7 +624,7 @@ class WorkingVault(private val files: WorkingFiles) {
 
     // The same draft and text under a newer revision mean that recovery completed this session's save.
     private fun finished(index: Index, version: Version, text: String, draft: String): Entry? =
-        index.entries.singleOrNull { it.id == version.noteId && it.path == version.address.path }
+        index.entries.singleOrNull { it.id == version.noteId && it.kind == "md" && it.path == version.address.path }
             ?.takeIf { it.revision != version.revision && files.get(it.draft) == draft && content(it) == text }
 
     internal fun published(version: Version, base: Note, text: String, draft: String): VaultResult = attempt {

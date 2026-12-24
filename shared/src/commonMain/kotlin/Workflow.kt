@@ -27,6 +27,33 @@ data class Triage(
 ) : WorkflowCommand
 data class WriteResult(val status: Status, val saved: Version? = null)
 
+/** What takes notes out of the lists and brings them back. */
+sealed interface Removal
+/** Nothing is deleted along with a project. With a target its cards first move there, one file after another. */
+data class Delete(val expected: Version, val target: Version? = null) : Removal
+data class Restore(val expected: Version) : Removal
+data class Purge(val expected: Version) : Removal
+/** The message is meant for the user. */
+data class RemovalResult(val status: Status, val message: String)
+
+/** A deleted note. It is damaged when its text is gone or was changed outside, then it cannot be restored. */
+class Trashed internal constructor(val version: Version, val removed: Long, note: KnowledgeNote?) {
+    val path get() = version.address.path
+    val damaged = note == null
+    /** The project that this note describes. */
+    val project = note?.takeIf { it.type == "project" }?.project
+    val kind = when {
+        project != null -> "Проект"
+        note?.type == "task" -> "Задача"
+        else -> "Заметка"
+    }
+    val title = note?.title ?: project
+        ?: note?.inboxPreview?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }?.take(120)
+        ?: version.address.name
+}
+/** Null items mean that the trash could not be read. */
+class TrashList(val items: List<Trashed>?)
+
 private fun validLabel(value: String) = value.isNotBlank() && value == value.trim() &&
     value.length <= 1024 && value.encodeToByteArray().decodeToString() == value &&
     value.none { it.isISOControl() || it in "\u2028\u2029\uFEFF\uFFFE\uFFFF" }
@@ -38,6 +65,9 @@ internal fun KnowledgeIndex.projects(name: String): List<KnowledgeNote> {
     val normalized = projectKey(name)
     return query(NoteQuery(type = "project")).filter { it.project?.let(::projectKey) == normalized }
 }
+
+/** Tasks and notes that name the project, without its description. */
+internal fun KnowledgeIndex.cards(project: String) = query(NoteQuery(project)).filter { it.type != "project" }
 
 internal fun validProject(name: String) = validLabel(name) && Paths.validName(name)
 
@@ -119,6 +149,68 @@ class Workspace(private val vault: WorkingVault) {
             command.priority?.let { put("priority", it.token) }
         }
         return replace(note, changes)
+    }
+
+    fun execute(command: Removal): RemovalResult = when (command) {
+        is Delete -> delete(command)
+        is Restore -> restore(command)
+        is Purge -> vault.purge(command.expected).let {
+            if (it.status == Status.OK) RemovalResult(Status.OK, "Удалено навсегда")
+            else RemovalResult(it.status, "Удаление не подтверждено" + it.reason())
+        }
+    }
+
+    private fun VaultResult.reason() = problem?.let { ". $it" } ?: ". Проверьте доступ к хранилищу и повторите."
+
+    private fun delete(command: Delete): RemovalResult {
+        val moved = command.target?.let { target ->
+            val status = rebuild()
+            if (status != Status.OK) return RemovalResult(status, "Не удалось прочитать карточки проекта. Ничего не изменено.")
+            // A project that is gone was deleted by this very command, or the vault will refuse.
+            val listed = index!!.get(command.expected.noteId) ?: return@let ""
+            val project = listed.takeIf { it.version == command.expected && it.type == "project" }
+            val destination = resolve(target)
+            if (project?.project == null || destination == null || destination == project.project) {
+                return RemovalResult(Status.CONFLICT, "Проект изменился, пока окно было открыто. Ничего не изменено.")
+            }
+            val cards = index!!.cards(project.project)
+            for ((done, card) in cards.withIndex()) {
+                val result = replace(card, mapOf("project" to destination))
+                if (result.status != Status.OK) return RemovalResult(result.status, "Перенесено карточек: $done из ${cards.size}. " +
+                    "Не удалось изменить ${card.path}, проверьте файл и черновик. Проект не удалён.")
+            }
+            if (cards.isEmpty()) "" else " Карточек перенесено в «$destination»: ${cards.size}."
+        }.orEmpty()
+        val result = vault.delete(command.expected)
+        index = null
+        return if (result.status == Status.OK) RemovalResult(Status.OK, "Перемещено в корзину.$moved")
+            else RemovalResult(result.status, "Не удалено" + result.reason() + moved)
+    }
+
+    /** Reads the vault only, the index stays as it is. */
+    fun trash(): TrashList {
+        val items = mutableListOf<Trashed>()
+        val result = vault.trash { version, removed, text -> items += Trashed(version, removed, text?.let { describe(version, it) }) }
+        return TrashList(items.takeIf { result.status == Status.OK })
+    }
+
+    private fun restore(command: Restore): RemovalResult {
+        val project = trash().items?.find { it.version == command.expected }?.project
+        val status = if (project == null) Status.OK else rebuild()
+        if (status != Status.OK) return RemovalResult(status, "Не удалось проверить, нет ли проекта с таким именем. Ничего не изменено.")
+        if (project != null && index!!.projects(project).isNotEmpty()) {
+            return RemovalResult(Status.CONFLICT, "Проект «$project» уже есть. Второе описание помешало бы работать с ним. Ничего не изменено.")
+        }
+        val result = vault.restore(command.expected)
+        index = null
+        val path = result.document?.id?.path
+        return when {
+            result.status != Status.OK || path == null -> RemovalResult(result.status.takeIf { it != Status.OK } ?: Status.FAILED,
+                "Не восстановлено" + (result.problem?.let { ". $it" } ?: ". Проверьте доступ к хранилищу" +
+                    command.expected.address.folder.let { if (it.isEmpty()) "." else " и папку «$it»." }))
+            path != command.expected.address.path -> RemovalResult(Status.OK, "Прежнее имя занято. Восстановлено как $path")
+            else -> RemovalResult(Status.OK, "Восстановлено · $path")
+        }
     }
 
     private fun resolve(version: Version) = index!!.projectName(version)
