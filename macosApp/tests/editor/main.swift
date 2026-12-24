@@ -8,6 +8,9 @@ let support = try disk.url(for: .applicationSupportDirectory, in: .userDomainMas
 precondition(support.path.hasPrefix(home.path), "Tests must not touch the real home")
 let app = support.appendingPathComponent(Bundle.main.bundleIdentifier!)
 
+/// Stands in for the app itself, which has its own entry point.
+enum Axonory { static let window = "vault" }
+
 func spin(_ done: () -> Bool) {
     let limit = Date().addingTimeInterval(20)
     while !done() {
@@ -17,7 +20,7 @@ func spin(_ done: () -> Bool) {
 }
 /// Waits for the current step, the queued one and the draft.
 func rest(_ editor: Editor) {
-    spin { !editor.busy && editor.message != "Запись черновика…" }
+    spin { !editor.busy && editor.keeping != .writing }
     RunLoop.main.run(until: Date().addingTimeInterval(0.02))
     spin { !editor.busy }
 }
@@ -31,6 +34,31 @@ func stored(_ text: String, _ vault: String) throws -> URL {
     return try disk.contentsOfDirectory(at: root, includingPropertiesForKeys: nil).first {
         $0.lastPathComponent != "index" && (try? String(contentsOf: $0, encoding: .utf8))?.contains(text) == true
     }!
+}
+
+// The part of a crash: another process types into the chosen vault until it is killed.
+if let mode = CommandLine.arguments.dropFirst().first {
+    let editor = start()
+    editor.edit("написано до сбоя", session: editor.opened)
+    spin { editor.keeping == .written }
+    if mode == "save" {
+        editor.save()
+        editor.edit("написано до сбоя", session: editor.opened)
+    }
+    FileHandle.standardOutput.write(Data("ready\n".utf8))
+    while true { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }
+}
+func crash(_ mode: String, after delay: TimeInterval) throws {
+    let child = Process(), pipe = Pipe()
+    child.executableURL = Bundle.main.executableURL
+    child.arguments = [mode]
+    child.standardOutput = pipe
+    try child.run()
+    precondition(String(decoding: pipe.fileHandleForReading.availableData, as: UTF8.self) == "ready\n")
+    Thread.sleep(forTimeInterval: delay)
+    kill(child.processIdentifier, SIGKILL)
+    child.waitUntilExit()
+    precondition(child.terminationReason == .uncaughtSignal)
 }
 
 let source = home.appendingPathComponent("source")
@@ -68,7 +96,7 @@ precondition(editor.place?.pick == note("a.md") && editor.doc?.id.path == "a.md"
 
 // A draft survives navigation and a restart, together with the place.
 type("альфа и черновик", editor)
-precondition(editor.message == "Черновик записан")
+precondition(editor.keeping == .written && editor.stored)
 editor.go(folder("Дом/Глубже"), note("Дом/Глубже/d.md")); rest(editor)
 precondition(editor.expanded.contains(Exact("Дом")) && editor.doc?.id.path == "Дом/Глубже/d.md")
 editor.go(folder(""), note("a.md")); rest(editor)
@@ -88,7 +116,7 @@ precondition(editor.ids == [first])
 let index = app.appendingPathComponent("Working/" + first)
 try disk.setAttributes([.posixPermissions: 0o500], ofItemAtPath: index.path)
 editor.edit("не пишется", session: editor.opened)
-spin { editor.message.hasPrefix("Ошибка черновика") }
+spin { editor.stuck }
 editor.go(folder(""), note("b.md")); rest(editor)
 precondition(editor.stuck && editor.doc?.id.path == "a.md" && editor.draft == "не пишется")
 editor.select(.sample); rest(editor)
@@ -107,9 +135,9 @@ type("бета 2", editor)
 editor.save()
 editor.edit("бета 3", session: editor.opened)
 rest(editor)
-precondition(editor.draft == "бета 3" && editor.doc?.body == "бета 2" && editor.message == "Черновик записан")
+precondition(editor.draft == "бета 3" && editor.doc?.body == "бета 2" && editor.keeping == .written)
 editor.save(); rest(editor)
-precondition(editor.clean && editor.message == "Сохранено")
+precondition(editor.clean && editor.keeping == .settled && !editor.stored)
 
 // Reading again finds a change made outside and never hides the conflict.
 editor.go(folder(""), note("c.md")); rest(editor)
@@ -199,7 +227,7 @@ rest(editor)
 precondition(editor.thought.isEmpty && !editor.composing && editor.refusal == nil)
 let written = try Data(contentsOf: stored("[[Тропа]]", first))
 precondition(written == Data((header + thought).utf8))
-precondition(editor.opened == session && editor.draft == "бета и новая правка" && editor.message == "Черновик записан")
+precondition(editor.opened == session && editor.draft == "бета и новая правка" && editor.keeping == .written)
 precondition(editor.files.contains { $0.name.hasPrefix("Inbox-") } && editor.board?.inbox.count == 1)
 editor.save(); rest(editor)
 
@@ -496,6 +524,210 @@ editor.propose(.project, title: "берег: НОВЫЙ")
 precondition(editor.problems(in: editor.form!).title == "Проект с таким именем уже существует")
 editor.form = nil
 
+// Properties of the open file are read by the core. The whole file keeps them as text.
+editor.go(folder("Дом"), note("Дом/Полить.md")); rest(editor)
+precondition(editor.header?.properties.count == 6 && editor.header?.priority == .low && editor.doc?.source == false)
+editor.toggleSource(); rest(editor)
+precondition(editor.doc?.source == true && editor.draft.hasPrefix("---\n# комментарий") && editor.wanted == .detail)
+editor.toggleSource(); rest(editor)
+precondition(editor.doc?.source == false)
+
+// A card and its file are two views of one row. The place survives a restart.
+func text(_ path: String) throws -> String { // the committed file, found in the vault by the core
+    let id = (try core.read(path: path).checked().document!.version!).noteId
+    return String(decoding: try Data(contentsOf: index.appendingPathComponent(id + ".md")), as: UTF8.self)
+}
+_ = try core.create(path: "Дом/Вид.md", text: "---\ntype: task\nproject: Двор\nstatus: open\n---\nтекст задачи").checked()
+editor.reload(); rest(editor)
+editor.go(.project(yard)); rest(editor)
+let viewed = find("Дом/Вид.md").version.noteId
+precondition(!editor.flips)
+editor.go(.project(yard), .card(viewed)); rest(editor)
+editor.flip(); rest(editor)
+precondition(editor.place == Place(route: .project(yard), pick: .card(viewed), source: true) && editor.draft == "текст задачи")
+editor.go(.project(yard), .card(viewed)); rest(editor)
+precondition(editor.place?.source == true) // the same row again changes nothing
+type("текст задачи и правка", editor)
+precondition(editor.locks(editor.task!) && !editor.settledNote)
+editor = start()
+precondition(editor.place == Place(route: .project(yard), pick: .card(viewed), source: true) && editor.keeping == .restored)
+precondition(editor.draft == "текст задачи и правка" && editor.message.isEmpty)
+editor.flip(); rest(editor)
+precondition(editor.doc == nil && editor.details?.obstacle == .draft && editor.locks(editor.task!))
+editor.flip(); rest(editor)
+editor.save(); rest(editor)
+precondition(editor.place?.source == true && editor.place?.pick == .card(viewed) && editor.clean)
+precondition(try! text("Дом/Вид.md") == "---\ntype: task\nproject: Двор\nstatus: open\n---\nтекст задачи и правка")
+editor.toggleSource(); rest(editor)
+editor.set(editor.task!, status: .active); rest(editor)
+precondition(editor.doc?.source == true && editor.draft.contains("status: in-progress"))
+editor.toggleSource(); rest(editor)
+precondition(editor.place?.source == true && editor.task?.status == .active && editor.draft == "текст задачи и правка")
+editor.flip(); rest(editor)
+precondition(editor.details?.text == "текст задачи и правка" && !editor.locks(editor.task!))
+editor.flip(); rest(editor)
+
+// Another project in the text takes the task away from the list, not from the editor.
+editor.toggleSource(); rest(editor)
+type(editor.draft.replacingOccurrences(of: "project: Двор", with: "project: Огород"), editor)
+editor.save(); rest(editor)
+precondition(editor.doc?.id.path == "Дом/Вид.md" && editor.moved?.project == garden && !editor.flips)
+let gone = editor.draft
+type(gone + "\nещё строка", editor)
+editor.thought = "мысль поверх исходника"
+editor.capture(); rest(editor)
+precondition(editor.place == Place(route: .project(yard), pick: .card(viewed), source: true)) // the open text keeps its row
+editor = start()
+precondition(editor.draft.hasSuffix("ещё строка") && editor.keeping == .restored)
+type(gone, editor)
+editor.reload(); rest(editor)
+precondition(editor.doc == nil && editor.place == Place(route: .project(yard)))
+editor.go(.project(garden), .card(viewed)); rest(editor)
+editor.flip(); rest(editor)
+
+// The file was changed outside: the user's text becomes a note of its own, the disk version stays.
+type("мой текст", editor)
+try Data("---\ntype: task\nproject: Огород\nstatus: open\n---\nчужой текст".utf8).write(to: index.appendingPathComponent(viewed + ".md"))
+editor.save(); rest(editor)
+precondition(editor.doc?.conflict == true && editor.unsaved == nil && editor.draft == "мой текст" && editor.stored && !editor.canSave)
+editor.settle(keepMine: true, session: editor.opened); rest(editor)
+precondition(editor.doc?.conflict == false && editor.draft == "мой текст" && editor.failure == nil && editor.place?.source == true)
+let copied = editor.doc!.version!.noteId
+precondition(copied != viewed && editor.place?.pick == .card(copied) && editor.task?.version.noteId == copied)
+precondition(try! text("Дом/Вид.md").hasSuffix("чужой текст") && (try! text(editor.doc!.id.path)).hasSuffix("status: in-progress\n---\nмой текст"))
+
+// The other answer drops the draft and takes the version from the disk.
+editor.go(folder("Дом"), note("Дом/Вид.md")); rest(editor)
+type("лишний текст", editor)
+try Data("---\ntype: task\nproject: Огород\nstatus: open\n---\nс диска".utf8).write(to: index.appendingPathComponent(viewed + ".md"))
+let kept2 = editor.opened
+editor.reload(); rest(editor)
+precondition(editor.draft == "лишний текст" && editor.doc?.conflict == true && editor.opened == kept2 && editor.stored)
+editor.settle(keepMine: false, session: editor.opened); rest(editor)
+precondition(editor.draft == "с диска" && editor.clean && !editor.stored && editor.failure == nil)
+precondition(!disk.fileExists(atPath: index.appendingPathComponent(viewed + ".draft").path))
+
+// A deleted file without edits: the separate copy still has every byte, the header included.
+for (name, whole) in [("Цел.md", "---\ntype: task\nproject: Двор\nstatus: open # пока\n---\nтекст"), ("Пуст.md", "---\ntype: note\ntag: x\n---\n")] {
+    _ = try core.create(path: "Дом/" + name, text: whole).checked()
+    editor.reload(); rest(editor)
+    editor.go(folder("Дом"), note("Дом/" + name)); rest(editor)
+    let shown = editor.draft
+    try disk.removeItem(at: index.appendingPathComponent(editor.doc!.version!.noteId + ".md"))
+    editor.reload(); rest(editor)
+    precondition(editor.doc?.missing == true && editor.stored && editor.draft == shown)
+    editor.settle(keepMine: true, session: editor.opened); rest(editor)
+    precondition(try! text(editor.doc!.id.path) == whole && editor.failure == nil && !editor.files.contains { $0.name == name })
+}
+
+// A deleted file without a draft leaves nothing behind.
+editor.go(folder("Дом"), note("Дом/Вид.md")); rest(editor)
+try disk.removeItem(at: index.appendingPathComponent(viewed + ".md"))
+editor.reload(); rest(editor)
+type("последний текст", editor)
+precondition(editor.doc?.missing == true)
+editor.settle(keepMine: false, session: editor.opened); rest(editor)
+precondition(editor.doc == nil && editor.failure == nil && !editor.files.contains { $0.name == "Вид.md" })
+
+// The file refuses to be replaced: the draft is safe, the reason stays until a save succeeds.
+editor.go(folder(""), note("b.md")); rest(editor)
+let beta2 = index.appendingPathComponent(editor.doc!.version!.noteId + ".md"), was = editor.draft
+type(was + " и ещё", editor)
+try disk.setAttributes([.immutable: true], ofItemAtPath: beta2.path)
+editor.save(); rest(editor)
+precondition(editor.unsaved != nil && editor.keeping == .written && editor.stored && editor.doc?.conflict == false, "\(editor.unsaved ?? "-") \(editor.keeping)")
+type(was + " и ещё раз", editor)
+precondition(editor.unsaved != nil)
+try disk.setAttributes([.immutable: false], ofItemAtPath: beta2.path)
+editor.save(); rest(editor)
+precondition(editor.unsaved == nil && editor.clean, "\(editor.unsaved ?? "-")")
+precondition(String(decoding: try! Data(contentsOf: beta2), as: UTF8.self) == was + " и ещё раз")
+type(was, editor)
+try disk.setAttributes([.immutable: true], ofItemAtPath: beta2.path)
+editor.save(); rest(editor)
+precondition(editor.unsaved != nil)
+type(was + " и ещё раз", editor) // the text of the file again, so nothing is left to save
+precondition(editor.clean && editor.unsaved == nil && editor.keeping == .settled)
+try disk.setAttributes([.immutable: false], ofItemAtPath: beta2.path)
+
+// A crash keeps the written draft, also in the middle of a save.
+try crash("draft", after: 0)
+editor = start()
+precondition(editor.draft == "написано до сбоя" && editor.keeping == .restored)
+for delay in [0, 0.002, 0.005, 0.01, 0.03] {
+    type("до сохранения \(delay)", editor)
+    editor.save(); rest(editor)
+    try crash("save", after: delay)
+    editor = start()
+    precondition(editor.draft == "написано до сбоя", editor.draft)
+    precondition(["написано до сбоя", "до сохранения \(delay)"].contains(String(decoding: try! Data(contentsOf: beta2), as: UTF8.self)))
+}
+
+// Quitting during a save waits for it and writes what was typed meanwhile. The main queue is not needed.
+type("перед выходом", editor)
+editor.save()
+editor.edit("перед самым выходом", session: editor.opened)
+precondition(editor.saving && editor.leave())
+rest(editor)
+editor = start()
+precondition(editor.draft == "перед самым выходом" && editor.doc?.body == "перед выходом" && editor.keeping == .restored)
+
+// Quitting without a written draft is refused, whatever was tried before it.
+try disk.setAttributes([.posixPermissions: 0o500], ofItemAtPath: index.path)
+editor.edit("только в окне", session: editor.opened)
+precondition(!editor.leave() && editor.stuck && editor.draft == "только в окне")
+editor.retryDraft(); rest(editor)
+editor.settle(keepMine: true, session: editor.opened); rest(editor)
+precondition(editor.stuck && editor.draft == "только в окне" && editor.unsaved != nil)
+try disk.setAttributes([.posixPermissions: 0o700], ofItemAtPath: index.path)
+editor.retryDraft(); rest(editor)
+precondition(editor.keeping == .written && editor.leave())
+// The text is back, but its old draft cannot be removed: it would return after a restart.
+try disk.setAttributes([.posixPermissions: 0o500], ofItemAtPath: index.path)
+editor.edit(editor.doc!.body, session: editor.opened)
+spin { editor.stuck }
+precondition(editor.clean && !editor.leave())
+try disk.setAttributes([.posixPermissions: 0o700], ofItemAtPath: index.path)
+editor.retryDraft(); rest(editor)
+precondition(!editor.stuck && !editor.stored && editor.leave())
+// A note without edits has nothing to lose, whatever happens to the disk.
+try disk.setAttributes([.posixPermissions: 0], ofItemAtPath: index.path)
+editor.go(folder("Дом")); rest(editor)
+precondition(!editor.stuck && editor.doc?.id.path == "b.md" && !editor.message.isEmpty)
+try disk.setAttributes([.posixPermissions: 0o700], ofItemAtPath: index.path)
+
+// Quitting while a conflict is being settled does not bring the draft back.
+for mine in [true, false] {
+    editor.go(folder(""), note("b.md")); rest(editor)
+    type("спорный текст \(mine)", editor)
+    try Data("чужое \(mine)".utf8).write(to: index.appendingPathComponent(editor.doc!.version!.noteId + ".md"))
+    editor.reload(); rest(editor)
+    precondition(editor.doc?.conflict == true)
+    editor.settle(keepMine: mine, session: editor.opened)
+    precondition(editor.busy && editor.leave())
+    rest(editor)
+    precondition(!editor.stuck && !editor.stored && editor.draft == (mine ? "спорный текст true" : "чужое false"))
+}
+type("дальше", editor)
+editor.save(); rest(editor)
+
+// A file dropped on a folder is asked about first. A draft keeps it where it is.
+precondition(!editor.move(Exact("c.md"), to: Exact("")) && editor.move(Exact("b.md"), to: Exact("Дом")))
+rest(editor)
+precondition(editor.form?.path == "Дом/b.md" && editor.form?.isMove == true && editor.ready(editor.form!))
+editor.form = nil
+editor.go(folder(""), note("a.md")); rest(editor)
+type(editor.draft + " не сохранено", editor)
+editor.go(folder(""), note("b.md")); rest(editor)
+precondition(editor.move(Exact("a.md"), to: Exact("Дом")))
+rest(editor)
+precondition(editor.form == nil && editor.doc?.id.path == "a.md" && !editor.message.isEmpty)
+
+// A place written by an older version has no source.
+let old = try JSONSerialization.jsonObject(with: JSONEncoder().encode(Place(route: .inbox, pick: .card("x")))) as! [String: Any]
+let older = try JSONSerialization.data(withJSONObject: old.filter { $0.key != "source" })
+precondition(try! JSONDecoder().decode(Place.self, from: older) == Place(route: .inbox, pick: .card("x")))
+
 // A missing vault leaves the others to choose from.
 UserDefaults.standard.set(UUID().uuidString.lowercased(), forKey: "working")
 editor = start()
@@ -515,5 +747,90 @@ precondition(typed.utf8.elementsEqual("--- \"и\u{306}\" 🌱\r\n".utf8))
 view.setMarkedText("nihao", selectedRange: NSRange(location: 5, length: 0), replacementRange: anywhere)
 view.unmarkText()
 precondition(typed.hasSuffix("nihao"))
+
+// Real keys with every system substitution switched on: the plain control changes them, the note does not.
+func press(_ text: String, _ view: NSTextView) {
+    window.makeFirstResponder(view)
+    for sign in text {
+        view.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, characters: String(sign), charactersIgnoringModifiers: String(sign), isARepeat: false, keyCode: 0)!)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+    }
+    RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+}
+UserDefaults.standard.register(defaults: ["NSAutomaticDashSubstitutionEnabled": true, "NSAutomaticQuoteSubstitutionEnabled": true,
+    "NSAutomaticPeriodSubstitutionEnabled": true, "NSAutomaticTextReplacementEnabled": true, "NSAutomaticSpellingCorrectionEnabled": true])
+let keys = "a -- b \"c\" d  e --- f "
+let control = NSTextView(frame: window.contentView!.bounds)
+control.isAutomaticDashSubstitutionEnabled = true
+control.isAutomaticQuoteSubstitutionEnabled = true
+window.contentView = control
+press(keys, control)
+precondition(control.string != keys, "The control must show that substitutions work here")
+var note2 = ""
+window.contentView = NSHostingView(rootView: PlainText(text: Binding(get: { note2 }, set: { note2 = $0 }), label: "Текст",
+    page: Page(size: 15, source: false, mark: nil) { _ in }) {})
+window.contentView!.layoutSubtreeIfNeeded()
+RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+press(keys, field(window.contentView!)!)
+precondition(note2 == keys, note2.debugDescription)
+
+// A note returns to its place in the text, also when the header above it appears.
+var marks: Mark?
+func open(_ text: String, source: Bool) -> NSTextView {
+    let page = Page(size: 15, source: source, mark: marks) { marks = $0 }
+    window.contentView = NSHostingView(rootView: PlainText(text: .constant(text), label: "Текст", page: page) {})
+    window.contentView!.layoutSubtreeIfNeeded()
+    RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+    return field(window.contentView!)!
+}
+let long = (1...400).map { "строка \($0) 🌱\n" }.joined(), head = "---\ntitle: \"длинный\"\n---\n"
+let spot = (long as NSString).range(of: "строка 200")
+var shownText = open(long, source: false)
+shownText.setSelectedRange(spot)
+shownText.scrollRangeToVisible(spot)
+let seen = shownText.visibleRect.minY
+precondition(seen > 0 && marks?.length == spot.length)
+let seenMark = marks
+shownText = open(head + long, source: true)
+precondition((shownText.string as NSString).substring(with: shownText.selectedRange()) == "строка 200")
+precondition(shownText.visibleRect.intersects(shownText.layoutManager!.boundingRect(forGlyphRange: shownText.selectedRange(), in: shownText.textContainer!)))
+marks = Mark(start: long.utf16.count)
+precondition(open(head + long, source: true).visibleRect.minY == 0) // the beginning stays the beginning
+marks = seenMark
+shownText = open(long, source: false)
+precondition(shownText.selectedRange() == spot && abs(shownText.visibleRect.minY - seen) < 40, "\(shownText.visibleRect.minY) \(seen)")
+
+// The switch above the card is clicked while a menu of the card has the keyboard. The window must live through it.
+func all<T: NSView>(_ type: T.Type, in view: NSView) -> [T] { (view as? T).map { [$0] } ?? view.subviews.flatMap { all(type, in: $0) } }
+let watchdog = DispatchWorkItem { fatalError("The window has frozen") }
+DispatchQueue.global().asyncAfter(deadline: .now() + 20, execute: watchdog)
+editor = start()
+editor.select(.sample); rest(editor)
+editor.go(.project(Exact(editor.board!.projects.first!)), .card(editor.board!.openTasks.first!.change.expected.noteId)); rest(editor)
+let host = NSHostingController(rootView: Shell(editor: editor))
+host.sceneBridgingOptions = .all
+let stage = NSWindow(contentViewController: host)
+stage.setContentSize(NSSize(width: 1180, height: 740))
+stage.makeKeyAndOrderFront(nil)
+func flip(to index: Int) {
+    var control: NSSegmentedControl?
+    spin {
+        control = all(NSSegmentedControl.self, in: stage.contentView!.superview!).first { $0.segmentCount == 2 && $0.label(forSegment: 1) == "Исходник" }
+        return control?.isEnabled == true
+    }
+    control!.selectedSegment = index
+    control!.sendAction(control!.action, to: control!.target)
+    spin { editor.idle && editor.place?.source == (index == 1) }
+}
+for index in 0..<4 {
+    spin { all(PopUp.Button.self, in: stage.contentView!).count > 1 && all(PopUp.Button.self, in: stage.contentView!).allSatisfy(\.isEnabled) }
+    let menu = all(PopUp.Button.self, in: stage.contentView!)[index % 2]
+    precondition(stage.makeFirstResponder(menu) && stage.firstResponder === menu)
+    flip(to: 1)
+    precondition(editor.doc != nil)
+    flip(to: 0)
+}
+watchdog.cancel()
 
 print("Editor OK")

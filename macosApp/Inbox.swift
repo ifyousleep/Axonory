@@ -38,7 +38,9 @@ struct ReviewCard: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 if let trouble = editor.trouble, trouble.id == id {
-                    Notice(title: "Запись не разобрана", text: trouble.text) {}
+                    Notice(title: "Запись не разобрана", text: trouble.text) {
+                        Button("Открыть исходник", action: editor.flip)
+                    }
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     Text(verbatim: row.text).font(.system(size: 15)).lineSpacing(4).textSelection(.enabled)
@@ -144,7 +146,7 @@ struct ReviewMenu: View {
             Divider()
         }.disabled(id == nil)
         Button("Разобрать") { if let id { editor.triage(id) } }
-            .disabled(editor.busy || id.flatMap(editor.command) == nil)
+            .disabled(editor.busy || editor.locked || id.flatMap(editor.command) == nil)
         Button("Показать в заметках") { if let id { editor.reveal(id) } }
             .keyboardShortcut(key("j", [.command, .shift])).disabled(id == nil)
     }

@@ -33,6 +33,9 @@ struct Details {
     let obstacle: Obstacle?
 }
 
+/// What is known about the newest text and its draft on the disk.
+enum Keeping { case settled, writing, written, restored, failed }
+
 /// How a thought should be filed. Kept for every row until it leaves the Inbox.
 struct Review {
     var kind = Classification.task
@@ -159,16 +162,33 @@ final class Editor: ObservableObject {
     @Published private(set) var files = [Item]()
     @Published private(set) var branches = [Exact: [Exact]]()
     @Published var expanded = Set<Exact>()
-    @Published private(set) var doc: VaultCore.Document?
-    @Published private(set) var draft = ""
+    @Published private(set) var doc: VaultCore.Document? {
+        didSet { // the vault queue has nothing to do with the new session yet
+            header = doc?.describe()
+            stored = doc?.hasDraft ?? false
+            compare()
+        }
+    }
+    /// Properties of the open file. Nil for the demo and during a conflict.
+    @Published private(set) var header: KnowledgeNote?
+    @Published private(set) var draft = "" { didSet { compare() } }
+    /// The text is the one in the file. Asked many times for every key, so it is compared only once.
+    @Published private(set) var clean = true
+    @Published private(set) var keeping = Keeping.settled
+    /// The disk holds a draft of the open note.
+    @Published private(set) var stored = false
+    /// Why the text has not reached its file, although it is safe as a draft.
+    @Published private(set) var unsaved: String?
+    /// Where the reader was in every note opened since the vault was chosen.
+    var marks = [Exact: Mark]()
+    /// The place in the text while the whole file is shown.
+    private var aside: Mark?
     @Published private(set) var message = ""
     @Published private(set) var busy = false
     /// Typing stays possible while a save runs.
     @Published private(set) var saving = false
     /// The disk has kept the window waiting long enough to say so.
     @Published private(set) var slow = false
-    /// The draft cannot be written, so leaving the editor needs an explicit choice.
-    @Published private(set) var stuck = false
     /// Identity of the text view. A save keeps it, together with the cursor, focus and undo history.
     @Published private(set) var opened = 0
     @Published private(set) var board: Backlog?
@@ -199,13 +219,28 @@ final class Editor: ObservableObject {
     private var last = [Int: Place]()
     private var receiver: Exact?
     private var waiting: (() -> Void)?
+    /// What the running step has done to the open note before the window knows it. Belongs to the vault queue.
+    /// A settled conflict needs no draft any more.
+    private var outcome: (doc: VaultCore.Document, settled: Bool)?
     private let pending = PendingDraft()
     private let queue = DispatchQueue(label: "vault", qos: .userInitiated)
     private var revision = 0
+    private var strokes = 0
 
     var working: Bool { controller != nil }
-    var clean: Bool { draft.utf8.elementsEqual((doc?.body ?? "").utf8) }
+
+    private func compare() {
+        let next = same(draft, doc?.body ?? "")
+        if next != clean { clean = next }
+        if next, unsaved != nil, doc?.conflict != true { unsaved = nil } // nothing is left to save
+    }
+
     var idle: Bool { !busy || saving || capturing }
+    /// The draft cannot be written, so leaving the editor needs an explicit choice.
+    var stuck: Bool { keeping == .failed }
+    var canSave: Bool { doc != nil && !busy && !clean && doc?.conflict != true }
+    /// An open note of a working vault without unsaved text or an unresolved conflict.
+    var settledNote: Bool { working && !busy && clean && doc != nil && doc?.conflict != true }
 
     init() {
         select(.restore)
@@ -226,6 +261,7 @@ final class Editor: ObservableObject {
             if self.busy, self.revision == turn { self.slow = true }
         }
         queue.async {
+            self.outcome = nil
             let result = Result { try work() }
             DispatchQueue.main.async {
                 self.busy = false
@@ -235,11 +271,8 @@ final class Editor: ObservableObject {
                 switch result {
                 case .success(let value): apply(value)
                 case .failure(let error):
-                    self.stuck = error is DraftError
-                    if self.stuck {
-                        self.message = "Черновик не записан. "
-                            + (self.working ? "Сохраните текст отдельной заметкой или закройте без записи."
-                                : "Освободите место и повторите сохранение или закройте без записи.")
+                    if error is DraftError {
+                        self.lose()
                     } else if (error as NSError).domain == "Vault" {
                         self.message = error.localizedDescription
                     } else if (error as? CocoaError)?.code == .fileWriteFileExists {
@@ -265,18 +298,52 @@ final class Editor: ObservableObject {
 
     private func transition<T>(_ work: @escaping () throws -> T, failed: @escaping () -> Void = {},
                                apply: @escaping (T) -> Void) {
-        let old = doc, text = draft
+        guard !busy else { return }
+        PlainText.finish()
+        // A text without edits and without a draft has nothing to lose, even if the disk is out of reach.
+        let old = clean && !stored && keeping == .settled ? nil : doc, text = draft
+        var kept = old == nil
+        func settle() {
+            guard kept, old != nil else { return }
+            if stuck || keeping == .writing { keeping = clean ? .settled : .written }
+            stored = old?.hasDraft ?? false
+            compare()
+        }
         perform({
             guard old?.checkpoint(value: text) != false else { throw DraftError() }
+            kept = true
             return try work()
-        }, failed: failed, apply: apply)
+        }, failed: { settle(); failed() }) { settle(); apply($0) }
+    }
+
+    /// The last chance to write the newest text. Waits for the vault queue, never for the main one,
+    /// which may be busy with quitting itself.
+    func leave() -> Bool {
+        PlainText.finish()
+        guard let doc, !clean || saving || stuck else { return true }
+        let text = draft, late = busy
+        let ok = queue.sync { () -> Bool in
+            guard late, let last = outcome else { return doc.checkpoint(value: text) }
+            return last.settled || last.doc.checkpoint(value: text)
+        }
+        if !ok { lose() }
+        return ok
+    }
+
+    private func lose() {
+        keeping = .failed
+        announce("Черновик не записан. Редактор остался открытым.")
     }
 
     // MARK: Places
 
     /// Reads a place. A lenient read, used after a restart, settles for the folder or the Inbox.
     private static func read(_ store: Browser, _ controller: BoardController?, _ place: Place, board: Backlog? = nil,
-                             rescan: Bool, lenient: Bool = false) throws -> Screen {
+                             rescan: Bool, lenient: Bool = false, whole: Bool = false) throws -> Screen {
+        func open(_ path: String) throws -> VaultCore.Document {
+            guard whole, let vault = (store as? WorkingBrowser)?.vault else { return try store.open(path) }
+            return try vault.readSource(path: path).checked().document!
+        }
         var screen = Screen(place: place)
         if rescan { screen.result = controller?.show(project: place.project, change: nil) }
         switch place.route {
@@ -292,8 +359,11 @@ final class Editor: ObservableObject {
             screen.branches = try openBranches(store, to: folder.text)
         case .project, .inbox, .problems:
             screen.branches = try openBranches(store, to: "")
-            if case .project = place.route, case .card(let id) = place.pick,
-               let note = (screen.result?.board ?? board)?.note(id: id) { screen.details = cardDetails(store, note) }
+            if case .card(let id) = place.pick, let note = (screen.result?.board ?? board)?.note(id: id) {
+                if place.source { screen.doc = lenient ? try? open(note.path) : try open(note.path) }
+                if screen.doc == nil, place.project != nil { screen.details = cardDetails(store, note) }
+            }
+            screen.place.source = screen.doc != nil
         }
         return screen
     }
@@ -305,8 +375,11 @@ final class Editor: ObservableObject {
         if let result = screen.result { accept(result) }
         branches.merge(screen.branches) { $1 }
         files = screen.files
-        place = settled(screen.place)
-        show(screen.doc, screen.doc?.notice ?? "")
+        // Unsaved text stays in sight even when its file has left the list.
+        let loose = screen.doc.map { $0.conflict || !same($0.initial, $0.body) } ?? false
+        place = screen.place.source && loose ? screen.place : settled(screen.place)
+        let doc = place?.pick == nil ? nil : screen.doc
+        show(doc, doc?.notice ?? "")
         if let result = screen.result, screen.doc == nil, result.board != nil { message = result.message }
         if case .folder(let folder) = screen.place.route { expanded.formUnion(ancestors(folder.text).map(Exact.init)) }
         remember()
@@ -323,9 +396,15 @@ final class Editor: ObservableObject {
         if case .card(let id) = place.pick {
             let rows = place.route == .inbox ? board.inbox.map(\.expected.noteId)
                 : (board.openTasks + board.doneTasks).map(\.change.expected.noteId)
-            if !rows.contains(id) { place.pick = nil }
+            if !rows.contains(id) { (place.pick, place.source) = (nil, false) }
         }
         return place
+    }
+
+    /// An open source keeps its row while it is in the window.
+    private func held(_ place: Place) -> Place {
+        let next = settled(place)
+        return place.source && doc != nil && next.pick == nil ? place : next
     }
 
     private func accept(_ result: BoardResult) {
@@ -348,20 +427,37 @@ final class Editor: ObservableObject {
     }
 
     private func show(_ next: VaultCore.Document?, _ text: String = "") {
+        let typing = next != nil && PlainText.typing
+        if next?.source != true { aside = nil }
         doc = next
         draft = next?.initial ?? ""
-        message = text
-        stuck = false
+        strokes += 1
+        keeping = clean ? .settled : .restored
+        unsaved = nil
+        tell(text)
         opened += 1
+        if typing, wanted == nil { wanted = .detail } // the new text view takes over the keyboard
+    }
+
+    /// The window shows a conflict and a restored draft by itself.
+    private func tell(_ notice: String) {
+        let shown = doc?.version != nil && (doc?.conflict == true || !clean)
+        message = shown ? "" : notice
+        if doc?.conflict == true { announce(notice) }
     }
 
     func go(_ route: Route, _ pick: Pick? = nil, focus: Column? = nil) {
-        let next = Place(route: route, pick: pick)
+        // The same row again leaves the source open.
+        go(Place(route: route, pick: pick, source: place?.source == true && place?.route == route && place?.pick == pick), focus: focus)
+    }
+
+    private func go(_ next: Place, focus: Column?, then: @escaping () -> Void = {}) {
+        let route = next.route
         navigate { [self] in
             guard let store else { return }
             guard next != place else {
                 if let focus { wanted = focus }
-                return
+                return then()
             }
             let controller = controller, board = board
             // Entering a list reads committed files again. Moving inside it does not.
@@ -369,8 +465,21 @@ final class Editor: ObservableObject {
             transition({ try Self.read(store, controller, next, board: board, rescan: rescan) }) {
                 self.show($0)
                 if let focus { self.wanted = focus }
+                then()
             }
         }
+    }
+
+    /// A card and the text of its file are two views of the same row.
+    func flip() {
+        guard flips, var next = place else { return }
+        next.source.toggle()
+        go(next, focus: .detail)
+    }
+
+    var flips: Bool {
+        guard working, !busy, let place, case .card = place.pick else { return false }
+        return !place.source || settled(place).pick != nil
     }
 
     /// Menu commands return to the last place of a section.
@@ -379,37 +488,47 @@ final class Editor: ObservableObject {
         let first = board?.projects.first.map { Route.project(Exact($0)) }
         let start: Route? = section == 1 ? .inbox : section == 2 ? first : .folder(Exact(""))
         guard let next = last[section] ?? start.map({ Place(route: $0) }) else { return }
-        go(next.route, next.pick, focus: .list)
+        go(next, focus: .list)
     }
 
-    /// Reads the current lists again, and the open note too unless it holds unsaved text.
+    /// Reads the current lists and the open note again. Unsaved text comes back from its draft and may turn out to be in conflict.
     func reload() {
-        guard let store, let place else { return }
+        guard let store, let place, !busy else { return }
+        PlainText.finish()
         var lists = place // the open note is read separately
         if case .note = place.pick { lists.pick = nil }
+        lists.source = false
         trouble = nil
-        let controller = controller, doc = clean ? doc : nil
+        let controller = controller, doc = doc, own = !clean, text = draft
         transition({ () -> (Screen, VaultCore.Document?) in
             let screen = try Self.read(store, controller, lists, rescan: true)
             guard let doc else { return (screen, nil) }
             let source = doc.source ? (store as? WorkingBrowser)?.vault : nil
-            return (screen, source.map { $0.readSource(path: doc.id.path).document } ?? (try? store.open(doc.id.path)))
+            func again() -> VaultCore.Document? { source.map { $0.readSource(path: doc.id.path).document } ?? (try? store.open(doc.id.path)) }
+            let fresh = again()
+            // The file is gone, and only this session still knows its header. A draft that differs keeps both.
+            guard let found = fresh, found.missing, !found.hasDraft, !doc.missing,
+                  doc.checkpoint(value: text + "\n") else { return (screen, fresh) }
+            return (screen, again())
         }) { screen, fresh in
-            self.stuck = false
             if let result = screen.result { self.accept(result) }
             self.files = screen.files
             self.details = screen.details
             self.branches.merge(screen.branches) { $1 }
-            self.place = self.settled(place)
+            if place.source, !own, self.settled(place).pick == nil { self.show(nil) }
+            self.place = self.held(place)
             self.remember()
-            guard let fresh else { return }
-            if fresh.missing, !self.draft.isEmpty {
+            guard let fresh, self.doc != nil else { return }
+            if fresh.missing, fresh.hasDraft || !self.draft.isEmpty {
                 // The window may hold the last copy of a deleted file.
                 self.doc = fresh
+                self.unsaved = nil
                 self.keepDraft(fresh)
+                self.tell(fresh.notice)
             } else if fresh.initial.utf8.elementsEqual(self.draft.utf8) {
                 self.doc = fresh // the same text keeps the cursor
-                self.message = fresh.notice
+                self.unsaved = nil
+                self.tell(fresh.notice)
             } else {
                 self.show(fresh, fresh.notice)
             }
@@ -480,6 +599,7 @@ final class Editor: ObservableObject {
             self.failure = nil
             self.form = nil
             self.folders = [Exact("")]
+            self.marks = [:]
             self.moved = nil
             self.branches = [:]
             self.expanded = []
@@ -539,9 +659,8 @@ final class Editor: ObservableObject {
         }) { captured, present, result, files in
             self.accept(result)
             if let files { self.files = files }
-            self.place = self.settled(place)
+            self.place = self.held(place)
             self.remember()
-            if let doc = self.doc, !self.clean { self.keepDraft(doc) } // restores the status that this step has cleared
             if captured {
                 self.refusal = nil
                 if self.thought.utf8.elementsEqual(command.text.utf8) { self.forget() }
@@ -589,6 +708,7 @@ final class Editor: ObservableObject {
     func triage(_ id: String) {
         guard !busy, place?.pick == .card(id), let command = command(for: id), let rows = board?.inbox.map(\.expected.noteId),
               let index = rows.firstIndex(of: id) else { return }
+        guard !locked else { return }
         let review = review(id)
         let next = index + 1 < rows.count ? rows[index + 1] : index > 0 ? rows[index - 1] : nil
         trouble = nil
@@ -597,8 +717,8 @@ final class Editor: ObservableObject {
                 if failure != nil {
                     message = "Запись не разобрана. Поля сохранены."
                 } else if place?.pick == .card(id) {
-                    message = ""
-                    trouble = (id, "Проверьте заголовок и проект. Если у записи есть черновик, сохраните его в заметках. "
+                    if doc == nil { message = "" } // the source has no place for the reason
+                    trouble = (id, "Проверьте заголовок и проект. Если у записи есть черновик, сохраните его в исходнике. "
                         + "Если она изменилась, здесь уже новая версия.")
                     wanted = .detail
                 } else {
@@ -633,7 +753,12 @@ final class Editor: ObservableObject {
     }
 
     /// Known only for the selected task. The core refuses the others.
-    func locks(_ note: KnowledgeNote) -> Bool { details?.id == note.version.noteId && details?.obstacle != nil }
+    func locks(_ note: KnowledgeNote) -> Bool {
+        details?.id == note.version.noteId && details?.obstacle != nil || locked && place?.pick == .card(note.version.noteId)
+    }
+
+    /// The open source holds something unresolved.
+    var locked: Bool { doc != nil && (!clean || doc?.conflict == true) }
 
     func set(_ note: KnowledgeNote, status: TaskStatus) {
         if note.status != status { change(note, ChangeStatus(expected: note.version, target: status)) }
@@ -654,6 +779,7 @@ final class Editor: ObservableObject {
         let rows = (board.openTasks + board.doneTasks).map(\.change.expected.noteId)
         if place.pick == .card(id), let index = rows.firstIndex(of: id) {
             next.pick = (index + 1 < rows.count ? rows[index + 1] : index > 0 ? rows[index - 1] : nil).map(Pick.card)
+            next.source = false
         }
         change(note, AssignProject(expected: note.version, project: target), to: next) { [self] in
             // A project without a description is gone together with its last task.
@@ -677,7 +803,7 @@ final class Editor: ObservableObject {
             }
             if place?.pick == .card(id), failure == nil {
                 trouble = (id, "Показаны значения из файла. Если у задачи есть черновик, сначала сохраните его.")
-                message = ""
+                if doc == nil { message = "" } // the source has no place for the reason
             }
             announce("Изменение не подтверждено")
         }
@@ -687,14 +813,14 @@ final class Editor: ObservableObject {
     func run(_ change: WorkflowCommand, to next: Place? = nil, done: @escaping (_ rejected: Bool) -> Void = { _ in },
              failed: @escaping () -> Void = {}) {
         guard let store, let controller, let place else { return }
-        let next = next ?? place
+        let next = next ?? place, whole = doc?.source == true && next == place
         transition({ () -> (BoardResult, Bool, Screen?) in
             var result = controller.show(project: next.project, change: change)
             let rejected = result.board == nil || change is Triage && !result.message.isEmpty
             if result.board == nil { result = controller.show(project: place.project, change: nil) }
             // The command is over by now. Trouble with the lists must not look like its failure.
             var screen = try? Self.read(store, controller, rejected ? place : next, board: result.board,
-                                        rescan: false, lenient: true)
+                                        rescan: false, lenient: true, whole: whole)
             screen?.result = result
             return (result, rejected, screen)
         }, failed: failed) { result, rejected, screen in
@@ -714,25 +840,36 @@ final class Editor: ObservableObject {
     // MARK: Text
 
     func edit(_ text: String, session: Int) {
-        guard let doc, idle, session == opened, !text.utf8.elementsEqual(draft.utf8) else { return }
+        guard let doc, idle, session == opened, !same(text, draft) else { return }
         draft = text
+        message = ""
         if !saving { keepDraft(doc) } // otherwise the finished save does it
     }
 
     private func keepDraft(_ doc: VaultCore.Document) {
-        revision += 1
-        message = "Запись черновика…"
-        pending.put((doc, draft, revision))
+        strokes += 1
+        if !stuck { keeping = .writing }
+        pending.put((doc, draft, strokes))
         queue.async { [pending] in
             guard let next = pending.take() else { return }
-            let ok = next.doc.checkpoint(value: next.text)
+            let ok = next.doc.checkpoint(value: next.text), stored = next.doc.hasDraft
             DispatchQueue.main.async {
-                guard self.revision == next.revision else { return }
-                if ok { self.stuck = false }
-                self.message = ok ? (next.text.utf8.elementsEqual(next.doc.body.utf8) ? "" : "Черновик записан")
-                    : "Ошибка черновика. Не закрывайте редактор."
+                guard self.strokes == next.revision else { return }
+                self.stored = stored
+                self.compare() // the core may have finished an unconfirmed save
+                if !ok, !self.stuck { announce("Черновик не записан") }
+                self.keeping = !ok ? .failed : self.clean ? .settled : .written
             }
         }
+    }
+
+    func retryDraft() { transition({}) { announce("Черновик записан") } }
+
+    func copyText() {
+        PlainText.finish()
+        NSPasteboard.general.clearContents()
+        message = NSPasteboard.general.setString(draft, forType: .string) ? "Текст скопирован" : "Текст не скопирован"
+        announce(message)
     }
 
     // MARK: Forms
@@ -756,6 +893,22 @@ final class Editor: ObservableObject {
     }
 
     func move() { if let version = doc?.version { propose(.move(version)) } }
+
+    /// Dropping a file on a folder opens the same form with the folder filled in.
+    @discardableResult
+    func move(_ path: Exact, to folder: Exact) -> Bool {
+        let home = Exact(Paths.shared.parent(path: path.text))
+        guard working, !busy, form == nil, home != folder else { return false }
+        go(Place(route: .folder(home), pick: .note(path)), focus: nil) { [self] in
+            guard settledNote, doc.map({ Exact($0.id.path) }) == path else {
+                message = "Сначала сохраните черновик или разрешите конфликт. Потом заметку можно перенести."
+                return announce(message)
+            }
+            move()
+            form?.folder = folder
+        }
+        return true
+    }
 
     /// An unconfirmed attempt may still have made the file. Its key stops every further attempt.
     func made(_ form: Form) -> KnowledgeNote? { board?.note(id: form.id) }
@@ -812,6 +965,7 @@ final class Editor: ObservableObject {
             return try? Self.read(working, controller, place, rescan: true)
         }, failed: { self.refuse(self.message) }) {
             self.form = nil
+            if let moving { self.marks[Exact(path)] = self.marks[Exact(moving.address.path)] }
             guard let screen = $0 else {
                 self.place?.pick = nil
                 self.show(nil, "Готово. Не удалось обновить список, перечитайте хранилище.")
@@ -835,12 +989,18 @@ final class Editor: ObservableObject {
     /// Switch between the text alone and the whole file with its header.
     func toggleSource() {
         guard let working = store as? WorkingBrowser, let doc else { return }
+        let key = Exact(doc.id.path)
         transition({
             let path = doc.id.path
             return try (doc.source ? working.vault.read(path: path) : working.vault.readSource(path: path))
                 .checked().document
         }) { target in
+            // YAML opens at its beginning. Without it the text returns to its place.
+            if doc.source { self.marks[key] = self.aside ?? self.marks[key] }
+            self.aside = doc.source ? nil : self.marks[key]
+            if !doc.source { self.marks[key] = nil }
             if let target { self.show(target, target.notice) }
+            self.wanted = .detail
         }
     }
 
@@ -856,44 +1016,82 @@ final class Editor: ObservableObject {
         if let result = around.1 { accept(result) }
     }
 
+    /// Keeps the row of a file that has just been written, possibly as a new one.
+    private func follow(_ doc: VaultCore.Document?) {
+        guard var next = place else { return }
+        if case .folder = next.route {
+            next.pick = doc.map { .note(Exact($0.id.path)) }
+        } else if let id = doc?.version?.noteId {
+            next.pick = .card(id)
+            // The text may have named another project.
+            if let name = next.project, let note = board?.note(id: id), note.type == "task",
+               let project = note.project, Exact(project) != Exact(name) { moved = (id, Exact(project)) }
+        } else {
+            (next.pick, next.source) = (nil, false)
+        }
+        place = next
+        remember()
+    }
+
     func settle(keepMine: Bool, session: Int) {
-        guard let doc, session == opened else { return }
+        guard !busy, session == opened else { return }
+        PlainText.finish()
+        guard let doc else { return }
         let text = draft, around = surroundings(doc)
-        perform({ (keepMine ? doc.saveCopy(value: text) : doc.acceptDisk(), around()) }) { result, lists in
+        perform({ () -> (Outcome, ([Item]?, BoardResult?)) in
+            let result = keepMine ? doc.saveCopy(value: text) : doc.acceptDisk()
+            self.outcome = (result.document, result.success)
+            return (result, around())
+        }) { result, lists in
             self.refresh(lists)
             if result.success {
-                self.show(result.removed ? nil : result.document)
-                self.place?.pick = self.doc.map { .note(Exact($0.id.path)) }
-                self.remember()
+                self.marks[Exact(result.document.id.path)] = self.marks[Exact(doc.id.path)]
+                self.show(result.removed ? nil : result.document, result.message)
+                self.follow(self.doc)
+            } else {
+                self.unsaved = result.message
+                if keepMine { self.keeping = result.drafted ? .written : .failed }
             }
-            self.message = result.message
+            announce(result.message)
         }
     }
 
+    /// Gives up the text after the last written draft.
     func discard() {
         guard !busy else { return }
-        place?.pick = nil
+        if place?.source == true { place?.source = false } else { place?.pick = nil }
         show(nil)
         remember()
         reload()
     }
 
     func save() {
-        guard let doc, !busy, !clean, !doc.conflict else { return }
+        guard !busy else { return }
+        PlainText.finish()
+        guard let doc, !clean, !doc.conflict else { return }
         let text = draft, around = surroundings(doc)
         saving = true
-        perform({ (doc.save(value: text), around()) }) { result, lists in
+        perform({ () -> (Outcome, ([Item]?, BoardResult?)) in
+            let result = doc.save(value: text)
+            self.outcome = (result.document, false)
+            return (result, around())
+        }) { result, lists in
+            let typed = !self.draft.utf8.elementsEqual(text.utf8)
+            self.refresh(lists)
+            self.unsaved = nil
             if result.success {
                 self.doc = result.document
-                self.place?.pick = .note(Exact(result.document.id.path)) // a conflict may have opened a copy
-                self.remember()
-                self.stuck = false
-                if self.draft.utf8.elementsEqual(text.utf8) { self.draft = result.document.initial }
+                self.follow(result.document) // a conflict may have opened a copy
+                if !typed { self.draft = result.document.initial }
+                self.keeping = .settled
+                self.message = result.message == "Сохранено" ? "" : result.message
+            } else {
+                self.stored = result.document.hasDraft
+                self.keeping = result.drafted ? .written : .failed
+                if result.drafted, !doc.conflict { self.unsaved = result.message }
             }
-            self.refresh(lists)
-            self.message = result.message
-            if let doc = self.doc, !self.draft.utf8.elementsEqual(text.utf8),
-               !self.draft.utf8.elementsEqual(result.document.initial.utf8) { self.keepDraft(doc) }
+            announce(result.message)
+            if typed, let doc = self.doc { self.keepDraft(doc) }
         }
     }
 }
