@@ -12,7 +12,7 @@ struct Shell: View {
     @FocusState private var column: Column?
 
     private var title: String {
-        switch editor.place?.route {
+        switch editor.session.place?.route {
         case .inbox: "Inbox"
         case .problems: "Проблемы хранилища"
         case .trash: "Корзина"
@@ -23,13 +23,13 @@ struct Shell: View {
     }
 
     private var subtitle: String {
-        if editor.failure != nil, !editor.showsFiles { return "Не прочитано" }
-        switch editor.place?.route {
-        case .inbox: return editor.board?.inbox.isEmpty == false ? "Записей: \(editor.board!.inbox.count)" : "Нет записей"
-        case .problems: return "Заметок: \(editor.board?.problems.count ?? 0)"
-        case .trash: return "Записей: \(editor.trash?.count ?? 0)"
-        case .project: return "Открытых: \(editor.board?.openTasks.count ?? 0) · готово: \(editor.board?.doneTasks.count ?? 0)"
-        case .folder: return "Заметок: \(editor.files.filter { !$0.directory }.count)"
+        if editor.session.failure != nil, !editor.session.showsFiles { return "Не прочитано" }
+        switch editor.session.place?.route {
+        case .inbox: return editor.session.board?.inbox.isEmpty == false ? "Записей: \(editor.session.board!.inbox.count)" : "Нет записей"
+        case .problems: return "Заметок: \(editor.session.board?.problems.count ?? 0)"
+        case .trash: return "Записей: \(editor.session.trash?.count ?? 0)"
+        case .project: return "Открытых: \(editor.session.board?.openTasks.count ?? 0) · готово: \(editor.session.board?.doneTasks.count ?? 0)"
+        case .folder: return "Заметок: \(editor.session.files.filter { !$0.directory }.count)"
         case nil: return ""
         }
     }
@@ -38,13 +38,13 @@ struct Shell: View {
     private func focus(_ next: Column, tries: Int = 5) {
         DispatchQueue.main.async { column = next }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            if column == nil, editor.wanted == nil, tries > 1 { focus(next, tries: tries - 1) }
+            if column == nil, editor.session.wanted == nil, tries > 1 { focus(next, tries: tries - 1) }
         }
     }
 
     var body: some View {
         Group {
-            if editor.store == nil {
+            if editor.session.store == nil {
                 Welcome(editor: editor)
             } else {
                 NavigationSplitView(columnVisibility: $columns) {
@@ -52,7 +52,7 @@ struct Shell: View {
                         .focused($column, equals: .sidebar)
                         .onKeyPress(keys: [.tab]) { press in
                             guard press.modifiers.isEmpty else { return .ignored }
-                            editor.wanted = .list
+                            editor.session.wanted = .list
                             return .handled
                         }
                         .navigationSplitViewColumnWidth(min: 200, ideal: 232, max: 300)
@@ -77,39 +77,39 @@ struct Shell: View {
             }
         })
         .onChange(of: columns) { _, next in if !rule.narrow { sidebar = next == .all } }
-        .onChange(of: editor.vault) {
+        .onChange(of: editor.session.vault) {
             details = false
         }
-        .onChange(of: editor.wanted, initial: true) { _, next in
+        .onChange(of: editor.session.wanted, initial: true) { _, next in
             guard let next else { return }
-            editor.wanted = nil
-            let unread = next == .list && editor.failure != nil && !editor.showsFiles
+            editor.session.wanted = nil
+            let unread = next == .list && editor.session.failure != nil && !editor.session.showsFiles
             focus(unread ? .sidebar : next)
         }
-        .onChange(of: editor.clean, initial: true) {
-            DispatchQueue.main.async { vaultWindow?.isDocumentEdited = !editor.clean } // the dot in the red button
+        .onChange(of: editor.writer.clean, initial: true) {
+            DispatchQueue.main.async { vaultWindow?.isDocumentEdited = !editor.writer.clean } // the dot in the red button
         }
-        .sheet(item: $editor.form) { CreateSheet(editor: editor, shown: $0) }
+        .sheet(item: editor.forms.bind(\.form)) { CreateSheet(editor: editor, shown: $0) }
         .modifier(Farewells(editor: editor))
         .alert("Сведения о хранилище", isPresented: $details) {
             Button("Скопировать ID") {
                 NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(editor.vault ?? "", forType: .string)
+                NSPasteboard.general.setString(editor.session.vault ?? "", forType: .string)
             }
-            if let url = editor.location {
+            if let url = editor.session.location {
                 Button("Показать в Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
             }
             Button("Закрыть", role: .cancel) {}
         } message: {
-            Text(editor.location.map {
+            Text(editor.session.location.map {
                 "\($0.path)\n\nСохранённые заметки — обычные файлы в этой папке. Они останутся, если удалить Axonory. Чтобы вернуться к ним, выберите «Открыть хранилище…» и укажите эту же папку. Скрытая папка .axonory хранит ID и предыдущие версии, не удаляйте её. Несохранённые черновики есть только на этом Mac."
             } ?? "Хранилище лежит внутри данных приложения и исчезнет вместе с ними. Чтобы держать заметки в своей папке, выберите «Сохранить копию в папке…».")
-            + Text("\n\nID: \(editor.vault ?? "")")
+            + Text("\n\nID: \(editor.session.vault ?? "")")
         }
     }
 }
 
-extension Editor {
+extension Session {
     var showsFiles: Bool { if case .folder = place?.route { true } else { false } }
 }
 
@@ -124,33 +124,33 @@ private struct Welcome: View {
                     Text("Где хранить заметки?").font(.largeTitle.weight(.semibold)).accessibilityAddTraits(.isHeader)
                     Text("Axonory работает с обычными файлами Markdown. Аккаунт не нужен.").foregroundStyle(.secondary)
                 }.padding(.bottom, 8)
-                if editor.slow { Text("Подождите…").foregroundStyle(.secondary) } else if !editor.message.isEmpty {
-                    Label(editor.message, systemImage: editor.parted ? "checkmark" : "exclamationmark.triangle")
-                        .foregroundStyle(editor.parted ? Color.primary : Color.warning)
+                if editor.writer.slow { Text("Подождите…").foregroundStyle(.secondary) } else if !editor.writer.message.isEmpty {
+                    Label(editor.writer.message, systemImage: editor.writer.parted ? "checkmark" : "exclamationmark.triangle")
+                        .foregroundStyle(editor.writer.parted ? Color.primary : Color.warning)
                         .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 }
                 card("Локальное хранилище", "folder", "Заметки лежат в папке, которую вы выберете на этом Mac.") {
                     HStack {
-                        Button("Создать новое…") { editor.createVault() }.buttonStyle(.borderedProminent)
-                        Button("Открыть существующее…") { editor.openVault() }
+                        Button("Создать новое…") { editor.vaults.create() }.buttonStyle(.borderedProminent)
+                        Button("Открыть существующее…") { editor.vaults.open() }
                     }.controlSize(.large).padding(.top, 6)
                     Text("Сохранённые заметки останутся в папке, даже если удалить Axonory. Чтобы вернуться к ним, нажмите «Открыть существующее…» и укажите ту же папку.")
                         .font(.callout).foregroundStyle(.secondary).padding(.top, 4)
                 }
                 card("Подключить сервер", "server.rack", "Синхронизация через ваш собственный сервер.") {} note: { "Скоро" }
                     .opacity(0.6).accessibilityElement(children: .combine).accessibilityHint("Пока недоступно")
-                if !editor.ids.isEmpty {
+                if !editor.vaults.ids.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Уже на этом Mac").font(.headline).padding(.top, 8).accessibilityAddTraits(.isHeader)
-                        ForEach(editor.ids, id: \.self) { id in
+                        ForEach(editor.vaults.ids, id: \.self) { id in
                             HStack {
-                                Button(editor.name(id)) { editor.select(.working(id)) }.buttonStyle(.link)
-                                Text(editor.links[id]?.shown ?? "внутри приложения").foregroundStyle(.secondary)
+                                Button(editor.vaults.name(id)) { editor.vaults.select(.working(id)) }.buttonStyle(.link)
+                                Text(editor.vaults.links[id]?.shown ?? "внутри приложения").foregroundStyle(.secondary)
                                     .lineLimit(1).truncationMode(.middle)
                                 Spacer(minLength: 8)
-                                Button(editor.links[id] == nil ? "Удалить…" : "Отключить…") { editor.askVaultRemoval(id) }
+                                Button(editor.vaults.links[id] == nil ? "Удалить…" : "Отключить…") { editor.vaults.askRemoval(id) }
                                     .controlSize(.small).fixedSize()
-                                    .accessibilityLabel((editor.links[id] == nil ? "Удалить " : "Отключить ") + editor.name(id))
+                                    .accessibilityLabel((editor.vaults.links[id] == nil ? "Удалить " : "Отключить ") + editor.vaults.name(id))
                             }
                         }
                     }

@@ -25,23 +25,23 @@ struct NoteView: View {
     private enum Loss { case draft, disk }
 
     var body: some View {
-        let session = editor.opened, path = Exact(doc.id.path), text = editor.draft
+        let session = editor.notes.opened, path = Exact(doc.id.path), text = editor.writer.draft
         VStack(alignment: .leading, spacing: 0) {
             bar
             Divider()
             properties
             notice
             // A view on its way out is updated once more and must not take the text of the next note.
-            PlainText(text: Binding(get: { session == editor.opened ? editor.draft : text }, set: { editor.edit($0, session: session) }), label: "Текст заметки",
-                      editable: editor.idle,
-                      page: Page(size: doc.source ? size - 2 : size, source: doc.source, mark: editor.marks[path]) {
-                          if session == editor.opened { editor.marks[path] = $0 }
-                      }, accepts: { editor.idle && session == editor.opened }) {
-                editor.wanted = .list
+            PlainText(text: Binding(get: { session == editor.notes.opened ? editor.writer.draft : text }, set: { editor.notes.edit($0, session: session) }), label: "Текст заметки",
+                      editable: editor.writer.idle,
+                      page: Page(size: doc.source ? size - 2 : size, source: doc.source, mark: editor.notes.marks[path]) {
+                          if session == editor.notes.opened { editor.notes.marks[path] = $0 }
+                      }, accepts: { editor.writer.idle && session == editor.notes.opened }) {
+                editor.session.wanted = .list
             }
             .focused(column, equals: .detail)
             .overlay(alignment: .topLeading) {
-                if editor.draft.isEmpty {
+                if editor.writer.draft.isEmpty {
                     Text("Начните писать").font(.system(size: size)).foregroundStyle(.tertiary)
                         .padding(.leading, 24).padding(.top, 18).allowsHitTesting(false).accessibilityHidden(true)
                 }
@@ -53,7 +53,7 @@ struct NoteView: View {
         .alert(loss == .draft ? "Закрыть без записи?" : doc.missing ? "Убрать запись о заметке?" : "Взять версию с диска?",
                isPresented: Binding(get: { loss != nil }, set: { if !$0 { loss = nil } }), presenting: loss) { loss in
             Button(loss == .draft ? "Закрыть" : doc.missing ? "Убрать" : "Взять с диска", role: .destructive) {
-                if loss == .draft { editor.discard() } else { editor.settle(keepMine: false, session: session) }
+                if loss == .draft { editor.navigator.discard() } else { editor.notes.settle(keepMine: false, session: session) }
             }
             Button("Отмена", role: .cancel) {}
         } message: { loss in
@@ -65,15 +65,15 @@ struct NoteView: View {
     }
 
     /// The editor holds a text of the user, not only the version from the disk.
-    private var own: Bool { !editor.clean || editor.stored }
+    private var own: Bool { !editor.writer.clean || editor.writer.stored }
 
     // MARK: Path and state
 
     private var state: (text: String, symbol: String, warns: Bool)? {
-        if editor.saving { return ("Сохранение…", "pencil", false) }
-        if editor.stuck { return ("Черновик не записан", "exclamationmark.triangle", true) }
-        if editor.unsaved != nil, !doc.conflict { return ("Файл не сохранён", "exclamationmark.triangle", true) }
-        switch editor.keeping {
+        if editor.writer.saving { return ("Сохранение…", "pencil", false) }
+        if editor.writer.stuck { return ("Черновик не записан", "exclamationmark.triangle", true) }
+        if editor.writer.unsaved != nil, !doc.conflict { return ("Файл не сохранён", "exclamationmark.triangle", true) }
+        switch editor.writer.keeping {
         case .writing: return ("Запись черновика…", "pencil", false)
         case .restored: return ("Черновик восстановлен", "pencil", false)
         case .written: return ("Черновик записан", "pencil", false)
@@ -101,7 +101,7 @@ struct NoteView: View {
     /// The order of the file is not known here, so the familiar names go first.
     private var fields: [(key: String, value: String)] {
         let known = ["type", "title", "project", "status", "priority", "tags"]
-        return (editor.header?.properties ?? [:]).map { ($0.key, $0.value.words) }.sorted {
+        return (editor.writer.header?.properties ?? [:]).map { ($0.key, $0.value.words) }.sorted {
             let a = known.firstIndex(of: $0.0) ?? known.count, b = known.firstIndex(of: $1.0) ?? known.count
             return a == b ? $0.0 < $1.0 : a < b
         }
@@ -115,7 +115,7 @@ struct NoteView: View {
                 Spacer(minLength: 0)
                 yaml("Скрыть YAML")
             }
-        } else if editor.header?.invalidHeader == true {
+        } else if editor.writer.header?.invalidHeader == true {
             strip {
                 Label("Свойства не распознаны", systemImage: "exclamationmark.triangle").foregroundStyle(Color.warning)
                 Spacer(minLength: 0)
@@ -144,8 +144,8 @@ struct NoteView: View {
     }
 
     private func yaml(_ title: String) -> some View {
-        Button(title, action: editor.toggleSource).controlSize(.small).fixedSize().disabled(!editor.settledNote)
-            .help(editor.settledNote ? "" : "Доступно без несохранённых правок")
+        Button(title, action: editor.notes.toggleSource).controlSize(.small).fixedSize().disabled(!editor.session.settledNote)
+            .help(editor.session.settledNote ? "" : "Доступно без несохранённых правок")
     }
 
     private func table(_ fields: [(key: String, value: String)]) -> some View {
@@ -173,17 +173,17 @@ struct NoteView: View {
 
     // MARK: Trouble
 
-    private var copy: some View { Button("Скопировать текст", action: editor.copyText) }
+    private var copy: some View { Button("Скопировать текст", action: editor.notes.copyText) }
 
     /// Stays above the text and never covers it.
     @ViewBuilder private var notice: some View {
-        let session = editor.opened
+        let session = editor.notes.opened
         Group {
-            if editor.stuck {
+            if editor.writer.stuck {
                 Notice(title: "Ошибка записи черновика", text: say("Не закрывайте редактор: последний текст есть только здесь. Выберите, что с ним сделать.")) {
-                    Button("Повторить запись черновика", action: editor.retryDraft).buttonStyle(.borderedProminent)
+                    Button("Повторить запись черновика", action: editor.notes.retryDraft).buttonStyle(.borderedProminent)
                     copy
-                    if editor.working { Button("Сохранить мой текст отдельно") { editor.settle(keepMine: true, session: session) } }
+                    if editor.session.working { Button("Сохранить мой текст отдельно") { editor.notes.settle(keepMine: true, session: session) } }
                     Button("Закрыть без записи…") { loss = .draft }
                 }
             } else if doc.conflict {
@@ -192,19 +192,19 @@ struct NoteView: View {
                         : doc.missing ? "Черновика нет. Запись о заметке можно убрать из хранилища."
                         : "В редакторе версия с диска. Примите её, чтобы продолжить работу.")) {
                     if own {
-                        Button("Сохранить мой текст отдельно") { editor.settle(keepMine: true, session: session) }
+                        Button("Сохранить мой текст отдельно") { editor.notes.settle(keepMine: true, session: session) }
                             .buttonStyle(.borderedProminent)
                         Button(doc.missing ? "Удалить черновик и запись…" : "Взять версию с диска…") { loss = .disk }
                     } else if doc.missing {
                         Button("Убрать запись…") { loss = .disk }.buttonStyle(.borderedProminent)
                     } else {
-                        Button("Принять версию с диска") { editor.settle(keepMine: false, session: session) }
+                        Button("Принять версию с диска") { editor.notes.settle(keepMine: false, session: session) }
                             .buttonStyle(.borderedProminent)
                     }
                 }
-            } else if let reason = editor.unsaved {
+            } else if let reason = editor.writer.unsaved {
                 Notice(title: "Файл не сохранён", text: reason) {
-                    Button("Повторить сохранение", action: editor.save).buttonStyle(.borderedProminent).disabled(!editor.canSave)
+                    Button("Повторить сохранение", action: editor.notes.save).buttonStyle(.borderedProminent).disabled(!editor.writer.canSave)
                     copy
                 }
             }
@@ -213,7 +213,7 @@ struct NoteView: View {
     }
 
     /// The last attempt to settle the trouble may have failed too.
-    private func say(_ text: String) -> String { editor.unsaved.map { text + "\n" + $0 } ?? text }
+    private func say(_ text: String) -> String { editor.writer.unsaved.map { text + "\n" + $0 } ?? text }
 }
 
 /// The size of the text in the editor. YAML is two points smaller.

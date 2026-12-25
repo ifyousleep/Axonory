@@ -1,0 +1,115 @@
+package com.ifyou.axonory
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.ifyou.axonory.texts.message
+import com.ifyou.axonory.vault.Version
+import com.ifyou.axonory.workflow.*
+
+/** Deletion and the trash. The core decides, the questions are asked before. */
+internal class TrashController(
+    private val session: Session, private val notes: NoteController, private val projects: ProjectController
+) {
+    private val writer = session.writer
+
+    var removing by mutableStateOf<Removing?>(null)
+    var bin by mutableStateOf<Bin?>(null)
+        private set
+
+    /** The question names what a deletion touches, so the lists are read first. */
+    fun ask(version: Version?) {
+        val current = session.workflow ?: return
+        if (version == null) return
+        val project = session.projectName ?: session.lastProject
+        writer.perform("Не удалось проверить, что затронет удаление.", { current.show(project, null) }) { result ->
+            val board = result.board
+            val note = board?.note(version.noteId)
+            when {
+                board == null -> writer.message = result.message
+                note?.version != version -> writer.message = "Файл изменился. Откройте его заново."
+                else -> removing = Removing(version, note.heading, board.impact(version.noteId))
+            }
+        }
+    }
+
+    fun delete() {
+        val form = removing ?: return
+        val current = session.workflow ?: return
+        val store = session.own ?: return
+        val project = session.projectName ?: session.lastProject
+        val path = session.folder
+        session.capturedId = null
+        writer.perform("Удаление не подтверждено. Проверьте список и корзину.", {
+            current.remove(project, Delete(form.version, form.target)) to runCatching { store.list(path) }.getOrNull()
+        }, failed = { removing = null }) { (removed, items) ->
+            removing = null
+            val fresh = removed.result.board
+            val name = session.projectName
+            val details = session.task
+            when {
+                !removed.done && details != null && writer.document == null ->
+                    return@perform projects.open(requireNotNull(name), details.note.version.noteId, notice = removed.message)
+                !removed.done -> {
+                    session.review = session.review?.refreshed(fresh)
+                    if (session.section != Section.NOTES || name != null) session.board = fresh
+                }
+                session.review != null -> {
+                    notes.close()
+                    session.review = null
+                    session.board = fresh
+                }
+                name != null && !session.cardFromNote -> {
+                    notes.close()
+                    val left = details != null && fresh?.project == name
+                    projects.reset()
+                    if (left) session.projectName = name
+                    session.board = fresh
+                    session.lastProject = fresh?.project
+                }
+                else -> {
+                    projects.reset()
+                    notes.showFolder(path, items)
+                }
+            }
+            writer.message = removed.message
+        }
+    }
+
+    fun open() {
+        val current = session.workflow ?: return
+        writer.perform("Корзина не прочитана.", { current.trash() }) {
+            bin = Bin(it.items)
+            if (it.items == null) writer.message = "Корзина не прочитана. Проверьте доступ к хранилищу."
+        }
+    }
+
+    /** Another vault has a trash of its own. */
+    fun forget() {
+        bin = null
+    }
+
+    fun close() {
+        if (writer.busy) return
+        bin = null
+        writer.message = ""
+    }
+
+    fun restore(item: Trashed) = change(Restore(item.version))
+    fun purge(item: Trashed) = change(Purge(item.version))
+
+    private fun change(command: Removal) {
+        val current = session.workflow ?: return
+        val store = session.storage ?: return
+        val project = session.lastProject
+        val path = session.folder
+        writer.perform("Действие не подтверждено. Откройте корзину заново.", {
+            val result = current.remove(project, command)
+            Triple(result, current.trash(), runCatching { store.list(path) }.getOrNull())
+        }) { (result, trash, items) ->
+            bin = Bin(trash.items)
+            session.list(items)
+            writer.message = result.message
+        }
+    }
+}

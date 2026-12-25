@@ -12,4 +12,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "Axonory"
-include(":shared", ":androidApp")
+include(":core:domain", ":core:application", ":core:data", ":core:contract", ":shared", ":androidApp")

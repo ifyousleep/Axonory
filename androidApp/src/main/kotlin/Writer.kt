@@ -1,0 +1,164 @@
+package com.ifyou.axonory
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.TextFieldValue
+import com.ifyou.axonory.files.Refusal
+import com.ifyou.axonory.files.VaultError
+import com.ifyou.axonory.notes.Document
+import com.ifyou.axonory.notes.Outcome
+import com.ifyou.axonory.texts.text
+import java.util.concurrent.Executor
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+
+private class DraftError : Exception()
+
+/** What a system picker has asked for while the writer was busy. The order is that of their start. */
+internal enum class Request { IMPORT, FOLDER, EXPORT }
+
+/** The single writer of the window together with the text it must not lose.
+ * Every operation runs on one worker, and the draft of the open note is written before it.
+ * The state belongs to the main thread, that is to the scope. */
+internal class Writer(private val scope: CoroutineScope, private val worker: Executor) {
+    var document by mutableStateOf<Document?>(null)
+        private set
+    var draft by mutableStateOf(TextFieldValue())
+        private set
+    var status by mutableStateOf(NoteStatus())
+        private set
+    var message by mutableStateOf("")
+    var busy by mutableStateOf(false)
+        private set
+    /** Typing stays possible while a save runs. */
+    var saving by mutableStateOf(false)
+        private set
+
+    /** A newer number makes a draft that still waits for the worker obsolete. */
+    @Volatile private var revision = 0
+    /** The session a running save leads to. Used on the worker only. */
+    private var successor: Document? = null
+    private val requests = sortedMapOf<Request, () -> Unit>()
+
+    fun open(doc: Document, value: TextFieldValue) {
+        document = doc
+        draft = value
+        status = NoteStatus.opened(doc)
+    }
+
+    fun close() {
+        document = null
+        draft = TextFieldValue()
+        status = NoteStatus()
+    }
+
+    /** The picker returns after the process may have been recreated, so a busy writer finishes first. */
+    fun later(request: Request, action: () -> Unit) {
+        requests[request] = action
+    }
+
+    /** Keep writes the draft of the open note first and refuses to go on without it. */
+    fun <T> perform(
+        error: String, work: () -> T, failed: () -> Unit = {}, keep: Boolean = true, apply: (T) -> Unit
+    ) {
+        if (busy) return
+        val doc = document.takeIf { keep }
+        val value = draft.text
+        busy = true
+        message = ""
+        revision++
+        worker.execute {
+            val result = runCatching {
+                if (doc?.checkpoint(value) == false) throw DraftError()
+                work()
+            }
+            scope.launch {
+                busy = false
+                saving = false
+                if (doc != null) status = if (result.exceptionOrNull() is DraftError) status.rejected(leaving = true)
+                    else status.checkpointed(doc, value)
+                result.fold(apply) {
+                    val problem = (it as? VaultError)?.result?.problem
+                    message = when {
+                        it is DraftError -> "" // the editor explains it together with the choices
+                        it is Refusal -> it.message.orEmpty()
+                        problem != null -> "$error ${problem.text}"
+                        else -> error
+                    }
+                    failed()
+                }
+                for (request in Request.entries) if (!busy) requests.remove(request)?.invoke()
+            }
+        }
+    }
+
+    fun type(value: TextFieldValue) {
+        val doc = document ?: return
+        if (value.text == draft.text) {
+            draft = value
+            return
+        }
+        if (busy && !saving) return
+        draft = value
+        message = ""
+        status = status.typed()
+        keep(doc)
+    }
+
+    fun retry() {
+        val doc = document ?: return
+        if (!busy) keep(doc)
+    }
+
+    /** Next is read on the worker after the save. Saved gets it only when the note goes on in a new session. */
+    fun <T> save(next: (Outcome) -> T, saved: (Outcome, T) -> Unit) {
+        val doc = document ?: return
+        val value = draft.text
+        if (busy || doc.conflict || value == doc.body) return
+        saving = true
+        status = status.copy(phase = Phase.SAVING, failure = null)
+        perform("Ошибка записи.", {
+            successor = doc
+            val outcome = doc.save(value)
+            successor = outcome.document
+            outcome to next(outcome)
+        }, keep = false, failed = { keep(doc) }) { (outcome, result) ->
+            val latest = draft.text == value
+            status = status.finished(outcome, latest)
+            if (outcome.success) {
+                document = outcome.document
+                if (latest) draft = draft.withText(outcome.document.initial)
+                saved(outcome, result)
+            }
+            // A recovered save may leave nothing to write except the draft that is no longer needed.
+            if (!latest || !outcome.success && value == outcome.document.body) keep(outcome.document)
+        }
+    }
+
+    /** One of the choices in a conflict. The text is not written before it, the choice itself decides about the draft. */
+    fun <T> settle(work: (Document, String) -> Pair<Outcome, T>, copy: Boolean, settled: (Outcome, T) -> Unit) {
+        val doc = document ?: return
+        val value = draft.text
+        perform("Не удалось завершить действие.", { work(doc, value) }, keep = false, failed = { keep(doc) }) { (outcome, next) ->
+            if (!outcome.removed && !outcome.success) status = status.settled(outcome, value.takeIf { copy })
+            settled(outcome, next)
+        }
+    }
+
+    private fun keep(opened: Document) {
+        val value = draft.text
+        val version = ++revision
+        val waiting = saving
+        worker.execute {
+            if (version != revision) return@execute
+            val doc = successor.takeIf { waiting } ?: opened
+            fun report(next: () -> NoteStatus) {
+                scope.launch { if (revision == version) status = next() }
+            }
+            report { status.copy(phase = Phase.WRITING) }
+            val success = doc.checkpoint(value)
+            report { if (success) status.checkpointed(doc, value) else status.rejected() }
+        }
+    }
+}

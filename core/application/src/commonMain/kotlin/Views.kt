@@ -1,0 +1,143 @@
+package com.ifyou.axonory.views
+
+import com.ifyou.axonory.vault.nfc
+import com.ifyou.axonory.vault.Problem
+import com.ifyou.axonory.vault.Status
+import com.ifyou.axonory.knowledge.*
+import com.ifyou.axonory.workflow.*
+
+class TaskRow(note: KnowledgeNote) {
+    val label = listOfNotNull(note.priority?.token, note.title, note.path).joinToString(" · ")
+    val change = ChangeStatus(note.version, if (note.status == TaskStatus.DONE) TaskStatus.OPEN else TaskStatus.DONE)
+}
+
+class InboxRow(note: KnowledgeNote) {
+    val expected = note.version
+    val text = requireNotNull(note.inboxPreview)
+}
+
+/** What a deletion of a project touches. Its cards stay unless the user moves them. */
+class Impact(val project: String, val tasks: Int, val notes: Int, val targets: List<KnowledgeNote>) {
+    val cards = tasks + notes
+}
+
+class Backlog(private val index: KnowledgeIndex, selected: String?, val unread: List<Problem> = emptyList()) {
+    /** Structured fields from this snapshot. Clients must not parse TaskRow.label. */
+    fun note(id: String): KnowledgeNote? = index.get(id)
+
+    private val notes = index.query()
+    val projectNotes = notes.filter { it.type == "project" && it.project != null }
+    private val byName = projectNotes.groupBy { projectKey(requireNotNull(it.project)) }
+    val destinations = byName.values.mapNotNull { it.singleOrNull() }
+        .filter { validProject(requireNotNull(it.project)) }
+    /** Null for everything but the only description of a project. Deleting one of several leaves the project. */
+    fun impact(noteId: String): Impact? {
+        val note = index.get(noteId)?.takeIf { it.type == "project" } ?: return null
+        val project = note.project?.takeIf { byName[projectKey(it)]?.size == 1 } ?: return null
+        val cards = index.cards(project)
+        val tasks = cards.count { it.type == "task" }
+        return Impact(project, tasks, cards.size - tasks, destinations.filter { it.version != note.version }.sortedBy { it.project })
+    }
+    /** The description that a deletion of the project removes. */
+    fun description(project: String) = projectNotes.singleOrNull { it.project == project }
+    fun hasDescription(name: String) = projectKey(name) in byName
+    private val paths by lazy { notes.mapTo(mutableSetOf()) { nfc(it.path).lowercase() } }
+    fun containsPath(path: String) = nfc(path).lowercase() in paths
+
+    val taskCount = notes.count { it.type == "task" }
+    /** Everything that is neither a project nor a task. */
+    val noteCount = notes.count { it.type != "task" && it.type != "project" }
+    /** Nothing has been written yet, so the window offers the first step. */
+    val blank = notes.isEmpty() && unread.isEmpty()
+
+    /** Notes with a property that must be fixed by hand. */
+    val invalid = notes.filter { it.issue != null }
+    val projects = notes.filter { it.type == "task" || it.type == "project" }.mapNotNull { it.project }.distinct().sorted()
+    val project = selected?.takeIf { it in projects } ?: projects.firstOrNull()
+    val inbox = index.query(NoteQuery(type = "note")).filter { it.inboxPreview != null }.map(::InboxRow)
+    /** Notes that describe the selected project, whatever the spelling. More than one must be sorted out as files. */
+    val descriptions = project?.let { byName[projectKey(it)] }.orEmpty()
+    val destination = descriptions.singleOrNull()
+        ?.takeIf { it.project == project && index.projectName(it.version) != null }?.version
+    /** Why Inbox notes cannot be assigned to the selected project. */
+    val obstacle = when {
+        destination != null -> null
+        descriptions.size > 1 -> Obstacle.SEVERAL_DESCRIPTIONS
+        descriptions.isEmpty() -> Obstacle.NO_DESCRIPTION
+        descriptions.single().project == project -> Obstacle.BAD_NAME
+        else -> Obstacle.OTHER_SPELLING
+    }
+    private val tasks = if (project == null) emptyList() else index.query(NoteQuery(project, "task"))
+    val openTasks = tasks.filter { it.status != null && it.status != TaskStatus.DONE }.map(::TaskRow)
+    val doneTasks = tasks.filter { it.status == TaskStatus.DONE }.map(::TaskRow)
+}
+
+enum class Obstacle { NO_DESCRIPTION, SEVERAL_DESCRIPTIONS, OTHER_SPELLING, BAD_NAME }
+
+/** DONE is the only confirmation. */
+enum class BoardReply {
+    DONE,
+    /** Not confirmed. The lists are read again and show what is there. */
+    REFUSED,
+    /** Not confirmed, yet a note with the key of the thought exists. */
+    TAKEN,
+    /** Neither the command nor the lists can be trusted, there is no board. */
+    UNREAD
+}
+
+class BoardResult(
+    val board: Backlog?, val reply: BoardReply, val status: Status,
+    /** The note that keeps the board from loading, when it is known. */
+    val problem: Problem? = null,
+    val captured: Boolean = false
+) {
+    val confirmed get() = reply == BoardReply.DONE
+}
+
+/** The board is read again after every attempt, so it is current even after a refusal. */
+class Removed(val done: Boolean, val outcome: RemovalOutcome, val result: BoardResult)
+
+/** One instance per open vault. Re-entering the board always scans committed files. */
+class BoardController(private val store: NoteStore) {
+    private val workspace = Workspace(store)
+
+    // A retry from either shell keeps the same UUID until confirmation.
+    private var pending: Capture? = null
+    fun capture(text: String): Capture = captureAgain(store.identity, text, pending).also { pending = it }
+
+    fun trash(): TrashList = workspace.trash()
+
+    fun remove(project: String?, command: Removal): Removed {
+        val result = workspace.execute(command)
+        return Removed(result.status == Status.OK, result.outcome, show(project, null))
+    }
+
+    fun show(project: String?, change: WorkflowCommand?): BoardResult {
+        val status = when (change) {
+            null -> workspace.rebuild()
+            is ChangeStatus -> workspace.execute(change).status
+            is ChangePriority -> workspace.execute(change).status
+            is AssignProject -> workspace.execute(change).status
+            is CreateProject -> workspace.execute(change).status
+            is Capture -> workspace.execute(change).status
+            // Keyboards append a space after a suggestion. The command itself accepts trimmed titles only.
+            is Triage -> workspace.execute(change.copy(title = change.title.trim())).status
+            is CreateTask -> workspace.execute(change).status
+        }
+        val inboxCommand = change is Capture || change is Triage
+        val refreshed = status != Status.OK && inboxCommand && workspace.rebuild() == Status.OK
+        if (status != Status.OK && !refreshed) {
+            return BoardResult(null, BoardReply.UNREAD, status, workspace.problem?.takeIf { change == null })
+        }
+        val index = checkNotNull(workspace.index)
+        val board = Backlog(index, project, workspace.skipped)
+        val captured = change is Capture && status == Status.OK
+        if (captured && pending == change) pending = null
+        val reply = when {
+            !refreshed -> BoardReply.DONE
+            change is Capture && index.get(change.noteId) != null -> BoardReply.TAKEN
+            else -> BoardReply.REFUSED
+        }
+        return BoardResult(board, reply, status, captured = captured)
+    }
+}

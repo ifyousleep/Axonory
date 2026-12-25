@@ -47,45 +47,45 @@ private struct CaptureForm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let refusal = editor.refusal {
+            if let refusal = editor.inbox.refusal {
                 Notice(title: "Запись не подтверждена", text: refusal.reason) {
                     if let path = refusal.path {
                         Button("Открыть заметку") {
-                            editor.go(.folder(Exact(Paths.shared.parent(path: path))), .note(Exact(path)), focus: .detail)
+                            editor.navigator.go(.folder(Exact(Paths.shared.parent(path: path))), .note(Exact(path)), focus: .detail)
                             showWindow()
                         }
                     } else {
                         Button("Проверить Inbox") {
-                            editor.go(.inbox, focus: .list)
+                            editor.navigator.go(.inbox, focus: .list)
                             showWindow()
                         }
                     }
-                    if refusal.present { Button("Очистить", action: editor.forget) }
+                    if refusal.present { Button("Очистить", action: editor.inbox.forget) }
                 }.padding([.horizontal, .top], 14)
             }
-            PlainText(text: $editor.thought, label: "Мысль", editable: !editor.capturing) { editor.composing = false }
+            PlainText(text: editor.inbox.bind(\.thought), label: "Мысль", editable: !editor.writer.capturing) { editor.inbox.composing = false }
                 .overlay(alignment: .topLeading) {
-                    if editor.thought.isEmpty {
+                    if editor.inbox.thought.isEmpty {
                         Text("Что хотите запомнить?").font(.system(size: 15)).foregroundStyle(.tertiary)
                             .padding(.leading, 16).padding(.top, 12).allowsHitTesting(false).accessibilityHidden(true)
                     }
                 }
             HStack(spacing: 8) {
                 Image(systemName: "square.3.layers.3d").accessibilityHidden(true)
-                Text(editor.working ? editor.store?.label ?? "" : "Демо не принимает записи")
+                Text(editor.session.working ? editor.session.store?.label ?? "" : "Демо не принимает записи")
                     .lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 8)
-                Text(editor.capturing && editor.slow ? "Отправка…" : "⌘↩").accessibilityHidden(!editor.capturing)
-                Button(editor.repeating ? "Повторить" : "В Inbox") {
+                Text(editor.writer.capturing && editor.writer.slow ? "Отправка…" : "⌘↩").accessibilityHidden(!editor.writer.capturing)
+                Button(editor.inbox.repeating ? "Повторить" : "В Inbox") {
                     PlainText.finish()
-                    editor.capture()
+                    editor.inbox.capture()
                 }
                     .keyboardShortcut(.return, modifiers: .command).buttonStyle(.borderedProminent)
-                    .disabled(!editor.canCapture)
+                    .disabled(!editor.inbox.canCapture)
             }
             .font(.callout).foregroundStyle(.secondary).padding(14)
         }
-        .frame(minWidth: 380, maxWidth: .infinity, minHeight: editor.refusal == nil ? 200 : 310, maxHeight: .infinity)
+        .frame(minWidth: 380, maxWidth: .infinity, minHeight: editor.inbox.refusal == nil ? 200 : 310, maxHeight: .infinity)
         .background(Color(nsColor: .textBackgroundColor))
     }
 }
@@ -113,7 +113,7 @@ final class CapturePanel: NSObject, NSWindowDelegate {
         self.editor = editor
         super.init()
         // Every assignment counts, so that a repeated ⌘N brings the open panel back to the keyboard.
-        link = editor.$composing.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] open in
+        link = editor.inbox.$composing.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] open in
             if open { self?.show() } else { self?.hide() }
         }
     }
@@ -130,8 +130,8 @@ final class CapturePanel: NSObject, NSWindowDelegate {
             }
         }
         if panel.parent == nil { window?.addChildWindow(panel, ordered: .above) }
-        defer { editor.quiet = false }
-        if editor.quiet { return panel.orderFront(nil) }
+        defer { editor.inbox.quiet = false }
+        if editor.inbox.quiet { return panel.orderFront(nil) }
         panel.makeKeyAndOrderFront(nil)
         if let text = panel.contentView.flatMap(Self.text) { panel.makeFirstResponder(text) }
     }
@@ -148,11 +148,11 @@ final class CapturePanel: NSObject, NSWindowDelegate {
         view as? NSTextView ?? view.subviews.lazy.compactMap(text).first
     }
 
-    func windowDidBecomeKey(_ notification: Notification) { editor.typing = true }
-    func windowDidResignKey(_ notification: Notification) { editor.typing = false }
+    func windowDidBecomeKey(_ notification: Notification) { editor.inbox.typing = true }
+    func windowDidResignKey(_ notification: Notification) { editor.inbox.typing = false }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        editor.composing = false
+        editor.inbox.composing = false
         return false
     }
 }
@@ -164,12 +164,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) { panel = CapturePanel(editor) }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard editor.leavesThought() else {
+        guard editor.inbox.leavesThought() else {
             // Closing the window quits the app. Staying means that the window comes back under the panel.
             if let window = vaultWindow, !window.isMiniaturized { window.makeKeyAndOrderFront(nil) }
             return .terminateCancel
         }
-        if editor.leave() { return .terminateNow }
+        if editor.writer.leave() { return .terminateNow }
         showWindow() // the text exists nowhere else
         return .terminateCancel
     }

@@ -1,12 +1,16 @@
 package com.ifyou.axonory
 
 import androidx.compose.ui.text.input.TextFieldValue
+import com.ifyou.axonory.files.PrivateFiles
+import com.ifyou.axonory.files.WorkingBrowser
+import com.ifyou.axonory.files.checked
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.sample.Sample
 import com.ifyou.axonory.vault.Status
-import com.ifyou.axonory.vault.WorkingFiles
+import com.ifyou.axonory.storage.WorkingFiles
 import com.ifyou.axonory.vault.Paths
-import com.ifyou.axonory.vault.WorkingVault
+import com.ifyou.axonory.storage.WorkingVault
+import com.ifyou.axonory.texts.message
 import com.ifyou.axonory.views.BoardController
 import com.ifyou.axonory.workflow.Classification
 import com.ifyou.axonory.workflow.CreateProject
@@ -49,7 +53,7 @@ class InboxStateTest {
 
     @Test fun reviewUsesExactRevisionAndProjectAndClearsPriorityForNotes() {
         val vault = vault()
-        val controller = BoardController(vault)
+        val controller = BoardController(vault.store)
         val before = controller.show("Лес", form.command(vault.identity)).board!!
         val entry = ReviewEntry(before.inbox.single(), "Озеро", "  Маршрут ", priority = Priority.HIGH)
         assertNull(entry.command(before))
@@ -73,7 +77,7 @@ class InboxStateTest {
 
     @Test fun repeatedSuccessfulCaptureAndStaleEntry() {
         val vault = vault()
-        val controller = BoardController(vault)
+        val controller = BoardController(vault.store)
         val project = CreateProject(Paths.document(vault.identity, "Озеро.md")!!, "Озеро")
         controller.show("Озеро", project)
         val sent = form.command(vault.identity)
@@ -108,7 +112,7 @@ class InboxStateTest {
             }
         })
         vault.initialize(Sample).checked()
-        val controller = BoardController(vault)
+        val controller = BoardController(vault.store)
         val failed = controller.show(null, sent)
         assertFalse(failed.captured)
         assertFalse(fail)

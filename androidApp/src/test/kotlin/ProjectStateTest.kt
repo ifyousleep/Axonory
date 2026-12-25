@@ -1,11 +1,15 @@
 package com.ifyou.axonory
 
+import com.ifyou.axonory.files.PrivateFiles
+import com.ifyou.axonory.files.WorkingBrowser
+import com.ifyou.axonory.files.checked
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.knowledge.TaskStatus
 import com.ifyou.axonory.sample.Sample
 import com.ifyou.axonory.vault.Status
-import com.ifyou.axonory.vault.WorkingFiles
-import com.ifyou.axonory.vault.WorkingVault
+import com.ifyou.axonory.storage.WorkingFiles
+import com.ifyou.axonory.storage.WorkingVault
+import com.ifyou.axonory.texts.destinationHint
 import com.ifyou.axonory.views.BoardController
 import com.ifyou.axonory.workflow.*
 import java.util.UUID
@@ -24,7 +28,7 @@ class ProjectStateTest {
     @Before fun init() {
         store = WorkingBrowser(WorkingVault(PrivateFiles(folder.newFolder(UUID.randomUUID().toString()).canonicalFile)))
         vault.initialize(Sample).checked()
-        controller = BoardController(vault)
+        controller = BoardController(vault.store)
     }
 
     private fun create(name: String): ProjectChoice {
@@ -51,6 +55,11 @@ class ProjectStateTest {
         assertEquals("Лес/Рюкзак.md", cmd.destination.path)
         assertNull(ready.copy(customPath = "../a.md").command(vault.identity))
         assertNotNull(ready.copy(customPath = "ё".repeat(65) + ".md").pathError(vault.identity, null))
+        val long = form.copy(title = "ё".repeat(200), priority = Priority.LOW)
+        assertNull(long.pathError(vault.identity, null))
+        assertEquals(120, long.path.encodeToByteArray().size)
+        assertNotNull(long.command(vault.identity))
+        assertNotNull(NewCard(title = "a\u2028b").titleError(null))
         assertNull(NewCard(title = "a/b").command(vault.identity))
         assertNull(NewCard(title = "  ").command(vault.identity))
     }
@@ -85,7 +94,7 @@ class ProjectStateTest {
         assertEquals(river.name, moved.task!!.note.project)
         assertEquals(first.path, moved.task.note.path)
         assertEquals(2, moved.board!!.openTasks.size)
-        val restored = BoardController(vault).show(lake.name, null).board!!
+        val restored = BoardController(vault.store).show(lake.name, null).board!!
         assertEquals(second.version, restored.openTasks.single().change.expected)
         assertEquals(other.version, restored.note(other.version.noteId)!!.version)
     }
@@ -122,7 +131,7 @@ class ProjectStateTest {
             }
         }))
         flaky.vault.initialize(Sample).checked()
-        val board = BoardController(flaky.vault)
+        val board = BoardController(flaky.vault.store)
         fun send(form: NewCard) = board.loadProject(flaky, form.project?.name ?: form.title, null,
             form.command(flaky.vault.identity)!!).also { result ->
             assertFalse(result.confirmed)
