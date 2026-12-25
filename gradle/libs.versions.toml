@@ -1,6 +1,6 @@
 [versions]
 kotlin = "2.5.0"
-agp = "9.4.0"
+agp = "9.5.3"
 metro = "1.6.1"
 mvikotlin = "4.4.0"
 detekt = "2.0.0-alpha.8"
