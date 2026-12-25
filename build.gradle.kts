@@ -8,8 +8,10 @@ plugins {
 val layers = mapOf(
     ":core:domain" to emptySet(),
     ":core:application" to setOf(":core:domain"),
+    // MVIKotlin runs the stores and stays inside this module.
+    ":core:presentation" to setOf(":core:application", "com.arkivanov.mvikotlin:mvikotlin", "com.arkivanov.mvikotlin:mvikotlin-main"),
     ":core:data" to setOf(":core:application"),
-    ":shared" to setOf(":core:domain", ":core:application", ":core:data"),
+    ":shared" to setOf(":core:domain", ":core:application", ":core:presentation", ":core:data"),
     // For tests only. The Mac framework of the contract holds the whole core.
     ":core:contract" to setOf(":core:application", ":shared")
 )
@@ -52,7 +54,7 @@ val checkBoundaries = tasks.register("checkBoundaries") {
             .flatMap { it.dependencies }.filterIsInstance<ProjectDependency>().map { it.path }.toSet()
     }
     // Names of files are data, so the storage may have such strings.
-    val wordless = setOf(":core:domain", ":core:application")
+    val wordless = setOf(":core:domain", ":core:application", ":core:presentation")
     val words = Regex("\"[^\"\\n]*[а-яёА-ЯЁ]")
     doLast {
         val problems = mutableListOf<String>()

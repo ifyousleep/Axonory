@@ -1,7 +1,7 @@
 plugins { kotlin("multiplatform") }
 
 // The one entrance for both apps. It puts the layers together and adds no rules of its own.
-val layers = listOf(":core:domain", ":core:application", ":core:data")
+val layers = listOf(":core:domain", ":core:application", ":core:presentation", ":core:data")
 
 kotlin {
     jvm()

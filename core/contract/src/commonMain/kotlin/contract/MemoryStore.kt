@@ -1,0 +1,105 @@
+package com.ifyou.axonory.contract
+
+import com.ifyou.axonory.knowledge.*
+import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.workflow.*
+
+/** Notes in memory, without files and without Markdown. */
+class MemoryStore : NoteStore {
+    override val identity = "memory"
+    val notes = linkedMapOf<String, KnowledgeNote>()
+    val bin = linkedMapOf<String, KnowledgeNote>()
+    /** Refuses a step before anything changes. */
+    var refuse: (path: String) -> Status? = { null }
+    private var clock = 0L
+
+    private fun version(id: String, path: String) = Version(Paths.document(identity, path)!!, id, (++clock).toString())
+    private fun taken(path: String) = notes.values.any { nfc(it.path).lowercase() == nfc(path).lowercase() }
+    private fun put(id: String, path: String, fields: Map<String, String>, preview: String?, lead: String? = preview?.let(::leadLine)) = Written(Status.OK,
+        KnowledgeNote(version(id, path), fields.mapValues { Property.Scalar(it.value) }, false, emptyList(),
+            preview.takeIf { fields["type"] == "note" && fields["status"] == "inbox" }, lead).also { notes[id] = it })
+
+    override fun recall(visit: (KnowledgeNote) -> Unit) = refuse("") == null && scan(null, visit).status == Status.OK
+    override fun scan(watch: ((Int, Int) -> Boolean)?, visit: (KnowledgeNote) -> Unit): Scan {
+        refuse("")?.let { return Scan(it) }
+        scans++
+        notes.values.forEach(visit)
+        seen = notes.toMap()
+        return Scan(Status.OK)
+    }
+
+    var scans = 0
+    private var seen: Map<String, KnowledgeNote>? = null
+    override fun update(visit: (KnowledgeNote) -> Unit, gone: (String) -> Unit): Scan {
+        val last = seen ?: return Scan(Status.CONFLICT)
+        refuse("")?.let { return Scan(it) }
+        notes.values.filter { last[it.version.noteId] !== it }.forEach(visit)
+        (last.keys - notes.keys).forEach(gone)
+        seen = notes.toMap()
+        return Scan(Status.OK)
+    }
+
+    override fun holds(version: Version) = notes[version.noteId]?.version == version
+
+    override fun create(noteId: String, path: String, content: NewNote): Written {
+        refuse(path)?.let { return Written(it) }
+        if (noteId in notes || noteId in bin || taken(path)) return Written(Status.CONFLICT)
+        return when (content) {
+            is NewNote.Project -> put(noteId, path, mapOf("type" to "project", "project" to content.name), null)
+            is NewNote.Task -> put(noteId, path, mapOf("type" to "task", "title" to content.title,
+                "project" to content.project, "status" to "open", "priority" to content.priority.token), null)
+            is NewNote.Filed -> put(noteId, path, mapOf("type" to "note", "title" to content.title,
+                "project" to content.project, "status" to "filed"), content.title)
+            is NewNote.Thought -> put(noteId, path, mapOf("type" to "note", "status" to "inbox"), content.text)
+        }
+    }
+
+    override fun change(note: KnowledgeNote, fields: Map<NoteField, String>): Written {
+        refuse(note.path)?.let { return Written(it) }
+        val old = notes[note.version.noteId]?.takeIf { it.version == note.version } ?: return Written(Status.CONFLICT)
+        val values = old.properties.mapValues { (it.value as Property.Scalar).value } + fields.mapKeys { it.key.key }
+        return put(note.version.noteId, note.path, values, old.inboxPreview, old.lead)
+    }
+
+    override fun accepts(note: KnowledgeNote, fields: Map<NoteField, String>) = holds(note.version)
+
+    override fun move(version: Version, path: String): Written {
+        refuse(path)?.let { return Written(it) }
+        val old = notes[version.noteId]?.takeIf { it.version == version } ?: return Written(Status.CONFLICT)
+        notes -= version.noteId
+        if (taken(path)) return Written(Status.CONFLICT, problem = Problem(path, Reason.PATH_TAKEN)).also { notes[version.noteId] = old }
+        return Written(Status.OK, old.copy(version = version(version.noteId, path)).also { notes[version.noteId] = it })
+    }
+
+    override fun delete(version: Version): Written {
+        refuse(version.address.path)?.let { return Written(it) }
+        if (version.noteId in bin) return Written(Status.OK)
+        val note = notes[version.noteId]?.takeIf { it.version == version } ?: return Written(Status.CONFLICT)
+        notes -= version.noteId
+        bin[version.noteId] = note
+        return Written(Status.OK)
+    }
+
+    override fun restore(version: Version): Written {
+        val note = bin.remove(version.noteId) ?: return Written(Status.CONFLICT)
+        val path = if (taken(note.path)) note.path.dropLast(3) + " 2.md" else note.path
+        val values = note.properties.mapValues { (it.value as Property.Scalar).value }
+        return put(version.noteId, path, values, note.inboxPreview)
+    }
+
+    override fun purge(version: Version): Written {
+        bin -= version.noteId
+        return Written(Status.OK)
+    }
+
+    override fun trash(visit: (Version, Long, KnowledgeNote?) -> Unit): Scan {
+        refuse(BIN)?.let { return Scan(it) }
+        bin.values.reversed().forEach { visit(it.version, 0, it) }
+        return Scan(Status.OK)
+    }
+
+    companion object {
+        /** What refuse gets instead of a path when the trash is read. */
+        const val BIN = "trash"
+    }
+}
