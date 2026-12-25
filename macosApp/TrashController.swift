@@ -41,7 +41,7 @@ final class TrashController: ObservableObject {
                 writer.message = "Файл изменился. Выберите его заново."
                 return
             }
-            removing = Removing(version: version, title: note.heading, impact: board.impact(noteId: version.noteId))
+            removing = Removing(version: version, title: note.displayTitle, impact: board.impact(noteId: version.noteId))
         }
     }
 

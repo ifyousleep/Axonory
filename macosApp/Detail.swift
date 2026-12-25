@@ -39,7 +39,7 @@ struct Detail: View {
                         ToolbarItem(placement: .primaryAction) {
                             Menu("Действия", systemImage: "ellipsis") {
                                 Button(doc.source ? "Скрыть YAML" : "Править YAML", action: editor.notes.toggleSource)
-                                Button("Перенести…") { editor.forms.move() }
+                                Button("Переименовать или перенести…") { editor.forms.move() }
                                 Divider()
                                 Button("Удалить…") { editor.trash.ask(doc.version) }
                             }.menuIndicator(.hidden).disabled(!editor.session.settledNote)

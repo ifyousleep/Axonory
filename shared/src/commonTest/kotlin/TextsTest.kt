@@ -17,6 +17,14 @@ class TextsTest {
         assertTrue(report.endsWith("5.md · файл не читается; … Имя изменено: 1. а?.md · сохранён как а-.md"))
     }
 
+    @Test fun rowsShowTitlesAndNameFilesOnlyWhenItHelps() {
+        val id = "Inbox-0f8fad5b-d9cb-469f-a165-70867728950e.md"
+        val rows = fileRows(listOf(Item("План", true), Item("а.md", false, heading = "План"), Item("б.md", false, heading = "План"),
+            Item("Чай.md", false, heading = "Чай"), Item(id, false, heading = "Мысль"), Item(id, false), Item("демо.md", false)))
+        assertEquals(listOf("План" to null, "План" to "а.md", "План" to "б.md", "Чай" to null, "Мысль" to null,
+            "Без названия" to null, "демо" to null), rows.map { it.title to it.detail })
+    }
+
     @Test fun everyReasonHasItsOwnWords() {
         assertEquals(Reason.entries.size, Reason.entries.map { Problem("a.md", it, "b.md").text }.toSet().size)
         assertEquals(OpenNotice.entries.size, OpenNotice.entries.map { it.text }.toSet().size)
@@ -34,6 +42,8 @@ class TextsTest {
     @Test fun boardExplainsOnlyWhatIsNotConfirmed() {
         fun message(reply: BoardReply, problem: Problem? = null) = BoardResult(null, reply, Status.ACCESS, problem).message
         assertEquals("", message(BoardReply.DONE))
+        assertEquals("Не подтверждено: a.md · путь занят. Список перечитан.", BoardResult(null, BoardReply.REFUSED,
+            Status.CONFLICT, refusal = Problem("a.md", Reason.PATH_TAKEN)).message)
         assertTrue("(ACCESS)" in message(BoardReply.REFUSED) && "UUID уже занят" in message(BoardReply.TAKEN))
         assertEquals("Бэклог недоступен (ACCESS). Проверьте файл, ревизию и черновик. Откройте бэклог снова.",
             message(BoardReply.UNREAD))

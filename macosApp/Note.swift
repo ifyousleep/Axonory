@@ -84,9 +84,13 @@ struct NoteView: View {
     private var bar: some View {
         let folder = doc.id.folder.isEmpty ? "" : doc.id.folder.replacingOccurrences(of: "/", with: " › ") + " › "
         return HStack(spacing: 12) {
-            (Text(verbatim: folder).foregroundStyle(.secondary) + Text(verbatim: doc.id.name))
-                .lineLimit(1).truncationMode(.head).textSelection(.enabled).help(doc.id.path)
-                .accessibilityLabel(doc.id.path)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: editor.writer.header?.displayTitle ?? TextsKt.fileTitle(name: doc.id.name)).font(.headline)
+                    .lineLimit(1).textSelection(.enabled).accessibilityAddTraits(.isHeader)
+                Text(verbatim: folder + doc.id.name).foregroundStyle(.secondary)
+                    .lineLimit(1).truncationMode(.head).textSelection(.enabled).help(doc.id.path)
+                    .accessibilityLabel(doc.id.path)
+            }
             Spacer(minLength: 0)
             if let state {
                 Label(state.text, systemImage: state.symbol).fixedSize()

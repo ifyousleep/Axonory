@@ -28,6 +28,8 @@ final class Session: ObservableObject {
     @Published var board: Backlog?
     /// Why Inbox and projects cannot be read, and the note that stops them when it is known.
     @Published var failure: (reason: String, path: String?)?
+    /// Why the vault refused the last command, when it is known.
+    private(set) var refusal: String?
     @Published var details: Details?
     /// Nil until the trash is opened, and when it cannot be read.
     @Published var trash: [Trashed]?
@@ -64,6 +66,7 @@ final class Session: ObservableObject {
 
     func accept(_ result: BoardResult) {
         board = result.board
+        refusal = result.refusal?.text
         failure = result.board == nil ? (result.message, result.problem?.path) : nil
     }
 

@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.knowledge.*
 import com.ifyou.axonory.texts.destinationHint
+import com.ifyou.axonory.texts.displayTitle
 import com.ifyou.axonory.views.Backlog
 import com.ifyou.axonory.views.TaskRow
 import com.ifyou.axonory.workflow.*

@@ -25,10 +25,12 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.files.Demo
 import com.ifyou.axonory.files.WorkingBrowser
-import com.ifyou.axonory.vault.Item
+import com.ifyou.axonory.texts.FileRow
+import com.ifyou.axonory.texts.fileRows
 import com.ifyou.axonory.vault.Paths
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -38,6 +40,7 @@ internal val inset = Modifier.padding(horizontal = 20.dp)
 internal fun LazyListScope.notes(editor: Editor, focus: FocusRequester) {
     val enabled = !editor.busy
     val folder = editor.session.folder
+    val rows = fileRows(editor.session.files)
     item(key = "/") {
         if (editor.session.storage is Demo) Button({ editor.vaults.openExample() }, inset, enabled) {
             Text("Создать пример задач")
@@ -60,8 +63,8 @@ internal fun LazyListScope.notes(editor: Editor, focus: FocusRequester) {
                 if (editor.session.own != null) " Создайте первую кнопкой «Заметка»." else "")
         }
     }
-    items(editor.session.files, key = { "/" + it.name }) { file ->
-        FileRow(editor, file, enabled, if (file.name == editor.session.origin) Modifier.focusRequester(focus) else Modifier)
+    items(rows, key = { "/" + it.item.name }) { row ->
+        FileLine(editor, row, enabled, if (row.item.name == editor.session.origin) Modifier.focusRequester(focus) else Modifier)
     }
     if (folder.isEmpty() && editor.session.own != null) item(key = "trash") {
         ListItem(onClick = editor.trash::open, enabled = enabled, leadingContent = { Symbol(R.drawable.trash) },
@@ -72,7 +75,8 @@ internal fun LazyListScope.notes(editor: Editor, focus: FocusRequester) {
 }
 
 @Composable
-private fun FileRow(editor: Editor, file: Item, enabled: Boolean, modifier: Modifier) {
+private fun FileLine(editor: Editor, row: FileRow, enabled: Boolean, modifier: Modifier) {
+    val file = row.item
     val open = editor.notes.document?.id?.path == Paths.child(editor.session.folder, file.name)
     // The listing is older than the text in the editor next to it.
     val draft = if (open) editor.notes.status.own else file.hasDraft
@@ -84,11 +88,16 @@ private fun FileRow(editor: Editor, file: Item, enabled: Boolean, modifier: Modi
             Icon(painterResource(if (file.directory) R.drawable.folder else R.drawable.file),
                 if (file.directory) "Папка" else null)
         },
-        supportingContent = if (!draft) null else {
-            { Text("Черновик", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge) }
+        supportingContent = if (!draft && row.detail == null) null else {
+            {
+                Column {
+                    row.detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                    if (draft) Text("Черновик", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                }
+            }
         },
         trailingContent = { Symbol(R.drawable.next) }) {
-        Text(file.name, fontWeight = FontWeight.Medium)
+        Text(row.title, fontWeight = FontWeight.Medium, maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
     HorizontalDivider()
 }
@@ -153,7 +162,7 @@ internal fun PathScreen(editor: Editor, form: PathForm) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(form.error) { focus.requestFocus() }
     Column(Modifier.fillMaxSize()) {
-        InboxBar(if (form.moving) "Перенести" else "Новая заметка", enabled, close = true, back = ::close)
+        InboxBar(if (form.moving) "Имя и папка" else "Новая заметка", enabled, close = true, back = ::close)
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             // A field that is going away reports its last selection and must not bring the form back.
@@ -165,9 +174,9 @@ internal fun PathScreen(editor: Editor, form: PathForm) {
                 keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { editor.notes.submitPath() }))
             Button(editor.notes::submitPath, enabled = enabled && form.ready(vault)) {
-                Text(if (form.moving) "Перенести" else "Создать заметку")
+                Text(if (form.moving) "Применить" else "Создать заметку")
             }
-            Text(if (form.moving) "Ссылки на эту заметку в других файлах автоматически не изменятся."
+            Text(if (form.moving) "Переименуется файл заметки, её текст останется прежним. Ссылки на неё в других файлах автоматически не изменятся."
                 else "Папка должна существовать. Имя файла можно изменить позже.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

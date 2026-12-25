@@ -89,17 +89,23 @@ private fun pathProblem(vaultId: String, path: String) =
     CardRules.pathFlaw(vaultId, path, strict = false, portable = false, board = null, moving = null)?.text
 
 /** One form for a new note and for moving the open one. The core checks the folder and collisions. */
-internal data class PathForm(val initial: String, val moving: Boolean, val input: TextFieldValue, val error: String? = null) {
+internal data class PathForm(
+    val initial: String, val moving: Boolean, val input: TextFieldValue, val error: String? = null,
+    /** Where the note lies now. */
+    val current: String? = null
+) {
     val path get() = input.text.trim()
     val changed get() = input.text != initial
     fun problem(vaultId: String) = error ?: pathProblem(vaultId, path)
-    fun ready(vaultId: String) = path.isNotEmpty() && (!moving || path != initial) && pathProblem(vaultId, path) == null
+    fun ready(vaultId: String) = path.isNotEmpty() && path != current && pathProblem(vaultId, path) == null
 
     companion object {
         private fun form(path: String, moving: Boolean) = PathForm(path, moving,
             TextFieldValue(path, TextRange(path.length - path.substringAfterLast('/').length, path.length - 3)))
 
-        fun move(id: DocumentId) = form(id.path, true)
+        /** The name may be only a proposal. Nothing is renamed until the user agrees. */
+        fun move(id: DocumentId, name: String = id.name) =
+            form(Paths.child(id.folder, name), true).copy(current = id.path)
 
         fun create(folder: String, files: List<Item>): PathForm {
             val taken = files.map { it.name.lowercase() }.toSet()

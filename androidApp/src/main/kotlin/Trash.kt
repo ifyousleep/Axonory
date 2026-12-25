@@ -17,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.files.VaultLoss
 import com.ifyou.axonory.notes.Contents
+import com.ifyou.axonory.texts.displayTitle
 import com.ifyou.axonory.texts.kind
 import com.ifyou.axonory.texts.summary
 import com.ifyou.axonory.vault.Version
@@ -116,7 +117,7 @@ internal fun TrashScreen(editor: Editor, bin: Bin) {
     BackHandler { if (enabled) editor.trash.close() }
     purging?.let { item ->
         AlertDialog(onDismissRequest = { purging = null },
-            title = { Text("Удалить «${item.title}» навсегда?") },
+            title = { Text("Удалить «${item.displayTitle}» навсегда?") },
             text = { Text("Текст и его предыдущая версия будут стёрты. Вернуть их будет нельзя.") },
             confirmButton = { TextButton({
                 purging = null
@@ -136,15 +137,15 @@ internal fun TrashScreen(editor: Editor, bin: Bin) {
             item { Notice(if (items.isEmpty()) "Корзина пуста." else "Файлы лежат здесь, пока вы не удалите их навсегда.") }
             items(items, key = { it.version.noteId }) { item ->
                 Column(inset.padding(top = 12.dp)) {
-                    Text(item.title, fontWeight = FontWeight.Medium)
+                    Text(item.displayTitle, fontWeight = FontWeight.Medium)
                     Text("${item.kind} · ${item.path} · удалено ${dates.format(Date(item.removed))}",
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (item.damaged) Text("Текст не читается или изменён вне приложения, восстановить его нельзя.",
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                     FlowRow {
-                        TextButton({ editor.trash.restore(item) }, Modifier.semantics { contentDescription = "Восстановить ${item.title}" },
+                        TextButton({ editor.trash.restore(item) }, Modifier.semantics { contentDescription = "Восстановить ${item.displayTitle}" },
                             enabled = enabled && !item.damaged) { Text("Восстановить") }
-                        TextButton({ purging = item }, Modifier.semantics { contentDescription = "Удалить навсегда ${item.title}" },
+                        TextButton({ purging = item }, Modifier.semantics { contentDescription = "Удалить навсегда ${item.displayTitle}" },
                             enabled = enabled) { Text("Удалить навсегда…") }
                     }
                 }

@@ -181,9 +181,10 @@ struct Middle: View {
         case .trash:
             ForEach(editor.session.trash ?? [], id: \.version.noteId) { TrashRow(item: $0).tag(Pick.card($0.version.noteId)) }
         case .folder(let folder):
-            ForEach(editor.session.files, id: \.key) { item in
+            ForEach(TextsKt.fileRows(items: editor.session.files), id: \.item.key) { line in
+                let item = line.item
                 let path = Exact(Paths.shared.child(folder: folder.text, name: item.name))
-                let row = FileRow(item: item, draft: draft(item, path))
+                let row = FileLine(row: line, draft: draft(item, path))
                 Group {
                     if item.directory { row.modifier(Target<NoteDrag>(margin: 0) { editor.forms.drop($0, on: path) }) }
                     else if editor.session.working { row.contentShape(Rectangle()).draggable(NoteDrag(vault: editor.session.vault ?? "", path: path)) }
@@ -203,24 +204,30 @@ struct Middle: View {
     private func tasks(_ title: String, _ rows: [TaskRow], _ board: Backlog) -> some View {
         let notes = rows.compactMap { board.note(id: $0.change.expected.noteId) }
         let titles = Dictionary(grouping: (board.openTasks + board.doneTasks)
-            .compactMap { board.note(id: $0.change.expected.noteId)?.title }.map(Exact.init), by: { $0 })
+            .compactMap { board.note(id: $0.change.expected.noteId)?.displayTitle }.map(Exact.init), by: { $0 })
         return Section("\(title) · \(notes.count)") {
             ForEach(notes, id: \.version.noteId) { note in
-                TaskLine(note: note, twin: note.title.map { titles[Exact($0)]?.count ?? 0 > 1 } ?? false, editor: editor).tag(Pick.card(note.version.noteId))
+                TaskLine(note: note, twin: titles[Exact(note.displayTitle)]?.count ?? 0 > 1, editor: editor).tag(Pick.card(note.version.noteId))
             }
         }
     }
 }
 
-private struct FileRow: View {
-    let item: Item
+private struct FileLine: View {
+    let row: FileRow
     let draft: Bool
 
     var body: some View {
+        let item = row.item
         HStack(spacing: 9) {
             Image(systemName: item.directory ? "folder" : "doc.text").foregroundStyle(.secondary)
                 .frame(width: 18).accessibilityHidden(true)
-            Text(verbatim: item.name).lineLimit(1).truncationMode(.middle)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: row.title).lineLimit(1).truncationMode(item.directory ? .middle : .tail)
+                if let detail = row.detail {
+                    Text(verbatim: detail).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                }
+            }
             Spacer(minLength: 4)
             if draft { Text("Черновик").font(.callout).foregroundStyle(.secondary) }
         }

@@ -19,7 +19,7 @@ class MemoryStore : NoteStore {
     private fun taken(path: String) = notes.values.any { nfc(it.path).lowercase() == nfc(path).lowercase() }
     private fun put(id: String, path: String, fields: Map<String, String>, preview: String?) = Written(Status.OK,
         KnowledgeNote(version(id, path), fields.mapValues { Property.Scalar(it.value) }, false, emptyList(),
-            preview.takeIf { fields["type"] == "note" && fields["status"] == "inbox" }).also { notes[id] = it })
+            preview.takeIf { fields["type"] == "note" && fields["status"] == "inbox" }, preview?.let(::leadLine)).also { notes[id] = it })
 
     override fun scan(visit: (KnowledgeNote) -> Unit): Scan {
         refuse("")?.let { return Scan(it) }
@@ -43,6 +43,14 @@ class MemoryStore : NoteStore {
         val old = notes[note.version.noteId]?.takeIf { it.version == note.version } ?: return Written(Status.CONFLICT)
         val values = old.properties.mapValues { (it.value as Property.Scalar).value } + fields.mapKeys { it.key.key }
         return put(note.version.noteId, note.path, values, old.inboxPreview)
+    }
+
+    override fun move(version: Version, path: String): Written {
+        refuse(path)?.let { return Written(it) }
+        val old = notes[version.noteId]?.takeIf { it.version == version } ?: return Written(Status.CONFLICT)
+        notes -= version.noteId
+        if (taken(path)) return Written(Status.CONFLICT, problem = Problem(path, Reason.PATH_TAKEN)).also { notes[version.noteId] = old }
+        return Written(Status.OK, old.copy(version = version(version.noteId, path)).also { notes[version.noteId] = it })
     }
 
     override fun delete(version: Version): Written {
@@ -98,6 +106,34 @@ class ScenarioTest {
         assertEquals(TaskStatus.OPEN, result.event!!.previous)
         assertEquals(filed.noteId, result.event.saved.noteId)
         assertEquals(TaskStatus.DONE, note(filed.noteId).status)
+    }
+
+    @Test fun filedThoughtGetsAReadableNameAndKeepsItsId() {
+        val home = project("Дом")
+        val saved = ws.execute(Capture(store.identity, "Купить лампу\nи провод")).saved!!
+        assertEquals("Купить лампу", note(saved.noteId).heading)
+        val filing = Triage(saved, home, Classification.NOTE, "Лампа", path = "Лампа.md")
+        for (bad in listOf("Лампа", "../Лампа.md", "Лампа .md", "")) {
+            assertEquals(Status.FAILED, ws.execute(filing.copy(path = bad)).status, bad)
+        }
+        assertEquals(saved, note(saved.noteId).version)
+
+        // A taken name leaves the thought in the Inbox under its old one, and the board tells why.
+        val refused = BoardController(store).show("Дом", filing.copy(path = "дом.md"))
+        assertEquals(BoardReply.REFUSED, refused.reply)
+        assertEquals(Reason.PATH_TAKEN, refused.refusal?.reason)
+        assertEquals(saved, refused.board!!.inbox.single().expected)
+
+        // Stopped halfway, the thought has its name already and the same choice can be sent again.
+        store.refuse = { if (it == "Лампа.md" && note(saved.noteId).path == it) Status.ACCESS else null }
+        assertEquals(Status.ACCESS, ws.execute(filing).status)
+        val half = note(saved.noteId)
+        assertTrue(half.path == "Лампа.md" && half.inboxPreview != null)
+        store.refuse = { null }
+        assertEquals(Status.CONFLICT, ws.execute(filing).status)
+        val filed = ws.execute(filing.copy(expected = half.version)).saved!!
+        assertEquals("Лампа.md" to saved.noteId, filed.address.path to filed.noteId)
+        assertEquals("Лампа" to null, note(filed.noteId).let { it.title to it.inboxPreview })
     }
 
     @Test fun staleVersionsAndRepeatedKeysAreRefused() {

@@ -358,6 +358,43 @@ class EditorTest {
         assertNull(editor.inbox.review)
         assertTrue(editor.session.board!!.inbox.isEmpty())
         assertEquals("Лодка", editor.session.board!!.note(note)?.title)
+        assertEquals("Река — Лодка.md", editor.session.board!!.note(note)?.path)
+    }
+
+    @Test fun oldTechnicalNameIsReplacedOnlyWhenTheUserAgrees() {
+        val note = capture("# Купить лодку\nи вёсла")
+        val name = "Inbox-$note.md"
+        did { navigator.navigate(Section.NOTES) }
+        assertEquals("Купить лодку", editor.session.files.single { it.name == name }.heading)
+        did { notes.open(name) }
+        assertEquals("Купить лодку", editor.notes.title)
+        did { notes.moveNote() }
+        assertEquals("Купить лодку.md", editor.notes.pathForm?.path)
+        assertTrue(name in names())
+        did { notes.submitPath() }
+        assertEquals("Купить лодку.md", editor.notes.document?.id?.path)
+        assertEquals(note, editor.notes.document?.version?.noteId)
+        assertEquals("# Купить лодку\nи вёсла", editor.notes.draft.text)
+        did { notes.moveNote() }
+        assertEquals("Купить лодку.md", editor.notes.pathForm?.path)
+    }
+
+    @Test fun changedFileKeepsItsNameUntilTheUserSeesItsText() {
+        openPlan()
+        val disk = file(editor.notes.document!!.version!!.noteId)
+        disk.writeText(disk.readText().substringBefore("# Посадить") + "Чужая правка")
+        did { notes.moveNote() }
+        editor.notes.pathForm = editor.notes.pathForm!!.copy(input = TextFieldValue("Лес/Другой.md"))
+        did { notes.submitPath() }
+        assertNull(editor.notes.pathForm)
+        assertTrue(editor.notes.status.conflict)
+        assertEquals("Лес/План.md", editor.notes.document?.id?.path)
+        did { navigator.acceptDisk() }
+        did { notes.moveNote() }
+        editor.notes.pathForm = editor.notes.pathForm!!.copy(input = TextFieldValue("Лес/Другой.md"))
+        did { notes.submitPath() }
+        assertEquals("Лес/Другой.md", editor.notes.document?.id?.path)
+        assertEquals("Чужая правка", editor.notes.draft.text)
     }
 
     @Test fun failedCaptureKeepsTheTextAndRepeatsTheSameNote() {

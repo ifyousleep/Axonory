@@ -18,7 +18,6 @@ internal data class ProjectChoice(val name: String, val description: Version)
 internal fun Backlog.choices(): List<ProjectChoice> = destinations
     .map { ProjectChoice(requireNotNull(it.project), it.version) }.sortedBy { it.name }
 
-internal val KnowledgeNote.displayTitle get() = title ?: version.address.name
 internal val KnowledgeNote.isCard get() = type == "task" && project != null && status != null
 
 /** The path override and UUID belong to this creation form, including unconfirmed retries. */

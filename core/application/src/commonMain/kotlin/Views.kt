@@ -89,7 +89,9 @@ class BoardResult(
     val board: Backlog?, val reply: BoardReply, val status: Status,
     /** The note that keeps the board from loading, when it is known. */
     val problem: Problem? = null,
-    val captured: Boolean = false
+    val captured: Boolean = false,
+    /** Why the vault refused the command, when it is known. */
+    val refusal: Problem? = null
 ) {
     val confirmed get() = reply == BoardReply.DONE
 }
@@ -125,6 +127,7 @@ class BoardController(private val store: NoteStore) {
             is CreateTask -> workspace.execute(change).status
         }
         val inboxCommand = change is Capture || change is Triage
+        val refusal = workspace.problem.takeIf { status != Status.OK && inboxCommand }
         val refreshed = status != Status.OK && inboxCommand && workspace.rebuild() == Status.OK
         if (status != Status.OK && !refreshed) {
             return BoardResult(null, BoardReply.UNREAD, status, workspace.problem?.takeIf { change == null })
@@ -138,6 +141,6 @@ class BoardController(private val store: NoteStore) {
             change is Capture && index.get(change.noteId) != null -> BoardReply.TAKEN
             else -> BoardReply.REFUSED
         }
-        return BoardResult(board, reply, status, captured = captured)
+        return BoardResult(board, reply, status, captured = captured, refusal = refusal)
     }
 }

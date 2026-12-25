@@ -189,10 +189,10 @@ internal fun ReviewScreen(editor: Editor, entry: ReviewEntry) {
     var choose by remember { mutableStateOf(false) }
     fun close() {
         if (!enabled) return
-        if (entry.title.isNotEmpty()) confirm = true else editor.inbox.review = null
+        if (entry.title.isNotEmpty() || entry.customName != null) confirm = true else editor.inbox.review = null
     }
     BackHandler { close() }
-    if (confirm) ConfirmLeave("Введённый заголовок исчезнет. Запись останется в Inbox.",
+    if (confirm) ConfirmLeave("Введённые данные исчезнут. Запись останется в Inbox.",
         { confirm = false }) { editor.inbox.review = null }
     val scroll = rememberScrollState()
     val manager = LocalFocusManager.current
@@ -251,7 +251,14 @@ internal fun ReviewScreen(editor: Editor, entry: ReviewEntry) {
                         editor.inbox.review = entry.copy(priority = Priority.entries.getOrNull(it - 1))
                     }
                 }
-                Text("Запись уйдёт из Inbox. Текст и путь файла сохранятся.",
+                if (entry.title.isNotBlank() || entry.customName != null) {
+                    val problem = entry.nameError(board)
+                    // Emptying the field returns to the suggested name.
+                    OutlinedTextField(entry.name(board), { editor.inbox.review = entry.copy(customName = it.ifEmpty { null }) },
+                        Modifier.fillMaxWidth(), enabled = enabled, label = { Text("Имя файла") }, singleLine = true,
+                        isError = problem != null, supportingText = problem?.let { { Text(it) } })
+                }
+                Text("Запись уйдёт из Inbox. Её текст сохранится.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (!compact) Button({ if (command != null) editor.navigator.backlog(board?.project, command) },

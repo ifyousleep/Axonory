@@ -7,6 +7,8 @@ struct Review {
     var project: Exact?
     var title = ""
     var priority: Priority?
+    /// The file name typed by the user. Until then it follows the title.
+    var name: String?
 }
 
 /// An unconfirmed capture. The text stays in the form.
@@ -120,6 +122,17 @@ final class InboxController: ObservableObject {
         return review
     }
 
+    /// The name that the file will have.
+    func name(for row: InboxRow) -> String {
+        let review = review(row.expected.noteId)
+        return review.name ?? CardRules.shared.filedName(title: review.title, project: review.kind == .task ? review.project?.text : nil,
+                                                         note: row.expected, board: session.board)
+    }
+
+    func nameProblem(for row: InboxRow) -> String? {
+        CardRules.shared.nameFlaw(typed: name(for: row), note: row.expected, portable: session.location != nil, board: session.board)?.text
+    }
+
     /// Nil while something is missing.
     func command(for id: String) -> Triage? {
         let review = review(id)
@@ -127,8 +140,11 @@ final class InboxController: ObservableObject {
               let name = review.project,
               let project = projects.receiving(name),
               !review.title.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        let file = CardRules.shared.fileName(typed: self.name(for: row))
+        guard !file.isEmpty, nameProblem(for: row) == nil else { return nil }
         return Triage(expected: row.expected, project: project, kind: review.kind, title: review.title,
-                      priority: review.kind == .task ? review.priority : nil)
+                      priority: review.kind == .task ? review.priority : nil,
+                      path: Paths.shared.child(folder: row.expected.address.folder, name: file))
     }
 
     /// Files the thought and moves on to the next one.
@@ -145,7 +161,7 @@ final class InboxController: ObservableObject {
                     writer.message = "Запись не разобрана. Поля сохранены."
                 } else if session.place?.pick == .card(id) {
                     if writer.doc == nil { writer.message = "" } // the source has no place for the reason
-                    session.trouble = (id, "Проверьте заголовок и проект. Если у записи есть черновик, сохраните его в исходнике. "
+                    session.trouble = (id, session.refusal.map { $0 + ". Запись осталась в Inbox." } ?? "Проверьте заголовок и проект. Если у записи есть черновик, сохраните его в исходнике. "
                         + "Если она изменилась, здесь уже новая версия.")
                     session.wanted = .detail
                 } else {

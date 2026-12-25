@@ -56,7 +56,7 @@ class Note(private var original: String, val source: Boolean) {
 }
 
 // Treat the header as opaque text, preserving comments, unknown keys and line endings.
-private fun bodyStart(text: String): Int {
+internal fun bodyStart(text: String): Int {
     val start = if (text.startsWith('\uFEFF')) 1 else 0
     var offset = start
     while (offset < text.length) {

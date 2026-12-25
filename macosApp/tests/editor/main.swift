@@ -372,6 +372,7 @@ precondition(rows() == Array(queue[1...]) && editor.session.place?.pick == .card
 precondition(editor.writer.message == "Задача добавлена в «Огород»" && editor.inbox.reviews[queue[0]] == nil)
 let task = editor.session.board!.note(id: queue[0])!
 precondition(task.type == "task" && task.title == "Первая задача" && task.priority == .high && task.project == "Огород")
+precondition(task.path == "Огород — Первая задача.md" && task.version.noteId == queue[0])
 
 // The record changed after it was shown: nothing is written, the fields stay, the next attempt works.
 let core = (editor.session.store as! WorkingBrowser).vault
@@ -417,7 +418,15 @@ editor.inbox.reviews[queue[2]] = nil
 
 // A refused write keeps the fields as well.
 precondition(editor.session.place?.pick == .card(queue[2]) && editor.inbox.review(queue[2]).project == Exact("Огород"))
+// The file name follows the title until the user types another one. A taken or impossible name stops the form.
 editor.inbox.reviews[queue[2]] = Review(project: Exact("Двор"), title: "Последняя")
+let final = editor.session.board!.inbox.first { $0.expected.noteId == queue[2] }!
+precondition(editor.inbox.name(for: final) == "Двор — Последняя.md" && editor.inbox.command(for: queue[2])?.path == "Двор — Последняя.md")
+for bad in ["огород — первая задача", "а/б"] {
+    editor.inbox.reviews[queue[2]]!.name = bad
+    precondition(editor.inbox.nameProblem(for: final) != nil && editor.inbox.command(for: queue[2]) == nil)
+}
+editor.inbox.reviews[queue[2]]!.name = "Совсем последняя"
 try disk.setAttributes([.posixPermissions: 0o500], ofItemAtPath: index.path)
 editor.inbox.triage(queue[2]); rest(editor)
 try disk.setAttributes([.posixPermissions: 0o700], ofItemAtPath: index.path)
@@ -425,10 +434,26 @@ precondition(rows() == [queue[2]] && editor.inbox.review(queue[2]).title == "П�
 editor.session.wanted = nil
 editor.inbox.triage(queue[2]); rest(editor)
 precondition(rows().isEmpty && editor.session.place == Place(route: .inbox) && editor.session.wanted == .list)
+precondition(editor.session.board!.note(id: queue[2])!.path == "Совсем последняя.md")
 for id in queue {
     let file = try String(contentsOf: index.appendingPathComponent(id + ".md"), encoding: .utf8)
     precondition(file.utf8.count > texts[id]!.utf8.count && Array(file.utf8.suffix(texts[id]!.utf8.count)) == Array(texts[id]!.utf8))
 }
+
+// A technical name is replaced only when the user agrees. The list shows words in any case.
+let nameless = "Inbox-" + UUID().uuidString.lowercased() + ".md"
+let origin = try core.create(path: nameless, text: "\n## Старая мысль\nтекст").checked().document!.version!.noteId
+editor.navigator.go(.folder(Exact(""))); rest(editor)
+precondition(editor.session.files.first { $0.name == nameless }?.heading == "Старая мысль")
+editor.navigator.go(.folder(Exact("")), .note(Exact(nameless))); rest(editor)
+editor.forms.move(); rest(editor)
+precondition(editor.forms.form?.path == "Старая мысль.md" && editor.forms.ready(editor.forms.form!) && editor.writer.doc?.id.path == nameless)
+editor.forms.submit(editor.forms.form!); rest(editor)
+precondition(editor.writer.doc?.id.path == "Старая мысль.md" && editor.writer.doc?.version?.noteId == origin && editor.writer.draft == "\n## Старая мысль\nтекст")
+editor.forms.move(); rest(editor)
+precondition(editor.forms.form?.path == "Старая мысль.md" && !editor.forms.ready(editor.forms.form!))
+editor.forms.form = nil
+editor.navigator.go(.inbox); rest(editor)
 
 // Every property command changes its own value and not one byte more.
 let garden = Exact("Огород"), yard = Exact("Двор")
@@ -997,7 +1022,7 @@ editor.notes.save(); rest(editor)
 
 // The open note goes to the trash and comes back with its text.
 editor.trash.ask(editor.trash.deletable); rest(editor)
-precondition(editor.trash.removing?.title == "Заметка.md" && editor.trash.removing?.impact == nil && editor.asking)
+precondition(editor.trash.removing?.title == "нужный текст" && editor.trash.removing?.impact == nil && editor.asking)
 editor.trash.delete(); rest(editor)
 precondition(editor.writer.doc == nil && editor.session.place == Place(route: folder("")) && editor.writer.message.contains("корзин"), editor.writer.message)
 precondition(!visible().contains("Заметка.md") && !editor.session.files.contains { $0.name == "Заметка.md" })

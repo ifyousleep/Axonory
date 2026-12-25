@@ -83,7 +83,7 @@ struct Farewells: ViewModifier {
                 }
                 Button("Отмена", role: .cancel) {}
             } message: { Text($0.text) }
-            .alert("Удалить «\(editor.trash.purging?.title ?? "")» навсегда?",
+            .alert("Удалить «\(editor.trash.purging?.displayTitle ?? "")» навсегда?",
                    isPresented: Binding(get: { editor.trash.purging != nil }, set: { if !$0 { editor.trash.purging = nil } }),
                    presenting: editor.trash.purging) { item in
                 Button("Удалить навсегда", role: .destructive) { editor.trash.purge(item) }
@@ -124,7 +124,7 @@ struct TrashRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: item.title).fontWeight(.medium).lineLimit(1)
+            Text(verbatim: item.displayTitle).fontWeight(.medium).lineLimit(1)
             Text("\(item.kind) · удалено \(item.date)").font(.callout).foregroundStyle(.secondary).lineLimit(1)
         }.padding(.vertical, 5).accessibilityElement(children: .combine)
     }
@@ -137,7 +137,7 @@ struct TrashCard: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text(verbatim: item.title).font(.title.weight(.semibold)).textSelection(.enabled).accessibilityAddTraits(.isHeader)
+                Text(verbatim: item.displayTitle).font(.title.weight(.semibold)).textSelection(.enabled).accessibilityAddTraits(.isHeader)
                 Text(verbatim: "\(item.kind) · удалено \(item.date)\n\(item.path)").foregroundStyle(.secondary).textSelection(.enabled)
                 if item.damaged {
                     Notice(title: "Восстановить нельзя", text: "Текст не читается или изменён вне приложения.") {}
