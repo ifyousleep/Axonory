@@ -64,7 +64,7 @@ struct Detail: View {
         } else if editor.session.place?.route == .trash, case .card(let id) = editor.session.place?.pick {
             if let item = editor.session.trash?.first(where: { $0.version.noteId == id }) { TrashCard(item: item, editor: editor).id(id) }
         } else if case .card(let id) = editor.session.place?.pick, let board = editor.session.board {
-            if let row = board.inbox.first(where: { $0.expected.noteId == id }) {
+            if let row = editor.session.lists.inbox.first(where: { $0.expected.noteId == id }) {
                 ReviewCard(row: row, editor: editor, column: column).id(id)
             } else if let note = editor.projects.task {
                 TaskCard(note: note, editor: editor, column: column).id(id)
@@ -77,7 +77,7 @@ struct Detail: View {
             }
         } else {
             switch editor.session.place?.route {
-            case .inbox where editor.session.board?.inbox.isEmpty == false:
+            case .inbox where !editor.session.lists.inbox.isEmpty:
                 ContentUnavailableView("Выберите запись", systemImage: "tray")
             case .project where editor.session.listed.map({ $0.openTasks.isEmpty && $0.doneTasks.isEmpty }) == false:
                 ContentUnavailableView("Выберите задачу", systemImage: "checkmark.circle")

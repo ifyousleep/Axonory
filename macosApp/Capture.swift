@@ -163,6 +163,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) { panel = CapturePanel(editor) }
 
+    /// Another app may have changed the files in the meantime.
+    func applicationDidBecomeActive(_ notification: Notification) { editor.checker.start(returned: true) }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard editor.inbox.leavesThought() else {
             // Closing the window quits the app. Staying means that the window comes back under the panel.

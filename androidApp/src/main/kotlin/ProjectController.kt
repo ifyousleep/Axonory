@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.TextFieldValue
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.texts.NOT_ASSIGNED
+import com.ifyou.axonory.texts.STILL_READING
 import com.ifyou.axonory.texts.assignedText
 import com.ifyou.axonory.texts.message
 import com.ifyou.axonory.vault.Version
@@ -59,6 +60,7 @@ internal class ProjectController(private val session: Session, private val notes
             session.board = result.board
             session.task = result.task
             writer.message = joined(notice, result.error)
+            session.follow(result.pending)
             if (creation != null && !result.confirmed) return@perform
             creation = null
             session.projectName = when {
@@ -143,11 +145,11 @@ internal class ProjectController(private val session: Session, private val notes
         if (version == null) return
         val scope = session.projectName ?: session.lastProject
         session.quiet()
-        writer.perform("Не удалось прочитать проекты.", { current.show(scope, null) }) { result ->
+        writer.perform("Не удалось прочитать проекты.", { current.glance(scope) }) { result ->
             val board = result.board
             val note = board?.note(version.noteId)
             when {
-                board == null -> writer.message = result.message
+                board == null -> writer.message = if (result.pending) STILL_READING else result.message
                 note?.version != version || !note.assignable -> writer.message = "Файл изменился. Откройте его заново."
                 else -> asking = Asking(note, board.choices(), board)
             }

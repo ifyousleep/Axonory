@@ -11,6 +11,32 @@ struct Details {
 
 enum Column: Hashable { case sidebar, list, detail }
 
+/// The rows of a board, made when the window asks for them first. Kotlin copies a list with every access,
+/// and the window looks at its rows with every key.
+final class Lists {
+    private let board: Backlog?
+    init(_ board: Backlog?) { self.board = board }
+
+    lazy var inbox = board?.inbox ?? []
+    lazy var loose = TextsKt.looseRows(notes: board?.loose ?? [])
+    lazy var projects = (board?.projects ?? []).map(Exact.init)
+    lazy var problems = board?.problems ?? []
+    lazy var receivers = (board?.destinations ?? []).compactMap { $0.project.map(Exact.init) }
+    lazy var tasks: [(title: String, notes: [KnowledgeNote])] = [("Открытые", board?.openTasks ?? []), ("Готово", board?.doneTasks ?? [])].map { title, rows in
+        (title, rows.compactMap { self.board?.note(id: $0.change.expected.noteId) })
+    }
+    /// Titles that several tasks have.
+    lazy var twins = Set(Dictionary(grouping: tasks.flatMap(\.notes).map { Exact($0.displayTitle) }, by: { $0 }).filter { $1.count > 1 }.keys)
+
+    private var groups = [String?: [(folder: String, rows: [NoteRow])]]()
+    func notes(_ tag: String?) -> [(folder: String, rows: [NoteRow])] {
+        if let known = groups[tag] { return known }
+        let made = (board?.filed(tag: tag) ?? []).map { ($0.folder, TextsKt.noteRows(notes: $0.notes)) }
+        groups[tag] = made
+        return made
+    }
+}
+
 /// What the parts of the window share: the open vault, the place in it and the lists read from it.
 /// The views only read it, the controllers change it.
 final class Session: ObservableObject {
@@ -22,10 +48,26 @@ final class Session: ObservableObject {
     @Published var place: Place?
     /// The last place of every section.
     var last = [Int: Place]()
-    @Published var files = [Item]()
+    @Published var files = [Item]() { didSet { lines = nil } }
     @Published var branches = [Exact: [Exact]]()
     @Published var expanded = Set<Exact>()
-    @Published var board: Backlog?
+    @Published var board: Backlog? { didSet { if board !== oldValue { lists = Lists(board) } } }
+    private(set) var lists = Lists(nil)
+    private var lines: [FileRow]?
+    /// The rows of the open folder.
+    var fileRows: [FileRow] {
+        if let lines { return lines }
+        let made = TextsKt.fileRows(items: files)
+        lines = made
+        return made
+    }
+    /// Set while the notes are read for the first time. There are no lists until all of them are.
+    @Published var reading: Reading?
+    /// What was opened, until its notes are counted.
+    var arrived: String?
+    /// Asks for a look at the files behind the lists, and tells that the vault is another one. See Checker.
+    var look: () -> Void = {}
+    var left: () -> Void = {}
     /// Why Inbox and projects cannot be read, and the note that stops them when it is known.
     @Published var failure: (reason: String, path: String?)?
     /// Why the vault refused the last command, when it is known.
@@ -61,6 +103,9 @@ final class Session: ObservableObject {
     func enter(_ store: Browser?, _ vault: String?, _ controller: BoardController?) {
         (self.store, self.vault, self.controller) = (store, vault, controller)
         writer.vault = vault
+        left()
+        reading = nil
+        arrived = nil
         board = nil
         failure = nil
         trouble = nil
@@ -76,7 +121,8 @@ final class Session: ObservableObject {
     func accept(_ result: BoardResult) {
         board = result.board
         refusal = result.refusal?.text
-        failure = result.board == nil ? (result.message, result.problem?.path) : nil
+        failure = result.board == nil && !result.pending ? (result.message, result.problem?.path) : nil
+        if !result.pending { reading = nil } else if reading == nil { reading = Reading() }
     }
 
     func remember() {

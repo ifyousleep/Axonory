@@ -89,7 +89,7 @@ final class InboxController: ObservableObject {
         writer.capture({ () -> (Bool, Bool, BoardResult, [Item]?) in
             var result = controller.show(project: place.project, change: command)
             let captured = result.captured
-            if result.board == nil { result = controller.show(project: place.project, change: nil) }
+            if result.board == nil { result = controller.glance(project: place.project) }
             let present = result.board?.note(id: command.noteId) != nil
             guard case .folder(let folder) = place.route else { return (captured, present, result, nil) }
             return (captured, present, result, try? store.list(folder.text))

@@ -22,6 +22,7 @@ import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.files.privateName
 import com.ifyou.axonory.views.*
 import com.ifyou.axonory.texts.problems
+import com.ifyou.axonory.texts.readingText
 
 internal fun axonoryColors(dark: Boolean) = if (dark) darkColorScheme(
     primary = Color(0xFFAFC5FF), onPrimary = Color(0xFF0A2665), inversePrimary = Color(0xFF264BC6),
@@ -245,6 +246,20 @@ internal fun Notice(text: String) {
     Text(text, inset.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
+/** The lists come only as a whole. Until then the files, a new thought and the other vaults are at hand. */
+@Composable
+internal fun ReadingNotice(editor: Editor) {
+    val reading = editor.session.reading ?: return
+    Column(inset.padding(vertical = 8.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(readingText(reading.done, reading.total, reading.stopped), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val part = if (reading.total > 0) reading.done.toFloat() / reading.total else 0f
+        if (reading.total > 0 || reading.stopped) LinearProgressIndicator({ part }, Modifier.fillMaxWidth())
+        else LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (reading.stopped) Button({ editor.checker.resume() }) { Text("Продолжить") }
+        else OutlinedButton({ editor.checker.stop() }) { Text("Остановить") }
+    }
+}
+
 @Composable
 private fun SectionList(editor: Editor) {
     val board = editor.session.board
@@ -265,6 +280,7 @@ private fun SectionList(editor: Editor) {
         }
         when {
             section == Section.FILES -> notes(editor, focus)
+            board == null && editor.session.reading != null -> item { ReadingNotice(editor) }
             board == null -> item {
                 Button({ editor.navigator.navigate(section) }, inset, enabled = enabled) { Text("Повторить чтение") }
                 editor.session.problem?.let { path ->

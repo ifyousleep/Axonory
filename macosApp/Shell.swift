@@ -25,13 +25,14 @@ struct Shell: View {
 
     private var subtitle: String {
         if editor.session.failure != nil, !editor.session.showsFiles { return "Не прочитано" }
+        if editor.session.reading != nil, !editor.session.showsFiles, editor.session.place?.route != .trash { return "Чтение" }
         switch editor.session.place?.route {
-        case .inbox: return editor.session.board?.inbox.isEmpty == false ? "Записей: \(editor.session.board!.inbox.count)" : "Нет записей"
-        case .problems: return "Заметок: \(editor.session.board?.problems.count ?? 0)"
+        case .inbox: return editor.session.lists.inbox.isEmpty ? "Нет записей" : "Записей: \(editor.session.lists.inbox.count)"
+        case .problems: return "Заметок: \(editor.session.lists.problems.count)"
         case .trash: return "Записей: \(editor.session.trash?.count ?? 0)"
         case .project: return "Открытых: \(editor.session.listed?.openTasks.count ?? 0) · готово: \(editor.session.listed?.doneTasks.count ?? 0)"
         case .notes: return "Заметок: \(editor.session.listed?.filedCount ?? 0)"
-        case .loose: return "Заметок: \(editor.session.board?.loose.count ?? 0)"
+        case .loose: return "Заметок: \(editor.session.lists.loose.count)"
         case .folder: return "Заметок: \(editor.session.files.filter { !$0.directory }.count)"
         case nil: return ""
         }

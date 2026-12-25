@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ifyou.axonory.files.Browser
 import com.ifyou.axonory.files.WorkingBrowser
+import com.ifyou.axonory.texts.FileRow
+import com.ifyou.axonory.texts.fileRows
 import com.ifyou.axonory.vault.Item
 import com.ifyou.axonory.views.Backlog
 import com.ifyou.axonory.views.BoardController
@@ -19,7 +21,7 @@ internal class Session(val writer: Writer) {
 
     /** Null for the demo, which has neither projects nor an Inbox. */
     val own get() = storage as? WorkingBrowser
-    var workflow: BoardController? = null
+    @Volatile var workflow: BoardController? = null
         private set
 
     // Where the user is.
@@ -54,11 +56,14 @@ internal class Session(val writer: Writer) {
         filed = null
     }
     /** The project that the lists were read for. */
-    var lastProject: String? = null
+    @Volatile var lastProject: String? = null
 
     // What was read last.
 
     var files by mutableStateOf(emptyList<Item>())
+        private set
+    var rows by mutableStateOf(emptyList<FileRow>())
+        private set
     /** False when the folder could not be read, so that it is not shown as empty. */
     var listed by mutableStateOf(true)
 
@@ -66,10 +71,19 @@ internal class Session(val writer: Writer) {
     /** The note that keeps the lists from loading. */
     var problem by mutableStateOf<String?>(null)
 
+    /** Set while the notes are read for the first time. There are no lists until all of them are. */
+    var reading by mutableStateOf<Reading?>(null)
+    /** What was opened, until its notes are counted. */
+    var arrived: String? = null
+
     fun list(items: List<Item>?) {
         files = items.orEmpty()
+        rows = fileRows(files)
         listed = items != null
     }
+
+    /** Called after every look at the lists, see Checker. */
+    var follow: (pending: Boolean) -> Unit = {}
 
     /** Another vault, or none. Its place starts empty. */
     fun enter(next: Browser?, scenarios: BoardController?) {
