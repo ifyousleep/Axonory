@@ -11,6 +11,8 @@ import java.text.Normalizer
 import java.util.Base64
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
+import java.util.concurrent.FutureTask
+import kotlin.concurrent.thread
 
 /** A choice that cannot be carried out, in words for the user. Nothing in the folder has changed. */
 class Refusal(message: String) : Exception(message)
@@ -31,10 +33,16 @@ data class FolderLink(val tree: String, val key: String) {
  *
  * A document provider has no conditional replacement. The new text is staged beside its target under a name that holds
  * its hash, the old file is removed and the stage renamed. When this stops in between, the next access finds the target
- * missing and a complete stage, and finishes the renaming. */
+ * missing and a complete stage, and finishes the renaming.
+ *
+ * Deleting and renaming are the slowest steps of the provider, so two kinds of service files are written in place:
+ * - the log of the registry, first into a spare file. A log that was cut is recognized by its digest and replaced by the spare one;
+ * - previous versions, because nothing refers to a new one until it is complete. */
 internal class FolderStore(private val docs: Docs, private val root: String, private val digest: (ByteArray) -> String) {
+    private val service = "$root/${VaultFolder.SERVICE}"
+
     private fun parent(name: String) = when {
-        !name.startsWith('/') -> "$root/${VaultFolder.SERVICE}"
+        !name.startsWith('/') -> service
         Paths.parent(name.drop(1)).isEmpty() -> root
         else -> "$root/${Paths.parent(name.drop(1))}"
     }
@@ -43,110 +51,235 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
         require(Paths.validName(it) && Paths.validFolder(name.removePrefix("/")))
     }
 
-    private fun stages(leaf: String, nodes: List<Node>) = nodes.filter {
+    /** The service folder of an old vault holds thousands of previous versions, and the provider needs seconds to list them.
+     * So it is listed once and then followed, and listed again after a write that has failed. This is asked only about a file
+     * that could not be read. When somebody else has just added it, the provider refuses to take its name. */
+    private var kept: HashMap<String, Node>? = null
+    /** The same listing on its way, so that the first write does not have to wait for all of it, and what has changed since. */
+    private var coming: FutureTask<Collection<Node>>? = null
+    private val missed = mutableListOf<Pair<String, Node?>>()
+
+    private fun list(parent: String, fresh: Boolean = false): Collection<Node> {
+        if (parent != service) return docs.children(parent)
+        if (fresh) forget()
+        kept?.let { return it.values }
+        val nodes = coming?.let { runCatching { it.get() }.getOrNull() } ?: docs.children(parent)
+        kept = nodes.associateByTo(HashMap()) { it.name }
+        missed.forEach { (key, node) -> follow(key, node) }
+        coming = null
+        missed.clear()
+        return kept!!.values
+    }
+
+    private fun prepare() {
+        if (kept != null || coming != null) return
+        coming = FutureTask<Collection<Node>> { docs.children(service) }.also { thread(isDaemon = true, block = it::run) }
+    }
+
+    private fun forget() {
+        kept = null
+        coming = null
+        missed.clear()
+    }
+
+    private fun create(parent: String, name: String, value: ByteArray) = docs.create(parent, name, value).also { follow(it.key, it) }
+    private fun delete(key: String) = docs.delete(key).also { follow(key, null) }
+    private fun rename(key: String, name: String) = docs.rename(key, name).also { follow(key, null); follow(it.key, it) }
+    private fun follow(key: String, node: Node?) {
+        if (key.substringBeforeLast('/') != service) return
+        val names = kept ?: return if (coming != null) missed += key to node else Unit
+        if (node == null) names.remove(key.substringAfterLast('/')) else names[node.name] = node
+    }
+
+    /** Folders whose unfinished stages are known. They are looked for again only after a write that has failed. */
+    private val swept = mutableMapOf<String, List<Node>>()
+
+    /** Whatever an earlier attempt has left beside a settled target is of no use. */
+    private fun sweep(leaf: String, parent: String, nodes: Collection<Node>?) {
+        val left = swept[parent] ?: (nodes ?: list(parent)).filter { it.name.startsWith(".") && it.name.endsWith(STAGE) }
+        val own = stages(leaf, left)
+        own.forEach { delete(it.key) }
+        swept[parent] = left - own.toSet()
+    }
+
+    private fun stages(leaf: String, nodes: Collection<Node>) = nodes.filter {
         it.name.startsWith(".$leaf.") && it.name.endsWith(STAGE) &&
             it.name.length == leaf.length + 2 + HASH + STAGE.length && !it.directory
     }
 
     /** Somebody has deleted the folder, and the notes with it. */
     private fun gone(folder: String): Boolean {
-        if (folder == root || folder == "$root/${VaultFolder.SERVICE}") return false
+        if (folder == root || folder == service) return false
         val above = folder.substringBeforeLast('/')
         return gone(above) || docs.children(above).none { it.name.equals(folder.substringAfterLast('/'), true) }
     }
 
     /** While a stage of our own is waiting, a missing target is simply missing. */
-    fun read(name: String, recover: Boolean = true, list: () -> List<Node> = { docs.children(parent(name)) }): ByteArray? {
+    fun read(name: String, recover: Boolean = true, seen: (Collection<Node>) -> Unit = {}): ByteArray? {
         val leaf = leaf(name)
         val parent = parent(name)
         val key = "$parent/$leaf"
         return try {
-            docs.read(key)
+            docs.read(key).let { if (name == VaultFolder.LOG && recover) whole(key, it) else it }
         } catch (e: Exception) {
             // Providers report a missing file in several ways, only a listing is certain.
             if (gone(parent)) return null
-            val nodes = list()
-            if (nodes.any { it.name.equals(leaf, true) }) throw e
+            fun Collection<Node>.found() = any { it.name.equals(leaf, true) }
+            var nodes = list(parent, fresh = VaultFolder.registry(name))
+            if (parent == service && nodes.found()) nodes = list(parent, fresh = true)
+            seen(nodes)
+            if (nodes.found()) throw e
             if (!recover) return null
             val stage = stages(leaf, nodes).firstOrNull {
                 digest(docs.read(it.key)).startsWith(it.name.dropLast(STAGE.length).takeLast(HASH))
             } ?: return null
-            check(docs.rename(stage.key, leaf).name == leaf)
-            list()
+            check(rename(stage.key, leaf).name == leaf)
+            seen(list(parent))
             docs.read(key)
         }
     }
 
-    private val known = mutableMapOf<String, Pair<Stamp, ByteArray>>()
-
-    /** For showing notes only. A write always compares with the bytes on the disk.
-     * The provider takes tens of milliseconds for a file, so new and changed ones are read side by side. */
-    fun readAll(names: List<String>): Map<String, ByteArray?> {
-        val result = mutableMapOf<String, ByteArray?>()
-        val pool = Executors.newFixedThreadPool(6)
-        try {
-            for ((parent, group) in names.groupBy(::parent)) {
-                // A change within the precision of the file clock could keep the date, so a fresh file is read again.
-                val settled = System.currentTimeMillis() - 3000
-                val nodes = runCatching { docs.children(parent) }.getOrDefault(emptyList()).associateBy { it.name }
-                group.map { name ->
-                    val node = nodes[leaf(name)]
-                    val old = known[name]
-                    if (old != null && old.first == node?.stamp) return@map { result[name] = old.second }
-                    val bytes = node?.let { pool.submit(Callable { docs.read(it.key) }) };
-                    {
-                        val value = runCatching { bytes?.get() }.getOrNull()
-                        known.remove(name)
-                        if (value != null) {
-                            result[name] = value
-                            node?.stamp?.takeIf { it.modified < settled }?.let { known[name] = it to value }
-                        } else runCatching { read(name) }.onSuccess { result[name] = it }
-                    }
-                }.forEach { it() }
-            }
-        } finally { pool.shutdownNow() }
-        // The trash and the notes are asked for separately and must not push each other out.
-        val folders = names.map(::parent).toSet()
-        known.keys.removeAll((known.keys.filter { parent(it) in folders } - names.toSet()).toSet())
-        return result
+    /** The first line of a registry file is the digest of the others. */
+    private fun sealed(bytes: ByteArray): Boolean {
+        val end = bytes.indexOf('\n'.code.toByte())
+        return end > 0 && bytes.decodeToString(0, end) == digest(bytes.copyOfRange(end + 1, bytes.size))
     }
 
-    fun write(name: String, expected: ByteArray?, value: ByteArray): Status {
+    private fun whole(key: String, bytes: ByteArray): ByteArray {
+        if (sealed(bytes)) return bytes
+        val spare = runCatching { docs.read(key + SPARE) }.getOrNull()?.takeIf(::sealed) ?: return bytes
+        docs.write(key, spare)
+        docs.write(key + SPARE, ByteArray(0))
+        return spare
+    }
+
+    private fun writeLog(expected: ByteArray, value: ByteArray): Status {
+        val key = "$service/${VaultFolder.LOG}"
+        if (!read(VaultFolder.LOG).same(expected)) return Status.CONFLICT
+        try {
+            docs.write(key + SPARE, value)
+        } catch (_: Exception) {
+            val made = create(service, VaultFolder.LOG + SPARE, value)
+            if (made.key != key + SPARE) {
+                delete(made.key)
+                return Status.FAILED
+            }
+        }
+        docs.write(key, value)
+        // Another device does not know the spare file, so it must never outlive the write.
+        docs.write(key + SPARE, ByteArray(0))
+        return Status.OK
+    }
+
+    private fun writeSlot(name: String, expected: ByteArray?, value: ByteArray): Status {
+        val key = "$service/${leaf(name)}"
+        if (!read(name).same(expected)) return Status.CONFLICT
+        if (expected != null) docs.write(key, value) else create(service, leaf(name), value).let {
+            if (it.key != key) {
+                delete(it.key)
+                return Status.CONFLICT
+            }
+        }
+        return Status.OK
+    }
+
+    /** The provider answers slowly and one at a time, but it serves several callers side by side. */
+    private fun <A, B> together(items: List<A>, action: (A) -> B): List<Result<B>> {
+        if (items.size < 2) return items.map { runCatching { action(it) } }
+        val pool = Executors.newFixedThreadPool(minOf(6, items.size))
+        try {
+            return items.map { pool.submit(Callable { action(it) }) }.map { runCatching { it.get() } }
+        } finally { pool.shutdownNow() }
+    }
+
+    /** Date and size from the listings of the folders. A change within the precision of the file clock could keep them,
+     * so a file that has just been changed gets no stamp. */
+    fun stamps(names: List<String>): Map<String, String> {
+        val settled = System.currentTimeMillis() - 3000
+        val groups = names.groupBy(::parent).toList()
+        if (groups.any { it.first != service }) prepare()
+        val listings = together(groups) { (parent, some) ->
+            // The trash lies among the previous versions, so a few files are asked for one by one.
+            if (parent != service || some.size > FEW) docs.children(parent)
+            else some.mapNotNull { runCatching { docs.find("$parent/${leaf(it)}") }.getOrNull() }
+        }
+        return buildMap {
+            for ((group, nodes) in groups.zip(listings)) {
+                val found = nodes.getOrNull()?.associateBy { it.name } ?: continue
+                for (name in group.second) found[leaf(name)]?.stamp?.takeIf { it.modified < settled }
+                    ?.let { put(name, "${it.modified}:${it.size}") }
+            }
+        }
+    }
+
+    /** For showing notes only. Names that cannot be read are left out. */
+    fun readAll(names: List<String>): Map<String, ByteArray?> = buildMap {
+        val lost = mutableMapOf<String, Boolean>()
+        for ((name, bytes) in names.zip(together(names) { docs.read("${parent(it)}/${leaf(it)}") })) {
+            // A missing file may be the rest of an interrupted write, which is finished one at a time.
+            bytes.recoverCatching {
+                if (lost.getOrPut(parent(name)) { gone(parent(name)) }) null else read(name)
+            }.onSuccess { put(name, it) }
+        }
+    }
+
+    fun write(name: String, expected: ByteArray?, value: ByteArray): Status = watched(name) {
+        when {
+            name == VaultFolder.LOG && expected != null -> writeLog(expected, value)
+            VaultFolder.previous(name) -> writeSlot(name, expected, value)
+            else -> replace(name, expected, value)
+        }
+    }
+    fun remove(name: String, expected: ByteArray): Status = watched(name) { erase(name, expected) }
+
+    /** Only a step that ended well leaves no stage behind. */
+    private fun watched(name: String, step: () -> Status): Status {
+        var done = false
+        try {
+            return step().also { done = it == Status.OK }
+        } finally {
+            if (!done) {
+                swept.remove(parent(name))
+                forget()
+            }
+        }
+    }
+
+    private fun replace(name: String, expected: ByteArray?, value: ByteArray): Status {
         val leaf = leaf(name)
         val parent = parent(name)
         // A listing of a large folder is slow, so one serves both steps.
-        var nodes: List<Node>? = null
-        if (!read(name) { docs.children(parent).also { nodes = it } }.same(expected)) return Status.CONFLICT
-        // The target is settled now, so whatever an earlier attempt has left is of no use.
-        stages(leaf, nodes ?: docs.children(parent)).forEach { docs.delete(it.key) }
-        val stage = docs.create(parent, ".$leaf.${digest(value).take(HASH)}$STAGE", value)
+        var nodes: Collection<Node>? = null
+        if (!read(name) { nodes = it }.same(expected)) return Status.CONFLICT
+        sweep(leaf, parent, nodes)
+        val stage = create(parent, ".$leaf.${digest(value).take(HASH)}$STAGE", value)
         // A new file needs no second look: renaming never overwrites and tells below that the name was taken.
         if (expected != null && !read(name, recover = false).same(expected)) {
-            docs.delete(stage.key)
+            delete(stage.key)
             return Status.CONFLICT
         }
         if (expected != null) try {
-            docs.delete("$parent/$leaf")
+            delete("$parent/$leaf")
         } catch (e: Exception) {
             // A deletion that did happen is finished from the stage later.
-            if (runCatching { read(name, recover = false) }.getOrNull() != null) runCatching { docs.delete(stage.key) }
+            if (runCatching { read(name, recover = false) }.getOrNull() != null) runCatching { delete(stage.key) }
             return Status.ACCESS
         }
-        val result = docs.rename(stage.key, leaf)
+        val result = rename(stage.key, leaf)
         if (result.name != leaf) {
             // Somebody took the name in the meantime. The provider did not overwrite that file.
-            docs.delete(result.key)
+            delete(result.key)
             return Status.CONFLICT
         }
         return if (read(name).same(value)) Status.OK else Status.FAILED
     }
 
-    fun remove(name: String, expected: ByteArray): Status {
+    private fun erase(name: String, expected: ByteArray): Status {
         if (!read(name).same(expected)) return Status.CONFLICT
         val leaf = leaf(name)
         val parent = parent(name)
-        stages(leaf, docs.children(parent)).forEach { docs.delete(it.key) }
-        docs.delete("$parent/$leaf")
+        sweep(leaf, parent, null)
+        delete("$parent/$leaf")
         return if (read(name) == null) Status.OK else Status.FAILED
     }
 
@@ -163,11 +296,14 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
     private companion object {
         const val HASH = 16
         const val STAGE = ".axonory"
+        const val SPARE = ".next"
+        const val FEW = 500
     }
 }
 
 /** Drafts are private to the device: they are written with every pause in typing and are not confirmed text. */
-internal class FolderFiles(private val store: FolderStore, private val drafts: PrivateFiles) : WorkingFiles, BatchFiles {
+internal class FolderFiles(private val store: FolderStore, private val drafts: PrivateFiles) : WorkingFiles, BatchFiles,
+    StampedFiles by drafts {
     override val identity = drafts.identity
     override val visible = true
     override fun digest(text: String) = drafts.digest(text)
@@ -185,8 +321,12 @@ internal class FolderFiles(private val store: FolderStore, private val drafts: P
     private fun value(name: String, bytes: ByteArray?) = FileValue(when {
         bytes == null -> null
         binary(name) -> Base64.getEncoder().encodeToString(bytes)
+        // It may have been cut in the middle of a letter, and must not stand in the way of the next one.
+        VaultFolder.previous(name) -> bytes.decodeToString()
         else -> bytes.decodeToString(throwOnInvalidSequence = true)
     })
+
+    override fun stamps(names: List<String>) = store.stamps(names)
 
     override fun fetchAll(names: List<String>) = buildMap {
         for ((name, bytes) in store.readAll(names)) runCatching { value(name, bytes) }.onSuccess { put(name, it) }
@@ -194,13 +334,16 @@ internal class FolderFiles(private val store: FolderStore, private val drafts: P
 
     override fun put(name: String, expected: String?, value: String?): Status {
         if (local(name)) return drafts.put(name, expected, value)
-        val before = expected?.let { encode(name, it) }
+        val before = expected?.let { encode(name, it) }?.let { text ->
+            if (!VaultFolder.previous(name)) text
+            else store.read(name)?.takeIf { it.decodeToString() == expected } ?: return Status.CONFLICT
+        }
         if (value == null) {
-            require(name != "index" && before != null)
+            require(!VaultFolder.registry(name) && before != null)
             return store.remove(name, before)
         }
         val bytes = encode(name, value)
-        require(bytes.size <= 4194304)
+        require(bytes.size <= if (VaultFolder.registry(name)) VaultFolder.REGISTRY_LIMIT else 4194304)
         return store.write(name, before, bytes)
     }
 
@@ -261,7 +404,7 @@ internal class Folders(private val docs: Docs, private val tree: String, private
             throw Refusal(if (inside != null) "Хранилище находится глубже. Выберите саму папку «${inside.name}»."
                 else "В этой папке нет хранилища Axonory. Импорт других хранилищ пока не поддерживается. Папка не изменена.")
         }
-        val index = runCatching { FolderStore(docs, key, ::sha).read("index")?.decodeToString() }.getOrNull()
+        val index = runCatching { FolderStore(docs, key, ::sha).read(VaultFolder.INDEX)?.decodeToString() }.getOrNull()
         val id = VaultFolder.identity(index) ?: throw Refusal(
             "Служебная папка ${VaultFolder.SERVICE} повреждена или создана другой версией. Файлы не изменены, заметки можно читать любым редактором.")
         return Opened(vault(key, id), FolderLink(tree, key))

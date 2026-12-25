@@ -105,8 +105,13 @@ class KnowledgeIndex internal constructor(private val notes: Map<String, Knowled
         }.sortedBy { it.path }.map { it.version })
     }
 
+    /** A version names the text and the path, so nothing else has to be compared. */
     @HiddenFromObjC
-    fun updated(note: KnowledgeNote) = KnowledgeIndex(notes + (note.version.noteId to note))
+    fun same(other: KnowledgeIndex) = notes.size == other.notes.size && notes.all { (id, note) -> other.notes[id]?.version == note.version }
+
+    @HiddenFromObjC
+    fun updated(changed: List<KnowledgeNote>, gone: Set<String>) = if (changed.isEmpty() && gone.isEmpty()) this
+        else KnowledgeIndex(notes - gone + changed.associateBy { it.version.noteId })
 }
 
 @HiddenFromObjC

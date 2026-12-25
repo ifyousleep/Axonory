@@ -25,6 +25,7 @@ private class DiskDocs(private val base: File) : Docs {
         stamp = Stamp(file.lastModified(), file.length()))
 
     override fun children(parent: String) = checkNotNull(file(parent).listFiles()).map(::node)
+    override fun find(key: String) = node(file(key).also { check(it.exists()) })
     val reads = java.util.concurrent.atomic.AtomicInteger()
     override fun read(key: String) = file(key).readBytes().also { if (key.endsWith(".md")) reads.incrementAndGet() }
     override fun create(parent: String, name: String, data: ByteArray?): Node {
@@ -39,6 +40,12 @@ private class DiskDocs(private val base: File) : Docs {
             change("write"); target.writeBytes(data)
         }
         return node(target)
+    }
+    override fun write(key: String, data: ByteArray) {
+        val target = file(key).also { check(it.isFile) }
+        change("empty"); target.writeBytes(ByteArray(0))
+        change("part"); target.writeBytes(data.copyOf(data.size / 2))
+        change("write"); target.writeBytes(data)
     }
     override fun rename(key: String, name: String): Node {
         change("rename")
@@ -165,6 +172,46 @@ class FolderFilesTest {
         assertTrue(run { it.rename(it.read("a.md").document!!.version!!, "b.md") } > 10)
     }
 
+    /** Both slots for previous versions are taken, so they and the log are written in place. */
+    @Test fun anyStopOfALaterSaveKeepsConfirmedText() {
+        var stop = 0
+        while (true) {
+            base.listFiles()!!.forEach { it.deleteRecursively() }
+            base.resolve("Документы").mkdir()
+            docs.budget = Int.MAX_VALUE
+            val vault = folders().create("Заметки").vault
+            var doc = vault.create("a.md", "x").document!!
+            for (text in listOf("xстарый", "xпрежний", "xстарый")) doc = doc.save(text).document
+            docs.budget = stop
+            doc.save("новый")
+            val done = docs.budget > 0
+            docs.budget = Int.MAX_VALUE
+            val again = folders("Документы/Заметки").open().vault
+            val note = again.read("a.md").document!!
+            assertFalse("step $stop", note.conflict)
+            assertTrue(note.body, note.body == "новый" || !done && note.body == "xстарый")
+            assertEquals(note.body, base.resolve("Документы/Заметки/a.md").readText())
+            assertTrue("step $stop", again.previous(note.version!!).text in listOf("xстарый", "xпрежний"))
+            var next = note
+            repeat(3) { next = next.save("$it").also { saved -> assertTrue("step $stop", saved.success) }.document }
+            val service = base.resolve("Документы/Заметки/.axonory")
+            assertEquals("", service.resolve("log.next").readText())
+            assertEquals(listOf("index", "log", "log.next"), service.list()!!.filter { !it.contains(note.version!!.noteId) }.sorted())
+            if (done) break
+            stop++
+        }
+        assertTrue(stop > 20)
+    }
+
+    @Test fun damagedLogIsNotGuessed() {
+        base.resolve("Документы").mkdir()
+        val vault = folders().create("Заметки").vault
+        vault.create("a.md", "один").document!!.save("два")
+        val log = base.resolve("Документы/Заметки/.axonory/log")
+        log.writeText(log.readText().dropLast(3))
+        assertNotEquals(Status.OK, folders("Документы/Заметки").open().vault.list("").status)
+    }
+
     /** The same for the way to the trash, back and out of it. The provider has no atomic step at all. */
     @Test fun anyStopLeavesADeletedNoteInOnePlace() {
         fun run(prepare: Boolean, purge: Boolean = false, work: (WorkingVault, Version) -> Unit): Int {
@@ -219,13 +266,15 @@ class FolderFilesTest {
 
     @Test fun theTrashDoesNotSlowDownTheNextScan() {
         base.resolve("Документы").mkdir()
-        val store = folders().create("Заметки").vault.let { FolderStore(docs, "Документы/Заметки") { error("nothing to recover") } }
-        val home = base.resolve("Документы/Заметки")
-        for (name in listOf("a.md", ".axonory/b.trash")) home.resolve(name).apply { writeText("x"); setLastModified(1_000_000L) }
-        store.readAll(listOf("/a.md"))
-        store.readAll(listOf("b.trash"))
+        val vault = folders().create("Заметки").vault
+        vault.create("a.md", "x")
+        assertEquals(Status.OK, vault.delete(vault.create("b.md", "x").document!!.version!!).status)
+        base.resolve("Документы/Заметки").walk().filter { it.isFile }.forEach { it.setLastModified(1_000_000L) }
+        val board = BoardController(vault.store)
+        fun both() = board.show(null, null).confirmed && board.trash().items!!.size == 1
+        assertTrue(both())
         docs.reads.set(0)
-        store.readAll(listOf("/a.md"))
+        assertTrue(both())
         assertEquals(0, docs.reads.get())
     }
 
@@ -244,19 +293,21 @@ class FolderFilesTest {
 
     @Test fun aScanReadsOnlyChangedNotesAgain() {
         base.resolve("Документы").mkdir()
-        val vault = folders().create("Заметки").vault
+        val folders = folders()
+        val vault = folders.create("Заметки").vault
         val home = base.resolve("Документы/Заметки")
         repeat(20) {
             vault.create("$it.md", "текст $it")
             home.resolve("$it.md").setLastModified(1_000_000L)
         }
-        val store = FolderStore(docs, "Документы/Заметки") { error("nothing to recover") }
-        fun scan() = store.readAll(List(20) { "/$it.md" }).entries
-            .mapNotNull { (name, bytes) -> bytes?.let { name.drop(1) to it.decodeToString() } }.toMap()
+        val board = BoardController(vault.store)
+        fun scan() = board.show(null, null).board!!.loose.associate { it.path to it.lead }
         val first = scan()
         assertEquals(20, first.size)
         docs.reads.set(0)
         assertEquals(first, scan())
+        // The copy on the device serves the next start, too.
+        assertEquals(20, BoardController(folders.open("Документы/Заметки").vault.store).show(null, null).board!!.loose.size)
         assertEquals(0, docs.reads.get())
         home.resolve("3.md").writeText("другой 3") // just now, so it is not trusted yet
         home.resolve("4.md").delete()

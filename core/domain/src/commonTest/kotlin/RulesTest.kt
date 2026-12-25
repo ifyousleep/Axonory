@@ -26,7 +26,7 @@ class RulesTest {
 
         // Another case and a decomposed й are the same project.
         val twin = note("3", "дом 2.md", "type" to "project", "project" to "ДОМ")
-        assertNull(index.updated(twin).projectName(home.version))
+        assertNull(index.updated(listOf(twin), emptySet()).projectName(home.version))
         assertEquals(projectKey("Чай"), projectKey("чаи\u0306"))
     }
 

@@ -3,6 +3,7 @@ import CryptoKit
 import VaultCore
 
 private let denied = CocoaError(.fileReadNoPermission)
+let registryLimit = Int(VaultFolder.shared.REGISTRY_LIMIT)
 
 extension VaultResult {
     func checked() throws -> VaultResult {
@@ -95,15 +96,50 @@ struct Shelf {
 }
 
 func sha256(_ text: String) -> String {
-    SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+    let digits = Array("0123456789abcdef".utf8)
+    var hex = [UInt8]()
+    hex.reserveCapacity(64)
+    for byte in SHA256.hash(data: Data(text.utf8)) { hex += [digits[Int(byte >> 4)], digits[Int(byte & 15)]] }
+    return String(decoding: hex, as: UTF8.self)
 }
 
-final class PrivateFiles: NSObject, WorkingFiles {
+/// Files inside an open directory that need not be read again. The time of the last change of an inode cannot be set back
+/// by a program that restores the date of a file.
+func fileStamps(_ root: Int32, _ names: [String], path: (String) -> String) -> [String: String] {
+    var now = timespec()
+    clock_gettime(CLOCK_REALTIME, &now)
+    var result = [String: String](minimumCapacity: names.count)
+    for name in names {
+        var info = stat()
+        guard fstatat(root, path(name), &info, AT_SYMLINK_NOFOLLOW_ANY) == 0, info.st_mode & S_IFMT == S_IFREG,
+              info.st_ctimespec.tv_sec < now.tv_sec - 2, info.st_mtimespec.tv_sec < now.tv_sec - 2 else { continue }
+        result[name] = "\(info.st_ino):\(info.st_size):\(info.st_mtimespec.tv_sec).\(info.st_mtimespec.tv_nsec)"
+            + ":\(info.st_ctimespec.tv_sec).\(info.st_ctimespec.tv_nsec)"
+    }
+    return result
+}
+
+/// Reads files side by side. The pool keeps a long reading from holding every text until its end.
+func fetchTogether(_ names: [String], _ fetch: @escaping (String) throws -> FileValue) -> [String: FileValue] {
+    let lock = NSLock()
+    var result = [String: FileValue](minimumCapacity: names.count)
+    DispatchQueue.concurrentPerform(iterations: names.count) { i in
+        autoreleasepool {
+            guard let value = try? fetch(names[i]) else { return }
+            lock.withLock { result[names[i]] = value }
+        }
+    }
+    return result
+}
+
+final class PrivateFiles: NSObject, WorkingFiles, StampedFiles, BatchFiles {
     let identity: String
     let visible = false
     private let shelf: Shelf
+    private let root: URL
 
     init(_ root: URL) throws {
+        self.root = root
         identity = root.lastPathComponent
         guard UUID(uuidString: identity)?.uuidString.lowercased() == identity else { throw denied }
         let fd = try directory(root.path)
@@ -118,7 +154,17 @@ final class PrivateFiles: NSObject, WorkingFiles {
 
     func put(name: String, expected: String?, value: String?) throws -> Status {
         let draft = name.hasSuffix(".draft")
-        guard value != nil || name != "index" else { return .conflict }
-        return try shelf.put(name, expected: expected, value: value, binary: name.hasSuffix(".bin"), limit: draft ? 16777216 : 4194304)
+        guard value != nil || !VaultFolder.shared.registry(name: name) else { return .conflict }
+        return try shelf.put(name, expected: expected, value: value, binary: name.hasSuffix(".bin"),
+                             limit: draft ? 16777216 : VaultFolder.shared.registry(name: name) ? registryLimit : 4194304)
     }
+
+    func fetchAll(names: [String]) -> [String: FileValue] { fetchTogether(names, fetch) }
+    func stamps(names: [String]) -> [String: String] { fileStamps(shelf.fd, names) { $0 } }
+    func drafts() throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: root.path).filter { $0.hasSuffix(".draft") }
+    }
+    private var copy: URL { root.appendingPathComponent(VaultFolder.shared.COPY) }
+    func recall() -> String? { try? String(contentsOf: copy, encoding: .utf8) }
+    func remember(data: String) { try? Data(data.utf8).write(to: copy, options: .atomic) }
 }

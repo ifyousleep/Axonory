@@ -45,12 +45,13 @@ struct FolderLink: Codable, Equatable {
 
 /// Notes under their own names in a folder of the user, the registry and previous versions in .axonory beside them.
 /// Drafts are private to this Mac: they are written with every pause in typing and are not confirmed text.
-final class FolderFiles: NSObject, WorkingFiles {
+final class FolderFiles: NSObject, WorkingFiles, StampedFiles, BatchFiles {
     let identity: String
     let visible = true
     private let root: Int32
     private let shelf: Shelf
-    private let drafts: PrivateFiles
+    /// Drafts and what else stays on this Mac.
+    private let device: PrivateFiles
 
     /// Takes over both descriptors.
     private init(root: Int32, service: Int32, identity: String, drafts: URL) throws {
@@ -58,7 +59,7 @@ final class FolderFiles: NSObject, WorkingFiles {
         do {
             let local = drafts.appendingPathComponent(identity)
             try fs.createDirectory(at: local, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            self.drafts = try PrivateFiles(local)
+            device = try PrivateFiles(local)
         } catch {
             close(root)
             close(service)
@@ -130,7 +131,7 @@ final class FolderFiles: NSObject, WorkingFiles {
         }
         let shelf = try directory(folder.appendingPathComponent(service).path)
         defer { close(shelf) }
-        guard let id = VaultFolder.shared.identity(index: (try? Shelf(fd: shelf, stage: shelf).get("index")) ?? nil) else {
+        guard let id = VaultFolder.shared.identity(index: (try? Shelf(fd: shelf, stage: shelf).get(VaultFolder.shared.INDEX)) ?? nil) else {
             throw Refusal(text: "Служебная папка \(service) повреждена или создана другой версией. Файлы не изменены, заметки можно читать любым редактором.")
         }
         return (WorkingVault(files: try files(folder, id, drafts)), folder)
@@ -180,20 +181,29 @@ final class FolderFiles: NSObject, WorkingFiles {
     }
 
     func fetch(name: String) throws -> FileValue {
-        if local(name) { return try drafts.fetch(name: name) }
+        if local(name) { return try device.fetch(name: name) }
         guard name.hasPrefix("/") else { return FileValue(text: try shelf.get(name)) }
         // Somebody has deleted the folder, and the note with it.
         do { return FileValue(text: try note(name) { try $0.get($1, binary: $2) }) } catch is Gone { return FileValue(text: nil) }
     }
 
     func put(name: String, expected: String?, value: String?) throws -> Status {
-        if local(name) { return try drafts.put(name: name, expected: expected, value: value) }
+        if local(name) { return try device.put(name: name, expected: expected, value: value) }
         guard name.hasPrefix("/") else {
-            guard value != nil || name != "index" else { return .conflict }
-            return try shelf.put(name, expected: expected, value: value)
+            guard value != nil || !VaultFolder.shared.registry(name: name) else { return .conflict }
+            return try shelf.put(name, expected: expected, value: value, limit: VaultFolder.shared.registry(name: name) ? registryLimit : 4194304)
         }
         return try note(name) { try $0.put($1, expected: expected, value: value, binary: $2) }
     }
+
+    func fetchAll(names: [String]) -> [String: FileValue] { fetchTogether(names, fetch) }
+    func stamps(names: [String]) -> [String: String] {
+        let notes = fileStamps(root, names.filter { $0.hasPrefix("/") }) { String($0.dropFirst()) }
+        return notes.merging(fileStamps(shelf.fd, names.filter { !$0.hasPrefix("/") }) { $0 }) { first, _ in first }
+    }
+    func drafts() throws -> [String] { try device.drafts() }
+    func recall() -> String? { device.recall() }
+    func remember(data: String) { device.remember(data: data) }
 
     func mkdir(path: String) throws -> Status {
         try note("/" + path) { shelf, name, _ in
