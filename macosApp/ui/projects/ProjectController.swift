@@ -13,10 +13,10 @@ final class ProjectController {
         store = CardStore(window: session.window)
         watch = store.watch(state: { _ in }, label: { [writer] in
             switch $0 {
-            case is CardLabelSaved: writer.announce("Изменение сохранено")
+            case is CardLabelSaved: writer.announce("Change saved")
             case let unsaved as CardLabelUnsaved:
                 if unsaved.blamed, writer.doc == nil { writer.message = "" } // the source has no place for the reason
-                writer.announce("Изменение не подтверждено")
+                writer.announce("Change Not Confirmed")
             case let assigned as CardLabelAssigned: writer.message = TextsKt.assignedText(project: assigned.project, bare: assigned.bare)
             case is CardLabelUnassigned: writer.message = TextsKt.NOT_ASSIGNED
             default: break

@@ -7,40 +7,40 @@ private struct CaptureForm: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let refusal = editor.inbox.refusal {
-                Notice(title: "Запись не подтверждена", text: refusal.reason) {
+                Notice(title: "Entry Not Confirmed", text: refusal.reason) {
                     if let path = refusal.path {
-                        Button("Открыть заметку") {
+                        Button("Open Note") {
                             editor.navigator.go(.folder(Exact(Paths.shared.parent(path: path))), .note(Exact(path)), focus: .detail)
                             showWindow()
                         }
                     } else {
-                        Button("Проверить Inbox") {
+                        Button("Check Inbox") {
                             editor.navigator.go(.inbox, focus: .list)
                             showWindow()
                         }
                     }
                     if refusal.present {
-                        Button("Очистить") {
+                        Button("Clear") {
                             PlainText.finish()
                             editor.inbox.forget()
                         }
                     }
                 }.padding([.horizontal, .top], 14)
             }
-            PlainText(text: editor.inbox.bind(\.thought), label: "Мысль", editable: !editor.writer.capturing) { editor.inbox.composing = false }
+            PlainText(text: editor.inbox.bind(\.thought), label: "Thought", editable: !editor.writer.capturing) { editor.inbox.composing = false }
                 .overlay(alignment: .topLeading) {
                     if editor.inbox.thought.isEmpty {
-                        Text("Что хотите запомнить?").font(.system(size: 15)).foregroundStyle(.tertiary)
+                        Text("What do you want to remember?").font(.system(size: 15)).foregroundStyle(.tertiary)
                             .padding(.leading, 16).padding(.top, 12).allowsHitTesting(false).accessibilityHidden(true)
                     }
                 }
             HStack(spacing: 8) {
                 Image(systemName: "square.3.layers.3d").accessibilityHidden(true)
-                Text(editor.session.working ? editor.session.store?.label ?? "" : "Демо не принимает записи")
+                Text(editor.session.working ? editor.session.store?.label ?? "" : "Demo does not accept new entries")
                     .lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 8)
-                Text(editor.writer.capturing && editor.writer.slow ? "Отправка…" : "⌘↩").accessibilityHidden(!editor.writer.capturing)
-                Button(editor.inbox.repeating ? "Повторить" : "В Inbox") {
+                Text(editor.writer.capturing && editor.writer.slow ? "Sending…" : "⌘↩").accessibilityHidden(!editor.writer.capturing)
+                Button(editor.inbox.repeating ? "Retry" : "Add to Inbox") {
                     PlainText.finish()
                     editor.inbox.capture()
                 }
@@ -60,7 +60,7 @@ final class CapturePanel: NSObject, NSWindowDelegate {
     private lazy var panel: NSPanel = {
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 460, height: 240),
                             styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: true)
-        panel.title = "Новая мысль"
+        panel.title = "New Thought"
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
         panel.isExcludedFromWindowsMenu = true

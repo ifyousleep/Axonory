@@ -1,6 +1,8 @@
 plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.plugin.compose")
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.metro)
 }
 
 android {
@@ -31,11 +33,19 @@ dependencies {
     implementation(project(":shared"))
     testImplementation(project(":core:contract"))
     androidTestImplementation(project(":core:contract"))
-    testImplementation("junit:junit:4.13.2")
+    testImplementation(libs.junit)
     // Screens are tested without a device: a run on a phone would remove the installed app with its vaults.
-    testImplementation("org.robolectric:robolectric:4.18.1")
-    testImplementation("androidx.compose.ui:ui-test-junit4:1.12.0")
-    debugImplementation("androidx.compose.ui:ui-test-manifest:1.12.0")
-    implementation("androidx.activity:activity-compose:1.13.0")
-    implementation("androidx.compose.material3:material3:1.5.0")
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.datastore.preferences)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.process)
+    implementation(libs.androidx.navigation3.runtime)
+    implementation(libs.androidx.navigation3.ui)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.metrox.viewmodel.compose)
 }

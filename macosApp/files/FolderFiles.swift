@@ -76,7 +76,7 @@ final class FolderFiles: NSObject, WorkingFiles, StampedFiles, BatchFiles {
     static func create(at url: URL, drafts: URL, from: WorkingVault? = nil) throws -> (WorkingVault, URL, String) {
         let name = url.lastPathComponent.precomposedStringWithCanonicalMapping
         guard FolderNames.shared.valid(name: name) else {
-            throw Refusal(text: "Такое имя папки не подойдёт. Уберите точку в начале и символы / \\ \" * : < > ? |")
+            throw Refusal(text: "Invalid folder name. Remove leading dot and characters / \\ \" * : < > ? |")
         }
         let parent = URL(fileURLWithPath: try resolved(url.deletingLastPathComponent()), isDirectory: true)
         let target = parent.appendingPathComponent(name, isDirectory: true)
@@ -84,17 +84,17 @@ final class FolderFiles: NSObject, WorkingFiles, StampedFiles, BatchFiles {
         var above = parent
         while above.path != "/" {
             guard !fs.fileExists(atPath: above.appendingPathComponent(service).path) else {
-                throw Refusal(text: "Это место внутри хранилища «\(above.lastPathComponent)». Откройте его или выберите другую папку.")
+                throw Refusal(text: "This location is inside vault “\(above.lastPathComponent)”. Open it or choose another folder.")
             }
             above.deleteLastPathComponent()
         }
         let fresh = Darwin.mkdir(target.path, 0o755) == 0
         if !fresh {
-            guard errno == EEXIST else { throw Refusal(text: "Не удалось создать папку «\(name)». Проверьте доступ к выбранному месту.") }
+            guard errno == EEXIST else { throw Refusal(text: "Could not create folder “\(name)”. Check permissions for the selected location.") }
             let left = (try? fs.contentsOfDirectory(atPath: target.path))?.filter { $0 != ".DS_Store" }
             guard left == [] else {
-                throw Refusal(text: left?.contains(service) == true ? "Здесь уже есть хранилище Axonory. Выберите «Открыть существующее»."
-                    : "«\(name)» здесь уже есть. Измените имя или выберите другое место.")
+                throw Refusal(text: left?.contains(service) == true ? "An Axonory vault already exists here. Choose “Open Existing”."
+                    : "“\(name)” already exists here. Change the name or choose another location.")
             }
         }
         let id = UUID().uuidString.lowercased()
@@ -103,7 +103,7 @@ final class FolderFiles: NSObject, WorkingFiles, StampedFiles, BatchFiles {
             let vault = WorkingVault(files: try files(target, id, drafts))
             let result = from.map { vault.initializeFrom(other: $0) } ?? vault.initialize(source: nil)
             if result.status == .access {
-                throw Refusal(text: "Этот диск не подходит: на нём нельзя безопасно сохранить файл. Выберите папку на диске Mac.")
+                throw Refusal(text: "This volume does not support safe atomic file writes. Choose a folder on your Mac drive.")
             }
             return (vault, target, try result.checked().report)
         } catch {
@@ -119,20 +119,20 @@ final class FolderFiles: NSObject, WorkingFiles, StampedFiles, BatchFiles {
     /// The same files with the same identity. Only a folder made by Axonory is accepted, nothing is written to others.
     static func open(_ url: URL, drafts: URL) throws -> (WorkingVault, URL) {
         guard let path = try? resolved(url), fs.isReadableFile(atPath: path) else {
-            throw Refusal(text: "Папка хранилища недоступна: \((url.path as NSString).abbreviatingWithTildeInPath). Подключите диск или откройте её заново.")
+            throw Refusal(text: "Vault folder unavailable: \((url.path as NSString).abbreviatingWithTildeInPath). Reconnect the drive or reopen the folder.")
         }
         let folder = URL(fileURLWithPath: path, isDirectory: true)
-        guard !folder.pathComponents.contains(".Trash") else { throw Refusal(text: "Папка хранилища «\(folder.lastPathComponent)» в Корзине. Верните её на место и откройте заново.") }
+        guard !folder.pathComponents.contains(".Trash") else { throw Refusal(text: "Vault folder “\(folder.lastPathComponent)” is in the Trash. Move it back and reopen it.") }
         guard fs.fileExists(atPath: folder.appendingPathComponent(service).path) else {
             let inside = (try? fs.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil))?.prefix(1000)
                 .first { fs.fileExists(atPath: $0.appendingPathComponent(service).path) }
-            throw Refusal(text: inside.map { "Хранилище находится глубже. Выберите саму папку «\($0.lastPathComponent)»." }
-                ?? "В этой папке нет хранилища Axonory. Чтобы взять заметки отсюда, выберите «Импортировать копию папки…». Папка не изменена.")
+            throw Refusal(text: inside.map { "The vault is inside a subfolder. Select “\($0.lastPathComponent)” directly." }
+                ?? "No Axonory vault found in this folder. To import notes from here, choose “Import Folder Copy…”. The folder was not modified.")
         }
         let shelf = try directory(folder.appendingPathComponent(service).path)
         defer { close(shelf) }
         guard let id = VaultFolder.shared.identity(index: (try? Shelf(fd: shelf, stage: shelf).get(VaultFolder.shared.INDEX)) ?? nil) else {
-            throw Refusal(text: "Служебная папка \(service) повреждена или создана другой версией. Файлы не изменены, заметки можно читать любым редактором.")
+            throw Refusal(text: "Service folder \(service) is corrupted or created by another version. Files were not modified and can still be read with any editor.")
         }
         return (WorkingVault(files: try files(folder, id, drafts)), folder)
     }
@@ -148,7 +148,7 @@ final class FolderFiles: NSObject, WorkingFiles, StampedFiles, BatchFiles {
     private static func refuse(_ target: URL, _ drafts: URL) throws {
         let own = drafts.deletingLastPathComponent().standardized.pathComponents.map { $0.lowercased() }
         let chosen = target.standardized.pathComponents.map { $0.lowercased() }
-        guard !own.starts(with: chosen), !chosen.starts(with: own) else { throw Refusal(text: "Выберите папку вне служебных данных Axonory.") }
+        guard !own.starts(with: chosen), !chosen.starts(with: own) else { throw Refusal(text: "Choose a folder outside Axonory’s internal data.") }
     }
 
     /// Folders are opened without following links, so the links of the system must be gone from the path.

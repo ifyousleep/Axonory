@@ -42,7 +42,7 @@ struct ChoiceRow<Value: Equatable, Control: View>: View {
 struct TextRow: View {
     let title: String
     @Binding var text: String
-    var prompt = "Обязательно"
+    var prompt = "Required"
     let submit: () -> Void
 
     var body: some View {

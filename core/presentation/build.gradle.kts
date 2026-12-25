@@ -1,4 +1,4 @@
-plugins { kotlin("multiplatform") }
+plugins { alias(libs.plugins.kotlin.multiplatform) }
 
 // Stores of the screens. MVIKotlin stays inside: neither app sees its types.
 kotlin {
@@ -7,8 +7,8 @@ kotlin {
     compilerOptions { optIn.addAll("kotlin.experimental.ExperimentalObjCRefinement", "com.ifyou.axonory.workflow.RunsCommands") }
     sourceSets.commonMain.dependencies {
         api(project(":core:application"))
-        implementation("com.arkivanov.mvikotlin:mvikotlin:4.4.0")
-        implementation("com.arkivanov.mvikotlin:mvikotlin-main:4.4.0")
+        implementation(libs.mvikotlin)
+        implementation(libs.mvikotlin.main)
     }
     sourceSets.commonTest.dependencies {
         implementation(kotlin("test"))

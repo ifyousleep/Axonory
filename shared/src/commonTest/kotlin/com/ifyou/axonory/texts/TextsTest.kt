@@ -1,0 +1,100 @@
+package com.ifyou.axonory.texts
+
+import com.ifyou.axonory.knowledge.*
+import com.ifyou.axonory.notes.*
+import com.ifyou.axonory.storage.*
+import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.views.*
+import com.ifyou.axonory.workflow.*
+import kotlin.test.*
+
+class TextsTest {
+    @Test fun reportNamesTheFirstEntries() {
+        assertEquals("", VaultResult(Status.OK).report)
+        val skipped = (1..6).map { Problem("$it.md", Reason.FILE_UNREADABLE) }
+        val renamed = listOf(Problem("а?.md", Reason.RENAMED, "а-.md"))
+        val report = VaultResult(Status.OK, skipped = skipped, renamed = renamed).report
+        assertTrue(report.startsWith("Skipped: 6. 1.md · file unreadable; 2.md"))
+        assertTrue(report.endsWith("5.md · file unreadable; … Renamed: 1. а?.md · saved as а-.md"))
+    }
+
+    private fun note(title: String, type: String? = null, project: String? = null, preview: String? = null) = KnowledgeNote(
+        Version(checkNotNull(Paths.document("v", "а.md")), "id", "1"),
+        listOfNotNull("title" to title, type?.let { "type" to it }, project?.let { "project" to it }).associate { it.first to Property.Scalar(it.second) },
+        false, emptyList(), preview)
+
+    @Test fun rowsShowTitlesAndNameFilesOnlyWhenItHelps() {
+        val id = "Inbox-0f8fad5b-d9cb-469f-a165-70867728950e.md"
+        val rows = fileRows(listOf(Item("План", true), Item("а.md", false, note = note("План", "task", "Дом")), Item("б.md", false, note = note("План")),
+            Item("Чай.md", false, note = note("Чай", "project", "Чай")), Item(id, false, note = note("Мысль", preview = "Мысль")), Item(id, false), Item("демо.md", false)))
+        assertEquals(listOf("План" to null, "План" to "а.md · Task · Дом", "План" to "б.md · Note · no project", "Чай" to "Project description",
+            "Мысль" to "Inbox", "Untitled" to null, "демо" to null), rows.map { it.title to it.detail })
+    }
+
+    @Test fun countersAgreeWithTheirWords() {
+        assertEquals(listOf("1 open task · 1 note", "2 open tasks · 3 notes", "11 open tasks · 14 notes", "21 open tasks · 112 notes", "No open tasks · no notes"),
+            listOf(1 to 1, 2 to 3, 11 to 14, 21 to 112, 0 to 0).map { (open, notes) -> Extent(open, notes).text })
+    }
+
+    @Test fun notesOfAProjectNameTheirFilesOnlyWhenItHelps() {
+        val rows = looseRows(listOf(note("а"), note("План"), note("Чай"), note("Чай")))
+        assertEquals(listOf("Root", "а.md", "а.md", "а.md"), rows.map { it.detail })
+        assertEquals(listOf(null, "а.md", "а.md", "а.md"), noteRows(rows.map { it.note }).map { it.detail })
+        val decomposed = "Чаи\u0306.md"
+        assertNull(fileRows(listOf(Item(decomposed, false, note = note("Чай", "project", "Чай")))).single().detail?.takeIf { ".md" in it })
+        assertEquals("Лес / Кедр", folderTitle("Лес/Кедр"))
+    }
+
+    @Test fun everyReasonHasItsOwnWords() {
+        assertEquals(Reason.entries.size, Reason.entries.map { Problem("a.md", it, "b.md").text }.toSet().size)
+        assertEquals(OpenNotice.entries.size, OpenNotice.entries.map { it.text }.toSet().size)
+        val document = checkNotNull(StoredDocument.open(object : Vault {
+            override val identity = "A"
+            override fun persist(id: DocumentId, data: String?) = false
+            override fun replace(id: DocumentId, base: Note, text: String) = SaveResult.FAILED
+            override fun createCopy(id: DocumentId, text: String, conflict: Boolean) = null
+        }, Paths.document("A", "a.md")!!, "", null))
+        fun message(reply: SaveReply, left: Boolean = false) = Outcome(document, reply, true, draftLeft = left).message
+        assertEquals(SaveReply.entries.size, SaveReply.entries.map { message(it) }.toSet().size)
+        assertEquals("Saved Could not delete draft.", message(SaveReply.SAVED, true))
+    }
+
+    @Test fun boardExplainsOnlyWhatIsNotConfirmed() {
+        fun message(reply: BoardReply, problem: Problem? = null) = BoardResult(null, reply, Status.ACCESS, problem).message
+        assertEquals("", message(BoardReply.DONE))
+        assertEquals("Not confirmed: a.md · path already taken. List reloaded.", BoardResult(null, BoardReply.REFUSED,
+            Status.CONFLICT, refusal = Problem("a.md", Reason.PATH_TAKEN)).message)
+        // Names of the core and identifiers mean nothing to a person.
+        for (reply in BoardReply.entries) assertFalse(Regex("ACCESS|UUID|revision").containsMatchIn(message(reply)))
+        assertEquals("Could not read lists. Access to files denied. Check the vault and retry.",
+            message(BoardReply.UNREAD))
+        assertEquals("Could not read lists. a.md · file deleted. Open this note and choose a version.",
+            message(BoardReply.UNREAD, Problem("a.md", Reason.FILE_MISSING)))
+    }
+
+    @Test fun problemsNameTheFileToOpen() {
+        val unread = listOf(Problem("Лес/б.md", Reason.BAD_TEXT), Problem("Нет", Reason.FOLDER_MISSING))
+        val odd = note("План", "task", "Дом").let { it.copy(properties = it.properties + ("status" to Property.Scalar("куда-то"))) }
+        val rows = Backlog(knowledgeIndex(listOf(odd)), null, unread).problems
+        assertEquals(listOf("Лес/б.md", "Нет", "а.md"), rows.map { it.path })
+        assertEquals(listOf("б", "Нет", "План"), rows.map { it.title })
+        assertEquals(listOf(true, false, true), rows.map { it.opens })
+        assertTrue(rows[0].text.startsWith("Not UTF-8") && "status" in rows[2].text)
+    }
+
+    @Test fun removalNamesWhatHasMoved() {
+        val board = BoardResult(null, BoardReply.DONE, Status.OK)
+        fun message(outcome: RemovalOutcome) = Removed(true, outcome, board).message
+        val moved = Moved("Сад", 2)
+        assertEquals("Moved to trash.", message(RemovalOutcome.Deleted(null)))
+        assertEquals("Moved to trash. Cards moved to \"Сад\": 2.", message(RemovalOutcome.Deleted(moved)))
+        assertEquals("Not deleted. Check access to the vault and retry. Cards moved to \"Сад\": 2.",
+            message(RemovalOutcome.NotDeleted(null, moved)))
+        assertEquals("Not deleted. a.md · unsaved draft present",
+            message(RemovalOutcome.NotDeleted(Problem("a.md", Reason.HAS_DRAFT), null)))
+        assertEquals("Not restored. Check access to the vault.", message(RemovalOutcome.NotRestored(null, "")))
+        assertEquals("Not restored. Check access to the vault and folder \"Дом\".",
+            message(RemovalOutcome.NotRestored(null, "Дом")))
+        assertEquals("Previous name was taken. Restored as b.md", message(RemovalOutcome.Restored("b.md", true)))
+    }
+}

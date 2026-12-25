@@ -3,10 +3,17 @@ import AppKit
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let editor = Editor()
     private var panel: CapturePanel?
+    private var keyMonitor: Any?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         panel = CapturePanel(editor)
-        NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: TextSize.follow)
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: TextSize.follow)
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        keyMonitor = nil
+        editor.close()
     }
 
     /// Another app may have changed the files in the meantime.

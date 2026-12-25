@@ -18,33 +18,33 @@ struct Detail: View {
                         .padding(.horizontal, 24).padding(.vertical, 8)
                 }.background(.bar) }
             }
-            .accessibilityElement(children: .contain).accessibilityLabel("Рабочая область")
+            .accessibilityElement(children: .contain).accessibilityLabel("Workspace")
             .toolbar {
                 ToolbarItem { Spacer() }
                 if editor.session.working, editor.session.place?.route != .trash, editor.session.place?.opensText != true, case .card = editor.session.place?.pick, editor.session.board != nil || editor.writer.doc != nil {
                     ToolbarItem {
-                        Picker("Вид", selection: .choice({ editor.session.place?.source == true }, {
+                        Picker("View", selection: .choice({ editor.session.place?.source == true }, {
                             if $0 != editor.session.place?.source { editor.navigator.flip() }
                         })) {
-                            Text(editor.session.place?.route == .inbox ? "Разбор" : "Карточка").tag(false)
-                            Text("Исходник").tag(true)
+                            Text(editor.session.place?.route == .inbox ? "Triage" : "Card").tag(false)
+                            Text("Source").tag(true)
                         }.pickerStyle(.segmented).disabled(!editor.navigator.flips)
                     }
                 }
                 if let doc = editor.writer.doc {
                     ToolbarItem(placement: .primaryAction) {
-                        Button("Сохранить", action: editor.notes.save).disabled(!editor.writer.canSave)
+                        Button("Save", action: editor.notes.save).disabled(!editor.writer.canSave)
                     }
                     if editor.session.working {
                         ToolbarItem(placement: .primaryAction) {
-                            Menu("Действия", systemImage: "ellipsis") {
-                                Button(doc.source ? "Скрыть свойства" : "Править свойства", action: editor.notes.toggleSource)
-                                Button("Переименовать или перенести…") { editor.forms.move() }
+                            Menu("Actions", systemImage: "ellipsis") {
+                                Button(doc.source ? "Hide Properties" : "Edit Properties", action: editor.notes.toggleSource)
+                                Button("Rename or Move…") { editor.forms.move() }
                                 if let id = doc.version?.noteId, !editor.session.showsFiles {
-                                    Button("Показать в файлах") { editor.navigator.reveal(id) }
+                                    Button("Show in Files") { editor.navigator.reveal(id) }
                                 }
                                 Divider()
-                                Button("Удалить…") { editor.trash.ask(doc.version) }
+                                Button("Delete…") { editor.trash.ask(doc.version) }
                             }.menuIndicator(.hidden).disabled(!editor.session.settledNote)
                         }
                     }
@@ -53,9 +53,9 @@ struct Detail: View {
     }
 
     private var status: String {
-        if editor.writer.slow, !editor.writer.saving { return "Подождите…" }
+        if editor.writer.slow, !editor.writer.saving { return "Please wait…" }
         if !editor.writer.message.isEmpty { return editor.writer.message }
-        return editor.writer.doc == nil && editor.session.vault == Place.demo ? "Демо. Чтобы работать с задачами, создайте пример или импортируйте папку." : ""
+        return editor.writer.doc == nil && editor.session.vault == Place.demo ? "Demo mode. To work with tasks, create a sample vault or import a folder." : ""
     }
 
     @ViewBuilder private var content: some View {
@@ -71,21 +71,21 @@ struct Detail: View {
             }
         } else if editor.session.vault == Place.demo, editor.session.files.isEmpty == false {
             ContentUnavailableView {
-                Label("Выберите заметку", systemImage: "doc.text")
+                Label("Select a note", systemImage: "doc.text")
             } actions: {
-                Button("Создать пример задач") { editor.vaults.select(.sample) }
+                Button("Create Sample Tasks") { editor.vaults.select(.sample) }
             }
         } else {
             switch editor.session.place?.route {
             case .inbox where !editor.session.lists.inbox.isEmpty:
-                ContentUnavailableView("Выберите запись", systemImage: "tray")
+                ContentUnavailableView("Select an entry", systemImage: "tray")
             case .project where editor.session.listed.map({ $0.openTasks.isEmpty && $0.doneTasks.isEmpty }) == false:
-                ContentUnavailableView("Выберите задачу", systemImage: "checkmark.circle")
-            case .notes, .loose: ContentUnavailableView("Выберите заметку", systemImage: "doc.text")
+                ContentUnavailableView("Select a task", systemImage: "checkmark.circle")
+            case .notes, .loose: ContentUnavailableView("Select a note", systemImage: "doc.text")
             case .trash where editor.session.trash?.isEmpty == false:
-                ContentUnavailableView("Выберите запись", systemImage: "trash")
+                ContentUnavailableView("Select an entry", systemImage: "trash")
             case .folder where editor.session.files.contains(where: { !$0.directory }):
-                ContentUnavailableView("Выберите заметку", systemImage: "doc.text")
+                ContentUnavailableView("Select a note", systemImage: "doc.text")
             default: Color.clear
             }
         }

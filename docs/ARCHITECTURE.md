@@ -1,0 +1,89 @@
+# Architecture Overview
+
+Axonory is structured as a modular monolith powered by a **Kotlin Multiplatform (KMP)** core shared by native **Android** (Jetpack Compose) and **macOS** (SwiftUI + AppKit) shells.
+
+## Module Layers
+
+```
+androidApp, macosApp ──► :shared ──► :core:data ─────────► :core:application ──► :core:domain
+                            ├──────► :core:presentation ──────────┘
+                            └────────────┴── exports VaultCore.framework (macOS)
+```
+
+| Module | Responsibilities | Depends on |
+| --- | --- | --- |
+| `:core:domain` | `DocumentId`, `Version`, `Paths`, `Status`, `Problem`, `KnowledgeNote`, `KnowledgeIndex`, `TaskStatus`, `Priority`, title and filename rules, Unicode NFC normalization | — |
+| `:core:application` | Commands, `Workspace`, `BoardController`, `Backlog`, `CardRules`, ports `NoteStore`, `Notes`, `Document`, `@RunsCommands` guard | `:core:domain` |
+| `:core:presentation` | Unidirectional screen stores (`WindowStore`, `InboxStore`, `CardStore`, `FormStore`, `TrashStore`). MVIKotlin stays encapsulated inside this module | `:core:application` |
+| `:core:data` | `WorkingVault`, SBV registry, Markdown/YAML frontmatter parser and patcher, SB1/SB2 draft recovery, import/export, sample vault generator | `:core:application`, `:core:domain` |
+| `:shared` | Aggregates the four core layers, exports `VaultCore.framework` for Swift, holds localized string mappings | all four core modules |
+| `:core:contract` | Test-only contracts (`StoreContract`, `WriterContract`, `MemoryStore`, `VaultBenchmark`) | `:core:application`, `:shared` |
+
+All Kotlin sources follow the standard directory structure `src/<sourceSet>/kotlin/com/ifyou/axonory/<package>/`.
+
+## Core Contracts
+
+### `NoteStore` and `Notes`
+
+- `NoteStore` operates on committed notes using typed content and properties (`create`, `change`, `move`, `delete`, `restore`, `purge`, `scan`, `trash`). YAML formatting remains encapsulated in `:core:data`.
+- `Notes` serves folder listing, reading, raw source reading, creation, and renaming for the editor and file browser.
+- `Document` is an interface with separate implementations for managed working vaults (`WorkingDocument`) and demo files (`StoredDocument`).
+- Operations return typed outcomes (`BoardReply`, `SaveReply`, `RemovalOutcome`, `Reason`) rather than relying on message text to determine success.
+
+### `WorkingVault` Internals
+
+Inside `:core:data`, `WorkingVault` coordinates focused internal components sharing a single registry and reading cache:
+
+- `RowFiles` — file paths by registry row, verified reads/writes.
+- `Ledger` — registry rules and write-ahead intent → file publish → commit protocol.
+- `Settlement` — completes or rolls back interrupted operations on reopen.
+- `Names` — valid and collision-free path generation (Unicode NFC, case-insensitive).
+- `Revisions` — open, create, save, rename, draft checkpoints, conflict detection.
+- `Trash` — soft-delete, restore, and permanent purge.
+- `Transfer` — vault initialization, import, and export.
+- `Readings` & `Scanner` & `Catalog` — cached metadata, incremental/full scans, folder listings.
+
+## Unidirectional Presentation Flow
+
+Screen logic lives in `:core:presentation` while UI rendering remains native on each platform:
+
+```
+Screen ──► Controller ──► Intent ──► Steps ──► Queue (draft checkpoint, then core command)
+                           │
+                           ├── Message ──► Reducer ──► State ──► Screen
+                           └── Label ──► One-off event (notice, focus)
+```
+
+| Store | Responsibility |
+| --- | --- |
+| `WindowStore` | Open vault metadata, navigation `Place` and back path, lists, active folder, open card, trash, background checks |
+| `InboxStore` | Quick capture thoughts, retry keys, and inbox triage forms |
+| `CardStore` | Task status, priority, project assignment, and project picker prompt |
+| `FormStore` | Creating tasks, projects, notes, and moving/renaming files |
+| `TrashStore` | Deletion confirmation prompts, soft-delete, restore, and purge |
+
+### Key Guarantees
+
+- **Vault isolation:** Stores for forms, prompts, and inbox triage inherit `VaultSteps` and clear state when switching or closing a vault (only if the new vault opens cleanly).
+- **Single writer queue:** All disk writes run sequentially through each platform's `Writer` (`Queue`/`Desk`), checkpointing the open note's draft before executing mutations or transitions.
+- **Explicit confirmation:** Destructive actions like `TrashIntent.Purge` only act on the item currently held in an active confirmation prompt.
+- **Editor text stays native:** Raw editing state, cursor, selection, IME composition, and undo remain in native `TextFieldValue` (Android) and `NSTextView` (macOS).
+- **Swift boundary:** `:shared` re-exports all four core modules so Swift sees clean type names (`Version`, not `DomainVersion`). Internal helpers are hidden with `@HiddenFromObjC`.
+
+## Boundary Enforcement
+
+The Gradle `checkBoundaries` task (wired into `check` and `macosApp/build.sh`) enforces:
+
+1. Exact allowed module dependencies across `:core:*` and `:shared`.
+2. `:androidApp` main dependencies point only to `:shared`.
+3. Zero platform imports in core modules (except Unicode normalization in `:core:domain`).
+4. No duplicate Kotlin class/file names across modules within the same package.
+5. No user-facing string literals in `:core:domain`, `:core:application`, or `:core:presentation`.
+6. Platform disk APIs (`FileManager`, `ContentResolver`, `java.io`, `WorkingVault`, etc.) stay inside `**/files/**` in both apps.
+7. Only designated writers own background write queues.
+8. `@RunsCommands` prevents apps from executing core commands outside shared stores (verified by the Kotlin compiler and hidden from Swift).
+
+## Contract Tests
+
+- `StoreContract` runs identical scenarios across the in-memory store, SBV registry tests, and real Android/macOS file adapters.
+- `WriterContract` verifies both platform `Writer` queues paired with `WindowStore` across named edge cases and randomized sequences (typing, saving, external edits, conflicts, disk errors, restarts).

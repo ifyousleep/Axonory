@@ -79,7 +79,7 @@ final class DemoFile: NSObject, NoteFile {
         let folder = url.deletingLastPathComponent()
         let temp = folder.appendingPathComponent(UUID().uuidString)
         let name = url.deletingPathExtension().lastPathComponent
-        let copy = folder.appendingPathComponent("\(name) (конфликт \(UUID().uuidString.prefix(8))).md")
+        let copy = folder.appendingPathComponent("\(name) (conflict \(UUID().uuidString.prefix(8))).md")
         try Data(text.utf8).write(to: temp, options: .withoutOverwriting)
         defer { try? manager.removeItem(at: temp) }
         try manager.moveItem(at: temp, to: copy)

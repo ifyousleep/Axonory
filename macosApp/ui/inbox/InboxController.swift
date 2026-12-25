@@ -28,7 +28,7 @@ struct Unsent {
     let present: Bool
 }
 
-typealias InboxHeld = Held<any InboxIntent, InboxState, any InboxLabel>
+typealias InboxHeld = StoreHolder<any InboxIntent, InboxState, any InboxLabel>
 
 /// Thoughts: writing them down in the panel and filing them from the Inbox. The panel itself belongs to the platform.
 @Observable final class InboxController {
@@ -70,8 +70,8 @@ typealias InboxHeld = Held<any InboxIntent, InboxState, any InboxLabel>
         state.thought.unsent.map { unsent in
             let failure = unsent.result.flatMap { $0.board == nil && !$0.pending ? $0 : nil }
             return Unsent(reason: failure?.message ?? (unsent.present
-                ? "Похоже, мысль уже записана. Проверьте Inbox. Повтор не создаст вторую запись."
-                : "Проверьте Inbox перед повтором. Если изменить текст, он будет отправлен как новая мысль."),
+                ? "This thought may already be saved. Check Inbox. Retrying will not create a duplicate."
+                : "Check Inbox before retrying. Changing the text will submit it as a new thought."),
                 path: failure?.problem?.path, present: unsent.present)
         }
     }
@@ -90,10 +90,10 @@ typealias InboxHeld = Held<any InboxIntent, InboxState, any InboxLabel>
     /// Asks before the text is lost. Tests answer for the user.
     @ObservationIgnored var discards: () -> Bool = {
         let alert = NSAlert()
-        alert.messageText = "Мысль не отправлена в Inbox"
-        alert.informativeText = "Если продолжить, её текст исчезнет."
-        alert.addButton(withTitle: "Остаться")
-        alert.addButton(withTitle: "Не сохранять").hasDestructiveAction = true
+        alert.messageText = "Thought Not Sent to Inbox"
+        alert.informativeText = "Its text will be discarded if you continue."
+        alert.addButton(withTitle: "Stay")
+        alert.addButton(withTitle: "Don’t Save").hasDestructiveAction = true
         return alert.runModal() == .alertSecondButtonReturn
     }
 
@@ -117,19 +117,19 @@ typealias InboxHeld = Held<any InboxIntent, InboxState, any InboxLabel>
         switch label {
         case is InboxLabelCaptured:
             if !composing { composed(false) }
-            writer.announce("Добавлено в Inbox")
+            writer.announce("Added to Inbox")
         case let lost as InboxLabelUncaptured:
             if lost.hidden { // hidden meanwhile, so the keyboard is needed elsewhere
                 quiet = true
                 composed(true)
             }
-            writer.announce("Запись не подтверждена")
+            writer.announce("Entry Not Confirmed")
         case let filed as InboxLabelFiled: writer.announce(TextsKt.filedText(task: filed.task, project: filed.project, bare: false))
         case let unfiled as InboxLabelUnfiled:
-            if unfiled.unread { writer.message = "Запись не разобрана. Поля сохранены." }
-            else if unfiled.gone { writer.message = "Записи больше нет в Inbox. Возможно, она уже разобрана. Проверьте проект." }
+            if unfiled.unread { writer.message = "Entry not triaged. Fields kept." }
+            else if unfiled.gone { writer.message = "Entry is no longer in Inbox. It may already be triaged; check the project." }
             else if writer.doc == nil { writer.message = "" } // the source has no place for the reason
-            writer.announce("Запись не разобрана")
+            writer.announce("Entry Not Triaged")
         default: break
         }
     }

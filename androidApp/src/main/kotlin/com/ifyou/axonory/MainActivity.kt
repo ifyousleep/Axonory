@@ -1,0 +1,63 @@
+package com.ifyou.axonory
+
+import android.os.Build
+import android.os.Bundle
+import android.view.KeyEvent
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ProcessLifecycleOwner
+import com.ifyou.axonory.ui.VaultScreen
+import com.ifyou.axonory.ui.common.AxonoryTheme
+import dev.zacsweers.metrox.viewmodel.LocalMetroViewModelFactory
+import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
+
+class MainActivity : ComponentActivity() {
+    // The screen handles Escape itself while something in it has the focus.
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode != KeyEvent.KEYCODE_ESCAPE) return super.onKeyDown(keyCode, event)
+        event.startTracking()
+        return true
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode != KeyEvent.KEYCODE_ESCAPE) return super.onKeyUp(keyCode, event)
+        val back = event.isTracking && !event.isCanceled && onBackPressedDispatcher.hasEnabledCallbacks()
+        if (back) onBackPressedDispatcher.onBackPressed()
+        return true
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
+        val appGraph = (application as AxonoryApplication).appGraph
+        setContent {
+            CompositionLocalProvider(LocalMetroViewModelFactory provides appGraph.viewModelFactory) {
+                val viewModel: AxonoryViewModel = assistedMetroViewModel()
+                // Another app may have changed the files while the process was in the background.
+                // ProcessLifecycleOwner does not re-emit ON_START on configuration changes.
+                DisposableEffect(viewModel) {
+                    val lifecycle = ProcessLifecycleOwner.get().lifecycle
+                    var hasStarted = false
+                    val observer = LifecycleEventObserver { _, event ->
+                        if (event == Lifecycle.Event.ON_START) {
+                            if (hasStarted) viewModel.editor.navigator.look()
+                            else hasStarted = true
+                        }
+                    }
+                    lifecycle.addObserver(observer)
+                    onDispose { lifecycle.removeObserver(observer) }
+                }
+                AxonoryTheme { Surface { VaultScreen(viewModel.editor) } }
+            }
+        }
+    }
+}

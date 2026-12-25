@@ -1,3 +1,4 @@
+import os
 import SwiftUI
 import VaultCore
 
@@ -7,21 +8,19 @@ enum Keeping { case settled, writing, written, restored, failed }
 private struct DraftError: Error {}
 
 /** Only the newest draft waits for the disk. Older ones are replaced before they are written. */
-private final class PendingDraft {
+private final class PendingDraft: Sendable {
     typealias Value = (doc: VaultCore.Document, text: String, revision: Int)
-    private let lock = NSLock()
-    private var value: Value?
-    func put(_ next: Value) { lock.withLock { value = next } }
-    func take() -> Value? { lock.withLock { defer { value = nil }; return value } }
+    private let state = OSAllocatedUnfairLock<Value?>(initialState: nil)
+    func put(_ next: Value) { state.withLock { $0 = next } }
+    func take() -> Value? { state.withLock { defer { $0 = nil }; return $0 } }
 }
 
 /// Set on one queue and read on another.
-final class Flag {
-    private let lock = NSLock()
-    private var value = false
+final class Flag: Sendable {
+    private let state = OSAllocatedUnfairLock(initialState: false)
     var up: Bool {
-        get { lock.withLock { value } }
-        set { lock.withLock { value = newValue } }
+        get { state.withLock { $0 } }
+        set { state.withLock { $0 = newValue } }
     }
 }
 
@@ -170,9 +169,9 @@ final class Flag {
                     } else if error is Refusal || (error as NSError).domain == "Vault" {
                         self.message = error.localizedDescription
                     } else if (error as? CocoaError)?.code == .fileWriteFileExists {
-                        self.message = "Для экспорта выберите пустую папку."
+                        self.message = "Choose an empty folder for export."
                     } else {
-                        self.message = "Проверьте доступ, имя, UTF-8 и черновик. Запись не подтверждена."
+                        self.message = "Check permissions, filename, UTF-8 encoding, and draft. Write not confirmed."
                     }
                     failed()
                 }
@@ -286,7 +285,7 @@ final class Flag {
 
     private func lose() {
         keeping = .failed
-        announce("Черновик не записан. Редактор остался открытым.")
+        announce("Draft not saved. Editor remained open.")
     }
 
     // MARK: Text
@@ -335,13 +334,13 @@ final class Flag {
                 self.stored = stored
                 self.follow()
                 self.compare() // the core may have finished an unconfirmed save
-                if !ok, !self.stuck { self.announce("Черновик не записан") }
+                if !ok, !self.stuck { self.announce("Draft not saved") }
                 self.keeping = !ok ? .failed : self.clean ? .settled : .written
             }
         }
     }
 
-    func retry() { transition({}) { self.announce("Черновик записан") } }
+    func retry() { transition({}) { self.announce("Draft saved") } }
 
     /// Around is read on the queue after the save, applied comes before the window learns about the text.
     func save<T>(around: @escaping () -> T, applied: @escaping (Outcome, T) -> Void) {

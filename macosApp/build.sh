@@ -12,7 +12,9 @@ app=macosApp/build/Axonory.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/Demo"
 cp fixtures/*.md "$app/Contents/Resources/Demo/"
-mkdir -p "$app/Contents/Resources/ru.lproj"
+mkdir -p "$app/Contents/Resources/en.lproj" "$app/Contents/Resources/ru.lproj"
+if [[ -f macosApp/Resources/en.lproj/Localizable.strings ]]; then cp macosApp/Resources/en.lproj/Localizable.strings "$app/Contents/Resources/en.lproj/"; fi
+if [[ -f macosApp/Resources/ru.lproj/Localizable.strings ]]; then cp macosApp/Resources/ru.lproj/Localizable.strings "$app/Contents/Resources/ru.lproj/"; fi
 cp macosApp/Info.plist "$app/Contents/"
 cp macosApp/icon/Axonory.icns "$app/Contents/Resources/"
 core=shared
@@ -20,7 +22,7 @@ compile() { xcrun swiftc -target arm64-apple-macos14.0 ${fast[@]+"${fast[@]}"} \
     -F "$core/build/bin/macosArm64/$(tr DR dr <<< "$kind")Framework" -framework VaultCore "$@"; }
 # Everything but the tests, whatever folder it lies in.
 sources=()
-while IFS= read -r file; do sources+=("$file"); done < <(find macosApp -name '*.swift' -not -path 'macosApp/build/*' -not -path 'macosApp/tests/*' | sort)
+while IFS= read -r file; do sources+=("$file"); done < <(find macosApp -name '*.swift' -not -path 'macosApp/build/*' -not -path 'macosApp/.build/*' -not -path 'macosApp/.swiftpm/*' -not -path 'macosApp/tests/*' -not -name 'Package.swift' | sort)
 compile -parse-as-library "${sources[@]}" -o "$app/Contents/MacOS/Axonory" & jobs=($!)
 if [[ "${1:-}" == test ]]; then
     # Independent programs, so they compile at the same time. They also need the contracts, which the app does not have.

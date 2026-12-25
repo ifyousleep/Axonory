@@ -1,7 +1,9 @@
 plugins {
-    kotlin("multiplatform") version "2.5.0" apply false
-    id("com.android.application") version "9.4.0" apply false
-    id("org.jetbrains.kotlin.plugin.compose") version "2.5.0" apply false
+    alias(libs.plugins.kotlin.multiplatform) apply false
+    alias(libs.plugins.android.application) apply false
+    alias(libs.plugins.kotlin.compose) apply false
+    alias(libs.plugins.kotlin.serialization) apply false
+    alias(libs.plugins.metro) apply false
 }
 
 // Modules keep the direction of the layers, checkBoundaries keeps their edges and those of both apps clean. See docs/architecture.
@@ -21,7 +23,7 @@ class App(val sources: String, vararg disk: String) {
     val disk = Regex("\\b(WorkingVault|WorkingFiles|PrivateFiles|FolderFiles|${disk.joinToString("|")})\\b")
 }
 val apps = listOf(
-    App("androidApp/src/main/kotlin", "ContentResolver", "contentResolver", "DocumentsContract", "SharedPreferences",
+    App("androidApp/src/main/kotlin", "AndroidViewModel", "ContentResolver", "contentResolver", "DocumentsContract", "SharedPreferences",
         "getSharedPreferences", "java\\.io", "java\\.nio", "com\\.ifyou\\.axonory\\.(storage|sample)"),
     App("macosApp", "FileManager", "FileHandle", "LocalVault", "contentsOf(File)?", "write\\(to")
 )
@@ -29,7 +31,7 @@ val apps = listOf(
 val bypass = Regex("\\b(own|store|browser)[?!]?\\.vault\\b")
 // A second queue would break the order of the only writer.
 val queues = Regex("\\bExecutors\\.|\\bDispatchQueue\\(label")
-val writers = setOf("androidApp/src/main/kotlin/EditorModel.kt", "macosApp/ui/Writer.swift")
+val writers = setOf("macosApp/ui/Writer.swift")
 
 // The shared stores alone run the commands. The compiler sees to that: what runs them needs the consent of RunsCommands in Kotlin
 // and is hidden from Swift. An app must not give this consent. Files of a vault are made and renamed by the stores, too.
@@ -51,7 +53,7 @@ val checkBoundaries = tasks.register("checkBoundaries") {
         project(path).fileTree("src") { include("*Main/**/*.kt") }
     }
     val root = rootDir
-    val screens = apps.associateWith { fileTree(it.sources) { include("**/*.kt", "**/*.swift"); exclude("files/**", "tests/**", "build/**") } }
+    val screens = apps.associateWith { fileTree(it.sources) { include("**/*.kt", "**/*.swift"); exclude("**/files/**", "tests/**", "build/**", "Package.swift") } }
     val main = provider {
         project(":androidApp").configurations.filter { it.name in setOf("implementation", "api") }
             .flatMap { it.dependencies }.filterIsInstance<ProjectDependency>().map { it.path }.toSet()
