@@ -14,11 +14,11 @@ internal class Navigator(
 
     fun navigate(target: Section) {
         if (writer.busy || session.workflow == null) return
-        if (target == Section.NOTES) browse(session.folder) else backlog(session.lastProject, target = target)
+        if (target == Section.FILES) browse(session.folder) else backlog(session.lastProject, target = target)
     }
 
     fun browse(path: String, discard: Boolean = false) {
-        session.capturedId = null
+        session.quiet()
         val store = session.storage ?: return
         val note = writer.document
         val from = session.folder
@@ -52,13 +52,16 @@ internal class Navigator(
     ) {
         val current = session.workflow ?: return
         if (writer.busy) return
-        session.capturedId = null
+        session.quiet()
         writer.perform("Ошибка чтения задач", {
             // Notes always reloads the folder on entry, including after failed commands.
             current.show(project, change)
         }) {
             notes.close()
             session.problem = it.problem?.path
+            if (change is Triage && it.confirmed) session.filed = it.board?.note(change.expected.noteId)?.let { note ->
+                Filed(note.version.noteId, requireNotNull(note.project), note.type == "task")
+            }
             session.review = if (change is Triage && it.confirmed) null
                 else session.review?.refreshed(it.board)
             session.section = target
@@ -68,6 +71,44 @@ internal class Navigator(
         }
     }
 
+    /** Notes that belong to no project. */
+    fun openLoose(discard: Boolean = false, notice: String = "") {
+        val current = session.workflow ?: return
+        session.quiet()
+        writer.perform("Список не прочитан. Повторите.", { current.show(session.lastProject, null) }, keep = !discard) {
+            session.origin = writer.document?.version?.noteId
+            notes.close()
+            projects.reset()
+            session.loose = true
+            session.section = Section.PROJECTS
+            session.board = it.board
+            session.problem = it.problem?.path
+            writer.message = joined(notice, it.message)
+        }
+    }
+
+    /** From any card or list to the row of its file. */
+    fun reveal(path: String) {
+        val store = session.storage ?: return
+        val folder = Paths.parent(path)
+        session.quiet()
+        writer.perform("Папка недоступна. Повторите выбор.", { store.list(folder) }) {
+            projects.reset()
+            session.review = null
+            notes.showFolder(folder, it)
+            session.revealed = path.substringAfterLast('/')
+            session.origin = session.revealed
+        }
+    }
+
+    /** The notice about a sorted entry leads to what it has become. */
+    fun finishFiled(filed: Filed, open: Boolean) {
+        if (filed !== session.filed) return
+        session.filed = null
+        if (!open || writer.busy || writer.document != null) return
+        projects.open(filed.project, filed.id.takeIf { filed.task }, noteId = filed.id.takeIf { !filed.task })
+    }
+
     fun projectBack() {
         if (writer.busy) return
         if (projects.creation == null && session.task != null && session.cardFromNote) return projects.returnToNote()
@@ -75,11 +116,18 @@ internal class Navigator(
         when {
             projects.creation != null -> projects.creation = null
             session.task != null -> session.task = null
-            else -> session.projectName = null
+            session.projectName != null -> session.projectName = null
+            else -> session.loose = false
         }
+        // The form was opened over a note, which is still there.
+        if (writer.document != null) return
         val name = session.projectName
         if (projects.creation == null && (session.board == null || name != null && session.board?.project != name)) {
-            if (name != null) projects.open(name) else navigate(Section.PROJECTS)
+            when {
+                name != null -> projects.open(name)
+                session.loose -> openLoose()
+                else -> navigate(Section.PROJECTS)
+            }
         }
     }
 
@@ -90,6 +138,8 @@ internal class Navigator(
         when {
             details != null -> projects.open(requireNotNull(session.projectName), details.note.version.noteId)
             session.review != null -> inbox.returnFromEntry()
+            session.projectName != null -> projects.open(requireNotNull(session.projectName))
+            session.loose -> openLoose()
             else -> browse(note.id.folder)
         }
     }
@@ -97,6 +147,8 @@ internal class Navigator(
     fun discard() {
         session.task?.let { return projects.open(requireNotNull(session.projectName), it.note.version.noteId, discard = true) }
         if (session.review != null) return inbox.returnFromEntry(discard = true)
+        session.projectName?.let { return projects.open(it, discard = true) }
+        if (session.loose) return openLoose(discard = true)
         browse(session.folder, discard = true)
     }
 
@@ -121,6 +173,14 @@ internal class Navigator(
                     notes.close()
                     session.review = null
                     backlog(session.lastProject, notice = result.message)
+                }
+                result.removed && session.projectName != null -> {
+                    notes.close()
+                    projects.open(requireNotNull(session.projectName), notice = result.message)
+                }
+                result.removed && session.loose -> {
+                    notes.close()
+                    openLoose(notice = result.message)
                 }
                 result.removed -> notes.showFolder(next.doc.id.folder, next.items)
                 result.success -> notes.show(next)

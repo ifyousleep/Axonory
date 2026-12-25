@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.texts.destinationHint
+import com.ifyou.axonory.texts.filedText
 import com.ifyou.axonory.views.InboxRow
 import com.ifyou.axonory.workflow.Classification
 
@@ -54,6 +55,17 @@ internal fun CaptureNotice(editor: Editor) {
     LaunchedEffect(id) {
         val result = host.showSnackbar("Добавлено в Inbox", "Открыть", duration = SnackbarDuration.Short)
         editor.inbox.finishNotice(id, result == SnackbarResult.ActionPerformed)
+    }
+    SnackbarHost(host)
+}
+
+@Composable
+internal fun FiledNotice(editor: Editor) {
+    val filed = editor.session.filed ?: return
+    val host = remember { SnackbarHostState() }
+    LaunchedEffect(filed) {
+        val result = host.showSnackbar(filedText(filed.task, filed.project), "Открыть", duration = SnackbarDuration.Long)
+        editor.navigator.finishFiled(filed, result == SnackbarResult.ActionPerformed)
     }
     SnackbarHost(host)
 }
@@ -189,10 +201,10 @@ internal fun ReviewScreen(editor: Editor, entry: ReviewEntry) {
     var choose by remember { mutableStateOf(false) }
     fun close() {
         if (!enabled) return
-        if (entry.title.isNotEmpty()) confirm = true else editor.inbox.review = null
+        if (entry.title.isNotEmpty() || entry.customName != null) confirm = true else editor.inbox.review = null
     }
     BackHandler { close() }
-    if (confirm) ConfirmLeave("Введённый заголовок исчезнет. Запись останется в Inbox.",
+    if (confirm) ConfirmLeave("Введённые данные исчезнут. Запись останется в Inbox.",
         { confirm = false }) { editor.inbox.review = null }
     val scroll = rememberScrollState()
     val manager = LocalFocusManager.current
@@ -208,7 +220,7 @@ internal fun ReviewScreen(editor: Editor, entry: ReviewEntry) {
         val compact = maxHeight < 250.dp && WindowInsets.isImeVisible
         Column(Modifier.fillMaxSize()) {
             if (!compact) InboxBar("Разобрать", enabled, actions = {
-                DeleteMenu("Удалить запись…", enabled) { editor.trash.ask(entry.row.expected) }
+                CardMenu("Удалить запись…", enabled, { editor.navigator.reveal(entry.row.expected.address.path) }) { editor.trash.ask(entry.row.expected) }
             }, back = ::close)
             Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -251,7 +263,14 @@ internal fun ReviewScreen(editor: Editor, entry: ReviewEntry) {
                         editor.inbox.review = entry.copy(priority = Priority.entries.getOrNull(it - 1))
                     }
                 }
-                Text("Запись уйдёт из Inbox. Текст и путь файла сохранятся.",
+                if (entry.title.isNotBlank() || entry.customName != null) {
+                    val problem = entry.nameError(board)
+                    // Emptying the field returns to the suggested name.
+                    OutlinedTextField(entry.name(board), { editor.inbox.review = entry.copy(customName = it.ifEmpty { null }) },
+                        Modifier.fillMaxWidth(), enabled = enabled, label = { Text("Имя файла") }, singleLine = true,
+                        isError = problem != null, supportingText = problem?.let { { Text(it) } })
+                }
+                Text("Запись уйдёт из Inbox. Её текст сохранится.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (!compact) Button({ if (command != null) editor.navigator.backlog(board?.project, command) },

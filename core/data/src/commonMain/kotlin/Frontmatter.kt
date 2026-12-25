@@ -9,7 +9,8 @@ internal class Header(
     private val ranges: Map<String, IntRange>
 ) {
     fun patch(source: String, key: String, value: String): String? {
-        if (body == 0) return null
+        val start = if (source.startsWith('\uFEFF')) 1 else 0
+        if (body == start) return if (key == "project" && value.isNotBlank()) headed(source, start, key, value) else null
         when (key) {
             "priority" -> if (Priority.entries.none { it.token == value }) return null
             "type" -> if (value != "task") return null
@@ -21,11 +22,11 @@ internal class Header(
         val span = ranges[key]
         val changed = if (span == null) {
             if (key in values) return null
-            val start = source.indexOf('\n') + 1
-            if (start == 0) return null
-            val newline = if (source[start - 2] == '\r') "\r\n" else "\n"
+            val line = source.indexOf('\n') + 1
+            if (line == 0) return null
+            val newline = if (source[line - 2] == '\r') "\r\n" else "\n"
             val raw = if (quote) yamlString(value) else value
-            source.replaceRange(start, start, "$key: $raw$newline")
+            source.replaceRange(line, line, "$key: $raw$newline")
         } else {
             val raw = when (source[span.first - 1]) {
                 '\'' -> value.replace("'", "''")
@@ -35,6 +36,14 @@ internal class Header(
             source.replaceRange(span, raw)
         }
         return changed.takeIf { parseHeader(it)?.values == values + (key to Property.Scalar(value)) }
+    }
+
+    /** The text without a header follows its first one as it was, to the last sign. */
+    private fun headed(source: String, start: Int, key: String, value: String): String? {
+        val end = source.indexOf('\n')
+        val newline = if (end > 0 && source[end - 1] == '\r') "\r\n" else "\n"
+        val changed = source.replaceRange(start, start, "---$newline$key: ${yamlString(value)}$newline---$newline")
+        return changed.takeIf { parseHeader(it)?.values == mapOf(key to Property.Scalar(value)) }
     }
 }
 

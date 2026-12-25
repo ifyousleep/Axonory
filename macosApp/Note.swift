@@ -84,9 +84,13 @@ struct NoteView: View {
     private var bar: some View {
         let folder = doc.id.folder.isEmpty ? "" : doc.id.folder.replacingOccurrences(of: "/", with: " › ") + " › "
         return HStack(spacing: 12) {
-            (Text(verbatim: folder).foregroundStyle(.secondary) + Text(verbatim: doc.id.name))
-                .lineLimit(1).truncationMode(.head).textSelection(.enabled).help(doc.id.path)
-                .accessibilityLabel(doc.id.path)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: editor.writer.header?.displayTitle ?? TextsKt.fileTitle(name: doc.id.name)).font(.headline)
+                    .lineLimit(1).textSelection(.enabled).accessibilityAddTraits(.isHeader)
+                Text(verbatim: folder + doc.id.name).foregroundStyle(.secondary)
+                    .lineLimit(1).truncationMode(.head).textSelection(.enabled).help(doc.id.path)
+                    .accessibilityLabel(doc.id.path)
+            }
             Spacer(minLength: 0)
             if let state {
                 Label(state.text, systemImage: state.symbol).fixedSize()
@@ -121,9 +125,9 @@ struct NoteView: View {
                 Spacer(minLength: 0)
                 yaml("Открыть файл целиком")
             }
-        } else if !fields.isEmpty {
+        } else if !fields.isEmpty || assignable != nil {
             strip {
-                Button { unfolded.toggle() } label: {
+                if !fields.isEmpty { Button { unfolded.toggle() } label: {
                     HStack(spacing: 6) {
                         Image(systemName: unfolded ? "chevron.down" : "chevron.right").font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary).frame(width: 10)
@@ -132,8 +136,9 @@ struct NoteView: View {
                     }.contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).accessibilityLabel("Свойства, \(fields.count)")
-                .accessibilityValue(unfolded ? "Показаны" : "Скрыты")
+                .accessibilityValue(unfolded ? "Показаны" : "Скрыты") }
                 Spacer(minLength: 0)
+                if let assignable { project(assignable) }
                 if unfolded { yaml("Править YAML") }
             } below: {
                 if unfolded {
@@ -141,6 +146,26 @@ struct NoteView: View {
                 }
             }
         }
+    }
+
+    /// A saved note may change its project here. The text of the file is not touched.
+    private var assignable: KnowledgeNote? {
+        doc.conflict ? nil : editor.projects.assignable(doc.version?.noteId)
+    }
+
+    private func project(_ note: KnowledgeNote) -> some View {
+        let known = editor.projects.receivers, current = note.project.map(Exact.init)
+        let missing = current.map { !known.contains($0) } ?? true
+        let titles = known.map(\.text) + (missing ? [note.project ?? "Без проекта"] : []) + ["Новый проект…"]
+        return HStack(spacing: 8) {
+            Text("Проект").foregroundStyle(.secondary).accessibilityHidden(true)
+            PopUp(label: "Проект", titles: titles, selected: current.flatMap(known.firstIndex) ?? known.count) {
+                if known.indices.contains($0) { editor.projects.assign(note.version.noteId, to: known[$0]) }
+                else if $0 == titles.count - 1 { editor.forms.propose(.project, assign: note.version.noteId) }
+            }
+        }
+        .controlSize(.small).disabled(!editor.session.settledNote)
+        .help(editor.session.settledNote ? note.assignHint : "Доступно без несохранённых правок")
     }
 
     private func yaml(_ title: String) -> some View {

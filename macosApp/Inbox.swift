@@ -48,7 +48,7 @@ struct ReviewCard: View {
                         Text(verbatim: row.expected.address.path).font(.callout).foregroundStyle(.secondary)
                             .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                         Spacer(minLength: 0)
-                        Button("Показать в заметках") { editor.navigator.reveal(id) }.controlSize(.small).fixedSize()
+                        Button("Показать в файлах") { editor.navigator.reveal(id) }.controlSize(.small).fixedSize()
                     }
                 }
                 if editor.projects.receivers.isEmpty {
@@ -66,7 +66,7 @@ struct ReviewCard: View {
     }
 
     private var hint: some View {
-        Text("Запись уйдёт из Inbox. Текст и путь файла сохранятся.").font(.callout).foregroundStyle(.secondary)
+        Text("Запись уйдёт из Inbox. Её текст сохранится.").font(.callout).foregroundStyle(.secondary)
     }
 
     private func submit() { editor.inbox.triage(id) }
@@ -93,6 +93,12 @@ struct ReviewCard: View {
             }
             Divider()
             TextRow(title: "Заголовок", text: review.title, submit: submit).focused(column, equals: .detail)
+            Divider()
+            // Emptying the field returns to the suggested name.
+            TextRow(title: "Имя файла", text: Binding(get: { editor.inbox.name(for: row) }, set: {
+                review.wrappedValue.name = $0.isEmpty ? nil : $0
+            }), prompt: "По заголовку", submit: submit)
+            if let problem = editor.inbox.nameProblem(for: row) { Complaint(text: problem) }
             if task {
                 Divider()
                 ChoiceRow(title: "Приоритет", values: priorities, value: review.priority, submit: submit) {
@@ -147,7 +153,7 @@ struct ReviewMenu: View {
         }.disabled(id == nil)
         Button("Разобрать") { if let id { editor.inbox.triage(id) } }
             .disabled(editor.busy || editor.writer.locked || id.flatMap(editor.inbox.command) == nil)
-        Button("Показать в заметках") { if let id { editor.navigator.reveal(id) } }
+        Button("Показать в файлах") { if let id { editor.navigator.reveal(id) } }
             .keyboardShortcut(key("j", [.command, .shift])).disabled(id == nil)
     }
 }

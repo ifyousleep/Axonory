@@ -34,10 +34,25 @@ internal class Session(val writer: Writer) {
     /** The card was opened from its file in the notes and returns there. */
     var cardFromNote = false
 
+    /** The list of notes without a project is open. */
+    var loose by mutableStateOf(false)
+    /** Projects that were left at their notes and open there again. The others open at the backlog. */
+    var atNotes by mutableStateOf(emptySet<String>())
+    /** An open file belongs to the list it came from, everything else shows its folder. */
+    val inside get() = review != null || task != null || projectName != null || loose
+    /** The file that the user asked to see in its folder. */
+    var revealed by mutableStateOf<String?>(null)
+
     /** The entry of the Inbox that is being sorted out. */
     var review by mutableStateOf<ReviewEntry?>(null)
     /** The thought that has just been written down, until the notice about it is gone. */
     var capturedId by mutableStateOf<String?>(null)
+    /** What an entry of the Inbox has just become, until the notice about it is gone. */
+    var filed by mutableStateOf<Filed?>(null)
+    fun quiet() {
+        capturedId = null
+        filed = null
+    }
     /** The project that the lists were read for. */
     var lastProject: String? = null
 
@@ -61,6 +76,9 @@ internal class Session(val writer: Writer) {
         storage = next
         workflow = scenarios
         review = null
-        capturedId = null
+        loose = false
+        atNotes = emptySet()
+        revealed = null
+        quiet()
     }
 }

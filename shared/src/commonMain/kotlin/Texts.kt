@@ -1,8 +1,7 @@
 package com.ifyou.axonory.texts
 
 import com.ifyou.axonory.forms.PathFlaw
-import com.ifyou.axonory.knowledge.Issue
-import com.ifyou.axonory.knowledge.TitleFlaw
+import com.ifyou.axonory.knowledge.*
 import com.ifyou.axonory.notes.*
 import com.ifyou.axonory.vault.*
 import com.ifyou.axonory.views.*
@@ -34,6 +33,75 @@ val Problem.text get() = "$path · " + when (reason) {
     Reason.NOT_ERASED -> "файл не читается. Если доступ к папке есть, удалите его сами и повторите"
     Reason.RENAMED -> "сохранён как $target"
 }
+
+private const val UNTITLED = "Без названия"
+
+/** The title for every list, card and question. The technical name of a file never stands in for it. */
+val KnowledgeNote.displayTitle get() = heading ?: UNTITLED
+val Trashed.displayTitle get() = heading ?: UNTITLED
+
+/** The title of an open note whose text cannot be described, as in the demo or during a conflict. */
+fun fileTitle(name: String) = FileNames.readable(name) ?: UNTITLED
+
+/** What a file is. A person who looks for a card in the folders sees which one it is. */
+private val KnowledgeNote.kind get() = when {
+    invalidHeader -> null
+    type == "project" -> "Описание проекта"
+    inboxPreview != null -> "Inbox"
+    else -> (if (type == "task") "Задача · " else "Заметка · ") + (project ?: "без проекта")
+}
+
+/** A row of a folder. The detail has the name of the file, when the title alone would hide or confuse something,
+ * and what the file is. */
+class FileRow(val item: Item, val title: String, val detail: String?)
+
+/** A technical name tells nothing. A disk may keep the same letters in another Unicode form. */
+private fun tells(title: String, name: String) = FileNames.readable(name).let { it == null || nfc(it) == nfc(title) }
+
+fun fileRows(items: List<Item>): List<FileRow> {
+    val titles = items.map { if (it.directory) it.name else it.heading ?: fileTitle(it.name) }
+    val twins = items.indices.filter { !items[it].directory }.groupingBy { titles[it] }.eachCount()
+    return items.mapIndexed { i, item ->
+        val told = item.directory || twins.getValue(titles[i]) == 1 && tells(titles[i], item.name)
+        FileRow(item, titles[i], listOfNotNull(item.name.takeUnless { told }, item.note?.kind).joinToString(" · ").ifEmpty { null })
+    }
+}
+
+/** A note among notes of the same project, or among those without one. */
+class NoteRow(val note: KnowledgeNote, val title: String, val detail: String?)
+
+/** The group tells the folder, so the detail is only a name of a file that the title does not tell. */
+fun noteRows(notes: List<KnowledgeNote>): List<NoteRow> {
+    val twins = notes.groupingBy { it.displayTitle }.eachCount()
+    return notes.map { note ->
+        val told = twins.getValue(note.displayTitle) == 1 && tells(note.displayTitle, note.version.address.name)
+        NoteRow(note, note.displayTitle, note.version.address.name.takeUnless { told })
+    }
+}
+
+/** Without groups the detail tells the folder, and the whole path when the title is not enough. */
+fun looseRows(notes: List<KnowledgeNote>) = noteRows(notes).map { row ->
+    val place = if (row.detail == null) folderTitle(row.note.version.address.folder) else row.note.path
+    NoteRow(row.note, row.title, if (row.note.oddProject) "$place · Проверьте project" else place)
+}
+
+fun folderTitle(folder: String) = if (folder.isEmpty()) "Корень" else folder.replace("/", " / ")
+
+private fun count(n: Int, one: String, few: String, many: String) = "$n " + when {
+    n % 10 == 1 && n % 100 != 11 -> one
+    n % 10 in 2..4 && n % 100 !in 12..14 -> few
+    else -> many
+}
+
+val Extent.text get() = (if (open == 0) "Нет открытых задач" else count(open, "задача", "задачи", "задач")) + " · " + notesCount(notes)
+fun notesCount(n: Int) = if (n == 0) "нет заметок" else count(n, "заметка", "заметки", "заметок")
+
+/** What a choice of a project does to the file. */
+val KnowledgeNote.assignHint get() = (if (bare) "В начало файла добавится блок свойств с одним project."
+    else "В файле изменится только свойство project.") + " Текст и папка останутся прежними."
+fun assignedText(project: String) = "Теперь в проекте «$project»"
+const val NOT_ASSIGNED = "Смена проекта не подтверждена. Файл мог измениться, или у него есть черновик. Проверьте его и повторите."
+fun filedText(task: Boolean, project: String) = (if (task) "Задача" else "Заметка") + " в «$project»"
 
 /** What an import, export or copy has left out or renamed. Empty when there is nothing to tell. */
 val VaultResult.report get() = listOf(part("Пропущено", skipped), part("Имя изменено", renamed))
@@ -78,7 +146,7 @@ val Outcome.message get() = reply.text + if (draftLeft) " Не удалось у
 /** Empty after a confirmed command. */
 val BoardResult.message get() = when (reply) {
     BoardReply.DONE -> ""
-    BoardReply.REFUSED -> "Нет подтверждения ($status). Список перечитан. Проверьте поля, ревизию и черновик."
+    BoardReply.REFUSED -> refusal?.let { "Не подтверждено: ${it.text}. Список перечитан." } ?: "Нет подтверждения ($status). Список перечитан. Проверьте поля, ревизию и черновик."
     BoardReply.TAKEN ->
         "Нет подтверждения ($status). UUID уже занят. Проверьте Inbox и файлы. Другой текст создаст новую запись."
     BoardReply.UNREAD -> problem?.let { "Бэклог недоступен. ${it.text}. Откройте эту заметку и выберите версию." }
@@ -156,5 +224,6 @@ val PathFlaw.text get() = when (this) {
     PathFlaw.BAD_NAME -> "Недопустимое имя файла"
     PathFlaw.TRAILING_SPACE -> "Уберите пробел перед .md"
     PathFlaw.NOT_PORTABLE -> "Имя не начинается с точки и не содержит \" * : < > ? |"
+    PathFlaw.SEPARATOR -> "В имени файла нельзя / и \\"
     PathFlaw.TAKEN -> "Этот путь занят. Измените имя файла."
 }

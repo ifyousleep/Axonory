@@ -26,7 +26,7 @@ class TrashTest {
         // The app may be installed again in between.
         val again = WorkingVault(disk)
         val item = again.items().single()
-        assertEquals("a.md", item.title)
+        assertEquals("two", item.heading)
         assertTrue(item.removed > 1_700_000_000_000 && !item.damaged)
         val back = again.restore(item.version).document!!
         assertEquals("two", back.body)
@@ -239,7 +239,7 @@ class TrashTest {
         assertEquals(1, after.openTasks.size)
         assertFalse(after.hasDescription("Дом"))
         val item = control.trash().items!!.single()
-        assertEquals(NoteKind.PROJECT to "Дом", item.type to item.title)
+        assertEquals(NoteKind.PROJECT to "Дом", item.type to item.heading)
         assertTrue(control.remove("Дом", Restore(item.version)).result.board!!.hasDescription("Дом"))
         assertEquals(before, vault.texts())
     }
@@ -282,6 +282,6 @@ class TrashTest {
         val row = control.show(null, control.capture("\n Купить лампу\nи провод")).board!!.inbox.single()
         val result = control.remove(null, Delete(row.expected))
         assertTrue(result.done && result.result.board!!.inbox.isEmpty())
-        assertEquals("Купить лампу", control.trash().items!!.single().title)
+        assertEquals("Купить лампу", control.trash().items!!.single().heading)
     }
 }

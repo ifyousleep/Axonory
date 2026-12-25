@@ -386,10 +386,26 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
         require(Paths.validFolder(folder))
         val rows = current().entries
         ensure(folder.isEmpty() || rows.any { it.path == folder && it.kind == "dir" })
-        val items = rows.filter { it.live && it.kind != "bin" && Paths.parent(it.path) == folder }.map {
-            Item(it.path.substringAfterLast('/'), it.kind == "dir", it.kind == "md" && files.get(it.draft) != null)
+        val found = rows.filter { it.live && it.kind != "bin" && Paths.parent(it.path) == folder }
+        val batch = (files as? BatchFiles)?.fetchAll(found.filter { it.kind == "md" }.map(::name))
+        val items = found.map {
+            val name = it.path.substringAfterLast('/')
+            if (it.kind == "dir") return@map Item(name, true)
+            // A note that cannot be read stays in the list under the name of its file.
+            val text = runCatching { (if (batch == null) files.fetch(name(it)) else batch[name(it)])?.text }.getOrNull()
+            Item(name, false, files.get(it.draft) != null,
+                note = text?.let { source -> describe(it.version(identity), source, linked = false) })
         }
-        VaultResult(Status.OK, items = requireNotNull(Paths.listing(items, emptyList())))
+        VaultResult(Status.OK, items = requireNotNull(Paths.listing(items, emptyList())).sortedWith(
+            compareBy({ !it.directory }, { !it.directory && it.heading == null }, { it.heading?.lowercase().orEmpty() })))
+    }
+
+    override fun folders(folder: String): VaultResult = attempt {
+        require(Paths.validFolder(folder))
+        val rows = current().entries.filter { it.kind == "dir" }
+        ensure(folder.isEmpty() || rows.any { it.path == folder })
+        VaultResult(Status.OK, items = rows.filter { Paths.parent(it.path) == folder }
+            .map { Item(it.path.substringAfterLast('/'), true) }.sortedBy { it.name })
     }
 
     override fun read(path: String): VaultResult = open(path, false)

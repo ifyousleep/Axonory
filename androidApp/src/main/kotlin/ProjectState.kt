@@ -18,7 +18,6 @@ internal data class ProjectChoice(val name: String, val description: Version)
 internal fun Backlog.choices(): List<ProjectChoice> = destinations
     .map { ProjectChoice(requireNotNull(it.project), it.version) }.sortedBy { it.name }
 
-internal val KnowledgeNote.displayTitle get() = title ?: version.address.name
 internal val KnowledgeNote.isCard get() = type == "task" && project != null && status != null
 
 /** The path override and UUID belong to this creation form, including unconfirmed retries. */
@@ -27,12 +26,16 @@ internal data class NewCard(
     val title: String = "",
     val priority: Priority? = null,
     val customPath: String? = null,
-    val id: String = UUID.randomUUID().toString()
+    val id: String = UUID.randomUUID().toString(),
+    /** A note of the project, not a task. */
+    val note: Boolean = false,
+    /** The note that goes to the new project right after its creation. */
+    val assign: Version? = null
 ) {
-    val task get() = project != null
-    val path get() = customPath ?: CardRules.suggestedName(title, project?.name)
+    val task get() = project != null && !note
+    val path get() = customPath ?: CardRules.suggestedName(title, project?.name.takeIf { task })
 
-    fun titleError(board: Backlog?) = CardRules.titleFlaw(title, !task, board)?.text
+    fun titleError(board: Backlog?) = CardRules.titleFlaw(title, project == null, board)?.text
     fun pathError(vaultId: String, board: Backlog?) =
         CardRules.pathFlaw(vaultId, path, strict = true, portable = true, board, moving = null)?.text
 
@@ -45,7 +48,8 @@ internal data class NewCard(
         if (label.isEmpty() || titleError(null) != null) return null
         return if (project == null) {
             CreateProject(destination, label, id)
-        } else CreateTask(destination, project.description, label, priority ?: return null, id)
+        } else if (note) CreateNote(destination, project.description, label, id)
+        else CreateTask(destination, project.description, label, priority ?: return null, id)
     }
 }
 
@@ -61,13 +65,13 @@ internal fun BoardController.loadProject(
     val result = show(name, command)
     val confirmed = result.confirmed
     val snapshot = result.board ?: if (command != null) show(name, null).board else null
-    val createdId = (command as? CreateTask)?.noteId ?: (command as? CreateProject)?.noteId
+    val createdId = (command as? CreateTask)?.noteId ?: (command as? CreateProject)?.noteId ?: (command as? CreateNote)?.noteId
     val created = createdId?.let { snapshot?.note(it) }
     val error = when {
         confirmed -> ""
         created != null -> "Файл уже создан · ${created.path}. Повтор не нужен, откройте его."
         command == null -> result.message
-        command is CreateTask || command is CreateProject ->
+        command is CreateTask || command is CreateProject || command is CreateNote ->
             "Создание не подтверждено. Проверьте имя, папку и список файлов перед повтором."
         else -> "Изменение не подтверждено. Проверьте актуальные свойства и черновик."
     }

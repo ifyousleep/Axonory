@@ -4,7 +4,7 @@ import com.ifyou.axonory.knowledge.*
 import com.ifyou.axonory.vault.*
 import com.ifyou.axonory.views.Backlog
 
-enum class PathFlaw { NO_NAME, LONG_NAME, NOT_A_PATH, BAD_NAME, TRAILING_SPACE, NOT_PORTABLE, TAKEN }
+enum class PathFlaw { NO_NAME, LONG_NAME, NOT_A_PATH, BAD_NAME, TRAILING_SPACE, NOT_PORTABLE, TAKEN, SEPARATOR }
 
 /** What a form of either app may tell before a command is sent. The commands check everything again.
  * A field that is still empty has no flaw, the form is just not ready. */
@@ -30,9 +30,38 @@ object CardRules {
         return cut(FolderNames.portable(line)).trim() + ".md"
     }
 
-    private fun cut(name: String): String {
-        var end = minOf(name.length, STEM) // no character is shorter than a byte, and a pasted title may be huge
-        while (end > 0 && (joined(name, end) || name.substring(0, end).encodeToByteArray().size > STEM)) end--
+    /** What to offer for a note that gets this title. A readable name was somebody's choice and stays,
+     * a technical one gives way to the title. A number keeps notes with one title apart. */
+    fun filedName(title: String, project: String?, note: Version, board: Backlog?): String {
+        val now = note.address.name
+        if (!FileNames.technical(now)) return now
+        val name = suggestedName(title, project)
+        if (name.isEmpty()) return ""
+        fun free(name: String) = Paths.child(note.address.folder, name).let {
+            same(it, note.address.path) || board?.containsPath(it) != true
+        }
+        return if (free(name)) name else generateSequence(2) { it + 1 }.map { " $it.md" }
+            .map { cut(name.dropLast(3), STEM + 3 - it.length).trim() + it }.first(::free)
+    }
+
+    /** The name as it was typed, with the extension that people leave out. */
+    fun fileName(typed: String) =
+        typed.trim().let { if (it.isEmpty() || it.endsWith(".md", ignoreCase = true)) it else "$it.md" }
+
+    /** Why a note cannot get this name in its own folder. The present name is always fine. */
+    fun nameFlaw(typed: String, note: Version, portable: Boolean, board: Backlog?): PathFlaw? {
+        val name = fileName(typed)
+        return when {
+            name == note.address.name -> null
+            name.any { it in "/\\" } -> PathFlaw.SEPARATOR
+            name.isEmpty() -> null
+            else -> pathFlaw(note.address.vault, Paths.child(note.address.folder, name), true, portable, board, note)
+        }
+    }
+
+    private fun cut(name: String, limit: Int = STEM): String {
+        var end = minOf(name.length, limit) // no character is shorter than a byte, and a pasted title may be huge
+        while (end > 0 && (joined(name, end) || name.substring(0, end).encodeToByteArray().size > limit)) end--
         // One symbol with a pile of accents may be longer than the limit.
         return if (end > 0) name.substring(0, end) else "-"
     }

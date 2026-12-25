@@ -59,8 +59,14 @@ final class NoteController: ObservableObject {
 
     private func surroundings(_ doc: VaultCore.Document) -> () -> Around {
         let store = session.store, controller = session.controller
-        let project = session.place?.project
-        return { (try? store?.list(doc.id.folder), controller?.show(project: project, change: nil)) }
+        let project = session.place?.project, id = doc.version?.noteId
+        return {
+            var result = controller?.show(project: project, change: nil)
+            // The text may have taken the last note of a project away. Then the lists of its new project are needed.
+            if let project, let board = result?.board, !board.projects.contains(where: { Exact($0) == Exact(project) }),
+               let next = id.flatMap({ board.note(id: $0) })?.project { result = controller?.show(project: next, change: nil) }
+            return (try? store?.list(doc.id.folder), result)
+        }
     }
 
     private func refresh(_ around: Around) {
@@ -75,14 +81,29 @@ final class NoteController: ObservableObject {
             next.pick = doc.map { .note(Exact($0.id.path)) }
         } else if let id = doc?.version?.noteId {
             next.pick = .card(id)
-            // The text may have named another project.
-            if let name = next.project, let note = session.board?.note(id: id), note.type == "task",
-               let project = note.project, Exact(project) != Exact(name) { session.moved = (id, Exact(project)) }
+            // The text may have named another project, and the old one may be gone with it.
+            if let board = session.board, let note = board.note(id: id) {
+                let project = note.project.map(Exact.init), here = next.project.map(Exact.init)
+                if let here, !board.projects.contains(where: { Exact($0) == here }) {
+                    if let route = home(note) { next.route = route }
+                } else if let project, project != here, here != nil || next.route == .loose, note.type != "project", note.inboxPreview == nil {
+                    session.moved = (id, project, note.type == "task")
+                }
+            }
         } else {
             (next.pick, next.source) = (nil, false)
         }
+        if next.route != session.place?.route { session.tag = nil }
+        if case .notes(let name) = next.route { session.atNotes.insert(name) }
         session.place = next
         session.remember()
+    }
+
+    /// The list a note belongs to by its text. None when the text cannot be understood.
+    private func home(_ note: KnowledgeNote) -> Route? {
+        if note.inboxPreview != nil { return .inbox }
+        guard let project = note.project.map(Exact.init) else { return note.plain ? .loose : nil }
+        return note.type == "task" ? .project(project) : .notes(project)
     }
 
     func settle(keepMine: Bool, session field: Int) {
