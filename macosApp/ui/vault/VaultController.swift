@@ -9,6 +9,7 @@ import VaultCore
     private let inbox: InboxController
     private let forms: FormController
     private let writer: Writer
+    var busy: Bool { writer.busy }
 
     /// Private vaults, then those in folders of the user.
     private(set) var ids = [String]()
@@ -53,11 +54,11 @@ import VaultCore
             VaultFiles.last = next.key
             enter(next.browser, next.key, controller, leaving: left) // a long import leaves time to type another thought
             navigator.show(screen)
-            session.wanted = .list
+            session.focus(.list)
             if !next.report.isEmpty { writer.message = next.report }
             if case .open = selection, let folder = session.location, writer.message.isEmpty {
                 let arrived = "Хранилище открыто: " + (folder.path as NSString).abbreviatingWithTildeInPath + "."
-                if session.reading != nil { session.arrived = arrived }
+                session.expect(arrived)
                 writer.message = session.board.map { arrived + " " + $0.summary } ?? arrived
                 writer.announce(writer.message)
             }
@@ -96,10 +97,6 @@ import VaultCore
     private func leave() {
         notes.show(nil)
         enter(nil, nil, nil, leaving: inbox.thought)
-        session.place = nil
-        session.trash = nil
-        session.details = nil
-        session.files = []
         writer.parted = true
     }
 

@@ -26,5 +26,5 @@ internal class Editor(scope: CoroutineScope, worker: Executor, vaults: Vaults, s
     val navigator = Navigator(session, notes, inbox, projects)
     val vaults = VaultController(session, notes, inbox, projects, trash, checker, vaults, start)
 
-    init { session.follow = checker::follow }
+    init { session.follow = { checker.follow(it) } }
 }

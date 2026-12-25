@@ -97,9 +97,8 @@ struct Unsent {
             return (captured, present, result, try? store.list(folder.text))
         }) { [self] captured, present, result, files in
             session.accept(result)
-            if let files { session.files = files }
-            session.place = session.held(place)
-            session.remember()
+            if let files { session.list(files) }
+            session.move(to: session.held(place))
             if captured {
                 refusal = nil
                 if thought.utf8.elementsEqual(command.text.utf8) { forget() }
@@ -156,27 +155,27 @@ struct Unsent {
         guard !writer.locked else { return }
         let review = review(id)
         let next = index + 1 < rows.count ? rows[index + 1] : index > 0 ? rows[index - 1] : nil
-        session.trouble = nil
+        session.clearTrouble()
         navigator.run(command, to: Place(route: .inbox, pick: next.map(Pick.card))) { [self] rejected in
             if rejected {
                 if session.failure != nil {
                     writer.message = "Запись не разобрана. Поля сохранены."
                 } else if session.place?.pick == .card(id) {
                     if writer.doc == nil { writer.message = "" } // the source has no place for the reason
-                    session.trouble = (id, session.refusal.map { $0 + ". Запись осталась в Inbox." } ?? "Проверьте заголовок и проект. Если у записи есть черновик, сохраните его в исходнике. "
+                    session.explain(id, session.refusal.map { $0 + ". Запись осталась в Inbox." } ?? "Проверьте заголовок и проект. Если у записи есть черновик, сохраните его в исходнике. "
                         + "Если она изменилась, здесь уже новая версия.")
-                    session.wanted = .detail
+                    session.focus(.detail)
                 } else {
                     reviews[id] = nil
                     writer.message = "Записи больше нет в Inbox. Возможно, она уже разобрана. Проверьте проект."
-                    session.wanted = .list
+                    session.focus(.list)
                 }
                 writer.announce("Запись не разобрана")
             } else {
                 reviews[id] = nil
                 receiver = review.project
-                if let project = review.project { session.moved = (id, project, review.kind == .task, false) }
-                session.wanted = session.place?.pick == nil ? .list : .detail
+                if let project = review.project { session.left(id, for: project, task: review.kind == .task, bare: false) }
+                session.focus(session.place?.pick == nil ? .list : .detail)
                 writer.announce(TextsKt.filedText(task: review.kind == .task, project: review.project?.text ?? "", bare: false))
             }
         }

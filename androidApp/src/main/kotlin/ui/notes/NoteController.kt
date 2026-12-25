@@ -68,9 +68,8 @@ internal class NoteController(private val session: Session) {
         pathForm = null
         opened++
         if (!session.inside) {
-            session.section = Section.FILES
-            session.folder = doc.id.folder
-            session.list(next.items)
+            session.turn(Section.FILES)
+            session.folder.open(doc.id.folder, next.items)
         }
     }
 
@@ -84,19 +83,18 @@ internal class NoteController(private val session: Session) {
     }
 
     fun showFolder(path: String, items: List<Item>?) {
-        session.revealed = null
-        session.section = Section.FILES
-        session.board = null
+        session.turn(Section.FILES)
+        session.lists.show(null)
         close()
-        session.folder = path
-        session.list(items)
+        session.folder.reveal(null)
+        session.folder.open(path, items)
     }
 
     private fun know(note: KnowledgeNote?) {
         known = note
         card = note?.takeIf { it.isCard }
         assignable = note?.assignable == true && writer.document?.version != null
-        hasCard = card != null && session.review == null && session.task == null
+        hasCard = card != null && session.sorting.review == null && session.project.task == null
     }
 
     fun close() {
@@ -107,7 +105,7 @@ internal class NoteController(private val session: Session) {
     fun open(path: String) {
         val store = session.storage ?: return
         if (path == writer.document?.id?.path) return
-        session.quiet()
+        session.sorting.quiet()
         writer.perform("Заметка не открылась. Проверьте доступ, UTF-8 и черновик. Имя до 120 байт.",
             { read(store, store.open(path)) }) { show(it) }
     }
@@ -131,16 +129,16 @@ internal class NoteController(private val session: Session) {
             know(result.note)
             if (result.doc.id != doc.id) {
                 writer.message = outcome.message
-                if (result.items != null) session.list(result.items)
+                if (result.items != null) session.folder.list(result.items)
             }
         }
     }
 
     fun createNote() {
         if (writer.busy || session.own == null) return
-        session.quiet()
+        session.sorting.quiet()
         writer.message = ""
-        pathForm = PathForm.create(session.folder, session.files)
+        pathForm = PathForm.create(session.folder.path, session.folder.files)
     }
 
     fun moveNote() {
@@ -148,7 +146,7 @@ internal class NoteController(private val session: Session) {
         if (writer.busy || doc.version == null || writer.status.phase != Phase.SAVED) return
         writer.message = ""
         val note = known
-        val name = note?.let { CardRules.filedName(it.displayTitle, it.project.takeIf { _ -> it.type == "task" }, it.version, session.board) }
+        val name = note?.let { CardRules.filedName(it.displayTitle, it.project.takeIf { _ -> it.type == "task" }, it.version, session.lists.board) }
         pathForm = PathForm.move(doc.id, name ?: doc.id.name)
     }
 

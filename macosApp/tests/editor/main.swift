@@ -399,7 +399,7 @@ editor.navigator.reveal(queue[2]); rest(editor)
 let original = editor.writer.draft
 type(original + "правка", editor)
 editor.navigator.go(.inbox, .card(queue[2])); rest(editor)
-editor.session.wanted = nil
+editor.navigator.focused()
 editor.inbox.triage(queue[2]); rest(editor)
 precondition(editor.session.trouble?.id == queue[2] && editor.session.wanted == .detail && editor.inbox.review(queue[2]).title == "С черновиком")
 editor.navigator.reveal(queue[2]); rest(editor)
@@ -439,7 +439,7 @@ try disk.setAttributes([.posixPermissions: 0o500], ofItemAtPath: index.path)
 editor.inbox.triage(queue[2]); rest(editor)
 try disk.setAttributes([.posixPermissions: 0o700], ofItemAtPath: index.path)
 precondition(rows() == [queue[2]] && editor.inbox.review(queue[2]).title == "Последняя")
-editor.session.wanted = nil
+editor.navigator.focused()
 editor.inbox.triage(queue[2]); rest(editor)
 precondition(rows().isEmpty && editor.session.place == Place(route: .inbox) && editor.session.wanted == .list)
 precondition(editor.session.board!.note(id: queue[2])!.path == "Совсем последняя.md")
@@ -1214,7 +1214,7 @@ precondition(!editor.session.browsing && editor.session.place?.project == "Ре�
 _ = try imported.create(path: "Ягоды.md", text: "---\nproject: Озеро\ntags: [лес]\n---\nбрусника\n").checked()
 editor.navigator.go(.notes(lake), .card(bridge)); rest(editor)
 precondition(editor.session.board!.tags == ["лес"] && editor.session.board!.filed(tag: "лес").flatMap(\.notes).count == 1)
-editor.session.tag = "лес"
+editor.navigator.filter("лес")
 editor.navigator.go(.notes(lake), .card(key("Ягоды.md"))); rest(editor)
 precondition(editor.session.tag == "лес" && editor.writer.draft == "брусника\n")
 // The next row comes from those in sight, and the filter hides all the others.
@@ -1226,7 +1226,7 @@ precondition(editor.session.tag == nil && editor.session.home(lake) == .project(
 // A new note is in sight even when the filter would hide it.
 _ = try imported.create(path: "Мох.md", text: "---\nproject: Озеро\ntags: [лес]\n---\nмох\n").checked()
 editor.navigator.go(.notes(lake)); rest(editor)
-editor.session.tag = "лес"
+editor.navigator.filter("лес")
 fill(.note) { $0.title = "Щука" }
 precondition(editor.session.tag == nil && editor.session.place?.pick == .card(key("Щука.md")))
 

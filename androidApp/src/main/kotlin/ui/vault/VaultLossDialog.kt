@@ -8,12 +8,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.files.VaultLoss
-import com.ifyou.axonory.ui.Editor
 
 @Composable
-internal fun VaultLossDialog(editor: Editor, loss: VaultLoss, copy: () -> Unit) {
+internal fun VaultLossDialog(vaults: VaultController, loss: VaultLoss, copy: () -> Unit) {
     val private = loss.link == null
-    val close = { editor.vaults.loss = null }
+    val close = { vaults.loss = null }
     AlertDialog(onDismissRequest = close,
         title = { Text(if (private) "Удалить «${loss.name}» навсегда?" else "Отключить «${loss.name}»?") },
         text = {
@@ -28,7 +27,7 @@ internal fun VaultLossDialog(editor: Editor, loss: VaultLoss, copy: () -> Unit) 
                 }
             }
         },
-        confirmButton = { TextButton(editor.vaults::remove, enabled = !editor.busy,
+        confirmButton = { TextButton(vaults::remove, enabled = !vaults.busy,
             colors = if (private) ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 else ButtonDefaults.textButtonColors()) { Text(if (private) "Удалить навсегда" else "Отключить") } },
         dismissButton = { TextButton(close) { Text("Отмена") } })

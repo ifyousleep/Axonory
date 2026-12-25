@@ -88,7 +88,7 @@ struct Sidebar: View {
             Button("Экспортировать в пустую папку…") { editor.vaults.choose(export: true) }
                 .disabled(!editor.session.working || !editor.writer.clean)
             Divider()
-            VaultRemoval(editor: editor)
+            VaultRemoval(vaults: editor.vaults)
             if editor.session.working {
                 Button("Сведения о хранилище…") { details = true }
             }

@@ -92,7 +92,7 @@ struct TaskLine: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Menu { StatusItems(note: note, editor: editor) } label: {
+            Menu { StatusItems(note: note, projects: editor.projects) } label: {
                 Image(systemName: note.status?.symbol ?? "circle").font(.system(size: 15))
                     .foregroundStyle(.secondary).frame(width: 18, height: 24).contentShape(Rectangle())
             }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).disabled(editor.busy || editor.projects.locks(note))
@@ -126,11 +126,11 @@ struct TaskLine: View {
 
 private struct StatusItems: View {
     let note: KnowledgeNote
-    let editor: Editor
+    let projects: ProjectController
 
     var body: some View {
         ForEach(TaskStatus.all, id: \.token) { status in
-            Toggle(status.caption, isOn: Binding(get: { note.status == status }, set: { _ in editor.projects.set(note, status: status) }))
+            Toggle(status.caption, isOn: Binding(get: { note.status == status }, set: { _ in projects.set(note, status: status) }))
         }
     }
 }
@@ -149,7 +149,7 @@ struct TaskItems: View {
         Group {
             Button(note.status == .done ? "Вернуть в открытые" : "Закрыть задачу") { editor.projects.toggle(note) }
                 .keyboardShortcut(key("k"))
-            Menu("Статус") { StatusItems(note: note, editor: editor) }
+            Menu("Статус") { StatusItems(note: note, projects: editor.projects) }
             Menu("Приоритет") {
                 ForEach(Priority.all, id: \.token) { priority in
                     Toggle(priority.token + " · " + priority.caption, isOn: Binding(get: { note.priority == priority }, set: { _ in
@@ -197,10 +197,10 @@ struct ProjectTabs: View {
         if case .notes = editor.session.place?.route, let tags = editor.session.listed?.tags, !tags.isEmpty {
             HStack {
                 Menu {
-                    Toggle("Все теги", isOn: Binding(get: { tag == nil }, set: { _ in editor.session.tag = nil }))
+                    Toggle("Все теги", isOn: Binding(get: { tag == nil }, set: { _ in editor.navigator.filter(nil) }))
                     Divider()
                     ForEach(tags, id: \.self) { name in
-                        Toggle("#" + name, isOn: Binding(get: { tag == name }, set: { _ in editor.session.tag = name }))
+                        Toggle("#" + name, isOn: Binding(get: { tag == name }, set: { _ in editor.navigator.filter(name) }))
                     }
                 } label: { Label(tag.map { "#" + $0 } ?? "Все теги", systemImage: "line.3.horizontal.decrease") }
                     .menuStyle(.button).buttonStyle(.borderless).fixedSize().accessibilityLabel("Фильтр по тегу")
@@ -260,7 +260,7 @@ struct ProjectNotes: View {
                 Button("Открыть") {
                     editor.navigator.go(moved.task ? .project(moved.project) : .notes(moved.project), .card(moved.id), focus: .list)
                 }
-                Button("Скрыть", systemImage: "xmark") { editor.session.moved = nil }.labelStyle(.iconOnly).buttonStyle(.borderless)
+                Button("Скрыть", systemImage: "xmark") { editor.navigator.hideMoved() }.labelStyle(.iconOnly).buttonStyle(.borderless)
             }
         } else if let board = editor.session.listed, let name = editor.session.place?.project, board.destination == nil {
             strip {

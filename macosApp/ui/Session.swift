@@ -1,57 +1,23 @@
 import SwiftUI
 import VaultCore
 
-/// The text behind a task card. Properties wait while the file has something unresolved.
-struct Details {
-    enum Obstacle { case draft, conflict }
-    let id: String
-    let text: String
-    let obstacle: Obstacle?
-}
-
 enum Column: Hashable { case sidebar, list, detail }
 
-/// The rows of a board, made when the window asks for them first. Kotlin copies a list with every access,
-/// and the window looks at its rows with every key.
-final class Lists {
-    private let board: Backlog?
-    init(_ board: Backlog?) { self.board = board }
-
-    lazy var inbox = board?.inbox ?? []
-    lazy var loose = TextsKt.looseRows(notes: board?.loose ?? [])
-    lazy var projects = (board?.projects ?? []).map(Exact.init)
-    lazy var problems = board?.problems ?? []
-    lazy var receivers = (board?.destinations ?? []).compactMap { $0.project.map(Exact.init) }
-    lazy var tasks: [(title: String, notes: [KnowledgeNote])] = [("Открытые", board?.openTasks ?? []), ("Готово", board?.doneTasks ?? [])].map { title, rows in
-        (title, rows.compactMap { self.board?.note(id: $0.change.expected.noteId) })
-    }
-    /// Titles that several tasks have.
-    lazy var twins = Set(Dictionary(grouping: tasks.flatMap(\.notes).map { Exact($0.displayTitle) }, by: { $0 }).filter { $1.count > 1 }.keys)
-
-    private var groups = [String?: [(folder: String, rows: [NoteRow])]]()
-    func notes(_ tag: String?) -> [(folder: String, rows: [NoteRow])] {
-        if let known = groups[tag] { return known }
-        let made = (board?.filed(tag: tag) ?? []).map { ($0.folder, TextsKt.noteRows(notes: $0.notes)) }
-        groups[tag] = made
-        return made
-    }
-}
-
 /// What the parts of the window share: the open vault, the place in it and the lists read from it.
-/// The views only read it, the controllers change it.
+/// It alone changes its state. The controllers ask it to, the views only read.
 @Observable final class Session {
     let writer: Writer
     private(set) var store: Browser?
     private(set) var vault: String?
     private(set) var controller: BoardController?
 
-    var place: Place?
+    private(set) var place: Place?
     /// The last place of every section.
-    @ObservationIgnored var last = [Int: Place]()
-    var files = [Item]() { didSet { lines = nil } }
-    var branches = [Exact: [Exact]]()
-    var expanded = Set<Exact>()
-    var board: Backlog? { didSet { if board !== oldValue { lists = Lists(board) } } }
+    @ObservationIgnored private(set) var last = [Int: Place]()
+    private(set) var files = [Item]() { didSet { lines = nil } }
+    private(set) var branches = [Exact: [Exact]]()
+    private(set) var expanded = Set<Exact>()
+    private(set) var board: Backlog? { didSet { if board !== oldValue { lists = Lists(board) } } }
     private(set) var lists = Lists(nil)
     @ObservationIgnored private var lines: [FileRow]?
     /// The rows of the open folder.
@@ -63,32 +29,32 @@ final class Lists {
         return made
     }
     /// Set while the notes are read for the first time. There are no lists until all of them are.
-    var reading: Reading?
+    private(set) var reading: Reading?
     /// What was opened, until its notes are counted.
-    @ObservationIgnored var arrived: String?
+    @ObservationIgnored private var arrived: String?
     /// Asks for a look at the files behind the lists, and tells that the vault is another one. See Checker.
     @ObservationIgnored var look: () -> Void = {}
-    @ObservationIgnored var left: () -> Void = {}
+    @ObservationIgnored var entered: () -> Void = {}
     /// Why Inbox and projects cannot be read, and the note that stops them when it is known.
-    var failure: (reason: String, path: String?)?
+    private(set) var failure: (reason: String, path: String?)?
     /// Why the vault refused the last command, when it is known.
     private(set) var refusal: String?
-    var details: Details?
+    private(set) var details: Details?
     /// Nil until the trash is opened, and when it cannot be read.
-    var trash: [Trashed]?
+    private(set) var trash: [Trashed]?
     /// The task or note that has just left this list, and its new project.
     /// Bare: the file had no properties before.
-    var moved: (id: String, project: Exact, task: Bool, bare: Bool)?
+    private(set) var moved: (id: String, project: Exact, task: Bool, bare: Bool)?
     /// Projects that were left at their notes and open there again.
-    var atNotes = Set<Exact>()
+    private(set) var atNotes = Set<Exact>()
     /// Only the notes with this tag are listed.
-    var tag: String?
+    private(set) var tag: String?
     /// The folders are in the sidebar only while the user works with files.
-    var browsing = false
+    private(set) var browsing = false
     /// Why the last command of a card was not confirmed.
-    var trouble: (id: String, text: String)?
+    private(set) var trouble: (id: String, text: String)?
     /// A column that should receive the keyboard once the window shows the new state.
-    var wanted: Column?
+    private(set) var wanted: Column?
 
     init(_ writer: Writer) { self.writer = writer }
 
@@ -105,7 +71,7 @@ final class Lists {
     func enter(_ store: Browser?, _ vault: String?, _ controller: BoardController?) {
         (self.store, self.vault, self.controller) = (store, vault, controller)
         writer.vault = vault
-        left()
+        entered()
         reading = nil
         arrived = nil
         board = nil
@@ -118,7 +84,20 @@ final class Lists {
         atNotes = []
         tag = nil
         browsing = false
+        if store == nil { (place, files, details, trash) = (nil, [], nil, nil) }
     }
+
+    /// What one step of the navigation has read.
+    func take(_ screen: Screen) {
+        details = screen.details
+        trash = screen.trash
+        if let result = screen.result { accept(result) }
+        if let branches = screen.branches { self.branches = branches }
+        files = screen.files
+    }
+
+    /// The open folder, read again.
+    func list(_ items: [Item]) { files = items }
 
     func accept(_ result: BoardResult) {
         board = result.board
@@ -127,10 +106,50 @@ final class Lists {
         if !result.pending { reading = nil } else if reading == nil { reading = Reading() }
     }
 
-    func remember() {
-        guard let place, let vault else { return }
-        if place.route != .problems, place.route != .trash, place.route != .loose { last[Self.section(place.route)] = place }
-        place.store(vault, in: .standard)
+    /// The next start returns to this place, too.
+    func move(to next: Place) {
+        place = next
+        guard let vault else { return }
+        if next.route != .problems, next.route != .trash, next.route != .loose { last[Self.section(next.route)] = next }
+        next.store(vault, in: .standard)
+    }
+
+    /// The files have changed while nobody was waiting. The next start still tries the place that the user has chosen.
+    func settle() { place = place.map(held) }
+
+    /// The row is gone or cannot be shown.
+    func unpick() { place?.pick = nil }
+
+    /// How a list was left decides how it opens again.
+    func visited(_ route: Route) {
+        switch route {
+        case .notes(let name): atNotes.insert(name)
+        case .project(let name): atNotes.remove(name)
+        case .folder(let folder):
+            browsing = true
+            expanded.formUnion(ancestors(folder.text).map(Exact.init))
+        default: break
+        }
+    }
+
+    func hideFiles() { browsing = false }
+    func expand(_ folder: Exact, _ open: Bool) { if open { expanded.insert(folder) } else { expanded.remove(folder) } }
+    func filter(_ tag: String?) { self.tag = tag }
+    func focus(_ column: Column?) { wanted = column }
+
+    /// The core has not confirmed the last command of this card.
+    func explain(_ id: String, _ text: String) { trouble = (id, text) }
+    func clearTrouble() { trouble = nil }
+    func left(_ id: String, for project: Exact, task: Bool, bare: Bool) { moved = (id, project, task, bare) }
+    func clearMoved() { moved = nil }
+
+    func progress(_ next: Reading?) { reading = next }
+    func pause(_ stopped: Bool) { reading?.stopped = stopped }
+    /// A vault that has just been opened is named again once its notes are counted.
+    func expect(_ opened: String) { if reading != nil { arrived = opened } }
+    func takeArrived() -> String? {
+        defer { arrived = nil }
+        return arrived
     }
 
     static func section(_ route: Route) -> Int {

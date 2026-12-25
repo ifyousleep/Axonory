@@ -62,7 +62,7 @@ struct Detail: View {
         if let doc = editor.writer.doc {
             NoteView(editor: editor, doc: doc, column: column)
         } else if editor.session.place?.route == .trash, case .card(let id) = editor.session.place?.pick {
-            if let item = editor.session.trash?.first(where: { $0.version.noteId == id }) { TrashCard(item: item, editor: editor).id(id) }
+            if let item = editor.session.trash?.first(where: { $0.version.noteId == id }) { TrashCard(item: item, trash: editor.trash).id(id) }
         } else if case .card(let id) = editor.session.place?.pick, editor.session.board != nil {
             if let row = editor.session.lists.inbox.first(where: { $0.expected.noteId == id }) {
                 ReviewCard(row: row, editor: editor, column: column).id(id)

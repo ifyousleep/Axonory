@@ -60,7 +60,7 @@ struct Middle: View {
                                 Button("Удалить запись…") { editor.trash.ask(note.version) }.disabled(editor.busy || editor.projects.locks(note))
                             } else if editor.session.place?.route == .trash, case .card(let id) = picks.first,
                                       let item = editor.session.trash?.first(where: { $0.version.noteId == id }) {
-                                TrashItems(item: item, editor: editor)
+                                TrashItems(item: item, trash: editor.trash)
                             }
                         } primaryAction: { _ = enter($0.first) }
                         .overlay {

@@ -67,8 +67,8 @@ import VaultCore
             guard session.place?.route == place.route else {
                 return navigator.go(task ? .project(project) : .notes(project), .card(id), focus: .list)
             }
-            session.moved = (id, project, task, note.bare)
-            session.wanted = .list
+            session.left(id, for: project, task: task, bare: note.bare)
+            session.focus(.list)
         }
         return true
     }
@@ -77,15 +77,15 @@ import VaultCore
                         done: @escaping () -> Void = {}) {
         guard !writer.busy else { return }
         let id = note.version.noteId
-        session.trouble = nil
-        session.moved = nil
+        session.clearTrouble()
+        session.clearMoved()
         navigator.run(command, to: next) { [self] rejected in
             guard rejected else {
                 writer.announce("Изменение сохранено")
                 return done()
             }
             if session.place?.pick == .card(id), session.failure == nil {
-                session.trouble = (id, "Показаны значения из файла. Если есть черновик, сначала сохраните его.")
+                session.explain(id, "Показаны значения из файла. Если есть черновик, сначала сохраните его.")
                 if writer.doc == nil { writer.message = "" } // the source has no place for the reason
             }
             writer.announce("Изменение не подтверждено")

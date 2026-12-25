@@ -116,7 +116,7 @@ internal fun VaultHome(
                 // The bar below already stands above the system one.
                 Box(if (bar) Modifier.weight(1f).consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)) else Modifier.weight(1f)) {
                     lists.SaveableStateProvider(editor.session.section.name + "/" +
-                        if (editor.session.section == Section.FILES) editor.session.folder else "") {
+                        if (editor.session.section == Section.FILES) editor.session.folder.path else "") {
                         SectionList(editor)
                     }
                     if (managed && editor.session.section == Section.INBOX && !editor.busy) {
@@ -129,7 +129,7 @@ internal fun VaultHome(
                             icon = { Symbol(R.drawable.write) }, text = { Text("Записать") }
                         )
                     }
-                    if (managed && editor.session.section == Section.PROJECTS && editor.session.board != null && !editor.busy) {
+                    if (managed && editor.session.section == Section.PROJECTS && editor.session.lists.board != null && !editor.busy) {
                         AddButton("Проект") { editor.projects.beginCreation(NewCard()) }
                     }
                     if (managed && editor.session.section == Section.FILES && !editor.busy) AddButton("Заметка", editor.notes::createNote)
@@ -251,7 +251,7 @@ internal fun RemoveVault(title: String, verb: String, action: () -> Unit) = Icon
 
 @Composable
 private fun SectionList(editor: Editor) {
-    val board = editor.session.board
+    val board = editor.session.lists.board
     val enabled = !editor.busy
     val section = editor.session.section
     val list = rememberLazyListState()
@@ -268,10 +268,10 @@ private fun SectionList(editor: Editor) {
         }
         when {
             section == Section.FILES -> notes(editor, focus)
-            board == null && editor.session.reading != null -> item { ReadingNotice(editor) }
+            board == null && editor.checker.reading != null -> item { ReadingNotice(editor.checker) }
             board == null -> item {
                 Button({ editor.navigator.navigate(section) }, inset, enabled = enabled) { Text("Повторить чтение") }
-                editor.session.problem?.let { path ->
+                editor.session.lists.problem?.let { path ->
                     TextButton({ editor.notes.open(path) }, Modifier.padding(horizontal = 8.dp), enabled) { Text("Открыть $path") }
                 }
             }

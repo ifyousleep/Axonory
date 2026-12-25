@@ -29,6 +29,9 @@ val bypass = Regex("\\b(own|store|browser)[?!]?\\.vault\\b")
 val queues = Regex("\\bExecutors\\.|\\bDispatchQueue\\(label")
 val writers = setOf("androidApp/src/main/kotlin/MainActivity.kt", "macosApp/ui/Writer.swift")
 
+// Screens read the shared state. What changes it is asked of a controller, except for these two questions.
+val orders = Regex("\\beditor\\.session\\.(?!home\\(|lists\\.notes\\()((lists|folder|project|sorting)\\.)?\\w+\\(")
+
 val checkBoundaries = tasks.register("checkBoundaries") {
     group = "verification"
     description = "Fails when a layer of the core or a screen reaches for something that belongs to another layer."
@@ -74,6 +77,7 @@ val checkBoundaries = tasks.register("checkBoundaries") {
             if (files.isEmpty) problems += "${app.sources} has no sources, so nothing is checked"
             for (file in files) lines(file) { place, code ->
                 (app.disk.find(code) ?: bypass.find(code))?.let { problems += "$place must leave ${it.value} to the folder files" }
+                orders.find(code)?.let { problems += "$place must ask a controller instead of ${it.value}…)" }
                 if (place.substringBeforeLast(':') !in writers && queues.containsMatchIn(code)) problems += "$place must not have a queue of its own"
             }
         }

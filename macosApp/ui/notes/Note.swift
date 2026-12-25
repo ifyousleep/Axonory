@@ -37,7 +37,7 @@ struct NoteView: View {
                       page: Page(size: doc.source ? size - 2 : size, source: doc.source, mark: editor.notes.marks[path]) {
                           if session == editor.notes.opened { editor.notes.marks[path] = $0 }
                       }, accepts: { editor.writer.idle && session == editor.notes.opened }) {
-                editor.session.wanted = .list
+                editor.navigator.focus(.list)
             }
             .focused(column, equals: .detail)
             .overlay(alignment: .topLeading) {

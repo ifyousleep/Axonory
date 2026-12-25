@@ -11,7 +11,7 @@ struct Removing: Identifiable {
 
 /// The question before a note or a project goes to the trash.
 struct DeleteSheet: View {
-    let editor: Editor
+    let trash: TrashController
     let shown: Removing
     @State private var target: Int?
 
@@ -33,13 +33,13 @@ struct DeleteSheet: View {
             }
             HStack {
                 Spacer()
-                Button("Отмена", role: .cancel) { editor.trash.removing = nil }.keyboardShortcut(.cancelAction)
+                Button("Отмена", role: .cancel) { trash.removing = nil }.keyboardShortcut(.cancelAction)
                 Button(target == nil ? "Переместить в корзину" : "Перенести и удалить") {
-                    editor.trash.delete(moving: target.map { targets[$0] })
+                    trash.delete(moving: target.map { targets[$0] })
                 }.keyboardShortcut(.defaultAction)
             }
         }
-        .padding(20).frame(width: 420).disabled(editor.busy)
+        .padding(20).frame(width: 420).disabled(trash.busy)
     }
 }
 
@@ -49,7 +49,7 @@ struct Farewells: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .sheet(item: editor.trash.bind(\.removing)) { DeleteSheet(editor: editor, shown: $0) }
+            .sheet(item: editor.trash.bind(\.removing)) { DeleteSheet(trash: editor.trash, shown: $0) }
             .alert(editor.vaults.loss?.title ?? "", isPresented: Binding(get: { editor.vaults.loss != nil }, set: { if !$0 { editor.vaults.loss = nil } }),
                    presenting: editor.vaults.loss) { loss in
                 if loss.link == nil {
@@ -77,11 +77,11 @@ extension Trashed {
 
 struct TrashItems: View {
     let item: Trashed
-    let editor: Editor
+    let trash: TrashController
 
     var body: some View {
-        Button("Восстановить") { editor.trash.restore(item) }.disabled(editor.busy || item.damaged)
-        Button("Удалить навсегда…") { editor.trash.purging = item }.disabled(editor.busy)
+        Button("Восстановить") { trash.restore(item) }.disabled(trash.busy || item.damaged)
+        Button("Удалить навсегда…") { trash.purging = item }.disabled(trash.busy)
     }
 }
 
@@ -98,7 +98,7 @@ struct TrashRow: View {
 
 struct TrashCard: View {
     let item: Trashed
-    let editor: Editor
+    let trash: TrashController
 
     var body: some View {
         ScrollView {
@@ -111,9 +111,9 @@ struct TrashCard: View {
                     Text("Файл лежит в корзине, пока вы не удалите его навсегда.")
                 }
                 HStack(spacing: 12) {
-                    Button("Восстановить") { editor.trash.restore(item) }.buttonStyle(.borderedProminent).disabled(item.damaged)
-                    Button("Удалить навсегда…") { editor.trash.purging = item }
-                }.disabled(editor.busy)
+                    Button("Восстановить") { trash.restore(item) }.buttonStyle(.borderedProminent).disabled(item.damaged)
+                    Button("Удалить навсегда…") { trash.purging = item }
+                }.disabled(trash.busy)
             }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
