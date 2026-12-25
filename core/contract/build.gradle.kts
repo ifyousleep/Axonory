@@ -8,7 +8,7 @@ kotlin {
         binaries.framework {
             baseName = "VaultCore"
             isStatic = true
-            for (module in listOf(":core:domain", ":core:application", ":core:data", ":shared")) export(project(module))
+            for (module in listOf(":core:domain", ":core:application", ":core:presentation", ":core:data", ":shared")) export(project(module))
         }
     }
     compilerOptions { optIn.add("kotlin.experimental.ExperimentalObjCRefinement") }

@@ -1,5 +1,6 @@
 package com.ifyou.axonory.forms
 
+import com.ifyou.axonory.contract.MemoryStore
 import com.ifyou.axonory.knowledge.*
 import com.ifyou.axonory.vault.*
 import com.ifyou.axonory.views.BoardController

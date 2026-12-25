@@ -59,7 +59,8 @@ PrivateFiles, FolderFiles, Tree (Android) · PrivateFiles, FolderFiles, LocalVau
 ### Модули
 
 ```
-androidApp, macosApp ──→ :shared ──→ :core:data ──→ :core:application ──→ :core:domain
+androidApp, macosApp ──→ :shared ──→ :core:data ─────────→ :core:application ──→ :core:domain
+                            ├──────→ :core:presentation ──────────┘
                             └────────────┴── export в один VaultCore.framework
 ```
 
@@ -67,8 +68,9 @@ androidApp, macosApp ──→ :shared ──→ :core:data ──→ :core:appl
 | --- | --- | --- |
 | `:core:domain` | `DocumentId`, `Version`, `Paths`, `Status`, `Problem`, `KnowledgeNote`, `KnowledgeIndex`, `TaskStatus`, `Priority`, правила названий и имён файлов | — |
 | `:core:application` | Команды, `Workspace`, `BoardController`, `Backlog`, правила форм `CardRules`, контракты `NoteStore`, `Notes`, `Document` | domain |
+| `:core:presentation` | Сторы экранов: состояние, намерения и переходы. MVIKotlin не виден снаружи модуля | application |
 | `:core:data` | `WorkingVault`, реестр SBV, YAML, черновики SB1/SB2, `WorkingFiles`, импорт и экспорт, пример задач | application, domain |
-| `:shared` | Сборка `VaultCore`, русские тексты | все три |
+| `:shared` | Сборка `VaultCore`, русские тексты | все четыре |
 
 Модуль означает слой, пакет внутри него — функцию. Отдельных модулей на Vault, Knowledge, Views и Workflow не делаем: они меняются вместе, и границы между ними пока никого не защищают. DI-фреймворк не нужен, зависимости передаются в конструкторы.
 
@@ -109,6 +111,33 @@ interface Notes {
 - Ключ повтора мысли выбирает `captureAgain`. Хранят его по-прежнему `Thought` на Android и `BoardController` на macOS: на Android он должен пережить повторное открытие хранилища.
 
 Создание, импорт, экспорт и отключение хранилищ остаются на платформах: SAF и bookmark слишком разные. Этот код лежит в одном классе на платформу: `Vaults` на Android, `VaultFiles` на macOS.
+
+### Состояние экранов: MVI
+
+**Принято 25 декабря 2026.** Состояние экрана меняет только редьюсер. Логика экранов общая и лежит в `:core:presentation`, интерфейс остаётся нативным.
+
+```
+экран → Intent → Steps → Queue: черновик, затем команда ядра
+                   │
+                   ├─ Message → Reducer → новый State → экран
+                   └─ Label → разовое событие: сообщение, фокус
+```
+
+| Имя | Что это |
+| --- | --- |
+| `Feature` | Стор одной функции, каким его видит платформа: `state`, `accept`, `watch`. Типов MVIKotlin в нём нет |
+| `Steps` | Исполнитель намерений, `Executor` в MVIKotlin |
+| `Queue` | Порт единственной очереди записи. Его реализует `WriterQueue` поверх `Writer` платформы |
+| `Then` | Что главный поток покажет после шага. Возвращается из фоновой работы вместе с её результатом |
+| `Held` | Обёртка стора: `mutableStateOf` на Android, `@Observable` на macOS |
+
+- **Библиотека.** MVIKotlin 4.4.0, нужны только `Store`, `Executor` и `Reducer`. Корутины и SKIE не используются. Заменить библиотеку можно в одном файле, `Feature.kt`.
+- **Очередь остаётся на платформе.** Стор не знает о потоках: он отдаёт работу в `Queue`, а та сначала записывает черновик. Занятая очередь новый шаг не принимает.
+- **Исключения не пересекают границу со Swift.** `Queue.run` превращает их в неудачу шага. Слова для неё платформа выбирает по `Attempt`.
+- **Текст редактора в стор не попадает.** Набор, курсор, выделение, IME и отмена остаются в `Writer`, `TextFieldValue` и `NSTextView`.
+- **Текстов в сторах нет**, `checkBoundaries` отклоняет их, как в остальном ядре. `Label` и причины отказа типизированы.
+
+Не выбраны: отдельные ViewModel на платформах (две копии логики), TCA вместе с MVI (две библиотеки), свой стор (его пришлось бы поддерживать), Decompose (рассчитан на стек экранов, а на Mac три колонки).
 
 ### Экраны
 
