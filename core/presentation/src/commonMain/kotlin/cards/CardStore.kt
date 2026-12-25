@@ -95,7 +95,7 @@ internal class CardSteps(private val window: WindowSteps) : Steps<CardIntent, Ca
         val project = (command as? AssignProject)?.let { window.now.board?.note(it.project.noteId)?.project }
         window.see(Seen.Blamed(null))
         window.quiet()
-        window.run(command, to, if (command is AssignProject) Attempt.ASSIGN else Attempt.CHANGE, stays = !window.now.columns,
+        window.commands.run(command, to, if (command is AssignProject) Attempt.ASSIGN else Attempt.CHANGE, stays = !window.now.columns,
             // A refusal only means that nothing was confirmed. The lists may show that the file was written after all.
             proof = { project != null && it.note(id)?.project == project }) { refused ->
             if (refused == null) {

@@ -1,0 +1,106 @@
+package com.ifyou.axonory.window
+
+import com.ifyou.axonory.presentation.*
+import com.ifyou.axonory.vault.Status
+import com.ifyou.axonory.views.*
+import kotlin.concurrent.Volatile
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+
+/** Edits from outside. Every step of the user goes first, then the reading goes on from where it was. */
+internal class Checks(private val window: WindowSteps) {
+    /** What was opened, until its notes are counted. */
+    var greeting: String? = null
+    /** The last check has found something that the window does not show yet. */
+    @Volatile private var owed = false
+    private var took = Duration.ZERO
+    private var ended = TimeSource.Monotonic.markNow()
+
+    /** Another vault has notes of its own. */
+    fun forget() {
+        window.desk.whenIdle(null)
+        greeting = null
+        owed = false
+        took = Duration.ZERO
+    }
+
+    fun stop() {
+        window.desk.whenIdle(null)
+        window.see(Seen.Progress(window.now.reading?.copy(stopped = true)))
+    }
+
+    fun resume() {
+        window.see(Seen.Progress(window.now.reading?.copy(stopped = false)))
+        look()
+    }
+
+    /** A check of a large vault is not repeated with every step between the lists, unless the user may have been elsewhere. */
+    fun look(returned: Boolean = false) {
+        if (window.now.scenarios == null || window.now.reading?.stopped == true) return
+        if (!returned && window.now.reading == null && took > LONG && ended.elapsedNow() < PAUSE) return
+        window.desk.whenIdle(Check())
+    }
+
+    private inner class Check : Idle {
+        private var scenarios: BoardController? = null
+        private var project: String? = null
+
+        override fun prepare() {
+            // Any other project would need a step, and a step comes first.
+            scenarios = window.now.scenarios
+            project = window.now.place?.project ?: window.now.scope
+        }
+
+        override fun read(go: Go): Then? {
+            val scenarios = scenarios ?: return null
+            val begun = TimeSource.Monotonic.markNow()
+            val found = try {
+                scenarios.check(project) { done, total ->
+                    window.desk.post {
+                        if (window.now.scenarios === scenarios && window.now.reading?.stopped == false) window.see(Seen.Progress(Reading(done, total)))
+                    }
+                    go.on()
+                } ?: if (owed) scenarios.glance(project) else null
+            } catch (_: Exception) {
+                // Otherwise the window would wait for this reading for ever.
+                BoardResult(null, BoardReply.UNREAD, Status.FAILED)
+            }
+            if (found?.pending == true) return null
+            owed = found != null
+            val spent = begun.elapsedNow()
+            return Then(null) {
+                took = spent
+                ended = TimeSource.Monotonic.markNow()
+                owed = false
+                window.see(Seen.Progress(null))
+                if (found != null) adopt(found)
+            }
+        }
+    }
+
+    /** The files behind the lists have changed while nobody was waiting. An open text is left alone. */
+    private fun adopt(result: BoardResult) {
+        window.see(Seen.Accepted(result))
+        window.tell(WindowLabel.Read(result, window.desk.document != null))
+        val board = result.board
+        val greeting = greeting
+        this.greeting = null
+        if (greeting != null && board != null) window.tell(WindowLabel.Greeted(greeting, board))
+        val reader = window.reader() ?: return
+        val place = window.now.place ?: return
+        if (window.desk.document != null) return window.see(Seen.Settled(open = true))
+        val words = window.desk.message
+        // The card and the folder of the window may have changed, too.
+        window.desk.run(window.attempt(place), { reader.read(place, Look.GLANCE, lenient = true) }) {
+            window.show(it, again = false)
+            if (words.isNotEmpty()) window.desk.message = words
+        }
+    }
+
+    private companion object {
+        val LONG = 500.milliseconds
+        val PAUSE = 30.seconds
+    }
+}

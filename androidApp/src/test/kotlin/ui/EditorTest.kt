@@ -797,7 +797,8 @@ class EditorTest {
         assertEquals("Мой текст", editor.notes.draft.text)
         remove(editor.notes.document!!.version)
         did { navigator.openTrash() }
-        did { trash.send(TrashIntent.Purge(session.trash!!.items!!.single())) }
+        did { trash.send(TrashIntent.AskPurge(session.trash!!.items!!.single())) }
+        did { trash.send(TrashIntent.Purge) }
         assertTrue(editor.session.trash!!.items!!.isEmpty())
     }
 

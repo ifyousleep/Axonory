@@ -112,9 +112,39 @@ class TrashStoreTest {
         val item = window.state.trash!!.items!!.single()
         send(TrashIntent.AskPurge(item))
         assertSame(item, store.state.purging)
-        send(TrashIntent.Purge(item))
+        send(TrashIntent.Purge)
         assertNull(store.state.purging)
         assertEquals(emptyList(), window.state.trash!!.items)
+    }
+
+    /** Nothing brings an erased note back, so only an answered question may erase it. */
+    @Test fun nothingIsErasedWithoutAQuestion() {
+        open { task("Полив", "Дом") }
+        val garden = window.board.description("Сад")!!.version
+        delete(home)
+        delete(garden)
+        window.go(Route.Trash)
+        val items = window.state.trash!!.items!!
+        fun kept() = assertEquals(items.map { it.version }, window.state.trash!!.items!!.map { it.version })
+        send(TrashIntent.Purge)
+        kept()
+        // An answer that was taken back.
+        send(TrashIntent.AskPurge(items[0]))
+        send(TrashIntent.Keep)
+        send(TrashIntent.Purge)
+        kept()
+        // The question before a deletion is another one.
+        send(TrashIntent.AskPurge(items[0]))
+        send(TrashIntent.Ask(window.board.openTasks.single().change.expected))
+        assertNotNull(store.state.removing)
+        send(TrashIntent.Purge)
+        kept()
+        // Only the note of the last question goes, and one answer is enough for one note.
+        send(TrashIntent.AskPurge(items[0]))
+        send(TrashIntent.AskPurge(items[1]))
+        send(TrashIntent.Purge)
+        send(TrashIntent.Purge)
+        assertEquals(listOf(items[0].version), window.state.trash!!.items!!.map { it.version })
     }
 
     @Test fun busyWindowTakesNoSecondCommand() {

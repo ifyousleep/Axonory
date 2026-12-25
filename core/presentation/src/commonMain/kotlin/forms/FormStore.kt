@@ -227,7 +227,7 @@ private class FormSteps(
     }
 
     private fun finish(form: Form, command: WorkflowCommand, next: Place) =
-        window.run(command, next, Attempt.CREATE, failed = { refuse() }) { refused ->
+        window.commands.run(command, next, Attempt.CREATE, failed = { refuse() }) { refused ->
             if (refused != null) {
                 val filling = Filling(window.now, form)
                 return@run refuse(filling.made, refused, project = filling.flaws.project)

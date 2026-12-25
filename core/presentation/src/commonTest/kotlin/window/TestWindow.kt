@@ -125,7 +125,7 @@ internal class TestWindow(columns: Boolean, private val shelf: Shelf = Shelf(Dis
     fun go(route: Route, pick: Pick? = null, source: Boolean = false, from: Place? = null) = send(WindowIntent.Go(Place(route, pick, source, from), null))
     fun back() = send(WindowIntent.Back)
     fun run(command: WorkflowCommand, to: Place? = null) {
-        store.steps.run(command, to)
+        store.steps.commands.run(command, to)
         desk.settle()
     }
 
