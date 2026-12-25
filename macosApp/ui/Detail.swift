@@ -18,7 +18,7 @@ struct Detail: View {
                         .padding(.horizontal, 24).padding(.vertical, 8)
                 }.background(.bar) }
             }
-            .accessibilityElement(children: .contain).accessibilityLabel("Workspace")
+            .accessibilityElement(children: .contain).accessibilityLabel(localized("Workspace"))
             .toolbar {
                 ToolbarItem { Spacer() }
                 if editor.session.working, editor.session.place?.route != .trash, editor.session.place?.opensText != true, case .card = editor.session.place?.pick, editor.session.board != nil || editor.writer.doc != nil {
@@ -26,7 +26,7 @@ struct Detail: View {
                         Picker("View", selection: .choice({ editor.session.place?.source == true }, {
                             if $0 != editor.session.place?.source { editor.navigator.flip() }
                         })) {
-                            Text(editor.session.place?.route == .inbox ? "Triage" : "Card").tag(false)
+                            Text(editor.session.place?.route == .inbox ? localized("Triage") : localized("Card")).tag(false)
                             Text("Source").tag(true)
                         }.pickerStyle(.segmented).disabled(!editor.navigator.flips)
                     }
@@ -38,7 +38,7 @@ struct Detail: View {
                     if editor.session.working {
                         ToolbarItem(placement: .primaryAction) {
                             Menu("Actions", systemImage: "ellipsis") {
-                                Button(doc.source ? "Hide Properties" : "Edit Properties", action: editor.notes.toggleSource)
+                                Button(doc.source ? localized("Hide Properties") : localized("Edit Properties"), action: editor.notes.toggleSource)
                                 Button("Rename or Move…") { editor.forms.move() }
                                 if let id = doc.version?.noteId, !editor.session.showsFiles {
                                     Button("Show in Files") { editor.navigator.reveal(id) }

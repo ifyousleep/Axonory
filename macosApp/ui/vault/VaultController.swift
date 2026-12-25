@@ -64,7 +64,7 @@ import VaultCore
 
         private var arrived: String? {
             guard case .open = selection, let folder = (next?.browser as? WorkingBrowser)?.folder else { return nil }
-            return "Vault opened: " + (folder.path as NSString).abbreviatingWithTildeInPath + "."
+            return localized("Vault opened: %@.", (folder.path as NSString).abbreviatingWithTildeInPath)
         }
 
         func leaving() {
@@ -88,7 +88,7 @@ import VaultCore
         func failed() {
             vaults.know(known)
             if case .restore = selection, vaults.writer.message.isEmpty || vaults.links[VaultFiles.last ?? ""] == nil {
-                vaults.writer.message = "Could not open the last vault. Choose another one."
+                vaults.writer.message = localized("Could not open the last vault. Choose another one.")
             }
         }
     }
@@ -116,7 +116,7 @@ import VaultCore
             VaultFiles.forget(loss)
             know(found)
             if loss.open { leave() }
-            writer.message = loss.link.map { "Vault disconnected. Files remain in \($0.shown)." } ?? "Vault deleted"
+            writer.message = loss.link.map { localized("Vault disconnected. Files remain in %@.", $0.shown) } ?? localized("Vault deleted")
             writer.announce(writer.message)
         }
     }
@@ -135,46 +135,46 @@ import VaultCore
     }
 
     /// The name and the place are chosen together, as for any new document.
-    func create(copy: Bool = false) {
+    @MainActor func create(copy: Bool = false) {
         guard !writer.busy else { return }
         let panel = NSSavePanel()
-        panel.title = copy ? "Copy vault to folder" : "New Vault"
-        panel.message = "Axonory will create a folder with this name. Saved notes will live there as plain Markdown files."
-        panel.nameFieldLabel = "Name:"
-        panel.nameFieldStringValue = "My Notes"
-        panel.prompt = "Create"
+        panel.title = copy ? localized("Copy vault to folder") : localized("New Vault")
+        panel.message = localized("Axonory will create a folder with this name. Saved notes will live there as plain Markdown files.")
+        panel.nameFieldLabel = localized("Name:")
+        panel.nameFieldStringValue = localized("My Notes")
+        panel.prompt = localized("Create")
         panel.directoryURL = VaultFiles.documents
         guard panel.runModal() == .OK, let url = panel.url else { return }
         writer.afterwards { self.select(.create(url, copy: copy)) }
     }
 
     /// The same files again, for example after the app was removed.
-    func open() {
+    @MainActor func open() {
         guard !writer.busy else { return }
         let panel = NSOpenPanel()
-        panel.message = "Choose a vault folder created in Axonory."
+        panel.message = localized("Choose a vault folder created in Axonory.")
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
-        panel.prompt = "Open"
+        panel.prompt = localized("Open")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         writer.afterwards { self.select(.open(url)) }
     }
 
-    func choose(export: Bool = false) {
+    @MainActor func choose(export: Bool = false) {
         guard !writer.busy else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
         panel.canCreateDirectories = export
-        panel.prompt = export ? "Export to Empty Folder" : "Import"
+        panel.prompt = export ? localized("Export to Empty Folder") : localized("Import")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         writer.afterwards { [self] in
             guard export else { return select(.folder(url)) }
             guard let own = session.own else { return }
             writer.perform({ try VaultFiles.export(own, to: url) }) {
-                self.writer.message = $0.isEmpty ? "Export complete" : "Export completed with warnings. " + $0
+                self.writer.message = $0.isEmpty ? localized("Export complete") : localized("Export completed with warnings. ") + $0
             }
         }
     }

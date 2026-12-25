@@ -9,7 +9,7 @@ struct ThoughtRow: View {
         let lines = row.text.components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: lines.first ?? "Empty").fontWeight(.medium).lineLimit(lines.count > 1 ? 1 : 2)
+            Text(verbatim: lines.first ?? localized("Empty")).fontWeight(.medium).lineLimit(lines.count > 1 ? 1 : 2)
             if lines.count > 1 {
                 Text(verbatim: lines.dropFirst().joined(separator: " ")).font(.callout)
                     .foregroundStyle(.secondary).lineLimit(1)
@@ -38,7 +38,7 @@ struct ReviewCard: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 if let trouble = editor.session.trouble, trouble.id == id {
-                    Notice(title: "Entry Not Triaged", text: trouble.text) {
+                    Notice(title: localized("Entry Not Triaged"), text: trouble.text) {
                         Button("Open Source", action: editor.navigator.flip)
                     }
                 }
@@ -72,36 +72,36 @@ struct ReviewCard: View {
     private func submit() { editor.inbox.triage(id) }
 
     private func button(_ task: Bool) -> some View {
-        Button(task ? "Create Task" : "Create Note") { submit() }
+        Button(task ? localized("Create Task") : localized("Create Note")) { submit() }
             .buttonStyle(.borderedProminent).disabled(editor.busy || editor.inbox.command(for: id) == nil)
     }
 
     private func form(_ task: Bool) -> some View {
         VStack(spacing: 0) {
-            ChoiceRow(title: "Turn into", values: kinds, value: review.kind, submit: submit) {
+            ChoiceRow(title: localized("Turn into"), values: kinds, value: review.kind, submit: submit) {
                 Picker("Turn into", selection: review.kind) {
                     Text("Task").tag(Classification.task)
                     Text("Note").tag(Classification.note)
                 }.pickerStyle(.segmented)
             }
             Divider()
-            ChoiceRow(title: "Project", values: editor.projects.receivers.map(Exact?.some), value: review.project, submit: submit) {
+            ChoiceRow(title: localized("Project"), values: editor.projects.receivers.map(Exact?.some), value: review.project, submit: submit) {
                 Picker("Project", selection: review.project) {
                     if review.wrappedValue.project == nil { Text("Select project").tag(Exact?.none) }
                     ForEach(editor.projects.receivers, id: \.self) { Text(verbatim: $0.text).tag(Exact?.some($0)) }
                 }
             }
             Divider()
-            TextRow(title: "Title", text: review.title, submit: submit).focused(column, equals: .detail)
+            TextRow(title: localized("Title"), text: review.title, submit: submit).focused(column, equals: .detail)
             Divider()
             // Emptying the field returns to the suggested name.
-            TextRow(title: "Filename", text: Binding(get: { editor.inbox.name(for: row) }, set: {
+            TextRow(title: localized("Filename"), text: Binding(get: { editor.inbox.name(for: row) }, set: {
                 review.wrappedValue.name = $0.isEmpty ? nil : $0
-            }), prompt: "From title", submit: submit)
+            }), prompt: localized("From title"), submit: submit)
             if let problem = editor.inbox.nameProblem(for: row) { Complaint(text: problem) }
             if task {
                 Divider()
-                ChoiceRow(title: "Priority", values: priorities, value: review.priority, submit: submit) {
+                ChoiceRow(title: localized("Priority"), values: priorities, value: review.priority, submit: submit) {
                     Picker("Priority", selection: review.priority) {
                         Text("—").accessibilityLabel("Unchanged").tag(Priority?.none)
                         ForEach([Priority.high, .medium, .low], id: \.token) { Text($0.token).tag(Priority?.some($0)) }
@@ -139,13 +139,13 @@ struct ReviewMenu: View {
 
     var body: some View {
         Group {
-            item("Task", \.kind, .task)
-            item("Note", \.kind, .note)
+            item(localized("Task"), \.kind, .task)
+            item(localized("Note"), \.kind, .note)
             Divider()
             Menu("Project") { ForEach(editor.projects.receivers, id: \.self) { item($0.text, \.project, $0) } }
                 .disabled(editor.projects.receivers.isEmpty)
             Menu("Priority") {
-                item("Unchanged", \.priority, nil)
+                item(localized("Unchanged"), \.priority, nil)
                 item("P1", \.priority, .high).keyboardShortcut(key("1", [.command, .control]))
                 item("P2", \.priority, .medium).keyboardShortcut(key("2", [.command, .control]))
                 item("P3", \.priority, .low).keyboardShortcut(key("3", [.command, .control]))

@@ -14,7 +14,7 @@ struct Vaults: View {
         ForEach(editor.vaults.ids, id: \.self) { id in row(title(id), id, .working(id)) }
         Divider()
         Menu("For Testing") {
-            row("Demo", Place.demo, .demo)
+            row(localized("Demo"), Place.demo, .demo)
             Button("Create Sample Tasks") { editor.vaults.select(.sample) }
             Button("Import Folder Copy…") { editor.vaults.choose() }
         }

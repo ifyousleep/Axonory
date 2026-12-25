@@ -113,9 +113,9 @@ struct Shell: View {
             Button("Close", role: .cancel) {}
         } message: {
             Text(editor.session.location.map {
-                "\($0.path)\n\nSaved notes are plain files in this folder and remain if you remove Axonory. To return to them, choose “Open Vault…” and pick the same folder. The hidden .axonory folder stores IDs and previous versions — do not delete it. Unsaved drafts exist only on this Mac."
-            } ?? "This vault is stored inside app data and will be removed with the app. To keep notes in your own folder, choose “Save Copy to Folder…”.")
-            + Text("\n\nID: \(editor.session.vault ?? "")")
+                localized("%@\n\nSaved notes are plain files in this folder and remain if you remove Axonory. To return to them, choose “Open Vault…” and pick the same folder. The hidden .axonory folder stores IDs and previous versions — do not delete it. Unsaved drafts exist only on this Mac.", $0.path)
+            } ?? localized("This vault is stored inside app data and will be removed with the app. To keep notes in your own folder, choose “Save Copy to Folder…”."))
+            + Text(verbatim: "\n\nID: \(editor.session.vault ?? "")")
         }
     }
 }
@@ -167,12 +167,12 @@ private struct Welcome: View {
                         ForEach(editor.vaults.ids, id: \.self) { id in
                             HStack {
                                 Button(editor.vaults.name(id)) { editor.vaults.select(.working(id)) }.buttonStyle(.link)
-                                Text(editor.vaults.links[id]?.shown ?? "inside the app").foregroundStyle(.secondary)
+                                Text(editor.vaults.links[id]?.shown ?? localized("inside the app")).foregroundStyle(.secondary)
                                     .lineLimit(1).truncationMode(.middle)
                                 Spacer(minLength: 8)
-                                Button(editor.vaults.links[id] == nil ? "Delete…" : "Disconnect…") { editor.vaults.askRemoval(id) }
+                                Button(editor.vaults.links[id] == nil ? localized("Delete…") : localized("Disconnect…")) { editor.vaults.askRemoval(id) }
                                     .controlSize(.small).fixedSize()
-                                    .accessibilityLabel((editor.vaults.links[id] == nil ? "Delete " : "Disconnect ") + editor.vaults.name(id))
+                                    .accessibilityLabel((editor.vaults.links[id] == nil ? localized("Delete ") : localized("Disconnect ")) + editor.vaults.name(id))
                             }
                         }
                     }

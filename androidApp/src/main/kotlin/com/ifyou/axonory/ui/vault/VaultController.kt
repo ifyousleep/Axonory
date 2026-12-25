@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextRange
+import com.ifyou.axonory.AppStrings
 import com.ifyou.axonory.files.FolderLink
 import com.ifyou.axonory.files.Source
 import com.ifyou.axonory.files.VaultLoss
@@ -47,7 +48,7 @@ internal class VaultController(
 
     fun importFrom(tree: Uri) {
         if (writer.busy) return writer.later(Request.IMPORT) { importFrom(tree) }
-        enter("Import canceled. Select a primary storage folder with UTF-8 Markdown files.") { device.fill(Source.Folder(tree)) }
+        enter(AppStrings.current.vaultImportCanceled) { device.fill(Source.Folder(tree)) }
     }
 
     fun createIn(tree: Uri, name: String, copy: Boolean) {
@@ -55,7 +56,7 @@ internal class VaultController(
         // The process may have ended behind the picker, and the vault to copy did not open again.
         val source = session.own
         if (copy && source == null) {
-            writer.message = "Copy not created. Open a working vault and retry."
+            writer.message = AppStrings.current.vaultCopyNotCreated
             return
         }
         enter(ENTERING) { device.createIn(tree, name, source.takeIf { copy }) }
@@ -91,7 +92,7 @@ internal class VaultController(
             val place = back?.place ?: Place(if (working == null) Route.Folder("") else Route.Inbox)
             return Found(Arrival(next, working?.store, place,
                 listOfNotNull(back?.let { Place(Route.Folder(it.folder)) }), back?.atNotes.orEmpty(), back?.whole == true,
-                working?.location?.path?.takeIf { found }?.let { "Vault opened: $it." }))
+                working?.location?.path?.takeIf { found }?.let { AppStrings.current.vaultOpened(it) }))
         }
 
         override fun leaving() {
@@ -122,11 +123,11 @@ internal class VaultController(
         if (writer.busy) return writer.later(Request.EXPORT) { export(tree) }
         val store = session.own
         if (store == null) {
-            writer.message = "Export not started. Open a working vault and retry."
+            writer.message = AppStrings.current.vaultExportNotStarted
             return
         }
-        writer.perform("Export failed. Check access and select an empty local folder.", { device.export(store, tree) }) {
-            writer.message = if (it.isEmpty()) "Export complete" else "Export completed with warnings or renames. $it"
+        writer.perform(AppStrings.current.vaultExportFailed, { device.export(store, tree) }) {
+            writer.message = if (it.isEmpty()) AppStrings.current.vaultExportComplete else AppStrings.current.vaultExportWarnings(it)
         }
     }
 
@@ -134,19 +135,19 @@ internal class VaultController(
         val link = links[id]
         val open = id == session.own?.identity
         // The draft of the open note is written before anything is counted.
-        writer.perform("Could not inspect vault.", { device.loss(id, link, open) }) { loss = it }
+        writer.perform(AppStrings.current.vaultInspectFailed, { device.loss(id, link, open) }) { loss = it }
     }
 
     fun remove() {
         val form = loss ?: return
-        writer.perform("Could not remove vault. Retry.", { device.remove(form.id, form.link) },
+        writer.perform(AppStrings.current.vaultRemoveFailed, { device.remove(form.id, form.link) },
             failed = { loss = null }) {
             loss = null
             ids = it.ids
             links = it.links
             if (form.open) leave()
-            writer.message = if (form.link == null) "Vault deleted"
-                else "Vault disconnected. Files remain in \"${form.link.path}\"."
+            writer.message = if (form.link == null) AppStrings.current.vaultDeleted
+                else AppStrings.current.vaultDisconnected(form.link.path)
         }
     }
 
@@ -155,11 +156,11 @@ internal class VaultController(
     }
 
     init {
-        enter("Could not open the last vault. Choose another one.", before = start) { device.last()?.let { Vaults.Entered(it) } }
+        enter(AppStrings.current.vaultLastOpenFailed, before = start) { device.last()?.let { Vaults.Entered(it) } }
     }
 
     private companion object {
-        const val OPENING = "Could not open vault."
-        const val ENTERING = "Vault not opened. Check folder access and free space."
+        val OPENING: String get() = AppStrings.current.vaultOpenFailed
+        val ENTERING: String get() = AppStrings.current.vaultEnterFailed
     }
 }

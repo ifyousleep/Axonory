@@ -2,6 +2,7 @@ package com.ifyou.axonory.ui
 
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import com.ifyou.axonory.AppStrings
 import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.texts.NOT_ASSIGNED
 import com.ifyou.axonory.texts.fileRows
@@ -13,7 +14,7 @@ import com.ifyou.axonory.workflow.Triage
 
 internal fun joined(vararg parts: String) = parts.filter { it.isNotBlank() }.joinToString("\n")
 
-internal const val UNCONFIRMED = "Change not confirmed. Check the current properties and draft."
+internal val UNCONFIRMED: String get() = AppStrings.current.unconfirmed
 
 /** What the parts of the window share, as the shared store keeps it. A screen is drawn again only by the parts that it reads. */
 internal class Session(val writer: Writer) {
@@ -69,20 +70,22 @@ internal class Session(val writer: Writer) {
     private fun tell(label: WindowLabel) {
         when (label) {
             is WindowLabel.Read -> if (label.result.board == null && !label.text) writer.message = label.result.message
-            is WindowLabel.Missed -> writer.message = when (label.miss) {
-                Miss.PROJECT -> "Project is no longer available."
-                Miss.TASK -> "Task is no longer in this project. The file may have been modified outside the app."
-                Miss.ENTRY -> "Entry is no longer in Inbox. Check the file."
-                Miss.CHANGED -> "Card changed. Reopen it."
-                Miss.FILE -> "Check ${label.path} in Files."
-                Miss.NOTE -> "Could not open note. Check it in the list."
+            is WindowLabel.Missed -> writer.message = AppStrings.current.let { s ->
+                when (label.miss) {
+                    Miss.PROJECT -> s.missProject
+                    Miss.TASK -> s.missTask
+                    Miss.ENTRY -> s.missEntry
+                    Miss.CHANGED -> s.missChanged
+                    Miss.FILE -> s.missFile(label.path.orEmpty())
+                    Miss.NOTE -> s.missNote
+                }
             }
             is WindowLabel.Refused -> writer.message = when {
                 label.change is AssignProject -> NOT_ASSIGNED
                 label.change is Triage || label.result.refusal != null || label.result.board == null -> label.result.message.ifEmpty { UNCONFIRMED }
                 else -> UNCONFIRMED
             }
-            WindowLabel.Unread -> writer.message = "Done. Could not refresh the list; retry reading."
+            WindowLabel.Unread -> writer.message = AppStrings.current.doneUnread
             is WindowLabel.Gone -> writer.message = label.removed.message
             is WindowLabel.Greeted -> writer.message = "${label.greeting} ${label.board.summary}"
         }

@@ -10,7 +10,7 @@ extension TrashHeld {
             switch $0 {
             case let read as TrashLabelRead:
                 if read.result.board == nil { writer.message = read.result.pending ? TextsKt.STILL_READING : read.result.message }
-            case is TrashLabelChanged: writer.message = "File changed. Select it again."
+            case is TrashLabelChanged: writer.message = localized("File changed. Select it again.")
             default: break
             }
         }

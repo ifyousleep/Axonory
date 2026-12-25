@@ -1,5 +1,12 @@
 // swift-tools-version: 6.0
+import Foundation
 import PackageDescription
+
+let frameworkPath = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent()
+    .deletingLastPathComponent()
+    .appendingPathComponent("shared/build/bin/macosArm64/debugFramework")
+    .path
 
 let package = Package(
     name: "Axonory",
@@ -22,12 +29,12 @@ let package = Package(
             ],
             swiftSettings: [
                 .unsafeFlags([
-                    "-F", "../shared/build/bin/macosArm64/debugFramework",
+                    "-F", frameworkPath,
                 ]),
             ],
             linkerSettings: [
                 .unsafeFlags([
-                    "-F", "../shared/build/bin/macosArm64/debugFramework",
+                    "-F", frameworkPath,
                     "-framework", "VaultCore",
                 ]),
             ]

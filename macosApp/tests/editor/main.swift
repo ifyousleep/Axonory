@@ -883,7 +883,7 @@ var typed = ""
 let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [], backing: .buffered, defer: true)
 window.contentView = NSHostingView(rootView: PlainText(text: Binding(get: { typed }, set: { typed = $0 }), label: "Мысль") {})
 window.contentView!.layoutSubtreeIfNeeded()
-func field(_ view: NSView) -> NSTextView? { view as? NSTextView ?? view.subviews.lazy.compactMap(field).first }
+@MainActor func field(_ view: NSView) -> NSTextView? { view as? NSTextView ?? view.subviews.lazy.compactMap(field).first }
 let view = field(window.contentView!)!
 let anywhere = NSRange(location: NSNotFound, length: 0)
 view.insertText("--- \"и\u{306}\" 🌱\r\n", replacementRange: anywhere)
@@ -946,7 +946,7 @@ shownText = open(long, source: false)
 precondition(shownText.selectedRange() == spot && abs(shownText.visibleRect.minY - seen) < 40, "\(shownText.visibleRect.minY) \(seen)")
 
 // The switch above the card is clicked while a menu of the card has the keyboard. The window must live through it.
-func all<T: NSView>(_ type: T.Type, in view: NSView) -> [T] { (view as? T).map { [$0] } ?? view.subviews.flatMap { all(type, in: $0) } }
+@MainActor func all<T: NSView>(_ type: T.Type, in view: NSView) -> [T] { (view as? T).map { [$0] } ?? view.subviews.flatMap { all(type, in: $0) } }
 let watchdog = DispatchWorkItem { fatalError("The window has frozen") }
 DispatchQueue.global().asyncAfter(deadline: .now() + 20, execute: watchdog)
 editor = start()

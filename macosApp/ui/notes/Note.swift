@@ -7,7 +7,7 @@ private extension Property {
         case let value as Property.Scalar: value.value
         case let list as Property.Sequence: list.values.joined(separator: ", ")
         case let map as Property.Mapping: map.values.keys.sorted().map { "\($0): \(map.values[$0]!.words)" }.joined(separator: ", ")
-        default: "Unrecognized"
+        default: localized("Unrecognized")
         }
     }
 }
@@ -32,7 +32,7 @@ struct NoteView: View {
             properties
             notice
             // A view on its way out is updated once more and must not take the text of the next note.
-            PlainText(text: Binding(get: { session == editor.notes.opened ? editor.writer.draft : text }, set: { editor.notes.edit($0, session: session) }), label: "Note text",
+            PlainText(text: Binding(get: { session == editor.notes.opened ? editor.writer.draft : text }, set: { editor.notes.edit($0, session: session) }), label: localized("Note text"),
                       editable: editor.writer.idle,
                       page: Page(size: doc.source ? size - 2 : size, source: doc.source, mark: editor.notes.marks[path]) {
                           if session == editor.notes.opened { editor.notes.marks[path] = $0 }
@@ -50,17 +50,18 @@ struct NoteView: View {
         }
         .background(Color(nsColor: .textBackgroundColor))
         .onChange(of: session) { loss = nil }
-        .alert(loss == .draft ? "Close Without Saving?" : doc.missing ? "Remove Note Entry?" : "Use Disk Version?",
+        .alert(loss == .draft ? localized("Close Without Saving?") : doc.missing ? localized("Remove Note Entry?") : localized("Use Disk Version?"),
                isPresented: Binding(get: { loss != nil }, set: { if !$0 { loss = nil } }), presenting: loss) { loss in
-            Button(loss == .draft ? "Close" : doc.missing ? "Remove" : "Use Disk", role: .destructive) {
+            Button(loss == .draft ? localized("Close") : doc.missing ? localized("Remove") : localized("Use Disk"), role: .destructive) {
                 if loss == .draft { editor.navigator.discard() } else { editor.notes.settle(keepMine: false, session: session) }
             }
             Button("Cancel", role: .cancel) {}
         } message: { loss in
-            Text(loss == .draft ? "Edits made after the last saved draft will be lost."
-                : doc.missing ? "The file is gone from disk. Its entry will be removed from the vault"
-                    + (own ? " along with your draft. Save separately to keep your text." : ".")
-                : "Your draft for this note will be deleted. Save your text separately to keep both versions.")
+            Text(loss == .draft ? localized("Edits made after the last saved draft will be lost.")
+                : doc.missing ? (own
+                    ? localized("The file is gone from disk. Its entry will be removed from the vault along with your draft. Save separately to keep your text.")
+                    : localized("The file is gone from disk. Its entry will be removed from the vault."))
+                : localized("Your draft for this note will be deleted. Save your text separately to keep both versions."))
         }
     }
 
@@ -70,14 +71,14 @@ struct NoteView: View {
     // MARK: Path and state
 
     private var state: (text: String, symbol: String, warns: Bool)? {
-        if editor.writer.saving { return ("Saving…", "pencil", false) }
-        if editor.writer.stuck { return ("Draft not saved", "exclamationmark.triangle", true) }
-        if editor.writer.unsaved != nil, !doc.conflict { return ("File not saved", "exclamationmark.triangle", true) }
+        if editor.writer.saving { return (localized("Saving…"), "pencil", false) }
+        if editor.writer.stuck { return (localized("Draft not saved"), "exclamationmark.triangle", true) }
+        if editor.writer.unsaved != nil, !doc.conflict { return (localized("File not saved"), "exclamationmark.triangle", true) }
         switch editor.writer.keeping {
-        case .writing: return ("Writing draft…", "pencil", false)
-        case .restored: return ("Draft restored", "pencil", false)
-        case .written: return ("Draft saved", "pencil", false)
-        default: return doc.conflict ? nil : ("Saved", "checkmark", false)
+        case .writing: return (localized("Writing draft…"), "pencil", false)
+        case .restored: return (localized("Draft restored"), "pencil", false)
+        case .written: return (localized("Draft saved"), "pencil", false)
+        default: return doc.conflict ? nil : (localized("Saved"), "checkmark", false)
         }
     }
 
@@ -117,13 +118,13 @@ struct NoteView: View {
             strip {
                 Text("Full file including frontmatter properties").foregroundStyle(.secondary)
                 Spacer(minLength: 0)
-                yaml("Hide Properties")
+                yaml(localized("Hide Properties"))
             }
         } else if editor.writer.header?.invalidHeader == true {
             strip {
                 Label("Properties Not Recognized", systemImage: "exclamationmark.triangle").foregroundStyle(Color.warning)
                 Spacer(minLength: 0)
-                yaml("Open Full File")
+                yaml(localized("Open Full File"))
             }
         } else if !fields.isEmpty || assignable != nil {
             strip {
@@ -135,11 +136,11 @@ struct NoteView: View {
                         Text("\(fields.count)").foregroundStyle(.secondary)
                     }.contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).accessibilityLabel("Properties, \(fields.count)")
-                .accessibilityValue(unfolded ? "Shown" : "Hidden") }
+                .buttonStyle(.plain).accessibilityLabel(localized("Properties, %d", fields.count))
+                .accessibilityValue(unfolded ? localized("Shown") : localized("Hidden")) }
                 Spacer(minLength: 0)
                 if let assignable { project(assignable) }
-                if unfolded { yaml("Edit Properties") }
+                if unfolded { yaml(localized("Edit Properties")) }
             } below: {
                 if unfolded {
                     if fields.count > 7 { ScrollView { table(fields) }.frame(height: 160) } else { table(fields) }
@@ -156,21 +157,21 @@ struct NoteView: View {
     private func project(_ note: KnowledgeNote) -> some View {
         let known = editor.projects.receivers, current = note.project.map(Exact.init)
         let missing = current.map { !known.contains($0) } ?? true
-        let titles = known.map(\.text) + (missing ? [note.project ?? "No Project"] : []) + ["New Project…"]
+        let titles = known.map(\.text) + (missing ? [note.project ?? localized("No Project")] : []) + [localized("New Project…")]
         return HStack(spacing: 8) {
             Text("Project").foregroundStyle(.secondary).accessibilityHidden(true)
-            PopUp(label: "Project", titles: titles, selected: current.flatMap(known.firstIndex) ?? known.count) {
+            PopUp(label: localized("Project"), titles: titles, selected: current.flatMap(known.firstIndex) ?? known.count) {
                 if known.indices.contains($0) { editor.projects.assign(note.version.noteId, to: known[$0]) }
                 else if $0 == titles.count - 1 { editor.forms.propose(.project, assign: note.version.noteId) }
             }
         }
         .controlSize(.small).disabled(!editor.session.settledNote)
-        .help(editor.session.settledNote ? note.assignHint : "Available when there are no unsaved changes")
+        .help(editor.session.settledNote ? note.assignHint : localized("Available when there are no unsaved changes"))
     }
 
     private func yaml(_ title: String) -> some View {
         Button(title, action: editor.notes.toggleSource).controlSize(.small).fixedSize().disabled(!editor.session.settledNote)
-            .help(editor.session.settledNote ? "" : "Available when there are no unsaved changes")
+            .help(editor.session.settledNote ? "" : localized("Available when there are no unsaved changes"))
     }
 
     private func table(_ fields: [(key: String, value: String)]) -> some View {
@@ -205,21 +206,23 @@ struct NoteView: View {
         let session = editor.notes.opened
         Group {
             if editor.writer.stuck {
-                Notice(title: "Failed to Save Draft", text: say("Keep the editor open: your latest text exists only here. Choose what to do.")) {
+                Notice(title: localized("Failed to Save Draft"), text: say(localized("Keep the editor open: your latest text exists only here. Choose what to do."))) {
                     Button("Retry Draft Save", action: editor.notes.retryDraft).buttonStyle(.borderedProminent)
                     copy
                     if editor.session.working { Button("Save My Text Separately") { editor.notes.settle(keepMine: true, session: session) } }
                     Button("Close Without Saving…") { loss = .draft }
                 }
             } else if doc.conflict {
-                Notice(title: doc.missing ? "File Deleted on Disk" : "File Modified on Disk", text: say(
-                    own ? "Your text remains in the editor. You can save it " + (doc.missing ? "as a separate note." : "next to the original file.")
-                        : doc.missing ? "No draft present. You can remove this entry from the vault."
-                        : "The editor shows the disk version. Accept it to continue working.")) {
+                Notice(title: doc.missing ? localized("File Deleted on Disk") : localized("File Modified on Disk"), text: say(
+                    own ? (doc.missing
+                            ? localized("Your text remains in the editor. You can save it as a separate note.")
+                            : localized("Your text remains in the editor. You can save it next to the original file."))
+                        : doc.missing ? localized("No draft present. You can remove this entry from the vault.")
+                        : localized("The editor shows the disk version. Accept it to continue working."))) {
                     if own {
                         Button("Save My Text Separately") { editor.notes.settle(keepMine: true, session: session) }
                             .buttonStyle(.borderedProminent)
-                        Button(doc.missing ? "Delete Draft and Entry…" : "Use Disk Version…") { loss = .disk }
+                        Button(doc.missing ? localized("Delete Draft and Entry…") : localized("Use Disk Version…")) { loss = .disk }
                     } else if doc.missing {
                         Button("Remove Entry…") { loss = .disk }.buttonStyle(.borderedProminent)
                     } else {
@@ -228,7 +231,7 @@ struct NoteView: View {
                     }
                 }
             } else if let reason = editor.writer.unsaved {
-                Notice(title: "File not saved", text: reason) {
+                Notice(title: localized("File not saved"), text: reason) {
                     Button("Retry Save", action: editor.notes.save).buttonStyle(.borderedProminent).disabled(!editor.writer.canSave)
                     copy
                 }

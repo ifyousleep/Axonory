@@ -104,9 +104,9 @@ import VaultCore
     }
 
     private func reason(_ blame: Blame) -> String {
-        guard place?.route == .inbox else { return "Showing values from disk. If a draft exists, save it first." }
-        return blame.refusal.map { $0.text + ". Entry remains in Inbox." } ?? "Check the title and project. If the entry has a draft, save it in source view. "
-            + "If it changed, the newer version is shown here."
+        guard place?.route == .inbox else { return localized("Showing values from disk. If a draft exists, save it first.") }
+        return blame.refusal.map { $0.text + localized(". Entry remains in Inbox.") }
+            ?? localized("Check the title and project. If the entry has a draft, save it in source view. If it changed, the newer version is shown here.")
     }
 
     private func tell(_ label: any WindowLabel) {
@@ -114,9 +114,9 @@ import VaultCore
         case let read as WindowLabelRead:
             if !read.text, read.result.board != nil, writer.message.isEmpty { writer.message = read.result.message }
         case is WindowLabelRefused:
-            writer.message = refusal.map { "Change not confirmed: \($0)." }
-                ?? "Change not confirmed. Check the current properties and draft."
-        case is WindowLabelUnread: writer.message = "Could not refresh list. Reload the vault."
+            writer.message = refusal.map { localized("Change not confirmed: %@.", $0) }
+                ?? localized("Change not confirmed. Check the current properties and draft.")
+        case is WindowLabelUnread: writer.message = localized("Could not refresh list. Reload the vault.")
         case let gone as WindowLabelGone:
             writer.message = gone.removed.message
             writer.announce(writer.message)

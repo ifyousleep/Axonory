@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.TextFieldValue
+import com.ifyou.axonory.AppStrings
 import com.ifyou.axonory.inbox.*
 import com.ifyou.axonory.texts.STILL_READING
 import com.ifyou.axonory.texts.message
@@ -28,7 +29,7 @@ internal class InboxController(private val session: Session) {
     private var lost by mutableStateOf("")
     /** Why the thought is not in the Inbox for sure. */
     val failure get() = held.state.thought.unsent?.let { unsent ->
-        unsent.result?.let { if (it.pending) STILL_READING else it.message }.orEmpty().ifBlank { lost }.ifBlank { "Entry not confirmed" }
+        unsent.result?.let { if (it.pending) STILL_READING else it.message }.orEmpty().ifBlank { lost }.ifBlank { AppStrings.current.entryNotConfirmed }
     }
 
     /** The window is gone. */
@@ -76,7 +77,7 @@ internal class InboxController(private val session: Session) {
                 lost = writer.message
                 writer.message = ""
             }
-            is InboxLabel.Unfiled -> if (label.gone) writer.message = "Entry is no longer in Inbox. Check the file."
+            is InboxLabel.Unfiled -> if (label.gone) writer.message = AppStrings.current.missEntry
             InboxLabel.Captured, is InboxLabel.Filed -> Unit // a notice tells it
         }
     }

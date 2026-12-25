@@ -42,13 +42,13 @@ struct ChoiceRow<Value: Equatable, Control: View>: View {
 struct TextRow: View {
     let title: String
     @Binding var text: String
-    var prompt = "Required"
+    var prompt = localized("Required")
     let submit: () -> Void
 
     var body: some View {
         HStack {
             FieldName(title: title)
-            TextField(title, text: $text, prompt: Text(prompt)).labelsHidden()
+            TextField(title, text: $text, prompt: Text(verbatim: prompt)).labelsHidden()
                 .textFieldStyle(.plain)
                 .accessibilityLabel(title).onSubmit(submit)
         }.padding(.horizontal, 12).frame(minHeight: 38)
@@ -85,9 +85,11 @@ struct ValueRow<Control: View>: View {
 
 extension Observable where Self: AnyObject {
     /// What $ gives for a value of the view itself. It is read at once, so that the view follows it.
-    func bind<Value>(_ path: ReferenceWritableKeyPath<Self, Value>) -> Binding<Value> {
+    @MainActor func bind<Value>(_ path: ReferenceWritableKeyPath<Self, Value>) -> Binding<Value> {
         _ = self[keyPath: path]
-        return Binding(get: { self[keyPath: path] }, set: { self[keyPath: path] = $0 })
+        nonisolated(unsafe) let target = self
+        nonisolated(unsafe) let keyPath = path
+        return Binding(get: { target[keyPath: keyPath] }, set: { target[keyPath: keyPath] = $0 })
     }
 }
 
@@ -147,7 +149,7 @@ struct PopUp: NSViewRepresentable {
         override var canBecomeKeyView: Bool { isEnabled && !isHiddenOrHasHiddenAncestor }
     }
 
-    final class Coordinator: NSObject {
+    @MainActor final class Coordinator: NSObject {
         var parent: PopUp
         init(_ parent: PopUp) { self.parent = parent }
 
@@ -217,7 +219,7 @@ struct Segments: NSViewRepresentable {
         }
     }
 
-    final class Coordinator: NSObject {
+    @MainActor final class Coordinator: NSObject {
         var parent: Segments
         init(_ parent: Segments) { self.parent = parent }
         @objc func chosen(_ sender: NSSegmentedControl) { parent.choose(sender.selectedSegment) }

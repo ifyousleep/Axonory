@@ -3,6 +3,7 @@ package com.ifyou.axonory.files
 import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
+import com.ifyou.axonory.AppStrings
 import com.ifyou.axonory.storage.*
 import com.ifyou.axonory.texts.report
 import com.ifyou.axonory.vault.*
@@ -23,7 +24,7 @@ class Refusal(message: String) : Exception(message)
 data class FolderLink(val tree: String, val key: String) {
     val name get() = key.substringAfterLast('/').substringAfterLast(':')
     /** The way to the folder in any file manager. */
-    val path get() = "Internal storage/" + key.substringAfter(':')
+    val path get() = AppStrings.current.internalStoragePrefix + key.substringAfter(':')
     fun encode() = "$tree\n$key"
 
     companion object {
@@ -402,12 +403,12 @@ internal class Folders(private val docs: Docs, private val tree: String, private
     fun create(name: String, from: WorkingVault? = null): Opened {
         if (!FolderNames.valid(name) || name.encodeToByteArray().size > 120) throw Refusal(BAD_NAME)
         val here = docs.children(root)
-        if (here.service() != null) throw Refusal("An Axonory vault already exists here. Tap \"Open existing\" or choose another location.")
+        if (here.service() != null) throw Refusal(AppStrings.current.folderAlreadyExists)
         fun String.key() = Normalizer.normalize(this, Normalizer.Form.NFC).lowercase()
         val own = root.substringAfterLast('/').substringAfterLast(':')
         val taken = here.find { it.name.key() == name.key() }
         val free = taken?.directory == true && docs.children(taken.key).isEmpty()
-        if (taken != null && !free) throw Refusal("\"${taken.name}\" already exists here. Change the name or choose another location.")
+        if (taken != null && !free) throw Refusal(AppStrings.current.folderNameTaken(taken.name))
         // An empty folder made for this very vault is the vault, not a place for another folder.
         val made = if (taken != null || here.isEmpty() && own.key() == name.key()) null else docs.create(root, name, null)
         val key = made?.key ?: taken?.key ?: root
@@ -431,26 +432,25 @@ internal class Folders(private val docs: Docs, private val tree: String, private
         val nodes = try {
             docs.children(key)
         } catch (_: Exception) {
-            throw Refusal("""No access to vault folder "${FolderLink(tree, key).path}". Tap "Open existing" and select it again.""")
+            throw Refusal(AppStrings.current.folderNoAccess(FolderLink(tree, key).path))
         }
         if (nodes.service()?.directory != true) {
             val inside = nodes.take(64).find { it.directory && runCatching { docs.children(it.key).service() }.getOrNull() != null }
-            throw Refusal(if (inside != null) "The vault is inside a subfolder. Select \"${inside.name}\" directly."
-                else "No Axonory vault found in this folder. To import notes from here, choose \"Import folder copy\". The folder was not modified.")
+            throw Refusal(if (inside != null) AppStrings.current.folderVaultInSubfolder(inside.name)
+                else AppStrings.current.folderNoVaultFound)
         }
         val index = runCatching { FolderStore(docs, key, ::sha).read(VaultFolder.INDEX)?.decodeToString() }.getOrNull()
-        val id = VaultFolder.identity(index) ?: throw Refusal(
-            "Service folder ${VaultFolder.SERVICE} is corrupted or was created by a different version. Your files were not modified and can still be read with any editor.")
+        val id = VaultFolder.identity(index) ?: throw Refusal(AppStrings.current.folderCorruptedService)
         return Opened(vault(key, id), FolderLink(tree, key))
     }
 
     companion object {
-        const val BAD_NAME = "Invalid folder name. Remove leading dot and characters / \\ \" * : < > ? |"
+        val BAD_NAME: String get() = AppStrings.current.folderBadName
 
         fun at(resolver: ContentResolver, tree: Uri, drafts: File) = try {
             Saf(resolver, tree)
         } catch (_: Exception) {
-            throw Refusal("Cannot create a vault here: choose a subfolder of internal storage, such as \"Documents\" (not the root or SD card).")
+            throw Refusal(AppStrings.current.folderPickSubfolder)
         }.let { Folders(it, tree.toString(), it.root, drafts) }
 
         private const val ACCESS = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION

@@ -70,8 +70,8 @@ typealias InboxHeld = StoreHolder<any InboxIntent, InboxState, any InboxLabel>
         state.thought.unsent.map { unsent in
             let failure = unsent.result.flatMap { $0.board == nil && !$0.pending ? $0 : nil }
             return Unsent(reason: failure?.message ?? (unsent.present
-                ? "This thought may already be saved. Check Inbox. Retrying will not create a duplicate."
-                : "Check Inbox before retrying. Changing the text will submit it as a new thought."),
+                ? localized("This thought may already be saved. Check Inbox. Retrying will not create a duplicate.")
+                : localized("Check Inbox before retrying. Changing the text will submit it as a new thought.")),
                 path: failure?.problem?.path, present: unsent.present)
         }
     }
@@ -91,10 +91,10 @@ typealias InboxHeld = StoreHolder<any InboxIntent, InboxState, any InboxLabel>
     @ObservationIgnored var discards: () -> Bool = {
         MainActor.assumeIsolated {
             let alert = NSAlert()
-            alert.messageText = "Thought Not Sent to Inbox"
-            alert.informativeText = "Its text will be discarded if you continue."
-            alert.addButton(withTitle: "Stay")
-            alert.addButton(withTitle: "Don’t Save").hasDestructiveAction = true
+            alert.messageText = localized("Thought Not Sent to Inbox")
+            alert.informativeText = localized("Its text will be discarded if you continue.")
+            alert.addButton(withTitle: localized("Stay"))
+            alert.addButton(withTitle: localized("Don’t Save")).hasDestructiveAction = true
             return alert.runModal() == .alertSecondButtonReturn
         }
     }
@@ -119,19 +119,19 @@ typealias InboxHeld = StoreHolder<any InboxIntent, InboxState, any InboxLabel>
         switch label {
         case is InboxLabelCaptured:
             if !composing { composed(false) }
-            writer.announce("Added to Inbox")
+            writer.announce(localized("Added to Inbox"))
         case let lost as InboxLabelUncaptured:
             if lost.hidden { // hidden meanwhile, so the keyboard is needed elsewhere
                 quiet = true
                 composed(true)
             }
-            writer.announce("Entry Not Confirmed")
+            writer.announce(localized("Entry Not Confirmed"))
         case let filed as InboxLabelFiled: writer.announce(TextsKt.filedText(task: filed.task, project: filed.project, bare: false))
         case let unfiled as InboxLabelUnfiled:
-            if unfiled.unread { writer.message = "Entry not triaged. Fields kept." }
-            else if unfiled.gone { writer.message = "Entry is no longer in Inbox. It may already be triaged; check the project." }
+            if unfiled.unread { writer.message = localized("Entry not triaged. Fields kept.") }
+            else if unfiled.gone { writer.message = localized("Entry is no longer in Inbox. It may already be triaged; check the project.") }
             else if writer.doc == nil { writer.message = "" } // the source has no place for the reason
-            writer.announce("Entry Not Triaged")
+            writer.announce(localized("Entry Not Triaged"))
         default: break
         }
     }
