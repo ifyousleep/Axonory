@@ -1,5 +1,6 @@
 package com.ifyou.axonory.ui.projects
 
+import com.ifyou.axonory.AppStrings
 import com.ifyou.axonory.cards.*
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.knowledge.Priority
@@ -41,7 +42,7 @@ internal class ProjectController(private val session: Session) {
             is CardLabel.Assigned -> writer.message = assignedText(label.project)
             CardLabel.Unassigned -> writer.message = NOT_ASSIGNED
             is CardLabel.Read -> writer.message = if (label.result.pending) STILL_READING else label.result.message
-            CardLabel.Changed -> writer.message = "File changed. Reopen it."
+            CardLabel.Changed -> writer.message = AppStrings.current.fileChangedReopen
             CardLabel.Saved, is CardLabel.Unsaved -> Unit // the window has told it
         }
     }

@@ -37,7 +37,7 @@ struct Sidebar: View {
                 if editor.session.working { Label("Trash", systemImage: "trash").tag(Route.trash) }
             }
         }
-        .accessibilityLabel("Navigation")
+        .accessibilityLabel(localized("Navigation"))
         .safeAreaInset(edge: .top, spacing: 0) { switcher }
     }
 
@@ -72,7 +72,7 @@ struct Sidebar: View {
             }
             if names.isEmpty { Text("No projects").foregroundStyle(.secondary) }
         } else {
-            Text(editor.session.reading == nil ? "Unread" : "Reading…").foregroundStyle(.secondary)
+            Text(editor.session.reading == nil ? localized("Unread") : localized("Reading…")).foregroundStyle(.secondary)
         }
     }
 
@@ -95,7 +95,7 @@ struct Sidebar: View {
         } label: {
             HStack(spacing: 7) {
                 Image(systemName: "square.3.layers.3d").foregroundStyle(.secondary).accessibilityHidden(true)
-                Text(editor.session.store == nil ? "No Vault" : editor.session.vault == Place.demo ? "Demo" : editor.session.store!.label)
+                Text(editor.session.store == nil ? localized("No Vault") : editor.session.vault == Place.demo ? localized("Demo") : editor.session.store!.label)
                     .fontWeight(.medium).lineLimit(1)
                 Spacer(minLength: 2)
                 Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(.secondary)
@@ -106,7 +106,7 @@ struct Sidebar: View {
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
         .disabled(editor.busy)
         .accessibilityLabel("Vault")
-        .accessibilityValue(editor.session.store?.label ?? "None selected")
+        .accessibilityValue(editor.session.store?.label ?? localized("None selected"))
         .padding(.horizontal, 16).padding(.vertical, 8)
     }
 }

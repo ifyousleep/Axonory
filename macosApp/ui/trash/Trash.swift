@@ -16,12 +16,12 @@ struct DeleteSheet: View {
         let targets = impact?.targets ?? []
         let target = targets.firstIndex { $0.version == shown.target }
         VStack(alignment: .leading, spacing: 14) {
-            Text("Delete “\(shown.note.displayTitle)”?").font(.headline).lineLimit(3).accessibilityAddTraits(.isHeader)
-            Text(impact?.summary ?? "The file will be moved to this vault’s trash. You can restore it from Trash.")
+            Text(localized("Delete “%@”?", shown.note.displayTitle)).font(.headline).lineLimit(3).accessibilityAddTraits(.isHeader)
+            Text(impact?.summary ?? localized("The file will be moved to this vault’s trash. You can restore it from Trash."))
                 .fixedSize(horizontal: false, vertical: true)
             if !targets.isEmpty {
-                ValueRow(title: "Cards") {
-                    PopUp(label: "Cards", titles: ["Leave as Is"] + targets.map { "Move to “\($0.project ?? "")”" },
+                ValueRow(title: localized("Cards")) {
+                    PopUp(label: localized("Cards"), titles: [localized("Leave as Is")] + targets.map { localized("Move to “%@”", $0.project ?? "") },
                           selected: target.map { $0 + 1 } ?? 0) { trash.send(TrashIntentAim(target: $0 == 0 ? nil : targets[$0 - 1].version)) }
                 }.grouped()
                 if target == nil {
@@ -31,7 +31,7 @@ struct DeleteSheet: View {
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { trash.send(TrashIntentKeep.shared) }.keyboardShortcut(.cancelAction)
-                Button(target == nil ? "Move to Trash" : "Move and Delete") {
+                Button(target == nil ? localized("Move to Trash") : localized("Move and Delete")) {
                     trash.send(TrashIntentDelete.shared)
                 }.keyboardShortcut(.defaultAction)
             }
@@ -61,7 +61,7 @@ struct DeletionDialogs: ViewModifier {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { Text($0.text) }
-            .alert("Delete “\(editor.trash.state.purging?.displayTitle ?? "")” permanently?",
+            .alert(localized("Delete “%@” permanently?", editor.trash.state.purging?.displayTitle ?? ""),
                    isPresented: Binding(get: { editor.trash.state.purging != nil }, set: { if !$0 { editor.trash.send(TrashIntentKeep.shared) } }),
                    presenting: editor.trash.state.purging) { item in
                 Button("Delete Permanently", role: .destructive) { editor.trash.send(TrashIntentPurge.shared) }
@@ -91,7 +91,7 @@ struct TrashRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(verbatim: item.displayTitle).fontWeight(.medium).lineLimit(1)
-            Text("\(item.kind) · deleted \(item.date)").font(.callout).foregroundStyle(.secondary).lineLimit(1)
+            Text(verbatim: localized("%@ · deleted %@", item.kind, item.date)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
         }.padding(.vertical, 5).accessibilityElement(children: .combine)
     }
 }
@@ -105,9 +105,9 @@ struct TrashCard: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Text(verbatim: item.displayTitle).font(.title.weight(.semibold)).textSelection(.enabled).accessibilityAddTraits(.isHeader)
-                Text(verbatim: "\(item.kind) · deleted \(item.date)\n\(item.path)").foregroundStyle(.secondary).textSelection(.enabled)
+                Text(verbatim: localized("%@ · deleted %@", item.kind, item.date) + "\n\(item.path)").foregroundStyle(.secondary).textSelection(.enabled)
                 if item.damaged {
-                    Notice(title: "Cannot Restore", text: "Text is unreadable or modified outside the app.") {}
+                    Notice(title: localized("Cannot Restore"), text: localized("Text is unreadable or modified outside the app.")) {}
                 } else {
                     Text("Files stay in Trash until you delete them permanently.")
                 }

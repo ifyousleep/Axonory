@@ -25,5 +25,6 @@ class AxonoryApplication : Application() {
     private fun syncLocale(configuration: Configuration) {
         val locale = configuration.locales.get(0) ?: Locale.getDefault()
         AxonoryTexts.useLanguage(locale.language)
+        AppStrings.useLanguage(locale.language)
     }
 }

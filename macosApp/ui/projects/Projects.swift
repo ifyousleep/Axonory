@@ -121,14 +121,14 @@ struct TaskLine: View {
         .padding(.vertical, 5).contentShape(Rectangle())
         .draggable(TaskDrag(vault: editor.session.vault ?? "", id: note.version.noteId))
         .accessibilityElement(children: .ignore).accessibilityAddTraits(.isStaticText)
-        .accessibilityLabel([note.displayTitle, twin ? note.path : nil, note.status?.caption, note.priority.map { $0.caption + " priority" }]
+        .accessibilityLabel([note.displayTitle, twin ? note.path : nil, note.status?.caption, note.priority.map { localized("%@ priority", $0.caption) }]
             .compactMap { $0 }.joined(separator: ", "))
         .accessibilityActions {
             ForEach(TaskStatus.all.filter { $0 != note.status }, id: \.token) { status in
-                Button("Status: " + status.caption) { editor.projects.set(note, status: status) }
+                Button(localized("Status: %@", status.caption)) { editor.projects.set(note, status: status) }
             }
             ForEach(Priority.all.filter { $0 != note.priority }, id: \.token) { priority in
-                Button("Priority: " + priority.caption) { editor.projects.set(note, priority: priority) }
+                Button(localized("Priority: %@", priority.caption)) { editor.projects.set(note, priority: priority) }
             }
         }
     }
@@ -157,7 +157,7 @@ struct TaskItems: View {
 
     var body: some View {
         Group {
-            Button(note.status == .done ? "Reopen" : "Close Task") { editor.projects.toggle(note) }
+            Button(note.status == .done ? localized("Reopen") : localized("Close Task")) { editor.projects.toggle(note) }
                 .keyboardShortcut(key("k"))
             Menu("Status") { StatusItems(note: note, projects: editor.projects) }
             Menu("Priority") {
@@ -212,9 +212,9 @@ struct ProjectTabs: View {
                     ForEach(tags, id: \.self) { name in
                         Toggle("#" + name, isOn: Binding(get: { tag == name }, set: { _ in editor.navigator.filter(name) }))
                     }
-                } label: { Label(tag.map { "#" + $0 } ?? "All tags", systemImage: "line.3.horizontal.decrease") }
-                    .menuStyle(.button).buttonStyle(.borderless).fixedSize().accessibilityLabel("Filter by tag")
-                    .accessibilityValue(tag ?? "All tags")
+                } label: { Label(tag.map { "#" + $0 } ?? localized("All tags"), systemImage: "line.3.horizontal.decrease") }
+                    .menuStyle(.button).buttonStyle(.borderless).fixedSize().accessibilityLabel(localized("Filter by tag"))
+                    .accessibilityValue(tag ?? localized("All tags"))
                 Spacer(minLength: 0)
             }.font(.callout).padding(.horizontal, 16).padding(.bottom, 6)
         }
@@ -313,15 +313,15 @@ struct TaskCard: View {
                 }
                 propertyPills.disabled(locked || editor.busy)
                 if details?.obstacle == .draft {
-                    Notice(title: "Unsaved Changes", text: "Save your edits in the file before changing task properties.") {
+                    Notice(title: localized("Unsaved Changes"), text: localized("Save your edits in the file before changing task properties.")) {
                         Button("Open Source", action: editor.navigator.flip)
                     }
                 } else if details?.obstacle == .conflict {
-                    Notice(title: "File Modified Outside App", text: "Open it and choose a version before changing task properties.") {
+                    Notice(title: localized("File Modified Outside App"), text: localized("Open it and choose a version before changing task properties.")) {
                         Button("Open Source", action: editor.navigator.flip)
                     }
                 } else if let trouble = editor.session.trouble, trouble.id == id {
-                    Notice(title: "Change Not Confirmed", text: trouble.text) {}
+                    Notice(title: localized("Change Not Confirmed"), text: trouble.text) {}
                 }
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
@@ -334,7 +334,7 @@ struct TaskCard: View {
                         Text(verbatim: text).font(.system(size: 14.5)).lineSpacing(5).textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     } else {
-                        Text(details == nil ? "Text not read" : "No text yet").foregroundStyle(.secondary)
+                        Text(details == nil ? localized("Text not read") : localized("No text yet")).foregroundStyle(.secondary)
                     }
                 }
                 .padding(16)
@@ -357,7 +357,7 @@ struct TaskCard: View {
     }
 
     private func toggle(_ locked: Bool) -> some View {
-        Button(note.status == .done ? "Reopen" : "Close Task") { editor.projects.toggle(note) }
+        Button(note.status == .done ? localized("Reopen") : localized("Close Task")) { editor.projects.toggle(note) }
             .buttonStyle(.borderedProminent).controlSize(.large).fixedSize().disabled(locked || editor.busy)
     }
 

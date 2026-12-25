@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.TextFieldValue
+import com.ifyou.axonory.AppStrings
 import com.ifyou.axonory.files.Refusal
 import com.ifyou.axonory.notes.Document
 import com.ifyou.axonory.notes.Outcome
@@ -175,7 +176,7 @@ internal class Writer(
         if (busy || doc.conflict || value == doc.body) return
         saving = true
         status = status.copy(phase = Phase.SAVING, failure = null)
-        perform("Write failed.", {
+        perform(AppStrings.current.writeFailed, {
             successor = doc
             val outcome = doc.save(value)
             successor = outcome.document
@@ -197,7 +198,7 @@ internal class Writer(
     fun <T> settle(work: (Document, String) -> Pair<Outcome, T>, copy: Boolean, settled: (Outcome, T) -> Unit) {
         val doc = document ?: return
         val value = draft.text
-        perform("Could not complete action.", { work(doc, value) }, keep = false, failed = { keep(doc) }) { (outcome, next) ->
+        perform(AppStrings.current.couldNotCompleteAction, { work(doc, value) }, keep = false, failed = { keep(doc) }) { (outcome, next) ->
             if (!outcome.removed && !outcome.success) status = status.settled(outcome, value.takeIf { copy })
             settled(outcome, next)
         }

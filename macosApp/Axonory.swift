@@ -124,10 +124,10 @@ private struct ViewItems: View {
             showWindow()
         }.disabled(!editor.session.working || editor.asking)
         Divider()
-        Button(editor.session.place?.source != true ? "Show Source" : editor.session.place?.route == .inbox ? "Show Triage" : "Show Card",
+        Button(editor.session.place?.source != true ? localized("Show Source") : editor.session.place?.route == .inbox ? localized("Show Triage") : localized("Show Card"),
                action: editor.navigator.flip)
             .keyboardShortcut("u", modifiers: [.command, .option]).disabled(!editor.navigator.flips || editor.covered)
-        Button(editor.writer.doc?.source == true ? "Hide Properties" : "Edit Properties", action: editor.notes.toggleSource)
+        Button(editor.writer.doc?.source == true ? localized("Hide Properties") : localized("Edit Properties"), action: editor.notes.toggleSource)
             .keyboardShortcut("y", modifiers: [.command, .option]).disabled(!editor.session.settledNote || editor.covered)
         Button("Reload", action: editor.navigator.reload).keyboardShortcut("r").disabled(editor.session.store == nil || editor.covered)
         Divider()

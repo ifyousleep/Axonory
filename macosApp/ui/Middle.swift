@@ -54,7 +54,7 @@ struct Middle: View {
                             } else if editor.session.place?.opensText == true, case .card(let id) = picks.first, let note = editor.session.board?.note(id: id) {
                                 NoteItems(note: note, editor: editor)
                                 Divider()
-                                Button(note.type == "project" ? "Delete Project…" : "Delete…") { editor.trash.ask(note.version) }
+                                Button(note.type == "project" ? localized("Delete Project…") : localized("Delete…")) { editor.trash.ask(note.version) }
                                     .disabled(editor.busy || editor.projects.locks(note))
                             } else if editor.session.place?.route == .inbox, case .card(let id) = picks.first, let note = editor.session.board?.note(id: id) {
                                 Button("Delete Entry…") { editor.trash.ask(note.version) }.disabled(editor.busy || editor.projects.locks(note))
@@ -95,7 +95,7 @@ struct Middle: View {
         ContentUnavailableView {
             Label("Vault Ready", systemImage: "checkmark.circle")
         } description: {
-            if let url = editor.session.location { Text("Notes are saved in \((url.path as NSString).abbreviatingWithTildeInPath)") }
+            if let url = editor.session.location { Text(localized("Notes are saved in %@", (url.path as NSString).abbreviatingWithTildeInPath)) }
         } actions: {
             VStack {
                 Button("Create First Project") { editor.forms.propose(.project) }.buttonStyle(.borderedProminent)
@@ -192,7 +192,7 @@ struct Middle: View {
         case .problems:
             ForEach(editor.session.lists.problems, id: \.path) { row in
                 Button { editor.navigator.open(row) } label: { ProblemLine(row: row) }.buttonStyle(.plain)
-                    .disabled(!row.opens).accessibilityHint(row.opens ? "Open file" : "")
+                    .disabled(!row.opens).accessibilityHint(row.opens ? localized("Open file") : "")
             }
         case .trash:
             ForEach(editor.session.trash ?? [], id: \.version.noteId) { TrashRow(item: $0).tag(Pick.card($0.version.noteId)) }
@@ -226,11 +226,11 @@ struct Middle: View {
         let groups = editor.session.lists.notes(tag)
         if tag == nil {
             ForEach(Session.about(board), id: \.version.noteId) {
-                line(NoteRow(note: $0, title: "Project Description", detail: $0.path), unsaved, vault, "doc")
+                line(NoteRow(note: $0, title: localized("Project Description"), detail: $0.path), unsaved, vault, "doc")
             }
         }
         ForEach(groups, id: \.folder) { group in
-            Section("\(groups.count == 1 ? "Notes" : TextsKt.folderTitle(folder: group.folder)) · \(group.rows.count)") {
+            Section("\(groups.count == 1 ? localized("Notes") : TextsKt.folderTitle(folder: group.folder)) · \(group.rows.count)") {
                 ForEach(group.rows, id: \.note.version.noteId) { line($0, unsaved, vault) }
             }
         }
@@ -308,7 +308,7 @@ struct FileLine: View {
             if draft { Text("Draft").font(.callout).foregroundStyle(.secondary) }
         }
         .padding(.vertical, 5).accessibilityElement(children: .combine)
-        .accessibilityHint(folder ? "Folder" : "")
+        .accessibilityHint(folder ? localized("Folder") : "")
     }
 }
 

@@ -59,7 +59,7 @@ final class WindowDesk: Desk {
     }
 
     func text() -> String {
-        PlainText.finish()
+        MainActor.assumeIsolated { PlainText.finish() }
         return writer.draft
     }
 
@@ -102,7 +102,10 @@ final class WindowDesk: Desk {
             return { go in work.read(go: Going(go)).map { then in { then.show() } } }
         }
     }
-    func post(change: @escaping () -> Void) { DispatchQueue.main.async(execute: change) }
+    func post(change: @escaping () -> Void) {
+        nonisolated(unsafe) let run = change
+        DispatchQueue.main.async { run() }
+    }
 }
 
 // Swift keeps names byte by byte and stores the place between the starts of the app.

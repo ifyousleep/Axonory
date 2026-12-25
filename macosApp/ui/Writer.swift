@@ -257,7 +257,7 @@ final class Flag: Sendable {
     func transition<T>(_ work: @escaping () throws -> T, failed: @escaping () -> Void = {},
                        apply: @escaping (T) -> Void) {
         guard !busy else { return }
-        PlainText.finish()
+        MainActor.assumeIsolated { PlainText.finish() }
         // A text without edits and without a draft has nothing to lose, even if the disk is out of reach.
         let old = clean && !stored && keeping == .settled ? nil : doc, text = draft
         var kept = old == nil
@@ -278,7 +278,7 @@ final class Flag: Sendable {
     /// The last chance to write the newest text. Waits for the vault queue, never for the main one,
     /// which may be busy with quitting itself.
     func leave() -> Bool {
-        PlainText.finish()
+        MainActor.assumeIsolated { PlainText.finish() }
         // A clean text may still have a draft on the disk, which would bring the old edits back.
         guard let doc, !clean || saving || stuck || stored || keeping == .writing else { return true }
         let text = draft, late = busy
@@ -353,7 +353,7 @@ final class Flag: Sendable {
     /// Around is read on the queue after the save, applied comes before the window learns about the text.
     func save<T>(around: @escaping () -> T, applied: @escaping (Outcome, T) -> Void) {
         guard !busy else { return }
-        PlainText.finish()
+        MainActor.assumeIsolated { PlainText.finish() }
         guard let doc, !clean, !doc.conflict else { return }
         let text = draft
         saving = true
@@ -384,7 +384,7 @@ final class Flag: Sendable {
     /// One of the two ways out of a conflict. The choice itself decides about the draft.
     func settle<T>(keepMine: Bool, around: @escaping () -> T, applied: @escaping (Outcome, T) -> Void) {
         guard !busy else { return }
-        PlainText.finish()
+        MainActor.assumeIsolated { PlainText.finish() }
         guard let doc else { return }
         let text = draft
         perform({ () -> (Outcome, T) in

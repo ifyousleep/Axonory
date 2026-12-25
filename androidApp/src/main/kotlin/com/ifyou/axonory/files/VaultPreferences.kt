@@ -27,8 +27,10 @@ internal interface VaultPreferences {
 /**
  * Preferences DataStore implementation with one-time migration from legacy SharedPreferences ("vault").
  *
- * Uses an in-memory cache warmed asynchronously on creation and serialized background writes on a
- * single-threaded IO dispatcher so callers on the writer worker never call `runBlocking`.
+ * Uses an in-memory cache warmed asynchronously on creation and serialized writes on a dedicated
+ * single-threaded IO scope. Each [update] waits on a latch for DataStore to commit to disk before
+ * returning so callers on the writer worker never call `runBlocking` and instant process termination
+ * cannot lose a selected vault or folder link.
  */
 internal class DataStoreVaultPreferences(
     private val dataStore: DataStore<Preferences>,
@@ -43,18 +45,16 @@ internal class DataStoreVaultPreferences(
 
     private val cache = ConcurrentHashMap<String, Any>()
     private val loaded = CountDownLatch(1)
+    private val writeLock = Any()
 
     init {
-        scope.launch {
-            try {
-                val initial = dataStore.data.first()
-                for ((key, value) in initial.asMap()) {
-                    cache[key.name] = value
-                }
-            } finally {
-                loaded.countDown()
+        val job = scope.launch {
+            val initial = dataStore.data.first()
+            for ((key, value) in initial.asMap()) {
+                cache[key.name] = value
             }
         }
+        job.invokeOnCompletion { loaded.countDown() }
     }
 
     private fun awaitLoaded() {
@@ -77,33 +77,38 @@ internal class DataStoreVaultPreferences(
     }
 
     override fun update(block: MutableMap<String, Any?>.() -> Unit) {
-        awaitLoaded()
-        val snapshot: MutableMap<String, Any?> = HashMap<String, Any?>().apply {
-            putAll(cache)
-            block()
-        }
-        cache.clear()
-        for ((key, value) in snapshot) {
-            if (value != null) cache[key] = value
-        }
-        // Snapshot is immutable per queued write and persisted strictly in order on the single write dispatcher.
-        val toPersist = HashMap(snapshot)
-        scope.launch {
-            dataStore.edit { mutable ->
-                val removed = mutable.asMap().keys.filter { it.name !in toPersist || toPersist[it.name] == null }
-                for (key in removed) mutable.remove(key)
-                for ((key, value) in toPersist) {
-                    when (value) {
-                        null -> {
-                            mutable.remove(stringPreferencesKey(key))
-                            mutable.remove(booleanPreferencesKey(key))
+        synchronized(writeLock) {
+            awaitLoaded()
+            val snapshot: MutableMap<String, Any?> = HashMap<String, Any?>().apply {
+                putAll(cache)
+                block()
+            }
+            cache.clear()
+            for ((key, value) in snapshot) {
+                if (value != null) cache[key] = value
+            }
+            // Snapshot is immutable per write and committed durably to disk before update() returns.
+            val toPersist = HashMap(snapshot)
+            val persisted = CountDownLatch(1)
+            val job = scope.launch {
+                dataStore.edit { mutable ->
+                    val removed = mutable.asMap().keys.filter { it.name !in toPersist || toPersist[it.name] == null }
+                    for (key in removed) mutable.remove(key)
+                    for ((key, value) in toPersist) {
+                        when (value) {
+                            null -> {
+                                mutable.remove(stringPreferencesKey(key))
+                                mutable.remove(booleanPreferencesKey(key))
+                            }
+                            is String -> mutable[stringPreferencesKey(key)] = value
+                            is Boolean -> mutable[booleanPreferencesKey(key)] = value
+                            else -> error("Unsupported vault preference type for key '$key': ${value::class}")
                         }
-                        is String -> mutable[stringPreferencesKey(key)] = value
-                        is Boolean -> mutable[booleanPreferencesKey(key)] = value
-                        else -> error("Unsupported vault preference type for key '$key': ${value::class}")
                     }
                 }
             }
+            job.invokeOnCompletion { persisted.countDown() }
+            persisted.await()
         }
     }
 }

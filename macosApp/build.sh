@@ -18,7 +18,7 @@ if [[ -f macosApp/Resources/ru.lproj/Localizable.strings ]]; then cp macosApp/Re
 cp macosApp/Info.plist "$app/Contents/"
 cp macosApp/icon/Axonory.icns "$app/Contents/Resources/"
 core=shared
-compile() { xcrun swiftc -swift-version 6 -target arm64-apple-macos14.0 ${fast[@]+"${fast[@]}"} \
+compile() { xcrun swiftc -swift-version 6 -warnings-as-errors -target arm64-apple-macos14.0 ${fast[@]+"${fast[@]}"} \
     -F "$core/build/bin/macosArm64/$(tr DR dr <<< "$kind")Framework" -framework VaultCore "$@"; }
 # Everything but the tests, whatever folder it lies in.
 sources=()
@@ -27,7 +27,7 @@ compile -parse-as-library "${sources[@]}" -o "$app/Contents/MacOS/Axonory" & job
 if [[ "${1:-}" == test ]]; then
     # Independent programs, so they compile at the same time. They also need the contracts, which the app does not have.
     core=core/contract
-    compile macosApp/files/{DemoFile,LocalVault,PrivateFiles,FolderFiles}.swift macosApp/ui/Place.swift macosApp/tests/main.swift \
+    compile macosApp/files/{DemoFile,LocalVault,PrivateFiles,FolderFiles}.swift macosApp/ui/{Place,Localize}.swift macosApp/tests/main.swift \
         -o macosApp/build/FileTest & jobs+=($!)
     model=()
     for file in "${sources[@]}"; do [[ "$file" == */Axonory.swift ]] || model+=("$file"); done

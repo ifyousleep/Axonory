@@ -7,7 +7,7 @@ private struct CaptureForm: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let refusal = editor.inbox.refusal {
-                Notice(title: "Entry Not Confirmed", text: refusal.reason) {
+                Notice(title: localized("Entry Not Confirmed"), text: refusal.reason) {
                     if let path = refusal.path {
                         Button("Open Note") {
                             editor.navigator.go(.folder(Exact(Paths.shared.parent(path: path))), .note(Exact(path)), focus: .detail)
@@ -27,7 +27,7 @@ private struct CaptureForm: View {
                     }
                 }.padding([.horizontal, .top], 14)
             }
-            PlainText(text: editor.inbox.bind(\.thought), label: "Thought", editable: !editor.writer.capturing) { editor.inbox.composing = false }
+            PlainText(text: editor.inbox.bind(\.thought), label: localized("Thought"), editable: !editor.writer.capturing) { editor.inbox.composing = false }
                 .overlay(alignment: .topLeading) {
                     if editor.inbox.thought.isEmpty {
                         Text("What do you want to remember?").font(.system(size: 15)).foregroundStyle(.tertiary)
@@ -36,11 +36,11 @@ private struct CaptureForm: View {
                 }
             HStack(spacing: 8) {
                 Image(systemName: "square.3.layers.3d").accessibilityHidden(true)
-                Text(editor.session.working ? editor.session.store?.label ?? "" : "Demo does not accept new entries")
+                Text(verbatim: editor.session.working ? editor.session.store?.label ?? "" : localized("Demo does not accept new entries"))
                     .lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 8)
-                Text(editor.writer.capturing && editor.writer.slow ? "Sending…" : "⌘↩").accessibilityHidden(!editor.writer.capturing)
-                Button(editor.inbox.repeating ? "Retry" : "Add to Inbox") {
+                Text(verbatim: editor.writer.capturing && editor.writer.slow ? localized("Sending…") : "⌘↩").accessibilityHidden(!editor.writer.capturing)
+                Button(editor.inbox.repeating ? localized("Retry") : localized("Add to Inbox")) {
                     PlainText.finish()
                     editor.inbox.capture()
                 }
@@ -61,7 +61,7 @@ final class CapturePanel: NSObject, NSWindowDelegate {
     private lazy var panel: NSPanel = {
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 460, height: 240),
                             styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: true)
-        panel.title = "New Thought"
+        panel.title = localized("New Thought")
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
         panel.isExcludedFromWindowsMenu = true

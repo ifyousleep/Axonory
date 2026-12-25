@@ -78,7 +78,7 @@ enum VaultFiles {
             // Two folders with one identity would share drafts and revisions.
             if let known = links[vault.identity]?.url, !FolderFiles.same(known, folder),
                let (twin, _) = try? FolderFiles.open(known, drafts: locals), twin.identity == vault.identity {
-                throw Refusal(text: "This is a copy of an already connected vault: \((known.path as NSString).abbreviatingWithTildeInPath). The copy was not opened or modified.")
+                throw Refusal(text: localized("This is a copy of an already connected vault: %@. The copy was not opened or modified.", (known.path as NSString).abbreviatingWithTildeInPath))
             }
             return attach(vault, folder, "")
         case .restore:
@@ -93,7 +93,7 @@ enum VaultFiles {
         }
         if let link = links[key] {
             let (vault, folder) = try FolderFiles.open(link.url, drafts: locals)
-            guard vault.identity == key else { throw Refusal(text: "A different vault is now at \(link.shown). Reopen the intended folder.") }
+            guard vault.identity == key else { throw Refusal(text: localized("A different vault is now at %@. Reopen the intended folder.", link.shown)) }
             return attach(vault, folder, "")
         }
         guard UUID(uuidString: key)?.uuidString.lowercased() == key else { throw CocoaError(.fileReadUnknown) }

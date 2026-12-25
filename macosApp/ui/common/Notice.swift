@@ -18,7 +18,7 @@ struct Notice<Actions: View>: View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: "exclamationmark.triangle").foregroundStyle(Color.warning).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 6) {
-                Text(title).fontWeight(.semibold).foregroundStyle(Color.warning)
+                Text(verbatim: title).fontWeight(.semibold).foregroundStyle(Color.warning)
                 Text(verbatim: text).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                 Flow { actions }
             }

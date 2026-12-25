@@ -1,5 +1,6 @@
 package com.ifyou.axonory.files
 
+import com.ifyou.axonory.AppStrings
 import com.ifyou.axonory.notes.*
 import com.ifyou.axonory.storage.*
 import com.ifyou.axonory.vault.*
@@ -29,7 +30,7 @@ class WorkingBrowser(val vault: WorkingVault, val location: FolderLink? = null) 
 /** A refusal arrives as an exception, which the writer explains. */
 fun VaultResult.checked() = apply { if (status != Status.OK) throw Unread(this) }
 
-internal fun privateName(id: String) = "Vault · " + id.take(8)
+internal fun privateName(id: String) = AppStrings.current.vaultName(id.take(8))
 
 private const val ERASED = ".deleted"
 

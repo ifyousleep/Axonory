@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import androidx.core.net.toUri
+import com.ifyou.axonory.AppStrings
 import com.ifyou.axonory.notes.*
 import com.ifyou.axonory.sample.Example
 import com.ifyou.axonory.storage.*
@@ -24,13 +25,9 @@ internal class VaultLoss(
     val id: String, val name: String, val link: FolderLink?, val contents: Contents?, val drafts: Int, val open: Boolean
 ) {
     val text get() = when {
-        link != null -> """This vault will be removed from the list. Files remain unchanged in "${link.path}". """ +
-            """To reconnect it, tap "Open existing" and select that folder.""" +
-            if (drafts == 0) "" else " Unsaved drafts ($drafts) stay inside the app and reappear with it."
-        contents == null -> "Contents cannot be read, so it is unknown what will be erased. This cannot be undone."
-        else -> "The following will be erased: ${contents.notes} notes, ${contents.drafts} unsaved drafts, " +
-            "${contents.attachments} attachments, ${contents.trashed} trash entries. This cannot be undone. " +
-            "Folders you imported from or exported to will not be modified."
+        link != null -> AppStrings.current.vaultLossLinked(link.path, drafts)
+        contents == null -> AppStrings.current.vaultLossUnreadable
+        else -> AppStrings.current.vaultLossPrivate(contents.notes, contents.drafts, contents.attachments, contents.trashed)
     }
 }
 
@@ -116,7 +113,7 @@ internal class Vaults(
     private fun openFolder(id: String, link: FolderLink): Folders.Opened {
         val found = Folders.at(resolver(), link.tree.toUri(), folderDrafts).open(link.key)
         if (found.vault.identity != id) {
-            throw Refusal("""Folder "${link.path}" now holds a different vault. Tap "Open existing" and select the right folder.""")
+            throw Refusal(AppStrings.current.vaultWrongFolder(link.path))
         }
         return found
     }
@@ -129,7 +126,7 @@ internal class Vaults(
         // Two folders with one identity would share drafts and revisions.
         if (known != null && known.key != opened.link.key &&
             runCatching { openFolder(opened.vault.identity, known) }.isSuccess) {
-            throw Refusal("This is a copy of an already connected vault: ${known.path}. The copy was not opened or modified.")
+            throw Refusal(AppStrings.current.vaultCopyAlreadyConnected(known.path))
         }
         opened
     }
@@ -156,8 +153,11 @@ internal class Vaults(
         check(tree.childrenAt("").isEmpty())
         val report = browser.vault.exportTo(tree).checked().report
         val renamed = tree.renamed
-        val names = if (renamed.isEmpty()) "" else "System renamed entries: ${renamed.size}. " +
-            renamed.take(5).joinToString("; ") + if (renamed.size > 5) "; …" else ""
+        val names = if (renamed.isEmpty()) "" else AppStrings.current.vaultExportRenamed(
+            renamed.size,
+            renamed.take(5).joinToString("; "),
+            renamed.size > 5,
+        )
         return listOf(report, names).filter { it.isNotEmpty() }.joinToString(". ")
     }
 

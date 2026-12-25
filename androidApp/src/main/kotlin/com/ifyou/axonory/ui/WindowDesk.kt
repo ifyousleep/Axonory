@@ -1,5 +1,6 @@
 package com.ifyou.axonory.ui
 
+import com.ifyou.axonory.AppStrings
 import com.ifyou.axonory.presentation.Attempt
 import com.ifyou.axonory.presentation.Then
 import com.ifyou.axonory.ui.notes.Phase
@@ -52,23 +53,25 @@ internal class WindowDesk(private val writer: Writer) : Desk {
     })
     override fun post(change: () -> Unit) = writer.show(change)
 
-    private fun words(attempt: Attempt) = when (attempt) {
-        Attempt.ASK_DELETE -> "Could not check what deletion would affect."
-        Attempt.DELETE -> "Deletion not confirmed. Check the list and Trash."
-        Attempt.READ_TRASH -> "Could not read Trash."
-        Attempt.CHANGE_TRASH -> "Action not confirmed. Reopen Trash."
-        Attempt.OPEN_FOLDER -> "Folder unavailable. Choose it again."
-        Attempt.OPEN_NOTE -> "Could not open note. Check access, UTF-8 encoding, and draft. Name limit is 120 bytes."
-        Attempt.OPEN_FILE -> "Could not open file. Check it in the list."
-        Attempt.OPEN_CARD -> "Could not open card."
-        Attempt.OPEN_PROJECT -> "Could not refresh project. Check files and retry."
-        Attempt.OPEN_LOOSE -> "Could not read list. Retry."
-        Attempt.READ_LISTS -> "Could not read lists. Retry."
-        Attempt.CHANGE -> UNCONFIRMED
-        Attempt.ASSIGN -> "Project change not confirmed. Check the file before retrying."
-        Attempt.CREATE -> "Creation not confirmed. Check the file list before retrying."
-        Attempt.RENAME -> "Rename not confirmed. Check the file list before retrying."
-        Attempt.CAPTURE -> "Entry not confirmed"
-        Attempt.ENTER -> entering
+    private fun words(attempt: Attempt): String = AppStrings.current.let { s ->
+        when (attempt) {
+            Attempt.ASK_DELETE -> s.attemptAskDelete
+            Attempt.DELETE -> s.attemptDelete
+            Attempt.READ_TRASH -> s.attemptReadTrash
+            Attempt.CHANGE_TRASH -> s.attemptChangeTrash
+            Attempt.OPEN_FOLDER -> s.attemptOpenFolder
+            Attempt.OPEN_NOTE -> s.attemptOpenNote
+            Attempt.OPEN_FILE -> s.attemptOpenFile
+            Attempt.OPEN_CARD -> s.attemptOpenCard
+            Attempt.OPEN_PROJECT -> s.attemptOpenProject
+            Attempt.OPEN_LOOSE -> s.attemptOpenLoose
+            Attempt.READ_LISTS -> s.attemptReadLists
+            Attempt.CHANGE -> UNCONFIRMED
+            Attempt.ASSIGN -> s.attemptAssign
+            Attempt.CREATE -> s.attemptCreate
+            Attempt.RENAME -> s.attemptRename
+            Attempt.CAPTURE -> s.entryNotConfirmed
+            Attempt.ENTER -> entering
+        }
     }
 }

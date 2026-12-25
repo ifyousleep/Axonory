@@ -1,5 +1,5 @@
 config:
-  validation: false
+  validation: true
 
 complexity:
   active: true
@@ -38,8 +38,6 @@ exceptions:
     active: false
   SwallowedException:
     active: false
-  ThrowsCount:
-    active: false
   InstanceOfCheckForException:
     active: false
 
@@ -70,17 +68,17 @@ style:
     active: false
   NewLineAtEndOfFile:
     active: false
-  UseCheckOrError:
-    active: false
-  UseRequire:
-    active: false
   DestructuringDeclarationWithTooManyEntries:
     active: false
   ThrowsCount:
     active: false
-  UnusedPrivateMember:
+  UnusedPrivateClass:
     active: true
-  UnusedImports:
+  UnusedPrivateFunction:
+    active: true
+  UnusedPrivateProperty:
+    active: true
+  UnusedImport:
     active: true
   LoopWithTooManyJumpStatements:
     active: false
@@ -88,11 +86,9 @@ style:
     active: false
   BracesOnWhenStatements:
     active: false
-  MultilineExpressionWrapping:
-    active: false
   CascadingCallWrapping:
     active: false
-  SpacingBetweenPackageAndImports:
+  SpacingAfterPackageAndImports:
     active: false
   TrailingWhitespace:
     active: false
@@ -102,15 +98,9 @@ style:
     active: false
   FunctionOnlyReturningConstant:
     active: false
-  ExplicitItIfAlreadyReturned:
-    active: false
-  UnnecessaryAbstractClass:
-    active: false
-  VariableNaming:
-    active: false
   UnnecessaryInnerClass:
     active: false
-  MayBeConst:
+  MayBeConstant:
     active: false
   StringShouldBeRawString:
     active: true
