@@ -1,0 +1,194 @@
+package com.ifyou.axonory.storage
+
+import com.ifyou.axonory.notes.*
+import com.ifyou.axonory.vault.*
+
+/** A text of a note in bytes. */
+internal const val NOTE_LIMIT = 4 * 1024 * 1024
+
+/** Texts of notes. A new one is published only over the revision that it was made from. */
+internal class Revisions(private val files: RowFiles, private val ledger: Ledger, private val readings: Readings) {
+    fun read(path: String) = open(path, false)
+
+    fun open(path: String, source: Boolean): VaultResult = attempt {
+        val index = ledger.current()
+        var row = index.entries.single { it.path == path && it.kind == "md" }
+        val data = files.get(row.draft)
+        val disk = files.get(files.name(row))
+        // In a folder of the user an edit from outside is normal. Without a draft there is nothing to choose from.
+        if (files.visible && disk != null && data == null && files.digest(disk) != row.hash) {
+            // A folder that cannot be written stays readable, the difference is then shown as a conflict.
+            val next = files.renewed(row, disk)
+            if (runCatching { ledger.commit(index.replace(next)) }.isSuccess) row = next
+        }
+        val changed = disk == null || files.digest(disk) != row.hash
+        val session = if (changed && data == null) Note(disk.orEmpty(), source).let { EditingSession(it, it.body, true) }
+            else requireNotNull(Recovery.open(if (changed) null else disk, data, source))
+        require(!session.damagedDraft)
+        var binding = Binding(this, row.version(files.identity), data)
+        val notice = when {
+            disk == null -> OpenNotice.FILE_MISSING
+            changed || session.conflict -> OpenNotice.FILE_CHANGED
+            session.recovered -> OpenNotice.DRAFT_RESTORED
+            else -> null
+        }
+        if (!changed && !session.conflict && !session.recovered && data != null) {
+            binding = binding.checkpoint(null) ?: throw Rejected(Status.FAILED)
+        }
+        VaultResult(Status.OK, WorkingDocument(binding, session.note, session.draft, notice, changed || session.conflict, disk == null))
+    }
+
+    fun create(id: String, path: String, text: String): VaultResult = attempt {
+        require(validId(id) && text.encodeToByteArray(throwOnInvalidSequence = true).size <= NOTE_LIMIT)
+        val index = ledger.current()
+        require(Paths.document(files.identity, path) != null)
+        ensure(index.entries.none { it.id == id })
+        val row = Entry(id, uuid(), "md", files.digest(text), "-", path)
+        val next = index.replace(row)
+        Names(files, index.entries).ensureFree(path)
+        ledger.validate(next.entries)
+        ensure((listOf(row.draft, "$id.0", "$id.1") + if (files.visible) emptyList() else listOf("$id.md", "$id.bin"))
+            .all { files.get(it) == null })
+        ledger.commit(Index(index.entries, row))
+        val status = files.put(files.name(row), null, text)
+        if (files.visible && status == Status.CONFLICT) {
+            // Somebody has just taken the name. Without the intent that file does not become this note.
+            ledger.commit(index)
+            throw Rejected(status, Problem(path, Reason.FILE_EXISTS))
+        }
+        ensure(status == Status.OK, status)
+        ledger.commit(next)
+        confirmed(row, text, false)
+    }
+
+    fun rename(version: Version, path: String): VaultResult = attempt {
+        files.ensureOwn(version)
+        val index = ledger.current()
+        val row = index.find(version)
+        require(Paths.document(files.identity, path) != null)
+        ensure(files.get(row.draft) == null && path != row.path)
+        Names(files, index.entries - row).ensureFree(path)
+        val text = files.content(row)
+        val next = row.copy(path = path, revision = uuid())
+        ledger.validate(index.replace(next).entries)
+        ledger.shift(index, row, next, text)
+        read(path)
+    }
+
+    fun previous(version: Version): FileValue = try {
+        files.ensureOwn(version)
+        val row = ledger.current().find(version)
+        FileValue(if (row.backup == "-") null else files.get("${row.id}.${row.backup}"))
+    } catch (_: Exception) {
+        FileValue(null)
+    }
+
+    /** Current bytes behind a registered revision. Null when the registry cannot vouch for it. */
+    fun disk(version: Version): FileValue? = runCatching {
+        files.ensureOwn(version)
+        files.fetch(files.name(ledger.current().find(version)))
+    }.getOrNull()
+
+    fun checkpoint(version: Version, expected: String?, value: String?): Boolean = runCatching {
+        files.ensureOwn(version)
+        if (expected == value) {
+            // Leaving an already checkpointed editor requires no write, even after recovery advanced its revision.
+            ensure(files.get("${version.noteId}.draft") == expected)
+        } else {
+            val row = ledger.current().find(version)
+            files.write(row.draft, expected, value)
+        }
+    }.isSuccess
+
+    fun update(version: Version, base: Note, text: String, draft: String): VaultResult = attempt {
+        files.ensureOwn(version)
+        val index = ledger.current()
+        finished(index, version, text, draft)?.let { return@attempt confirmed(it, text, base.reopened(text).source) }
+        val row = index.find(version)
+        ensure(files.get(row.draft) == draft)
+        val before = files.content(row)
+        ensure(base.matches(before))
+        publish(index, row, before, text, base.reopened(text).source)
+    }
+
+    // The same draft and text under a newer revision mean that recovery completed this session's save.
+    private fun finished(index: Index, version: Version, text: String, draft: String): Entry? =
+        index.entries.singleOrNull { it.id == version.noteId && it.kind == "md" && it.path == version.address.path }
+            ?.takeIf { it.revision != version.revision && files.get(it.draft) == draft && files.content(it) == text }
+
+    fun published(version: Version, base: Note, text: String, draft: String): VaultResult = attempt {
+        files.ensureOwn(version)
+        val row = finished(ledger.current(), version, text, draft) ?: throw Rejected(Status.CONFLICT)
+        confirmed(row, text, base.reopened(text).source)
+    }
+
+    /** Resolve a conflict in favour of the disk. The entry of a deleted file is dropped, its backup slots stay.
+     * When only the draft could not be removed, a repeated choice finds the rest done and goes on with the draft. */
+    fun adopt(version: Version, draft: String?): VaultResult = attempt {
+        files.ensureOwn(version)
+        val index = ledger.current()
+        val file = "${version.noteId}.draft"
+        ensure(files.get(file) == draft)
+        val row = index.entries.singleOrNull { it.id == version.noteId }
+        val disk = row?.let { files.get(files.name(it)) }
+        val done = draft != null && (row == null || row.kind == "md" && row.path == version.address.path &&
+            row.revision != version.revision && disk != null && files.digest(disk) == row.hash)
+        if (!done) index.find(version).let {
+            ledger.commit(if (disk == null) Index(index.entries - it)
+                else index.replace(it.copy(revision = uuid(), hash = files.digest(disk))))
+        }
+        if (draft != null) files.write(file, draft, null)
+        if (disk == null) VaultResult(Status.OK) else read(version.address.path)
+    }
+
+    fun createCopy(id: DocumentId, text: String): VaultResult {
+        val tag = uuid().take(8)
+        val path = listOf("${id.name.dropLast(3)} (конфликт $tag).md", "конфликт-$tag.md")
+            .map { Paths.child(id.folder, it) }.first { Paths.document(files.identity, it) != null }
+        return create(uuid(), path, text)
+    }
+
+    /** The registered text has moved on under an open session that has no draft yet. */
+    fun superseded(version: Version): Version? = runCatching {
+        ensure(files.visible && version.address.vault == files.identity)
+        val row = ledger.current().entries.single { it.id == version.noteId && it.kind == "md" }
+        ensure(row.path == version.address.path && row.revision != version.revision && files.get(row.draft) == null)
+        row.version(files.identity)
+    }.getOrNull()
+
+    fun holds(version: Version): Boolean = runCatching {
+        files.ensureOwn(version)
+        files.content(ledger.current().find(version))
+    }.isSuccess
+
+    fun replace(version: Version, transform: (String) -> String?): VaultResult = attempt {
+        files.ensureOwn(version)
+        val index = ledger.current()
+        val row = index.find(version)
+        ensure(files.get(row.draft) == null)
+        val before = files.content(row)
+        val after = transform(before) ?: return@attempt VaultResult(Status.FAILED)
+        publish(index, row, before, after, false)
+    }
+
+    private fun publish(index: Index, row: Entry, before: String, text: String, source: Boolean): VaultResult {
+        require(text.encodeToByteArray(throwOnInvalidSequence = true).size <= NOTE_LIMIT)
+        val slot = if (row.backup == "0") "1" else "0"
+        val backup = "${row.id}.$slot"
+        files.write(backup, files.get(backup), before)
+        val next = row.copy(revision = uuid(), hash = files.digest(text), backup = slot)
+        ledger.commit(Index(index.entries, next))
+        files.write(files.name(row), before, text)
+        ledger.commit(index.replace(next))
+        return confirmed(next, text, source)
+    }
+
+    private fun confirmed(row: Entry, text: String, source: Boolean): VaultResult {
+        ensure(files.content(row) == text)
+        readings.remember(row, text)
+        val result = open(row.path, source)
+        ensure(result.status == Status.OK, result.status)
+        ensure(result.document?.let { it.version == row.version(files.identity) && it.notice == null } == true)
+        return result
+    }
+}

@@ -1,0 +1,47 @@
+package com.ifyou.axonory.storage
+
+import com.ifyou.axonory.notes.*
+import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.workflow.NoteStore
+
+/** One writer per managed vault. The work is done by the parts below, which share one registry and one memory of notes. */
+class WorkingVault(files: WorkingFiles) : Notes {
+    private val own = RowFiles(files)
+    private val ledger = Ledger(own)
+    private val readings = Readings(own)
+    internal val revisions = Revisions(own, ledger, readings)
+    private val trash = Trash(own, ledger, readings, revisions)
+    private val catalog = Catalog(own, ledger, readings)
+    private val transfer = Transfer(own, ledger)
+
+    override val identity = own.identity
+
+    /** The same notes for the scenarios, which know nothing of files. */
+    val store: NoteStore = MarkdownStore(identity, revisions, Scanner(own, ledger, readings), trash)
+
+    init { require(validId(identity)) }
+
+    /** Fill a new vault with committed notes of another one. Notes keep their UUIDs, the other vault stays as it is. */
+    fun initializeFrom(other: WorkingVault): VaultResult = transfer.initializeFrom(other.transfer)
+    fun initialize(source: ImportSource?): VaultResult = transfer.initialize(source)
+    /** A damaged source entry is skipped and reported. A failing target stops the export. The trash stays here. */
+    fun exportTo(target: ExportTarget): VaultResult = transfer.exportTo(target)
+
+    override fun list(folder: String): VaultResult = catalog.list(folder)
+    override fun folders(): List<String>? = catalog.folders()
+    /** Null when the registry cannot be read. */
+    fun contents(): Contents? = catalog.contents()
+
+    override fun read(path: String): VaultResult = revisions.read(path)
+    override fun readSource(path: String): VaultResult = revisions.open(path, true)
+    override fun create(path: String, text: String): VaultResult = revisions.create(uuid(), path, text)
+    override fun rename(version: Version, path: String): VaultResult = revisions.rename(version, path)
+    fun previous(version: Version): FileValue = revisions.previous(version)
+
+    /** Move a note to the trash of this vault. A draft must be settled before. A repeated command succeeds. */
+    fun delete(version: Version): VaultResult = trash.delete(version)
+    /** Bring a note back with its UUID and history. A taken name gets an addition, no other file is replaced. */
+    fun restore(version: Version): VaultResult = trash.restore(version)
+    /** Remove a note from the trash for good, together with its previous versions. */
+    fun purge(version: Version): VaultResult = trash.purge(version)
+}
