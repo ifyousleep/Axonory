@@ -13,14 +13,14 @@ class NavigationTest {
     }
 
     @Test fun editorReturnsToSameFolderBeforeAscending() {
-        assertEquals(BackTarget.Folder("Лес/Кедр"), backTarget(Section.NOTES, true, "Лес/Кедр", true))
-        assertEquals(BackTarget.Folder("Лес"), backTarget(Section.NOTES, true, "Лес/Кедр", false))
-        assertEquals(BackTarget.Folder(""), backTarget(Section.NOTES, true, "Лес", false))
-        assertEquals(BackTarget.Inbox, backTarget(Section.NOTES, true, "", false))
+        assertEquals(BackTarget.Folder("Лес/Кедр"), backTarget(Section.FILES, true, "Лес/Кедр", true))
+        assertEquals(BackTarget.Folder("Лес"), backTarget(Section.FILES, true, "Лес/Кедр", false))
+        assertEquals(BackTarget.Folder(""), backTarget(Section.FILES, true, "Лес", false))
+        assertEquals(BackTarget.Inbox, backTarget(Section.FILES, true, "", false))
     }
 
     @Test fun demoDoesNotRouteToManagedInbox() {
-        assertEquals(BackTarget.Folder(""), backTarget(Section.NOTES, false, "", true))
-        assertEquals(BackTarget.Exit, backTarget(Section.NOTES, false, "", false))
+        assertEquals(BackTarget.Folder(""), backTarget(Section.FILES, false, "", true))
+        assertEquals(BackTarget.Exit, backTarget(Section.FILES, false, "", false))
     }
 }

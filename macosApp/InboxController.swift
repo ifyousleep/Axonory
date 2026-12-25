@@ -173,10 +173,9 @@ final class InboxController: ObservableObject {
             } else {
                 reviews[id] = nil
                 receiver = review.project
+                if let project = review.project { session.moved = (id, project, review.kind == .task) }
                 session.wanted = session.place?.pick == nil ? .list : .detail
-                let result = review.kind == .task ? "Задача добавлена в" : "Заметка добавлена в"
-                writer.message = "\(result) «\(review.project?.text ?? "")»"
-                writer.announce(writer.message)
+                writer.announce(TextsKt.filedText(task: review.kind == .task, project: review.project?.text ?? ""))
             }
         }
     }

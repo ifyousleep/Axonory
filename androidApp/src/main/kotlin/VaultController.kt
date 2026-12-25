@@ -122,6 +122,8 @@ internal class VaultController(
             session.folder = place.folder
             session.list(visit.files)
         }
+        session.atNotes = place.atNotes
+        session.loose = place.loose && session.workflow != null
         val project = visit.project
         if (project?.board != null && project.board.project == place.project) {
             session.board = project.board
@@ -145,7 +147,8 @@ internal class VaultController(
 
     val place get() = start ?: Place(session.own?.identity, session.section, session.folder, session.projectName,
         session.task?.note?.version?.noteId, session.cardFromNote, session.review?.row?.expected?.noteId, writer.document?.id?.path,
-        writer.document?.source == true, writer.draft.selection.start, writer.draft.selection.end, notes.anchor)
+        writer.document?.source == true, writer.draft.selection.start, writer.draft.selection.end, notes.anchor,
+        session.loose, session.atNotes)
 
     fun export(tree: Uri) {
         if (writer.busy) return writer.later(Request.EXPORT) { export(tree) }

@@ -35,6 +35,9 @@ internal class NoteController(private val session: Session) {
     /** Set when the open file is a task that has a card. */
     var hasCard by mutableStateOf(false)
         private set
+    /** Set when the project of the open note can be chosen. */
+    var assignable by mutableStateOf(false)
+        private set
     var card: KnowledgeNote? = null
         private set
     /** The saved note behind the text. Null when it cannot be described. */
@@ -61,8 +64,8 @@ internal class NoteController(private val session: Session) {
         typing = false
         pathForm = null
         opened++
-        if (session.review == null && session.task == null) {
-            session.section = Section.NOTES
+        if (!session.inside) {
+            session.section = Section.FILES
             session.folder = doc.id.folder
             session.list(next.items)
         }
@@ -78,7 +81,8 @@ internal class NoteController(private val session: Session) {
     }
 
     fun showFolder(path: String, items: List<Item>?) {
-        session.section = Section.NOTES
+        session.revealed = null
+        session.section = Section.FILES
         session.board = null
         close()
         session.folder = path
@@ -88,6 +92,7 @@ internal class NoteController(private val session: Session) {
     private fun know(note: KnowledgeNote?) {
         known = note
         card = note?.takeIf { it.isCard }
+        assignable = note?.assignable == true && writer.document?.version != null
         hasCard = card != null && session.review == null && session.task == null
     }
 
@@ -99,7 +104,7 @@ internal class NoteController(private val session: Session) {
     fun open(path: String) {
         val store = session.storage ?: return
         if (path == writer.document?.id?.path) return
-        session.capturedId = null
+        session.quiet()
         writer.perform("Заметка не открылась. Проверьте доступ, UTF-8 и черновик. Имя до 120 байт.",
             { read(store, store.open(path)) }) { show(it) }
     }
@@ -130,7 +135,7 @@ internal class NoteController(private val session: Session) {
 
     fun createNote() {
         if (writer.busy || session.own == null) return
-        session.capturedId = null
+        session.quiet()
         writer.message = ""
         pathForm = PathForm.create(session.folder, session.files)
     }

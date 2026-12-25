@@ -24,13 +24,13 @@ import com.ifyou.axonory.views.*
 import com.ifyou.axonory.texts.problems
 
 internal fun axonoryColors(dark: Boolean) = if (dark) darkColorScheme(
-    primary = Color(0xFFAFC5FF), onPrimary = Color(0xFF0A2665),
+    primary = Color(0xFFAFC5FF), onPrimary = Color(0xFF0A2665), inversePrimary = Color(0xFF264BC6),
     surface = Color(0xFF12141C), onSurface = Color(0xFFEDEEF9),
     surfaceContainer = Color(0xFF1E212D), surfaceContainerHigh = Color(0xFF1E212D), onSurfaceVariant = Color(0xFFB8C0D3),
     secondaryContainer = Color(0xFF2C417A), onSecondaryContainer = Color(0xFFAFC5FF),
     errorContainer = Color(0xFF48291F), onErrorContainer = Color(0xFFFFB794), outlineVariant = Color(0xFF333745)
 ) else lightColorScheme(
-    primary = Color(0xFF264BC6), onPrimary = Color.White,
+    primary = Color(0xFF264BC6), onPrimary = Color.White, inversePrimary = Color(0xFFAFC5FF),
     surface = Color(0xFFFCFCFF), onSurface = Color(0xFF191C25),
     surfaceContainer = Color(0xFFEFF2FA), surfaceContainerHigh = Color(0xFFEFF2FA), onSurfaceVariant = Color(0xFF545B6C),
     secondaryContainer = Color(0xFFDCE4FF), onSecondaryContainer = Color(0xFF264BC6),
@@ -44,7 +44,7 @@ internal fun Symbol(id: Int) = Icon(painterResource(id), contentDescription = nu
 private fun SectionIcon(section: Section) = Symbol(when (section) {
     Section.INBOX -> R.drawable.inbox
     Section.PROJECTS -> R.drawable.projects
-    Section.NOTES -> R.drawable.folder
+    Section.FILES -> R.drawable.folder
 })
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -70,7 +70,7 @@ internal fun VaultHome(
         val rail = maxWidth >= 600.dp
         Row {
             if (managed && rail) NavigationRail(windowInsets = WindowInsets(0)) {
-                Section.entries.forEach { tab ->
+                Section.tabs.forEach { tab ->
                     NavigationRailItem(editor.session.section == tab, { editor.navigator.navigate(tab) },
                         { SectionIcon(tab) }, enabled = !editor.busy, label = { Text(tab.title) })
                 }
@@ -100,7 +100,7 @@ internal fun VaultHome(
                 }
                 Box(Modifier.weight(1f)) {
                     lists.SaveableStateProvider(editor.session.section.name + "/" +
-                        if (editor.session.section == Section.NOTES) editor.session.folder else "") {
+                        if (editor.session.section == Section.FILES) editor.session.folder else "") {
                         SectionList(editor)
                     }
                     if (managed && editor.session.section == Section.INBOX && !editor.busy) {
@@ -116,14 +116,15 @@ internal fun VaultHome(
                     if (managed && editor.session.section == Section.PROJECTS && editor.session.board != null && !editor.busy) {
                         AddButton("Проект") { editor.projects.beginCreation(NewCard()) }
                     }
-                    if (managed && editor.session.section == Section.NOTES && !editor.busy) AddButton("Заметка", editor.notes::createNote)
+                    if (managed && editor.session.section == Section.FILES && !editor.busy) AddButton("Заметка", editor.notes::createNote)
                     Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp)) {
                         CaptureNotice(editor)
+                        FiledNotice(editor)
                     }
                 }
                 if (managed && !rail) NavigationBar(windowInsets = WindowInsets(0),
                     containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                    Section.entries.forEach { tab ->
+                    Section.tabs.forEach { tab ->
                         NavigationBarItem(editor.session.section == tab, { editor.navigator.navigate(tab) },
                             { SectionIcon(tab) }, enabled = !editor.busy, label = { Text(tab.title) })
                     }
@@ -156,6 +157,27 @@ private fun VaultChoices(editor: Editor, actions: VaultActions, close: () -> Uni
         else switch(choice)
     }
     LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 20.dp)) {
+        if (working != null) item {
+            Heading(working.label)
+            Choice(R.drawable.folder, "Файлы", "Все папки и Markdown-файлы") {
+                close()
+                editor.navigator.navigate(Section.FILES)
+            }
+            Choice(R.drawable.trash, "Корзина", "Удалённые заметки, задачи и проекты") {
+                close()
+                editor.trash.open()
+            }
+            if (working.location == null) Choice(R.drawable.up, "Сохранить копию в папке",
+                "Это хранилище исчезнет вместе с приложением, копия останется") {
+                close()
+                actions.create(true)
+            }
+            Choice(R.drawable.up, "Экспортировать", "В пустую папку, без черновиков") {
+                close()
+                actions.export()
+            }
+            HorizontalDivider()
+        }
         item { Heading("Хранилища") }
         known(editor, ::choose) {
             close()
@@ -170,15 +192,6 @@ private fun VaultChoices(editor: Editor, actions: VaultActions, close: () -> Uni
             Choice(R.drawable.folder, "Открыть существующее", "Папка, созданная в Axonory") {
                 close()
                 actions.open()
-            }
-            if (working != null && working.location == null) Choice(R.drawable.up, "Сохранить копию в папке",
-                "Это хранилище исчезнет вместе с приложением, копия останется") {
-                close()
-                actions.create(true)
-            }
-            if (working != null) Choice(R.drawable.up, "Экспортировать", "В пустую папку, без черновиков") {
-                close()
-                actions.export()
             }
             if (working?.location != null) Notice(KEEPING)
             HorizontalDivider()
@@ -239,19 +252,19 @@ private fun SectionList(editor: Editor) {
     val section = editor.session.section
     val list = rememberLazyListState()
     val focus = remember { FocusRequester() }
-    if (section == Section.NOTES) ReturnFocus(editor, list, focus)
+    if (section == Section.FILES) ReturnFocus(editor, list, focus)
     LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 104.dp)) {
         item {
             Row(inset.padding(top = 8.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(section.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge,
                     fontWeight = FontWeight.Medium)
-                if (section != Section.NOTES && board != null) Text("  " +
-                    (if (section == Section.INBOX) board.inbox.size else board.projects.size),
+                if (section != Section.FILES && board != null) Text("  " +
+                    (if (section == Section.INBOX) board.inbox.size else board.projects.count(board::hasDescription)),
                     style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         when {
-            section == Section.NOTES -> notes(editor, focus)
+            section == Section.FILES -> notes(editor, focus)
             board == null -> item {
                 Button({ editor.navigator.navigate(section) }, inset, enabled = enabled) { Text("Повторить чтение") }
                 editor.session.problem?.let { path ->

@@ -22,7 +22,7 @@ final class TrashController: ObservableObject {
     var deletable: Version? {
         guard session.working, !writer.busy else { return nil }
         switch session.place?.route {
-        case .folder: return session.settledNote ? writer.doc?.version : nil
+        case .folder, .notes, .loose: return session.settledNote ? writer.doc?.version : nil
         case .inbox, .project:
             guard !writer.locked, case .card(let id) = session.place?.pick, let note = session.board?.note(id: id),
                   !projects.locks(note) else { return nil }
@@ -49,11 +49,10 @@ final class TrashController: ObservableObject {
         guard let removing, let board = session.board, var next = session.place, !writer.busy else { return }
         let id = removing.version.noteId
         self.removing = nil
-        if let project = removing.impact?.project, next.route == .project(Exact(project)) {
+        if let project = removing.impact?.project, next.project.map(Exact.init) == Exact(project) {
             next = Place(route: .project(Exact(target?.project ?? project)))
         } else if next.pick == .card(id) {
-            next = after(id, next.route == .inbox ? board.inbox.map(\.expected.noteId)
-                : (board.openTasks + board.doneTasks).map(\.change.expected.noteId), next)
+            next = after(id, Session.rows(next, board, tag: session.tag), next)
         } else if case .note(let path) = next.pick, path == Exact(removing.version.address.path) {
             next.pick = nil
         }
@@ -73,7 +72,7 @@ final class TrashController: ObservableObject {
 
     /// The neighbour of a row that is about to leave the list.
     private func after(_ id: String, _ rows: [String], _ place: Place) -> Place {
-        guard let index = rows.firstIndex(of: id) else { return place }
+        let index = rows.firstIndex(of: id) ?? rows.count
         return Place(route: place.route, pick: (index + 1 < rows.count ? rows[index + 1] : index > 0 ? rows[index - 1] : nil).map(Pick.card))
     }
 

@@ -91,6 +91,32 @@ extension Binding {
     }
 }
 
+/// SwiftUI disables a control in the middle of its own update. A focused control then asks the window
+/// for the next field, SwiftUI has to answer from the unfinished update and never returns. So it waits.
+private final class Patience {
+    private var held = false, wanted = true
+
+    func want(_ value: Bool, _ control: NSControl, set: @escaping (Bool) -> Void) {
+        wanted = value
+        DispatchQueue.main.async { [weak self, weak control] in
+            if let self, let control { self.apply(control, set) }
+        }
+    }
+
+    /// A command disables the control for a moment. The keyboard returns unless it has gone elsewhere.
+    private func apply(_ control: NSControl, _ set: (Bool) -> Void) {
+        guard control.isEnabled != wanted else { return }
+        if !wanted, control.window?.firstResponder === control {
+            held = true
+            control.window?.makeFirstResponder(nil) // or AppKit hands it to the sidebar, where arrows change the place
+        }
+        set(wanted)
+        guard wanted, held else { return }
+        held = false
+        if let window = control.window, window.firstResponder === window { window.makeFirstResponder(control) }
+    }
+}
+
 /// A system pop-up button that Tab always reaches. Arrows open the list and never change the value by themselves.
 struct PopUp: NSViewRepresentable {
     let label: String
@@ -99,30 +125,13 @@ struct PopUp: NSViewRepresentable {
     let choose: (Int) -> Void
 
     final class Button: NSPopUpButton {
-        private var held = false, wanted = true
+        private let patience = Patience()
 
-        /// SwiftUI disables the control in the middle of its own update. A focused control then asks the window
-        /// for the next field, SwiftUI has to answer from the unfinished update and never returns. So it waits.
         override var isEnabled: Bool {
             get { super.isEnabled }
-            set {
-                wanted = newValue
-                DispatchQueue.main.async { [weak self] in self?.apply() }
-            }
+            set { patience.want(newValue, self) { [weak self] in self?.enable($0) } }
         }
-
-        /// A command disables the card for a moment. The keyboard returns unless it has gone elsewhere.
-        private func apply() {
-            guard super.isEnabled != wanted else { return }
-            if !wanted, window?.firstResponder === self {
-                held = true
-                window?.makeFirstResponder(nil) // or AppKit hands it to the sidebar, where arrows change the place
-            }
-            super.isEnabled = wanted
-            guard wanted, held else { return }
-            held = false
-            if let window, window.firstResponder === window { window.makeFirstResponder(self) }
-        }
+        private func enable(_ value: Bool) { super.isEnabled = value }
         override var acceptsFirstResponder: Bool { isEnabled }
         override var canBecomeKeyView: Bool { isEnabled && !isHiddenOrHasHiddenAncestor }
     }
@@ -170,20 +179,18 @@ struct Segments: NSViewRepresentable {
     let label: String
     let titles: [String]
     let selected: Int?
+    /// As wide as the column, with equal parts.
+    var wide = false
     let choose: (Int) -> Void
 
     final class Control: NSSegmentedControl {
-        private var wanted = true
+        private let patience = Patience()
 
-        /// Waits for the end of the update, as the pop-up button does.
         override var isEnabled: Bool {
             get { super.isEnabled }
-            set {
-                wanted = newValue
-                DispatchQueue.main.async { [weak self] in self?.apply() }
-            }
+            set { patience.want(newValue, self) { [weak self] in self?.enable($0) } }
         }
-        private func apply() { if super.isEnabled != wanted { super.isEnabled = wanted } }
+        private func enable(_ value: Bool) { super.isEnabled = value }
 
         override var acceptsFirstResponder: Bool { isEnabled }
         override var canBecomeKeyView: Bool { isEnabled && !isHiddenOrHasHiddenAncestor }
@@ -211,6 +218,7 @@ struct Segments: NSViewRepresentable {
         let control = Control(labels: titles, trackingMode: .selectOne, target: context.coordinator,
                               action: #selector(Coordinator.chosen))
         control.setAccessibilityLabel(label)
+        if wide { control.segmentDistribution = .fillEqually }
         return control
     }
 
@@ -219,5 +227,8 @@ struct Segments: NSViewRepresentable {
         control.selectedSegment = selected ?? -1
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: Control, context: Context) -> CGSize? { nsView.intrinsicContentSize }
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: Control, context: Context) -> CGSize? {
+        let size = nsView.intrinsicContentSize
+        return CGSize(width: wide ? max(size.width, proposal.width ?? 0) : size.width, height: size.height)
+    }
 }

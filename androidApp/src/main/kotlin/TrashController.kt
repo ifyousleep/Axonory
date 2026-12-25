@@ -40,7 +40,7 @@ internal class TrashController(
         val store = session.own ?: return
         val project = session.projectName ?: session.lastProject
         val path = session.folder
-        session.capturedId = null
+        session.quiet()
         writer.perform("Удаление не подтверждено. Проверьте список и корзину.", {
             current.remove(project, Delete(form.version, form.target)) to runCatching { store.list(path) }.getOrNull()
         }, failed = { removing = null }) { (removed, items) ->
@@ -53,7 +53,7 @@ internal class TrashController(
                     return@perform projects.open(requireNotNull(name), details.note.version.noteId, notice = removed.message)
                 !removed.done -> {
                     session.review = session.review?.refreshed(fresh)
-                    if (session.section != Section.NOTES || name != null) session.board = fresh
+                    if (session.section != Section.FILES || name != null) session.board = fresh
                 }
                 session.review != null -> {
                     notes.close()
@@ -62,11 +62,16 @@ internal class TrashController(
                 }
                 name != null && !session.cardFromNote -> {
                     notes.close()
-                    val left = details != null && fresh?.project == name
+                    // A deleted task or note leaves its project open, a deleted project does not.
+                    val left = form.impact == null && fresh?.project == name
                     projects.reset()
                     if (left) session.projectName = name
                     session.board = fresh
                     session.lastProject = fresh?.project
+                }
+                session.loose -> {
+                    notes.close()
+                    session.board = fresh
                 }
                 else -> {
                     projects.reset()
@@ -110,6 +115,7 @@ internal class TrashController(
         }) { (result, trash, items) ->
             bin = Bin(trash.items)
             session.list(items)
+            if (session.section != Section.FILES) session.board = result.result.board
             writer.message = result.message
         }
     }

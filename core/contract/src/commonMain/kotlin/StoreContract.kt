@@ -102,5 +102,15 @@ object StoreContract {
         same(emptyList<Version>(), bin(), "the trash after a purge")
         same(setOf(home, thought, other), all().keys, "notes after a purge")
         restart("a purge")
+
+        // A note of a project is not in the Inbox and keeps its words when the project changes.
+        val fifth = "00000005-0000-4000-8000-000000000000"
+        val note = store.create(fifth, "Рецепт.md", NewNote.Filed("Рецепт: 'чай'", "Дом: 'ёж' # 1")).ok("a note")
+        same(listOf("note", "Рецепт: 'чай'", project.project, null, true),
+            listOf(note.type, note.title, note.project, note.inboxPreview, note.plain), "a note")
+        val given = store.change(note, mapOf(NoteField.PROJECT to "Сад")).ok("another project")
+        same(listOf(fifth, "Рецепт.md", note.title, "Сад", note.type, note.lead),
+            listOf(given.version.noteId, given.path, given.title, given.project, given.type, given.lead), "another project")
+        restart("another project")
     }
 }

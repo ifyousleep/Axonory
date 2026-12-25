@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.texts.destinationHint
+import com.ifyou.axonory.texts.filedText
 import com.ifyou.axonory.views.InboxRow
 import com.ifyou.axonory.workflow.Classification
 
@@ -54,6 +55,17 @@ internal fun CaptureNotice(editor: Editor) {
     LaunchedEffect(id) {
         val result = host.showSnackbar("Добавлено в Inbox", "Открыть", duration = SnackbarDuration.Short)
         editor.inbox.finishNotice(id, result == SnackbarResult.ActionPerformed)
+    }
+    SnackbarHost(host)
+}
+
+@Composable
+internal fun FiledNotice(editor: Editor) {
+    val filed = editor.session.filed ?: return
+    val host = remember { SnackbarHostState() }
+    LaunchedEffect(filed) {
+        val result = host.showSnackbar(filedText(filed.task, filed.project), "Открыть", duration = SnackbarDuration.Long)
+        editor.navigator.finishFiled(filed, result == SnackbarResult.ActionPerformed)
     }
     SnackbarHost(host)
 }
@@ -208,7 +220,7 @@ internal fun ReviewScreen(editor: Editor, entry: ReviewEntry) {
         val compact = maxHeight < 250.dp && WindowInsets.isImeVisible
         Column(Modifier.fillMaxSize()) {
             if (!compact) InboxBar("Разобрать", enabled, actions = {
-                DeleteMenu("Удалить запись…", enabled) { editor.trash.ask(entry.row.expected) }
+                CardMenu("Удалить запись…", enabled, { editor.navigator.reveal(entry.row.expected.address.path) }) { editor.trash.ask(entry.row.expected) }
             }, back = ::close)
             Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {

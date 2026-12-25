@@ -48,7 +48,7 @@ struct ReviewCard: View {
                         Text(verbatim: row.expected.address.path).font(.callout).foregroundStyle(.secondary)
                             .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                         Spacer(minLength: 0)
-                        Button("Показать в заметках") { editor.navigator.reveal(id) }.controlSize(.small).fixedSize()
+                        Button("Показать в файлах") { editor.navigator.reveal(id) }.controlSize(.small).fixedSize()
                     }
                 }
                 if editor.projects.receivers.isEmpty {
@@ -153,7 +153,7 @@ struct ReviewMenu: View {
         }.disabled(id == nil)
         Button("Разобрать") { if let id { editor.inbox.triage(id) } }
             .disabled(editor.busy || editor.writer.locked || id.flatMap(editor.inbox.command) == nil)
-        Button("Показать в заметках") { if let id { editor.navigator.reveal(id) } }
+        Button("Показать в файлах") { if let id { editor.navigator.reveal(id) } }
             .keyboardShortcut(key("j", [.command, .shift])).disabled(id == nil)
     }
 }

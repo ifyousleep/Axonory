@@ -21,7 +21,7 @@ struct Detail: View {
             .accessibilityElement(children: .contain).accessibilityLabel("Рабочая область")
             .toolbar {
                 ToolbarItem { Spacer() }
-                if editor.session.working, editor.session.place?.route != .trash, case .card = editor.session.place?.pick, editor.session.board != nil || editor.writer.doc != nil {
+                if editor.session.working, editor.session.place?.route != .trash, editor.session.place?.opensText != true, case .card = editor.session.place?.pick, editor.session.board != nil || editor.writer.doc != nil {
                     ToolbarItem {
                         Picker("Вид", selection: .choice({ editor.session.place?.source == true }, {
                             if $0 != editor.session.place?.source { editor.navigator.flip() }
@@ -40,6 +40,9 @@ struct Detail: View {
                             Menu("Действия", systemImage: "ellipsis") {
                                 Button(doc.source ? "Скрыть YAML" : "Править YAML", action: editor.notes.toggleSource)
                                 Button("Переименовать или перенести…") { editor.forms.move() }
+                                if let id = doc.version?.noteId, !editor.session.showsFiles {
+                                    Button("Показать в файлах") { editor.navigator.reveal(id) }
+                                }
                                 Divider()
                                 Button("Удалить…") { editor.trash.ask(doc.version) }
                             }.menuIndicator(.hidden).disabled(!editor.session.settledNote)
@@ -76,8 +79,9 @@ struct Detail: View {
             switch editor.session.place?.route {
             case .inbox where editor.session.board?.inbox.isEmpty == false:
                 ContentUnavailableView("Выберите запись", systemImage: "tray")
-            case .project where editor.session.board.map({ $0.openTasks.isEmpty && $0.doneTasks.isEmpty }) == false:
+            case .project where editor.session.listed.map({ $0.openTasks.isEmpty && $0.doneTasks.isEmpty }) == false:
                 ContentUnavailableView("Выберите задачу", systemImage: "checkmark.circle")
+            case .notes, .loose: ContentUnavailableView("Выберите заметку", systemImage: "doc.text")
             case .trash where editor.session.trash?.isEmpty == false:
                 ContentUnavailableView("Выберите запись", systemImage: "trash")
             case .folder where editor.session.files.contains(where: { !$0.directory }):

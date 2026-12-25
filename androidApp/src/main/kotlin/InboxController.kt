@@ -15,13 +15,13 @@ internal class InboxController(private val session: Session, private val notes: 
 
     fun startThought() {
         if (writer.busy || writer.document != null || session.workflow == null) return
-        session.capturedId = null
+        session.quiet()
         thought = Thought()
     }
 
     fun finishNotice(id: String, open: Boolean) {
         if (id != session.capturedId) return
-        session.capturedId = null
+        session.quiet()
         if (!open || writer.busy || writer.document != null || thought != null) return
         val row = session.board?.inbox?.find { it.expected.noteId == id } ?: return
         session.section = Section.INBOX
@@ -29,7 +29,7 @@ internal class InboxController(private val session: Session, private val notes: 
     }
 
     fun reviewEntry(row: InboxRow) {
-        session.capturedId = null
+        session.quiet()
         session.review = ReviewEntry(row, session.board?.project)
         writer.message = ""
     }
@@ -43,7 +43,7 @@ internal class InboxController(private val session: Session, private val notes: 
         val attempt = form.copy(pending = command, attempts = form.attempts + 1)
         val project = session.lastProject
         val path = session.folder
-        val refreshFiles = session.section == Section.NOTES
+        val refreshFiles = session.section == Section.FILES
         writer.perform("Запись не подтверждена", {
             val result = current.show(project, command)
             val listing = if (refreshFiles) runCatching { store.list(path) }.getOrNull() else null
@@ -54,7 +54,7 @@ internal class InboxController(private val session: Session, private val notes: 
         }) { (result, listing) ->
             if (refreshFiles) {
                 session.list(listing)
-                if (listing == null) writer.message = "Не удалось обновить папку. Откройте «Заметки» ещё раз."
+                if (listing == null) writer.message = "Не удалось обновить папку. Откройте «Файлы» ещё раз."
             }
             session.board = result.board
             if (form.confirmed(command, result.captured)) {

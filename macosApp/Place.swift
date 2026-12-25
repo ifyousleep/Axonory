@@ -16,6 +16,8 @@ struct Exact: Hashable, Codable {
 /// What the sidebar selects. The middle column lists its contents.
 enum Route: Hashable, Codable {
     case inbox, problems, trash, project(Exact), folder(Exact)
+    /// The notes of a project next to its tasks, and the notes that name no project.
+    case notes(Exact), loose
 }
 
 /// What the middle column selects. Notes are addressed by path, cards and thoughts by UUID.
@@ -32,7 +34,20 @@ struct Place: Equatable, Codable {
 
     static let demo = "demo"
 
-    var project: String? { if case .project(let name) = route { name.text } else { nil } }
+    var project: String? {
+        switch route {
+        case .project(let name), .notes(let name): name.text
+        default: nil
+        }
+    }
+
+    /// Rows of notes open their text at once, they have no card.
+    var opensText: Bool { if case .notes = route { true } else { route == .loose } }
+    var whole: Place {
+        var next = self
+        if opensText { next.source = pick != nil }
+        return next
+    }
 
     init(route: Route, pick: Pick? = nil, source: Bool = false) { (self.route, self.pick, self.source) = (route, pick, source) }
 

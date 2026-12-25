@@ -17,9 +17,10 @@ struct Form: Identifiable {
 
     var label: String { CardRules.shared.label(title: title) }
     var task: Bool { if case .task = kind { true } else { false } }
-    /// Tasks and projects have a title, the others are only a file.
-    var titled: Bool { if case .project = kind { true } else { task } }
+    var isProject: Bool { if case .project = kind { true } else { false } }
     var isMove: Bool { if case .move = kind { true } else { false } }
+    /// The note that goes to the new project right after its creation.
+    var assign: String?
 
     var name: String {
         custom ?? CardRules.shared.suggestedName(title: title, project: task ? project?.text : nil)

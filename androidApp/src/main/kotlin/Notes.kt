@@ -50,7 +50,7 @@ internal fun LazyListScope.notes(editor: Editor, focus: FocusRequester) {
             val parent = Paths.parent(folder)
             ListItem(onClick = { editor.navigator.browse(parent) }, enabled = enabled,
                 leadingContent = { Symbol(R.drawable.back) },
-                supportingContent = { Text(parent.substringAfterLast('/').ifEmpty { "Заметки" }) }) {
+                supportingContent = { Text(parent.substringAfterLast('/').ifEmpty { "Файлы" }) }) {
                 Text("Вверх", fontWeight = FontWeight.Medium)
             }
             HorizontalDivider()
@@ -66,23 +66,18 @@ internal fun LazyListScope.notes(editor: Editor, focus: FocusRequester) {
     items(rows, key = { "/" + it.item.name }) { row ->
         FileLine(editor, row, enabled, if (row.item.name == editor.session.origin) Modifier.focusRequester(focus) else Modifier)
     }
-    if (folder.isEmpty() && editor.session.own != null) item(key = "trash") {
-        ListItem(onClick = editor.trash::open, enabled = enabled, leadingContent = { Symbol(R.drawable.trash) },
-            supportingContent = { Text("Удалённые заметки, задачи и проекты") }, trailingContent = { Symbol(R.drawable.next) }) {
-            Text("Корзина", fontWeight = FontWeight.Medium)
-        }
-    }
 }
 
 @Composable
 private fun FileLine(editor: Editor, row: FileRow, enabled: Boolean, modifier: Modifier) {
     val file = row.item
     val open = editor.notes.document?.id?.path == Paths.child(editor.session.folder, file.name)
+    val shown = editor.session.revealed == file.name
     // The listing is older than the text in the editor next to it.
     val draft = if (open) editor.notes.status.own else file.hasDraft
     ListItem(onClick = { editor.navigator.open(file) }, enabled = enabled,
-        modifier = modifier.semantics { if (open) selected = true },
-        colors = if (open) ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+        modifier = modifier.semantics { if (open || shown) selected = true },
+        colors = if (open || shown) ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
             else ListItemDefaults.colors(),
         leadingContent = {
             Icon(painterResource(if (file.directory) R.drawable.folder else R.drawable.file),
@@ -104,24 +99,34 @@ private fun FileLine(editor: Editor, row: FileRow, enabled: Boolean, modifier: M
 
 /** Back from a note or a folder continues at its row. Touch input without a screen reader shows no focus. */
 @Composable
-internal fun ReturnFocus(editor: Editor, list: LazyListState, focus: FocusRequester) {
+internal fun ReturnFocus(editor: Editor, list: LazyListState, focus: FocusRequester) =
+    ReturnFocus(editor, list, focus, { name -> "/$name" }) { name ->
+        // The title and the folder come before the files.
+        editor.session.files.indexOfFirst { it.name == name }.takeIf { it >= 0 }?.plus(2)
+    }
+
+/** The place counts everything in the list, not only its rows. */
+@Composable
+internal fun ReturnFocus(
+    editor: Editor, list: LazyListState, focus: FocusRequester, key: (String) -> Any, place: (String) -> Int?
+) {
     val name = editor.session.origin.takeIf { editor.notes.document == null }
     val input = LocalInputModeManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val reader = LocalContext.current.getSystemService(AccessibilityManager::class.java)
     LaunchedEffect(name) {
-        val row = editor.session.files.indexOfFirst { it.name == name }
-        if (row < 0) return@LaunchedEffect
+        val row = name?.let(place) ?: return@LaunchedEffect
         keyboard?.hide() // it may have come back with a key pressed in the editor
         if (reader?.isTouchExplorationEnabled == true) {
             delay(500) // TalkBack first settles on the changed screen and ignores a focus that comes earlier
             input.requestInputMode(InputMode.Keyboard)
         }
-        if (input.inputMode == InputMode.Keyboard) {
-            // A row outside the screen does not exist yet. The title and the folder come before the files.
+        val keys = input.inputMode == InputMode.Keyboard
+        if (keys || name == editor.session.revealed) {
+            // A row outside the screen does not exist yet.
             val visible = snapshotFlow { list.layoutInfo.visibleItemsInfo }.first { it.isNotEmpty() }
-            if (visible.none { it.key == "/$name" }) list.scrollToItem(row + 2)
-            focus.requestFocus()
+            if (visible.none { it.key == key(name) }) list.scrollToItem(row)
+            if (keys) focus.requestFocus()
         }
         editor.navigator.returned()
     }
@@ -140,7 +145,7 @@ private fun Trail(folder: String, enabled: Boolean, open: (String) -> Unit) {
             Symbol(R.drawable.expand)
         }
         DropdownMenu(menu, { menu = false }) {
-            for (path in ancestors(folder)) DropdownMenuItem({ Text(path.ifEmpty { "Заметки" }) }, {
+            for (path in ancestors(folder)) DropdownMenuItem({ Text(path.ifEmpty { "Файлы" }) }, {
                 menu = false
                 open(path)
             }, leadingIcon = { Symbol(R.drawable.folder) })

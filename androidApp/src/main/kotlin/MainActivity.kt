@@ -110,6 +110,7 @@ private fun VaultScreen(editor: Editor) {
         open = { folderPicker.launch(DOCUMENTS) }, import = { picker.launch(null) }, export = { exportPicker.launch(null) }
     )
     editor.trash.removing?.let { RemovalDialog(editor, it) }
+    editor.projects.asking?.let { ProjectQuestion(editor, it) }
     editor.vaults.loss?.let { VaultLossDialog(editor, it) { actions.create(true) } }
     val managed = editor.session.own != null
     val target = backTarget(editor.session.section, managed, editor.session.folder, doc != null)
@@ -138,10 +139,10 @@ private fun VaultScreen(editor: Editor) {
             val thought = editor.inbox.thought
             val form = editor.notes.pathForm
             val entry = editor.inbox.review
-            val project = editor.session.projectName != null || editor.projects.creation != null
+            val project = editor.session.projectName != null || editor.projects.creation != null || editor.session.loose
             // The keyboard must not switch the layout, so the height is that of the window.
             val tall = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } >= 480.dp
-            val panes = tall && maxWidth >= 840.dp && editor.session.section == Section.NOTES && entry == null && !project
+            val panes = tall && maxWidth >= 840.dp && editor.session.section == Section.FILES && entry == null && !project
             val name = newVault
             val bin = editor.trash.bin
             when {
@@ -151,6 +152,7 @@ private fun VaultScreen(editor: Editor) {
                 bin != null -> TrashScreen(editor, bin)
                 thought != null -> CaptureScreen(editor, thought)
                 form != null -> PathScreen(editor, form)
+                editor.projects.creation != null -> ProjectScreen(editor, lists)
                 doc != null && !panes -> NoteEditor(editor, doc)
                 entry != null -> ReviewScreen(editor, entry)
                 project -> ProjectScreen(editor, lists)
