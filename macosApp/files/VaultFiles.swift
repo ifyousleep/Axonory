@@ -1,0 +1,159 @@
+import Foundation
+import VaultCore
+
+/// A new vault may start with a copy of the private one that is open.
+enum Selection { case restore, demo, sample, folder(URL), working(String), create(URL, copy: Bool), open(URL) }
+
+/// An opened vault. The key is its UUID, or "demo" for the bundled notes.
+struct Connection {
+    let key: String
+    let browser: Browser
+    let report: String
+}
+
+private let erased = ".deleted"
+
+/// The vaults on this Mac: private ones, folders of the user and the demo.
+/// The only place that makes, opens and removes them. Everything but the last choice runs on the vault queue.
+enum VaultFiles {
+    private static func support() throws -> URL {
+        try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                    appropriateFor: nil, create: true)
+            .appendingPathComponent(Bundle.main.bundleIdentifier!, isDirectory: true)
+    }
+
+    private static func privateRoots() throws -> URL {
+        let roots = try support().appendingPathComponent("Working")
+        try FileManager.default.createDirectory(at: roots, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        close(try directory(roots.path))
+        return roots
+    }
+
+    private static func folderDrafts() throws -> URL { try support().appendingPathComponent("Folders") }
+    private static func plainDrafts() throws -> URL { try support().appendingPathComponent("Drafts") }
+
+    /// The vault to open on the next launch. Nil means that none has been chosen on this Mac yet.
+    static var last: String? {
+        get { UserDefaults.standard.string(forKey: "working") }
+        set { UserDefaults.standard.set(newValue, forKey: "working") }
+    }
+
+    /// Where a new vault is offered to be made.
+    static var documents: URL? { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first }
+
+    /// Private vaults by UUID.
+    static func ids() throws -> [String] {
+        let fs = FileManager.default, roots = try privateRoots()
+        // What an interrupted removal has left.
+        for name in try fs.contentsOfDirectory(atPath: roots.path) where name.hasSuffix(erased) {
+            try? fs.removeItem(at: roots.appendingPathComponent(name))
+        }
+        return try fs.contentsOfDirectory(atPath: roots.path).filter {
+            UUID(uuidString: $0) != nil && fs.fileExists(atPath: roots.appendingPathComponent($0 + "/index").path)
+        }.sorted()
+    }
+
+    /// Nil means that no vault has been chosen on this Mac yet.
+    static func connect(_ selection: Selection, from old: Browser?) throws -> Connection? {
+        let roots = try privateRoots()
+        let drafts = try plainDrafts()
+        let locals = try folderDrafts()
+        let fs = FileManager.default
+        var links = FolderLink.all()
+        func attach(_ vault: WorkingVault, _ url: URL, _ report: String) -> Connection {
+            links[vault.identity] = FolderLink(url)
+            FolderLink.store(links)
+            return Connection(key: vault.identity, browser: WorkingBrowser(vault, folder: url), report: report)
+        }
+        let key: String
+        switch selection {
+        case .create(let url, let copy):
+            let source = copy ? (old as? WorkingBrowser)?.vault : nil
+            guard !copy || source != nil else { throw CocoaError(.fileReadUnknown) }
+            let (vault, folder, report) = try FolderFiles.create(at: url, drafts: locals, from: source)
+            return attach(vault, folder, report)
+        case .open(let url):
+            let (vault, folder) = try FolderFiles.open(url, drafts: locals)
+            // Two folders with one identity would share drafts and revisions.
+            if let known = links[vault.identity]?.url, !FolderFiles.same(known, folder),
+               let (twin, _) = try? FolderFiles.open(known, drafts: locals), twin.identity == vault.identity {
+                throw Refusal(text: "Это копия хранилища, которое уже подключено: \((known.path as NSString).abbreviatingWithTildeInPath). Копия не открыта и не изменена.")
+            }
+            return attach(vault, folder, "")
+        case .restore:
+            guard let last else { return nil }
+            key = last
+        case .folder, .sample: key = UUID().uuidString.lowercased()
+        case .working(let id): key = id
+        case .demo: key = Place.demo
+        }
+        if key == Place.demo {
+            return Connection(key: key, browser: try LocalVault(root: demoRoot(), drafts: drafts, demo: true), report: "")
+        }
+        if let link = links[key] {
+            let (vault, folder) = try FolderFiles.open(link.url, drafts: locals)
+            guard vault.identity == key else { throw Refusal(text: "По адресу \(link.shown) теперь другое хранилище. Откройте нужную папку заново.") }
+            return attach(vault, folder, "")
+        }
+        guard UUID(uuidString: key)?.uuidString.lowercased() == key else { throw CocoaError(.fileReadUnknown) }
+        let root = roots.appendingPathComponent(key)
+        let source: ImportSource
+        switch selection {
+        case .folder(let folder): source = try LocalVault(root: folder, drafts: drafts)
+        case .sample: source = Sample.shared
+        default:
+            return Connection(key: key, browser: WorkingBrowser(try WorkingVault(files: PrivateFiles(root))), report: "")
+        }
+        try fs.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        do {
+            let vault = try WorkingVault(files: PrivateFiles(root))
+            let report = try vault.initialize(source: source).checked().report
+            return Connection(key: key, browser: WorkingBrowser(vault), report: report)
+        } catch {
+            // A vault that was not filled completely is unusable and must not keep a copy of the data.
+            try? fs.removeItem(at: root)
+            throw error
+        }
+    }
+
+    /// Tells what was left out or renamed. Empty when everything went as it is.
+    static func export(_ browser: WorkingBrowser, to url: URL) throws -> String {
+        let target = try LocalVault(root: url, drafts: plainDrafts())
+        guard try target.childrenAt(folder: "").isEmpty else { throw CocoaError(.fileWriteFileExists) }
+        return try browser.vault.exportTo(target: target).checked().report
+    }
+
+    /// What the user loses with a vault, for the question before it.
+    static func loss(_ id: String, name: String, link: FolderLink?, open: Bool) throws -> VaultLoss {
+        let local = try folderDrafts().appendingPathComponent(id)
+        let drafts = ((try? FileManager.default.contentsOfDirectory(atPath: local.path)) ?? []).filter { $0.hasSuffix(".draft") }
+        let root = try privateRoots().appendingPathComponent(id)
+        let contents = link == nil ? (try? PrivateFiles(root)).flatMap { WorkingVault(files: $0).contents() } : nil
+        return VaultLoss(id: id, name: name, link: link, contents: contents, drafts: drafts.count, open: open)
+    }
+
+    /// A vault in a folder is only forgotten. Its files are never touched, its drafts wait on this Mac.
+    static func remove(_ loss: VaultLoss) throws -> [String] {
+        if loss.link == nil { try erase(loss.id) } else {
+            var links = FolderLink.all()
+            links[loss.id] = nil
+            FolderLink.store(links)
+        }
+        return try ids()
+    }
+
+    /// A private vault disappears at once or not at all, never by halves.
+    private static func erase(_ id: String) throws {
+        guard UUID(uuidString: id)?.uuidString.lowercased() == id else { throw CocoaError(.fileNoSuchFile) }
+        let roots = try privateRoots(), gone = roots.appendingPathComponent(id + erased)
+        try FileManager.default.moveItem(at: roots.appendingPathComponent(id), to: gone)
+        try? FileManager.default.removeItem(at: gone)
+    }
+
+    /// The settings of a removed vault.
+    static func forget(_ loss: VaultLoss) {
+        if last == loss.id { last = nil }
+        if loss.link == nil { UserDefaults.standard.removeObject(forKey: "place." + loss.id) }
+    }
+}

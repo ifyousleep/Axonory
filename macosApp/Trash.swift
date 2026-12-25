@@ -54,9 +54,9 @@ struct DeleteSheet: View {
             }
             HStack {
                 Spacer()
-                Button("Отмена", role: .cancel) { editor.removing = nil }.keyboardShortcut(.cancelAction)
+                Button("Отмена", role: .cancel) { editor.trash.removing = nil }.keyboardShortcut(.cancelAction)
                 Button(target == nil ? "Переместить в корзину" : "Перенести и удалить") {
-                    editor.delete(moving: target.map { targets[$0] })
+                    editor.trash.delete(moving: target.map { targets[$0] })
                 }.keyboardShortcut(.defaultAction)
             }
         }
@@ -70,23 +70,23 @@ struct Farewells: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .sheet(item: $editor.removing) { DeleteSheet(editor: editor, shown: $0) }
-            .alert(editor.loss?.title ?? "", isPresented: Binding(get: { editor.loss != nil }, set: { if !$0 { editor.loss = nil } }),
-                   presenting: editor.loss) { loss in
+            .sheet(item: editor.trash.bind(\.removing)) { DeleteSheet(editor: editor, shown: $0) }
+            .alert(editor.vaults.loss?.title ?? "", isPresented: Binding(get: { editor.vaults.loss != nil }, set: { if !$0 { editor.vaults.loss = nil } }),
+                   presenting: editor.vaults.loss) { loss in
                 if loss.link == nil {
-                    Button("Удалить навсегда", role: .destructive) { editor.removeVault(loss) }
+                    Button("Удалить навсегда", role: .destructive) { editor.vaults.remove(loss) }
                     if loss.open, loss.contents != nil {
-                        Button("Сохранить копию в папке…") { DispatchQueue.main.async { editor.createVault(copy: true) } }
+                        Button("Сохранить копию в папке…") { DispatchQueue.main.async { editor.vaults.create(copy: true) } }
                     }
                 } else {
-                    Button("Отключить") { editor.removeVault(loss) }
+                    Button("Отключить") { editor.vaults.remove(loss) }
                 }
                 Button("Отмена", role: .cancel) {}
             } message: { Text($0.text) }
-            .alert("Удалить «\(editor.purging?.title ?? "")» навсегда?",
-                   isPresented: Binding(get: { editor.purging != nil }, set: { if !$0 { editor.purging = nil } }),
-                   presenting: editor.purging) { item in
-                Button("Удалить навсегда", role: .destructive) { editor.purge(item) }
+            .alert("Удалить «\(editor.trash.purging?.title ?? "")» навсегда?",
+                   isPresented: Binding(get: { editor.trash.purging != nil }, set: { if !$0 { editor.trash.purging = nil } }),
+                   presenting: editor.trash.purging) { item in
+                Button("Удалить навсегда", role: .destructive) { editor.trash.purge(item) }
                 Button("Отмена", role: .cancel) {}
             } message: { _ in Text("Текст и его предыдущая версия будут стёрты. Вернуть их будет нельзя.") }
     }
@@ -98,10 +98,10 @@ struct VaultRemoval: View {
 
     var body: some View {
         Menu("Убрать хранилище") {
-            ForEach(editor.ids, id: \.self) { id in
-                Button((editor.links[id] == nil ? "Удалить" : "Отключить") + " «\(editor.name(id))»…") { editor.askVaultRemoval(id) }
+            ForEach(editor.vaults.ids, id: \.self) { id in
+                Button((editor.vaults.links[id] == nil ? "Удалить" : "Отключить") + " «\(editor.vaults.name(id))»…") { editor.vaults.askRemoval(id) }
             }
-        }.disabled(editor.ids.isEmpty || editor.busy)
+        }.disabled(editor.vaults.ids.isEmpty || editor.busy)
     }
 }
 
@@ -114,8 +114,8 @@ struct TrashItems: View {
     @ObservedObject var editor: Editor
 
     var body: some View {
-        Button("Восстановить") { editor.restore(item) }.disabled(editor.busy || item.damaged)
-        Button("Удалить навсегда…") { editor.purging = item }.disabled(editor.busy)
+        Button("Восстановить") { editor.trash.restore(item) }.disabled(editor.busy || item.damaged)
+        Button("Удалить навсегда…") { editor.trash.purging = item }.disabled(editor.busy)
     }
 }
 
@@ -145,8 +145,8 @@ struct TrashCard: View {
                     Text("Файл лежит в корзине, пока вы не удалите его навсегда.")
                 }
                 HStack(spacing: 12) {
-                    Button("Восстановить") { editor.restore(item) }.buttonStyle(.borderedProminent).disabled(item.damaged)
-                    Button("Удалить навсегда…") { editor.purging = item }
+                    Button("Восстановить") { editor.trash.restore(item) }.buttonStyle(.borderedProminent).disabled(item.damaged)
+                    Button("Удалить навсегда…") { editor.trash.purging = item }
                 }.disabled(editor.busy)
             }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
         }

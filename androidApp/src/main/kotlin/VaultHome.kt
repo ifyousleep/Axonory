@@ -17,7 +17,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.ifyou.axonory.files.Demo
+import com.ifyou.axonory.files.WorkingBrowser
+import com.ifyou.axonory.files.privateName
 import com.ifyou.axonory.views.*
+import com.ifyou.axonory.texts.problems
 
 internal fun axonoryColors(dark: Boolean) = if (dark) darkColorScheme(
     primary = Color(0xFFAFC5FF), onPrimary = Color(0xFF0A2665),
@@ -48,7 +52,7 @@ private fun SectionIcon(section: Section) = Symbol(when (section) {
 internal fun VaultHome(
     editor: Editor, lists: SaveableStateHolder, panes: Boolean, actions: VaultActions
 ) {
-    val store = editor.storage
+    val store = editor.session.storage
     if (store == null) {
         if (!editor.busy) Welcome(editor, actions)
         return
@@ -67,11 +71,11 @@ internal fun VaultHome(
         Row {
             if (managed && rail) NavigationRail(windowInsets = WindowInsets(0)) {
                 Section.entries.forEach { tab ->
-                    NavigationRailItem(editor.section == tab, { editor.navigate(tab) },
+                    NavigationRailItem(editor.session.section == tab, { editor.navigator.navigate(tab) },
                         { SectionIcon(tab) }, enabled = !editor.busy, label = { Text(tab.title) })
                 }
             }
-            val doc = editor.selected
+            val doc = editor.notes.document
             Column(if (panes) Modifier.width(360.dp) else Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).clickable(enabled = !editor.busy, role = Role.Button,
@@ -83,8 +87,8 @@ internal fun VaultHome(
                         Text(store.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                         Symbol(R.drawable.expand)
                     }
-                    if (managed && editor.section != Section.INBOX && doc == null) {
-                        IconButton({ editor.startThought() }, enabled = !editor.busy) {
+                    if (managed && editor.session.section != Section.INBOX && doc == null) {
+                        IconButton({ editor.inbox.startThought() }, enabled = !editor.busy) {
                             Icon(painterResource(R.drawable.write), "Новая мысль")
                         }
                     }
@@ -95,13 +99,13 @@ internal fun VaultHome(
                     Notice(editor.message)
                 }
                 Box(Modifier.weight(1f)) {
-                    lists.SaveableStateProvider(editor.section.name + "/" +
-                        if (editor.section == Section.NOTES) editor.folder else "") {
+                    lists.SaveableStateProvider(editor.session.section.name + "/" +
+                        if (editor.session.section == Section.NOTES) editor.session.folder else "") {
                         SectionList(editor)
                     }
-                    if (managed && editor.section == Section.INBOX && !editor.busy) {
+                    if (managed && editor.session.section == Section.INBOX && !editor.busy) {
                         ExtendedFloatingActionButton(
-                            onClick = { editor.startThought() },
+                            onClick = { editor.inbox.startThought() },
                             modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)
                                 .semantics { contentDescription = "Записать" },
                             containerColor = MaterialTheme.colorScheme.primary,
@@ -109,10 +113,10 @@ internal fun VaultHome(
                             icon = { Symbol(R.drawable.write) }, text = { Text("Записать") }
                         )
                     }
-                    if (managed && editor.section == Section.PROJECTS && editor.board != null && !editor.busy) {
-                        AddButton("Проект") { editor.beginCreation(NewCard()) }
+                    if (managed && editor.session.section == Section.PROJECTS && editor.session.board != null && !editor.busy) {
+                        AddButton("Проект") { editor.projects.beginCreation(NewCard()) }
                     }
-                    if (managed && editor.section == Section.NOTES && !editor.busy) AddButton("Заметка", editor::createNote)
+                    if (managed && editor.session.section == Section.NOTES && !editor.busy) AddButton("Заметка", editor.notes::createNote)
                     Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp)) {
                         CaptureNotice(editor)
                     }
@@ -120,7 +124,7 @@ internal fun VaultHome(
                 if (managed && !rail) NavigationBar(windowInsets = WindowInsets(0),
                     containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                     Section.entries.forEach { tab ->
-                        NavigationBarItem(editor.section == tab, { editor.navigate(tab) },
+                        NavigationBarItem(editor.session.section == tab, { editor.navigator.navigate(tab) },
                             { SectionIcon(tab) }, enabled = !editor.busy, label = { Text(tab.title) })
                     }
                 }
@@ -137,25 +141,25 @@ internal fun VaultHome(
 
 @Composable
 private fun VaultChoices(editor: Editor, actions: VaultActions, close: () -> Unit) {
-    val working = editor.storage as? WorkingBrowser
+    val working = editor.session.own
     fun switch(choice: String) {
         close()
         when (choice) {
             "import" -> actions.import()
-            "sample" -> editor.switch(null, sample = true)
-            "demo" -> editor.switch(null)
-            else -> editor.switch(null, id = choice)
+            "sample" -> editor.vaults.openExample()
+            "demo" -> editor.vaults.open(null)
+            else -> editor.vaults.open(choice)
         }
     }
     fun choose(choice: String) {
-        if (choice == working?.vault?.identity || (choice == "demo" && editor.storage is Demo)) close()
+        if (choice == working?.identity || (choice == "demo" && editor.session.storage is Demo)) close()
         else switch(choice)
     }
     LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 20.dp)) {
         item { Heading("Хранилища") }
         known(editor, ::choose) {
             close()
-            editor.askVaultRemoval(it)
+            editor.vaults.askRemoval(it)
         }
         item {
             HorizontalDivider()
@@ -179,7 +183,7 @@ private fun VaultChoices(editor: Editor, actions: VaultActions, close: () -> Uni
             if (working?.location != null) Notice(KEEPING)
             HorizontalDivider()
             Heading("Для испытаний")
-            Choice(R.drawable.file, "Демо", "Заметки для пробы редактора", editor.storage is Demo) { choose("demo") }
+            Choice(R.drawable.file, "Демо", "Заметки для пробы редактора", editor.session.storage is Demo) { choose("demo") }
             Choice(R.drawable.projects, "Создать пример задач", "Новое хранилище внутри приложения") { choose("sample") }
             Choice(R.drawable.down, "Импортировать копию папки", "Исходная папка не меняется") { choose("import") }
         }
@@ -188,12 +192,12 @@ private fun VaultChoices(editor: Editor, actions: VaultActions, close: () -> Uni
 
 /** Vaults of this device, wherever they lie. */
 private fun LazyListScope.known(editor: Editor, choose: (String) -> Unit, remove: (String) -> Unit) {
-    val open = (editor.storage as? WorkingBrowser)?.vault?.identity
-    items(editor.links.entries.toList(), key = { it.key }) { (id, link) ->
+    val open = editor.session.own?.identity
+    items(editor.vaults.links.entries.toList(), key = { it.key }) { (id, link) ->
         Choice(R.drawable.folder, link.name, link.path, open == id, { remove(id) }, "Отключить") { choose(id) }
     }
-    items(editor.ids, key = { it }) { id ->
-        Choice(R.drawable.layers, "Рабочий · " + id.take(8), "Внутри приложения", open == id, { remove(id) }, "Удалить") { choose(id) }
+    items(editor.vaults.ids, key = { it }) { id ->
+        Choice(R.drawable.layers, privateName(id), "Внутри приложения", open == id, { remove(id) }, "Удалить") { choose(id) }
     }
 }
 
@@ -230,9 +234,9 @@ internal fun Notice(text: String) {
 
 @Composable
 private fun SectionList(editor: Editor) {
-    val board = editor.board
+    val board = editor.session.board
     val enabled = !editor.busy
-    val section = editor.section
+    val section = editor.session.section
     val list = rememberLazyListState()
     val focus = remember { FocusRequester() }
     if (section == Section.NOTES) ReturnFocus(editor, list, focus)
@@ -249,16 +253,16 @@ private fun SectionList(editor: Editor) {
         when {
             section == Section.NOTES -> notes(editor, focus)
             board == null -> item {
-                Button({ editor.navigate(section) }, inset, enabled = enabled) { Text("Повторить чтение") }
-                editor.problem?.let { path ->
-                    TextButton({ editor.open(path) }, Modifier.padding(horizontal = 8.dp), enabled) { Text("Открыть $path") }
+                Button({ editor.navigator.navigate(section) }, inset, enabled = enabled) { Text("Повторить чтение") }
+                editor.session.problem?.let { path ->
+                    TextButton({ editor.notes.open(path) }, Modifier.padding(horizontal = 8.dp), enabled) { Text("Открыть $path") }
                 }
             }
             else -> {
                 if (section == Section.INBOX) {
                     if (board.blank) item { FirstStep(editor) }
                     else if (board.inbox.isEmpty()) item { Notice("Все записи разобраны. Новую мысль можно записать здесь.") }
-                    inboxRows(board.inbox, enabled) { editor.reviewEntry(it) }
+                    inboxRows(board.inbox, enabled) { editor.inbox.reviewEntry(it) }
                 } else projects(editor, board)
                 if (board.problems.isNotEmpty()) item { Heading("Проблемы хранилища") }
                 items(board.problems) { Text(it, inset, color = MaterialTheme.colorScheme.error) }

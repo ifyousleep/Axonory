@@ -19,7 +19,8 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import com.ifyou.axonory.vault.VaultFolder
+import com.ifyou.axonory.files.privateName
+import com.ifyou.axonory.vault.FolderNames
 
 internal class VaultActions(
     val create: (copy: Boolean) -> Unit, val open: () -> Unit, val import: () -> Unit, val export: () -> Unit
@@ -73,15 +74,15 @@ internal fun Welcome(editor: Editor, actions: VaultActions) {
                     }
                 }
             }
-            if (editor.links.isNotEmpty() || editor.ids.isNotEmpty()) item {
+            if (editor.vaults.links.isNotEmpty() || editor.vaults.ids.isNotEmpty()) item {
                 Text("Уже на этом устройстве", Modifier.padding(top = 8.dp).semantics { heading() },
                     style = MaterialTheme.typography.titleMedium)
             }
-            items(editor.links.entries.toList(), key = { it.key }) { (id, link) ->
-                Known(link.name, link.path, "Отключить", { editor.askVaultRemoval(id) }) { editor.switch(null, id = id) }
+            items(editor.vaults.links.entries.toList(), key = { it.key }) { (id, link) ->
+                Known(link.name, link.path, "Отключить", { editor.vaults.askRemoval(id) }) { editor.vaults.open(id) }
             }
-            items(editor.ids, key = { it }) { id ->
-                Known("Рабочий · " + id.take(8), "Внутри приложения", "Удалить", { editor.askVaultRemoval(id) }) { editor.switch(null, id = id) }
+            items(editor.vaults.ids, key = { it }) { id ->
+                Known(privateName(id), "Внутри приложения", "Удалить", { editor.vaults.askRemoval(id) }) { editor.vaults.open(id) }
             }
         }
     }
@@ -119,7 +120,7 @@ internal fun NewVaultScreen(
     val problem = when {
         name.isEmpty() -> null
         value.isEmpty() -> "Введите имя"
-        !VaultFolder.validName(value) || value.encodeToByteArray().size > 120 ->
+        !FolderNames.valid(value) || value.encodeToByteArray().size > 120 ->
             "Уберите точку в начале и символы / \\ \" * : < > ? |"
         else -> null
     }
@@ -147,13 +148,13 @@ internal fun NewVaultScreen(
 internal fun FirstStep(editor: Editor) {
     Column(inset.padding(vertical = 8.dp), Arrangement.spacedBy(12.dp)) {
         Text("Хранилище готово. С чего начнём?", style = MaterialTheme.typography.titleMedium)
-        (editor.storage as? WorkingBrowser)?.location?.let {
+        editor.session.own?.location?.let {
             Text("Заметки сохраняются в папке ${it.path}", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Button({ editor.beginCreation(NewCard()) }, Modifier.fillMaxWidth(), enabled = !editor.busy) {
+        Button({ editor.projects.beginCreation(NewCard()) }, Modifier.fillMaxWidth(), enabled = !editor.busy) {
             Text("Создать первый проект")
         }
-        FilledTonalButton({ editor.startThought() }, Modifier.fillMaxWidth(), enabled = !editor.busy) {
+        FilledTonalButton({ editor.inbox.startThought() }, Modifier.fillMaxWidth(), enabled = !editor.busy) {
             Text("Записать мысль")
         }
     }

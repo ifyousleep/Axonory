@@ -1,0 +1,193 @@
+package com.ifyou.axonory.storage
+
+import com.ifyou.axonory.contract.StoreContract
+import com.ifyou.axonory.knowledge.*
+import com.ifyou.axonory.notes.*
+import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.views.*
+import com.ifyou.axonory.workflow.*
+import com.ifyou.axonory.sample.Sample
+import kotlin.test.*
+
+class WorkflowTest {
+    private val disk = WorkingTest.Disk()
+    private val vault = WorkingVault(disk).also { assertEquals(Status.OK, it.initialize(Sample).status) }
+    private val ws = Workspace(vault.store)
+    private fun path(name: String) = Paths.document(vault.identity, name)!!
+    private val name = "Ёж: 'лес' # 🌿"
+    private val first = CreateProject(path("ёж.md"), name)
+    private val a = ws.execute(first).saved!!
+    private val b = ws.execute(CreateProject(path("дом.md"), "Дом")).saved!!
+    private val title = "Чай: 'мёд' # [\"я\"] 🍵"
+    private val create = CreateTask(path("Лес/чай.md"), a, title, Priority.LOW)
+    private fun board(project: String) = Backlog(ws.index!!, project)
+    private fun restart() = Workspace(WorkingVault(disk).store).also { assertEquals(Status.OK, it.rebuild()) }
+
+    @Test fun markdownKeepsTheContract() {
+        val disk = WorkingTest.Disk()
+        assertEquals(Status.OK, WorkingVault(disk).initialize(null).status)
+        StoreContract.verify { WorkingVault(disk).store }
+    }
+
+    @Test fun projectsAndCards() {
+        assertTrue(board(name).openTasks.isEmpty())
+        val v = ws.execute(create).saved!!
+        val other = ws.execute(CreateTask(path("Сад/чай.md"), b, title, Priority.HIGH)).saved!!
+        for ((folder, project) in listOf("Сад" to b, "Лес" to a)) {
+            assertNotNull(ws.execute(CreateTask(path("$folder/ещё.md"), project, "Ещё", Priority.MEDIUM)).saved)
+        }
+        assertEquals(title, ws.index!!.get(v.noteId)!!.title)
+        assertEquals(other, board("Дом").openTasks.first().change.expected)
+        assertEquals(v, board(name).openTasks.last().change.expected)
+        val before = disk.files.filterKeys { it.endsWith(".md") }
+        val high = ws.execute(ChangePriority(v, Priority.HIGH)).saved!!
+        assertEquals(high, board(name).openTasks.first().change.expected)
+        assertEquals(Status.CONFLICT, ws.execute(ChangePriority(v, Priority.MEDIUM)).status)
+        val done = ws.execute(board(name).openTasks.first().change).event!!.saved
+        val moved = ws.execute(AssignProject(done, b)).saved!!
+        assertEquals(4, listOf(v, high, done, moved).distinctBy { it.revision }.size)
+        assertEquals(v.noteId, moved.noteId)
+        assertEquals(v.address, moved.address)
+        assertEquals(moved, board("Дом").doneTasks.single().change.expected)
+        assertTrue(board(name).doneTasks.isEmpty())
+        assertEquals(ws.index!!.query(), restart().index!!.query())
+        for ((file, text) in before) {
+            val expected = if (file != "${v.noteId}.md") text else text.replace("P3", "P1")
+                .replace("status: open", "status: done").replace(yamlString(name), "'Дом'")
+            assertContentEquals(expected.encodeToByteArray(), disk.files.getValue(file).encodeToByteArray())
+        }
+    }
+
+    @Test fun legacyAndMissingScalars() {
+        for ((i, token) in listOf("high", "medium", "low", "P1", "P2", "P3", null).withIndex()) {
+            val line = token?.let { "priority: '$it' # keep\r\n" }.orEmpty()
+            val raw = "\uFEFF---\r\ntype: task\r\nstatus: blocked\r\n${line}custom:\r\n  priority: low\r\n" +
+                "  project: old\r\ntags: [x, y]\r\n...\r\n# 🌿  \npriority: high"
+            val v = vault.create("test$i.md", raw).document!!.version!!
+            ws.rebuild()
+            if (token != null) assertEquals(Priority.entries[i % 3], ws.index!!.get(v.noteId)!!.priority)
+            val target = Priority.entries[(i + 1) % 3]
+            val saved = ws.execute(ChangePriority(v, target)).saved!!
+            val final = ws.execute(AssignProject(saved, a)).saved!!
+            val expected = (if (token == null) raw.replaceFirst("\r\n", "\r\npriority: ${target.token}\r\n")
+                else raw.replaceFirst("'$token'", "'${target.token}'"))
+                .replaceFirst("\r\n", "\r\nproject: ${yamlString(name)}\r\n")
+            assertEquals(expected, disk.files["${final.noteId}.md"])
+        }
+    }
+
+    @Test fun emptyUnrelatedPropertiesDoNotBlockTaskCommands() {
+        val raw = "---\ntype: task\nproject: Дом\nstatus: open\ndue:\ntags: # later\n---\n# x\n"
+        val v = vault.create("empty.md", raw).document!!.version!!
+        ws.rebuild()
+        val done = ws.execute(ChangeStatus(v, TaskStatus.DONE)).event!!.saved
+        assertEquals(raw.replace("open", "done"), disk.files["${v.noteId}.md"])
+        val high = ws.execute(ChangePriority(done, Priority.HIGH)).saved!!
+        val moved = ws.execute(AssignProject(high, a)).saved!!
+        assertEquals(raw.replace("open", "done").replaceFirst("\n", "\npriority: P1\n")
+            .replace("project: Дом", "project: ${yamlString(name)}"), disk.files["${moved.noteId}.md"])
+        val empty = vault.create("priority.md", raw.replace("due:", "priority:")).document!!.version!!
+        ws.rebuild()
+        assertEquals(Status.FAILED, ws.execute(ChangePriority(empty, Priority.HIGH)).status)
+    }
+
+    @Test fun rejectInvalidAndCollidingCreates() {
+        val before = disk.files.toMap()
+        for (bad in listOf("", " ", " x", "x\nstatus: done", "x\u0000", "\uD800", "x".repeat(1025))) {
+            assertNull(ws.execute(create.copy(title = bad)).saved)
+            assertNull(ws.execute(CreateProject(path("x.md"), bad)).saved)
+        }
+        for (bad in listOf("..", "a/b", "Е\u0308Ж: 'лес' # 🌿")) {
+            assertNull(ws.execute(CreateProject(path("x.md"), bad)).saved)
+        }
+        val foreign = Paths.document("foreign", "a.md")!!
+        for (bad in listOf(create.copy(destination = foreign), create.copy(destination = path("Е\u0308Ж.md")),
+            create.copy(destination = path("missing/t.md")), create.copy(destination = path(".md")),
+            create.copy(project = a.copy(address = foreign)), create.copy(project = a.copy(noteId = "missing")),
+            create.copy(noteId = b.noteId), create.copy(noteId = "../x"))) {
+            assertNull(ws.execute(bad).saved)
+        }
+        assertEquals(before, disk.files)
+    }
+
+    @Test fun staleProjectDraftAndUnsupportedProperties() {
+        val v = ws.execute(create).saved!!
+        assertTrue(vault.read(v.address.path).document!!.checkpoint("draft"))
+        val before = disk.files.toMap()
+        assertEquals(Status.CONFLICT, ws.execute(AssignProject(v, b)).status)
+        ws.rebuild()
+        assertEquals(Status.CONFLICT, ws.execute(ChangePriority(v, Priority.HIGH)).status)
+        assertEquals(before, disk.files)
+        val next = vault.rename(a, "new.md").document!!.version!!
+        assertEquals(Status.CONFLICT, ws.execute(create.copy(destination = path("other.md"))).status)
+        for ((i, field) in listOf("priority: [low]", "priority: unknown", "priority: low\nother: |\n  test").withIndex()) {
+            val bad = vault.create("bad$i.md", "---\ntype: task\nstatus: open\n$field\n---").document!!.version!!
+            ws.rebuild()
+            val snapshot = disk.files.toMap()
+            assertNull(ws.execute(ChangePriority(bad, Priority.HIGH)).saved)
+            assertNull(ws.execute(AssignProject(bad, v)).saved)
+            assertEquals(snapshot, disk.files)
+        }
+        vault.create("dup.md", "---\ntype: project\nproject: ${yamlString(name)}\n---")
+        assertNull(ws.execute(CreateTask(path("other.md"), next, title, Priority.HIGH)).saved)
+    }
+
+    @Test fun interruptedCreateAndReplay() {
+        val file = "${create.noteId}.md"
+        for (after in listOf(false, true)) {
+            disk.fail = { if (after) it == "index" && file in disk.files else it == file }
+            assertEquals(Status.ACCESS, ws.execute(create).status)
+            assertNull(ws.index)
+            disk.fail = { false }
+            val recovered = restart()
+            assertEquals(if (after) 1 else 0, Backlog(recovered.index!!, name).openTasks.size)
+        }
+        val saved = restart().index!!.get(create.noteId)!!.version
+        assertEquals(Status.CONFLICT, ws.execute(create).status)
+        vault.rename(saved, "moved.md")
+        assertEquals(Status.CONFLICT, restart().execute(create).status)
+        assertEquals(1, restart().index!!.query(NoteQuery(name, "task")).size)
+    }
+
+    @Test fun interruptedPriority() {
+        val v = ws.execute(create).saved!!
+        val file = "${v.noteId}.md"
+        val original = disk.files.getValue(file)
+        for (after in listOf(false, true)) {
+            disk.fail = { if (after) it == "index" && disk.files[file] != original else it == file }
+            assertEquals(Status.ACCESS, ws.execute(ChangePriority(v, Priority.HIGH)).status)
+            assertNull(ws.index)
+            disk.fail = { false }
+            assertEquals(Status.OK, ws.rebuild())
+            val note = ws.index!!.get(v.noteId)!!
+            assertEquals(if (after) Priority.HIGH else Priority.LOW, note.priority)
+            assertEquals(after, note.version != v)
+            assertEquals(note, restart().index!!.get(v.noteId))
+        }
+    }
+
+    @Test fun quotedAssignmentAndInvalidProject() {
+        val target = ws.execute(CreateProject(path("новый.md"), "Кафе \"А\" #1")).saved!!
+        val raw = "\uFEFF---\r\ntype: task\r\nstatus: open\r\nproject: \"old\"  # keep\r\n" +
+            "custom:\r\n  project: old\r\n---\n# old  \n"
+        val v = vault.create("quoted.md", raw).document!!.version!!
+        val saved = ws.execute(AssignProject(v, target)).saved!!
+        assertEquals(raw.replaceFirst("\"old\"", "\"Кафе \\\"А\\\" #1\""), disk.files["${v.noteId}.md"])
+        assertEquals(Status.CONFLICT, ws.execute(AssignProject(v, b)).status)
+        assertEquals(Status.FAILED, ws.execute(AssignProject(saved, target)).status)
+        for ((i, field) in listOf("[old]", "''", "&old x", "old\r\nproject: dup").withIndex()) {
+            val bad = vault.create("invalid$i.md", raw.replaceFirst("\"old\"", field)).document!!.version!!
+            val snapshot = disk.files.toMap()
+            assertNull(ws.execute(AssignProject(bad, b)).saved)
+            assertEquals(snapshot, disk.files)
+        }
+    }
+
+    @Test fun orphanDraftAndRepeatedProject() {
+        disk.files["${create.noteId}.draft"] = "untouched"
+        val snapshot = disk.files.toMap()
+        assertEquals(Status.CONFLICT, ws.execute(create).status)
+        assertEquals(Status.CONFLICT, restart().execute(first).status)
+        assertEquals(snapshot, disk.files)
+    }
+}

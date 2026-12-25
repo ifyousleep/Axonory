@@ -1,10 +1,13 @@
 package com.ifyou.axonory
 
+import com.ifyou.axonory.files.WorkingBrowser
+import com.ifyou.axonory.forms.CardRules
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.knowledge.Priority
+import com.ifyou.axonory.texts.message
+import com.ifyou.axonory.texts.text
 import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.vault.Version
-import com.ifyou.axonory.vault.VaultFolder
 import com.ifyou.axonory.views.Backlog
 import com.ifyou.axonory.views.BoardController
 import com.ifyou.axonory.workflow.*
@@ -27,28 +30,19 @@ internal data class NewCard(
     val id: String = UUID.randomUUID().toString()
 ) {
     val task get() = project != null
-    val path get() = customPath ?: if (title.isBlank()) "" else
-        ((if (task) "${project!!.name} — " else "") + title.trim() + ".md").let(VaultFolder::portable)
+    val path get() = customPath ?: CardRules.suggestedName(title, project?.name)
 
-    val titleError get() = when {
-        title.isEmpty() -> null
-        title.isBlank() -> "Введите название"
-        title.trim().length > 1024 -> "Не более 1024 символов"
-        title.trim().any { it.isISOControl() } -> "Введите одну строку"
-        !task && !Paths.validName(title.trim()) -> "Недопустимое имя проекта"
-        else -> null
-    }
-
-    fun pathError(vaultId: String, board: Backlog?) = pathProblem(vaultId, path)
-        ?: badName(path) ?: if (board?.containsPath(path) == true) "Этот путь занят. Измените имя файла." else null
+    fun titleError(board: Backlog?) = CardRules.titleFlaw(title, !task, board)?.text
+    fun pathError(vaultId: String, board: Backlog?) =
+        CardRules.pathFlaw(vaultId, path, strict = true, portable = true, board, moving = null)?.text
 
     /** An unconfirmed attempt may still have published the file. Its UUID blocks every further attempt. */
     fun created(board: Backlog?): KnowledgeNote? = board?.note(id)
 
     fun command(vaultId: String): WorkflowCommand? {
         val destination = Paths.document(vaultId, path) ?: return null
-        val label = title.trim()
-        if (label.isBlank() || titleError != null) return null
+        val label = CardRules.label(title)
+        if (label.isEmpty() || titleError(null) != null) return null
         return if (project == null) {
             CreateProject(destination, label, id)
         } else CreateTask(destination, project.description, label, priority ?: return null, id)
@@ -65,7 +59,7 @@ internal fun BoardController.loadProject(
     store: WorkingBrowser, name: String, taskId: String?, command: WorkflowCommand? = null
 ): ProjectResult {
     val result = show(name, command)
-    val confirmed = result.board != null && result.message.isEmpty()
+    val confirmed = result.confirmed
     val snapshot = result.board ?: if (command != null) show(name, null).board else null
     val createdId = (command as? CreateTask)?.noteId ?: (command as? CreateProject)?.noteId
     val created = createdId?.let { snapshot?.note(it) }

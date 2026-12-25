@@ -3,6 +3,10 @@ package com.ifyou.axonory
 import android.os.Bundle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import com.ifyou.axonory.forms.CardRules
+import com.ifyou.axonory.notes.*
+import com.ifyou.axonory.texts.message
+import com.ifyou.axonory.texts.text
 import com.ifyou.axonory.vault.*
 
 /** What the status line may claim about the text on the screen. */
@@ -80,16 +84,9 @@ internal fun TextFieldValue.withText(next: String): TextFieldValue {
         (selection.end + shift).coerceAtLeast(0)))
 }
 
-internal fun pathProblem(vaultId: String, path: String) = when {
-    path.isEmpty() -> null
-    path.substringAfterLast('/').encodeToByteArray().size > 120 -> "Имя файла длиннее 120 байт"
-    Paths.document(vaultId, path) == null -> "Нужен путь от корня с расширением .md"
-    else -> null
-}
-
-/** The text belongs under the field, the core refuses such names in a folder of the user. */
-internal fun badName(path: String) = if (path.isEmpty() || VaultFolder.validName(path.substringAfterLast('/'))) null
-    else "Имя не начинается с точки и не содержит \" * : < > ? |"
+/** The names that only a folder of the user refuses are left to the vault, which knows its own kind. */
+private fun pathProblem(vaultId: String, path: String) =
+    CardRules.pathFlaw(vaultId, path, strict = false, portable = false, board = null, moving = null)?.text
 
 /** One form for a new note and for moving the open one. The core checks the folder and collisions. */
 internal data class PathForm(val initial: String, val moving: Boolean, val input: TextFieldValue, val error: String? = null) {
