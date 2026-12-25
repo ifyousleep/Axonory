@@ -12,21 +12,23 @@ import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
 fun demoRoot(context: Context): File {
     val root = File(context.filesDir, "Demo")
-    if (!root.exists()) {
-        val staging = Files.createTempDirectory(context.filesDir.toPath(), "seed").toFile()
-        try {
-            for (name in requireNotNull(context.assets.list("")).filter { it.endsWith(".md") }) {
-                context.assets.open(name).use { input ->
-                    staging.resolve(name).outputStream().use { input.copyTo(it) }
-                }
-            }
-            Files.move(staging.toPath(), root.toPath(), ATOMIC_MOVE)
-        } finally {
-            staging.deleteRecursively()
-        }
-    }
+    if (!root.exists()) seedDemoDirectory(context, root)
     check(Files.isDirectory(root.toPath(), NOFOLLOW_LINKS))
     return root
+}
+
+private fun seedDemoDirectory(context: Context, root: File) {
+    val staging = Files.createTempDirectory(context.filesDir.toPath(), "seed").toFile()
+    try {
+        for (name in requireNotNull(context.assets.list("")).filter { it.endsWith(".md") }) {
+            context.assets.open(name).use { input ->
+                staging.resolve(name).outputStream().use { input.copyTo(it) }
+            }
+        }
+        Files.move(staging.toPath(), root.toPath(), ATOMIC_MOVE)
+    } finally {
+        staging.deleteRecursively()
+    }
 }
 
 class DemoFile(private val file: File, val checkpoint: File = file.resolveSibling(file.name + ".draft")) : NoteFile {

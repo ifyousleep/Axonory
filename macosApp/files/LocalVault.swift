@@ -2,8 +2,8 @@ import Foundation
 import CryptoKit
 import VaultCore
 
-private let fs = FileManager.default
-private let paths = Paths.shared
+private var fs: FileManager { .default }
+private var paths: Paths { .shared }
 private let denied = CocoaError(.fileReadNoPermission)
 
 func directory(_ path: String) throws -> Int32 {
@@ -28,7 +28,7 @@ func verifyName(_ fd: Int32, _ expected: String) throws {
 func location(_ fd: Int32) throws -> String {
     var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
     guard fcntl(fd, F_GETPATH, &buffer) == 0 else { throw denied }
-    return String(cString: buffer)
+    return String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
 }
 
 /// There is no such folder, which is certain. Every other failure may be temporary.
@@ -138,7 +138,7 @@ final class LocalVault: NSObject, Vault, Browser, ImportSource, ExportTarget {
                 break
             }
             let name = withUnsafePointer(to: &entry.pointee.d_name) {
-                String(validatingUTF8: UnsafeRawPointer($0).assumingMemoryBound(to: CChar.self))
+                String(validatingCString: UnsafeRawPointer($0).assumingMemoryBound(to: CChar.self))
             }
             guard let name else { throw denied }
             if name == "." || name == ".." { continue }

@@ -10,7 +10,7 @@ kotlin {
             baseName = "VaultCore"
             isStatic = true
             // Without the export Swift would see DomainVersion instead of Version.
-            for (layer in layers) export(project(layer))
+            for (layer in layers) export(project.dependencies.project(layer))
         }
     }
     sourceSets.commonMain.dependencies { for (layer in layers) api(project(layer)) }

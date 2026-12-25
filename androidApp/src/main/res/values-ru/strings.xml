@@ -161,7 +161,7 @@
     <string name="inbox_make_note">Сделать заметкой</string>
     <string name="inbox_kind_task">Задача</string>
     <string name="inbox_kind_note">Заметка</string>
-    <string name="inbox_project_prefix">Проект   ·   %1$s</string>
+    <string name="inbox_project_prefix">Проект · %1$s</string>
     <string name="inbox_select_project">Выберите проект</string>
     <string name="inbox_create_project_first">Сначала создайте проект с описанием.</string>
     <string name="inbox_title_label">Заголовок</string>
@@ -259,4 +259,17 @@
     <string name="trash_item_damaged">Текст не читается или изменён вне приложения, восстановить его нельзя.</string>
     <string name="trash_restore_cd">Восстановить %1$s</string>
     <string name="trash_purge_cd">Удалить навсегда %1$s</string>
+
+    <!-- Appearance -->
+    <string name="appearance_heading">Внешний вид</string>
+    <string name="appearance_theme_label">Тема</string>
+    <string name="appearance_theme_system">Системная</string>
+    <string name="appearance_theme_light">Светлая</string>
+    <string name="appearance_theme_dark">Тёмная</string>
+    <string name="appearance_dynamic_color">Динамические цвета</string>
+    <string name="appearance_dynamic_color_desc">Адаптировать палитру к обоям (Material You)</string>
+    <string name="appearance_editor_text_label">Размер текста в редакторе</string>
+    <string name="appearance_text_compact">Компактный</string>
+    <string name="appearance_text_default">Обычный</string>
+    <string name="appearance_text_large">Крупный</string>
 </resources>

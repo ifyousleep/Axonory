@@ -14,27 +14,27 @@ struct Shell: View {
 
     private var title: String {
         switch editor.session.place?.route {
-        case .inbox: "Inbox"
-        case .problems: "Vault Issues"
-        case .trash: "Trash"
+        case .inbox: localized("Inbox")
+        case .problems: localized("Vault Issues")
+        case .trash: localized("Trash")
         case .project(let name), .notes(let name): name.text
-        case .loose: "No Project"
-        case .folder(let folder): folder.text.isEmpty ? "Root" : folder.text.components(separatedBy: "/").last!
+        case .loose: localized("No Project")
+        case .folder(let folder): folder.text.isEmpty ? localized("Root") : folder.text.components(separatedBy: "/").last!
         case nil: "Axonory"
         }
     }
 
     private var subtitle: String {
-        if editor.session.failure != nil, !editor.session.showsFiles { return "Unread" }
-        if editor.session.reading != nil, !editor.session.showsFiles, editor.session.place?.route != .trash { return "Reading" }
+        if editor.session.failure != nil, !editor.session.showsFiles { return localized("Unread") }
+        if editor.session.reading != nil, !editor.session.showsFiles, editor.session.place?.route != .trash { return localized("Reading") }
         switch editor.session.place?.route {
-        case .inbox: return editor.session.lists.inbox.isEmpty ? "No entries" : "Entries: \(editor.session.lists.inbox.count)"
-        case .problems: return "Notes: \(editor.session.lists.problems.count)"
-        case .trash: return "Entries: \(editor.session.trash?.count ?? 0)"
-        case .project: return "Open: \(counted(0)) · done: \(counted(1))"
-        case .notes: return "Notes: \(editor.session.listed?.filedCount ?? 0)"
-        case .loose: return "Notes: \(editor.session.lists.loose.count)"
-        case .folder: return "Notes: \(editor.session.files.filter { !$0.directory }.count)"
+        case .inbox: return editor.session.lists.inbox.isEmpty ? localized("No entries") : "\(localized("Entries")): \(editor.session.lists.inbox.count)"
+        case .problems: return "\(localized("Notes")): \(editor.session.lists.problems.count)"
+        case .trash: return "\(localized("Entries")): \(editor.session.trash?.count ?? 0)"
+        case .project: return "\(localized("Open")): \(counted(0)) · \(localized("Done").lowercased()): \(counted(1))"
+        case .notes: return "\(localized("Notes")): \(editor.session.listed?.filedCount ?? 0)"
+        case .loose: return "\(localized("Notes")): \(editor.session.lists.loose.count)"
+        case .folder: return "\(localized("Notes")): \(editor.session.files.filter { !$0.directory }.count)"
         case nil: return ""
         }
     }
@@ -189,8 +189,8 @@ private struct Welcome: View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: symbol).font(.title2).foregroundStyle(.secondary).frame(width: 28).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.headline).frame(maxWidth: .infinity, alignment: .leading)
-                Text(text).fixedSize(horizontal: false, vertical: true)
+                Text(localized(title)).font(.headline).frame(maxWidth: .infinity, alignment: .leading)
+                Text(localized(text)).fixedSize(horizontal: false, vertical: true)
                 actions()
             }
         }

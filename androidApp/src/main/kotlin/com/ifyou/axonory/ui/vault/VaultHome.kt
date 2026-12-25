@@ -1,5 +1,6 @@
 package com.ifyou.axonory.ui.vault
 
+import android.os.Build
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.rememberScrollState
@@ -16,8 +17,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ifyou.axonory.R
+import com.ifyou.axonory.files.AppearancePreferences
 import com.ifyou.axonory.files.Demo
+import com.ifyou.axonory.files.EditorTextScale
+import com.ifyou.axonory.files.ThemeMode
 import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.files.privateName
 import com.ifyou.axonory.forms.FormKind
@@ -37,7 +42,6 @@ import com.ifyou.axonory.ui.common.inset
 import com.ifyou.axonory.ui.inbox.CaptureNotice
 import com.ifyou.axonory.ui.inbox.FiledNotice
 import com.ifyou.axonory.ui.inbox.inboxRows
-import com.ifyou.axonory.ui.notes.NoteEditor
 import com.ifyou.axonory.ui.notes.notes
 import com.ifyou.axonory.ui.projects.projects
 import com.ifyou.axonory.ui.tabs
@@ -55,7 +59,10 @@ private fun AreaIcon(area: Area) = AppIcon(when (area) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun VaultHome(
-    editor: Editor, lists: SaveableStateHolder, panes: Boolean, actions: VaultActions
+    editor: Editor,
+    lists: SaveableStateHolder,
+    actions: VaultActions,
+    appearance: AppearancePreferences? = null,
 ) {
     val store = editor.session.storage
     if (store == null) {
@@ -68,7 +75,7 @@ internal fun VaultHome(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)),
     ) {
-        VaultChoices(editor, actions) { menu = false }
+        VaultChoices(editor, actions, appearance) { menu = false }
     }
     val managed = store is WorkingBrowser
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -87,7 +94,7 @@ internal fun VaultHome(
             }
             val doc = editor.notes.document
             val chooseVaultLabel = stringResource(R.string.vault_choose_cd)
-            Column(if (panes) Modifier.width(360.dp) else Modifier.weight(1f)) {
+            Column(Modifier.weight(1f)) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -145,7 +152,8 @@ internal fun VaultHome(
                             text = { Text(writeLabel) },
                         )
                     }
-                    if (managed && editor.session.area == Area.PROJECTS && editor.session.board != null && !editor.busy) {
+                    val showProjectsFab = managed && editor.session.area == Area.PROJECTS && editor.session.board != null
+                    if (showProjectsFab && !editor.busy) {
                         CreateFab(stringResource(R.string.projects_add_label)) { editor.forms.propose(FormKind.Project) }
                     }
                     if (managed && editor.session.area == Area.FILES && !editor.busy) CreateFab(stringResource(R.string.notes_add_label), editor.forms::createNote)
@@ -164,19 +172,17 @@ internal fun VaultHome(
                     }
                 }
             }
-            if (panes) {
-                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Box(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) {
-                    if (doc != null) NoteEditor(editor, doc, beside = true)
-                    else EmptyState(R.drawable.file, stringResource(R.string.vault_select_note_prompt))
-                }
-            }
         }
     }
 }
 
 @Composable
-private fun VaultChoices(editor: Editor, actions: VaultActions, close: () -> Unit) {
+private fun VaultChoices(
+    editor: Editor,
+    actions: VaultActions,
+    appearance: AppearancePreferences?,
+    close: () -> Unit,
+) {
     val working = editor.session.own
     fun switch(choice: String) {
         close()
@@ -234,6 +240,74 @@ private fun VaultChoices(editor: Editor, actions: VaultActions, close: () -> Uni
             Choice(R.drawable.file, stringResource(R.string.vault_demo), stringResource(R.string.vault_demo_desc), editor.session.storage is Demo) { choose("demo") }
             Choice(R.drawable.projects, stringResource(R.string.welcome_create_sample), stringResource(R.string.vault_sample_desc)) { choose("sample") }
             Choice(R.drawable.down, stringResource(R.string.welcome_import_copy), stringResource(R.string.vault_import_desc)) { choose("import") }
+        }
+        if (appearance != null) item {
+            HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            AppearanceSection(appearance)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AppearanceSection(appearance: AppearancePreferences) {
+    val settings by appearance.settings.collectAsStateWithLifecycle()
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(stringResource(R.string.appearance_heading), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        Text(stringResource(R.string.appearance_theme_label), style = MaterialTheme.typography.labelLarge)
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            val themes = listOf(
+                ThemeMode.SYSTEM to R.string.appearance_theme_system,
+                ThemeMode.LIGHT to R.string.appearance_theme_light,
+                ThemeMode.DARK to R.string.appearance_theme_dark,
+            )
+            themes.forEachIndexed { index, (mode, labelRes) ->
+                SegmentedButton(
+                    selected = settings.theme == mode,
+                    onClick = { appearance.setTheme(mode) },
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = themes.size),
+                    label = { Text(stringResource(labelRes)) },
+                )
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(stringResource(R.string.appearance_dynamic_color), style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        stringResource(R.string.appearance_dynamic_color_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = settings.dynamicColor,
+                    onCheckedChange = appearance::setDynamicColor,
+                )
+            }
+        }
+        Text(stringResource(R.string.appearance_editor_text_label), style = MaterialTheme.typography.labelLarge)
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            val scales = listOf(
+                EditorTextScale.COMPACT to R.string.appearance_text_compact,
+                EditorTextScale.DEFAULT to R.string.appearance_text_default,
+                EditorTextScale.LARGE to R.string.appearance_text_large,
+            )
+            scales.forEachIndexed { index, (scale, labelRes) ->
+                SegmentedButton(
+                    selected = settings.editorScale == scale,
+                    onClick = { appearance.setEditorScale(scale) },
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = scales.size),
+                    label = { Text(stringResource(labelRes)) },
+                )
+            }
         }
     }
 }

@@ -2,6 +2,7 @@ package com.ifyou.axonory.di
 
 import android.content.Context
 import androidx.lifecycle.ViewModel
+import com.ifyou.axonory.files.AppearancePreferences
 import com.ifyou.axonory.files.Vaults
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.DependencyGraph
@@ -44,6 +45,10 @@ internal interface AppGraph : ViewModelGraph {
     @Provides
     @SingleIn(AppScope::class)
     fun provideVaults(appContext: Context): Vaults = Vaults.create(appContext)
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideAppearancePreferences(appContext: Context): AppearancePreferences = AppearancePreferences(appContext)
 
     @Provides
     @SingleIn(AppScope::class)

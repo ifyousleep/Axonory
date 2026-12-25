@@ -29,7 +29,7 @@ func note(_ path: String) -> Pick { .note(Exact(path)) }
 func folder(_ path: String) -> Route { .folder(Exact(path)) }
 func type(_ text: String, _ editor: Editor) { editor.notes.edit(text, session: editor.notes.opened); rest(editor) }
 /// The stored copy of a note, found by its text.
-func stored(_ text: String, _ vault: String) throws -> URL {
+@MainActor func stored(_ text: String, _ vault: String) throws -> URL {
     let root = app.appendingPathComponent("Working/" + vault)
     return try disk.contentsOfDirectory(at: root, includingPropertiesForKeys: nil).first {
         !VaultFolder.shared.registry(name: $0.lastPathComponent) && $0.lastPathComponent != VaultFolder.shared.COPY && (try? String(contentsOf: $0, encoding: .utf8))?.contains(text) == true
@@ -91,7 +91,7 @@ editor.vaults.select(.create(mine, copy: false)); rest(editor)
 let own = editor.session.vault!
 precondition(editor.session.board?.blank == true && editor.session.store?.label == "Мои заметки" && editor.vaults.ids == [own])
 precondition(editor.session.location.map { FolderFiles.same($0, mine) } == true)
-func fill(_ kind: Form.Kind, _ change: (inout Form) -> Void) {
+@MainActor func fill(_ kind: Form.Kind, _ change: (inout Form) -> Void) {
     editor.forms.propose(kind)
     spin { editor.forms.form != nil && !editor.busy }
     var form = editor.forms.form!
@@ -123,7 +123,7 @@ editor.notes.settle(keepMine: false, session: editor.notes.opened); rest(editor)
 precondition(editor.writer.draft == "из другого редактора" && editor.writer.clean)
 
 // The app and everything it kept privately are gone. The folder opens as the same vault.
-func reset() throws {
+@MainActor func reset() throws {
     try disk.removeItem(at: app)
     UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier!)
 }
@@ -368,7 +368,7 @@ precondition(!editor.asking) // the question was about a note of the first vault
 editor.vaults.select(.working(first)); rest(editor)
 
 // Three thoughts in a row. The form moves on by itself and remembers the project.
-func rows() -> [String] { editor.session.board!.inbox.map(\.expected.noteId) }
+@MainActor func rows() -> [String] { editor.session.board!.inbox.map(\.expected.noteId) }
 let queue = rows()
 editor.navigator.go(.inbox, .card(queue[0])); rest(editor)
 precondition(editor.projects.receivers == [Exact("Двор"), Exact("Огород")] || editor.projects.receivers == [Exact("Огород"), Exact("Двор")])
@@ -473,7 +473,7 @@ _ = try core.create(path: "Дом/Полить.md", text: plain).checked()
 _ = try core.create(path: "Дом/Вторая.md", text: "---\ntype: task\nproject: Огород\nstatus: open\n---\nвторая\n").checked()
 editor.navigator.reload(); rest(editor)
 editor.navigator.go(.project(garden)); rest(editor)
-func find(_ path: String) -> KnowledgeNote {
+@MainActor func find(_ path: String) -> KnowledgeNote {
     (editor.session.board!.openTasks + editor.session.board!.doneTasks).compactMap { editor.session.board!.note(id: $0.change.expected.noteId) }.first { $0.path == path }!
 }
 let water = find("Дом/Полить.md").version.noteId
@@ -481,7 +481,7 @@ func bytes() throws -> String { String(decoding: try Data(contentsOf: index.appe
 editor.navigator.go(.project(garden), .card(water)); rest(editor)
 precondition(editor.session.details?.text == "Текст 🌱" && editor.session.details?.obstacle == nil)
 var expected = plain
-func step(_ from: String, _ to: String, _ act: (KnowledgeNote) -> Void) throws {
+@MainActor func step(_ from: String, _ to: String, _ act: (KnowledgeNote) -> Void) throws {
     act(editor.session.board!.note(id: water)!)
     rest(editor)
     expected = expected.replacingOccurrences(of: from, with: to)
@@ -658,7 +658,7 @@ editor.notes.toggleSource(); rest(editor)
 precondition(editor.writer.doc?.source == false)
 
 // A card and its file are two views of one row. The place survives a restart.
-func text(_ path: String) throws -> String { // the committed file, found in the vault by the core
+@MainActor func text(_ path: String) throws -> String { // the committed file, found in the vault by the core
     let id = (try core.read(path: path).checked().document!.version!).noteId
     return String(decoding: try Data(contentsOf: index.appendingPathComponent(id + ".md")), as: UTF8.self)
 }
@@ -893,7 +893,7 @@ view.unmarkText()
 precondition(typed.hasSuffix("nihao"))
 
 // Real keys with every system substitution switched on: the plain control changes them, the note does not.
-func press(_ text: String, _ view: NSTextView) {
+@MainActor func press(_ text: String, _ view: NSTextView) {
     window.makeFirstResponder(view)
     for sign in text {
         view.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
@@ -921,7 +921,7 @@ precondition(note2 == keys, note2.debugDescription)
 
 // A note returns to its place in the text, also when the header above it appears.
 var marks: Mark?
-func open(_ text: String, source: Bool) -> NSTextView {
+@MainActor func open(_ text: String, source: Bool) -> NSTextView {
     let page = Page(size: 15, source: source, mark: marks) { marks = $0 }
     window.contentView = NSHostingView(rootView: PlainText(text: .constant(text), label: "Текст", page: page) {})
     window.contentView!.layoutSubtreeIfNeeded()
@@ -957,7 +957,7 @@ host.sceneBridgingOptions = .all
 let stage = NSWindow(contentViewController: host)
 stage.setContentSize(NSSize(width: 1180, height: 740))
 stage.makeKeyAndOrderFront(nil)
-func flip(to index: Int) {
+@MainActor func flip(to index: Int) {
     var control: NSSegmentedControl?
     spin {
         control = all(NSSegmentedControl.self, in: stage.contentView!.superview!).first { $0.segmentCount == 2 && $0.label(forSegment: 1) == "Source" }
@@ -1037,7 +1037,7 @@ editor.writer.speaks = { _ in }
 let bed = home.appendingPathComponent("Грядка")
 editor.vaults.select(.create(bed, copy: false)); rest(editor)
 let bedID = editor.session.vault!
-func visible() -> Set<String> { Set(try! disk.contentsOfDirectory(atPath: bed.path).filter { !$0.hasPrefix(".") }) }
+@MainActor func visible() -> Set<String> { Set(try! disk.contentsOfDirectory(atPath: bed.path).filter { !$0.hasPrefix(".") }) }
 fill(.project) { $0.title = "Сад" }
 fill(.project) { $0.title = "Дом" }
 for title in ["Раз", "Два"] { fill(.task) { ($0.title, $0.project, $0.priority) = (title, Exact("Сад"), .medium) } }
@@ -1155,7 +1155,7 @@ precondition(!disk.fileExists(atPath: app.appendingPathComponent("Working/" + la
 let shelf = home.appendingPathComponent("Полка")
 editor.vaults.select(.create(shelf, copy: false)); rest(editor)
 func lines(_ path: String) -> String { try! String(contentsOf: shelf.appendingPathComponent(path), encoding: .utf8) }
-func key(_ path: String) -> String {
+@MainActor func key(_ path: String) -> String {
     let board = editor.session.board!
     let notes = board.loose + board.filed(tag: nil).flatMap(\.notes)
     return notes.first { $0.path == path }!.version.noteId

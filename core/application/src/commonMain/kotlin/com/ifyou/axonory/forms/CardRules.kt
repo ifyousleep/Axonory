@@ -82,19 +82,35 @@ object CardRules {
     fun pathFlaw(
         vault: String, path: String, strict: Boolean, portable: Boolean, board: Backlog?, moving: Version?
     ): PathFlaw? {
+        if (path.isEmpty()) return null
         val name = path.substringAfterLast('/')
         val stem = name.dropLast(3)
+        val structuralFlaw = structuralPathFlaw(vault, path, name)
+        if (structuralFlaw != null) return structuralFlaw
+        if (strict) {
+            if (stem.last().isWhitespace()) return PathFlaw.TRAILING_SPACE
+            if (!validLabel(stem)) return PathFlaw.BAD_NAME
+        }
+        return collisionPathFlaw(path, name, portable, board, moving)
+    }
+
+    private fun structuralPathFlaw(vault: String, path: String, name: String): PathFlaw? = when {
+        name.isEmpty() || name.equals(".md", ignoreCase = true) -> PathFlaw.NO_NAME
+        name.encodeToByteArray().size > 120 -> PathFlaw.LONG_NAME
+        !name.endsWith(".md", ignoreCase = true) || !Paths.validFolder(Paths.parent(path)) -> PathFlaw.NOT_A_PATH
+        Paths.document(vault, path) == null -> PathFlaw.BAD_NAME
+        else -> null
+    }
+
+    private fun collisionPathFlaw(
+        path: String, name: String, portable: Boolean, board: Backlog?, moving: Version?
+    ): PathFlaw? {
+        val isTaken = board?.containsPath(path) == true && (moving == null || !same(moving.address.path, path))
+        val isOnlyCaseChange = portable && moving != null && moving.address.path != path && same(moving.address.path, path)
         return when {
-            path.isEmpty() -> null
-            name.isEmpty() || name.equals(".md", ignoreCase = true) -> PathFlaw.NO_NAME
-            name.encodeToByteArray().size > 120 -> PathFlaw.LONG_NAME
-            !name.endsWith(".md", ignoreCase = true) || !Paths.validFolder(Paths.parent(path)) -> PathFlaw.NOT_A_PATH
-            Paths.document(vault, path) == null -> PathFlaw.BAD_NAME
-            strict && stem.last().isWhitespace() -> PathFlaw.TRAILING_SPACE
-            strict && !validLabel(stem) -> PathFlaw.BAD_NAME
             portable && !FolderNames.valid(name) -> PathFlaw.NOT_PORTABLE
-            board?.containsPath(path) == true && (moving == null || !same(moving.address.path, path)) -> PathFlaw.TAKEN
-            portable && moving != null && moving.address.path != path && same(moving.address.path, path) -> PathFlaw.ONLY_CASE
+            isTaken -> PathFlaw.TAKEN
+            isOnlyCaseChange -> PathFlaw.ONLY_CASE
             else -> null
         }
     }

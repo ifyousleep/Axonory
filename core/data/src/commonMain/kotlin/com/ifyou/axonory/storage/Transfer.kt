@@ -46,56 +46,70 @@ internal class Transfer(private val files: RowFiles, private val ledger: Ledger)
         VaultResult(Status.OK, skipped = skipped, renamed = renamed)
     }
 
+    private fun readEntryData(source: ImportSource, path: String, kind: String, skipped: MutableList<Problem>): String? =
+        when (kind) {
+            "dir" -> ""
+            "md" -> guardedTransfer(path, Reason.BAD_TEXT) { source.load(path, false) }
+            else -> try {
+                source.load(path, true)
+            } catch (_: Exception) {
+                skipped += Problem(path, Reason.BAD_ATTACHMENT)
+                null
+            }
+        }
+
+    private fun restoreLegacyDraft(source: ImportSource, path: String, data: String, draftName: String) {
+        source.legacy(path).text?.let { checkpoint ->
+            val session = requireNotNull(Recovery.open(data, checkpoint))
+            if (session.damagedDraft || session.conflict) {
+                throw Rejected(Status.CONFLICT, Problem(path, Reason.DRAFT_DIFFERS))
+            }
+            if (session.recovered) files.write(draftName, null, checkpoint)
+        }
+    }
+
+    private fun <T> guardedTransfer(path: String, reason: Reason, action: () -> T): T = try {
+        action()
+    } catch (_: Exception) {
+        throw Rejected(Status.FAILED, Problem(path, reason))
+    }
+
+    private fun visitImportFolder(
+        source: ImportSource,
+        folder: String,
+        rows: MutableList<Entry>,
+        skipped: MutableList<Problem>,
+    ) {
+        val shown = folder.ifEmpty { "/" }
+        guardedTransfer(shown, Reason.TOO_DEEP) { require(folder.count { it == '/' } < 63) }
+        val children = guardedTransfer(shown, Reason.FOLDER_UNREADABLE) { source.childrenAt(folder) }
+        guardedTransfer(shown, Reason.CASE_COLLISION) {
+            require(children.distinctBy { it.name.lowercase() }.size == children.size)
+        }
+        for (item in children) {
+            val path = Paths.child(folder, item.name)
+            if (item.unsupported) {
+                skipped += Problem(path, Reason.NOT_A_FILE)
+                continue
+            }
+            guardedTransfer(path, Reason.BAD_NAME) { require(Paths.validName(item.name)) }
+            val kind = if (item.directory) "dir" else if (path.endsWith(".md", true)) "md" else "bin"
+            if (kind == "md") guardedTransfer(path, Reason.LONG_NAME) { requireNotNull(Paths.document(files.identity, path)) }
+            val data = readEntryData(source, path, kind, skipped) ?: continue
+            val row = Entry(uuid(), uuid(), kind, files.digest(data), "-", path)
+            if (!item.directory) files.write(files.name(row), null, data)
+            else if (files.visible) files.mkdir(path).let { ensure(it == Status.OK, it) }
+            if (kind == "md") restoreLegacyDraft(source, path, data, row.draft)
+            rows += row
+            if (item.directory) visitImportFolder(source, path, rows, skipped)
+        }
+    }
+
     fun initialize(source: ImportSource?): VaultResult = attempt {
         ensure(files.get(VaultFolder.INDEX) == null)
         val rows = mutableListOf<Entry>()
         val skipped = mutableListOf<Problem>()
-        fun <T> guarded(path: String, reason: Reason, action: () -> T): T = try {
-            action()
-        } catch (_: Exception) {
-            throw Rejected(Status.FAILED, Problem(path, reason))
-        }
-        fun visit(folder: String) {
-            val shown = folder.ifEmpty { "/" }
-            guarded(shown, Reason.TOO_DEEP) { require(folder.count { it == '/' } < 63) }
-            val children = guarded(shown, Reason.FOLDER_UNREADABLE) { source!!.childrenAt(folder) }
-            guarded(shown, Reason.CASE_COLLISION) {
-                require(children.distinctBy { it.name.lowercase() }.size == children.size)
-            }
-            for (item in children) {
-                val path = Paths.child(folder, item.name)
-                if (item.unsupported) {
-                    skipped += Problem(path, Reason.NOT_A_FILE)
-                    continue
-                }
-                guarded(path, Reason.BAD_NAME) { require(Paths.validName(item.name)) }
-                val kind = if (item.directory) "dir" else if (path.endsWith(".md", true)) "md" else "bin"
-                if (kind == "md") guarded(path, Reason.LONG_NAME) { requireNotNull(Paths.document(files.identity, path)) }
-                val data = when (kind) {
-                    "dir" -> ""
-                    "md" -> guarded(path, Reason.BAD_TEXT) { source!!.load(path, false) }
-                    else -> try {
-                        source!!.load(path, true)
-                    } catch (_: Exception) {
-                        skipped += Problem(path, Reason.BAD_ATTACHMENT)
-                        continue
-                    }
-                }
-                val row = Entry(uuid(), uuid(), kind, files.digest(data), "-", path)
-                if (!item.directory) files.write(files.name(row), null, data)
-                else if (files.visible) files.mkdir(path).let { ensure(it == Status.OK, it) }
-                if (kind == "md") source!!.legacy(path).text?.let { checkpoint ->
-                    val session = requireNotNull(Recovery.open(data, checkpoint))
-                    if (session.damagedDraft || session.conflict) {
-                        throw Rejected(Status.CONFLICT, Problem(path, Reason.DRAFT_DIFFERS))
-                    }
-                    if (session.recovered) files.write(row.draft, null, checkpoint)
-                }
-                rows += row
-                if (item.directory) visit(path)
-            }
-        }
-        if (source != null) visit("")
+        if (source != null) visitImportFolder(source, "", rows, skipped)
         ledger.create(rows)
         VaultResult(Status.OK, skipped = skipped)
     }

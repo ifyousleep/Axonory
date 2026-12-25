@@ -117,10 +117,10 @@ struct Middle: View {
     private var empty: (String, String)? {
         switch editor.session.place?.route {
         case .project where editor.session.listed.map({ $0.openTasks.isEmpty && $0.doneTasks.isEmpty }) == true:
-            ("No tasks in this project yet", "square.grid.2x2")
-        case .trash where editor.session.trash == nil: ("Could not read Trash", "exclamationmark.triangle")
-        case .trash where editor.session.trash?.isEmpty == true: ("Trash is empty", "trash")
-        case .folder where editor.session.files.isEmpty: ("No notes in this folder yet", "folder")
+            (localized("No tasks in this project yet"), "square.grid.2x2")
+        case .trash where editor.session.trash == nil: (localized("Could not read Trash"), "exclamationmark.triangle")
+        case .trash where editor.session.trash?.isEmpty == true: (localized("Trash is empty"), "trash")
+        case .folder where editor.session.files.isEmpty: (localized("No notes in this folder yet"), "folder")
         default: nil
         }
     }

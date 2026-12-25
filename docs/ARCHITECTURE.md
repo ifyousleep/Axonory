@@ -68,11 +68,14 @@ Screen ──► Controller ──► Intent ──► Steps ──► Queue (dr
 - **Single writer queue:** All disk writes run sequentially through each platform's `Writer` (`Queue`/`Desk`), checkpointing the open note's draft before executing mutations or transitions.
 - **Explicit confirmation:** Destructive actions like `TrashIntent.Purge` only act on the item currently held in an active confirmation prompt.
 - **Editor text stays native:** Raw editing state, cursor, selection, IME composition, and undo remain in native `TextFieldValue` (Android) and `NSTextView` (macOS).
-- **Swift boundary:** `:shared` re-exports all four core modules so Swift sees clean type names (`Version`, not `DomainVersion`). Internal helpers are hidden with `@HiddenFromObjC`.
+- **Swift boundary:** `:shared` re-exports all four core modules so Swift sees clean type names (`Version`, not `DomainVersion`). Internal helpers are hidden with `@HiddenFromObjC`. Adopting **SKIE** for richer Swift enum/async interop is deferred until SKIE supports Kotlin `2.5.0` compiler APIs.
+- **Localization:** `:shared` exposes a runtime-switchable `TextBundle` (`AxonoryTexts`, English default + Russian) driven by Android `Configuration` and macOS `Locale.preferredLanguages`. Platform UI strings live in Android `values`/`values-ru/strings.xml` and macOS `en.lproj`/`ru.lproj/Localizable.strings` (via SwiftUI `LocalizedStringKey` and `localized(_:)`).
+- **Android navigation & runtime:** Navigation 3 (`NavDisplay`) pairs with `TwoPaneSceneStrategy` on wide screens (`>= 840.dp` tall folder view) and `androidx.navigationevent` (`NavigationBackHandler` + `enableOnBackInvokedCallback="true"`) for Predictive Back. DataStore-backed `VaultPreferences` uses an in-memory cache with serialized background writes (**zero `runBlocking`**), and `AppearancePreferences` drives theme, Material You dynamic color, and editor text scale reactively via `StateFlow`.
+- **macOS concurrency:** `macosApp` builds under `-swift-version 6` strict concurrency with `@MainActor` UI entry points and `OSAllocatedUnfairLock` on `Sendable` draft flags.
 
 ## Boundary Enforcement
 
-The Gradle `checkBoundaries` task (wired into `check` and `macosApp/build.sh`) enforces:
+The Gradle `checkBoundaries` task (Configuration-Cache-safe `CheckBoundariesTask`, wired into `check` and `macosApp/build.sh`) enforces:
 
 1. Exact allowed module dependencies across `:core:*` and `:shared`.
 2. `:androidApp` main dependencies point only to `:shared`.

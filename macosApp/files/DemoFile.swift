@@ -1,7 +1,7 @@
 import Foundation
 import VaultCore
 
-private let manager = FileManager.default
+private var manager: FileManager { .default }
 
 func demoRoot() throws -> URL {
     let root = try manager.url(for: .applicationSupportDirectory, in: .userDomainMask,

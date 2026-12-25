@@ -24,8 +24,8 @@ internal class VaultLoss(
     val id: String, val name: String, val link: FolderLink?, val contents: Contents?, val drafts: Int, val open: Boolean
 ) {
     val text get() = when {
-        link != null -> "This vault will be removed from the list. Files remain unchanged in \"${link.path}\". " +
-            "To reconnect it, tap \"Open existing\" and select that folder." +
+        link != null -> """This vault will be removed from the list. Files remain unchanged in "${link.path}". """ +
+            """To reconnect it, tap "Open existing" and select that folder.""" +
             if (drafts == 0) "" else " Unsaved drafts ($drafts) stay inside the app and reappear with it."
         contents == null -> "Contents cannot be read, so it is unknown what will be erased. This cannot be undone."
         else -> "The following will be erased: ${contents.notes} notes, ${contents.drafts} unsaved drafts, " +
@@ -115,7 +115,9 @@ internal class Vaults(
 
     private fun openFolder(id: String, link: FolderLink): Folders.Opened {
         val found = Folders.at(resolver(), link.tree.toUri(), folderDrafts).open(link.key)
-        if (found.vault.identity != id) throw Refusal("Folder \"${link.path}\" now holds a different vault. Tap \"Open existing\" and select the right folder.")
+        if (found.vault.identity != id) {
+            throw Refusal("""Folder "${link.path}" now holds a different vault. Tap "Open existing" and select the right folder.""")
+        }
         return found
     }
 

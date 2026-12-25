@@ -1,11 +1,15 @@
 import AppKit
+import VaultCore
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let editor = Editor()
     private var panel: CapturePanel?
     private var keyMonitor: Any?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let language = Locale.preferredLanguages.first ?? "en"
+        AxonoryTexts.shared.useLanguage(code: language)
         panel = CapturePanel(editor)
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: TextSize.follow)
     }

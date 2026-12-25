@@ -39,7 +39,8 @@ internal class Checks(private val window: WindowSteps) {
     /** A check of a large vault is not repeated with every step between the lists, unless the user may have been elsewhere. */
     fun look(returned: Boolean = false) {
         if (window.scenarios == null || window.now.reading?.stopped == true) return
-        if (!returned && window.now.reading == null && took > LONG && ended.elapsedNow() < PAUSE) return
+        val fresh = window.now.reading == null && took > LONG && ended.elapsedNow() < PAUSE
+        if (!returned && fresh) return
         window.desk.whenIdle(Check())
     }
 
@@ -97,7 +98,8 @@ internal class Checks(private val window: WindowSteps) {
         val services = window.services
         window.desk.aside(safely({ reader.read(place, Look.GLANCE, lenient = true) }) {
             val now = window.now
-            if (window.services !== services || now.place != place || window.desk.busy || window.desk.document != null) return@safely
+            val stale = window.services !== services || now.place != place
+            if (stale || window.desk.busy || window.desk.document != null) return@safely
             val words = window.desk.message
             window.show(it, again = false, origin = now.origin, revealed = now.revealed)
             if (words.isNotEmpty()) window.desk.message = words

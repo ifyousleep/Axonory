@@ -64,6 +64,19 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
     /** The file that a card was opened from was shown with its header. */
     private var header = false
 
+    private fun readAndShow(
+        reader: Reader,
+        next: Place,
+        here: Place?,
+        open: Document?,
+        returns: Boolean,
+        shown: (Screen) -> Unit,
+    ) {
+        // Entering a list shows it at once and then looks for edits from outside. Moving inside it does not.
+        val look = if (next.route is Route.Folder || state.columns && here?.route == next.route) Look.NONE else Look.GLANCE
+        desk.run(attempt(next), { reader.read(next, look, whole = returns && header, leaving = !state.columns && open != null) }, done = shown)
+    }
+
     fun go(place: Place, focus: Column? = null, revealed: String? = null, then: () -> Unit = {}) = desk.next {
         val next = place.whole
         val here = state.place
@@ -75,7 +88,6 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
         }
         val returns = here?.from == next
         if (next.from == here && here != null) header = open?.source == true
-        val whole = returns && header
         if (!state.columns) quiet()
         val origin = if (next.source || next.pick is Pick.Note) null else revealed ?: origin(here, next, open)
         fun shown(screen: Screen) {
@@ -87,10 +99,7 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
             desk.message = ""
             return@next shown(Screen(next))
         }
-        // Entering a list shows it at once and then looks for edits from outside. Moving inside it does not.
-        val look = if (next.route is Route.Folder || state.columns && here?.route == next.route) Look.NONE else Look.GLANCE
-        val leaving = !state.columns && open != null
-        desk.run(attempt(next), { reader.read(next, look, whole = whole, leaving = leaving) }) { shown(it) }
+        readAndShow(reader, next, here, open, returns, ::shown)
     }
 
     /** The lists behind a row are still there when nothing was open above them, and so are both lists of a project.
@@ -98,7 +107,9 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
     private fun ready(next: Place): Boolean {
         val here = state.place ?: return false
         val project = next.project
-        if (state.columns || next == here || desk.document != null || state.board == null || project != null && state.board?.project != project) return false
+        val sameContext = !state.columns && next != here && desk.document == null && state.board != null
+        val sameProject = project == null || state.board?.project == project
+        if (!sameContext || !sameProject) return false
         return when (next.route) {
             Route.Inbox -> here.route == Route.Inbox && !next.source
             Route.Projects, is Route.Project, is Route.Notes, Route.Loose -> next.pick == null &&
@@ -164,7 +175,17 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
         }
         if (miss != null) publish(WindowLabel.Missed(miss, screen.path))
         // Lists that cannot be read have just been tried with every file. Another look would fail and lead here again.
-        if (result != null && (again && result.board != null || result.pending)) checks.look()
+        val unreadable = result != null && (again && result.board != null || result.pending)
+        if (unreadable) checks.look()
+    }
+
+    private fun readReloaded(reader: Reader, lists: Place, look: Look, document: Document?, text: String): Pair<Screen, Page?> {
+        val screen = reader.read(lists, look)
+        fun again() = document?.let { runCatching { reader.page(it.id.path, it.source) }.getOrNull() }
+        val fresh = again()
+        // The file is gone, and only this session still knows its header. A draft that differs keeps both.
+        val alone = document != null && fresh != null && fresh.document.missing && !fresh.document.hasDraft && !document.missing
+        return screen to if (alone && document.checkpoint(text + "\n")) again() else fresh
     }
 
     /** Unsaved text comes back from its draft and may turn out to be in conflict. */
@@ -181,14 +202,7 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
         // The first reading shows its progress instead.
         val look = if (state.columns && state.reading == null) Look.FILES else Look.GLANCE
         if (state.reading?.stopped == true) see(Seen.Progress(state.reading?.copy(stopped = false)))
-        desk.run(Attempt.READ_LISTS, {
-            val screen = reader.read(lists, look)
-            fun again() = document?.let { runCatching { reader.page(it.id.path, it.source) }.getOrNull() }
-            val fresh = again()
-            // The file is gone, and only this session still knows its header. A draft that differs keeps both.
-            val alone = document != null && fresh != null && fresh.document.missing && !fresh.document.hasDraft && !document.missing
-            screen to if (alone && document.checkpoint(text + "\n")) again() else fresh
-        }) { (screen, fresh) ->
+        desk.run(Attempt.READ_LISTS, { readReloaded(reader, lists, look, document, text) }) { (screen, fresh) ->
             see(Seen.Took(screen))
             if (place.source && !own && state.settled(place).pick == null) desk.show(null, false)
             see(Seen.Placed(state.held(place, desk.document != null)))

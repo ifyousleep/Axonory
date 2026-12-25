@@ -18,7 +18,7 @@ if [[ -f macosApp/Resources/ru.lproj/Localizable.strings ]]; then cp macosApp/Re
 cp macosApp/Info.plist "$app/Contents/"
 cp macosApp/icon/Axonory.icns "$app/Contents/Resources/"
 core=shared
-compile() { xcrun swiftc -target arm64-apple-macos14.0 ${fast[@]+"${fast[@]}"} \
+compile() { xcrun swiftc -swift-version 6 -target arm64-apple-macos14.0 ${fast[@]+"${fast[@]}"} \
     -F "$core/build/bin/macosArm64/$(tr DR dr <<< "$kind")Framework" -framework VaultCore "$@"; }
 # Everything but the tests, whatever folder it lies in.
 sources=()

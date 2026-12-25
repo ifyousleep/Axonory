@@ -53,9 +53,9 @@ struct Detail: View {
     }
 
     private var status: String {
-        if editor.writer.slow, !editor.writer.saving { return "Please wait…" }
+        if editor.writer.slow, !editor.writer.saving { return localized("Please wait…") }
         if !editor.writer.message.isEmpty { return editor.writer.message }
-        return editor.writer.doc == nil && editor.session.vault == Place.demo ? "Demo mode. To work with tasks, create a sample vault or import a folder." : ""
+        return editor.writer.doc == nil && editor.session.vault == Place.demo ? localized("Demo mode. To work with tasks, create a sample vault or import a folder.") : ""
     }
 
     @ViewBuilder private var content: some View {

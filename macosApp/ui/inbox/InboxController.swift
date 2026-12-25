@@ -89,12 +89,14 @@ typealias InboxHeld = StoreHolder<any InboxIntent, InboxState, any InboxLabel>
 
     /// Asks before the text is lost. Tests answer for the user.
     @ObservationIgnored var discards: () -> Bool = {
-        let alert = NSAlert()
-        alert.messageText = "Thought Not Sent to Inbox"
-        alert.informativeText = "Its text will be discarded if you continue."
-        alert.addButton(withTitle: "Stay")
-        alert.addButton(withTitle: "Don’t Save").hasDestructiveAction = true
-        return alert.runModal() == .alertSecondButtonReturn
+        MainActor.assumeIsolated {
+            let alert = NSAlert()
+            alert.messageText = "Thought Not Sent to Inbox"
+            alert.informativeText = "Its text will be discarded if you continue."
+            alert.addButton(withTitle: "Stay")
+            alert.addButton(withTitle: "Don’t Save").hasDestructiveAction = true
+            return alert.runModal() == .alertSecondButtonReturn
+        }
     }
 
     func forget() {

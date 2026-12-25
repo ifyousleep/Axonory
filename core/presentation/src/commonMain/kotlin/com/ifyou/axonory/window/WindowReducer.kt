@@ -64,7 +64,8 @@ private fun WindowState.shown(screen: Screen, stays: Boolean): WindowState {
     val next = copy(moved = moved.takeUnless { turned }, tag = tag.takeUnless { turned },
         trouble = trouble.takeIf { screen.place == place }).took(screen)
     // Unsaved text stays in sight even when its file has left the list.
-    val to = if (screen.place.source && (screen.page?.document?.unsettled == true || stays && screen.page != null)) screen.place else next.settled(screen.place)
+    val keepOpenSource = screen.page?.document?.unsettled == true || (stays && screen.page != null)
+    val to = if (screen.place.source && keepOpenSource) screen.place else next.settled(screen.place)
     // A new note may lack the tag, and its row has to be in sight.
     val hidden = next.tag?.let { tag -> to.card?.let { next.board?.note(it) }?.let { tag !in it.tags } } == true
     return next.placed(to).visited(to.route).let { if (hidden) it.copy(tag = null) else it }

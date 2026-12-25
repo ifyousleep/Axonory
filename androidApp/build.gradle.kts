@@ -34,6 +34,7 @@ dependencies {
     testImplementation(project(":core:contract"))
     androidTestImplementation(project(":core:contract"))
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
     // Screens are tested without a device: a run on a phone would remove the installed app with its vaults.
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.compose.ui.test.junit4)
@@ -45,6 +46,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.process)
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
+    implementation(libs.androidx.navigationevent.compose)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.metrox.viewmodel.compose)

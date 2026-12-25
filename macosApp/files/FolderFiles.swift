@@ -1,7 +1,7 @@
 import Foundation
 import VaultCore
 
-private let fs = FileManager.default
+private var fs: FileManager { .default }
 private let service = VaultFolder.shared.SERVICE
 
 /// A choice that cannot be carried out, in words for the user. Nothing in the folder has changed.

@@ -1,6 +1,8 @@
 package com.ifyou.axonory.ui.inbox
 
-import androidx.activity.compose.BackHandler
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.rememberScrollState
@@ -131,7 +133,10 @@ internal fun CaptureScreen(editor: Editor, form: Thought) {
             else -> editor.inbox.drop()
         }
     }
-    BackHandler { close() }
+    NavigationBackHandler(
+        state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
+        onBackCompleted = ::close,
+    )
     if (confirm) ConfirmLeave(stringResource(R.string.inbox_capture_leave_body), { confirm = false }, editor.inbox::drop)
     if (form.checking) {
         Column(Modifier.fillMaxSize()) {
@@ -262,7 +267,10 @@ internal fun ReviewScreen(editor: Editor, id: String) {
         if (!enabled) return
         if (editor.inbox.filled(id)) confirm = true else editor.inbox.leave(id)
     }
-    BackHandler { close() }
+    NavigationBackHandler(
+        state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
+        onBackCompleted = ::close,
+    )
     if (confirm) ConfirmLeave(stringResource(R.string.inbox_review_leave_body), { confirm = false }) {
         confirm = false
         editor.inbox.leave(id)

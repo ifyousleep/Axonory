@@ -51,8 +51,9 @@ object Paths {
 
     fun document(vault: String, path: String): DocumentId? {
         val name = path.substringAfterLast('/')
-        if (vault.isBlank() || !validFolder(path) || !name.endsWith(".md", true) ||
-            name.encodeToByteArray().size > 120 || path.count { it == '/' } >= 64) return null
+        val invalidRoot = vault.isBlank() || !validFolder(path)
+        val invalidFile = !name.endsWith(".md", true) || name.encodeToByteArray().size > 120 || path.count { it == '/' } >= 64
+        if (invalidRoot || invalidFile) return null
         return DocumentId(vault, path)
     }
 

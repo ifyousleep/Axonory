@@ -4,7 +4,7 @@ Thank you for your interest in contributing to Axonory!
 
 ## Prerequisites
 
-- JDK 17 (or Android Studio bundled JBR)
+- JDK 21 (or Android Studio bundled JBR)
 - Android SDK Platform 37 (`ANDROID_HOME` or `sdk.dir` in `local.properties`)
 - macOS on Apple Silicon with full Xcode selected via `xcode-select` (required for `macosArm64` KMP targets and `macosApp`)
 
@@ -43,10 +43,10 @@ Axonory enforces module and layer boundaries via the Gradle task `checkBoundarie
 ## Running Checks Before a PR
 
 ```sh
-# Gradle boundaries, KMP tests (JVM + macOS arm64), Android tests, lint, and debug build
-./gradlew --parallel checkBoundaries :shared:allTests :androidApp:testDebugUnitTest :androidApp:lintDebug :androidApp:assembleDebug
+# Gradle boundaries, Detekt, KMP tests (JVM + macOS arm64), Android tests, lint, and debug build
+./gradlew --parallel checkBoundaries :detekt :shared:allTests :androidApp:testDebugUnitTest :androidApp:lintDebug :androidApp:assembleDebug
 
-# macOS app build + Swift adapter and editor contract tests
+# macOS app build (Swift 6) + Swift adapter and editor contract tests
 ./macosApp/build.sh test
 ```
 

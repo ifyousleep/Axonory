@@ -102,6 +102,14 @@ class Workspace(private val store: NoteStore) {
         return create(address, command.noteId, NewNote.Thought(command.text))
     }
 
+    private fun KnowledgeNote.canTriage(): Boolean {
+        val hasInvalidProp = properties.values.any { it == Property.Invalid }
+        val badPriority = property("priority") != Property.Missing && priority == null
+        val badProject = property("project") != Property.Missing && project == null
+        val badTitle = property("title") != Property.Missing && title == null
+        return inboxPreview != null && !hasInvalidProp && !badPriority && !badProject && !badTitle
+    }
+
     fun execute(command: Triage): WriteResult {
         val task = command.kind == Classification.TASK
         if (!validLabel(command.title) || !task && command.priority != null) return WriteResult(Status.FAILED)
@@ -110,11 +118,7 @@ class Workspace(private val store: NoteStore) {
         val project = resolve(command.project) ?: return WriteResult(Status.CONFLICT)
         val note = index!!.get(command.expected.noteId)
         if (note?.version != command.expected) return WriteResult(Status.CONFLICT)
-        if (note.inboxPreview == null || note.properties.values.any { it == Property.Invalid } ||
-            note.property("priority") != Property.Missing && note.priority == null ||
-            note.property("project") != Property.Missing && note.project == null ||
-            note.property("title") != Property.Missing && note.title == null
-        ) return WriteResult(Status.FAILED)
+        if (!note.canTriage()) return WriteResult(Status.FAILED)
 
         val changes = buildMap {
             if (task) put(NoteField.TYPE, "task")
@@ -227,15 +231,19 @@ class Workspace(private val store: NoteStore) {
         return StatusChangeResult(result.status, result.saved?.let { StatusChanged(command, checkNotNull(previous), it) })
     }
 
+    private fun KnowledgeNote.canEdit(field: NoteField, target: String): Boolean {
+        val fits = type == "task" && status != null || field == NoteField.PROJECT && assignable
+        val unchanged = property(field.key) == Property.Scalar(target)
+        val badPriority = field == NoteField.PRIORITY && priority == null && property(field.key) != Property.Missing
+        val badProject = field == NoteField.PROJECT && oddProject
+        return fits && !unchanged && !badPriority && !badProject
+    }
+
     private fun edit(expected: Version, field: NoteField, target: String): WriteResult {
         val snapshot = index ?: return WriteResult(Status.FAILED)
         val note = snapshot.get(expected.noteId)
         if (note?.version != expected) return WriteResult(Status.CONFLICT)
-        val fits = note.type == "task" && note.status != null || field == NoteField.PROJECT && note.assignable
-        if (!fits || note.property(field.key) == Property.Scalar(target) ||
-            field == NoteField.PRIORITY && note.priority == null && note.property(field.key) != Property.Missing ||
-            field == NoteField.PROJECT && note.oddProject
-        ) return WriteResult(Status.FAILED)
+        if (!note.canEdit(field, target)) return WriteResult(Status.FAILED)
 
         return replace(note, mapOf(field to target))
     }

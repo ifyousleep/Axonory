@@ -192,19 +192,21 @@ class BoardController(private val store: NoteStore) {
         if (status != Status.OK) BoardResult(null, BoardReply.UNREAD, status, workspace.problem)
         else BoardResult(board(checkNotNull(workspace.index), project), BoardReply.DONE, status)
 
+    private fun runCommand(change: WorkflowCommand?): Status = when (change) {
+        null -> workspace.rebuild()
+        is ChangeStatus -> workspace.execute(change).status
+        is ChangePriority -> workspace.execute(change).status
+        is AssignProject -> workspace.execute(change).status
+        is CreateProject -> workspace.execute(change).status
+        is Capture -> workspace.execute(change).status
+        // Keyboards append a space after a suggestion. The command itself accepts trimmed titles only.
+        is Triage -> workspace.execute(change.copy(title = change.title.trim())).status
+        is CreateTask -> workspace.execute(change).status
+        is CreateNote -> workspace.execute(change).status
+    }
+
     fun show(project: String?, change: WorkflowCommand?): BoardResult {
-        val status = when (change) {
-            null -> workspace.rebuild()
-            is ChangeStatus -> workspace.execute(change).status
-            is ChangePriority -> workspace.execute(change).status
-            is AssignProject -> workspace.execute(change).status
-            is CreateProject -> workspace.execute(change).status
-            is Capture -> workspace.execute(change).status
-            // Keyboards append a space after a suggestion. The command itself accepts trimmed titles only.
-            is Triage -> workspace.execute(change.copy(title = change.title.trim())).status
-            is CreateTask -> workspace.execute(change).status
-            is CreateNote -> workspace.execute(change).status
-        }
+        val status = runCommand(change)
         val refusal = workspace.problem.takeIf { status != Status.OK && change != null }
         // A first reading takes long, and here nobody could stop it.
         val refreshed = status != Status.OK && change != null && !workspace.unread() && workspace.rebuild() == Status.OK
@@ -215,12 +217,11 @@ class BoardController(private val store: NoteStore) {
         if (captured) confirmed = change.noteId
         // The command is confirmed, but its file could not be read again.
         val index = workspace.index ?: return BoardResult(null, BoardReply.DONE, status, workspace.problem, captured)
-        val board = board(index, project)
         val reply = when {
             !refreshed -> BoardReply.DONE
             change is Capture && index.get(change.noteId) != null -> BoardReply.TAKEN
             else -> BoardReply.REFUSED
         }
-        return BoardResult(board, reply, status, captured = captured, refusal = refusal)
+        return BoardResult(board(index, project), reply, status, captured = captured, refusal = refusal)
     }
 }
