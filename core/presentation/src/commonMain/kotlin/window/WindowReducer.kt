@@ -4,7 +4,7 @@ import com.ifyou.axonory.views.BoardResult
 
 /** What a step has learned. Only the reducer below turns it into a new state. */
 internal sealed interface Seen {
-    class Entered(val arrival: Arrival) : Seen
+    class Entered(val vault: Opened, val others: List<Place>, val atNotes: Set<String>) : Seen
     data object Left : Seen
     /** A step has succeeded. Origin is the row that the window comes back from. */
     class Shown(val screen: Screen, val origin: String? = null, val revealed: String? = null, val stays: Boolean = false) : Seen
@@ -29,8 +29,7 @@ internal sealed interface Seen {
 }
 
 internal fun WindowState.reduce(seen: Seen): WindowState = when (seen) {
-    is Seen.Entered -> WindowState(seen.arrival.vault, seen.arrival.board, columns = columns, atNotes = seen.arrival.atNotes,
-        last = seen.arrival.others.associateBy { it.route.area })
+    is Seen.Entered -> WindowState(seen.vault, columns = columns, atNotes = seen.atNotes, last = seen.others.associateBy { it.route.area })
     Seen.Left -> WindowState(columns = columns)
     is Seen.Shown -> shown(seen.screen, seen.stays).copy(origin = seen.origin, revealed = seen.revealed)
     is Seen.Took -> took(seen.screen)

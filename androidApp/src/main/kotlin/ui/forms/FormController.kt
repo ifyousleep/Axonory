@@ -84,6 +84,8 @@ internal class FormController(private val session: Session, projects: ProjectCon
     /** Opens what an unconfirmed attempt has made after all. */
     fun open(note: KnowledgeNote) = held.send(FormIntent.Open(note))
     fun close() = held.send(FormIntent.Close)
+    /** The window is gone. */
+    fun end() = held.close()
 
     private fun tell(label: FormLabel) {
         when (label) {

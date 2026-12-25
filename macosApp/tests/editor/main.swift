@@ -417,7 +417,7 @@ let fourth = editor.session.board!.inbox.first { $0.text == "четвёртая"
 editor.navigator.go(.inbox, .card(fourth.noteId)); rest(editor)
 editor.inbox.reviews[fourth.noteId] = Review(project: Exact("Двор"), title: "Дважды")
 let aside = editor.inbox.command(for: fourth.noteId)!
-precondition(BoardController(store: core.store).show(project: nil, change: aside).message.isEmpty)
+precondition(Stranger(store: core.store).run(command: aside).message.isEmpty)
 editor.inbox.triage(fourth.noteId); rest(editor)
 precondition(editor.session.place == Place(route: .inbox) && editor.session.trouble == nil && editor.inbox.reviews[fourth.noteId] == nil)
 precondition(editor.writer.message.hasPrefix("Записи больше нет"))
@@ -533,9 +533,9 @@ type(editor.writer.doc!.body, editor)
 // A version that is already old is refused, and the card shows the current one.
 editor.navigator.go(.project(yard), .card(water)); rest(editor)
 let shown = editor.projects.task!
-let other = BoardController(store: core.store)
-_ = other.show(project: nil, change: nil)
-precondition(other.show(project: nil, change: ChangePriority(expected: shown.version, target: .low)).board != nil)
+let other = Stranger(store: core.store)
+_ = other.look()
+precondition(other.run(command: ChangePriority(expected: shown.version, target: .low)).board != nil)
 expected = expected.replacingOccurrences(of: "priority: P1", with: "priority: P3")
 editor.projects.toggle(shown); rest(editor)
 precondition(editor.session.trouble?.id == water && editor.projects.task?.priority == .low && editor.projects.task?.status == .open)
@@ -583,8 +583,8 @@ precondition(editor.forms.problems(in: editor.forms.form!).file == "Уберит
 editor.forms.form!.custom = nil
 editor.forms.form!.title = "Потерянная"
 let lost = editor.forms.form!
-let other2 = BoardController(store: core.store)
-precondition(other2.show(project: nil, change: CreateTask(destination: Paths.shared.document(vault: first, path: lost.path)!,
+let other2 = Stranger(store: core.store)
+precondition(other2.run(command: CreateTask(destination: Paths.shared.document(vault: first, path: lost.path)!,
     project: editor.session.board!.destinations.first { $0.project == "Двор" }!.version, title: "Потерянная", priority: .low, noteId: lost.id)).board != nil)
 editor.forms.submit(lost); rest(editor)
 precondition(editor.forms.made(lost)?.path == lost.path && editor.forms.refused!.hasPrefix("Файл уже создан") && !editor.forms.ready(lost))
@@ -1293,7 +1293,11 @@ editor.navigator.resume()
 editor.navigator.go(.folder(Exact(""))); rest(editor)
 precondition(editor.session.reading == nil && editor.session.place?.route == .folder(Exact("")))
 precondition(editor.session.board?.taskCount == 600 && editor.session.lists.inbox.map(\.text) == ["не ждёт"])
-// The next start shows the lists before it looks at the files.
+// The next start shows the lists before it looks at the files. The window before it is gone and hears nothing more.
+let closed = editor, parting = closed.session.state
+closed.close()
+closed.navigator.go(.inbox); rest(closed)
+precondition(closed.session.state === parting && closed.session.place?.route == .folder(Exact("")))
 editor = Editor()
 spin { editor.session.store != nil }
 precondition(editor.session.board?.taskCount == 600 && editor.session.reading == nil)

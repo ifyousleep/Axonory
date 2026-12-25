@@ -55,10 +55,10 @@ import VaultCore
                 throw error
             }
             guard let next else { return Found(arrival: nil) }
-            let controller = (next.browser as? WorkingBrowser)?.scenarios()
-            let start = Place(route: controller == nil ? .folder(Exact("")) : .inbox)
+            let working = next.browser as? WorkingBrowser
+            let start = Place(route: working == nil ? .folder(Exact("")) : .inbox)
             let place = Place.load(next.key, from: .standard) ?? start
-            return Found(arrival: Arrival(vault: OpenVault(next.key, next.browser), board: controller, place: place.core, others: [], atNotes: [],
+            return Found(arrival: Arrival(vault: OpenVault(next.key, next.browser), store: working?.store, place: place.core, others: [], atNotes: [],
                                           whole: false, greeting: arrived))
         }
 

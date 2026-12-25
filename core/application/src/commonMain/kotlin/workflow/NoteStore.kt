@@ -48,18 +48,18 @@ interface NoteStore {
     @HiddenFromObjC fun holds(version: Version): Boolean
     /** A taken id or path is a conflict, also after an attempt that was never confirmed.
      * A store with folders refuses a path in a missing one. */
-    @HiddenFromObjC fun create(noteId: String, path: String, content: NewNote): Written
+    @RunsCommands @HiddenFromObjC fun create(noteId: String, path: String, content: NewNote): Written
     /** Everything else in the note stays as it was. A note without properties can get a project, which adds a header. */
-    @HiddenFromObjC fun change(note: KnowledgeNote, fields: Map<NoteField, String>): Written
+    @RunsCommands @HiddenFromObjC fun change(note: KnowledgeNote, fields: Map<NoteField, String>): Written
     /** Whether the text of the note takes such a change. Nothing is written. */
     @HiddenFromObjC fun accepts(note: KnowledgeNote, fields: Map<NoteField, String>): Boolean
     /** The same note under another path. Its text and id stay. A taken path is a conflict. */
-    @HiddenFromObjC fun move(version: Version, path: String): Written
+    @RunsCommands @HiddenFromObjC fun move(version: Version, path: String): Written
     /** To the trash. A repeated step succeeds, as do the two below. */
-    @HiddenFromObjC fun delete(version: Version): Written
+    @RunsCommands @HiddenFromObjC fun delete(version: Version): Written
     /** The note may come back under another path when its own is taken. */
-    @HiddenFromObjC fun restore(version: Version): Written
-    @HiddenFromObjC fun purge(version: Version): Written
+    @RunsCommands @HiddenFromObjC fun restore(version: Version): Written
+    @RunsCommands @HiddenFromObjC fun purge(version: Version): Written
     /** The newest deletion first, with its time. A damaged note comes as null. */
     @HiddenFromObjC fun trash(visit: (Version, Long, KnowledgeNote?) -> Unit): Scan
 }

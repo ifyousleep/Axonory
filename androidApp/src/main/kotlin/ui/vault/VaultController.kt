@@ -18,7 +18,6 @@ import com.ifyou.axonory.ui.Session
 import com.ifyou.axonory.ui.joined
 import com.ifyou.axonory.ui.notes.Mark
 import com.ifyou.axonory.ui.notes.NoteController
-import com.ifyou.axonory.views.BoardController
 import com.ifyou.axonory.views.BoardResult
 import com.ifyou.axonory.window.*
 
@@ -90,7 +89,7 @@ internal class VaultController(
             val working = next as? WorkingBrowser
             back = before?.takeIf { it.vault == next.key }
             val place = back?.place ?: Place(if (working == null) Route.Folder("") else Route.Inbox)
-            return Found(Arrival(next, working?.let { BoardController(it.store) }, place,
+            return Found(Arrival(next, working?.store, place,
                 listOfNotNull(back?.let { Place(Route.Folder(it.folder)) }), back?.atNotes.orEmpty(), back?.whole == true,
                 working?.location?.path?.takeIf { found }?.let { "Хранилище открыто: $it." }))
         }

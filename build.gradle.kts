@@ -29,12 +29,11 @@ val apps = listOf(
 val bypass = Regex("\\b(own|store|browser)[?!]?\\.vault\\b")
 // A second queue would break the order of the only writer.
 val queues = Regex("\\bExecutors\\.|\\bDispatchQueue\\(label")
-val writers = setOf("androidApp/src/main/kotlin/MainActivity.kt", "macosApp/ui/Writer.swift")
+val writers = setOf("androidApp/src/main/kotlin/EditorModel.kt", "macosApp/ui/Writer.swift")
 
-// The shared stores alone run the commands and change what the window shows. An app opens the scenarios of a vault and hands them over.
-val commands = Regex("\\b(ChangeStatus|ChangePriority|AssignProject|CreateTask|CreateNote|CreateProject|Triage|Delete|Capture)\\(|" +
-    "\\b(BoardController|scenarios)\\b|\\bnotes[?!]*\\.(create|rename)\\(")
-val doors = setOf("androidApp/src/main/kotlin/ui/vault/VaultController.kt", "macosApp/ui/vault/VaultController.swift")
+// The shared stores alone run the commands. The compiler sees to that: what runs them needs the consent of RunsCommands in Kotlin
+// and is hidden from Swift. An app must not give this consent. Files of a vault are made and renamed by the stores, too.
+val commands = Regex("\\bRunsCommands\\b|\\bnotes[?!]*\\.(create|rename)\\(")
 // Screens read the state of the window. What changes it is an intent, which a controller sends. The only question is where a project opens.
 val orders = Regex("\\beditor\\.session\\.(?!home\\()\\w+\\(|\\beditor\\.session\\.(window|desk)\\b")
 
@@ -85,7 +84,7 @@ val checkBoundaries = tasks.register("checkBoundaries") {
                 (app.disk.find(code) ?: bypass.find(code))?.let { problems += "$place must leave ${it.value} to the folder files" }
                 orders.find(code)?.let { problems += "$place must ask a controller instead of ${it.value}" }
                 val file = place.substringBeforeLast(':')
-                if (file !in doors) commands.find(code)?.let { problems += "$place must send an intent instead of ${it.value}" }
+                commands.find(code)?.let { problems += "$place must send an intent instead of ${it.value}" }
                 if (file !in writers && queues.containsMatchIn(code)) problems += "$place must not have a queue of its own"
             }
         }

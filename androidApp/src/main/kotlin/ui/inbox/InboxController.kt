@@ -31,6 +31,9 @@ internal class InboxController(private val session: Session) {
         unsent.result?.let { if (it.pending) STILL_READING else it.message }.orEmpty().ifBlank { lost }.ifBlank { "Запись не подтверждена" }
     }
 
+    /** The window is gone. */
+    fun end() = held.close()
+
     fun startThought() {
         if (writer.busy || writer.document != null || !session.state.working) return
         session.send(WindowIntent.Quiet)

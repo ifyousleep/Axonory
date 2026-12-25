@@ -10,9 +10,13 @@ import com.ifyou.axonory.presentation.Feature
 internal class Held<Intent : Any, State : Any, Label : Any>(private val feature: Feature<Intent, State, Label>, label: (Label) -> Unit) {
     var state by mutableStateOf(feature.state)
         private set
-    init { feature.watch({ state = it }, label) }
+    private val watch = feature.watch({ state = it }, label)
 
     fun send(intent: Intent) = feature.accept(intent)
+    fun close() {
+        watch.stop()
+        feature.close()
+    }
 }
 
 /** A text of a shared store in its field. The store knows neither the cursor nor the selection. */

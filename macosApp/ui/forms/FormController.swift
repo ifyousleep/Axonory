@@ -16,6 +16,9 @@ typealias FormHeld = Held<any FormIntent, FormState, any FormLabel>
         held = FormHeld(FormStore(window: session.window, cards: projects.store, inbox: inbox.store, untitled: TextsKt.UNTITLED)) { [weak self] in self?.tell($0) }
     }
 
+    /// The window is gone.
+    func end() { held.close() }
+
     var form: Form? {
         get { held.state.form.map(Form.init) }
         set { held.send(newValue.map { FormIntentEdit(form: $0.core) } ?? FormIntentClose.shared) }

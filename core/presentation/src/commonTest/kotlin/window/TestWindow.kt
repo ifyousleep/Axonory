@@ -119,7 +119,7 @@ internal class TestWindow(columns: Boolean, private val shelf: Shelf = Shelf(Dis
     }
 
     fun enter(place: Place = Place(Route.Inbox), others: List<Place> = emptyList(), atNotes: Set<String> = emptySet(), shelf: Shelf = this.shelf) = send(WindowIntent.Enter(object : Door {
-        override fun open() = Found(Arrival(shelf, BoardController(shelf.vault.store), place, others, atNotes, whole = false, greeting = null))
+        override fun open() = Found(Arrival(shelf, shelf.vault.store, place, others, atNotes, whole = false, greeting = null))
         override fun leaving() = Unit
         override fun entered(arrival: Arrival?, lists: BoardResult?) = Unit
         override fun failed() = Unit

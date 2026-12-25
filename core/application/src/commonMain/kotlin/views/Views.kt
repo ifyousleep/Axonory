@@ -6,6 +6,7 @@ import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.knowledge.*
 import com.ifyou.axonory.workflow.*
 import kotlin.concurrent.Volatile
+import kotlin.native.HiddenFromObjC
 
 class TaskRow(note: KnowledgeNote) {
     val label = listOfNotNull(note.priority?.token, note.title, note.path).joinToString(" · ")
@@ -142,6 +143,8 @@ class Removed(val done: Boolean, val outcome: RemovalOutcome, val result: BoardR
 
 /** One instance per open vault. Show without a command looks for edits from outside in all files, as does check.
  * Everything else knows only what the app itself has changed, which hardly takes longer in a large vault. */
+@RunsCommands
+@HiddenFromObjC
 class BoardController(private val store: NoteStore) {
     private val workspace = Workspace(store)
 

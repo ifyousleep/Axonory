@@ -5,6 +5,7 @@ import com.ifyou.axonory.notes.*
 import com.ifyou.axonory.presentation.*
 import com.ifyou.axonory.vault.*
 import com.ifyou.axonory.views.*
+import com.ifyou.axonory.workflow.NoteStore
 
 /** An open vault as the platform knows it. */
 interface Browser {
@@ -60,7 +61,10 @@ interface Desk : Queue {
 
 /** A vault that is about to be shown. */
 class Arrival(
-    val vault: Browser, val board: BoardController?, val place: Place,
+    val vault: Browser,
+    /** The notes for the scenarios. Null for the demo, which has none. */
+    val store: NoteStore?,
+    val place: Place,
     /** The last places in the other parts of the window. */
     val others: List<Place>,
     /** Projects that were left at their notes. */

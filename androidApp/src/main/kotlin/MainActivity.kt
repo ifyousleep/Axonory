@@ -1,6 +1,5 @@
 package com.ifyou.axonory
 
-import android.app.Application
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
@@ -8,12 +7,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.material3.Surface
-import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.viewModelScope
-import com.ifyou.axonory.files.Vaults
-import com.ifyou.axonory.ui.Editor
-import com.ifyou.axonory.ui.Saved
 import com.ifyou.axonory.ui.VaultScreen
 import com.ifyou.axonory.ui.common.AxonoryTheme
 
@@ -53,16 +46,4 @@ class MainActivity : ComponentActivity() {
             AxonoryTheme { Surface { VaultScreen(model.editor) } }
         }
     }
-}
-
-private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
-
-/** Keeps the editor while the activity is recreated and its place while the process is. */
-class EditorModel(app: Application, saved: SavedStateHandle) : AndroidViewModel(app) {
-    /** The user may have been in another app, which a rotation is not. */
-    internal var away = true
-    internal val editor = Editor(viewModelScope, worker, Vaults(app), Saved.from(saved["place"]))
-    init { saved.setSavedStateProvider("place") { editor.vaults.place.bundle() } }
-
-    override fun onCleared() = editor.close()
 }

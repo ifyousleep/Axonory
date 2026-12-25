@@ -2,8 +2,11 @@ package com.ifyou.axonory.workflow
 
 import com.ifyou.axonory.knowledge.*
 import com.ifyou.axonory.vault.*
+import kotlin.native.HiddenFromObjC
 
 /** Confined with its store to one serial worker. Hand immutable projections to the UI. */
+@RunsCommands
+@HiddenFromObjC
 class Workspace(private val store: NoteStore) {
     var index: KnowledgeIndex? = null
         private set

@@ -108,11 +108,13 @@ class InboxStore(window: WindowStore) : Feature<InboxIntent, InboxState, InboxLa
         }
     }
 ) {
-    init {
-        // A deleted record needs its fields no more.
-        window.watch({}) { label ->
-            if (label is WindowLabel.Gone && label.removed.done) (label.command as? Delete)?.let { accept(InboxIntent.Edit(it.expected.noteId, null)) }
-        }
+    /** A deleted record needs its fields no more. */
+    private val deletions = window.watch({}) { label ->
+        if (label is WindowLabel.Gone && label.removed.done) (label.command as? Delete)?.let { accept(InboxIntent.Edit(it.expected.noteId, null)) }
+    }
+    override fun close() {
+        deletions.stop()
+        super.close()
     }
 }
 
@@ -151,7 +153,7 @@ private class InboxSteps(window: WindowSteps) : VaultSteps<InboxIntent, InboxSta
     /** Leaves the window alone: the open note keeps its text, cursor and undo history. */
     private fun capture() {
         val now = window.now
-        val scenarios = now.scenarios ?: return
+        val scenarios = window.scenarios ?: return
         val reader = window.reader() ?: return
         val place = now.place ?: return
         if (desk.busy || thought.blank || thought.checking) return
