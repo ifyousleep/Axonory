@@ -1,0 +1,116 @@
+config:
+  validation: false
+
+complexity:
+  active: true
+  ComplexCondition:
+    active: true
+    allowedConditions: 3
+  CyclomaticComplexMethod:
+    active: true
+    allowedComplexity: 20
+    ignoreSingleWhenExpression: true
+    ignoreAnnotated: ['Composable']
+  LongMethod:
+    active: false
+  LongParameterList:
+    active: false
+  NestedBlockDepth:
+    active: true
+    allowedDepth: 4
+  TooManyFunctions:
+    active: false
+  LargeClass:
+    active: false
+
+coroutines:
+  active: true
+
+empty-blocks:
+  active: true
+  # Detekt 2.0.0-alpha.8 reports false positives on single-branch `if (...) ...;` statements.
+  EmptyElseBlock:
+    active: false
+
+exceptions:
+  active: true
+  TooGenericExceptionCaught:
+    active: false
+  SwallowedException:
+    active: false
+  ThrowsCount:
+    active: false
+  InstanceOfCheckForException:
+    active: false
+
+naming:
+  active: false
+
+performance:
+  active: true
+  SpreadOperator:
+    active: false
+
+potential-bugs:
+  active: true
+  CastToNullableType:
+    active: false
+
+style:
+  active: true
+  ForbiddenComment:
+    active: false
+  MagicNumber:
+    active: false
+  MaxLineLength:
+    active: false
+  ReturnCount:
+    active: false
+  WildcardImport:
+    active: false
+  NewLineAtEndOfFile:
+    active: false
+  UseCheckOrError:
+    active: false
+  UseRequire:
+    active: false
+  DestructuringDeclarationWithTooManyEntries:
+    active: false
+  ThrowsCount:
+    active: false
+  UnusedPrivateMember:
+    active: true
+  UnusedImports:
+    active: true
+  LoopWithTooManyJumpStatements:
+    active: false
+  BracesOnIfStatements:
+    active: false
+  BracesOnWhenStatements:
+    active: false
+  MultilineExpressionWrapping:
+    active: false
+  CascadingCallWrapping:
+    active: false
+  SpacingBetweenPackageAndImports:
+    active: false
+  TrailingWhitespace:
+    active: false
+  OptionalAbstractKeyword:
+    active: false
+  UnusedParameter:
+    active: false
+  FunctionOnlyReturningConstant:
+    active: false
+  ExplicitItIfAlreadyReturned:
+    active: false
+  UnnecessaryAbstractClass:
+    active: false
+  VariableNaming:
+    active: false
+  UnnecessaryInnerClass:
+    active: false
+  MayBeConst:
+    active: false
+  StringShouldBeRawString:
+    active: true

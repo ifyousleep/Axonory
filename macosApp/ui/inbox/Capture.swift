@@ -55,6 +55,7 @@ private struct CaptureForm: View {
 }
 
 /// One small window above the main one. Closing it only hides the text.
+@MainActor
 final class CapturePanel: NSObject, NSWindowDelegate {
     private let editor: Editor
     private lazy var panel: NSPanel = {

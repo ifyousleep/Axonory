@@ -8,33 +8,39 @@ internal class Header(
     val body: Int,
     private val ranges: Map<String, IntRange>
 ) {
+    private fun validScalarValue(key: String, value: String): Boolean = when (key) {
+        "priority" -> Priority.entries.any { it.token == value }
+        "type" -> value == "task"
+        "status" -> value == "filed" || TaskStatus.entries.any { it.token == value }
+        "project", "title" -> value.isNotBlank()
+        else -> false
+    }
+
+    private fun renderPatch(source: String, key: String, value: String, quote: Boolean): String? {
+        val span = ranges[key] ?: return insertField(source, key, value, quote)
+        val raw = when (source[span.first - 1]) {
+            '\'' -> value.replace("'", "''")
+            '"' -> value.replace("\\", "\\\\").replace("\"", "\\\"")
+            else -> if (quote) yamlString(value) else value
+        }
+        return source.replaceRange(span, raw)
+    }
+
+    private fun insertField(source: String, key: String, value: String, quote: Boolean): String? {
+        if (key in values) return null
+        val line = source.indexOf('\n') + 1
+        if (line == 0) return null
+        val newline = if (source[line - 2] == '\r') "\r\n" else "\n"
+        val raw = if (quote) yamlString(value) else value
+        return source.replaceRange(line, line, "$key: $raw$newline")
+    }
+
     fun patch(source: String, key: String, value: String): String? {
         val start = if (source.startsWith('\uFEFF')) 1 else 0
         if (body == start) return if (key == "project" && value.isNotBlank()) headed(source, start, key, value) else null
-        when (key) {
-            "priority" -> if (Priority.entries.none { it.token == value }) return null
-            "type" -> if (value != "task") return null
-            "status" -> if (value != "filed" && TaskStatus.entries.none { it.token == value }) return null
-            "project", "title" -> if (value.isBlank()) return null
-            else -> return null
-        }
+        if (!validScalarValue(key, value)) return null
         val quote = key == "project" || key == "title"
-        val span = ranges[key]
-        val changed = if (span == null) {
-            if (key in values) return null
-            val line = source.indexOf('\n') + 1
-            if (line == 0) return null
-            val newline = if (source[line - 2] == '\r') "\r\n" else "\n"
-            val raw = if (quote) yamlString(value) else value
-            source.replaceRange(line, line, "$key: $raw$newline")
-        } else {
-            val raw = when (source[span.first - 1]) {
-                '\'' -> value.replace("'", "''")
-                '"' -> value.replace("\\", "\\\\").replace("\"", "\\\"")
-                else -> if (quote) yamlString(value) else value
-            }
-            source.replaceRange(span, raw)
-        }
+        val changed = renderPatch(source, key, value, quote) ?: return null
         return changed.takeIf { parseHeader(it)?.values == values + (key to Property.Scalar(value)) }
     }
 
@@ -51,6 +57,9 @@ internal fun yamlString(value: String) = "'" + value.replace("'", "''") + "'"
 
 private const val BLANK = " \t"
 private const val INDICATORS = ",[]{}#&*!|>'\"%@`"
+private val ESCAPED_CHARS = charArrayOf(
+    '\u0000', '\u0007', '\b', '\t', '\t', '\n', '\u000B', '\u000C', '\r', '\u001B', ' ', '"', '/', '\\', '\u0085', '\u00A0', '\u2028', '\u2029',
+)
 private val empty = setOf("~", "null", "Null", "NULL")
 private fun String.blank() = all { it in BLANK }
 /** Blank lines and those with nothing but a comment. */
@@ -79,6 +88,10 @@ private class ValueReader(private val line: String, var pos: Int) {
 
     private fun comment() = line[pos] == '#' && (pos == 0 || line[pos - 1] in BLANK)
 
+    private fun endsInList(inList: Boolean) = endsInListChar(inList, line[pos])
+
+    private fun endsInListChar(inList: Boolean, ch: Char) = inList && ch in ",[]{}"
+
     private fun quoted(): Token {
         val quote = line[pos]
         val start = ++pos
@@ -103,9 +116,9 @@ private class ValueReader(private val line: String, var pos: Int) {
         val sign = line[pos++]
         val size = when (sign) { 'x' -> 2; 'u' -> 4; 'U' -> 8; else -> 0 }
         if (size == 0) {
-            val at = "0abt\tnvfre \"/\\N_LP".indexOf(sign)
+            val at = """0abt	nvfre "/\N_LP""".indexOf(sign)
             require(at >= 0)
-            value.append("\u0000\u0007\b\t\t\n\u000B\u000C\r\u001B \"/\\\u0085\u00A0\u2028\u2029"[at])
+            value.append(ESCAPED_CHARS[at])
             return
         }
         val digits = line.substring(pos, pos + size)
@@ -123,9 +136,11 @@ private class ValueReader(private val line: String, var pos: Int) {
         val first = line[pos]
         if (first == '\'' || first == '"') return quoted()
         val next = line.getOrNull(pos + 1)
-        require(first !in INDICATORS && (first !in "-?:" || next != null && next !in BLANK && !(inList && next in ",[]{}")))
+        val validNext = next != null && next !in BLANK && !endsInListChar(inList, next)
+        val isPlainStart = first !in INDICATORS && (first !in "-?:" || validNext)
+        require(isPlainStart)
         val start = pos
-        while (pos < line.length && !comment() && !(inList && line[pos] in ",[]{}")) pos++
+        while (pos < line.length && !comment() && !endsInList(inList)) pos++
         val raw = line.substring(start, pos).trimEnd(' ', '\t')
         require(": " !in raw && ":\t" !in raw && !raw.endsWith(':'))
         return Token(start until start + raw.length, raw, true)
@@ -278,15 +293,7 @@ internal fun parseHeader(source: String): Header? = try {
     null
 }
 
-/** Only comments, keys and items of a list may stand at the very left. All the rest belongs to the key above,
- * so a value that is not understood cannot hide where the next one begins. */
-private fun readHeader(source: String): Header {
-    val start = if (source.startsWith('\uFEFF')) 1 else 0
-    val body = bodyStart(source)
-    val fields = mutableMapOf<String, Property>()
-    val ranges = mutableMapOf<String, IntRange>()
-    // Without the closing line the first one is a rule above the text.
-    if (body == start) return Header(fields, start, ranges)
+private fun splitHeaderLines(source: String, start: Int, body: Int): MutableList<Pair<Int, String>> {
     require(body - start <= 65536)
     val lines = mutableListOf<Pair<Int, String>>()
     var offset = source.indexOf('\n', start) + 1
@@ -298,6 +305,33 @@ private fun readHeader(source: String): Header {
         offset = end + 1
     }
     lines.removeAt(lines.lastIndex) // the closing line
+    return lines
+}
+
+private fun parsePropertyValue(
+    written: Boolean,
+    rest: String,
+    below: List<String>,
+    reader: ValueReader,
+    base: Int,
+    recordRange: (IntRange) -> Unit,
+): Property = when {
+    !written -> nested(below)
+    rest[0] in "|>" -> folded(rest, below)
+    below.all { it.silent() } -> reader.read { recordRange(base + it.first .. base + it.last) } ?: Property.Invalid
+    else -> joined(rest, below.dropLastWhile { it.silent() })
+}
+
+/** Only comments, keys and items of a list may stand at the very left. All the rest belongs to the key above,
+ * so a value that is not understood cannot hide where the next one begins. */
+private fun readHeader(source: String): Header {
+    val start = if (source.startsWith('\uFEFF')) 1 else 0
+    val body = bodyStart(source)
+    val fields = mutableMapOf<String, Property>()
+    val ranges = mutableMapOf<String, IntRange>()
+    // Without the closing line the first one is a rule above the text.
+    if (body == start) return Header(fields, start, ranges)
+    val lines = splitHeaderLines(source, start, body)
     val keys = mutableSetOf<String>()
     var next = 0
     while (next < lines.size) {
@@ -309,15 +343,15 @@ private fun readHeader(source: String): Header {
         require(keys.add(key.lowercase()))
         val written = reader.more()
         val from = next
-        while (next < lines.size && lines[next].second.let { it.blank() || it[0] in BLANK || !written && (it.item() || it[0] == '#') }) next++
+        while (next < lines.size && lines[next].second.belongsToKey(written)) next++
         val below = lines.subList(from, next).map { it.second }
-        val rest = line.drop(reader.pos)
-        fields[key] = when {
-            !written -> nested(below)
-            rest[0] in "|>" -> folded(rest, below)
-            below.all { it.silent() } -> reader.read { ranges[key] = base + it.first .. base + it.last } ?: Property.Invalid
-            else -> joined(rest, below.dropLastWhile { it.silent() })
-        }
+        fields[key] = parsePropertyValue(written, line.drop(reader.pos), below, reader, base) { ranges[key] = it }
     }
     return Header(fields, body, ranges)
+}
+
+private fun String.belongsToKey(written: Boolean): Boolean {
+    val indented = blank() || this[0] in BLANK
+    val nestedEntry = !written && (item() || this[0] == '#')
+    return indented || nestedEntry
 }

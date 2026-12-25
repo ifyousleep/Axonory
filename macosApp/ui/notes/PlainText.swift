@@ -44,6 +44,7 @@ struct PlainText: NSViewRepresentable {
         }
     }
 
+    @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: PlainText
         let undo = UndoManager()

@@ -8,7 +8,9 @@ kotlin {
         binaries.framework {
             baseName = "VaultCore"
             isStatic = true
-            for (module in listOf(":core:domain", ":core:application", ":core:presentation", ":core:data", ":shared")) export(project(module))
+            for (module in listOf(":core:domain", ":core:application", ":core:presentation", ":core:data", ":shared")) {
+                export(project.dependencies.project(module))
+            }
         }
     }
     compilerOptions { optIn.addAll("kotlin.experimental.ExperimentalObjCRefinement", "com.ifyou.axonory.workflow.RunsCommands") }

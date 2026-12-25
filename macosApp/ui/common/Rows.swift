@@ -93,18 +93,21 @@ extension Observable where Self: AnyObject {
 
 extension Binding {
     /// Lists and pickers may report a choice in the middle of a window update, where nothing may be published.
-    static func choice(_ get: @escaping () -> Value, _ set: @escaping (Value) -> Void) -> Binding {
+    @MainActor static func choice(_ get: @escaping @MainActor () -> Value, _ set: @escaping @MainActor (Value) -> Void) -> Binding {
         _ = get() // the view follows it
-        return Binding(get: get, set: { value in DispatchQueue.main.async { set(value) } })
+        return Binding(get: get, set: { value in
+            nonisolated(unsafe) let next = value
+            DispatchQueue.main.async { set(next) }
+        })
     }
 }
 
 /// SwiftUI disables a control in the middle of its own update. A focused control then asks the window
 /// for the next field, SwiftUI has to answer from the unfinished update and never returns. So it waits.
-private final class Patience {
+@MainActor private final class Patience {
     private var held = false, wanted = true
 
-    func want(_ value: Bool, _ control: NSControl, set: @escaping (Bool) -> Void) {
+    func want(_ value: Bool, _ control: NSControl, set: @escaping @MainActor (Bool) -> Void) {
         wanted = value
         DispatchQueue.main.async { [weak self, weak control] in
             if let self, let control { self.apply(control, set) }

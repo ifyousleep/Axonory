@@ -1,6 +1,5 @@
 package com.ifyou.axonory.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -22,7 +21,11 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import com.ifyou.axonory.R
+import com.ifyou.axonory.files.AppearancePreferences
 import com.ifyou.axonory.files.DOCUMENTS_TREE_URI
 import com.ifyou.axonory.ui.forms.CreationScreen
 import com.ifyou.axonory.ui.forms.PathScreen
@@ -53,7 +56,7 @@ private sealed interface ScreenKey : NavKey {
 }
 
 @Composable
-internal fun VaultScreen(editor: Editor) {
+internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = null) {
     val doc = editor.notes.document
     val enabled = !editor.busy
     val canceledMessage = stringResource(R.string.selection_canceled)
@@ -115,7 +118,7 @@ internal fun VaultScreen(editor: Editor) {
                 thought != null -> ScreenKey.Capture
                 form != null -> ScreenKey.Form
                 place?.route == Route.Trash -> ScreenKey.Trash
-                doc != null && !panes -> ScreenKey.NoteEditor
+                doc != null -> ScreenKey.NoteEditor
                 entry != null -> ScreenKey.Review(entry)
                 place?.project != null || place?.route == Route.Loose -> ScreenKey.Project
                 else -> ScreenKey.Home
@@ -123,21 +126,28 @@ internal fun VaultScreen(editor: Editor) {
             val backStack = remember(active) {
                 if (active == ScreenKey.Home) listOf(ScreenKey.Home) else listOf(ScreenKey.Home, active)
             }
+            val twoPaneStrategy = rememberTwoPaneSceneStrategy<ScreenKey>(enabled = panes)
+            val navState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
             // The forms and the review ask before they go and have handlers of their own.
-            BackHandler(active == ScreenKey.Home && (place?.back(editor.session.own != null) != null || editor.busy)) {
-                if (enabled) editor.navigator.back()
-            }
+            NavigationBackHandler(
+                state = navState,
+                isBackEnabled = active == ScreenKey.Home && (place?.back(editor.session.own != null) != null || editor.busy),
+                onBackCompleted = { if (enabled) editor.navigator.back() },
+            )
             NavDisplay(
                 backStack = backStack,
                 onBack = { if (enabled) editor.navigator.back() },
+                sceneStrategy = twoPaneStrategy,
                 transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(150)) },
                 popTransitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(150)) },
                 entryProvider = entryProvider {
-                    entry<ScreenKey.Home> { VaultHome(editor, lists, panes, actions) }
+                    entry<ScreenKey.Home>(metadata = TwoPaneScene.listPane()) {
+                        VaultHome(editor, lists, actions, appearance)
+                    }
                     entry<ScreenKey.Project> { ProjectScreen(editor, lists) }
                     entry<ScreenKey.Review> { key -> ReviewScreen(editor, key.entryId) }
-                    entry<ScreenKey.NoteEditor> {
-                        doc?.let { NoteEditor(editor, it) }
+                    entry<ScreenKey.NoteEditor>(metadata = TwoPaneScene.detailPane()) {
+                        doc?.let { NoteEditor(editor, it, beside = panes) }
                     }
                     entry<ScreenKey.Trash> { TrashScreen(editor) }
                     entry<ScreenKey.Form> {

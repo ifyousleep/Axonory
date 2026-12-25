@@ -42,6 +42,7 @@ import com.ifyou.axonory.notes.Document
 import com.ifyou.axonory.trash.TrashIntent
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.common.AppIcon
+import com.ifyou.axonory.ui.common.LocalEditorFontSize
 import com.ifyou.axonory.ui.common.StatusPill
 import com.ifyou.axonory.ui.common.aboveBar
 import com.ifyou.axonory.window.Route
@@ -201,41 +202,24 @@ private fun applyMarkdownAction(value: TextFieldValue, action: MarkdownAction): 
     val start = value.selection.min.coerceIn(0, text.length)
     val end = value.selection.max.coerceIn(0, text.length)
     val selected = text.substring(start, end)
-    fun replace(replacement: String, cursorStart: Int, cursorEnd: Int = cursorStart) =
-        TextFieldValue(text.replaceRange(start, end, replacement), TextRange(cursorStart, cursorEnd))
+    fun wrap(prefix: String, suffix: String): TextFieldValue {
+        val replacement = "$prefix$selected$suffix"
+        val cursor = if (selected.isEmpty()) TextRange(start + prefix.length) else TextRange(start, start + replacement.length)
+        return TextFieldValue(text.replaceRange(start, end, replacement), cursor)
+    }
+    fun prefixLine(prefix: String): TextFieldValue {
+        val lineStart = text.lastIndexOf('\n', (start - 1).coerceAtLeast(0)).let { if (it < 0 || start == 0) 0 else it + 1 }
+        return TextFieldValue(text.replaceRange(lineStart, lineStart, prefix), TextRange(start + prefix.length, end + prefix.length))
+    }
 
     return when (action) {
-        MarkdownAction.HEADING -> {
-            val lineStart = text.lastIndexOf('\n', (start - 1).coerceAtLeast(0)).let { if (it < 0 || start == 0) 0 else it + 1 }
-            val next = text.replaceRange(lineStart, lineStart, "## ")
-            TextFieldValue(next, TextRange(start + 3, end + 3))
-        }
-        MarkdownAction.BOLD -> {
-            val replacement = "**$selected**"
-            if (selected.isEmpty()) replace(replacement, start + 2) else replace(replacement, start, start + replacement.length)
-        }
-        MarkdownAction.ITALIC -> {
-            val replacement = "*$selected*"
-            if (selected.isEmpty()) replace(replacement, start + 1) else replace(replacement, start, start + replacement.length)
-        }
-        MarkdownAction.CODE -> {
-            val replacement = "`$selected`"
-            if (selected.isEmpty()) replace(replacement, start + 1) else replace(replacement, start, start + replacement.length)
-        }
-        MarkdownAction.WIKI_LINK -> {
-            val replacement = "[[$selected]]"
-            if (selected.isEmpty()) replace(replacement, start + 2) else replace(replacement, start, start + replacement.length)
-        }
-        MarkdownAction.BULLET -> {
-            val lineStart = text.lastIndexOf('\n', (start - 1).coerceAtLeast(0)).let { if (it < 0 || start == 0) 0 else it + 1 }
-            val next = text.replaceRange(lineStart, lineStart, "- ")
-            TextFieldValue(next, TextRange(start + 2, end + 2))
-        }
-        MarkdownAction.CHECKBOX -> {
-            val lineStart = text.lastIndexOf('\n', (start - 1).coerceAtLeast(0)).let { if (it < 0 || start == 0) 0 else it + 1 }
-            val next = text.replaceRange(lineStart, lineStart, "- [ ] ")
-            TextFieldValue(next, TextRange(start + 6, end + 6))
-        }
+        MarkdownAction.HEADING -> prefixLine("## ")
+        MarkdownAction.BULLET -> prefixLine("- ")
+        MarkdownAction.CHECKBOX -> prefixLine("- [ ] ")
+        MarkdownAction.BOLD -> wrap("**", "**")
+        MarkdownAction.ITALIC -> wrap("*", "*")
+        MarkdownAction.CODE -> wrap("`", "`")
+        MarkdownAction.WIKI_LINK -> wrap("[[", "]]")
     }
 }
 
@@ -417,10 +401,12 @@ private fun TextArea(editor: Editor, writable: Boolean, modifier: Modifier, bott
             )
         )
     }
+    val fontSize = LocalEditorFontSize.current
+    val lineHeight = fontSize * 1.6f
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val height = maxHeight
         // About 72 characters of the editor font.
-        val width = with(LocalDensity.current) { (17.sp * 38).toDp() } + 40.dp
+        val width = with(LocalDensity.current) { (fontSize * 38).toDp() } + 40.dp
         key(session) {
             val scroll = remember { ScrollState(0) }
             val focus = remember { FocusRequester() }
@@ -460,8 +446,8 @@ private fun TextArea(editor: Editor, writable: Boolean, modifier: Modifier, bott
                     onTextLayout = { layout.value = it },
                     visualTransformation = transformation,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(
-                        fontSize = 17.sp,
-                        lineHeight = 27.sp,
+                        fontSize = fontSize,
+                        lineHeight = lineHeight,
                         color = MaterialTheme.colorScheme.onSurface,
                     ),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -469,7 +455,7 @@ private fun TextArea(editor: Editor, writable: Boolean, modifier: Modifier, bott
                         Box {
                             if (editor.notes.draft.text.isEmpty()) Text(
                                 stringResource(R.string.editor_placeholder),
-                                fontSize = 17.sp,
+                                fontSize = fontSize,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             field()

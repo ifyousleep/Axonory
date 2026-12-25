@@ -1,6 +1,7 @@
 import Foundation
 import CryptoKit
-import VaultCore
+import os
+@preconcurrency import VaultCore
 
 private let denied = CocoaError(.fileReadNoPermission)
 let registryLimit = Int(VaultFolder.shared.REGISTRY_LIMIT)
@@ -149,15 +150,15 @@ func fileStamps(_ root: Int32, _ names: [String], path: (String) -> String) -> [
 
 /// Reads files side by side. The pool keeps a long reading from holding every text until its end.
 func fetchTogether(_ names: [String], _ fetch: @escaping (String) throws -> FileValue) -> [String: FileValue] {
-    let lock = NSLock()
-    var result = [String: FileValue](minimumCapacity: names.count)
+    nonisolated(unsafe) let read = fetch
+    let result = OSAllocatedUnfairLock(initialState: [String: FileValue](minimumCapacity: names.count))
     DispatchQueue.concurrentPerform(iterations: names.count) { i in
         autoreleasepool {
-            guard let value = try? fetch(names[i]) else { return }
-            lock.withLock { result[names[i]] = value }
+            guard let value = try? read(names[i]) else { return }
+            result.withLock { $0[names[i]] = value }
         }
     }
-    return result
+    return result.withLock { $0 }
 }
 
 final class PrivateFiles: NSObject, WorkingFiles, StampedFiles, BatchFiles {

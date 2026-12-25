@@ -42,7 +42,7 @@ sealed interface TrashLabel {
 
 /** The questions before a note is deleted. The core decides, and the window goes where the note has left it. */
 class TrashStore(window: WindowStore) : Feature<TrashIntent, TrashState, TrashLabel>(
-    store("Trash", TrashState(), { TrashSteps(window.steps) }) { it: Question -> TrashState(it.removing, it.purging) }
+    store("Trash", TrashState(), { TrashSteps(window.steps) }) { question: Question -> TrashState(question.removing, question.purging) }
 )
 
 private class Question(val removing: Removing? = null, val purging: Trashed? = null)

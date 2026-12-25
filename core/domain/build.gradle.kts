@@ -1,8 +1,1 @@
-plugins { alias(libs.plugins.kotlin.multiplatform) }
-
-kotlin {
-    jvm()
-    macosArm64()
-    compilerOptions { optIn.add("kotlin.experimental.ExperimentalObjCRefinement") }
-    sourceSets.commonTest.dependencies { implementation(kotlin("test")) }
-}
+plugins { id("axonory.kmp.library") }

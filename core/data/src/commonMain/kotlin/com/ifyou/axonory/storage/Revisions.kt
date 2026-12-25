@@ -10,13 +10,21 @@ internal const val NOTE_LIMIT = 4 * 1024 * 1024
 internal class Revisions(private val files: RowFiles, private val ledger: Ledger, private val readings: Readings) {
     fun read(path: String) = open(path, false)
 
+    private fun resolveNotice(disk: String?, changed: Boolean, conflict: Boolean, recovered: Boolean): OpenNotice? = when {
+        disk == null -> OpenNotice.FILE_MISSING
+        changed || conflict -> OpenNotice.FILE_CHANGED
+        recovered -> OpenNotice.DRAFT_RESTORED
+        else -> null
+    }
+
     fun open(path: String, source: Boolean): VaultResult = attempt {
         val index = ledger.current()
         var row = index.entries.single { it.path == path && it.kind == "md" }
         val data = files.get(row.draft)
         val disk = files.get(files.name(row))
         // In a folder of the user an edit from outside is normal. Without a draft there is nothing to choose from.
-        if (files.visible && disk != null && data == null && files.digest(disk) != row.hash) {
+        val externalWithoutDraft = files.visible && disk != null && data == null
+        if (externalWithoutDraft && files.digest(disk) != row.hash) {
             // A folder that cannot be written stays readable, the difference is then shown as a conflict.
             val next = files.renewed(row, disk)
             if (runCatching { ledger.commit(index.replace(next)) }.isSuccess) row = next
@@ -26,13 +34,9 @@ internal class Revisions(private val files: RowFiles, private val ledger: Ledger
             else requireNotNull(Recovery.open(if (changed) null else disk, data, source))
         require(!session.damagedDraft)
         var binding = Binding(this, row.version(files.identity), data)
-        val notice = when {
-            disk == null -> OpenNotice.FILE_MISSING
-            changed || session.conflict -> OpenNotice.FILE_CHANGED
-            session.recovered -> OpenNotice.DRAFT_RESTORED
-            else -> null
-        }
-        if (!changed && !session.conflict && !session.recovered && data != null) {
+        val notice = resolveNotice(disk, changed, session.conflict, session.recovered)
+        val staleCleanDraft = !changed && !session.conflict && !session.recovered
+        if (staleCleanDraft && data != null) {
             binding = binding.checkpoint(null) ?: throw Rejected(Status.FAILED)
         }
         VaultResult(Status.OK, WorkingDocument(binding, session.note, session.draft, notice, changed || session.conflict, disk == null))

@@ -6,14 +6,20 @@ import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ifyou.axonory.files.ThemeMode
 import com.ifyou.axonory.ui.VaultScreen
 import com.ifyou.axonory.ui.common.AxonoryTheme
+import com.ifyou.axonory.ui.common.LocalEditorFontSize
 import dev.zacsweers.metrox.viewmodel.LocalMetroViewModelFactory
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 
@@ -42,6 +48,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             CompositionLocalProvider(LocalMetroViewModelFactory provides appGraph.viewModelFactory) {
                 val viewModel: AxonoryViewModel = assistedMetroViewModel()
+                val appearance by viewModel.appearance.settings.collectAsStateWithLifecycle()
                 // Another app may have changed the files while the process was in the background.
                 // ProcessLifecycleOwner does not re-emit ON_START on configuration changes.
                 DisposableEffect(viewModel) {
@@ -56,7 +63,16 @@ class MainActivity : ComponentActivity() {
                     lifecycle.addObserver(observer)
                     onDispose { lifecycle.removeObserver(observer) }
                 }
-                AxonoryTheme { Surface { VaultScreen(viewModel.editor) } }
+                val darkTheme = when (appearance.theme) {
+                    ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                    ThemeMode.LIGHT -> false
+                    ThemeMode.DARK -> true
+                }
+                CompositionLocalProvider(LocalEditorFontSize provides appearance.editorScale.spValue.sp) {
+                    AxonoryTheme(darkTheme = darkTheme, dynamicColor = appearance.dynamicColor) {
+                        Surface { VaultScreen(viewModel.editor, viewModel.appearance) }
+                    }
+                }
             }
         }
     }

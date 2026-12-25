@@ -1,6 +1,8 @@
 package com.ifyou.axonory.ui.forms
 
-import androidx.activity.compose.BackHandler
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -47,7 +49,10 @@ internal fun PathScreen(editor: Editor, form: Form) {
     fun close() {
         if (enabled) if (form.name != proposed) confirm = true else editor.forms.close()
     }
-    BackHandler { close() }
+    NavigationBackHandler(
+        state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
+        onBackCompleted = ::close,
+    )
     if (confirm) ConfirmLeave(stringResource(R.string.form_path_leave_body), { confirm = false }, editor.forms::close)
     val focus = remember { FocusRequester() }
     LaunchedEffect(refused) { focus.requestFocus() }
@@ -81,7 +86,10 @@ internal fun CreationScreen(editor: Editor, form: Form) {
         if (editor.busy) return
         if (form.title.isNotEmpty() || form.custom != null) confirm = true else editor.forms.close()
     }
-    BackHandler { close() }
+    NavigationBackHandler(
+        state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
+        onBackCompleted = ::close,
+    )
     if (confirm) ConfirmLeave(stringResource(R.string.form_create_leave_body), { confirm = false }) {
         confirm = false
         editor.forms.close()

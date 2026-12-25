@@ -1,6 +1,6 @@
 import os
 import SwiftUI
-import VaultCore
+@preconcurrency import VaultCore
 
 /// What is known about the newest text and its draft on the disk.
 enum Keeping { case settled, writing, written, restored, failed }
@@ -8,11 +8,12 @@ enum Keeping { case settled, writing, written, restored, failed }
 private struct DraftError: Error {}
 
 /** Only the newest draft waits for the disk. Older ones are replaced before they are written. */
-private final class PendingDraft: Sendable {
+private final class PendingDraft: @unchecked Sendable {
     typealias Value = (doc: VaultCore.Document, text: String, revision: Int)
-    private let state = OSAllocatedUnfairLock<Value?>(initialState: nil)
-    func put(_ next: Value) { state.withLock { $0 = next } }
-    func take() -> Value? { state.withLock { defer { $0 = nil }; return $0 } }
+    private let lock = NSLock()
+    private var value: Value?
+    func put(_ next: Value) { lock.withLock { value = next } }
+    func take() -> Value? { lock.withLock { defer { value = nil }; return value } }
 }
 
 /// Set on one queue and read on another.
@@ -26,7 +27,7 @@ final class Flag: Sendable {
 
 /// The single writer of the window together with the text it must not lose.
 /// Every step runs on one queue, and a step that leaves the open note writes its draft first.
-@Observable final class Writer {
+@Observable final class Writer: @unchecked Sendable {
     private(set) var doc: VaultCore.Document? {
         get {
             _ = turns
@@ -152,9 +153,12 @@ final class Flag: Sendable {
             if self.busy, self.revision == turn { self.slow = true }
         }
         wanted.up = true
+        nonisolated(unsafe) let run = work
+        nonisolated(unsafe) let onFail = failed
+        nonisolated(unsafe) let onApply = apply
         queue.async {
             self.outcome = nil
-            let result = Result { try work() }
+            nonisolated(unsafe) let result = Result { try run() }
             DispatchQueue.main.async {
                 self.busy = false
                 self.slow = false
@@ -162,18 +166,18 @@ final class Flag: Sendable {
                 self.capturing = false
                 self.spoken = false
                 switch result {
-                case .success(let value): apply(value)
+                case .success(let value): onApply(value)
                 case .failure(let error):
                     if error is DraftError {
                         self.lose()
                     } else if error is Refusal || (error as NSError).domain == "Vault" {
                         self.message = error.localizedDescription
                     } else if (error as? CocoaError)?.code == .fileWriteFileExists {
-                        self.message = "Choose an empty folder for export."
+                        self.message = localized("Choose an empty folder for export.")
                     } else {
-                        self.message = "Check permissions, filename, UTF-8 encoding, and draft. Write not confirmed."
+                        self.message = localized("Check permissions, filename, UTF-8 encoding, and draft. Write not confirmed.")
                     }
-                    failed()
+                    onFail()
                 }
                 if !self.message.isEmpty, !self.spoken { self.announce(self.message) } // the window shows it as text only
                 let next = self.waiting
@@ -198,8 +202,9 @@ final class Flag: Sendable {
         idling = true
         wanted.up = false
         let turn = idles
+        nonisolated(unsafe) let run = work
         queue.async { [wanted] in
-            let end = work { !wanted.up }
+            nonisolated(unsafe) let end = run { !wanted.up }
             DispatchQueue.main.async {
                 self.idling = false
                 if let end, !self.busy, self.idles == turn {
@@ -222,9 +227,12 @@ final class Flag: Sendable {
     func read<T>(_ work: @escaping () -> T?, apply: @escaping (T) -> Void) {
         let from = vault
         wanted.up = true
+        nonisolated(unsafe) let run = work
+        nonisolated(unsafe) let onApply = apply
         queue.async {
-            guard let found = work() else { return }
-            DispatchQueue.main.async { if self.vault == from { apply(found) } }
+            nonisolated(unsafe) let found = run()
+            guard let found else { return }
+            DispatchQueue.main.async { if self.vault == from { onApply(found) } }
         }
     }
 
@@ -285,7 +293,7 @@ final class Flag: Sendable {
 
     private func lose() {
         keeping = .failed
-        announce("Draft not saved. Editor remained open.")
+        announce(localized("Draft not saved. Editor remained open."))
     }
 
     // MARK: Text
@@ -334,13 +342,13 @@ final class Flag: Sendable {
                 self.stored = stored
                 self.follow()
                 self.compare() // the core may have finished an unconfirmed save
-                if !ok, !self.stuck { self.announce("Draft not saved") }
+                if !ok, !self.stuck { self.announce(localized("Draft not saved")) }
                 self.keeping = !ok ? .failed : self.clean ? .settled : .written
             }
         }
     }
 
-    func retry() { transition({}) { self.announce("Draft saved") } }
+    func retry() { transition({}) { self.announce(localized("Draft saved")) } }
 
     /// Around is read on the queue after the save, applied comes before the window learns about the text.
     func save<T>(around: @escaping () -> T, applied: @escaping (Outcome, T) -> Void) {

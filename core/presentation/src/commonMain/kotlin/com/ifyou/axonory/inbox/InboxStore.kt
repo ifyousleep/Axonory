@@ -194,7 +194,8 @@ private class InboxSteps(window: WindowSteps) : VaultSteps<InboxIntent, InboxSta
         val place = now.place ?: return
         val sorting = Sorting(now, state)
         val command = sorting.command(id) ?: return
-        if (desk.busy || desk.locked || place.route != Route.Inbox || place.card != id) return
+        val canFile = !desk.busy && !desk.locked && place.route == Route.Inbox && place.card == id
+        if (!canFile) return
         val task = command.kind == Classification.TASK
         val project = sorting.review(id).project!!
         window.see(Seen.Blamed(null))

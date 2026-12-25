@@ -1,6 +1,8 @@
 package com.ifyou.axonory.ui.vault
 
-import androidx.activity.compose.BackHandler
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -209,7 +211,8 @@ private fun CardHeader(icon: Int, text: String, container: Color, tint: Color) {
 internal fun NewVaultScreen(
     name: String, copy: Boolean, busy: Boolean, change: (String) -> Unit, close: () -> Unit, choose: () -> Unit
 ) {
-    BackHandler(onBack = close)
+    val backState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
+    NavigationBackHandler(state = backState, onBackCompleted = close)
     val value = name.trim()
     val problem = when {
         name.isEmpty() -> null

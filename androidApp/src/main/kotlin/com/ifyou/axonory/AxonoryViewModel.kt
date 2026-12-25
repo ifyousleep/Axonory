@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import com.ifyou.axonory.di.AppScope
 import com.ifyou.axonory.di.WriterDispatcher
 import com.ifyou.axonory.di.WriterScope
+import com.ifyou.axonory.files.AppearancePreferences
 import com.ifyou.axonory.files.Vaults
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.WindowSnapshot
@@ -25,6 +26,7 @@ import kotlinx.coroutines.CoroutineScope
 class AxonoryViewModel internal constructor(
     @Assisted savedStateHandle: SavedStateHandle,
     vaults: Vaults,
+    internal val appearance: AppearancePreferences,
     @WriterDispatcher workerDispatcher: CoroutineDispatcher,
     @WriterScope workerScope: CoroutineScope,
 ) : ViewModel() {

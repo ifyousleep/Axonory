@@ -118,13 +118,13 @@ internal class MarkdownVisualTransformation(
     }
 
     private companion object {
-        val FRONTMATTER_REGEX = Regex("^\\uFEFF?---\\r?\\n[\\s\\S]*?\\r?\\n(?:---|\\.\\.\\.)(?:\\r?\\n|$)")
-        val HEADING_REGEX = Regex("^(#{1,6}\\s+)")
-        val TASK_REGEX = Regex("^\\s*[-*+]\\s\\[[ xX]]")
-        val BULLET_REGEX = Regex("^\\s*[-*+](?=\\s)")
+        val FRONTMATTER_REGEX = Regex("""^\uFEFF?---\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)(?:\r?\n|$)""")
+        val HEADING_REGEX = Regex("""^(#{1,6}\s+)""")
+        val TASK_REGEX = Regex("""^\s*[-*+]\s\[[ xX]]""")
+        val BULLET_REGEX = Regex("""^\s*[-*+](?=\s)""")
         val CODE_REGEX = Regex("`[^`\\n]+`")
-        val WIKI_LINK_REGEX = Regex("\\[\\[[^\\]\\n]+]]")
-        val BOLD_REGEX = Regex("\\*\\*[^*\\n]+\\*\\*")
-        val ITALIC_REGEX = Regex("(?<!\\*)\\*[^*\\n]+\\*(?!\\*)")
+        val WIKI_LINK_REGEX = Regex("""\[\[[^\]\n]+]]""")
+        val BOLD_REGEX = Regex("""\*\*[^*\n]+\*\*""")
+        val ITALIC_REGEX = Regex("""(?<!\*)\*[^*\n]+\*(?!\*)""")
     }
 }

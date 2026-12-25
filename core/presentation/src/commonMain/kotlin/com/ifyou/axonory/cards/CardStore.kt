@@ -67,7 +67,8 @@ internal class CardSteps(window: WindowSteps) : VaultSteps<CardIntent, CardState
         val place = now.place ?: return
         val note = now.board?.note(id)
         val target = now.receiving(project)
-        if (desk.busy || note == null || target == null || !now.assignable(id, project)) return publish(CardLabel.Unassigned)
+        val canAssign = !desk.busy && note != null && target != null && now.assignable(id, project)
+        if (!canAssign) return publish(CardLabel.Unassigned)
         val task = note.type == "task"
         val next = to ?: when {
             place.card != id -> place

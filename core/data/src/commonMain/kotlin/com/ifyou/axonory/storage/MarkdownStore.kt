@@ -22,12 +22,38 @@ internal class MarkdownStore(
     }
 
     private fun markdown(content: NewNote) = when (content) {
-        is NewNote.Project -> "---\ntype: project\nproject: ${yamlString(content.name)}\n---\n# ${content.name}\n"
-        is NewNote.Task -> "---\ntype: task\ntitle: ${yamlString(content.title)}\nproject: ${yamlString(content.project)}\n" +
-            "status: open\npriority: ${content.priority.token}\n---\n# ${content.title}\n"
-        is NewNote.Filed -> "---\ntype: note\ntitle: ${yamlString(content.title)}\nproject: ${yamlString(content.project)}\n" +
-            "status: filed\n---\n# ${content.title}\n"
-        is NewNote.Thought -> "---\ntype: note\nstatus: inbox\n---\n" + content.text
+        is NewNote.Project -> """
+            ---
+            type: project
+            project: ${yamlString(content.name)}
+            ---
+            # ${content.name}
+        """.trimIndent() + "\n"
+        is NewNote.Task -> """
+            ---
+            type: task
+            title: ${yamlString(content.title)}
+            project: ${yamlString(content.project)}
+            status: open
+            priority: ${content.priority.token}
+            ---
+            # ${content.title}
+        """.trimIndent() + "\n"
+        is NewNote.Filed -> """
+            ---
+            type: note
+            title: ${yamlString(content.title)}
+            project: ${yamlString(content.project)}
+            status: filed
+            ---
+            # ${content.title}
+        """.trimIndent() + "\n"
+        is NewNote.Thought -> """
+            ---
+            type: note
+            status: inbox
+            ---
+        """.trimIndent() + "\n" + content.text
     }
 
     // Validate each scalar against the preceding patch, then publish the whole document once.

@@ -32,6 +32,12 @@ internal class OpenNote(private val window: WindowSteps) {
         if (outcome.success) follow(outcome.document.takeUnless { outcome.removed }) // a conflict may have opened a copy
     }
 
+    private fun KnowledgeNote.relocatedFrom(here: String?, nextRoute: Route): Boolean {
+        val target = project ?: return false
+        val movedProject = target != here && (here != null || nextRoute == Route.Loose)
+        return movedProject && type != "project" && inboxPreview == null
+    }
+
     /** Keeps the row of a file that has just been written, possibly as a new one. */
     private fun follow(document: Document?) {
         val place = window.now.place ?: return
@@ -46,11 +52,10 @@ internal class OpenNote(private val window: WindowSteps) {
         // The text may have named another project, and the old one may be gone with it.
         if (place.route !is Route.Folder && board != null && note != null) {
             val here = next.project
-            val project = note.project
             if (here != null && here !in board.projects) home(note)?.let { next = next.copy(route = it) }
-            else if (window.now.columns && project != null && project != here && (here != null || next.route == Route.Loose) &&
-                note.type != "project" && note.inboxPreview == null)
-                window.see(Seen.Told(Relocated(id, project, note.type == "task", bare = false)))
+            else if (window.now.columns && note.relocatedFrom(here, next.route)) {
+                window.see(Seen.Told(Relocated(id, note.project!!, note.type == "task", bare = false)))
+            }
         }
         if (next.route != place.route) window.see(Seen.Tagged(null))
         (next.route as? Route.Notes)?.let { window.see(Seen.Preferred(it.name, notes = true)) }

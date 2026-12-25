@@ -431,7 +431,7 @@ internal class Folders(private val docs: Docs, private val tree: String, private
         val nodes = try {
             docs.children(key)
         } catch (_: Exception) {
-            throw Refusal("No access to vault folder \"${FolderLink(tree, key).path}\". Tap \"Open existing\" and select it again.")
+            throw Refusal("""No access to vault folder "${FolderLink(tree, key).path}". Tap "Open existing" and select it again.""")
         }
         if (nodes.service()?.directory != true) {
             val inside = nodes.take(64).find { it.directory && runCatching { docs.children(it.key).service() }.getOrNull() != null }

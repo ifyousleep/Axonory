@@ -30,9 +30,9 @@ final class Bench: WriterBench {
         queue.suspend()
     }
     func show() {
-        var done = false
-        DispatchQueue.main.async { done = true } // everything that came earlier goes first
-        while !done { CFRunLoopRunInMode(.defaultMode, 0.01, true) }
+        let done = Flag()
+        DispatchQueue.main.async { done.up = true } // everything that came earlier goes first
+        while !done.up { CFRunLoopRunInMode(.defaultMode, 0.01, true) }
     }
     /// As the delegate of the app does it.
     func quit() {

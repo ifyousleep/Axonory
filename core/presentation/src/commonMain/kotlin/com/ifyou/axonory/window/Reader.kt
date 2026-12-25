@@ -45,32 +45,36 @@ internal class Reader(
 
     fun files(folder: String) = Listing(notes.list(folder).checked().items)
 
+    private fun readFolder(place: Place, look: Look, result: BoardResult?, lenient: Boolean, whole: Boolean, leaving: Boolean): Screen {
+        val route = place.route as Route.Folder
+        val files = try {
+            files(route.path)
+        } catch (e: Exception) {
+            if (leaving && place.pick == null) Listing(null)
+            else if (!lenient || route.path.isEmpty()) throw e
+            else return read(Place(Route.Folder("")), look)
+        }
+        val openNote = (place.pick as? Pick.Note)?.let { if (lenient) runCatching { page(it.path, whole) }.getOrNull() else page(it.path, whole) }
+        val resolvedPlace = if (openNote == null && place.pick is Pick.Note) place.copy(pick = null) else place
+        return Screen(resolvedPlace, files, if (columns) tree() else null, openNote, result)
+    }
+
     /** A lenient reading, used after a restart, settles for the folder or the list. Whole opens files with their header.
      * Leaving a note never fails because of its folder, the draft is written already. */
     fun read(next: Place, look: Look, lenient: Boolean = false, whole: Boolean = false, leaving: Boolean = false): Screen {
         val place = next.whole
-        fun open(path: String) = if (lenient) runCatching { page(path, whole) }.getOrNull() else page(path, whole)
         val result = when (look) {
             Look.NONE -> null
             Look.GLANCE -> glance(place.project)
             Look.FILES -> scenarios?.show(place.project ?: scope, null)
         }
-        if (place.route is Route.Folder) {
-            val files = try { files(place.route.path) } catch (e: Exception) {
-                if (leaving && place.pick == null) Listing(null)
-                else if (!lenient || place.route.path.isEmpty()) throw e
-                else return read(Place(Route.Folder("")), look)
-            }
-            val page = (place.pick as? Pick.Note)?.let { open(it.path) }
-            return Screen(if (page == null && place.pick is Pick.Note) place.copy(pick = null) else place, files,
-                if (columns) tree() else null, page, result)
-        }
+        if (place.route is Route.Folder) return readFolder(place, look, result, lenient, whole, leaving)
         val screen = Screen(place.copy(source = false), result = result, trash = if (place.route == Route.Trash) scenarios?.trash() else null)
         val board = if (result == null) known else result.board
         val id = place.card
         if (id == null || board == null || place.route == Route.Trash) return if (place.opensText) screen.copy(place = place.list) else screen
         val note = board.note(id) ?: return screen // the list tells that it is gone
-        val page = if (place.source) open(note.path) else null
+        val page = if (!place.source) null else if (lenient) runCatching { page(note.path, whole) }.getOrNull() else page(note.path, whole)
         return when {
             page != null -> screen.copy(place = place, page = page)
             place.opensText -> screen.copy(place = place.list, miss = Miss.NOTE)

@@ -5,6 +5,8 @@ import com.ifyou.axonory.inbox.InboxStore
 import com.ifyou.axonory.knowledge.*
 import com.ifyou.axonory.notes.VaultResult
 import com.ifyou.axonory.presentation.*
+import com.ifyou.axonory.notes.Document
+import com.ifyou.axonory.notes.Notes
 import com.ifyou.axonory.vault.*
 import com.ifyou.axonory.views.*
 import com.ifyou.axonory.window.*
@@ -109,7 +111,8 @@ class Filling(private val window: WindowState, private val form: Form) {
 
     val ready: Boolean get() {
         val flaws = flaws
-        if (made != null || flaws.title != null || flaws.project != null || flaws.file != null || form.target.isEmpty()) return false
+        val hasFlaw = made != null || flaws.title != null || flaws.project != null || flaws.file != null
+        if (hasFlaw || form.target.isEmpty()) return false
         return when (form.kind) {
             FormKind.Task -> form.label.isNotEmpty() && form.priority != null && form.project != null && window.receiving(form.project) != null
             FormKind.Project -> form.label.isNotEmpty()
@@ -193,7 +196,8 @@ private class FormSteps(
 
     private fun carry(file: String, folder: String) {
         val home = Paths.parent(file)
-        if (!window.now.working || desk.busy || state.form != null || home == folder) return
+        val blocked = !window.now.working || desk.busy || state.form != null
+        if (blocked || home == folder) return
         window.go(Place(Route.Folder(home), Pick.Note(file))) {
             val document = desk.document
             if (document == null || desk.locked || document.id.path != file) return@go publish(FormLabel.Unsettled)
@@ -206,7 +210,8 @@ private class FormSteps(
     private fun submit(form: Form) {
         val now = window.now
         val place = now.place ?: return
-        if (desk.busy || !now.working || form.vault != now.vault?.key || !Filling(now, form).ready) return
+        val canSubmit = !desk.busy && now.working && form.vault == now.vault?.key
+        if (!canSubmit || !Filling(now, form).ready) return
         val destination = Paths.document(form.vault, form.target) ?: return
         dispatch(Filled.Refused(null))
         window.quiet()
@@ -260,6 +265,30 @@ private class FormSteps(
     /** What came of a file: a place to show, or the reason why it was not written, or the note as somebody else has left it. */
     private class End(val screen: Screen? = null, val problem: VaultResult? = null, val changed: Page? = null)
 
+    private fun executeWrite(
+        notes: Notes,
+        reader: Reader,
+        path: String,
+        text: String,
+        moving: Version?,
+        next: Place,
+        document: Document?,
+        whole: Boolean,
+    ): End {
+        val free = notes.read(path).document == null
+        val result = if (moving == null) notes.create(path, text) else notes.rename(moving, path)
+        // The confirmation may be lost after the write. A path that was free and now holds this very note is the answer.
+        val found = if (result.status != Status.OK && free) notes.read(path).document else null
+        val there = if (moving == null) found?.body == text else found?.version?.noteId == moving.noteId
+        if (result.status != Status.OK && !there) {
+            // No other path helps when the note itself was changed outside. Its editor shows the choices.
+            val current = document?.let { reader.page(it.id.path, whole) }
+            val changedOutside = current != null && (current.document.conflict || current.document.version != moving)
+            return if (changedOutside) End(changed = current) else End(problem = result)
+        }
+        return End(runCatching { reader.read(next, Look.GLANCE, whole = whole) }.getOrNull())
+    }
+
     private fun write(form: Form, moving: Version?) {
         val now = window.now
         val notes = window.services?.vault?.notes ?: return
@@ -273,16 +302,7 @@ private class FormSteps(
         val next = if (moving != null && !now.columns && place.route !is Route.Folder) place
             else Place(Route.Folder(Paths.parent(path)), Pick.Note(path))
         desk.run(if (moving == null) Attempt.CREATE else Attempt.RENAME, {
-            val free = notes.read(path).document == null
-            val result = if (moving == null) notes.create(path, text) else notes.rename(moving, path)
-            // The confirmation may be lost after the write. A path that was free and now holds this very note is the answer.
-            val found = if (result.status != Status.OK && free) notes.read(path).document else null
-            val there = if (moving == null) found?.body == text else found?.version?.noteId == moving.noteId
-            if (result.status != Status.OK && !there) {
-                // No other path helps when the note itself was changed outside. Its editor shows the choices.
-                val current = document?.let { reader.page(it.id.path, whole) }
-                if (current != null && (current.document.conflict || current.document.version != moving)) End(changed = current) else End(problem = result)
-            } else End(runCatching { reader.read(next, Look.GLANCE, whole = whole) }.getOrNull())
+            executeWrite(notes, reader, path, text, moving, next, document, whole)
         }, failed = { refuse() }) { end ->
             if (end.problem != null) return@run refuse(file = end.problem)
             dispatch(Filled.Shown(null))

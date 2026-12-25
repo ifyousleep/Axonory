@@ -1,12 +1,7 @@
-plugins { alias(libs.plugins.kotlin.multiplatform) }
+plugins { id("axonory.kmp.library") }
 
 kotlin {
-    jvm()
-    macosArm64()
-    compilerOptions { optIn.addAll("kotlin.experimental.ExperimentalObjCRefinement", "com.ifyou.axonory.workflow.RunsCommands") }
+    compilerOptions { optIn.add("com.ifyou.axonory.workflow.RunsCommands") }
     sourceSets.commonMain.dependencies { api(project(":core:domain")) }
-    sourceSets.commonTest.dependencies {
-        implementation(kotlin("test"))
-        implementation(project(":core:contract"))
-    }
+    sourceSets.commonTest.dependencies { implementation(project(":core:contract")) }
 }

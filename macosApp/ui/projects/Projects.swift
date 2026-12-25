@@ -3,13 +3,13 @@ import UniformTypeIdentifiers
 import VaultCore
 
 extension TaskStatus {
-    static let all: [TaskStatus] = [.open, .active, .blocked, .done]
+    static var all: [TaskStatus] { [.open, .active, .blocked, .done] }
     var caption: String {
         switch self {
-        case .open: "Open"
-        case .active: "In Progress"
-        case .blocked: "Blocked"
-        default: "Done"
+        case .open: localized("Open")
+        case .active: localized("In Progress")
+        case .blocked: localized("Blocked")
+        default: localized("Done")
         }
     }
     var symbol: String {
@@ -23,12 +23,12 @@ extension TaskStatus {
 }
 
 extension Priority {
-    static let all: [Priority] = [.high, .medium, .low]
+    static var all: [Priority] { [.high, .medium, .low] }
     var caption: String {
         switch self {
-        case .high: "High"
-        case .medium: "Medium"
-        default: "Low"
+        case .high: localized("High")
+        case .medium: localized("Medium")
+        default: localized("Low")
         }
     }
 }
@@ -199,7 +199,7 @@ struct ProjectTabs: View {
 
     var body: some View {
         if let project = editor.session.place?.project.map(Exact.init) {
-            Segments(label: "Project section", titles: ["Backlog", "Notes"], selected: editor.session.place?.opensText == true ? 1 : 0, wide: true) {
+            Segments(label: localized("Project section"), titles: [localized("Backlog"), localized("Notes")], selected: editor.session.place?.opensText == true ? 1 : 0, wide: true) {
                 editor.navigator.go($0 == 1 ? .notes(project) : .project(project))
             }
             .disabled(editor.busy).padding(.horizontal, 16).padding(.vertical, 8)
@@ -367,25 +367,25 @@ struct TaskCard: View {
         let missing = project.map { !projects.contains($0) } ?? true
         let unreadable = !(note.property(key: "priority") is Property.Missing)
         return Flow(spacing: 12) {
-            propertyField("Status", systemImage: note.status?.symbol ?? "circle") {
+            propertyField(localized("Status"), systemImage: note.status?.symbol ?? "circle") {
                 PopUp(
-                    label: "Status",
+                    label: localized("Status"),
                     titles: statuses.map(\.caption),
                     selected: note.status.flatMap(statuses.firstIndex)
                 ) { editor.projects.set(note, status: statuses[$0]) }
                     .focused(column, equals: .detail)
             }
-            propertyField("Priority", systemImage: "flag") {
+            propertyField(localized("Priority"), systemImage: "flag") {
                 PopUp(
-                    label: "Priority",
-                    titles: priorities.map { $0.token + " · " + $0.caption } + (note.priority == nil ? [unreadable ? "Unrecognized" : "Not set"] : []),
+                    label: localized("Priority"),
+                    titles: priorities.map { $0.token + " · " + $0.caption } + (note.priority == nil ? [unreadable ? localized("Unrecognized") : localized("Not set")] : []),
                     selected: note.priority.flatMap(priorities.firstIndex) ?? priorities.count
                 ) { if $0 < priorities.count { editor.projects.set(note, priority: priorities[$0]) } }
             }
-            propertyField("Project", systemImage: "square.grid.2x2") {
+            propertyField(localized("Project"), systemImage: "square.grid.2x2") {
                 PopUp(
-                    label: "Project",
-                    titles: projects.map(\.text) + (missing ? [note.project ?? "Not set"] : []),
+                    label: localized("Project"),
+                    titles: projects.map(\.text) + (missing ? [note.project ?? localized("Not set")] : []),
                     selected: project.flatMap(projects.firstIndex) ?? projects.count
                 ) { if $0 < projects.count { editor.projects.assign(id, to: projects[$0]) } }
                     .disabled(projects.isEmpty)

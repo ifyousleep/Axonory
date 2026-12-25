@@ -10,7 +10,7 @@ internal class Names(private val files: RowFiles, rows: List<Entry> = emptyList(
     init { rows.forEach(::add) }
     fun add(row: Entry) {
         if (!row.live) return
-        paths.getOrPut(row.name) { row.path }
+        if (row.name !in paths) paths[row.name] = row.path
         if (row.kind == "dir") folders += row.path
     }
     fun taken(path: String) = paths[nameKey(path)]

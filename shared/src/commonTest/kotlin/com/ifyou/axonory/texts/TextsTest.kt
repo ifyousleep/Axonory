@@ -97,4 +97,22 @@ class TextsTest {
             message(RemovalOutcome.NotRestored(null, "Дом")))
         assertEquals("Previous name was taken. Restored as b.md", message(RemovalOutcome.Restored("b.md", true)))
     }
+
+    @Test fun switchesBetweenEnglishAndRussianBundles() {
+        try {
+            AxonoryTexts.useLanguage("ru")
+            assertEquals("Без названия", UNTITLED)
+            assertEquals("Корень", folderTitle(""))
+            assertEquals("1 открытая задача · 1 заметка", Extent(1, 1).text)
+            assertEquals("2 открытые задачи · 3 заметки", Extent(2, 3).text)
+            assertEquals("5 открытых задач · 12 заметок", Extent(5, 12).text)
+            assertEquals("Нет открытых задач · нет заметок", Extent(0, 0).text)
+            assertEquals("Черновик восстановлен", OpenNotice.DRAFT_RESTORED.text)
+            assertEquals("Удалено навсегда", Removed(true, RemovalOutcome.Purged, BoardResult(null, BoardReply.DONE, Status.OK)).message)
+        } finally {
+            AxonoryTexts.useLanguage("en")
+        }
+        assertEquals("Untitled", UNTITLED)
+        assertEquals("Root", folderTitle(""))
+    }
 }

@@ -1,16 +1,23 @@
 # Axonory
 
+[![CI](https://github.com/ifyousleep/Axonory/actions/workflows/check.yml/badge.svg)](https://github.com/ifyousleep/Axonory/actions/workflows/check.yml)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.5.0-7F52FF?logo=kotlin&logoColor=white)
+![Swift](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)
+![Android](https://img.shields.io/badge/Android-API_26%E2%80%9337-3DDC84?logo=android&logoColor=white)
+![macOS](https://img.shields.io/badge/macOS-14%2B-000000?logo=apple&logoColor=white)
+
 Axonory is a local-first, native second brain for **Android** and **macOS** that brings together plain-text Markdown knowledge management, projects, tasks, and inbox triage around a shared **Kotlin Multiplatform** core.
 
-> **Status:** Early active development. The shared KMP core, modern Android shell (Metro DI, Navigation 3, Compose Material 3, DataStore, Coroutines), and native macOS shell (Swift 6, SwiftUI, SwiftPM) are English-first with Russian localization included.
+> **Status:** Early active development. The shared KMP core, modern Android shell (Metro DI, Navigation 3 with `TwoPaneScene`, Predictive Back, Material 3, DataStore, Appearance Settings), and native macOS shell (Swift 6 strict concurrency, SwiftUI, SwiftPM) are English-first with complete Russian localization included.
 
 ## Tech Stack
 
-- **Shared Core:** Kotlin `2.5.0` Multiplatform (JVM + macOS ARM64), MVIKotlin `4.4.0` (encapsulated in `:core:presentation`)
-- **Android:** Jetpack Compose + Material 3 (`1.5.0`), **Metro `1.6.1`** DI, **Jetpack Navigation 3 (`1.0.0`)**, **DataStore Preferences (`1.3.0`)**, **Coroutines (`1.11.0`)**, **Lifecycle `2.11.1`** (`ProcessLifecycleOwner`), **kotlinx.serialization (`1.13.0`)**
-- **macOS:** **Swift 6** / SwiftUI / AppKit, SwiftPM (`macosApp/Package.swift`), `OSAllocatedUnfairLock`, `VaultCore.framework`
-- **Build & Tooling:** Gradle Version Catalog (`gradle/libs.versions.toml`), compile-time `@RunsCommands` guard, automated `checkBoundaries` task, GitHub Actions CI
-- **Localization:** English default with Russian (`values-ru/strings.xml`, `Resources/ru.lproj/Localizable.strings`)
+- **Shared Core:** Kotlin `2.5.0` Multiplatform (JVM + macOS ARM64), MVIKotlin `4.4.0` (encapsulated in `:core:presentation`), localized `TextBundle` (`EN` / `RU`)
+- **Android:** Jetpack Compose + Material 3 (`1.5.0`), **Metro `1.6.1`** DI, **Jetpack Navigation 3 (`1.0.0`)** + custom `TwoPaneSceneStrategy`, **Predictive Back (`androidx.navigationevent:1.2.0`)**, **DataStore Preferences (`1.3.0`)** with zero `runBlocking`, **Coroutines (`1.11.0`)**, **Lifecycle `2.11.1`** (`ProcessLifecycleOwner`), **kotlinx.serialization (`1.13.0`)**
+- **macOS:** **Swift 6** strict concurrency (`-swift-version 6`), SwiftUI / AppKit, SwiftPM (`macosApp/Package.swift`), `OSAllocatedUnfairLock`, `VaultCore.framework`
+- **Build & Quality:** Gradle Configuration Cache, `build-logic` convention plugins (`axonory.kmp.library`), Version Catalog (`gradle/libs.versions.toml`), Detekt `2.x`, `.editorconfig`, automated `checkBoundaries` task, Dependabot, GitHub Actions CI/Release (JDK 21)
+- **Localization:** English default with Russian across KMP core (`AxonoryTexts`), Android (`values-ru/strings.xml`), and macOS (`Resources/ru.lproj/Localizable.strings`)
 
 ## Design Goals
 
@@ -22,13 +29,15 @@ Axonory is a local-first, native second brain for **Android** and **macOS** that
 
 ## Architecture
 
-```
-androidApp (Compose) ──┐
-                       ├──► :shared (VaultCore.framework on macOS)
-macosApp   (SwiftUI) ──┘       ├── :core:presentation (MVIKotlin stores)
-                               ├── :core:data (Markdown/YAML, SBV registry, WorkingVault)
-                               ├── :core:application (Commands, Workspace, Backlog, ports)
-                               └── :core:domain (Models, rules, Unicode normalization)
+```mermaid
+flowchart TD
+    Android["androidApp (Compose + M3 + Nav3)"] --> Shared
+    Mac["macosApp (Swift 6 + SwiftUI)"] --> Shared
+    Shared[":shared (VaultCore.framework + TextBundle)"] --> Presentation[":core:presentation (MVIKotlin stores)"]
+    Shared --> Data[":core:data (Markdown/YAML + WorkingVault)"]
+    Presentation --> Application[":core:application (Commands + ports)"]
+    Data --> Application
+    Application --> Domain[":core:domain (Models + rules)"]
 ```
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for module responsibilities, unidirectional data flow, storage guarantees, and boundary checks.
@@ -37,20 +46,22 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for module responsibilities, 
 
 | Path | Description |
 | --- | --- |
+| `build-logic` | Gradle convention plugins shared across KMP modules (`axonory.kmp.library`) |
 | `core/domain` | Pure KMP domain models, paths, naming/title rules, knowledge index types |
 | `core/application` | Use-case commands, `Workspace`, `BoardController`, `Backlog`, `NoteStore`/`Notes`/`Document` ports |
 | `core/presentation` | Shared MVIKotlin screen stores (`WindowStore`, `InboxStore`, `CardStore`, `FormStore`, `TrashStore`) |
 | `core/data` | `WorkingVault`, SBV registry, Markdown/YAML frontmatter parser, draft recovery, import/export |
 | `core/contract` | Shared test contracts (`StoreContract`, `WriterContract`, `MemoryStore`, benchmarks) |
-| `shared` | Aggregator module exporting `VaultCore.framework` for macOS and user-facing strings |
-| `androidApp` | Native Android app (Kotlin, Jetpack Compose, Material 3) |
-| `macosApp` | Native macOS app (SwiftUI, AppKit, SwiftPM manifest `Package.swift`, bundler `build.sh`) |
+| `shared` | Aggregator module exporting `VaultCore.framework` for macOS and localized `TextBundle` (`EN` / `RU`) |
+| `androidApp` | Native Android app (Kotlin, Jetpack Compose, Material 3, Metro DI, Nav3, Predictive Back) |
+| `macosApp` | Native macOS app (Swift 6, SwiftUI, AppKit, SwiftPM manifest `Package.swift`, bundler `build.sh`) |
+| `config/detekt` | Detekt 2.x static analysis configuration |
 | `fixtures` | Sample Markdown notes bundled for demo mode |
 | `docs` | Architecture and sync design documentation |
 
 ## Prerequisites
 
-- **JDK 17** (or Android Studio's bundled JBR)
+- **JDK 21** (or Android Studio's bundled JBR) — required by Metro `1.6.1`
 - **Android SDK** with Platform 37 (`ANDROID_HOME` or `sdk.dir` in `local.properties`)
 - **macOS (Apple Silicon)** with Xcode (Swift 6, targeting macOS 14+) for Kotlin/Native and `macosApp`
 
@@ -59,7 +70,7 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for module responsibilities, 
 ### Android & Shared Core
 
 ```sh
-./gradlew --parallel checkBoundaries :shared:allTests :androidApp:testDebugUnitTest :androidApp:lintDebug :androidApp:assembleDebug
+./gradlew --parallel checkBoundaries :detekt :shared:allTests :androidApp:testDebugUnitTest :androidApp:lintDebug :androidApp:assembleDebug
 ```
 
 For a shrunk unsigned release APK:
@@ -70,7 +81,7 @@ For a shrunk unsigned release APK:
 
 ### macOS
 
-Build the app bundle and run the Swift adapter and editor contract tests:
+Build the app bundle (Swift 6 strict concurrency) and run the Swift adapter and editor contract tests:
 
 ```sh
 ./macosApp/build.sh test
@@ -92,14 +103,16 @@ open macosApp/Package.swift
 
 ## Roadmap
 
-1. **Stage 1 (Done):** Standard `com/ifyou/axonory` package directories, Gradle Version Catalog (`gradle/libs.versions.toml`), SwiftPM manifest for `macosApp`, Apache-2.0 & English open-source hygiene.
-2. **Stage 2 (Done):** Modern runtime & architecture — Metro DI, Kotlin Coroutines, Jetpack Navigation 3, Jetpack DataStore, `ProcessLifecycleOwner`, `LocalClipboard`, `@Serializable` snapshots, macOS lifecycle/lock cleanup, engineering symbol names, and full EN/RU localization.
-3. **Stage 3 (Done):** 5-tier Material 3 design system, redesigned Welcome/Inbox/Projects/TaskCard/Notes/Trash screens, Markdown syntax highlighting & formatting toolbar on Android, and native SwiftUI `TaskCard`/badge/Welcome polish on macOS.
-4. **Stage 4 (Planned):** End-to-end encrypted self-hosted sync server (Ktor + SQLite, Docker Compose) and AI command integration.
+1. **Stage 1 (Done):** Standard `com/ifyou/axonory` package directories, Gradle Version Catalog, SwiftPM manifest, Apache-2.0 & English open-source hygiene.
+2. **Stage 2 (Done):** Metro DI, Coroutines, Navigation 3, DataStore, `ProcessLifecycleOwner`, `LocalClipboard`, `@Serializable` snapshots, macOS lock cleanup, and EN/RU localization.
+3. **Stage 3 (Done):** 5-tier Material 3 design system, redesigned Android & macOS screens, Markdown syntax highlighting & formatting toolbar.
+4. **Stage 3.5 (Done):** `build-logic` convention plugins, Gradle Configuration Cache, Detekt 2.x, zero-`runBlocking` DataStore, Appearance Settings (theme, Material You, editor font size), Predictive Back (`androidx.navigationevent`), Navigation 3 `TwoPaneSceneStrategy`, Swift 6 strict concurrency, KMP + macOS `Localizable.strings` wiring, JDK 21 CI/Release workflows, Dependabot, `SECURITY.md`.
+5. **Stage 4 (Planned):** End-to-end encrypted self-hosted sync server (Ktor + SQLite, Docker Compose), SKIE (once Kotlin 2.5.0 compiler support is released), and AI command integration.
 
-## Contributing
+## Security & Contributing
 
-Contributions are welcome! Please read [`CONTRIBUTING.md`](CONTRIBUTING.md) and our [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) before opening a pull request.
+- Security disclosures: see [`SECURITY.md`](SECURITY.md).
+- Contributions: please read [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) before opening a pull request.
 
 ## License
 
