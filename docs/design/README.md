@@ -112,4 +112,4 @@
 
 Каждый шаг — минимальный diff, профильные тесты, сборка, lint, проверка на синтетических данных и ревью. Перед приёмкой — общий регресс, эмулятор, крупный шрифт, TalkBack, клавиатура и широкое окно. Публикация только после приёмки.
 
-Основания — [README](../../README.md), [PROTOTYPE](../../PROTOTYPE.md), [Android](../../androidApp/src/main/kotlin/MainActivity.kt), [macOS](../../macosApp/Axonory.swift), [Views](../../shared/src/commonMain/kotlin/Views.kt), [Workflow](../../shared/src/commonMain/kotlin/Workflow.kt).
+Основания — [README](../../README.md), [PROTOTYPE](../../PROTOTYPE.md), [Android](../../androidApp/src/main/kotlin/MainActivity.kt), [macOS](../../macosApp/Axonory.swift), [Views](../../core/application/src/commonMain/kotlin/views/Views.kt), [Workflow](../../core/application/src/commonMain/kotlin/workflow/Workspace.kt).

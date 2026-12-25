@@ -18,14 +18,17 @@ cp macosApp/icon/Axonory.icns "$app/Contents/Resources/"
 core=shared
 compile() { xcrun swiftc -target arm64-apple-macos14.0 ${fast[@]+"${fast[@]}"} \
     -F "$core/build/bin/macosArm64/$(tr DR dr <<< "$kind")Framework" -framework VaultCore "$@"; }
-compile -parse-as-library macosApp/{,files/}*.swift -o "$app/Contents/MacOS/Axonory" & jobs=($!)
+# Everything but the tests, whatever folder it lies in.
+sources=()
+while IFS= read -r file; do sources+=("$file"); done < <(find macosApp -name '*.swift' -not -path 'macosApp/build/*' -not -path 'macosApp/tests/*' | sort)
+compile -parse-as-library "${sources[@]}" -o "$app/Contents/MacOS/Axonory" & jobs=($!)
 if [[ "${1:-}" == test ]]; then
     # Independent programs, so they compile at the same time.
     # This one also needs the contract of the stores, which the app does not have.
-    core=core/contract compile macosApp/files/{DemoFile,LocalVault,PrivateFiles,FolderFiles}.swift macosApp/Place.swift macosApp/tests/main.swift \
+    core=core/contract compile macosApp/files/{DemoFile,LocalVault,PrivateFiles,FolderFiles}.swift macosApp/ui/Place.swift macosApp/tests/main.swift \
         -o macosApp/build/FileTest & jobs+=($!)
     model=()
-    for file in macosApp/{,files/}*.swift; do [[ "$file" == */Axonory.swift ]] || model+=("$file"); done
+    for file in "${sources[@]}"; do [[ "$file" == */Axonory.swift ]] || model+=("$file"); done
     plist=macosApp/build/EditorTest.plist
     cp macosApp/Info.plist "$plist"
     plutil -replace CFBundleIdentifier -string com.ifyou.axonory.test "$plist"
