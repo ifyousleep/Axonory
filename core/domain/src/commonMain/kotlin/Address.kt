@@ -1,5 +1,8 @@
 package com.ifyou.axonory.vault
 
+import com.ifyou.axonory.knowledge.FileNames
+import com.ifyou.axonory.knowledge.KnowledgeNote
+
 enum class Status { OK, CONFLICT, FAILED, ACCESS }
 
 /** Why a file was refused, left out or renamed. The words for the user belong to the outer layer. */
@@ -25,11 +28,14 @@ data class DocumentId internal constructor(val vault: String, val path: String) 
 }
 
 /** Unsupported marks links and special files, which an import skips and reports.
- * The heading is what a note calls itself, null when it is not known. */
+ * The note is null when it could not be read or described. Its links are left out. */
 class Item(
     val name: String, val directory: Boolean, val hasDraft: Boolean = false, val unsupported: Boolean = false,
-    val heading: String? = null
-)
+    val note: KnowledgeNote? = null
+) {
+    /** What a note calls itself, null when it has nothing but a technical name. */
+    val heading get() = if (directory) null else if (note == null) FileNames.readable(name) else note.heading
+}
 
 object Paths {
     fun directoryKey(vault: String, folder: String) = "${vault.length}:$vault$folder"

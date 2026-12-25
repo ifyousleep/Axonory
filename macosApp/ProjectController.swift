@@ -16,6 +16,11 @@ final class ProjectController: ObservableObject {
 
     var receivers: [Exact] { (session.board?.destinations ?? []).compactMap { $0.project.map(Exact.init) } }
 
+    /// The note whose project can be chosen: the open file or the row of a list.
+    func assignable(_ id: String?) -> KnowledgeNote? {
+        id.flatMap { session.board?.note(id: $0) }.flatMap { $0.assignable ? $0 : nil }
+    }
+
     /// The only description of a project. Several must be sorted out as files.
     func description(_ project: Exact) -> Version? { session.board?.description(project: project.text)?.version }
 
@@ -28,7 +33,7 @@ final class ProjectController: ObservableObject {
     /// Known only for the selected task. The core refuses the others.
     func locks(_ note: KnowledgeNote) -> Bool {
         session.details?.id == note.version.noteId && session.details?.obstacle != nil
-            || writer.locked && session.place?.pick == .card(note.version.noteId)
+            || writer.locked && writer.doc?.version?.noteId == note.version.noteId
     }
 
     func set(_ note: KnowledgeNote, status: TaskStatus) {
@@ -45,17 +50,24 @@ final class ProjectController: ObservableObject {
     @discardableResult
     func assign(_ id: String, to project: Exact) -> Bool {
         guard !writer.busy, let board = session.board, let place = session.place, let note = board.note(id: id),
-              note.project.map(Exact.init) != project, let target = receiving(project) else { return false }
+              note.type == "task" || note.assignable, note.project.map(Exact.init) != project,
+              let target = receiving(project) else { return false }
         var next = place
-        let rows = (board.openTasks + board.doneTasks).map(\.change.expected.noteId)
-        if place.pick == .card(id), let index = rows.firstIndex(of: id) {
+        let rows = Session.rows(place, board, tag: session.tag)
+        let task = note.type == "task"
+        if place.pick == .card(id) {
+            let index = rows.firstIndex(of: id) ?? rows.count
             next.pick = (index + 1 < rows.count ? rows[index + 1] : index > 0 ? rows[index - 1] : nil).map(Pick.card)
             next.source = false
         }
         change(note, AssignProject(expected: note.version, project: target), to: next) { [self] in
-            // A project without a description is gone together with its last task.
-            guard session.place?.route == place.route else { return navigator.go(.project(project), .card(id), focus: .list) }
-            session.moved = (id, project)
+            // In a folder the file stays where it is.
+            if session.showsFiles { return writer.message = TextsKt.assignedText(project: project.text) }
+            // A list is gone together with its last row, unless it is a project with a description.
+            guard session.place?.route == place.route else {
+                return navigator.go(task ? .project(project) : .notes(project), .card(id), focus: .list)
+            }
+            session.moved = (id, project, task)
             session.wanted = .list
         }
         return true
@@ -73,7 +85,7 @@ final class ProjectController: ObservableObject {
                 return done()
             }
             if session.place?.pick == .card(id), session.failure == nil {
-                session.trouble = (id, "Показаны значения из файла. Если у задачи есть черновик, сначала сохраните его.")
+                session.trouble = (id, "Показаны значения из файла. Если есть черновик, сначала сохраните его.")
                 if writer.doc == nil { writer.message = "" } // the source has no place for the reason
             }
             writer.announce("Изменение не подтверждено")

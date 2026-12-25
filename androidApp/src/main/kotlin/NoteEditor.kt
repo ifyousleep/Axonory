@@ -145,8 +145,10 @@ private fun Menu(editor: Editor, doc: Document, enabled: Boolean) {
             if (editor.notes.hasCard) entry("Открыть карточку задачи", enabled, editor.projects::openCard)
             entry(if (doc.source) "Скрыть свойства" else "Править свойства", action = editor.notes::toggleSource)
             entry("Переименовать или перенести", action = editor.notes::moveNote)
+            if (editor.notes.assignable && editor.session.own != null) entry("Проект…") { editor.projects.askProject(doc.version) }
+            if (editor.session.inside) entry("Показать в файлах", enabled) { editor.navigator.reveal(doc.id.path) }
             entry("Удалить…") { editor.trash.ask(doc.version) }
-            if (!clean) Text("Свойства, имя, перенос и удаление доступны после сохранения.",
+            if (!clean) Text("Свойства, проект, имя, перенос и удаление доступны после сохранения.",
                 Modifier.widthIn(max = 260.dp).padding(horizontal = 12.dp, vertical = 8.dp),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

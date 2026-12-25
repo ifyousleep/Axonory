@@ -125,7 +125,8 @@ internal data class Place(
     val vault: String?, val section: Section, val folder: String,
     val project: String? = null, val task: String? = null, val taskFromNote: Boolean = false, val review: String? = null,
     val note: String? = null, val source: Boolean = false,
-    val start: Int = 0, val end: Int = 0, val anchor: Int = 0
+    val start: Int = 0, val end: Int = 0, val anchor: Int = 0,
+    val loose: Boolean = false, val atNotes: Set<String> = emptySet()
 ) {
     fun bundle() = Bundle().apply {
         putString("vault", vault)
@@ -137,6 +138,8 @@ internal data class Place(
         putString("review", review)
         putString("note", note)
         putBoolean("source", source)
+        putBoolean("loose", loose)
+        putStringArray("atNotes", atNotes.toTypedArray())
         putIntArray("position", intArrayOf(start, end, anchor))
     }
 
@@ -146,7 +149,8 @@ internal data class Place(
             val position = data?.getIntArray("position")?.takeIf { it.size == 3 } ?: return null
             return Place(data.getString("vault"), section, data.getString("folder").orEmpty(), data.getString("project"),
                 data.getString("task"), data.getBoolean("taskFromNote"), data.getString("review"),
-                data.getString("note"), data.getBoolean("source"), position[0], position[1], position[2])
+                data.getString("note"), data.getBoolean("source"), position[0], position[1], position[2],
+                data.getBoolean("loose"), data.getStringArray("atNotes").orEmpty().toSet())
         }
     }
 }

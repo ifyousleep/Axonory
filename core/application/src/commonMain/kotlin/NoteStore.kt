@@ -9,6 +9,8 @@ import kotlin.native.HiddenFromObjC
 sealed interface NewNote {
     data class Project(val name: String) : NewNote
     data class Task(val title: String, val project: String, val priority: Priority) : NewNote
+    /** A note of a project, not a thought that waits for a decision. */
+    data class Filed(val title: String, val project: String) : NewNote
     /** The text goes to the Inbox as it is. */
     data class Thought(val text: String) : NewNote
 }
@@ -37,7 +39,7 @@ interface NoteStore {
     /** A taken id or path is a conflict, also after an attempt that was never confirmed.
      * A store with folders refuses a path in a missing one. */
     @HiddenFromObjC fun create(noteId: String, path: String, content: NewNote): Written
-    /** Everything else in the note stays as it was. */
+    /** Everything else in the note stays as it was. A note without properties can get a project, which adds a header. */
     @HiddenFromObjC fun change(note: KnowledgeNote, fields: Map<NoteField, String>): Written
     /** The same note under another path. Its text and id stay. A taken path is a conflict. */
     @HiddenFromObjC fun move(version: Version, path: String): Written

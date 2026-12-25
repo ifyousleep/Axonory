@@ -44,13 +44,26 @@ struct TaskDrag: Codable, Transferable {
     }
 }
 
-/// A file on its way to a folder of the same window.
+/// A file on its way to a folder or a project of the same window.
 struct NoteDrag: Codable, Transferable {
     let vault: String
     let path: Exact
+    /// Unknown for a file that could not be read. Such a file goes to folders only.
+    var id: String?
 
     static var transferRepresentation: some TransferRepresentation {
         CodableRepresentation(contentType: UTType(exportedAs: "com.ifyou.axonory.note")).visibility(.ownProcess)
+    }
+}
+
+/// A project takes tasks and notes alike.
+struct ProjectDrop: Transferable {
+    let vault: String
+    let id: String?
+
+    static var transferRepresentation: some TransferRepresentation {
+        ProxyRepresentation(importing: { (task: TaskDrag) in ProjectDrop(vault: task.vault, id: task.id) })
+        ProxyRepresentation(importing: { (note: NoteDrag) in ProjectDrop(vault: note.vault, id: note.id) })
     }
 }
 
@@ -153,7 +166,7 @@ struct TaskItems: View {
             }.disabled(editor.projects.receivers.isEmpty)
         }.disabled(editor.busy || editor.projects.locks(note))
         Divider()
-        Button("Показать в заметках") { editor.navigator.reveal(note.version.noteId) }
+        Button("Показать в файлах") { editor.navigator.reveal(note.version.noteId) }
             .keyboardShortcut(key("j", [.command, .shift]))
     }
 }
@@ -170,24 +183,90 @@ struct TaskMenu: View {
     }
 }
 
-/// Above the list: where a task has gone, or why the project cannot take new ones.
+/// The two lists of a project.
+struct ProjectTabs: View {
+    @ObservedObject var editor: Editor
+
+    var body: some View {
+        if let project = editor.session.place?.project.map(Exact.init) {
+            Segments(label: "Раздел проекта", titles: ["Бэклог", "Заметки"], selected: editor.session.place?.opensText == true ? 1 : 0, wide: true) {
+                editor.navigator.go($0 == 1 ? .notes(project) : .project(project))
+            }
+            .disabled(editor.busy).padding(.horizontal, 16).padding(.vertical, 8)
+        }
+        if case .notes = editor.session.place?.route, let tags = editor.session.listed?.tags, !tags.isEmpty {
+            HStack {
+                Menu {
+                    Toggle("Все теги", isOn: Binding(get: { tag == nil }, set: { _ in editor.session.tag = nil }))
+                    Divider()
+                    ForEach(tags, id: \.self) { name in
+                        Toggle("#" + name, isOn: Binding(get: { tag == name }, set: { _ in editor.session.tag = name }))
+                    }
+                } label: { Label(tag.map { "#" + $0 } ?? "Все теги", systemImage: "line.3.horizontal.decrease") }
+                    .menuStyle(.button).buttonStyle(.borderless).fixedSize().accessibilityLabel("Фильтр по тегу")
+                    .accessibilityValue(tag ?? "Все теги")
+                Spacer(minLength: 0)
+            }.font(.callout).padding(.horizontal, 16).padding(.bottom, 6)
+        }
+    }
+
+    private var tag: String? { editor.session.board.flatMap { board in editor.session.tag.flatMap { board.tags.contains($0) ? $0 : nil } } }
+}
+
+/// A note of a project or without one. The rows of the folders look the same.
+struct NoteLine: View {
+    let row: NoteRow
+    let draft: Bool
+    var symbol = "doc.text"
+
+    var body: some View {
+        FileLine(title: row.title, detail: row.detail, symbol: symbol, draft: draft)
+    }
+}
+
+/// The commands of one note, in the menus and in the context menu of its row.
+struct NoteItems: View {
+    let note: KnowledgeNote?
+    @ObservedObject var editor: Editor
+    var shortcut = false
+
+    var body: some View {
+        let id = note?.version.noteId
+        Menu("Проект заметки") {
+            ForEach(editor.projects.receivers, id: \.self) { project in
+                Toggle(project.text, isOn: Binding(get: { note?.project.map(Exact.init) == project }, set: { _ in
+                    if let id { editor.projects.assign(id, to: project) }
+                }))
+            }
+            Divider()
+            Button("Новый проект…") { editor.forms.propose(.project, assign: id) }
+        }.disabled(editor.projects.assignable(id) == nil || editor.busy || note.map(editor.projects.locks) != false)
+        Button("Показать в файлах") { if let id { editor.navigator.reveal(id) } }
+            .keyboardShortcut(shortcut ? KeyboardShortcut("j", modifiers: [.command, .shift]) : nil)
+            .disabled(id == nil || editor.busy)
+    }
+}
+
+/// Above the list: where a task or note has gone, or why the project cannot take new ones.
 struct ProjectNotes: View {
     @ObservedObject var editor: Editor
 
     var body: some View {
         if let moved = editor.session.moved {
             strip {
-                Text("Задача теперь в «\(moved.project.text)»").lineLimit(2)
+                Text(verbatim: TextsKt.filedText(task: moved.task, project: moved.project.text)).lineLimit(2)
                 Spacer(minLength: 4)
-                Button("Открыть") { editor.navigator.go(.project(moved.project), .card(moved.id), focus: .list) }
+                Button("Открыть") {
+                    editor.navigator.go(moved.task ? .project(moved.project) : .notes(moved.project), .card(moved.id), focus: .list)
+                }
                 Button("Скрыть", systemImage: "xmark") { editor.session.moved = nil }.labelStyle(.iconOnly).buttonStyle(.borderless)
             }
-        } else if let board = editor.session.board, let name = editor.session.place?.project, board.destination == nil {
+        } else if let board = editor.session.listed, let name = editor.session.place?.project, board.destination == nil {
             strip {
                 if board.hasDescription(name: name) {
                     Text(board.destinationHint ?? "").lineLimit(4) // a fixed height would push the window apart
                 } else {
-                    Text("Нет описания").help("Новые задачи можно добавлять только в проект с описанием")
+                    Text("Нет описания").help("Новые задачи и заметки можно добавлять только в проект с описанием")
                     Spacer(minLength: 4)
                     Button("Создать описание") { editor.forms.propose(.project, title: name) }.fixedSize()
                 }
@@ -225,7 +304,7 @@ struct TaskCard: View {
                     Text(verbatim: note.path).font(.callout).foregroundStyle(.secondary)
                         .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                     Spacer(minLength: 0)
-                    Button("Показать в заметках") { editor.navigator.reveal(id) }.controlSize(.small).fixedSize()
+                    Button("Показать в файлах") { editor.navigator.reveal(id) }.controlSize(.small).fixedSize()
                 }
                 if details?.obstacle == .draft {
                     Notice(title: "Есть несохранённый текст", text: "Сохраните правки в файле, чтобы менять свойства задачи.") {

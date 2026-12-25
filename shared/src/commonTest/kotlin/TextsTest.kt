@@ -1,5 +1,6 @@
 package com.ifyou.axonory.texts
 
+import com.ifyou.axonory.knowledge.*
 import com.ifyou.axonory.notes.*
 import com.ifyou.axonory.storage.*
 import com.ifyou.axonory.vault.*
@@ -17,12 +18,31 @@ class TextsTest {
         assertTrue(report.endsWith("5.md · файл не читается; … Имя изменено: 1. а?.md · сохранён как а-.md"))
     }
 
+    private fun note(title: String, type: String? = null, project: String? = null, preview: String? = null) = KnowledgeNote(
+        Version(checkNotNull(Paths.document("v", "а.md")), "id", "1"),
+        listOfNotNull("title" to title, type?.let { "type" to it }, project?.let { "project" to it }).associate { it.first to Property.Scalar(it.second) },
+        false, emptyList(), preview)
+
     @Test fun rowsShowTitlesAndNameFilesOnlyWhenItHelps() {
         val id = "Inbox-0f8fad5b-d9cb-469f-a165-70867728950e.md"
-        val rows = fileRows(listOf(Item("План", true), Item("а.md", false, heading = "План"), Item("б.md", false, heading = "План"),
-            Item("Чай.md", false, heading = "Чай"), Item(id, false, heading = "Мысль"), Item(id, false), Item("демо.md", false)))
-        assertEquals(listOf("План" to null, "План" to "а.md", "План" to "б.md", "Чай" to null, "Мысль" to null,
-            "Без названия" to null, "демо" to null), rows.map { it.title to it.detail })
+        val rows = fileRows(listOf(Item("План", true), Item("а.md", false, note = note("План", "task", "Дом")), Item("б.md", false, note = note("План")),
+            Item("Чай.md", false, note = note("Чай", "project", "Чай")), Item(id, false, note = note("Мысль", preview = "Мысль")), Item(id, false), Item("демо.md", false)))
+        assertEquals(listOf("План" to null, "План" to "а.md · Задача · Дом", "План" to "б.md · Заметка · без проекта", "Чай" to "Описание проекта",
+            "Мысль" to "Inbox", "Без названия" to null, "демо" to null), rows.map { it.title to it.detail })
+    }
+
+    @Test fun countersAgreeWithTheirWords() {
+        assertEquals(listOf("1 задача · 1 заметка", "2 задачи · 3 заметки", "11 задач · 14 заметок", "21 задача · 112 заметок", "Нет открытых задач · нет заметок"),
+            listOf(1 to 1, 2 to 3, 11 to 14, 21 to 112, 0 to 0).map { (open, notes) -> Extent(open, notes).text })
+    }
+
+    @Test fun notesOfAProjectNameTheirFilesOnlyWhenItHelps() {
+        val rows = looseRows(listOf(note("а"), note("План"), note("Чай"), note("Чай")))
+        assertEquals(listOf("Корень", "а.md", "а.md", "а.md"), rows.map { it.detail })
+        assertEquals(listOf(null, "а.md", "а.md", "а.md"), noteRows(rows.map { it.note }).map { it.detail })
+        val decomposed = "Чаи\u0306.md"
+        assertNull(fileRows(listOf(Item(decomposed, false, note = note("Чай", "project", "Чай")))).single().detail?.takeIf { ".md" in it })
+        assertEquals("Лес / Кедр", folderTitle("Лес/Кедр"))
     }
 
     @Test fun everyReasonHasItsOwnWords() {

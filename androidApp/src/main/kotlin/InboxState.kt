@@ -23,6 +23,9 @@ internal data class Thought(
     fun confirmed(command: Capture, captured: Boolean): Boolean = captured && input.text == command.text
 }
 
+/** Where a sorted entry went. */
+internal class Filed(val id: String, val project: String, val task: Boolean)
+
 internal data class ReviewEntry(
     val row: InboxRow,
     val projectName: String?,

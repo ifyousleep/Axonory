@@ -30,16 +30,17 @@ struct Middle: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if case .project = editor.session.place?.route { ProjectNotes(editor: editor) }
+            ProjectTabs(editor: editor)
+            if editor.session.place?.project != nil || editor.session.moved != nil { ProjectNotes(editor: editor) }
             Group {
                 if let failure = editor.session.failure, !editor.session.showsFiles {
                     unavailable(failure)
                 } else {
                     List(selection: pick) { rows }
                         // A row inserted at the top keeps the default height, so it must be the real one.
-                        .environment(\.defaultMinListRowHeight, editor.session.showsFiles ? 34 : 52)
-                        // The same goes for a group title, so every place gets a list of its own.
-                        .id(editor.session.place?.route)
+                        .environment(\.defaultMinListRowHeight, low ? 34 : 52)
+                        // The same goes for a group title, so every place and every filter gets a list of its own.
+                        .id([editor.session.place?.route, editor.session.tag] as [AnyHashable?])
                         .accessibilityLabel("Список")
                         .focused(column, equals: .list)
                         .onKeyPress(.return) { enter() }
@@ -58,6 +59,11 @@ struct Middle: View {
                                 TaskItems(note: note, editor: editor)
                                 Divider()
                                 Button("Удалить задачу…") { editor.trash.ask(note.version) }.disabled(editor.busy || editor.projects.locks(note))
+                            } else if editor.session.place?.opensText == true, case .card(let id) = picks.first, let note = editor.session.board?.note(id: id) {
+                                NoteItems(note: note, editor: editor)
+                                Divider()
+                                Button(note.type == "project" ? "Удалить проект…" : "Удалить…") { editor.trash.ask(note.version) }
+                                    .disabled(editor.busy || editor.projects.locks(note))
                             } else if editor.session.place?.route == .inbox, case .card(let id) = picks.first, let note = editor.session.board?.note(id: id) {
                                 Button("Удалить запись…") { editor.trash.ask(note.version) }.disabled(editor.busy || editor.projects.locks(note))
                             } else if editor.session.place?.route == .trash, case .card(let id) = picks.first,
@@ -83,6 +89,12 @@ struct Middle: View {
                 }
             }
         }
+    }
+
+    /// Rows of files and of notes in a project are one line high.
+    private var low: Bool {
+        if case .notes = editor.session.place?.route { return true }
+        return editor.session.showsFiles
     }
 
     /// An empty vault offers the first step instead of an empty list.
@@ -111,7 +123,7 @@ struct Middle: View {
 
     private var empty: (String, String)? {
         switch editor.session.place?.route {
-        case .project where editor.session.board.map({ $0.openTasks.isEmpty && $0.doneTasks.isEmpty }) == true:
+        case .project where editor.session.listed.map({ $0.openTasks.isEmpty && $0.doneTasks.isEmpty }) == true:
             ("В проекте пока нет задач", "square.grid.2x2")
         case .trash where editor.session.trash == nil: ("Корзина не прочитана", "exclamationmark.triangle")
         case .trash where editor.session.trash?.isEmpty == true: ("Корзина пуста", "trash")
@@ -168,11 +180,20 @@ struct Middle: View {
                 ThoughtRow(row: row).tag(Pick.card(row.expected.noteId))
             }
         case .project:
-            if let board = editor.session.board {
+            if let board = editor.session.listed {
                 // Only the groups with tasks: an empty one would leave its gap above the next.
                 ForEach([("Открытые", board.openTasks), ("Готово", board.doneTasks)].filter { !$0.1.isEmpty }, id: \.0) {
                     tasks($0.0, $0.1, board)
                 }
+            }
+        case .notes:
+            if let board = editor.session.listed { notes(board) }
+        case .loose:
+            Section {
+                ForEach(TextsKt.looseRows(notes: editor.session.board?.loose ?? []), id: \.note.version.noteId) { line($0) }
+            } footer: {
+                Text("Перетащите заметку на проект или выберите его в её меню. Файл останется на месте.").font(.callout).foregroundStyle(.secondary)
+                    .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
             }
         case .problems:
             ForEach(editor.session.board?.problems ?? [], id: \.self) {
@@ -184,10 +205,10 @@ struct Middle: View {
             ForEach(TextsKt.fileRows(items: editor.session.files), id: \.item.key) { line in
                 let item = line.item
                 let path = Exact(Paths.shared.child(folder: folder.text, name: item.name))
-                let row = FileLine(row: line, draft: draft(item, path))
+                let row = FileLine(title: line.title, detail: line.detail, symbol: item.directory ? "folder" : "doc.text", folder: item.directory, draft: draft(item, path))
                 Group {
                     if item.directory { row.modifier(Target<NoteDrag>(margin: 0) { editor.forms.drop($0, on: path) }) }
-                    else if editor.session.working { row.contentShape(Rectangle()).draggable(NoteDrag(vault: editor.session.vault ?? "", path: path)) }
+                    else if editor.session.working { row.contentShape(Rectangle()).draggable(NoteDrag(vault: editor.session.vault ?? "", path: path, id: item.note?.version.noteId)) }
                     else { row }
                 }.tag(item.directory ? Pick.folder(path) : .note(path))
             }
@@ -199,6 +220,37 @@ struct Middle: View {
     private func draft(_ item: Item, _ path: Exact) -> Bool {
         guard let doc = editor.writer.doc, Exact(doc.id.path) == path else { return item.hasDraft }
         return !editor.writer.clean
+    }
+
+    /// A row outside the folders. Only the open note is known to have a draft.
+    private func line(_ row: NoteRow, _ symbol: String = "doc.text") -> some View {
+        let id = row.note.version.noteId
+        return NoteLine(row: row, draft: editor.writer.doc?.version?.noteId == id && !editor.writer.clean, symbol: symbol)
+            .contentShape(Rectangle())
+            .draggable(NoteDrag(vault: editor.session.vault ?? "", path: Exact(row.note.path), id: id))
+            .tag(Pick.card(id))
+    }
+
+    /// The description first, then the notes by folder. A single folder needs no name.
+    @ViewBuilder private func notes(_ board: Backlog) -> some View {
+        let tag = editor.session.tag.flatMap { board.tags.contains($0) ? $0 : nil }
+        let groups = board.filed(tag: tag)
+        if tag == nil {
+            ForEach(Session.about(board), id: \.version.noteId) {
+                line(NoteRow(note: $0, title: "Описание проекта", detail: $0.path), "doc")
+            }
+        }
+        ForEach(groups, id: \.folder) { group in
+            Section("\(groups.count == 1 ? "Заметки" : TextsKt.folderTitle(folder: group.folder)) · \(group.notes.count)") {
+                ForEach(TextsKt.noteRows(notes: group.notes), id: \.note.version.noteId) { line($0) }
+            }
+        }
+        if groups.isEmpty {
+            Section("Заметки · 0") {
+                Button("Новая заметка…") { editor.forms.propose(.note) }.buttonStyle(.link)
+                    .disabled(editor.busy || board.destination == nil)
+            }
+        }
     }
 
     private func tasks(_ title: String, _ rows: [TaskRow], _ board: Backlog) -> some View {
@@ -213,18 +265,20 @@ struct Middle: View {
     }
 }
 
-private struct FileLine: View {
-    let row: FileRow
+struct FileLine: View {
+    let title: String
+    let detail: String?
+    let symbol: String
+    var folder = false
     let draft: Bool
 
     var body: some View {
-        let item = row.item
         HStack(spacing: 9) {
-            Image(systemName: item.directory ? "folder" : "doc.text").foregroundStyle(.secondary)
+            Image(systemName: symbol).foregroundStyle(.secondary)
                 .frame(width: 18).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: row.title).lineLimit(1).truncationMode(item.directory ? .middle : .tail)
-                if let detail = row.detail {
+                Text(verbatim: title).lineLimit(1).truncationMode(folder ? .middle : .tail)
+                if let detail {
                     Text(verbatim: detail).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 }
             }
@@ -232,7 +286,7 @@ private struct FileLine: View {
             if draft { Text("Черновик").font(.callout).foregroundStyle(.secondary) }
         }
         .padding(.vertical, 5).accessibilityElement(children: .combine)
-        .accessibilityHint(item.directory ? "Папка" : "")
+        .accessibilityHint(folder ? "Папка" : "")
     }
 }
 

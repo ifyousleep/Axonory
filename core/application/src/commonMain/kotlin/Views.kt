@@ -16,6 +16,14 @@ class InboxRow(note: KnowledgeNote) {
     val text = requireNotNull(note.inboxPreview)
 }
 
+/** Notes of a project that lie in one folder, by what they call themselves. */
+class NoteGroup(val folder: String, val notes: List<KnowledgeNote>)
+
+/** Tasks that are still to be done, and notes. */
+class Extent(val open: Int, val notes: Int)
+
+private val byHeading = compareBy<KnowledgeNote>({ it.heading == null }, { it.heading?.lowercase().orEmpty() }, { it.path })
+
 /** What a deletion of a project touches. Its cards stay unless the user moves them. */
 class Impact(val project: String, val tasks: Int, val notes: Int, val targets: List<KnowledgeNote>) {
     val cards = tasks + notes
@@ -52,7 +60,8 @@ class Backlog(private val index: KnowledgeIndex, selected: String?, val unread: 
 
     /** Notes with a property that must be fixed by hand. */
     val invalid = notes.filter { it.issue != null }
-    val projects = notes.filter { it.type == "task" || it.type == "project" }.mapNotNull { it.project }.distinct().sorted()
+    /** Every name that a description, a task or a note gives. Nothing with a project may drop out of sight. */
+    val projects = notes.filter { it.inboxPreview == null }.mapNotNull { it.project }.distinct().sorted()
     val project = selected?.takeIf { it in projects } ?: projects.firstOrNull()
     val inbox = index.query(NoteQuery(type = "note")).filter { it.inboxPreview != null }.map(::InboxRow)
     /** Notes that describe the selected project, whatever the spelling. More than one must be sorted out as files. */
@@ -70,6 +79,18 @@ class Backlog(private val index: KnowledgeIndex, selected: String?, val unread: 
     private val tasks = if (project == null) emptyList() else index.query(NoteQuery(project, "task"))
     val openTasks = tasks.filter { it.status != null && it.status != TaskStatus.DONE }.map(::TaskRow)
     val doneTasks = tasks.filter { it.status == TaskStatus.DONE }.map(::TaskRow)
+
+    private val plain = notes.filter { it.plain }.groupBy { it.project }
+    /** Notes that name no project. They get one only from the user. */
+    val loose = plain[null].orEmpty().sortedWith(byHeading)
+    private val filed = project?.let { plain[it] }.orEmpty().sortedWith(byHeading)
+    val filedCount = filed.size
+    val tags = filed.flatMap { it.tags }.distinct().sorted()
+    /** Notes of the selected project by folder, the root comes last. With a tag only the notes that have it. */
+    fun filed(tag: String?) = filed.filter { tag == null || tag in it.tags }.groupBy { it.version.address.folder }
+        .map { NoteGroup(it.key, it.value) }.sortedWith(compareBy({ it.folder.isEmpty() }, { it.folder.lowercase() }, { it.folder }))
+    private val openCount = notes.filter { it.type == "task" && it.status != null && it.status != TaskStatus.DONE }.groupingBy { it.project }.eachCount()
+    fun extent(project: String) = Extent(openCount[project] ?: 0, plain[project]?.size ?: 0)
 }
 
 enum class Obstacle { NO_DESCRIPTION, SEVERAL_DESCRIPTIONS, OTHER_SPELLING, BAD_NAME }
@@ -125,6 +146,7 @@ class BoardController(private val store: NoteStore) {
             // Keyboards append a space after a suggestion. The command itself accepts trimmed titles only.
             is Triage -> workspace.execute(change.copy(title = change.title.trim())).status
             is CreateTask -> workspace.execute(change).status
+            is CreateNote -> workspace.execute(change).status
         }
         val inboxCommand = change is Capture || change is Triage
         val refusal = workspace.problem.takeIf { status != Status.OK && inboxCommand }

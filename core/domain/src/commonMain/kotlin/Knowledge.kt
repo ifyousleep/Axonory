@@ -46,6 +46,19 @@ data class KnowledgeNote(
      * It is neither an address nor an identity: several notes may share it. */
     val heading get() = title ?: project?.takeIf { type == "project" } ?: lead ?: FileNames.readable(version.address.name)
 
+    /** Neither a thing of its own list nor a file that cannot be understood. An unknown type is a note, too. */
+    val plain get() = type != "project" && type != "task" && inboxPreview == null && !invalidHeader
+
+    /** The header has a project that is not one line of text, or spells the key in another case.
+     * No command replaces it, only the user may. */
+    val oddProject get() = project == null && (invalidHeader || properties.keys.any { it.equals("project", ignoreCase = true) })
+
+    /** AssignProject takes it. A task has the same choice in its card. */
+    val assignable get() = plain && !oddProject
+
+    /** There are no properties at all, so the first one also brings the header. */
+    val bare get() = !invalidHeader && properties.isEmpty()
+
     /** The first property that keeps the note out of the lists or makes them wrong. */
     val issue: Issue? get() = when {
         invalidHeader -> Issue.HEADER

@@ -16,7 +16,8 @@ struct Shell: View {
         case .inbox: "Inbox"
         case .problems: "Проблемы хранилища"
         case .trash: "Корзина"
-        case .project(let name): name.text
+        case .project(let name), .notes(let name): name.text
+        case .loose: "Без проекта"
         case .folder(let folder): folder.text.isEmpty ? "Корень" : folder.text.components(separatedBy: "/").last!
         case nil: "Axonory"
         }
@@ -28,7 +29,9 @@ struct Shell: View {
         case .inbox: return editor.session.board?.inbox.isEmpty == false ? "Записей: \(editor.session.board!.inbox.count)" : "Нет записей"
         case .problems: return "Заметок: \(editor.session.board?.problems.count ?? 0)"
         case .trash: return "Записей: \(editor.session.trash?.count ?? 0)"
-        case .project: return "Открытых: \(editor.session.board?.openTasks.count ?? 0) · готово: \(editor.session.board?.doneTasks.count ?? 0)"
+        case .project: return "Открытых: \(editor.session.listed?.openTasks.count ?? 0) · готово: \(editor.session.listed?.doneTasks.count ?? 0)"
+        case .notes: return "Заметок: \(editor.session.listed?.filedCount ?? 0)"
+        case .loose: return "Заметок: \(editor.session.board?.loose.count ?? 0)"
         case .folder: return "Заметок: \(editor.session.files.filter { !$0.directory }.count)"
         case nil: return ""
         }

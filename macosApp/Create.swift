@@ -30,17 +30,19 @@ struct CreateSheet: View {
             Text(heading).font(.headline).accessibilityAddTraits(.isHeader)
             if let reason = editor.forms.refused {
                 Notice(title: "Не удалось", text: reason) {
-                    if let note = editor.forms.made(form) { Button("Открыть") { editor.forms.open(note) } }
+                    if let note = editor.forms.made(form) { Button(form.assign == nil ? "Открыть" : "Добавить заметку") { editor.forms.open(note) } }
                 }
             }
-            if form.titled {
+            if !form.isMove {
                 VStack(spacing: 0) {
-                    TextRow(title: "Название", text: field(\.title), submit: submit).focused($typing)
+                    TextRow(title: "Название", text: field(\.title), prompt: form.isProject || form.project != nil || form.task ? "Обязательно" : "По имени файла", submit: submit).focused($typing)
                     if let problem = problems.title { Complaint(text: problem) }
-                    if form.task {
+                    if !form.isProject {
                         Divider()
                         if !editor.projects.receivers.isEmpty || form.project != nil { project }
                         if let problem = problems.project { Complaint(text: problem).padding(.top, form.project == nil ? 8 : 0) }
+                    }
+                    if form.task {
                         Divider()
                         priority
                     }
@@ -52,6 +54,9 @@ struct CreateSheet: View {
                 file
                 if let problem = problems.file { Complaint(text: problem) }
             }.grouped()
+            if form.assign != nil {
+                Text("Выбранная заметка сразу попадёт в этот проект, её файл останется на месте.").font(.callout).foregroundStyle(.secondary)
+            }
             if form.isMove {
                 Text("Переименуется файл заметки, её текст останется прежним. Ссылки на неё в других файлах не изменятся.").font(.callout).foregroundStyle(.secondary)
             }
@@ -73,9 +78,9 @@ struct CreateSheet: View {
         // The chosen project stays in sight even if it no longer takes tasks.
         let names = editor.projects.receivers + (form.project.map { editor.projects.receivers.contains($0) ? [] : [$0] } ?? [])
         return ValueRow(title: "Проект") {
-            PopUp(label: "Проект", titles: names.map(\.text) + (form.project == nil ? ["Выберите проект"] : []),
+            PopUp(label: "Проект", titles: names.map(\.text) + (!form.task ? ["Без проекта"] : form.project == nil ? ["Выберите проект"] : []),
                   selected: form.project.map { names.firstIndex(of: $0) } ?? names.count) {
-                if names.indices.contains($0) { editor.forms.form?.project = names[$0] }
+                if names.indices.contains($0) { editor.forms.form?.project = names[$0] } else if !form.task { editor.forms.form?.project = nil }
             }
         }
     }
@@ -97,9 +102,9 @@ struct CreateSheet: View {
 
     /// Emptying the field returns to the suggested name.
     private var file: some View {
-        let name = Binding(get: { form.name }, set: { editor.forms.form?.custom = form.titled && $0.isEmpty ? nil : $0 })
+        let name = Binding(get: { form.name }, set: { editor.forms.form?.custom = !form.isMove && $0.isEmpty ? nil : $0 })
         return Group {
-            if form.titled { TextRow(title: "Имя файла", text: name, submit: submit) }
+            if !form.isMove { TextRow(title: "Имя файла", text: name, submit: submit) }
             else { TextRow(title: "Имя файла", text: name, submit: submit).focused($typing) }
         }
     }

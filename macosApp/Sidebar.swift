@@ -50,7 +50,10 @@ struct Sidebar: View {
     @Binding var details: Bool
 
     var body: some View {
-        List(selection: .choice({ editor.session.place?.route }, { if let next = $0 { editor.navigator.go(next) } })) {
+        List(selection: .choice({ row }, { next in
+            // A project opens at the list where it was left.
+            if case .project(let name) = next { editor.navigator.go(editor.session.home(name)) } else if let next { editor.navigator.go(next) }
+        })) {
             if editor.session.working {
                 Label("Inbox", systemImage: "tray").badge(editor.session.board?.inbox.count ?? 0).tag(Route.inbox)
                 if let problems = editor.session.board?.problems, !problems.isEmpty {
@@ -60,16 +63,31 @@ struct Sidebar: View {
                 Section("Проекты") { projects }
             }
             if editor.session.store != nil {
-                Section("Заметки") {
+                if editor.session.browsing || !editor.session.working { Section {
                     Label("Корень", systemImage: "folder")
                         .modifier(Target<NoteDrag>(margin: 6) { editor.forms.drop($0, on: Exact("")) }).tag(Route.folder(Exact("")))
                     ForEach(editor.session.branches[Exact("")] ?? [], id: \.self) { Branch(editor: editor, folder: $0) }
-                }
+                } header: {
+                    HStack {
+                        Text("Файлы")
+                        Spacer(minLength: 4)
+                        if editor.session.working {
+                            Button("Скрыть файлы", systemImage: "xmark", action: editor.navigator.closeFiles)
+                                .labelStyle(.iconOnly).buttonStyle(.borderless).help("Скрыть файлы").disabled(editor.busy).padding(.trailing, 10)
+                        }
+                    }
+                } }
                 if editor.session.working { Label("Корзина", systemImage: "trash").tag(Route.trash) }
             }
         }
         .accessibilityLabel("Навигация")
         .safeAreaInset(edge: .top, spacing: 0) { switcher }
+    }
+
+    /// Both lists of a project belong to its row.
+    private var row: Route? {
+        if case .notes(let name) = editor.session.place?.route { return .project(name) }
+        return editor.session.place?.route
     }
 
     @ViewBuilder private var projects: some View {
@@ -78,6 +96,9 @@ struct Sidebar: View {
             ForEach(names.filter { board.hasDescription(name: $0.text) }, id: \.self) { name in
                 ProjectRow(editor: editor, name: name, accepts: editor.projects.receivers.contains(name)).tag(Route.project(name))
                     .contextMenu {
+                        Button("Показать описание в файлах") {
+                            if let note = editor.projects.description(name) { editor.navigator.reveal(note.noteId) }
+                        }.disabled(editor.busy || editor.projects.description(name) == nil)
                         Button("Удалить проект…") { editor.trash.ask(editor.projects.description(name)) }
                             .disabled(editor.busy || editor.projects.description(name) == nil)
                     }
@@ -87,6 +108,10 @@ struct Sidebar: View {
                     .listItemTint(Color.secondary).tag(Route.project(name))
                     .accessibilityHint("Без описания").help("Без описания")
             }
+            if !board.loose.isEmpty {
+                Label("Без проекта", systemImage: "doc.text").foregroundStyle(.secondary)
+                    .listItemTint(Color.secondary).badge(board.loose.count).tag(Route.loose)
+            }
             if names.isEmpty { Text("Нет проектов").foregroundStyle(.secondary) }
         } else {
             Text("Не прочитаны").foregroundStyle(.secondary)
@@ -95,6 +120,10 @@ struct Sidebar: View {
 
     private var switcher: some View {
         Menu {
+            if editor.session.working {
+                Button("Файлы") { editor.navigator.open(section: 3) }
+                Divider()
+            }
             Vaults(editor: editor)
             Divider()
             VaultCommands(editor: editor)
@@ -124,7 +153,7 @@ struct Sidebar: View {
     }
 }
 
-/// Only a project with a single valid description takes a dropped task.
+/// Only a project with a single valid description takes a dropped task or note.
 private struct ProjectRow: View {
     let editor: Editor
     let name: Exact
@@ -133,7 +162,9 @@ private struct ProjectRow: View {
     var body: some View {
         let label = Label(name.text, systemImage: "square.grid.2x2")
         if accepts {
-            label.modifier(Target<TaskDrag>(margin: 6) { $0.vault == editor.session.vault && editor.projects.assign($0.id, to: name) })
+            label.modifier(Target<ProjectDrop>(margin: 6) { drop in
+                drop.vault == editor.session.vault && drop.id.map { editor.projects.assign($0, to: name) } == true
+            })
         } else {
             label
         }

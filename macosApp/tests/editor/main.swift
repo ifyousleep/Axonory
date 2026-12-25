@@ -98,7 +98,7 @@ func fill(_ kind: Form.Kind, _ change: (inout Form) -> Void) {
 }
 fill(.project) { $0.title = "Сад?" }
 fill(.task) { ($0.title, $0.project, $0.priority) = ("Когда полив?", Exact("Сад?"), .high) }
-fill(.note) { $0.custom = "Заметка" }
+fill(.note) { ($0.custom, $0.project) = ("Заметка", nil) }
 type("[[Сад-]] и текст", editor)
 editor.notes.save(); rest(editor)
 editor.inbox.thought = "мысль"
@@ -258,7 +258,7 @@ var move = editor.forms.form!
 move.custom = "унесённая.md"
 editor.forms.propose(.note)
 var new = editor.forms.form!
-new.custom = "чужая"
+(new.custom, new.project) = ("чужая", nil)
 precondition(editor.forms.ready(move) && editor.forms.ready(new) && new.path == "чужая.md")
 editor.vaults.select(.sample); rest(editor)
 let second = editor.session.vault!
@@ -369,7 +369,7 @@ editor.inbox.reviews[queue[0]] = Review(project: Exact("Огород"), title: "
 editor.inbox.reviews[queue[1]] = Review(kind: .note, project: Exact("Огород"), title: "Заметка", priority: .low)
 editor.inbox.triage(queue[0]); rest(editor)
 precondition(rows() == Array(queue[1...]) && editor.session.place?.pick == .card(queue[1]) && editor.session.wanted == .detail)
-precondition(editor.writer.message == "Задача добавлена в «Огород»" && editor.inbox.reviews[queue[0]] == nil)
+precondition(editor.session.moved?.id == queue[0] && editor.session.moved?.project == Exact("Огород") && editor.session.moved?.task == true && editor.inbox.reviews[queue[0]] == nil)
 let task = editor.session.board!.note(id: queue[0])!
 precondition(task.type == "task" && task.title == "Первая задача" && task.priority == .high && task.project == "Огород")
 precondition(task.path == "Огород — Первая задача.md" && task.version.noteId == queue[0])
@@ -1011,7 +1011,7 @@ func visible() -> Set<String> { Set(try! disk.contentsOfDirectory(atPath: bed.pa
 fill(.project) { $0.title = "Сад" }
 fill(.project) { $0.title = "Дом" }
 for title in ["Раз", "Два"] { fill(.task) { ($0.title, $0.project, $0.priority) = (title, Exact("Сад"), .medium) } }
-fill(.note) { $0.custom = "Заметка" }
+fill(.note) { ($0.custom, $0.project) = ("Заметка", nil) }
 type("нужный текст", editor)
 precondition(editor.trash.deletable == nil, "Unsaved text must stop a deletion")
 editor.trash.ask(editor.writer.doc!.version); rest(editor)
@@ -1116,5 +1116,128 @@ editor.vaults.askRemoval(last); rest(editor)
 editor.vaults.remove(editor.vaults.loss!); rest(editor)
 precondition(editor.session.vault == nil && editor.inbox.thought.isEmpty && !editor.vaults.ids.contains(last))
 precondition(!disk.fileExists(atPath: app.appendingPathComponent("Working/" + last).path))
+
+// Projects hold notes next to tasks. The folder is in sight, so every write can be compared.
+let shelf = home.appendingPathComponent("Полка")
+editor.vaults.select(.create(shelf, copy: false)); rest(editor)
+func lines(_ path: String) -> String { try! String(contentsOf: shelf.appendingPathComponent(path), encoding: .utf8) }
+func key(_ path: String) -> String {
+    let board = editor.session.board!
+    let notes = board.loose + board.filed(tag: nil).flatMap(\.notes)
+    return notes.first { $0.path == path }!.version.noteId
+}
+let lake = Exact("Озеро"), river = Exact("Река")
+for name in [lake, river] { fill(.project) { $0.title = name.text } }
+precondition(!editor.session.browsing && editor.session.place?.route == .project(river))
+
+// A note written in a project opens for writing and stays out of its tasks and of the other project.
+fill(.note) { precondition($0.project == river); $0.title = "Мост" }
+precondition(editor.session.place == Place(route: .notes(river), pick: .card(key("Мост.md")), source: true))
+precondition(editor.writer.draft == "# Мост\n" && editor.session.wanted == .detail && !editor.navigator.flips)
+type("# Мост\nдеревянный\n", editor)
+editor.notes.save(); rest(editor)
+precondition(lines("Мост.md").hasSuffix("status: filed\n---\n# Мост\nдеревянный\n") && editor.session.board!.openTasks.isEmpty)
+let bridge = key("Мост.md")
+editor.navigator.go(.project(lake)); rest(editor)
+precondition(editor.session.board!.filedCount == 0 && editor.session.home(river) == .notes(river) && editor.session.home(lake) == .project(lake))
+
+// A file of another program has no project until the user gives it one. Only the header is added.
+let imported = (editor.session.store as! WorkingBrowser).vault
+_ = try imported.create(path: "Тропа.md", text: "Тропа вдоль берега\n").checked()
+_ = try imported.create(path: "Хлеб.md", text: "Мука и вода\n").checked()
+editor.navigator.go(.loose); rest(editor)
+precondition(editor.session.board!.loose.count == 2)
+let trail = key("Тропа.md"), bread = key("Хлеб.md")
+editor.navigator.go(.loose, .card(trail)); rest(editor)
+precondition(editor.writer.draft == "Тропа вдоль берега\n" && editor.projects.assignable(trail)?.bare == true)
+type("Тропа вдоль леса\n", editor)
+precondition(!editor.session.settledNote && editor.projects.locks(editor.projects.assignable(trail)!))
+editor.projects.assign(trail, to: river); rest(editor)
+precondition(lines("Тропа.md") == "Тропа вдоль берега\n" && editor.writer.draft == "Тропа вдоль леса\n")
+editor.notes.save(); rest(editor)
+editor.projects.assign(trail, to: river); rest(editor)
+precondition(lines("Тропа.md") == "---\nproject: 'Река'\n---\nТропа вдоль леса\n")
+precondition(editor.session.moved?.id == trail && editor.session.moved?.task == false && editor.session.place?.pick == .card(bread))
+
+// The last loose note takes the window along to its new project, which is made on the way.
+editor.forms.propose(.project, assign: bread); rest(editor)
+editor.forms.form!.title = "Личное"
+editor.forms.submit(editor.forms.form!); rest(editor)
+let personal = Exact("Личное")
+precondition(editor.forms.form == nil && lines("Хлеб.md") == "---\nproject: 'Личное'\n---\nМука и вода\n")
+precondition(editor.session.place == Place(route: .notes(personal), pick: .card(bread), source: true) && editor.session.board!.loose.isEmpty)
+
+// Between projects: the neighbour is selected, the file stays in its place.
+editor.navigator.go(.notes(river), .card(bridge)); rest(editor)
+precondition(editor.session.board!.filedCount == 2)
+editor.projects.assign(bridge, to: lake); rest(editor)
+precondition(editor.session.place?.route == .notes(river) && editor.session.place?.pick == .card(trail) && editor.session.moved?.project == lake)
+precondition(lines("Мост.md").contains("project: 'Озеро'"))
+
+// Files: from any row to its file and back. The project of a file changes without leaving the folder.
+editor.navigator.reveal(trail); rest(editor)
+precondition(editor.session.place == Place(route: folder(""), pick: note("Тропа.md")) && editor.session.browsing)
+editor.projects.assign(trail, to: lake); rest(editor)
+precondition(editor.session.place == Place(route: folder(""), pick: note("Тропа.md")) && editor.writer.message == "Теперь в проекте «Озеро»")
+precondition(editor.writer.draft == "Тропа вдоль леса\n" && editor.session.settledNote)
+editor.navigator.closeFiles(); rest(editor)
+precondition(!editor.session.browsing && editor.session.place?.project == "Река")
+
+// Tags narrow the list and nothing else.
+_ = try imported.create(path: "Ягоды.md", text: "---\nproject: Озеро\ntags: [лес]\n---\nбрусника\n").checked()
+editor.navigator.go(.notes(lake), .card(bridge)); rest(editor)
+precondition(editor.session.board!.tags == ["лес"] && editor.session.board!.filed(tag: "лес").flatMap(\.notes).count == 1)
+editor.session.tag = "лес"
+editor.navigator.go(.notes(lake), .card(key("Ягоды.md"))); rest(editor)
+precondition(editor.session.tag == "лес" && editor.writer.draft == "брусника\n")
+// The next row comes from those in sight, and the filter hides all the others.
+editor.projects.assign(key("Ягоды.md"), to: river); rest(editor)
+precondition(editor.session.place == Place(route: .notes(lake)) && editor.session.moved?.project == river)
+editor.navigator.go(.project(lake)); rest(editor)
+precondition(editor.session.tag == nil && editor.session.home(lake) == .project(lake))
+
+// A new note is in sight even when the filter would hide it.
+_ = try imported.create(path: "Мох.md", text: "---\nproject: Озеро\ntags: [лес]\n---\nмох\n").checked()
+editor.navigator.go(.notes(lake)); rest(editor)
+editor.session.tag = "лес"
+fill(.note) { $0.title = "Щука" }
+precondition(editor.session.tag == nil && editor.session.place?.pick == .card(key("Щука.md")))
+
+// Only a note or a task goes to another project by a drop. Nothing is blamed for the rest.
+let about = editor.projects.description(lake)!.noteId
+precondition(!editor.projects.assign(about, to: river) && !editor.busy && editor.writer.message.isEmpty)
+
+// The last note of a project without a description takes the window along when its text names another one.
+_ = try imported.create(path: "Гвозди.md", text: "---\nproject: Ящик\n---\nгвозди\n").checked()
+editor.navigator.reload(); rest(editor)
+editor.navigator.go(.notes(Exact("Ящик"))); rest(editor)
+let nails = key("Гвозди.md")
+editor.navigator.go(.notes(Exact("Ящик")), .card(nails)); rest(editor)
+editor.notes.toggleSource(); rest(editor)
+type("---\nproject: Река\n---\nгвозди\n", editor)
+editor.notes.save(); rest(editor)
+precondition(editor.session.place == Place(route: .notes(river), pick: .card(nails), source: true))
+precondition(editor.session.listed?.project == "Река" && editor.writer.doc?.id.path == "Гвозди.md" && editor.writer.clean)
+// Without a name it waits among the notes without a project.
+type("---\ntags: [склад]\n---\nгвозди\n", editor)
+editor.notes.save(); rest(editor)
+precondition(editor.session.place?.route == .notes(river) && editor.session.listed != nil)
+
+// A project that was made after all still takes the note that asked for it.
+editor.navigator.reload(); rest(editor)
+editor.navigator.go(.loose, .card(nails)); rest(editor)
+editor.forms.propose(.project, assign: nails); rest(editor)
+editor.forms.open(editor.session.board!.destinations.first { $0.project == "Озеро" }!); rest(editor)
+precondition(editor.forms.form == nil && lines("Гвозди.md").contains("project: 'Озеро'"))
+
+// Deletion keeps the list, and the place in it survives a restart.
+editor.navigator.go(.notes(lake), .card(bridge)); rest(editor)
+editor.trash.ask(editor.trash.deletable); rest(editor)
+editor.trash.delete(); rest(editor)
+precondition(editor.session.place?.route == .notes(lake) && editor.session.place?.pick != nil && editor.writer.doc != nil)
+type("недописанное", editor)
+let resting = editor.session.place
+editor = start()
+precondition(editor.session.place == resting && editor.writer.draft == "недописанное" && editor.session.home(lake) == .notes(lake))
 
 print("Editor OK")

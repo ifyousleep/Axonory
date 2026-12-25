@@ -145,7 +145,7 @@ final class LocalVault: NSObject, Vault, Browser, ImportSource, ExportTarget {
                 continue
             }
             items.append(Item(name: name, directory: kind == S_IFDIR, hasDraft: false,
-                              unsupported: kind != S_IFDIR && kind != S_IFREG, heading: nil))
+                              unsupported: kind != S_IFDIR && kind != S_IFREG, note: nil))
         }
         return items
     }

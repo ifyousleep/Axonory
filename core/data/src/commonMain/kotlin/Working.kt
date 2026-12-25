@@ -1,6 +1,5 @@
 package com.ifyou.axonory.storage
 
-import com.ifyou.axonory.knowledge.FileNames
 import com.ifyou.axonory.notes.*
 import com.ifyou.axonory.vault.*
 import com.ifyou.axonory.workflow.NoteStore
@@ -395,7 +394,7 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
             // A note that cannot be read stays in the list under the name of its file.
             val text = runCatching { (if (batch == null) files.fetch(name(it)) else batch[name(it)])?.text }.getOrNull()
             Item(name, false, files.get(it.draft) != null,
-                heading = text?.let { source -> describe(it.version(identity), source, linked = false).heading } ?: FileNames.readable(name))
+                note = text?.let { source -> describe(it.version(identity), source, linked = false) })
         }
         VaultResult(Status.OK, items = requireNotNull(Paths.listing(items, emptyList())).sortedWith(
             compareBy({ !it.directory }, { !it.directory && it.heading == null }, { it.heading?.lowercase().orEmpty() })))

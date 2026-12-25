@@ -33,17 +33,21 @@ internal data class Removing(val version: Version, val title: String, val impact
 /** Null items mean that the trash could not be read. */
 internal class Bin(val items: List<Trashed>?)
 
-/** The only entry of a menu in a title bar, so that a deletion always takes two steps before its question. */
+/** A menu in a title bar, so that a deletion always takes two steps before its question. */
 @Composable
-internal fun DeleteMenu(label: String, enabled: Boolean, delete: () -> Unit) {
+internal fun CardMenu(label: String, enabled: Boolean, reveal: () -> Unit, removable: Boolean = true, delete: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton({ open = true }, enabled = enabled) { Icon(painterResource(R.drawable.more), "Действия") }
         DropdownMenu(open, { open = false }) {
+            DropdownMenuItem({ Text("Показать в файлах") }, {
+                open = false
+                reveal()
+            }, leadingIcon = { Symbol(R.drawable.folder) })
             DropdownMenuItem({ Text(label) }, {
                 open = false
                 delete()
-            }, leadingIcon = { Symbol(R.drawable.trash) })
+            }, enabled = removable, leadingIcon = { Symbol(R.drawable.trash) })
         }
     }
 }
@@ -56,7 +60,7 @@ internal fun RemovalDialog(editor: Editor, form: Removing) {
         title = { Text("Удалить «${form.title}»?") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(if (impact == null) "Файл переместится в корзину этого хранилища. Вернуть его можно в разделе «Заметки» → «Корзина»."
+                Text(if (impact == null) "Файл переместится в корзину этого хранилища. Вернуть его можно в меню хранилища → «Корзина»."
                     else impact.summary)
                 if (impact != null && impact.targets.isNotEmpty()) Column(Modifier.padding(top = 12.dp).selectableGroup()) {
                     Target("Оставить как есть", "Задачи останутся в проекте без описания", form.target == null) {
