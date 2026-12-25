@@ -177,7 +177,8 @@ class BoardController(private val store: NoteStore) {
         }
         val inboxCommand = change is Capture || change is Triage
         val refusal = workspace.problem.takeIf { status != Status.OK && inboxCommand }
-        val refreshed = status != Status.OK && inboxCommand && workspace.rebuild() == Status.OK
+        // A first reading takes long, and here nobody could stop it.
+        val refreshed = status != Status.OK && inboxCommand && !workspace.unread() && workspace.rebuild() == Status.OK
         if (status != Status.OK && !refreshed) {
             return BoardResult(null, BoardReply.UNREAD, status, workspace.problem?.takeIf { change == null })
         }

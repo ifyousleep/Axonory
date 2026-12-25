@@ -980,9 +980,21 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
         remind()
         if (rows.count { known[it.id]?.hash != it.hash } > PORTION / 2) return false
         val readings = survey(rows, own = true)
-        if (rows.any { readings[it.id]?.hash != it.hash }) return false
-        for (row in rows) visit(readings.getValue(row.id).note!!.at(row))
-        shown = Shown(index)
+        val skipped = mutableMapOf<String, Problem>()
+        val found = rows.mapNotNull { row ->
+            val reading = readings[row.id]
+            when {
+                reading != null && reading.hash == row.hash -> reading.note!!.at(row)
+                !visible -> return false
+                // As in scanFolder: one file must not hide the others, and a draft waits for the user.
+                reading == null -> null.also { skipped[row.id] = Problem(row.path, Reason.FILE_UNREADABLE) }
+                reading.hash == null -> null.also { skipped[row.id] = problem(row, true) }
+                files.get(row.draft) != null -> reading.note!!.at(row)
+                else -> return false
+            }
+        }
+        found.forEach(visit)
+        shown = Shown(index, skipped)
     }.isSuccess
 
     /** The registry tells what has changed since then, so nothing else is looked at. */

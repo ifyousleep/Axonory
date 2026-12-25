@@ -69,6 +69,9 @@ private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
 class EditorModel(app: Application, saved: SavedStateHandle) : AndroidViewModel(app) {
     internal val editor = Editor(viewModelScope, worker, Vaults(app), Place.from(saved["place"]))
     init { saved.setSavedStateProvider("place") { editor.vaults.place.bundle() } }
+
+    /** The worker outlives the editor, and the next one must not wait for a reading that nobody needs. */
+    override fun onCleared() = editor.checker.forget()
 }
 
 /** Everything behind the window, put together. Files are touched by the writer's worker only. */
