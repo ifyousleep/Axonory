@@ -178,6 +178,46 @@ class ScaleTest {
         assertEquals("Ещё раз", next.check(name) { _, _ -> true }!!.board!!.loose.single { it.path == path }.title)
     }
 
+    /** A file that needs the user must not cost every start a look at all the others. */
+    @Test fun oneOddFileDoesNotDelayTheFirstLists() {
+        val first = board.show(null, null).board!!
+        val (gone, drafted) = first.filed(null).last().notes.takeLast(2).map { it.path }
+        assertTrue(vault.read(drafted).document!!.checkpoint("черновик"))
+        files.edit("/$drafted", "---\ntype: note\ntitle: Снаружи\n---\n")
+        files.edit("/$gone", null)
+        val checked = board.check(null) { _, _ -> true }!!.board!!
+        // The revision is the old one because of the draft, and the title is new.
+        assertEquals("Снаружи", checked.loose.single { it.path == drafted }.title)
+        assertNull(board.check(null) { _, _ -> true })
+
+        // The copy on the device still knows the lost note, or it was made after the loss.
+        for (again in listOf(false, true)) {
+            if (again) {
+                files.copy = null
+                notes(files)
+            }
+            val next = BoardController(WorkingVault(files).store)
+            val (shown, count) = files.reads { next.glance(null) }
+            assertTrue(shown.confirmed && count <= 2, "${shown.reply} $count")
+            val later = next.check(null) { _, _ -> true }
+            if (again) assertNull(later)
+            val board = later?.board ?: shown.board!!
+            assertEquals(listOf(gone), board.unread.map { it.path })
+            assertEquals(checked.loose, board.loose)
+        }
+        // Without the draft the edit gets a revision of its own, which takes a scan.
+        disk.files.keys.removeAll { it.endsWith(".draft") }
+        assertTrue(BoardController(WorkingVault(files).store).glance(null).pending)
+    }
+
+    @Test fun refusedThoughtDoesNotReadTheWholeVault() {
+        disk.fail = { it.startsWith("/Inbox-") }
+        val (refused, count) = files.reads { board.show(null, board.capture("мысль")) }
+        assertFalse(refused.confirmed || refused.captured)
+        assertTrue(count < 10, "$count")
+        assertTrue(board.glance(null).pending)
+    }
+
     /** A file that is damaged or in conflict must not look like a reading without an end. */
     @Test fun failedCheckIsNotTakenForAStoppedOne() {
         board.show(null, null)

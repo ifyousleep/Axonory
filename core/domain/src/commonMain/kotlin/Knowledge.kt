@@ -105,9 +105,9 @@ class KnowledgeIndex internal constructor(private val notes: Map<String, Knowled
         }.sortedBy { it.path }.map { it.version })
     }
 
-    /** A version names the text and the path, so nothing else has to be compared. */
+    /** The version alone does not tell: a note with a draft keeps it although its file has another text by now. */
     @HiddenFromObjC
-    fun same(other: KnowledgeIndex) = notes.size == other.notes.size && notes.all { (id, note) -> other.notes[id]?.version == note.version }
+    fun same(other: KnowledgeIndex) = notes == other.notes
 
     @HiddenFromObjC
     fun updated(changed: List<KnowledgeNote>, gone: Set<String>) = if (changed.isEmpty() && gone.isEmpty()) this

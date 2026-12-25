@@ -1271,5 +1271,15 @@ editor = Editor()
 spin { editor.session.store != nil }
 precondition(editor.session.board?.taskCount == 600 && editor.session.reading == nil)
 rest(editor)
+// Lists that cannot be read leave the window at rest. Otherwise one failed look would lead to the next.
+editor.navigator.go(.inbox); rest(editor)
+precondition(editor.writer.doc == nil)
+let hole = try stored("# Задача 7\n", editor.session.own!.identity), spare = home.appendingPathComponent("aside.md")
+try disk.moveItem(at: hole, to: spare)
+editor.checker.start(returned: true); rest(editor)
+precondition(editor.session.board == nil && editor.session.failure?.path == "Склад/7.md" && editor.session.reading == nil)
+try disk.moveItem(at: spare, to: hole)
+editor.checker.start(returned: true); rest(editor)
+precondition(editor.session.board?.taskCount == 600 && editor.session.failure == nil)
 
 print("Editor OK")

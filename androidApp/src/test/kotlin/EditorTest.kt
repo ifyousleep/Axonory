@@ -168,6 +168,22 @@ class EditorTest {
         assertNull(editor.session.reading)
     }
 
+    /** The worker belongs to the process, and the next window has to wait for whatever is on it. */
+    @Test fun closedWindowEndsItsReading() {
+        val large = largeVault()
+        fun known() = WorkingVault(PrivateFiles(home.resolve("Working/$large"))).store.recall {}
+        editor.vaults.open(large)
+        threads.work()
+        threads.show()
+        assertNotNull(editor.session.reading)
+        editor.checker.forget()
+        threads.settle()
+        assertFalse(known())
+        editor = Editor(threads.scope, threads, vaults, null)
+        threads.settle()
+        assertTrue(known())
+    }
+
     /** The lists come at once and are corrected when the files say something else. */
     @Test fun editFromOutsideReachesTheOpenList() {
         val large = largeVault()

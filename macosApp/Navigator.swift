@@ -111,7 +111,8 @@ final class Navigator: ObservableObject {
         let doc = session.place?.pick == nil ? nil : screen.doc
         notes.show(doc, doc?.notice?.text ?? "")
         if let result = screen.result, screen.doc == nil, result.board != nil { writer.message = result.message }
-        if screen.result != nil { session.look() }
+        // Lists that cannot be read have just been tried with every file. Another look would fail and lead here again.
+        if let result = screen.result, result.board != nil || result.pending { session.look() }
         switch session.place?.route {
         case .notes(let name): session.atNotes.insert(name)
         case .project(let name): session.atNotes.remove(name)
