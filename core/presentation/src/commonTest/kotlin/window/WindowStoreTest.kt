@@ -157,6 +157,33 @@ class WindowStoreTest {
         }
     }
 
+    /** Fields are locked during a step, and the user may be typing in one of them. */
+    @Test fun checkIsNotAStepAndLeavesTheMarkedRow() {
+        val window = window()
+        window.note("Лес/Тропа.md", "тропа")
+        window.send(WindowIntent.Reveal("Лес/Тропа.md"))
+        window.desk.message = "Готово"
+        window.desk.steps.clear()
+        window.vault.create("Лес/Ручей.md", "ручей")
+        window.send(WindowIntent.Look(returned = true))
+        assertEquals(listOf("Ручей.md", "Тропа.md"), window.state.files.items?.map { it.name }?.sorted())
+        assertEquals(emptyList(), window.desk.steps)
+        assertEquals("Тропа.md", window.state.revealed)
+        assertEquals("Тропа.md", window.state.origin)
+        assertEquals("Готово", window.desk.message)
+    }
+
+    @Test fun lateCheckDoesNotBringThePlaceBack() {
+        val window = window()
+        window.go(Route.Folder("Лес"))
+        window.vault.create("Лес/Ручей.md", "ручей")
+        val late = mutableListOf<() -> Unit>().also { window.desk.beside = it }
+        window.send(WindowIntent.Look(returned = true))
+        window.go(garden)
+        late.single()()
+        assertEquals(Place(garden), window.place)
+    }
+
     @Test fun textThatNamesAnotherProjectTakesTheWindowAlong() {
         val window = window(columns = true)
         val note = window.note("Гвозди.md", "---\nproject: Ящик\n---\nгвозди")

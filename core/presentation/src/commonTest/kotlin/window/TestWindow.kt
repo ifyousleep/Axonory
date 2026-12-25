@@ -54,6 +54,9 @@ internal class TestDesk : Desk {
     override val locked get() = document?.let { it.conflict || draft != it.body } == true
     override var message = ""
     val failures = mutableListOf<Attempt>()
+    val steps = mutableListOf<Attempt>()
+    /** Reading beside the steps, once a test wants to end it by itself. */
+    var beside: MutableList<() -> Unit>? = null
     private var waiting: (() -> Unit)? = null
     private var idle: Idle? = null
 
@@ -67,6 +70,7 @@ internal class TestDesk : Desk {
     override fun step(attempt: Attempt, work: () -> Then, failed: () -> Unit) {
         check(!busy)
         busy = true
+        steps += attempt
         message = ""
         waiting = {
             val then = if (document?.checkpoint(draft) == false) Then(IllegalStateException("draft")) {} else work()
@@ -78,7 +82,10 @@ internal class TestDesk : Desk {
         }
     }
     override fun beside(attempt: Attempt, work: () -> Then, failed: () -> Unit) = step(attempt, work, failed)
-    override fun aside(work: () -> Then) = work().show()
+    override fun aside(work: () -> Then) {
+        val then = work()
+        beside?.add(then.show) ?: then.show()
+    }
     override fun next(step: () -> Unit) { if (!busy) step() }
     override fun whenIdle(work: Idle?) { idle = work }
     override fun post(change: () -> Unit) = change()

@@ -91,12 +91,16 @@ internal class Checks(private val window: WindowSteps) {
         val reader = window.reader() ?: return
         val place = window.now.place ?: return
         if (window.desk.document != null) return window.see(Seen.Settled(open = true))
-        val words = window.desk.message
-        // The card and the folder of the window may have changed, too.
-        window.desk.run(window.attempt(place), { reader.read(place, Look.GLANCE, lenient = true) }) {
-            window.show(it, again = false)
+        // The card and the folder of the window may have changed, too. The user may be typing in a form, so this is not a step
+        // that everybody waits for. A step that has begun meanwhile reads for itself.
+        val vault = window.now.vault
+        window.desk.aside(safely({ reader.read(place, Look.GLANCE, lenient = true) }) {
+            val now = window.now
+            if (now.vault !== vault || now.place != place || window.desk.busy || window.desk.document != null) return@safely
+            val words = window.desk.message
+            window.show(it, again = false, origin = now.origin, revealed = now.revealed)
             if (words.isNotEmpty()) window.desk.message = words
-        }
+        })
     }
 
     private companion object {
