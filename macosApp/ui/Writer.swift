@@ -89,7 +89,7 @@ final class Flag {
     /// Nothing is left to do, not even for nobody.
     var resting: Bool { !busy && !idling && idler == nil }
 
-    private let queue = DispatchQueue(label: "vault", qos: .userInitiated)
+    private let queue: DispatchQueue
     @ObservationIgnored private var revision = 0
     @ObservationIgnored private var strokes = 0
 
@@ -98,7 +98,9 @@ final class Flag {
     @ObservationIgnored private var spoken = false
     @ObservationIgnored private var quitting:NSObjectProtocol?
 
-    init() {
+    /// Tests run a queue of their own by hand.
+    init(_ queue: DispatchQueue = DispatchQueue(label: "vault", qos: .userInitiated)) {
+        self.queue = queue
         quitting = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
                                                object: nil, queue: nil) { [queue, wanted] _ in
             wanted.up = true

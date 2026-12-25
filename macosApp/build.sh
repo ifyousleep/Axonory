@@ -33,7 +33,7 @@ if [[ "${1:-}" == test ]]; then
     cp macosApp/Info.plist "$plist"
     plutil -replace CFBundleIdentifier -string com.ifyou.axonory.test "$plist"
     compile -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker "$plist" \
-        "${model[@]}" macosApp/tests/editor/main.swift -o macosApp/build/EditorTest & jobs+=($!)
+        "${model[@]}" macosApp/tests/editor/{Bench,main}.swift -o macosApp/build/EditorTest & jobs+=($!)
 fi
 for job in "${jobs[@]}"; do wait "$job"; done
 # The hardened runtime needs no key. A signature for other Macs and notarization do.
