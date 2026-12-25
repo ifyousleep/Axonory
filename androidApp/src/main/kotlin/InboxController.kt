@@ -3,6 +3,7 @@ package com.ifyou.axonory
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.ifyou.axonory.texts.STILL_READING
 import com.ifyou.axonory.texts.message
 import com.ifyou.axonory.views.InboxRow
 
@@ -70,12 +71,12 @@ internal class InboxController(private val session: Session, private val notes: 
         val current = session.workflow ?: return
         val form = thought ?: return
         val project = session.lastProject
-        writer.perform("Не удалось проверить Inbox", { current.show(project, null) }, failed = {
+        writer.perform("Не удалось проверить Inbox", { current.glance(project) }, failed = {
             thought = form.copy(failure = writer.message)
         }) { result ->
             session.board = result.board
             thought = if (result.board != null) form.copy(checking = true)
-                else form.copy(failure = result.message)
+                else form.copy(failure = if (result.pending) STILL_READING else result.message)
         }
     }
 
@@ -89,7 +90,7 @@ internal class InboxController(private val session: Session, private val notes: 
         if (writer.document == null) return
         val current = session.workflow ?: return
         val project = session.review?.projectName
-        writer.perform("Не удалось обновить Inbox", { current.show(project, null) }, keep = !discard) { result ->
+        writer.perform("Не удалось обновить Inbox", { current.glance(project) }, keep = !discard) { result ->
             notes.close()
             session.board = result.board
             writer.message = result.message
@@ -97,6 +98,7 @@ internal class InboxController(private val session: Session, private val notes: 
             val id = session.review?.row?.expected?.noteId
             if (result.board?.inbox?.none { it.expected.noteId == id } == true)
                 writer.message = "Запись больше не в Inbox. Проверьте файл."
+            session.follow(result.pending)
         }
     }
 }

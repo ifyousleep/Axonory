@@ -123,7 +123,7 @@ class ProjectStateTest {
         val flaky = WorkingBrowser(WorkingVault(object : WorkingFiles by disk {
             override fun put(name: String, expected: String?, value: String?): Status {
                 // The Markdown is on disk, the registry commit right after it is refused once.
-                if (name == "index" && published?.let { disk.fetch("$it.md").text } != null) {
+                if (name == "log" && published?.let { disk.fetch("$it.md").text } != null) {
                     published = null
                     return Status.ACCESS
                 }

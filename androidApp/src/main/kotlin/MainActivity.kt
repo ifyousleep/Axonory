@@ -46,6 +46,12 @@ class MainActivity : ComponentActivity() {
         return true
     }
 
+    /** Another app may have changed the files in the meantime. */
+    override fun onStart() {
+        super.onStart()
+        model.editor.checker.start(returned = true)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -76,8 +82,11 @@ internal class Editor(scope: CoroutineScope, worker: Executor, vaults: Vaults, s
     val inbox = InboxController(session, notes)
     val projects = ProjectController(session, notes)
     val trash = TrashController(session, notes, projects)
+    val checker = Checker(session, projects)
     val navigator = Navigator(session, notes, inbox, projects)
-    val vaults = VaultController(session, notes, inbox, projects, trash, vaults, start)
+    val vaults = VaultController(session, notes, inbox, projects, trash, checker, vaults, start)
+
+    init { session.follow = checker::follow }
 }
 
 @Composable

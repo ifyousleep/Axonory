@@ -44,6 +44,9 @@ private func openBranches(_ store: Browser, to folder: String) throws -> [Exact:
     return result
 }
 
+/// How the lists are read for a place: not at all, as they were confirmed last, or with every file.
+enum Look { case none, glance, files }
+
 /// The ways between the sidebar, the lists and the open row. A command moves the window along the same way.
 final class Navigator: ObservableObject {
     private let session: Session
@@ -54,19 +57,23 @@ final class Navigator: ObservableObject {
 
     /// Reads a place. A lenient read, used after a restart, settles for the folder or the Inbox.
     static func read(_ store: Browser, _ controller: BoardController?, _ place: Place, board: Backlog? = nil,
-                     rescan: Bool, lenient: Bool = false, whole: Bool = false) throws -> Screen {
+                     look: Look, lenient: Bool = false, whole: Bool = false) throws -> Screen {
         func open(_ path: String) throws -> VaultCore.Document {
             guard whole, let own = store as? WorkingBrowser else { return try store.open(path) }
             return try own.notes.readSource(path: path).checked().document!
         }
         let place = place.whole
         var screen = Screen(place: place)
-        if rescan { screen.result = controller?.show(project: place.project, change: nil) }
+        switch look {
+        case .none: break
+        case .glance: screen.result = controller?.glance(project: place.project)
+        case .files: screen.result = controller?.show(project: place.project, change: nil)
+        }
         switch place.route {
         case .folder(let folder):
             do { screen.files = try store.list(folder.text) } catch {
                 guard lenient, !folder.text.isEmpty else { throw error }
-                return try read(store, controller, Place(route: .folder(Exact(""))), rescan: rescan)
+                return try read(store, controller, Place(route: .folder(Exact(""))), look: look)
             }
             if case .note(let path) = place.pick {
                 screen.doc = lenient ? try? store.open(path.text) : try store.open(path.text)
@@ -104,6 +111,7 @@ final class Navigator: ObservableObject {
         let doc = session.place?.pick == nil ? nil : screen.doc
         notes.show(doc, doc?.notice?.text ?? "")
         if let result = screen.result, screen.doc == nil, result.board != nil { writer.message = result.message }
+        if screen.result != nil { session.look() }
         switch session.place?.route {
         case .notes(let name): session.atNotes.insert(name)
         case .project(let name): session.atNotes.remove(name)
@@ -129,9 +137,9 @@ final class Navigator: ObservableObject {
                 return then()
             }
             let controller = session.controller, board = session.board
-            // Entering a list reads committed files again. Moving inside it does not.
-            let rescan = session.place?.route != route && Session.section(route) != 3
-            writer.transition({ try Self.read(store, controller, next, board: board, rescan: rescan) }) {
+            // Entering a list shows it at once and then looks for edits from outside. Moving inside it does not.
+            let look = session.place?.route != route && Session.section(route) != 3 ? Look.glance : .none
+            writer.transition({ try Self.read(store, controller, next, board: board, look: look) }) {
                 self.show($0)
                 if let focus { self.session.wanted = focus }
                 then()
@@ -183,8 +191,11 @@ final class Navigator: ObservableObject {
         lists.source = false
         session.trouble = nil
         let controller = session.controller, doc = writer.doc, own = !writer.clean, text = writer.draft
+        // The first reading shows its progress instead.
+        let look = session.reading == nil ? Look.files : .glance
+        if session.reading?.stopped == true { session.reading?.stopped = false }
         writer.transition({ () -> (Screen, VaultCore.Document?) in
-            let screen = try Self.read(store, controller, lists, rescan: true)
+            let screen = try Self.read(store, controller, lists, look: look)
             guard let doc else { return (screen, nil) }
             let source = doc.source ? (store as? WorkingBrowser)?.notes : nil
             func again() -> VaultCore.Document? { source.map { $0.readSource(path: doc.id.path).document } ?? (try? store.open(doc.id.path)) }
@@ -202,6 +213,7 @@ final class Navigator: ObservableObject {
             if place.source, !own, session.settled(place).pick == nil { notes.show(nil) }
             session.place = session.held(place)
             session.remember()
+            if session.reading != nil { session.look() }
             guard let fresh, writer.doc != nil else { return }
             if fresh.missing, fresh.hasDraft || !writer.draft.isEmpty {
                 writer.adopt(fresh, writing: true)
@@ -210,6 +222,25 @@ final class Navigator: ObservableObject {
             } else {
                 notes.show(fresh, fresh.notice?.text ?? "")
             }
+        }
+    }
+
+    /// The files behind the lists have changed while nobody was waiting. An open text is left alone.
+    func adopt(_ result: BoardResult) {
+        session.accept(result)
+        if let arrived = session.arrived, let board = result.board {
+            writer.message = arrived + " " + board.summary
+            writer.announce(writer.message)
+        }
+        session.arrived = nil
+        guard let store = session.store, let place = session.place else { return }
+        let next = session.held(place)
+        guard writer.doc == nil else { return session.place = next }
+        let controller = session.controller, message = writer.message
+        // The card and the folder of the window may have changed, too.
+        writer.transition({ try Self.read(store, controller, next, look: .glance, lenient: true) }) { [self] in
+            show($0)
+            if !message.isEmpty { writer.message = message }
         }
     }
 
@@ -240,10 +271,10 @@ final class Navigator: ObservableObject {
         writer.transition({ () -> (BoardResult, Bool, Screen?) in
             var result = controller.show(project: next.project, change: change)
             let rejected = !result.confirmed
-            if result.board == nil { result = controller.show(project: place.project, change: nil) }
+            if result.board == nil { result = controller.glance(project: place.project) }
             // The command is over by now. Trouble with the lists must not look like its failure.
             var screen = try? Self.read(store, controller, rejected ? place : next, board: result.board,
-                                        rescan: false, lenient: true, whole: whole)
+                                        look: .none, lenient: true, whole: whole)
             screen?.result = result
             return (result, rejected, screen)
         }, failed: failed) { [self] result, rejected, screen in

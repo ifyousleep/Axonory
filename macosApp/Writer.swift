@@ -15,6 +15,16 @@ private final class PendingDraft {
     func take() -> Value? { lock.withLock { defer { value = nil }; return value } }
 }
 
+/// Set on one queue and read on another.
+final class Flag {
+    private let lock = NSLock()
+    private var value = false
+    var up: Bool {
+        get { lock.withLock { value } }
+        set { lock.withLock { value = newValue } }
+    }
+}
+
 /// The single writer of the window together with the text it must not lose.
 /// Every step runs on one queue, and a step that leaves the open note writes its draft first.
 final class Writer: ObservableObject {
@@ -53,6 +63,16 @@ final class Writer: ObservableObject {
     /// A settled conflict needs no draft any more.
     private var outcome: (doc: VaultCore.Document, settled: Bool)?
     private let pending = PendingDraft()
+
+    /// Reading that nobody waits for. Made on the main thread, run on the queue, and nil when it had to make way.
+    typealias Idle = (_ go: @escaping () -> Bool) -> (() -> Void)?
+    private var idler: (() -> Idle?)?
+    private var idles = 0, idling = false
+    /// Somebody waits for the queue.
+    private let wanted = Flag()
+    /// Nothing is left to do, not even for nobody.
+    var resting: Bool { !busy && !idling && idler == nil }
+
     private let queue = DispatchQueue(label: "vault", qos: .userInitiated)
     private var revision = 0
     private var strokes = 0
@@ -63,7 +83,10 @@ final class Writer: ObservableObject {
 
     init() {
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
-                                               object: nil, queue: nil) { [queue] _ in queue.sync {} }
+                                               object: nil, queue: nil) { [queue, wanted] _ in
+            wanted.up = true
+            queue.sync {}
+        }
     }
 
     func announce(_ text: String) {
@@ -98,6 +121,7 @@ final class Writer: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
             if self.busy, self.revision == turn { self.slow = true }
         }
+        wanted.up = true
         queue.async {
             self.outcome = nil
             let result = Result { try work() }
@@ -125,6 +149,34 @@ final class Writer: ObservableObject {
                 let next = self.waiting
                 self.waiting = nil
                 if !self.stuck { next?() }
+                self.rest()
+            }
+        }
+    }
+
+    /// The work runs whenever the queue is free. Once go is false it returns as soon as it can and starts again later.
+    /// What it returns in the end is run on the main thread. A newer work replaces it, nil only stops it.
+    func whenIdle(_ make: (() -> Idle?)?) {
+        idler = make
+        idles += 1
+        wanted.up = true
+        rest()
+    }
+
+    private func rest() {
+        guard !busy, !idling, let work = idler?() else { return }
+        idling = true
+        wanted.up = false
+        let turn = idles
+        queue.async { [wanted] in
+            let end = work { !wanted.up }
+            DispatchQueue.main.async {
+                self.idling = false
+                if let end, !self.busy, self.idles == turn {
+                    self.idler = nil
+                    end()
+                }
+                self.rest()
             }
         }
     }
@@ -139,6 +191,7 @@ final class Writer: ObservableObject {
     /// Reads something that no step waits for.
     func read<T>(_ work: @escaping () -> T?, apply: @escaping (T) -> Void) {
         let from = vault
+        wanted.up = true
         queue.async {
             guard let found = work() else { return }
             DispatchQueue.main.async { if self.vault == from { apply(found) } }
@@ -189,6 +242,7 @@ final class Writer: ObservableObject {
         PlainText.finish()
         guard let doc, !clean || saving || stuck else { return true }
         let text = draft, late = busy
+        wanted.up = true
         let ok = queue.sync { () -> Bool in
             guard late, let last = outcome else { return doc.checkpoint(value: text) }
             return last.settled || last.doc.checkpoint(value: text)
@@ -239,6 +293,7 @@ final class Writer: ObservableObject {
         strokes += 1
         if !stuck { keeping = .writing }
         pending.put((doc, draft, strokes))
+        wanted.up = true
         queue.async { [pending] in
             guard let next = pending.take() else { return }
             let ok = next.doc.checkpoint(value: next.text), stored = next.doc.hasDraft
