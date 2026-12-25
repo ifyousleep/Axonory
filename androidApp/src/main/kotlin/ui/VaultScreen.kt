@@ -58,7 +58,7 @@ internal fun VaultScreen(editor: Editor) {
         },
         open = { folderPicker.launch(DOCUMENTS) }, import = { picker.launch(null) }, export = { exportPicker.launch(null) }
     )
-    editor.trash.removing?.let { RemovalDialog(editor.trash, it) }
+    editor.trash.state.removing?.let { RemovalDialog(it, enabled, editor.trash::send) }
     editor.projects.asking?.let { ProjectQuestion(editor.projects, it) }
     editor.vaults.loss?.let { VaultLossDialog(editor.vaults, it) { actions.create(true) } }
     val managed = editor.session.own != null
@@ -95,12 +95,12 @@ internal fun VaultScreen(editor: Editor) {
             val tall = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } >= 480.dp
             val panes = tall && maxWidth >= 840.dp && editor.session.section == Section.FILES && entry == null && !project
             val name = newVault
-            val bin = editor.trash.bin
+            val bin = editor.trash.state.trash
             when {
                 name != null -> NewVaultScreen(name, copying, editor.busy, { newVault = it }, { newVault = null }) {
                     placePicker.launch(DOCUMENTS)
                 }
-                bin != null -> TrashScreen(editor.trash, bin)
+                bin != null -> TrashScreen(editor.trash.state, bin.items, editor.message, enabled, editor.trash::send)
                 thought != null -> CaptureScreen(editor, thought)
                 form != null -> PathScreen(editor, form)
                 editor.projects.creation != null -> ProjectScreen(editor, lists)

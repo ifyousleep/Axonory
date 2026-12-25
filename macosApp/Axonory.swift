@@ -79,8 +79,8 @@ private struct FileItems: View {
         NoteItems(note: file, editor: editor, shortcut: editor.session.place?.opensText == true).disabled(editor.covered)
         Divider()
         // The list takes the Delete key. In a text it belongs to the letters.
-        Button("Удалить…") { editor.trash.ask(editor.trash.deletable) }
-            .disabled(editor.trash.deletable == nil || editor.covered)
+        Button("Удалить…") { editor.trash.ask(editor.deletable) }
+            .disabled(editor.deletable == nil || editor.covered)
         Button("Удалить проект…") { editor.trash.ask(project) }.disabled(project == nil || editor.busy || editor.covered)
     }
 }

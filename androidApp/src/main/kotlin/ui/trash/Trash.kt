@@ -17,44 +17,37 @@ import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.texts.displayTitle
 import com.ifyou.axonory.texts.kind
 import com.ifyou.axonory.texts.summary
+import com.ifyou.axonory.trash.*
 import com.ifyou.axonory.ui.common.InboxBar
 import com.ifyou.axonory.ui.common.Notice
 import com.ifyou.axonory.ui.common.end
 import com.ifyou.axonory.ui.common.inset
-import com.ifyou.axonory.vault.Version
-import com.ifyou.axonory.views.Impact
 import com.ifyou.axonory.workflow.Trashed
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
 
-/** A note on its way to the trash. The target is the project that takes the cards of a deleted one. */
-internal data class Removing(val version: Version, val title: String, val impact: Impact?, val target: Version? = null)
-
-/** Null items mean that the trash could not be read. */
-internal class Bin(val items: List<Trashed>?)
-
 @Composable
-internal fun RemovalDialog(trash: TrashController, form: Removing) {
+internal fun RemovalDialog(form: Removing, enabled: Boolean, send: (TrashIntent) -> Unit) {
     val impact = form.impact?.takeIf { it.cards > 0 }
-    val close = { trash.removing = null }
+    val close = { send(TrashIntent.Keep) }
     AlertDialog(onDismissRequest = close,
-        title = { Text("Удалить «${form.title}»?") },
+        title = { Text("Удалить «${form.note.displayTitle}»?") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(if (impact == null) "Файл переместится в корзину этого хранилища. Вернуть его можно в меню хранилища → «Корзина»."
                     else impact.summary)
                 if (impact != null && impact.targets.isNotEmpty()) Column(Modifier.padding(top = 12.dp).selectableGroup()) {
                     Target("Оставить как есть", "Задачи и заметки останутся в проекте без описания", form.target == null) {
-                        trash.removing = form.copy(target = null)
+                        send(TrashIntent.Aim(null))
                     }
                     for (note in impact.targets) Target("Перенести в «${note.project}»", null, form.target == note.version) {
-                        trash.removing = form.copy(target = note.version)
+                        send(TrashIntent.Aim(note.version))
                     }
                 }
             }
         },
-        confirmButton = { TextButton(trash::delete, enabled = !trash.busy) {
+        confirmButton = { TextButton({ send(TrashIntent.Delete) }, enabled = enabled) {
             Text(if (form.target == null) "В корзину" else "Перенести и удалить")
         } },
         dismissButton = { TextButton(close) { Text("Отмена") } })
@@ -72,29 +65,24 @@ private fun Target(title: String, hint: String?, selected: Boolean, choose: () -
     }
 }
 
+/** Null items mean that the trash could not be read. */
 @Composable
-internal fun TrashScreen(trash: TrashController, bin: Bin) {
-    val enabled = !trash.busy
-    var purging by remember { mutableStateOf<Trashed?>(null) }
-    BackHandler { if (enabled) trash.close() }
-    purging?.let { item ->
-        AlertDialog(onDismissRequest = { purging = null },
+internal fun TrashScreen(state: TrashState, items: List<Trashed>?, message: String, enabled: Boolean, send: (TrashIntent) -> Unit) {
+    BackHandler { send(TrashIntent.Close) }
+    state.purging?.let { item ->
+        AlertDialog(onDismissRequest = { send(TrashIntent.Keep) },
             title = { Text("Удалить «${item.displayTitle}» навсегда?") },
             text = { Text("Текст и его предыдущая версия будут стёрты. Вернуть их будет нельзя.") },
-            confirmButton = { TextButton({
-                purging = null
-                trash.purge(item)
-            }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+            confirmButton = { TextButton({ send(TrashIntent.Purge(item)) }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
                 Text("Удалить навсегда")
             } },
-            dismissButton = { TextButton({ purging = null }) { Text("Отмена") } })
+            dismissButton = { TextButton({ send(TrashIntent.Keep) }) { Text("Отмена") } })
     }
     val dates = remember { DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.forLanguageTag("ru")) }
     Column(Modifier.fillMaxSize()) {
-        InboxBar("Корзина", enabled, back = trash::close)
-        if (trash.message.isNotEmpty()) Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) { Notice(trash.message) }
-        val items = bin.items
-        if (items == null) Button(trash::open, inset.padding(vertical = 8.dp), enabled) { Text("Повторить чтение") }
+        InboxBar("Корзина", enabled, back = { send(TrashIntent.Close) })
+        if (message.isNotEmpty()) Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) { Notice(message) }
+        if (items == null) Button({ send(TrashIntent.Open) }, inset.padding(vertical = 8.dp), enabled) { Text("Повторить чтение") }
         else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item { Notice(if (items.isEmpty()) "Корзина пуста." else "Файлы лежат здесь, пока вы не удалите их навсегда.") }
             items(items, key = { it.version.noteId }) { item ->
@@ -105,9 +93,9 @@ internal fun TrashScreen(trash: TrashController, bin: Bin) {
                     if (item.damaged) Text("Текст не читается или изменён вне приложения, восстановить его нельзя.",
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                     FlowRow {
-                        TextButton({ trash.restore(item) }, Modifier.semantics { contentDescription = "Восстановить ${item.displayTitle}" },
+                        TextButton({ send(TrashIntent.Restore(item)) }, Modifier.semantics { contentDescription = "Восстановить ${item.displayTitle}" },
                             enabled = enabled && !item.damaged) { Text("Восстановить") }
-                        TextButton({ purging = item }, Modifier.semantics { contentDescription = "Удалить навсегда ${item.displayTitle}" },
+                        TextButton({ send(TrashIntent.AskPurge(item)) }, Modifier.semantics { contentDescription = "Удалить навсегда ${item.displayTitle}" },
                             enabled = enabled) { Text("Удалить навсегда…") }
                     }
                 }

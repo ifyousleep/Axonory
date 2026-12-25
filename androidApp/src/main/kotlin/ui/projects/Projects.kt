@@ -29,6 +29,7 @@ import com.ifyou.axonory.R
 import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.knowledge.*
 import com.ifyou.axonory.texts.*
+import com.ifyou.axonory.trash.TrashIntent
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.ReadingNotice
 import com.ifyou.axonory.ui.ReturnFocus
@@ -154,10 +155,10 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder) {
                 val description = project?.let { board?.description(it) }
                 if (form == null && task != null) CardMenu("Удалить задачу…", !editor.busy,
                     { editor.navigator.reveal(task.note.path) }, removable = !task.locked) {
-                    editor.trash.ask(task.note.version)
+                    editor.trash.send(TrashIntent.Ask(task.note.version))
                 } else if (form == null && description != null) CardMenu("Удалить проект…", !editor.busy,
                     { editor.navigator.reveal(description.path) }) {
-                    editor.trash.ask(description.version)
+                    editor.trash.send(TrashIntent.Ask(description.version))
                 }
             }
             if (editor.message.isNotEmpty() && !compact) Text(editor.message, Modifier.fillMaxWidth()

@@ -1040,24 +1040,24 @@ fill(.project) { $0.title = "Дом" }
 for title in ["Раз", "Два"] { fill(.task) { ($0.title, $0.project, $0.priority) = (title, Exact("Сад"), .medium) } }
 fill(.note) { ($0.custom, $0.project) = ("Заметка", nil) }
 type("нужный текст", editor)
-precondition(editor.trash.deletable == nil, "Unsaved text must stop a deletion")
+precondition(editor.deletable == nil, "Unsaved text must stop a deletion")
 editor.trash.ask(editor.writer.doc!.version); rest(editor)
-editor.trash.delete(); rest(editor)
+editor.trash.send(TrashIntentDelete.shared); rest(editor)
 precondition(visible().contains("Заметка.md") && editor.writer.draft == "нужный текст" && !editor.writer.message.isEmpty)
-editor.trash.removing = nil
+editor.trash.send(TrashIntentKeep.shared)
 editor.notes.save(); rest(editor)
 
 // The open note goes to the trash and comes back with its text.
-editor.trash.ask(editor.trash.deletable); rest(editor)
-precondition(editor.trash.removing?.title == "нужный текст" && editor.trash.removing?.impact == nil && editor.asking)
-editor.trash.delete(); rest(editor)
+editor.trash.ask(editor.deletable); rest(editor)
+precondition(editor.trash.state.removing?.note.displayTitle == "нужный текст" && editor.trash.state.removing?.impact == nil && editor.asking)
+editor.trash.send(TrashIntentDelete.shared); rest(editor)
 precondition(editor.writer.doc == nil && editor.session.place == Place(route: folder("")) && editor.writer.message.contains("корзин"), editor.writer.message)
 precondition(!visible().contains("Заметка.md") && !editor.session.files.contains { $0.name == "Заметка.md" })
 editor.navigator.go(.trash); rest(editor)
 precondition(editor.session.trash?.count == 1 && editor.session.place == Place(route: .trash))
 editor.navigator.go(.trash, .card(editor.session.trash![0].version.noteId)); rest(editor)
-precondition(editor.trash.deletable == nil && editor.writer.doc == nil && editor.projects.task == nil)
-editor.trash.restore(editor.session.trash![0]); rest(editor)
+precondition(editor.deletable == nil && editor.writer.doc == nil && editor.projects.task == nil)
+editor.trash.send(TrashIntentRestore(item: editor.session.trash![0])); rest(editor)
 precondition(editor.session.trash?.isEmpty == true && editor.session.place == Place(route: .trash), editor.writer.message)
 precondition(try! String(contentsOf: bed.appendingPathComponent("Заметка.md"), encoding: .utf8) == "нужный текст")
 
@@ -1066,38 +1066,39 @@ editor.navigator.go(.project(Exact("Сад"))); rest(editor)
 let pair = editor.session.board!.openTasks.map(\.change.expected.noteId)
 precondition(pair.count == 2)
 editor.navigator.go(.project(Exact("Сад")), .card(pair[0])); rest(editor)
-editor.trash.ask(editor.trash.deletable); rest(editor)
-precondition(editor.trash.removing != nil && editor.trash.removing?.impact == nil)
-editor.trash.delete(); rest(editor)
+editor.trash.ask(editor.deletable); rest(editor)
+precondition(editor.trash.state.removing != nil && editor.trash.state.removing?.impact == nil)
+editor.trash.send(TrashIntentDelete.shared); rest(editor)
 precondition(editor.session.place?.pick == .card(pair[1]) && editor.session.board!.openTasks.count == 1)
 
 // A stale question changes nothing.
-let outdated = editor.trash.deletable!
+let outdated = editor.deletable!
 editor.projects.toggle(editor.projects.task!); rest(editor)
 editor.trash.ask(outdated); rest(editor)
-precondition(editor.trash.removing == nil && !editor.writer.message.isEmpty)
+precondition(editor.trash.state.removing == nil && !editor.writer.message.isEmpty)
 editor.projects.toggle(editor.projects.task!); rest(editor)
 
 // The project takes no cards along. They stay, or move first.
 let standing = visible()
 editor.trash.ask(editor.projects.description(Exact("Сад"))); rest(editor)
-precondition(editor.trash.removing?.impact?.tasks == 1 && editor.trash.removing?.impact?.targets.compactMap(\.project) == ["Дом"])
-editor.trash.delete(); rest(editor)
+precondition(editor.trash.state.removing?.impact?.tasks == 1 && editor.trash.state.removing?.impact?.targets.compactMap(\.project) == ["Дом"])
+editor.trash.send(TrashIntentDelete.shared); rest(editor)
 precondition(visible() == standing.subtracting(["Сад.md"]) && editor.session.place?.route == .project(Exact("Сад")))
 precondition(editor.projects.description(Exact("Сад")) == nil && editor.session.board!.openTasks.count == 1)
 editor.navigator.go(.trash); rest(editor)
 let described = editor.session.trash!.first { $0.project == "Сад" }!
-editor.trash.restore(described); rest(editor)
+editor.trash.send(TrashIntentRestore(item: described)); rest(editor)
 precondition(visible() == standing)
 editor.navigator.go(.project(Exact("Сад"))); rest(editor)
 editor.trash.ask(editor.projects.description(Exact("Сад"))); rest(editor)
-editor.trash.delete(moving: editor.trash.removing!.impact!.targets[0]); rest(editor)
+editor.trash.send(TrashIntentAim(target: editor.trash.state.removing!.impact!.targets[0].version))
+editor.trash.send(TrashIntentDelete.shared); rest(editor)
 precondition(editor.session.place?.route == .project(Exact("Дом")) && editor.session.board!.projects == ["Дом"] && editor.session.board!.openTasks.count == 1, editor.writer.message)
 
 // Purging takes one entry and leaves the rest.
 editor.navigator.go(.trash); rest(editor)
 precondition(editor.session.trash?.count == 2)
-editor.trash.purge(editor.session.trash![0]); rest(editor)
+editor.trash.send(TrashIntentPurge(item: editor.session.trash![0])); rest(editor)
 precondition(editor.session.trash?.count == 1 && visible().count == 3)
 
 // A vault in a folder is only disconnected. Its draft waits on this Mac.
@@ -1259,8 +1260,8 @@ precondition(editor.forms.form == nil && lines("Гвозди.md").contains("proj
 
 // Deletion keeps the list, and the place in it survives a restart.
 editor.navigator.go(.notes(lake), .card(bridge)); rest(editor)
-editor.trash.ask(editor.trash.deletable); rest(editor)
-editor.trash.delete(); rest(editor)
+editor.trash.ask(editor.deletable); rest(editor)
+editor.trash.send(TrashIntentDelete.shared); rest(editor)
 precondition(editor.session.place?.route == .notes(lake) && editor.session.place?.pick != nil && editor.writer.doc != nil)
 type("недописанное", editor)
 let resting = editor.session.place

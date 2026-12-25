@@ -22,6 +22,7 @@ import com.ifyou.axonory.files.Demo
 import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.files.privateName
 import com.ifyou.axonory.texts.problems
+import com.ifyou.axonory.trash.TrashIntent
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.ReadingNotice
 import com.ifyou.axonory.ui.ReturnFocus
@@ -180,7 +181,7 @@ private fun VaultChoices(editor: Editor, actions: VaultActions, close: () -> Uni
             }
             Choice(R.drawable.trash, "Корзина", "Удалённые заметки, задачи и проекты") {
                 close()
-                editor.trash.open()
+                editor.trash.send(TrashIntent.Open)
             }
             if (working.location == null) Choice(R.drawable.up, "Сохранить копию в папке",
                 "Это хранилище исчезнет вместе с приложением, копия останется") {

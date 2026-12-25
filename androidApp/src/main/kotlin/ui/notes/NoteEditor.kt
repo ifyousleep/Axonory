@@ -35,6 +35,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ifyou.axonory.R
 import com.ifyou.axonory.notes.Document
+import com.ifyou.axonory.trash.TrashIntent
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.common.Symbol
 import com.ifyou.axonory.ui.common.aboveBar
@@ -156,7 +157,7 @@ private fun Menu(editor: Editor, doc: Document, enabled: Boolean) {
             entry("Переименовать или перенести", action = editor.notes::moveNote)
             if (editor.notes.assignable && editor.session.own != null) entry("Проект…") { editor.projects.askProject(doc.version) }
             if (editor.session.inside) entry("Показать в файлах", enabled) { editor.navigator.reveal(doc.id.path) }
-            entry("Удалить…") { editor.trash.ask(doc.version) }
+            entry("Удалить…") { doc.version?.let { editor.trash.send(TrashIntent.Ask(it)) } }
             if (!clean) Text("Свойства, проект, имя, перенос и удаление доступны после сохранения.",
                 Modifier.widthIn(max = 260.dp).padding(horizontal = 12.dp, vertical = 8.dp),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

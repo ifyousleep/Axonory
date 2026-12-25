@@ -6,7 +6,7 @@ import com.ifyou.axonory.files.Vaults
 import com.ifyou.axonory.ui.inbox.InboxController
 import com.ifyou.axonory.ui.notes.NoteController
 import com.ifyou.axonory.ui.projects.ProjectController
-import com.ifyou.axonory.ui.trash.TrashController
+import com.ifyou.axonory.ui.trash.trashOf
 import com.ifyou.axonory.ui.vault.VaultController
 import java.util.concurrent.Executor
 import kotlinx.coroutines.CoroutineScope
@@ -21,7 +21,7 @@ internal class Editor(scope: CoroutineScope, worker: Executor, vaults: Vaults, s
     val notes = NoteController(session)
     val inbox = InboxController(session, notes)
     val projects = ProjectController(session, notes)
-    val trash = TrashController(session, notes, projects)
+    val trash = trashOf(session, notes, projects)
     val checker = Checker(session, projects)
     val navigator = Navigator(session, notes, inbox, projects)
     val vaults = VaultController(session, notes, inbox, projects, trash, checker, vaults, start)
