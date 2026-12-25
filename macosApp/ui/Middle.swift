@@ -36,7 +36,7 @@ struct Middle: View {
                         .accessibilityLabel("Список")
                         .focused(column, equals: .list)
                         .onKeyPress(.return) { enter() }
-                        .onDeleteCommand { if !editor.asking { editor.trash.ask(editor.trash.deletable) } }
+                        .onDeleteCommand { if !editor.asking { editor.trash.ask(editor.deletable) } }
                         .onKeyPress(keys: [.tab, "\u{19}"]) { press in // Shift turns Tab into the second one
                             if press.modifiers == .shift {
                                 column.wrappedValue = .sidebar
@@ -60,7 +60,7 @@ struct Middle: View {
                                 Button("Удалить запись…") { editor.trash.ask(note.version) }.disabled(editor.busy || editor.projects.locks(note))
                             } else if editor.session.place?.route == .trash, case .card(let id) = picks.first,
                                       let item = editor.session.trash?.first(where: { $0.version.noteId == id }) {
-                                TrashItems(item: item, trash: editor.trash)
+                                TrashItems(item: item, trash: editor.trash, busy: editor.busy)
                             }
                         } primaryAction: { _ = enter($0.first) }
                         .overlay {

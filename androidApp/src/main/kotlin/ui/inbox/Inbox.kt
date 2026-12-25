@@ -27,6 +27,7 @@ import com.ifyou.axonory.R
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.texts.destinationHint
 import com.ifyou.axonory.texts.filedText
+import com.ifyou.axonory.trash.TrashIntent
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.common.CardMenu
 import com.ifyou.axonory.ui.common.ConfirmLeave
@@ -204,7 +205,7 @@ internal fun ReviewScreen(editor: Editor, entry: ReviewEntry) {
         val compact = maxHeight < 250.dp && WindowInsets.isImeVisible
         Column(Modifier.fillMaxSize()) {
             if (!compact) InboxBar("Разобрать", enabled, actions = {
-                CardMenu("Удалить запись…", enabled, { editor.navigator.reveal(entry.row.expected.address.path) }) { editor.trash.ask(entry.row.expected) }
+                CardMenu("Удалить запись…", enabled, { editor.navigator.reveal(entry.row.expected.address.path) }) { editor.trash.send(TrashIntent.Ask(entry.row.expected)) }
             }, back = ::close)
             Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {

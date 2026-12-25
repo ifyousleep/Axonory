@@ -26,14 +26,15 @@ import com.ifyou.axonory.ui.notes.OpenNote
 import com.ifyou.axonory.ui.projects.ProjectController
 import com.ifyou.axonory.ui.projects.ProjectResult
 import com.ifyou.axonory.ui.projects.loadProject
-import com.ifyou.axonory.ui.trash.TrashController
+import com.ifyou.axonory.trash.TrashIntent
+import com.ifyou.axonory.ui.trash.TrashHeld
 import com.ifyou.axonory.vault.Item
 import com.ifyou.axonory.views.*
 
 /** The choice of a vault and the place that a new process returns to. */
 internal class VaultController(
     private val session: Session, private val notes: NoteController, private val inbox: InboxController,
-    private val projects: ProjectController, private val trash: TrashController, private val checker: Checker, private val device: Vaults, start: Place?
+    private val projects: ProjectController, private val trash: TrashHeld, private val checker: Checker, private val device: Vaults, start: Place?
 ) {
     private val writer = session.writer
     val busy get() = writer.busy
@@ -202,7 +203,7 @@ internal class VaultController(
         projects.reset()
         inbox.thought = null
         notes.pathForm = null
-        trash.forget()
+        trash.send(TrashIntent.Forget)
         checker.forget()
     }
 

@@ -10,7 +10,7 @@ final class Editor {
     let projects: ProjectController
     let inbox: InboxController
     let forms: FormController
-    let trash: TrashController
+    let trash: TrashHeld
     let vaults: VaultController
     let checker: Checker
 
@@ -22,7 +22,7 @@ final class Editor {
         inbox = InboxController(session, navigator, projects)
         forms = FormController(session, notes, navigator, projects, inbox)
         checker = Checker(session, navigator)
-        trash = TrashController(session, notes, navigator, projects, inbox)
+        trash = TrashHeld(TrashWay(session, notes, navigator, inbox))
         vaults = VaultController(session, notes, navigator, inbox, forms)
         vaults.select(.restore)
     }
@@ -30,5 +30,5 @@ final class Editor {
     var busy: Bool { writer.busy }
 
     /// A question is open, so the commands of the window behind it must wait.
-    var asking: Bool { forms.form != nil || trash.removing != nil || trash.purging != nil || vaults.loss != nil }
+    var asking: Bool { forms.form != nil || trash.state.removing != nil || trash.state.purging != nil || vaults.loss != nil }
 }

@@ -11,6 +11,7 @@ import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.knowledge.*
 import com.ifyou.axonory.sample.Sample
 import com.ifyou.axonory.storage.WorkingVault
+import com.ifyou.axonory.trash.TrashIntent
 import com.ifyou.axonory.ui.notes.NoteStatus
 import com.ifyou.axonory.ui.notes.Phase
 import com.ifyou.axonory.ui.projects.NewCard
@@ -128,16 +129,16 @@ class EditorTest {
         openPlan()
         did { notes.moveNote() }
         did { projects.askProject(notes.document!!.version) }
-        did { trash.ask(notes.document!!.version) }
+        did { trash.send(TrashIntent.Ask(notes.document!!.version!!)) }
         assertNotNull(editor.notes.pathForm)
-        assertNotNull(editor.trash.removing)
+        assertNotNull(editor.trash.state.removing)
         val card = NewCard(title = "Сад")
         did { projects.beginCreation(card) }
         did { vaults.open(first) }
         assertEquals(first, id)
         assertNull(editor.notes.pathForm)
         assertNull(editor.projects.asking)
-        assertNull(editor.trash.removing)
+        assertNull(editor.trash.state.removing)
         // The field of the closed form reports its text once more.
         editor.projects.edit(card) { it.copy(title = "Сад!") }
         assertNull(editor.projects.creation)
@@ -760,18 +761,18 @@ class EditorTest {
         remove(editor.session.project.task!!.note.version)
         did { navigator.projectBack() }
         assertFalse("Сад" in editor.session.lists.board!!.projects)
-        did { trash.open() }
-        did { trash.restore(trash.bin!!.items!!.single()) }
-        editor.trash.close()
+        did { trash.send(TrashIntent.Open) }
+        did { trash.send(TrashIntent.Restore(trash.state.trash!!.items!!.single())) }
+        editor.trash.send(TrashIntent.Close)
         assertEquals(Section.PROJECTS, editor.session.section)
         assertTrue("Сад" in editor.session.lists.board!!.projects)
     }
 
     private fun remove(version: Version?) {
-        did { trash.ask(version) }
-        assertNotNull(editor.trash.removing)
-        did { trash.delete() }
-        assertNull(editor.trash.removing)
+        did { trash.send(TrashIntent.Ask(version!!)) }
+        assertNotNull(editor.trash.state.removing)
+        did { trash.send(TrashIntent.Delete) }
+        assertNull(editor.trash.state.removing)
     }
 
     @Test fun deletedNoteReturnsFromTheTrash() {
@@ -783,17 +784,17 @@ class EditorTest {
         assertEquals(Section.FILES, editor.session.section)
         assertEquals("Лес", editor.session.folder.path)
         assertFalse("План.md" in names())
-        did { trash.open() }
-        did { trash.restore(trash.bin!!.items!!.single()) }
-        assertTrue(editor.trash.bin!!.items!!.isEmpty())
-        editor.trash.close()
+        did { trash.send(TrashIntent.Open) }
+        did { trash.send(TrashIntent.Restore(trash.state.trash!!.items!!.single())) }
+        assertTrue(editor.trash.state.trash!!.items!!.isEmpty())
+        editor.trash.send(TrashIntent.Close)
         assertTrue("План.md" in names())
         did { notes.open("Лес/План.md") }
         assertEquals("Мой текст", editor.notes.draft.text)
         remove(editor.notes.document!!.version)
-        did { trash.open() }
-        did { trash.purge(trash.bin!!.items!!.single()) }
-        assertTrue(editor.trash.bin!!.items!!.isEmpty())
+        did { trash.send(TrashIntent.Open) }
+        did { trash.send(TrashIntent.Purge(trash.state.trash!!.items!!.single())) }
+        assertTrue(editor.trash.state.trash!!.items!!.isEmpty())
     }
 
     @Test fun deletedCardReturnsToWhereItWasOpened() {
@@ -817,8 +818,8 @@ class EditorTest {
         val old = editor.notes.document!!.version
         type("Мой текст")
         did { notes.save() }
-        did { trash.ask(old) }
-        assertNull(editor.trash.removing)
+        did { trash.send(TrashIntent.Ask(old!!)) }
+        assertNull(editor.trash.state.removing)
         assertEquals("Файл изменился. Откройте его заново.", editor.message)
     }
 
