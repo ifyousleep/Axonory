@@ -6,7 +6,6 @@ import VaultCore
     private let session: Session
     private let notes: NoteController
     private let inbox: InboxController
-    private let forms: FormController
     private let writer: Writer
     var busy: Bool { writer.busy }
 
@@ -16,8 +15,8 @@ import VaultCore
     /// The question before a vault leaves the list.
     var loss: VaultLoss?
 
-    init(_ session: Session, _ notes: NoteController, _ inbox: InboxController, _ forms: FormController) {
-        (self.session, self.notes, self.inbox, self.forms, writer) = (session, notes, inbox, forms, session.writer)
+    init(_ session: Session, _ notes: NoteController, _ inbox: InboxController) {
+        (self.session, self.notes, self.inbox, writer) = (session, notes, inbox, session.writer)
     }
 
     func name(_ id: String) -> String { links[id]?.name ?? WorkingBrowser.name(id) }
@@ -27,23 +26,23 @@ import VaultCore
         if case .demo = selection, session.vault == Place.demo { return }
         guard !writer.busy, inbox.leavesThought() else { return }
         // The question may have been open for long, and a check behind it may have begun a step.
-        let left = inbox.thought
-        writer.afterwards { self.enter(selection, leaving: left) }
+        inbox.giveUp()
+        writer.afterwards { self.enter(selection) }
     }
 
-    private func enter(_ selection: Selection, leaving left: String) {
-        session.send(WindowIntentEnter(door: VaultDoor(self, selection, left, from: session.store)))
+    private func enter(_ selection: Selection) {
+        session.send(WindowIntentEnter(door: VaultDoor(self, selection, from: session.store)))
     }
 
     /// The way into the chosen vault.
     private final class VaultDoor: Door {
         private let vaults: VaultController
-        private let selection: Selection, left: String, old: Browser?
+        private let selection: Selection, old: Browser?
         private var known: [String]?
         private var next: Connection?
 
-        init(_ vaults: VaultController, _ selection: Selection, _ left: String, from old: Browser?) {
-            (self.vaults, self.selection, self.left, self.old) = (vaults, selection, left, old)
+        init(_ vaults: VaultController, _ selection: Selection, from old: Browser?) {
+            (self.vaults, self.selection, self.old) = (vaults, selection, old)
         }
 
         func open() throws -> Found {
@@ -69,12 +68,13 @@ import VaultCore
         }
 
         func leaving() {
-            vaults.leave(for: next?.key, leaving: left) // a long import leaves time to type another thought
+            vaults.leave(for: next?.key)
         }
 
         func entered(arrival: Arrival?, lists: BoardResult?) {
             vaults.know(known ?? [])
             guard let next else { return }
+            vaults.inbox.entered()
             let writer = vaults.writer
             VaultFiles.last = next.key
             vaults.session.focus(.list)
@@ -93,10 +93,8 @@ import VaultCore
         }
     }
 
-    /// Nothing that belongs to one vault may reach the next.
-    private func leave(for next: String?, leaving thought: String) {
-        inbox.enter(leaving: thought)
-        forms.enter()
+    /// The shared stores forget by themselves what was begun in the old vault. This is what the platform keeps.
+    private func leave(for next: String?) {
         notes.marks = [:]
         writer.vault = next
     }
@@ -124,8 +122,10 @@ import VaultCore
     }
 
     private func leave() {
-        leave(for: nil, leaving: inbox.thought)
+        inbox.giveUp()
+        leave(for: nil)
         session.send(WindowIntentLeave.shared)
+        inbox.entered()
         writer.parted = true
     }
 

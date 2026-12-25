@@ -12,26 +12,19 @@ import com.ifyou.axonory.files.Vaults
 import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.files.checked
 import com.ifyou.axonory.texts.summary
-import com.ifyou.axonory.trash.TrashIntent
 import com.ifyou.axonory.ui.Request
 import com.ifyou.axonory.ui.Saved
 import com.ifyou.axonory.ui.Session
-import com.ifyou.axonory.ui.forms.FormController
-import com.ifyou.axonory.ui.inbox.InboxController
 import com.ifyou.axonory.ui.joined
 import com.ifyou.axonory.ui.notes.Mark
 import com.ifyou.axonory.ui.notes.NoteController
-import com.ifyou.axonory.ui.projects.ProjectController
-import com.ifyou.axonory.ui.trash.TrashHeld
 import com.ifyou.axonory.views.BoardController
 import com.ifyou.axonory.views.BoardResult
 import com.ifyou.axonory.window.*
 
 /** The choice of a vault and the place that a new process returns to. */
 internal class VaultController(
-    private val session: Session, private val notes: NoteController, private val inbox: InboxController,
-    private val projects: ProjectController, private val forms: FormController, private val trash: TrashHeld,
-    private val device: Vaults, start: Saved?
+    private val session: Session, private val notes: NoteController, private val device: Vaults, start: Saved?
 ) {
     private val writer = session.writer
     val busy get() = writer.busy
@@ -103,7 +96,6 @@ internal class VaultController(
         }
 
         override fun leaving() {
-            forget()
             notes.restore(back?.let { Mark(null, null, TextRange(it.start, it.end), it.anchor) })
         }
 
@@ -159,16 +151,7 @@ internal class VaultController(
         }
     }
 
-    /** Nothing that was begun in one vault may go on in the next. */
-    private fun forget() {
-        forms.forget()
-        inbox.forget()
-        projects.keep()
-        trash.send(TrashIntent.Keep)
-    }
-
     private fun leave() {
-        forget()
         session.send(WindowIntent.Leave)
     }
 

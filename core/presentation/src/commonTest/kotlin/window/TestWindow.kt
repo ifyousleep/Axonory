@@ -27,7 +27,7 @@ internal class Disk(override val identity: String = Uuid.random().toString()) : 
 }
 
 /** A vault cannot make a folder by itself, so it begins with one. */
-private object Forest : ImportSource {
+internal object Forest : ImportSource {
     override fun legacy(path: String) = FileValue(null)
     override fun childrenAt(folder: String) = if (folder.isEmpty()) listOf(Item("Лес", true)) else emptyList()
     override fun load(path: String, binary: Boolean) = error(path)
@@ -111,8 +111,8 @@ internal class TestWindow(columns: Boolean, private val shelf: Shelf = Shelf(Dis
         if (disk.files.isEmpty()) assertEquals(Status.OK, vault.initialize(Forest).status)
     }
 
-    fun enter(place: Place = Place(Route.Inbox), others: List<Place> = emptyList(), atNotes: Set<String> = emptySet()) = send(WindowIntent.Enter(object : Door {
-        override fun open() = Found(Arrival(shelf, BoardController(vault.store), place, others, atNotes, whole = false, greeting = null))
+    fun enter(place: Place = Place(Route.Inbox), others: List<Place> = emptyList(), atNotes: Set<String> = emptySet(), shelf: Shelf = this.shelf) = send(WindowIntent.Enter(object : Door {
+        override fun open() = Found(Arrival(shelf, BoardController(shelf.vault.store), place, others, atNotes, whole = false, greeting = null))
         override fun leaving() = Unit
         override fun entered(arrival: Arrival?, lists: BoardResult?) = Unit
         override fun failed() = Unit

@@ -47,7 +47,9 @@ class TrashStore(window: WindowStore) : Feature<TrashIntent, TrashState, TrashLa
 
 private class Question(val removing: Removing? = null, val purging: Trashed? = null)
 
-private class TrashSteps(private val window: WindowSteps) : Steps<TrashIntent, TrashState, Question, TrashLabel>() {
+private class TrashSteps(window: WindowSteps) : VaultSteps<TrashIntent, TrashState, Question, TrashLabel>(window) {
+    override fun forget() = dispatch(Question())
+
     override fun executeIntent(intent: TrashIntent) = when (intent) {
         is TrashIntent.Ask -> ask(intent.version)
         is TrashIntent.Aim -> state.removing?.let { dispatch(Question(it.copy(target = intent.target))) } ?: Unit

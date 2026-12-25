@@ -357,8 +357,11 @@ precondition(asked == 1 && editor.session.vault == first && editor.inbox.thought
 precondition(!editor.inbox.leavesThought())
 editor.inbox.discards = { true }
 precondition(editor.inbox.leavesThought())
+editor.trash.ask(editor.projects.description(Exact("Двор"))); rest(editor)
+precondition(editor.trash.state.removing != nil && editor.asking)
 editor.vaults.select(.working(second)); rest(editor)
 precondition(editor.session.vault == second && editor.inbox.thought.isEmpty && !editor.inbox.composing)
+precondition(!editor.asking) // the question was about a note of the first vault
 editor.vaults.select(.working(first)); rest(editor)
 
 // Three thoughts in a row. The form moves on by itself and remembers the project.

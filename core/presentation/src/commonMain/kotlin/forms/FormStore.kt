@@ -64,8 +64,6 @@ sealed interface FormIntent {
     /** Opens what an unconfirmed attempt has made after all. */
     class Open(val note: KnowledgeNote) : FormIntent
     data object Close : FormIntent
-    /** Another vault has folders of its own. */
-    data object Forget : FormIntent
 }
 
 sealed interface FormLabel {
@@ -139,9 +137,15 @@ private sealed interface Filled {
 }
 
 private class FormSteps(
-    private val window: WindowSteps, private val cards: CardSteps, private val inbox: InboxStore, private val untitled: String
-) : Steps<FormIntent, FormState, Filled, FormLabel>() {
+    window: WindowSteps, private val cards: CardSteps, private val inbox: InboxStore, private val untitled: String
+) : VaultSteps<FormIntent, FormState, Filled, FormLabel>(window) {
     private val desk = window.desk
+
+    /** Another vault has folders of its own. */
+    override fun forget() {
+        dispatch(Filled.Shown(null))
+        dispatch(Filled.Read(Folders(emptyList())))
+    }
 
     override fun executeIntent(intent: FormIntent) = when (intent) {
         is FormIntent.Propose -> propose(intent.kind, intent.title, intent.assign, intent.custom)
@@ -151,10 +155,6 @@ private class FormSteps(
         is FormIntent.Submit -> submit(intent.form)
         is FormIntent.Open -> open(intent.note)
         FormIntent.Close -> dispatch(Filled.Shown(null))
-        FormIntent.Forget -> {
-            dispatch(Filled.Shown(null))
-            dispatch(Filled.Read(Folders(emptyList())))
-        }
     }
 
     private fun propose(kind: FormKind, title: String, assign: String?, custom: String?) {

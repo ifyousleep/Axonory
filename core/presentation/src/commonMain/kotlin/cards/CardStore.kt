@@ -44,8 +44,10 @@ class CardStore private constructor(internal val steps: CardSteps) : Feature<Car
 /** Null takes the question away. */
 internal class Asked(val asking: Asking?)
 
-internal class CardSteps(private val window: WindowSteps) : Steps<CardIntent, CardState, Asked, CardLabel>() {
+internal class CardSteps(window: WindowSteps) : VaultSteps<CardIntent, CardState, Asked, CardLabel>(window) {
     private val desk = window.desk
+
+    override fun forget() = dispatch(Asked(null))
 
     override fun executeIntent(intent: CardIntent) = when (intent) {
         is CardIntent.Status -> if (intent.note.status != intent.status) change(intent.note, ChangeStatus(intent.note.version, intent.status)) else Unit

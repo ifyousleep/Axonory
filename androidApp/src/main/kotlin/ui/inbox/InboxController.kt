@@ -67,9 +67,6 @@ internal class InboxController(private val session: Session) {
         session.send(WindowIntent.Back)
     }
 
-    /** Another vault has an Inbox of its own. */
-    fun forget() = held.send(InboxIntent.Enter(held.state.thought.text))
-
     private fun tell(label: InboxLabel) {
         when (label) {
             is InboxLabel.Uncaptured -> {
