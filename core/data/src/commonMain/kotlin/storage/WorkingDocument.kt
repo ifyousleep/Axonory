@@ -42,9 +42,9 @@ internal class WorkingDocument(
     private fun diverge(): Boolean {
         val now = state
         if (now.binding.data != null) return false
-        val vault = now.binding.vault
-        val version = vault.superseded(now.binding.version) ?: return false
-        state = now.copy(binding = Binding(vault, version, null), conflict = true)
+        val revisions = now.binding.revisions
+        val version = revisions.superseded(now.binding.version) ?: return false
+        state = now.copy(binding = Binding(revisions, version, null), conflict = true)
         return true
     }
 
@@ -52,7 +52,7 @@ internal class WorkingDocument(
     private fun advance(): Boolean {
         val now = state
         val text = now.note.render(unconfirmed ?: return false)
-        val fresh = now.binding.vault.published(now.binding.version, now.note, text, now.binding.data ?: return false)
+        val fresh = now.binding.revisions.published(now.binding.version, now.note, text, now.binding.data ?: return false)
             .session?.state ?: return false
         state = now.copy(binding = fresh.binding, note = fresh.note)
         unconfirmed = null
@@ -69,9 +69,9 @@ internal class WorkingDocument(
         if (value == note.body) return Outcome(WorkingDocument(binding, note, note.body, null, false), SaveReply.SAVED, true)
         val text = note.render(value)
         if (text.encodeToByteArray().size > NOTE_LIMIT) return Outcome(this, SaveReply.TOO_LARGE, false)
-        val result = binding.vault.update(binding.version, note, text, requireNotNull(binding.data))
+        val result = binding.revisions.update(binding.version, note, text, requireNotNull(binding.data))
         if (result.status != Status.OK) unconfirmed = value
-        if (result.status == Status.CONFLICT) binding.vault.disk(binding.version)?.let { disk ->
+        if (result.status == Status.CONFLICT) binding.revisions.disk(binding.version)?.let { disk ->
             if (disk.text?.let(note::matches) != true) state = now.copy(conflict = true, missing = disk.text == null)
         }
         return Outcome(result.document ?: this, when (result.status) {
@@ -90,11 +90,11 @@ internal class WorkingDocument(
         return Outcome(document, SaveReply.ADOPTED, true)
     }
 
-    private fun adopt() = state.binding.let { it.vault.adopt(it.version, it.data) }
+    private fun adopt() = state.binding.let { it.revisions.adopt(it.version, it.data) }
 
     override fun saveCopy(value: String): Outcome {
         val kept = checkpoint(value)
-        val copy = state.let { it.binding.vault.createCopy(id, it.note.render(value)) }
+        val copy = state.let { it.binding.revisions.createCopy(id, it.note.render(value)) }
         val document = copy.document
             ?: return Outcome(this, SaveReply.NOT_COPIED, false, copy.status,
                 drafted = kept)
@@ -111,7 +111,7 @@ internal class WorkingDocument(
 internal val VaultResult.session get() = document as WorkingDocument?
 
 /** The revision that a session continues, and its draft on the disk. */
-internal class Binding(val vault: WorkingVault, val version: Version, val data: String?) {
+internal class Binding(val revisions: Revisions, val version: Version, val data: String?) {
     /** Null when the draft was not written. */
-    fun checkpoint(value: String?) = if (vault.checkpoint(version, data, value)) Binding(vault, version, value) else null
+    fun checkpoint(value: String?) = if (revisions.checkpoint(version, data, value)) Binding(revisions, version, value) else null
 }

@@ -1,11 +1,21 @@
 package com.ifyou.axonory.storage
 
+import com.ifyou.axonory.notes.VaultResult
 import com.ifyou.axonory.vault.*
 import kotlin.uuid.Uuid
 
 internal class Rejected(val status: Status, val problem: Problem? = null) : Exception()
 internal fun ensure(ok: Boolean, status: Status = Status.CONFLICT) {
     if (!ok) throw Rejected(status)
+}
+
+/** Whatever goes wrong inside becomes a refusal, so nothing is thrown at the caller. */
+internal fun attempt(action: () -> VaultResult): VaultResult = try {
+    action()
+} catch (e: Rejected) {
+    VaultResult(e.status, problem = e.problem)
+} catch (_: Exception) {
+    VaultResult(Status.FAILED)
 }
 
 internal const val FORMAT = "SBV3"
