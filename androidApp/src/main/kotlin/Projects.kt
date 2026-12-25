@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
@@ -52,16 +53,24 @@ private val Priority.caption get() = token + when (this) {
 }
 
 @Composable
-private fun accent(priority: Priority?) = when {
-    priority != Priority.HIGH -> MaterialTheme.colorScheme.primary
-    androidx.compose.foundation.isSystemInDarkTheme() -> Color(0xFFFFB794)
-    else -> Color(0xFF99401E)
+private fun accent(priority: Priority?) = when (priority) {
+    Priority.HIGH -> MaterialTheme.colorScheme.error
+    Priority.MEDIUM -> MaterialTheme.colorScheme.primary
+    Priority.LOW, null -> MaterialTheme.colorScheme.onSurfaceVariant
+}
+
+/** A sign such as P1 says nothing aloud. */
+private val Priority?.spoken get() = when (this) {
+    Priority.HIGH -> "высокий приоритет"
+    Priority.MEDIUM -> "средний приоритет"
+    Priority.LOW -> "низкий приоритет"
+    null -> "без приоритета"
 }
 
 @Composable
 internal fun BoxScope.AddButton(label: String, action: () -> Unit) {
     ExtendedFloatingActionButton(onClick = action,
-        modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).semantics { contentDescription = label },
+        modifier = Modifier.align(Alignment.BottomEnd).aboveBar().padding(16.dp).semantics { contentDescription = label },
         containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
         icon = { Symbol(R.drawable.plus) }, text = { Text(label) })
 }
@@ -102,7 +111,7 @@ internal fun LazyListScope.projects(editor: Editor, board: Backlog) {
 @Composable
 private fun PageTitle(value: String) {
     Text(value, Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp).semantics { heading() },
-        style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Medium)
+        style = MaterialTheme.typography.headlineLarge)
 }
 
 @Composable
@@ -128,7 +137,7 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder) {
             if (!compact) Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp).heightIn(min = 56.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 IconButton(::close, enabled = !editor.busy) {
-                    Icon(painterResource(if (form == null) R.drawable.back else R.drawable.close), "Назад")
+                    if (form == null) Icon(painterResource(R.drawable.back), "Назад") else Icon(painterResource(R.drawable.close), "Закрыть")
                 }
                 val label = when {
                     form != null -> if (form.task) "Новая задача" else if (form.note) "Новая заметка" else "Новый проект"
@@ -186,7 +195,7 @@ private fun LazyListScope.projectHead(editor: Editor, board: Backlog, project: S
         Column(Modifier.padding(top = 8.dp)) {
             Notice(board.destinationHint.orEmpty())
             if (!board.hasDescription(project)) TextButton({ editor.projects.beginCreation(NewCard(title = project)) },
-                Modifier.padding(horizontal = 12.dp), enabled = !editor.busy) { Text("Создать описание") }
+                Modifier.padding(horizontal = 8.dp), enabled = !editor.busy) { Text("Создать описание") }
         }
     }
 }
@@ -252,6 +261,7 @@ private fun NotesPage(editor: Editor, board: Backlog, project: String) {
             if (groups.isEmpty()) item(key = "/empty") {
                 Notice("Здесь пока нет заметок." + if (board.destination != null) " Создайте первую кнопкой «Заметка»." else "")
             }
+            end()
         }
         val destination = board.destination
         if (destination != null && !editor.busy) AddButton("Заметка") {
@@ -279,6 +289,7 @@ private fun LoosePage(editor: Editor, board: Backlog) {
                 }
             }
         }
+        end()
     }
 }
 
@@ -296,8 +307,9 @@ private fun BacklogPage(editor: Editor, board: Backlog, project: String) {
             .groupingBy { it }.eachCount().filterValues { it > 1 }.keys
     }
     Box(Modifier.fillMaxSize()) {
-        val bottom = if (board.destination == null) 0.dp else 80.dp
-        LazyColumn(Modifier.fillMaxSize().padding(bottom = bottom)) {
+        // In large letters the priority goes under the title.
+        val large = LocalDensity.current.fontScale > 1.3f
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = if (board.destination == null) 24.dp else 104.dp)) {
             projectHead(editor, board, project, notes = false)
             fun group(title: String, rows: List<TaskRow>) {
                 item { Heading("$title · " + rows.size) }
@@ -305,7 +317,11 @@ private fun BacklogPage(editor: Editor, board: Backlog, project: String) {
                     val id = row.change.expected.noteId
                     val note = requireNotNull(board.note(id))
                     val status = requireNotNull(note.status)
-                    Row(Modifier.fillMaxWidth().clickable(enabled = !editor.busy, role = Role.Button) {
+                    val priority = @Composable {
+                        Text(note.priority?.token ?: "—", Modifier.semantics { contentDescription = note.priority.spoken },
+                            color = accent(note.priority), style = MaterialTheme.typography.labelLarge)
+                    }
+                    Row(Modifier.fillMaxWidth().clickable(enabled = !editor.busy, onClickLabel = "Открыть задачу", role = Role.Button) {
                         editor.projects.open(project, id)
                     }.heightIn(min = 64.dp).padding(horizontal = 20.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -315,9 +331,9 @@ private fun BacklogPage(editor: Editor, board: Backlog, project: String) {
                             Text(note.displayTitle, fontWeight = FontWeight.Medium)
                             Text(status.caption + if (note.displayTitle in duplicate) " · " + note.path else "",
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (large) priority()
                         }
-                        Text(note.priority?.token ?: "—", color = accent(note.priority),
-                            style = MaterialTheme.typography.labelLarge)
+                        if (!large) priority()
                     }
                     HorizontalDivider()
                 }
@@ -325,6 +341,7 @@ private fun BacklogPage(editor: Editor, board: Backlog, project: String) {
             group("Открытые", board.openTasks)
             group("Готово", board.doneTasks)
             if (board.openTasks.isEmpty() && board.doneTasks.isEmpty()) item { Notice("Здесь пока нет задач.") }
+            end()
         }
         val destination = board.destination
         if (destination != null && !editor.busy) AddButton("Задача") {
@@ -412,15 +429,15 @@ private fun TaskCard(editor: Editor, details: TaskDetails, board: Backlog) {
             Heading("Текст карточки")
             if (details.body.isNotEmpty()) Text(details.body, Modifier.padding(horizontal = 20.dp),
                 maxLines = 12, overflow = TextOverflow.Ellipsis)
-            TextButton(editor.projects::openTaskFile, Modifier.padding(horizontal = 12.dp), enabled = !editor.busy) {
+            TextButton(editor.projects::openTaskFile, Modifier.padding(horizontal = 8.dp), enabled = !editor.busy) {
                 Text("Открыть в редакторе")
             }
             Notice(note.path)
         }
         val done = status == TaskStatus.DONE
         Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
-                Button({ apply(ChangeStatus(version, if (done) TaskStatus.OPEN else TaskStatus.DONE)) },
+            Box(Modifier.fillMaxWidth().aboveBar().padding(horizontal = 20.dp, vertical = 10.dp), Alignment.Center) {
+                Button({ apply(ChangeStatus(version, if (done) TaskStatus.OPEN else TaskStatus.DONE)) }, Modifier.widthIn(max = 420.dp).fillMaxWidth(),
                     enabled = enabled) { Text(if (done) "Вернуть в открытые" else "Закрыть задачу") }
             }
         }
@@ -462,7 +479,7 @@ private fun CreationForm(editor: Editor, form: NewCard, compact: Boolean, close:
             scroll.scrollTo(0)
         }
     }
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().aboveBar()) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             if (compact) {
@@ -473,7 +490,7 @@ private fun CreationForm(editor: Editor, form: NewCard, compact: Boolean, close:
                 Text("Проект   ·   " + form.project.name, Modifier.weight(1f))
                 Symbol(R.drawable.expand)
             }
-            OutlinedTextField(form.title, { editor.projects.creation = form.copy(title = it) }, Modifier.fillMaxWidth(),
+            OutlinedTextField(form.title, { text -> editor.projects.edit(form) { it.copy(title = text) } }, Modifier.fillMaxWidth(),
                 enabled = enabled, singleLine = true, label = { Text(if (form.project != null) "Заголовок" else "Название") },
                 isError = titleError != null, supportingText = titleError?.let { { Text(it) } })
             if (form.task) {
@@ -482,7 +499,7 @@ private fun CreationForm(editor: Editor, form: NewCard, compact: Boolean, close:
                     editor.projects.creation = form.copy(priority = Priority.entries[it])
                 }
             }
-            OutlinedTextField(form.path, { editor.projects.creation = form.copy(customPath = it) }, Modifier.fillMaxWidth(),
+            OutlinedTextField(form.path, { text -> editor.projects.edit(form) { it.copy(customPath = text) } }, Modifier.fillMaxWidth(),
                 enabled = enabled, singleLine = true, label = { Text("Путь от корня") },
                 isError = pathError != null, supportingText = pathError?.let { { Text(it) } })
             if (compact) submit(Modifier)

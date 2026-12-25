@@ -63,7 +63,7 @@ internal fun RemovalDialog(editor: Editor, form: Removing) {
                 Text(if (impact == null) "Файл переместится в корзину этого хранилища. Вернуть его можно в меню хранилища → «Корзина»."
                     else impact.summary)
                 if (impact != null && impact.targets.isNotEmpty()) Column(Modifier.padding(top = 12.dp).selectableGroup()) {
-                    Target("Оставить как есть", "Задачи останутся в проекте без описания", form.target == null) {
+                    Target("Оставить как есть", "Задачи и заметки останутся в проекте без описания", form.target == null) {
                         editor.trash.removing = form.copy(target = null)
                     }
                     for (note in impact.targets) Target("Перенести в «${note.project}»", null, form.target == note.version) {
@@ -155,6 +155,7 @@ internal fun TrashScreen(editor: Editor, bin: Bin) {
                 }
                 HorizontalDivider()
             }
+            end()
         }
     }
 }

@@ -10,8 +10,10 @@ import java.io.File
 import java.text.Normalizer
 import java.util.Base64
 import java.util.concurrent.Callable
-import java.util.concurrent.Executors
 import java.util.concurrent.FutureTask
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /** A choice that cannot be carried out, in words for the user. Nothing in the folder has changed. */
@@ -163,11 +165,19 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
     }
 
     private fun whole(key: String, bytes: ByteArray): ByteArray {
-        if (sealed(bytes)) return bytes
+        if (sealed(bytes)) return bytes.also { if (!spared) dropSpare(key) }
         val spare = runCatching { docs.read(key + SPARE) }.getOrNull()?.takeIf(::sealed) ?: return bytes
         docs.write(key, spare)
         docs.write(key + SPARE, ByteArray(0))
         return spare
+    }
+
+    /** A stop between the last two writes of a log leaves a spare file that would once replace a newer log.
+     * Only an earlier process can have left it, so it is looked for once. */
+    private var spared = false
+    private fun dropSpare(key: String) {
+        spared = true
+        runCatching { if (docs.read(key + SPARE).isNotEmpty()) docs.write(key + SPARE, ByteArray(0)) }
     }
 
     private fun writeLog(expected: ByteArray, value: ByteArray): Status {
@@ -203,10 +213,7 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
     /** The provider answers slowly and one at a time, but it serves several callers side by side. */
     private fun <A, B> together(items: List<A>, action: (A) -> B): List<Result<B>> {
         if (items.size < 2) return items.map { runCatching { action(it) } }
-        val pool = Executors.newFixedThreadPool(minOf(6, items.size))
-        try {
-            return items.map { pool.submit(Callable { action(it) }) }.map { runCatching { it.get() } }
-        } finally { pool.shutdownNow() }
+        return items.map { callers.submit(Callable { action(it) }) }.map { runCatching { it.get() } }
     }
 
     /** Date and size from the listings of the folders. A change within the precision of the file clock could keep them,
@@ -316,6 +323,11 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
     private fun ByteArray?.same(other: ByteArray?) = if (this == null || other == null) this === other else contentEquals(other)
 
     private companion object {
+        /** A large vault is read in many portions, and each one uses the same threads. They end when nothing is read. */
+        val callers = ThreadPoolExecutor(6, 6, 5, TimeUnit.SECONDS, LinkedBlockingQueue<Runnable>()) { work ->
+            Thread(work).apply { isDaemon = true }
+        }.apply { allowCoreThreadTimeOut(true) }
+
         const val HASH = 16
         const val STAGE = ".axonory"
         const val SPARE = ".next"
@@ -424,7 +436,7 @@ internal class Folders(private val docs: Docs, private val tree: String, private
         if (nodes.service()?.directory != true) {
             val inside = nodes.take(64).find { it.directory && runCatching { docs.children(it.key).service() }.getOrNull() != null }
             throw Refusal(if (inside != null) "Хранилище находится глубже. Выберите саму папку «${inside.name}»."
-                else "В этой папке нет хранилища Axonory. Импорт других хранилищ пока не поддерживается. Папка не изменена.")
+                else "В этой папке нет хранилища Axonory. Чтобы взять заметки отсюда, выберите «Импортировать копию папки». Папка не изменена.")
         }
         val index = runCatching { FolderStore(docs, key, ::sha).read(VaultFolder.INDEX)?.decodeToString() }.getOrNull()
         val id = VaultFolder.identity(index) ?: throw Refusal(

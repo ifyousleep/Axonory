@@ -32,7 +32,7 @@ struct VaultLoss {
 
 /// The question before a note or a project goes to the trash.
 struct DeleteSheet: View {
-    @ObservedObject var editor: Editor
+    let editor: Editor
     let shown: Removing
     @State private var target: Int?
 
@@ -49,7 +49,7 @@ struct DeleteSheet: View {
                           selected: target.map { $0 + 1 } ?? 0) { target = $0 == 0 ? nil : $0 - 1 }
                 }.grouped()
                 if target == nil {
-                    Text("Задачи останутся в проекте без описания.").font(.callout).foregroundStyle(.secondary)
+                    Text("Задачи и заметки останутся в проекте без описания.").font(.callout).foregroundStyle(.secondary)
                 }
             }
             HStack {
@@ -66,7 +66,7 @@ struct DeleteSheet: View {
 
 /// Every question of a deletion except the sheet, which offers a choice.
 struct Farewells: ViewModifier {
-    @ObservedObject var editor: Editor
+    let editor: Editor
 
     func body(content: Content) -> some View {
         content
@@ -94,7 +94,7 @@ struct Farewells: ViewModifier {
 
 /// Vaults to disconnect or delete, for the menus.
 struct VaultRemoval: View {
-    @ObservedObject var editor: Editor
+    let editor: Editor
 
     var body: some View {
         Menu("Убрать хранилище") {
@@ -111,7 +111,7 @@ extension Trashed {
 
 struct TrashItems: View {
     let item: Trashed
-    @ObservedObject var editor: Editor
+    let editor: Editor
 
     var body: some View {
         Button("Восстановить") { editor.trash.restore(item) }.disabled(editor.busy || item.damaged)
@@ -132,7 +132,7 @@ struct TrashRow: View {
 
 struct TrashCard: View {
     let item: Trashed
-    @ObservedObject var editor: Editor
+    let editor: Editor
 
     var body: some View {
         ScrollView {

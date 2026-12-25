@@ -113,13 +113,13 @@ internal class Saf(private val resolver: ContentResolver, val tree: Uri) : Docs 
             while (cursor.moveToNext()) {
                 val name = cursor.getString(0)
                 val key = cursor.getString(1)
-                require(Paths.validName(name) && key == "$parent/$name")
+                // A folder of the user may hold any names. Whoever needs a file checks its name.
+                check(key == "$parent/$name")
                 rows += Node(name, key, cursor.getString(2) == D.MIME_TYPE_DIR, cursor.getInt(3),
                     cursor.stamp(4))
             }
             check(!cursor.extras.getBoolean(DC.EXTRA_LOADING) && !cursor.extras.containsKey(DC.EXTRA_ERROR))
         }
-        check(rows.distinctBy { it.name.lowercase() }.size == rows.size)
         return rows
     }
 
@@ -196,20 +196,24 @@ class Tree(resolver: ContentResolver, val tree: Uri, private val drafts: File) :
     private val docs = Saf(resolver, tree)
 
     // One instance serves one import or export, so a listing is requested only once per folder.
-    private val listings = mutableMapOf<String, List<Node>>()
+    private val listings = mutableMapOf<String, Map<String, Node>>()
+    /** Folders by their paths, once found. */
+    private val folders = mutableMapOf("" to docs.root)
     private val created = mutableMapOf("" to docs.root)
+    private val writable = mutableMapOf<String, Boolean>()
     /** Exported entries whose names the provider had to change, for example because of a question mark. */
     val renamed = mutableListOf<String>()
 
-    private fun children(parent: String) = listings.getOrPut(parent) { docs.children(parent) }
+    private fun children(parent: String) = listings.getOrPut(parent) {
+        val nodes = docs.children(parent)
+        nodes.associateBy { it.name }.also { check(it.size == nodes.size) }
+    }
 
     private fun folder(path: String): String {
         require(Paths.validFolder(path))
-        var key = docs.root
-        if (path.isNotEmpty()) for (part in path.split('/')) {
-            key = children(key).single { it.name == part && it.directory }.key
+        return folders.getOrPut(path) {
+            checkNotNull(children(folder(Paths.parent(path)))[path.substringAfterLast('/')]?.takeIf { it.directory }).key
         }
-        return key
     }
 
     override fun legacy(path: String): FileValue {
@@ -218,11 +222,11 @@ class Tree(resolver: ContentResolver, val tree: Uri, private val drafts: File) :
         return FileValue(if (Files.notExists(draft.toPath())) null else DemoFile(draft).read())
     }
 
-    override fun childrenAt(folder: String) = children(folder(folder)).map { Item(it.name, it.directory) }
+    override fun childrenAt(folder: String) = children(folder(folder)).values.map { Item(it.name, it.directory) }
 
     override fun load(path: String, binary: Boolean): String {
         val parent = folder(Paths.parent(path))
-        val node = children(parent).single { it.name == path.substringAfterLast('/') && !it.directory }
+        val node = checkNotNull(children(parent)[path.substringAfterLast('/')]?.takeIf { !it.directory })
         val bytes = docs.read(node.key)
         return if (binary) Base64.getEncoder().encodeToString(bytes)
         else bytes.decodeToString(throwOnInvalidSequence = true)
@@ -233,7 +237,7 @@ class Tree(resolver: ContentResolver, val tree: Uri, private val drafts: File) :
         if (path in created) return Status.CONFLICT
         val parent = checkNotNull(created[Paths.parent(path)])
         val name = path.substringAfterLast('/')
-        if (docs.find(parent).flags and D.FLAG_DIR_SUPPORTS_CREATE == 0) return Status.ACCESS
+        if (!writable.getOrPut(parent) { docs.find(parent).flags and D.FLAG_DIR_SUPPORTS_CREATE != 0 }) return Status.ACCESS
         val node = docs.create(parent, name, data?.let {
             if (binary) Base64.getDecoder().decode(it) else it.encodeToByteArray(throwOnInvalidSequence = true)
         })

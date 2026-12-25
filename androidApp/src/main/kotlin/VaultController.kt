@@ -47,7 +47,13 @@ internal class VaultController(
 
     fun createIn(tree: Uri, name: String, copy: Boolean) {
         if (writer.busy) return writer.later(Request.FOLDER) { createIn(tree, name, copy) }
-        enter(ENTERING) { device.createIn(tree, name, if (copy) session.storage as WorkingBrowser else null) }
+        // The process may have ended behind the picker, and the vault to copy did not open again.
+        val source = session.own
+        if (copy && source == null) {
+            writer.message = "Копия не создана. Откройте рабочее хранилище и повторите."
+            return
+        }
+        enter(ENTERING) { device.createIn(tree, name, source.takeIf { copy }) }
     }
 
     fun openIn(tree: Uri) {
@@ -77,10 +83,7 @@ internal class VaultController(
             start = null
             list()
             if (opened != null) {
-                projects.reset()
-                inbox.thought = null
-                trash.forget()
-                checker.forget()
+                forget()
                 session.enter(opened.browser, opened.controller)
                 notes.showFolder("", opened.files)
                 val initial = opened.initial
@@ -186,10 +189,17 @@ internal class VaultController(
         }
     }
 
-    private fun leave() {
+    /** Nothing that was begun in one vault may go on in the next. */
+    private fun forget() {
         projects.reset()
         inbox.thought = null
+        notes.pathForm = null
+        trash.forget()
         checker.forget()
+    }
+
+    private fun leave() {
+        forget()
         session.enter(null, null)
         session.lastProject = null
         session.problem = null

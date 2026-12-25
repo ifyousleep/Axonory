@@ -94,6 +94,7 @@ internal class TrashController(
     /** Another vault has a trash of its own. */
     fun forget() {
         bin = null
+        removing = null
     }
 
     fun close() {

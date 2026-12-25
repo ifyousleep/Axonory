@@ -2,7 +2,7 @@ import SwiftUI
 import VaultCore
 
 /// Deletion and the trash. The core decides, the questions are asked before.
-final class TrashController: ObservableObject {
+@Observable final class TrashController {
     private let session: Session
     private let notes: NoteController
     private let navigator: Navigator
@@ -11,8 +11,8 @@ final class TrashController: ObservableObject {
     private let writer: Writer
 
     /// The questions that wait for an answer.
-    @Published var removing: Removing?
-    @Published var purging: Trashed?
+    var removing: Removing?
+    var purging: Trashed?
 
     init(_ session: Session, _ notes: NoteController, _ navigator: Navigator, _ projects: ProjectController, _ inbox: InboxController) {
         (self.session, self.notes, self.navigator, self.projects, self.inbox, writer) = (session, notes, navigator, projects, inbox, session.writer)
@@ -67,7 +67,9 @@ final class TrashController: ObservableObject {
 
     private func leave(_ item: Trashed, _ command: Removal) {
         guard let place = session.place else { return }
-        remove(command, to: after(item.version.noteId, (session.trash ?? []).map(\.version.noteId), place))
+        let id = item.version.noteId
+        // A row may be restored from its menu while another one is selected.
+        remove(command, to: place.pick == .card(id) ? after(id, (session.trash ?? []).map(\.version.noteId), place) : place)
     }
 
     /// The neighbour of a row that is about to leave the list.

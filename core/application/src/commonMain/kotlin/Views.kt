@@ -5,6 +5,7 @@ import com.ifyou.axonory.vault.Problem
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.knowledge.*
 import com.ifyou.axonory.workflow.*
+import kotlin.concurrent.Volatile
 
 class TaskRow(note: KnowledgeNote) {
     val label = listOfNotNull(note.priority?.token, note.title, note.path).joinToString(" · ")
@@ -29,15 +30,34 @@ class Impact(val project: String, val tasks: Int, val notes: Int, val targets: L
     val cards = tasks + notes
 }
 
-class Backlog(private val index: KnowledgeIndex, selected: String?, val unread: List<Problem> = emptyList()) {
+/** What the lists of all projects have in common. Made once for a state of the vault, so another project is only a choice from it. */
+internal class Overview(val index: KnowledgeIndex) {
+    val notes = index.query()
+    val projectNotes = notes.filter { it.type == "project" && it.project != null }
+    val byName = projectNotes.groupBy { projectKey(requireNotNull(it.project)) }
+    val destinations = byName.values.mapNotNull { it.singleOrNull() }.filter { validProject(requireNotNull(it.project)) }
+    val paths by lazy { notes.mapTo(mutableSetOf()) { nfc(it.path).lowercase() } }
+    val tasks = notes.filter { it.type == "task" }
+    val noteCount = notes.size - tasks.size - projectNotes.size
+    val invalid = notes.filter { it.issue != null }
+    val projects = notes.filter { it.inboxPreview == null }.mapNotNull { it.project }.distinct().sorted()
+    val inbox = notes.filter { it.type == "note" && it.inboxPreview != null }.map(::InboxRow)
+    val tasksByProject = tasks.groupBy { it.project }
+    val plain = notes.filter { it.plain }.groupBy { it.project }
+    val loose = plain[null].orEmpty().sortedWith(byHeading)
+    val openCount = tasks.filter { it.status != null && it.status != TaskStatus.DONE }.groupingBy { it.project }.eachCount()
+}
+
+class Backlog internal constructor(private val all: Overview, selected: String?, val unread: List<Problem>) {
+    constructor(index: KnowledgeIndex, selected: String?, unread: List<Problem> = emptyList()) : this(Overview(index), selected, unread)
+
+    private val index get() = all.index
     /** Structured fields from this snapshot. Clients must not parse TaskRow.label. */
     fun note(id: String): KnowledgeNote? = index.get(id)
 
-    private val notes = index.query()
-    val projectNotes = notes.filter { it.type == "project" && it.project != null }
-    private val byName = projectNotes.groupBy { projectKey(requireNotNull(it.project)) }
-    val destinations = byName.values.mapNotNull { it.singleOrNull() }
-        .filter { validProject(requireNotNull(it.project)) }
+    val projectNotes get() = all.projectNotes
+    private val byName get() = all.byName
+    val destinations get() = all.destinations
     /** Null for everything but the only description of a project. Deleting one of several leaves the project. */
     fun impact(noteId: String): Impact? {
         val note = index.get(noteId)?.takeIf { it.type == "project" } ?: return null
@@ -49,21 +69,20 @@ class Backlog(private val index: KnowledgeIndex, selected: String?, val unread: 
     /** The description that a deletion of the project removes. */
     fun description(project: String) = projectNotes.singleOrNull { it.project == project }
     fun hasDescription(name: String) = projectKey(name) in byName
-    private val paths by lazy { notes.mapTo(mutableSetOf()) { nfc(it.path).lowercase() } }
-    fun containsPath(path: String) = nfc(path).lowercase() in paths
+    fun containsPath(path: String) = nfc(path).lowercase() in all.paths
 
-    val taskCount = notes.count { it.type == "task" }
-    /** Everything that is neither a project nor a task. */
-    val noteCount = notes.count { it.type != "task" && it.type != "project" }
+    val taskCount get() = all.tasks.size
+    /** Everything that is neither a project nor a task, also a description without a name. */
+    val noteCount get() = all.noteCount
     /** Nothing has been written yet, so the window offers the first step. */
-    val blank = notes.isEmpty() && unread.isEmpty()
+    val blank get() = all.notes.isEmpty() && unread.isEmpty()
 
     /** Notes with a property that must be fixed by hand. */
-    val invalid = notes.filter { it.issue != null }
+    val invalid get() = all.invalid
     /** Every name that a description, a task or a note gives. Nothing with a project may drop out of sight. */
-    val projects = notes.filter { it.inboxPreview == null }.mapNotNull { it.project }.distinct().sorted()
+    val projects get() = all.projects
     val project = selected?.takeIf { it in projects } ?: projects.firstOrNull()
-    val inbox = index.query(NoteQuery(type = "note")).filter { it.inboxPreview != null }.map(::InboxRow)
+    val inbox get() = all.inbox
     /** Notes that describe the selected project, whatever the spelling. More than one must be sorted out as files. */
     val descriptions = project?.let { byName[projectKey(it)] }.orEmpty()
     val destination = descriptions.singleOrNull()
@@ -76,21 +95,19 @@ class Backlog(private val index: KnowledgeIndex, selected: String?, val unread: 
         descriptions.single().project == project -> Obstacle.BAD_NAME
         else -> Obstacle.OTHER_SPELLING
     }
-    private val tasks = if (project == null) emptyList() else index.query(NoteQuery(project, "task"))
+    private val tasks = project?.let { all.tasksByProject[it] }.orEmpty()
     val openTasks = tasks.filter { it.status != null && it.status != TaskStatus.DONE }.map(::TaskRow)
     val doneTasks = tasks.filter { it.status == TaskStatus.DONE }.map(::TaskRow)
 
-    private val plain = notes.filter { it.plain }.groupBy { it.project }
     /** Notes that name no project. They get one only from the user. */
-    val loose = plain[null].orEmpty().sortedWith(byHeading)
-    private val filed = project?.let { plain[it] }.orEmpty().sortedWith(byHeading)
+    val loose get() = all.loose
+    private val filed = project?.let { all.plain[it] }.orEmpty().sortedWith(byHeading)
     val filedCount = filed.size
     val tags = filed.flatMap { it.tags }.distinct().sorted()
     /** Notes of the selected project by folder, the root comes last. With a tag only the notes that have it. */
     fun filed(tag: String?) = filed.filter { tag == null || tag in it.tags }.groupBy { it.version.address.folder }
         .map { NoteGroup(it.key, it.value) }.sortedWith(compareBy({ it.folder.isEmpty() }, { it.folder.lowercase() }, { it.folder }))
-    private val openCount = notes.filter { it.type == "task" && it.status != null && it.status != TaskStatus.DONE }.groupingBy { it.project }.eachCount()
-    fun extent(project: String) = Extent(openCount[project] ?: 0, plain[project]?.size ?: 0)
+    fun extent(project: String) = Extent(all.openCount[project] ?: 0, all.plain[project]?.size ?: 0)
 }
 
 enum class Obstacle { NO_DESCRIPTION, SEVERAL_DESCRIPTIONS, OTHER_SPELLING, BAD_NAME }
@@ -129,8 +146,18 @@ class BoardController(private val store: NoteStore) {
     private val workspace = Workspace(store)
 
     // A retry from either shell keeps the same UUID until confirmation.
-    private var pending: Capture? = null
-    fun capture(text: String): Capture = captureAgain(store.identity, text, pending).also { pending = it }
+    // The window sets it while the worker may still confirm the last one, so each side writes a field of its own.
+    @Volatile private var pending: Capture? = null
+    @Volatile private var confirmed: String? = null
+    fun capture(text: String): Capture =
+        captureAgain(store.identity, text, pending?.takeIf { it.noteId != confirmed }).also { pending = it }
+
+    /** The last state of the vault that the window has seen. Used on the worker only. */
+    private var overview: Overview? = null
+    private fun board(index: KnowledgeIndex, project: String?): Backlog {
+        val all = overview?.takeIf { it.index === index } ?: Overview(index).also { overview = it }
+        return Backlog(all, project, workspace.skipped)
+    }
 
     fun trash(): TrashList = workspace.trash()
 
@@ -160,7 +187,7 @@ class BoardController(private val store: NoteStore) {
 
     private fun read(project: String?, status: Status) =
         if (status != Status.OK) BoardResult(null, BoardReply.UNREAD, status, workspace.problem)
-        else BoardResult(Backlog(checkNotNull(workspace.index), project, workspace.skipped), BoardReply.DONE, status)
+        else BoardResult(board(checkNotNull(workspace.index), project), BoardReply.DONE, status)
 
     fun show(project: String?, change: WorkflowCommand?): BoardResult {
         val status = when (change) {
@@ -175,18 +202,17 @@ class BoardController(private val store: NoteStore) {
             is CreateTask -> workspace.execute(change).status
             is CreateNote -> workspace.execute(change).status
         }
-        val inboxCommand = change is Capture || change is Triage
-        val refusal = workspace.problem.takeIf { status != Status.OK && inboxCommand }
+        val refusal = workspace.problem.takeIf { status != Status.OK && change != null }
         // A first reading takes long, and here nobody could stop it.
-        val refreshed = status != Status.OK && inboxCommand && !workspace.unread() && workspace.rebuild() == Status.OK
+        val refreshed = status != Status.OK && change != null && !workspace.unread() && workspace.rebuild() == Status.OK
         if (status != Status.OK && !refreshed) {
             return BoardResult(null, BoardReply.UNREAD, status, workspace.problem?.takeIf { change == null })
         }
         val captured = change is Capture && status == Status.OK
-        if (captured && pending == change) pending = null
+        if (captured) confirmed = change.noteId
         // The command is confirmed, but its file could not be read again.
         val index = workspace.index ?: return BoardResult(null, BoardReply.DONE, status, workspace.problem, captured)
-        val board = Backlog(index, project, workspace.skipped)
+        val board = board(index, project)
         val reply = when {
             !refreshed -> BoardReply.DONE
             change is Capture && index.get(change.noteId) != null -> BoardReply.TAKEN

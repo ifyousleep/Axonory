@@ -52,7 +52,7 @@ object Paths {
     fun document(vault: String, path: String): DocumentId? {
         val name = path.substringAfterLast('/')
         if (vault.isBlank() || !validFolder(path) || !name.endsWith(".md", true) ||
-            name.encodeToByteArray().size > 120) return null
+            name.encodeToByteArray().size > 120 || path.count { it == '/' } >= 64) return null
         return DocumentId(vault, path)
     }
 
@@ -89,7 +89,7 @@ object FolderNames {
         val clean = name.map { if (it in "\"*/:<>?\\|" || it.isISOControl()) '-' else it }.joinToString("").trim()
         val end = clean.trimEnd('.', ' ')
         return (if (end.length < clean.length) end + "-".repeat(clean.length - end.length) else clean)
-            .let { if (it.startsWith('.')) "-" + it.drop(1) else it }
+            .let { if (it.equals(".md", true)) "-$it" else if (it.startsWith('.')) "-" + it.drop(1) else it }
     }
 }
 

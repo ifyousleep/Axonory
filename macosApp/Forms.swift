@@ -35,11 +35,5 @@ struct Form: Identifiable {
 
 /// Every folder of the vault, for the forms.
 func allFolders(_ store: Browser) -> [Exact] {
-    var result = [Exact("")], next = 0
-    while next < result.count {
-        let folder = result[next].text
-        next += 1
-        result += ((try? store.folders(folder)) ?? []).map { Exact(Paths.shared.child(folder: folder, name: $0)) }
-    }
-    return result.sorted { $0.text.localizedStandardCompare($1.text) == .orderedAscending }
+    [Exact("")] + ((try? store.folders()) ?? []).sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map(Exact.init)
 }

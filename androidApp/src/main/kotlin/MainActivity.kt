@@ -13,7 +13,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -49,16 +48,20 @@ class MainActivity : ComponentActivity() {
     /** Another app may have changed the files in the meantime. */
     override fun onStart() {
         super.onStart()
-        model.editor.checker.start(returned = true)
+        if (model.away) model.editor.checker.start(returned = true)
+        model.away = false
+    }
+
+    override fun onStop() {
+        super.onStop()
+        model.away = !isChangingConfigurations
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            MaterialTheme(axonoryColors(isSystemInDarkTheme())) {
-                Surface { VaultScreen(model.editor) }
-            }
+            AxonoryTheme { Surface { VaultScreen(model.editor) } }
         }
     }
 }
@@ -67,6 +70,8 @@ private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
 
 /** Keeps the editor while the activity is recreated and its place while the process is. */
 class EditorModel(app: Application, saved: SavedStateHandle) : AndroidViewModel(app) {
+    /** The user may have been in another app, which a rotation is not. */
+    internal var away = true
     internal val editor = Editor(viewModelScope, worker, Vaults(app), Place.from(saved["place"]))
     init { saved.setSavedStateProvider("place") { editor.vaults.place.bundle() } }
 
@@ -93,7 +98,7 @@ internal class Editor(scope: CoroutineScope, worker: Executor, vaults: Vaults, s
 }
 
 @Composable
-private fun VaultScreen(editor: Editor) {
+internal fun VaultScreen(editor: Editor) {
     val doc = editor.notes.document
     val enabled = !editor.busy
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) {
@@ -137,8 +142,10 @@ private fun VaultScreen(editor: Editor) {
     val lists = key(editor.session.own?.identity) { rememberSaveableStateHolder() }
     val back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     var pressed by remember { mutableStateOf(false) }
+    // Each screen decides what stands above the system bar at the bottom. The keyboard shortens all of them.
     // Otherwise a text field takes the first Back to drop its selection or focus. Escape never leaves the app.
-    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().onPreviewKeyEvent {
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
+        .imePadding().onPreviewKeyEvent {
         if (it.key != Key.Back && (it.key != Key.Escape || back?.hasEnabledCallbacks() != true)) return@onPreviewKeyEvent false
         // A release alone belongs to a menu or dialog that has just closed.
         val released = pressed && it.type == KeyEventType.KeyUp && !it.nativeKeyEvent.isCanceled

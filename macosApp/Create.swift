@@ -3,7 +3,7 @@ import VaultCore
 
 /// One sheet for a new task, project or note and for moving a note.
 struct CreateSheet: View {
-    @ObservedObject var editor: Editor
+    let editor: Editor
     let shown: Form
     @FocusState private var typing: Bool
 

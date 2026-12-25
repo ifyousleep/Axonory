@@ -53,7 +53,7 @@ class WorkflowTest {
         }
         assertEquals(ws.index!!.query(), restart().index!!.query())
         // A header that cannot be read is never touched.
-        assertEquals(Status.OK, vault.create("x.md", "---\nкак: есть\nтекст").status)
+        assertEquals(Status.OK, vault.create("x.md", "---\nкак есть\n---\nтекст").status)
         assertEquals(Status.OK, ws.rebuild())
         assertEquals(Status.FAILED, ws.execute(AssignProject(ws.index!!.query().single { it.path == "x.md" }.version, a)).status)
     }
@@ -149,7 +149,7 @@ class WorkflowTest {
         assertEquals(before, disk.files)
         val next = vault.rename(a, "new.md").document!!.version!!
         assertEquals(Status.CONFLICT, ws.execute(create.copy(destination = path("other.md"))).status)
-        for ((i, field) in listOf("priority: [low]", "priority: unknown", "priority: low\nother: |\n  test").withIndex()) {
+        for ((i, field) in listOf("priority: [low]", "priority: unknown", "priority: low\nother: &x test").withIndex()) {
             val bad = vault.create("bad$i.md", "---\ntype: task\nstatus: open\n$field\n---").document!!.version!!
             ws.rebuild()
             val snapshot = disk.files.toMap()

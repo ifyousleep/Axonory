@@ -201,7 +201,7 @@ class Workspace(private val store: NoteStore) {
             command.priority?.let { put(NoteField.PRIORITY, it.token) }
         }
         val path = command.path?.takeIf { it != note.path } ?: return replace(note, changes)
-        if (!validPath(path)) return WriteResult(Status.FAILED)
+        if (!validPath(path) || !store.accepts(note, changes)) return WriteResult(Status.FAILED)
         // The name goes first. Whatever stops the command after it, the thought is still in the Inbox and can be sent again.
         val moved = store.move(note.version, path)
         val renamed = moved.note
@@ -255,7 +255,9 @@ class Workspace(private val store: NoteStore) {
     }
 
     private fun restore(command: Restore): RemovalResult {
-        val project = trash().items?.find { it.version == command.expected }?.project
+        // Whether the note describes a project is known only from the trash.
+        val items = trash().items ?: return RemovalResult(Status.FAILED, RemovalOutcome.NamesUnread)
+        val project = items.find { it.version == command.expected }?.project
         val status = if (project == null) Status.OK else if (unread()) Status.FAILED else rebuild()
         if (status != Status.OK) return RemovalResult(status, RemovalOutcome.NamesUnread)
         if (project != null && index!!.projects(project).isNotEmpty()) {
@@ -287,14 +289,16 @@ class Workspace(private val store: NoteStore) {
     }
 
     fun execute(command: ChangePriority): WriteResult {
-        if (index != null) refresh()
+        val status = prepare(note = command.expected)
+        if (status != Status.OK) return WriteResult(status)
         val note = index?.get(command.expected.noteId)
         if (note?.version == command.expected && note.priority == command.target) return WriteResult(Status.FAILED)
         return edit(command.expected, NoteField.PRIORITY, command.target.token)
     }
 
     fun execute(command: ChangeStatus): StatusChangeResult {
-        if (index != null) refresh()
+        val status = prepare(note = command.expected)
+        if (status != Status.OK) return StatusChangeResult(status)
         val previous = index?.get(command.expected.noteId)?.status
         val result = edit(command.expected, NoteField.STATUS, command.target.token)
         return StatusChangeResult(result.status, result.saved?.let { StatusChanged(command, checkNotNull(previous), it) })

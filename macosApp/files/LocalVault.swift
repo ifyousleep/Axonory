@@ -54,13 +54,23 @@ func descend(_ root: Int32, _ folder: String) throws -> Int32 {
 protocol Browser {
     var label: String { get }
     func list(_ folder: String) throws -> [Item]
-    /// Child folders by name. A working vault reads no notes for them.
-    func folders(_ folder: String) throws -> [String]
+    /// Paths of all folders but the root, ordered by their own names. A working vault reads no notes for them.
+    func folders() throws -> [String]
     func open(_ path: String) throws -> VaultCore.Document
 }
 
 extension Browser {
-    func folders(_ folder: String) throws -> [String] { try list(folder).filter(\.directory).map(\.name) }
+    func folders() throws -> [String] {
+        func below(_ folder: String) throws -> [String] {
+            try list(folder).filter(\.directory).map { Paths.shared.child(folder: folder, name: $0.name) }
+        }
+        var result = try below(""), next = 0
+        while next < result.count {
+            result += (try? below(result[next])) ?? [] // it reports the trouble when opened
+            next += 1
+        }
+        return result
+    }
 }
 
 final class LocalVault: NSObject, Vault, Browser, ImportSource, ExportTarget {

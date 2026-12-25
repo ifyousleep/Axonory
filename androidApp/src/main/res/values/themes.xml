@@ -1,0 +1,7 @@
+<resources>
+    <!-- The window before the first frame. The colour is the surface in Theme.kt. -->
+    <style name="Axonory" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/surface</item>
+    </style>
+    <color name="surface">#FCFCFF</color>
+</resources>

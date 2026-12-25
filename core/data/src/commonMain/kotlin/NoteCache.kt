@@ -10,7 +10,7 @@ internal class Known(val hash: String, val stamp: String?, val note: KnowledgeNo
  * this device and worth nothing without them: a damaged, foreign or older copy is ignored, and the files are read. */
 internal object NoteCache {
     /** Raise the number when describe finds something else in the same text. */
-    private const val FORMAT = "SBK1"
+    private const val FORMAT = "SBK2"
 
     fun encode(vault: String, digest: (String) -> String, notes: Map<String, Known>): String {
         val body = Packer().apply {

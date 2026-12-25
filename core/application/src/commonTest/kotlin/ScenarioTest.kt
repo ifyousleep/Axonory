@@ -6,6 +6,8 @@ import com.ifyou.axonory.vault.*
 import com.ifyou.axonory.views.*
 import kotlin.test.*
 
+private const val BIN = "trash"
+
 /** Notes in memory, without files and without Markdown. */
 class MemoryStore : NoteStore {
     override val identity = "memory"
@@ -63,6 +65,8 @@ class MemoryStore : NoteStore {
         return put(note.version.noteId, note.path, values, old.inboxPreview, old.lead)
     }
 
+    override fun accepts(note: KnowledgeNote, fields: Map<NoteField, String>) = holds(note.version)
+
     override fun move(version: Version, path: String): Written {
         refuse(path)?.let { return Written(it) }
         val old = notes[version.noteId]?.takeIf { it.version == version } ?: return Written(Status.CONFLICT)
@@ -93,6 +97,7 @@ class MemoryStore : NoteStore {
     }
 
     override fun trash(visit: (Version, Long, KnowledgeNote?) -> Unit): Scan {
+        refuse(BIN)?.let { return Scan(it) }
         bin.values.reversed().forEach { visit(it.version, 0, it) }
         return Scan(Status.OK)
     }
@@ -124,6 +129,37 @@ class ScenarioTest {
         assertEquals(TaskStatus.OPEN, result.event!!.previous)
         assertEquals(filed.noteId, result.event.saved.noteId)
         assertEquals(TaskStatus.DONE, note(filed.noteId).status)
+    }
+
+    @Test fun unreadableTrashNeverDoublesAProject() {
+        val home = project("Дом")
+        ws.execute(Delete(home))
+        val item = ws.trash().items!!.single().version
+        project("Дом")
+        store.refuse = { path -> Status.ACCESS.takeIf { path == BIN } }
+        assertEquals(RemovalOutcome.NamesUnread, ws.execute(Restore(item)).outcome)
+        store.refuse = { null }
+        assertIs<RemovalOutcome.ProjectExists>(ws.execute(Restore(item)).outcome)
+        assertEquals(1, store.notes.size)
+    }
+
+    @Test fun cardChangesAgainAfterAFailure() {
+        val task = task(project("Дом"), "Лампа")
+        store.refuse = { path -> Status.ACCESS.takeIf { path == "Лампа.md" } }
+        assertEquals(Status.ACCESS, ws.execute(ChangeStatus(task, TaskStatus.DONE)).status)
+        store.refuse = { Status.ACCESS }
+        assertEquals(Status.ACCESS, ws.execute(ChangePriority(task, Priority.HIGH)).status)
+        store.refuse = { null }
+        val saved = ws.execute(ChangePriority(task, Priority.HIGH)).saved!!
+        assertEquals(Status.OK, ws.execute(ChangeStatus(saved, TaskStatus.DONE)).status)
+    }
+
+    @Test fun confirmedThoughtFreesItsKey() {
+        val board = BoardController(store)
+        val first = board.capture("мысль")
+        assertEquals(first, board.capture("мысль"))
+        assertTrue(board.show(null, first).captured)
+        assertNotEquals(first.noteId, board.capture("мысль").noteId)
     }
 
     @Test fun filedThoughtGetsAReadableNameAndKeepsItsId() {

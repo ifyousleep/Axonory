@@ -3,7 +3,7 @@ import VaultCore
 
 /// Where I am, what is here, what I work with. A choice on the left always fills the column to its right.
 struct Shell: View {
-    @ObservedObject var editor: Editor
+    let editor: Editor
     @AppStorage("sidebar") private var sidebar = true
     @State private var columns = UserDefaults.standard.object(forKey: "sidebar") as? Bool == false
         ? NavigationSplitViewVisibility.doubleColumn : .all
@@ -30,13 +30,15 @@ struct Shell: View {
         case .inbox: return editor.session.lists.inbox.isEmpty ? "Нет записей" : "Записей: \(editor.session.lists.inbox.count)"
         case .problems: return "Заметок: \(editor.session.lists.problems.count)"
         case .trash: return "Записей: \(editor.session.trash?.count ?? 0)"
-        case .project: return "Открытых: \(editor.session.listed?.openTasks.count ?? 0) · готово: \(editor.session.listed?.doneTasks.count ?? 0)"
+        case .project: return "Открытых: \(counted(0)) · готово: \(counted(1))"
         case .notes: return "Заметок: \(editor.session.listed?.filedCount ?? 0)"
         case .loose: return "Заметок: \(editor.session.lists.loose.count)"
         case .folder: return "Заметок: \(editor.session.files.filter { !$0.directory }.count)"
         case nil: return ""
         }
     }
+
+    private func counted(_ group: Int) -> Int { editor.session.listed == nil ? 0 : editor.session.lists.tasks[group].notes.count }
 
     /// The column may appear together with the change, and SwiftUI drops the focus of a missing view.
     private func focus(_ next: Column, tries: Int = 5) {
@@ -119,7 +121,7 @@ extension Session {
 
 /// The first launch, and every launch that finds no vault to open.
 private struct Welcome: View {
-    @ObservedObject var editor: Editor
+    let editor: Editor
 
     var body: some View {
         ScrollView {
@@ -141,8 +143,13 @@ private struct Welcome: View {
                     Text("Сохранённые заметки останутся в папке, даже если удалить Axonory. Чтобы вернуться к ним, нажмите «Открыть существующее…» и укажите ту же папку.")
                         .font(.callout).foregroundStyle(.secondary).padding(.top, 4)
                 }
-                card("Подключить сервер", "server.rack", "Синхронизация через ваш собственный сервер.") {} note: { "Скоро" }
-                    .opacity(0.6).accessibilityElement(children: .combine).accessibilityHint("Пока недоступно")
+                card("Сначала посмотреть", "square.grid.2x2", "Пример появится внутри приложения. Удалить его можно в любой момент.") {
+                    HStack {
+                        Button("Создать пример") { editor.vaults.select(.sample) }
+                        Button("Открыть демо") { editor.vaults.select(.demo) }
+                        Button("Импортировать копию…") { editor.vaults.choose() }
+                    }.fixedSize().padding(.top, 6)
+                }
                 if !editor.vaults.ids.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Уже на этом Mac").font(.headline).padding(.top, 8).accessibilityAddTraits(.isHeader)
@@ -167,16 +174,11 @@ private struct Welcome: View {
         .disabled(editor.busy)
     }
 
-    private func card(_ title: String, _ symbol: String, _ text: String, @ViewBuilder actions: () -> some View,
-                      note: () -> String? = { nil }) -> some View {
+    private func card(_ title: String, _ symbol: String, _ text: String, @ViewBuilder actions: () -> some View) -> some View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: symbol).font(.title2).foregroundStyle(.secondary).frame(width: 28).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text(title).font(.headline)
-                    Spacer()
-                    if let note = note() { Text(note).foregroundStyle(.secondary) }
-                }
+                Text(title).font(.headline).frame(maxWidth: .infinity, alignment: .leading)
                 Text(text).fixedSize(horizontal: false, vertical: true)
                 actions()
             }

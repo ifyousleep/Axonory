@@ -20,6 +20,12 @@ internal class ProjectController(private val session: Session, private val notes
 
     var creation by mutableStateOf<NewCard?>(null)
 
+    /** A field that is going away may still report its text and must not bring the form back. */
+    fun edit(form: NewCard, change: (NewCard) -> NewCard) {
+        val now = creation ?: return
+        if (!writer.busy && now.id == form.id) creation = change(now)
+    }
+
     /** The note that a card was opened from. */
     private class Left(val text: TextFieldValue, val anchor: Int, val source: Boolean)
     private var left: Left? = null
@@ -198,6 +204,7 @@ internal class ProjectController(private val session: Session, private val notes
         session.projectName = null
         session.loose = false
         creation = null
+        asking = null
         session.cardFromNote = false
     }
 }

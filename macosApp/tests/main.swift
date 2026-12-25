@@ -344,7 +344,7 @@ func folderVault() throws {
     try fs.createDirectory(at: foreign.appendingPathComponent(".obsidian"), withIntermediateDirectories: true)
     try Data("чужое".utf8).write(to: foreign.appendingPathComponent("a.md"))
     let all = try tree()
-    precondition(refusal { _ = try FolderFiles.open(foreign, drafts: fresh()) }.contains("пока не поддерживается"))
+    precondition(refusal { _ = try FolderFiles.open(foreign, drafts: fresh()) }.contains("Импортировать копию папки"))
     precondition(refusal { _ = try FolderFiles.open(place, drafts: fresh()) }.contains("Заметки"))
     precondition(refusal { _ = try FolderFiles.open(place.appendingPathComponent("Нет"), drafts: fresh()) }.contains("недоступна"))
     precondition(refusal { _ = try FolderFiles.create(at: foreign, drafts: fresh()) }.contains("уже есть"))

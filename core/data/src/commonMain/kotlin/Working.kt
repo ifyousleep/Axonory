@@ -1,67 +1,12 @@
 package com.ifyou.axonory.storage
 
+import com.ifyou.axonory.forms.CardRules
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.notes.*
 import com.ifyou.axonory.vault.*
 import com.ifyou.axonory.workflow.NoteStore
 import kotlin.time.Clock
-import kotlin.uuid.Uuid
 
-class FileValue(val text: String?)
-
-/** Confined to a serial worker. Missing differs from unreadable.
- * put stages, compares immediately before publication and verifies after publication.
- * Null expected means exclusive creation, null value removes any file but the registry. Binary payloads use Base64 across the bridge.
- *
- * A private vault is one flat directory with a UUID for every name. In a visible vault the user has chosen the folder:
- * a name that starts with a slash is the path of a note there, every other name belongs to the service folder.
- * Drafts always stay on the device. */
-interface WorkingFiles {
-    val identity: String
-    val visible: Boolean
-    /** Make one new directory of a visible vault. */
-    @Throws(Exception::class) fun mkdir(path: String): Status
-    fun digest(text: String): String
-    @Throws(Exception::class) fun fetch(name: String): FileValue
-    @Throws(Exception::class) fun put(name: String, expected: String?, value: String?): Status
-}
-
-/** Storage where every access is slow, so a scan asks for all its files at once. */
-interface BatchFiles {
-    /** Names that cannot be read are left out. */
-    fun fetchAll(names: List<String>): Map<String, FileValue>
-}
-
-/** Storage that tells a changed file from an unchanged one without reading it. Only showing notes relies on this,
- * a write always compares the contents. */
-interface StampedFiles {
-    /** What changes together with the contents of a file. Left out: files that are missing or cannot be looked at, and
-     * files changed so recently that the next change could keep the stamp. Those are read. */
-    fun stamps(names: List<String>): Map<String, String>
-    /** Names of all drafts on this device. */
-    @Throws(Exception::class) fun drafts(): List<String>
-    /** Descriptions of the notes, kept on this device only. They may be lost at any time. */
-    fun recall(): String?
-    fun remember(data: String)
-}
-
-private fun WorkingFiles.get(name: String) = fetch(name).text
-
-interface ImportSource {
-    @Throws(Exception::class) fun legacy(path: String): FileValue
-    @Throws(Exception::class) fun childrenAt(folder: String): List<Item>
-    @Throws(Exception::class) fun load(path: String, binary: Boolean): String
-}
-
-interface ExportTarget {
-    /** Each entry must be new, including directories. */
-    @Throws(Exception::class) fun add(path: String, binary: Boolean, data: String?): Status
-}
-
-private class Rejected(val status: Status, val problem: Problem? = null) : Exception()
-private fun ensure(ok: Boolean, status: Status = Status.CONFLICT) {
-    if (!ok) throw Rejected(status)
-}
 private fun attempt(action: () -> VaultResult): VaultResult = try {
     action()
 } catch (e: Rejected) {
@@ -70,215 +15,12 @@ private fun attempt(action: () -> VaultResult): VaultResult = try {
     VaultResult(Status.FAILED)
 }
 
-/** What a folder must hold to be opened again as the same vault. */
-object VaultFolder {
-    /** Registry, revisions and previous versions. Travels together with the notes. */
-    const val SERVICE = ".axonory"
-    /** All rows of the registry as they were a while ago, and what has changed since then. See Registry. */
-    const val INDEX = "index"
-    const val LOG = "log"
-    fun registry(name: String) = name == INDEX || name == LOG
-    /** One of the two slots for the previous version of a note. */
-    fun previous(name: String) = !name.startsWith('/') && (name.endsWith(".0") || name.endsWith(".1"))
-    /** Enough for about 80 000 notes. Files of notes have a limit of their own. */
-    const val REGISTRY_LIMIT = 16 * 1024 * 1024
-    /** The file with StampedFiles.remember, beside the drafts on the device. */
-    const val COPY = "notes.cache"
-
-    /** The UUID recorded in a registry, or null when it is not one. The vault checks the rest when it reads it. */
-    fun identity(index: String?): String? = index?.split('\n', limit = 3)?.getOrNull(1)?.split('\t')
-        ?.takeIf { it.size == 4 && it[0] == FORMAT && it[1] == VISIBLE }?.get(2)?.takeIf { runCatching { validId(it) }.getOrDefault(false) }
-}
+/** A text of a note in bytes. */
+internal const val NOTE_LIMIT = 4 * 1024 * 1024
 
 /** Files that are read before the reader may be stopped, and those that are only looked at. */
 private const val PORTION = 256
 private const val GLANCES = 1024
-
-private const val FORMAT = "SBV3"
-private const val PRIVATE = "private"
-private const val VISIBLE = "folder"
-
-/** In the trash. The text waits in the service folder, or under its old private name. */
-private const val DELETED = "del"
-/** Removed for good. The mark keeps the UUID taken and will tell other devices about the deletion. */
-private const val GONE = "gone"
-
-private fun uuid() = Uuid.random().toString()
-private fun validId(value: String) = Uuid.parse(value).toString() == value
-
-private data class Entry(
-    val id: String, val revision: String, val kind: String, val hash: String,
-    val backup: String, val path: String,
-    /** When the note was deleted, in milliseconds. */
-    val removed: Long? = null
-) {
-    val draft get() = "$id.draft"
-    private var lower: String? = null
-    /** Unique among the live rows. */
-    val key get() = lower ?: path.lowercase().also { lower = it }
-    /** The row alone has passed the check, which costs more than all the comparisons between rows. */
-    var sound = false
-    val live get() = removed == null
-    fun encode() = listOfNotNull(id, revision, kind, hash, backup, path, removed?.toString()).joinToString("\t")
-    fun version(vault: String) = Version(requireNotNull(Paths.document(vault, path)), id, revision)
-
-    companion object {
-        fun decode(line: String): Entry {
-            val p = line.split('\t')
-            require(p.size == if (p[2] == DELETED || p[2] == GONE) 7 else 6)
-            return Entry(p[0], p[1], p[2], p[3], p[4], p[5], p.getOrNull(6)?.toLong())
-        }
-    }
-}
-
-private class Index(val entries: List<Entry>, val pending: Entry? = null) {
-    fun replace(next: Entry) = Index(entries.toMutableList().also { rows ->
-        val at = rows.indexOfFirst { it.id == next.id }
-        if (at < 0) rows += next else rows[at] = next
-    })
-    fun find(version: Version): Entry {
-        val row = entries.singleOrNull { it.id == version.noteId && it.kind == "md" }
-        ensure(row != null && row.revision == version.revision && row.path == version.address.path)
-        return row!!
-    }
-    fun trashed(version: Version): Entry {
-        val row = entries.singleOrNull { it.id == version.noteId && it.kind == DELETED }
-        ensure(row != null && row.revision == version.revision)
-        return row!!
-    }
-}
-
-/** Rows of all notes, folders and attachments in two files.
- *
- * The index holds every row and is written rarely. The log holds the rows that differ from it, those that have left it
- * and the pending intent, so a step writes a few kilobytes in a vault of any size. Both start with their digest.
- * Every index has a number. The log names the number and the digest of its index:
- * - the same number: the log is applied, and any other index is a damage;
- * - a smaller one: a new index was written, which holds all of that log, and then the work has stopped. The log is over;
- * - a missing log or a greater number: a part of the folder has been lost or not copied yet, nothing is guessed.
- * The log is created before the index, which makes a folder a vault. */
-private class Registry(private val files: WorkingFiles, kind: String) {
-    private val title = "$FORMAT\t$kind\t${files.identity}"
-
-    private class Base(val number: Int, val digest: String, val rows: Map<String, Entry>)
-    private var base: Base? = null
-    /** The log as it was read or written last, and what both files say together. */
-    private var snapshot: String? = null
-    private var state: Index? = null
-
-    private fun put(name: String, expected: String?, value: String) {
-        require(value.length <= VaultFolder.REGISTRY_LIMIT)
-        val status = files.put(name, expected, value)
-        ensure(status == Status.OK, status)
-    }
-
-    private fun sealed(body: String) = files.digest(body) + "\n" + body
-    private fun opened(text: String) = text.substringAfter('\n').also { require(text.substringBefore('\n') == files.digest(it)) }
-
-    private fun readBase(): Base {
-        val text = requireNotNull(files.get(VaultFolder.INDEX))
-        val lines = opened(text).split('\n')
-        require(lines.first().substringBeforeLast('\t') == title)
-        val rows = LinkedHashMap<String, Entry>(lines.size * 2)
-        for (i in 1 until lines.size) Entry.decode(lines[i]).let { require(rows.put(it.id, it) == null) }
-        return Base(lines.first().substringAfterLast('\t').toInt(), text.substringBefore('\n'), rows)
-    }
-
-    /** The log is read every time, so a change by somebody else is noticed. The index only when the log asks for it. */
-    fun read(check: (Index) -> Unit): Index {
-        val text = requireNotNull(files.get(VaultFolder.LOG))
-        if (text == snapshot) state?.let { return it }
-        val lines = opened(text).split('\n')
-        val head = lines[0].split('\t')
-        require(head.size == 5 && lines[0].startsWith("$title\t"))
-        val number = head[3].toInt()
-        val from = base?.takeIf { it.number == number && it.digest == head[4] } ?: readBase()
-        val index = if (number < from.number) Index(from.rows.values.toList()) else {
-            require(number == from.number && head[4] == from.digest)
-            val rows = LinkedHashMap(from.rows)
-            for (i in 2 until lines.size) {
-                val line = lines[i]
-                if (line.startsWith(LEFT)) requireNotNull(rows.remove(line.removePrefix(LEFT)))
-                else Entry.decode(line).let { rows[it.id] = it }
-            }
-            Index(rows.values.toList(), lines[1].takeIf { it.isNotEmpty() }?.let(Entry::decode))
-        }
-        check(index)
-        base = from
-        snapshot = text
-        state = index
-        return index
-    }
-
-    private fun log(on: Base, changed: List<Entry>, left: Collection<String>, pending: Entry?) = sealed(buildString {
-        append(title).append('\t').append(on.number).append('\t').append(on.digest).append('\n')
-        if (pending != null) append(pending.encode())
-        for (row in changed) append('\n').append(row.encode())
-        for (id in left) append('\n').append(LEFT).append(id)
-    })
-
-    private fun encode(number: Int, rows: List<Entry>) = sealed(buildString {
-        append(title).append('\t').append(number)
-        for (row in rows) append('\n').append(row.encode())
-    })
-
-    fun create(index: Index) {
-        forget()
-        ensure(files.get(VaultFolder.INDEX) == null)
-        val text = encode(1, index.entries)
-        val first = Base(1, text.substringBefore('\n'), index.entries.associateBy { it.id })
-        val log = log(first, emptyList(), emptyList(), null)
-        put(VaultFolder.LOG, null, log)
-        put(VaultFolder.INDEX, null, text)
-        accept(first, log, index)
-    }
-
-    fun write(index: Index) {
-        val on = checkNotNull(base)
-        val changed = index.entries.filter { on.rows[it.id] != it }
-        val left = if (index.entries.size - changed.count { it.id !in on.rows } == on.rows.size) emptyList()
-            else on.rows.keys - index.entries.mapTo(HashSet()) { it.id }
-        val text = log(on, changed, left, index.pending)
-        // After a failure nobody knows which bytes are there, so they are read again.
-        val before = snapshot
-        put(VaultFolder.LOG, before, text)
-        accept(on, text, index)
-        // The path of an erased note must not stay in the index either.
-        val erased = changed.any { it.kind == GONE && on.rows[it.id]?.kind.let { kind -> kind != null && kind != GONE } }
-        // The step itself is confirmed by the log. When this fails, the next step tries again.
-        if (index.pending == null && (erased || changed.size + left.size > LOG_ROWS)) runCatching { fold(on, index) }.onFailure { forget() }
-    }
-
-    private fun fold(on: Base, index: Index) {
-        val old = requireNotNull(files.get(VaultFolder.INDEX))
-        require(old.substringBefore('\n') == on.digest)
-        val before = snapshot
-        val text = encode(on.number + 1, index.entries)
-        put(VaultFolder.INDEX, old, text)
-        val next = Base(on.number + 1, text.substringBefore('\n'), index.entries.associateBy { it.id })
-        val log = log(next, emptyList(), emptyList(), null)
-        put(VaultFolder.LOG, before, log)
-        accept(next, log, index)
-    }
-
-    private fun accept(on: Base, text: String, index: Index) {
-        base = on
-        snapshot = text
-        state = index
-    }
-
-    private fun forget() {
-        base = null
-        snapshot = null
-        state = null
-    }
-
-    private companion object {
-        const val LEFT = "-\t"
-        /** A log of this size is written as fast as a note. */
-        const val LOG_ROWS = 200
-    }
-}
 
 /** One writer per managed vault. No filesystem paths supplied by the editor reach private I/O. */
 class WorkingVault(private val files: WorkingFiles) : Notes {
@@ -289,8 +31,8 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
     private val stamped = files as? StampedFiles
     private val known = mutableMapOf<String, Known>()
     private var recalled = false
-    /** Descriptions that the copy on the device does not have yet. */
-    private var fresh = 0
+    /** Notes whose descriptions the copy on the device does not have yet. */
+    private val fresh = mutableSetOf<String>()
 
     /** The same notes for the scenarios, which know nothing of files. */
     val store: NoteStore = MarkdownStore(this)
@@ -345,7 +87,15 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
     private fun current(): Index {
         val index = registry.read { validate(it.entries) }
         val next = index.pending ?: return index
+        val settled = settle(index, next)
+        validate(settled.entries)
+        // A folder that cannot be written stays readable. The intent then waits there and is met again the next time.
+        if (visible) try { registry.write(settled) } catch (_: Exception) {} else registry.write(settled)
+        return settled
+    }
 
+    /** What an interrupted step has come to. The caller writes it down. */
+    private fun settle(index: Index, next: Entry): Index {
         // Create and update span two publications. Never replay a write over unknown bytes.
         require(next.kind != "dir" && next.kind != "bin")
         validate(index.replace(next).entries)
@@ -356,24 +106,23 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
             val data = files.get(name(next))
             ensure(visible || data == null || files.digest(data) == next.hash)
             // The path was free before the intent, so in a visible folder other bytes are a later edit of this note.
-            val recovered = if (data == null) index else index.replace(next.with(data))
-            commit(recovered)
-            return recovered
+            return if (data == null) index else index.replace(next.with(data))
         }
         val old = index.entries.single { it.id == next.id }
         if (visible && (next.path != old.path || next.kind != old.kind)) return settleMove(index, next)
         require(next.path == old.path && next.kind == old.kind && next.backup in listOf("0", "1"))
-        ensure(files.get("${old.id}.${next.backup}")?.let(files::digest) == old.hash)
         val hash = files.get(name(old))?.let(files::digest)
-        val recovered = when {
-            hash == next.hash -> index.replace(next)
+        return when {
+            // The text is there. Without its previous version it is still the text, and one note must not block the others.
+            hash == next.hash -> index.replace(if (holds(old, next.backup)) next else next.copy(backup = "-"))
             // Publication in a visible folder is atomic. Other bytes came later from outside and are met as such.
             hash == old.hash || visible -> index
             else -> throw Rejected(Status.CONFLICT)
         }
-        commit(recovered)
-        return recovered
     }
+
+    private fun holds(row: Entry, slot: String) =
+        runCatching { files.get("${row.id}.$slot")?.let(files::digest) == row.hash }.getOrDefault(false)
 
     private fun Entry.with(data: String) = files.digest(data).let { if (it == hash) this else copy(hash = it, revision = uuid()) }
 
@@ -387,15 +136,13 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
         val before = files.get(name(old))
         val after = files.get(name(next))
         val same = after != null && files.digest(after) == next.hash
-        val recovered = when {
+        return when {
             after == null -> index
             before == null -> index.replace(next.with(after))
             // Whoever changed either copy keeps it. An untouched copy at the new path is only a leftover.
             files.digest(before) == old.hash && same && remove(old, before) -> index.replace(next)
             else -> index.also { if (same) remove(next, after) }
         }
-        commit(recovered)
-        return recovered
     }
 
     /** Removes what is left of a deleted note. The text goes last: until then the note can still be restored. */
@@ -404,7 +151,7 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
         val done = runCatching {
             for (file in remains(old)) files.get(file)?.let { put(file, it, null) }
         }.isSuccess
-        return (if (done) index.replace(next) else index).also(::commit)
+        return if (done) index.replace(next) else index
     }
 
     private fun remains(row: Entry) = listOf("${row.id}.0", "${row.id}.1", name(row))
@@ -427,13 +174,12 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
         private val paths = mutableMapOf<String, String>()
         private val folders = mutableSetOf<String>()
         init { rows.forEach(::add) }
-        private fun key(path: String) = nfc(path).lowercase()
         fun add(row: Entry) {
             if (!row.live) return
-            paths.getOrPut(key(row.path)) { row.path }
+            paths.getOrPut(row.name) { row.path }
             if (row.kind == "dir") folders += row.path
         }
-        fun taken(path: String) = paths[key(path)]
+        fun taken(path: String) = paths[nameKey(path)]
         fun folder(path: String) = path.isEmpty() || path in folders
     }
 
@@ -461,12 +207,14 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
         val renamed = mutableListOf<Problem>()
         val rows = mutableListOf<Entry>()
         val names = Names()
-        for (row in other.current().entries.sortedBy { it.path.count { c -> c == '/' } }) {
+        val folders = mutableMapOf("" to "")
+        // Folders come before what is in them, and names that need no change before those that could take them.
+        for (row in other.current().entries.sortedWith(compareBy({ it.path.count { c -> c == '/' } }, { it.portable != it.path.substringAfterLast('/') }))) {
             if (row.kind == GONE) {
                 rows += row
                 continue
             }
-            val path = if (visible) row.path.split('/').joinToString("/", transform = FolderNames::portable) else row.path
+            val path = if (visible) place(row, folders, names) else row.path
             val data = if (row.kind == "dir") "" else try {
                 other.outgoing(row)
             } catch (e: Exception) {
@@ -483,6 +231,7 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
                 throw Rejected((e as? Rejected)?.status ?: Status.FAILED,
                     (e as? Rejected)?.problem ?: Problem(row.path, Reason.NOT_COPIED))
             }
+            if (row.kind == "dir") folders[row.path] = path
             if (path != row.path && row.live) renamed += Problem(row.path, Reason.RENAMED, path)
             rows += next
             names.add(next)
@@ -490,6 +239,25 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
         validate(rows)
         registry.create(Index(rows))
         VaultResult(Status.OK, skipped = skipped, renamed = renamed)
+    }
+
+    /** The closest name that a folder accepts. A name keeps telling notes from attachments. */
+    private val Entry.portable get() = FolderNames.portable(path.substringAfterLast('/')).let {
+        if (kind == "bin" && it.endsWith(".md", true)) "$it-" else it
+    }
+
+    /** Different names may become the same one. The later gets a number. */
+    private fun place(row: Entry, folders: Map<String, String>, names: Names): String {
+        // The folder of a deleted note may be gone.
+        val parent = Paths.parent(row.path).let { folders[it] ?: it.split('/').joinToString("/", transform = FolderNames::portable) }
+        val name = row.portable
+        val path = Paths.child(parent, name)
+        if (!row.live || names.taken(path) == null) return path
+        val dot = if (row.kind == "dir") -1 else name.lastIndexOf('.')
+        val end = if (dot > 0) name.substring(dot) else ""
+        return generateSequence(2) { it + 1 }.map { " $it$end" }
+            .map { Paths.child(parent, CardRules.cut(name.removeSuffix(end), 120 - it.encodeToByteArray().size).trim() + it) }
+            .first { names.taken(it) == null }
     }
 
     fun initialize(source: ImportSource?): VaultResult = attempt {
@@ -632,7 +400,7 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
                 // The stamp is older than the reading, so a change in between shows itself the next time.
                 val next = Known(files.digest(text), stamps[name(row)], describe(row.version(identity), text))
                 known[row.id] = next
-                fresh++
+                fresh += row.id
                 result[row.id] = Reading(next.hash, next.note)
             }
         }
@@ -668,25 +436,21 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
 
     private fun keep() {
         val device = stamped ?: return
-        if (fresh == 0) return
+        if (fresh.isEmpty()) return
         // Without this copy the next start is slower, nothing else.
-        if (runCatching { device.remember(NoteCache.encode(identity, files::digest, known)) }.isSuccess) fresh = 0
+        if (runCatching { device.remember(NoteCache.encode(identity, files::digest, known)) }.isSuccess) fresh.clear()
     }
 
     /** The whole copy is written at once, so a few changed notes wait: reading them again costs less. */
     private fun settle(index: Index) {
         val rows = index.entries.filter { it.kind == "md" || it.kind == DELETED }
         known.keys.retainAll(rows.mapTo(HashSet()) { it.id })
-        if (fresh > minOf(PORTION / 4, rows.size / 50)) keep()
+        if (fresh.size > minOf(PORTION / 4, rows.size / 50)) keep()
     }
 
-    override fun folders(folder: String): VaultResult = attempt {
-        require(Paths.validFolder(folder))
-        val rows = current().entries.filter { it.kind == "dir" }
-        ensure(folder.isEmpty() || rows.any { it.path == folder })
-        VaultResult(Status.OK, items = rows.filter { Paths.parent(it.path) == folder }
-            .map { Item(it.path.substringAfterLast('/'), true) }.sortedBy { it.name })
-    }
+    override fun folders(): List<String>? = runCatching {
+        current().entries.filter { it.kind == "dir" }.map { it.path }.sortedBy { it.substringAfterLast('/') }
+    }.getOrNull()
 
     override fun read(path: String): VaultResult = open(path, false)
 
@@ -707,7 +471,7 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
         val session = if (changed && data == null) Note(disk.orEmpty(), source).let { EditingSession(it, it.body, true) }
             else requireNotNull(Recovery.open(if (changed) null else disk, data, source))
         require(!session.damagedDraft)
-        val binding = Binding(this, row.version(identity), data)
+        var binding = Binding(this, row.version(identity), data)
         val notice = when {
             disk == null -> OpenNotice.FILE_MISSING
             changed || session.conflict -> OpenNotice.FILE_CHANGED
@@ -715,7 +479,7 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
             else -> null
         }
         if (!changed && !session.conflict && !session.recovered && data != null) {
-            ensure(binding.checkpoint(null), Status.FAILED)
+            binding = binding.checkpoint(null) ?: throw Rejected(Status.FAILED)
         }
         VaultResult(Status.OK, WorkingDocument(binding, session.note, session.draft, notice, changed || session.conflict, disk == null))
     }
@@ -723,7 +487,7 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
     override fun create(path: String, text: String): VaultResult = createCommitted(uuid(), path, text)
 
     internal fun createCommitted(id: String, path: String, text: String): VaultResult = attempt {
-        require(validId(id) && text.encodeToByteArray(throwOnInvalidSequence = true).size <= 4194304)
+        require(validId(id) && text.encodeToByteArray(throwOnInvalidSequence = true).size <= NOTE_LIMIT)
         val index = current()
         require(Paths.document(identity, path) != null)
         ensure(index.entries.none { it.id == id })
@@ -734,7 +498,13 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
         ensure((listOf(row.draft, "$id.0", "$id.1") + if (visible) emptyList() else listOf("$id.md", "$id.bin"))
             .all { files.get(it) == null })
         commit(Index(index.entries, row))
-        put(name(row), null, text)
+        val status = files.put(name(row), null, text)
+        if (visible && status == Status.CONFLICT) {
+            // Somebody has just taken the name. Without the intent that file does not become this note.
+            commit(index)
+            throw Rejected(status, Problem(path, Reason.FILE_EXISTS))
+        }
+        ensure(status == Status.OK, status)
         commit(next)
         confirmed(row, text, false)
     }
@@ -826,7 +596,9 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
         }
         val next = Entry(row.id, uuid(), GONE, "-", "-", "-", now())
         commit(Index(index.entries, next))
-        ensure(next in settlePurge(index, next).entries, Status.ACCESS)
+        val settled = settlePurge(index, next)
+        commit(settled)
+        ensure(next in settled.entries, Status.ACCESS)
         VaultResult(Status.OK)
     }
 
@@ -893,17 +665,23 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
         confirmed(row, text, base.reopened(text).source)
     }
 
-    /** Resolve a conflict in favour of the disk. The entry of a deleted file is dropped, its backup slots stay. */
+    /** Resolve a conflict in favour of the disk. The entry of a deleted file is dropped, its backup slots stay.
+     * When only the draft could not be removed, a repeated choice finds the rest done and goes on with the draft. */
     internal fun adopt(version: Version, draft: String?): VaultResult = attempt {
         ensure(version.address.vault == identity)
         val index = current()
-        val row = index.find(version)
-        ensure(files.get(row.draft) == draft)
-        val disk = files.get(name(row))
-        commit(if (disk == null) Index(index.entries - row)
-            else index.replace(row.copy(revision = uuid(), hash = files.digest(disk))))
-        if (draft != null) put(row.draft, draft, null)
-        if (disk == null) VaultResult(Status.OK) else read(row.path)
+        val file = "${version.noteId}.draft"
+        ensure(files.get(file) == draft)
+        val row = index.entries.singleOrNull { it.id == version.noteId }
+        val disk = row?.let { files.get(name(it)) }
+        val done = draft != null && (row == null || row.kind == "md" && row.path == version.address.path &&
+            row.revision != version.revision && disk != null && files.digest(disk) == row.hash)
+        if (!done) index.find(version).let {
+            commit(if (disk == null) Index(index.entries - it)
+                else index.replace(it.copy(revision = uuid(), hash = files.digest(disk))))
+        }
+        if (draft != null) put(file, draft, null)
+        if (disk == null) VaultResult(Status.OK) else read(version.address.path)
     }
 
     internal fun createCopy(id: DocumentId, text: String): VaultResult {
@@ -928,7 +706,7 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
         shown = null
         if (visible) return@attempt scanFolder(index, readings, visit)
         for (row in index.entries) if (row.kind == "md") {
-            val reading = checkNotNull(readings[row.id])
+            val reading = readings[row.id] ?: throw Rejected(Status.FAILED, Problem(row.path, Reason.FILE_UNREADABLE))
             if (reading.hash != row.hash) throw Rejected(Status.CONFLICT, problem(row, reading.hash == null))
             visit(reading.note!!.at(row))
         }
@@ -1010,7 +788,10 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
         for (row in changed) visit(readings.getValue(row.id).note!!.at(row))
         left.forEach(gone)
         val skipped = if (last.skipped.isEmpty()) last.skipped else last.skipped - left - changed.mapTo(HashSet()) { it.id }
-        if (changed.isNotEmpty() || left.isNotEmpty()) shown = Shown(index, skipped)
+        if (changed.isNotEmpty() || left.isNotEmpty()) {
+            shown = Shown(index, skipped)
+            settle(index)
+        }
         VaultResult(Status.OK, skipped = skipped.values.toList())
     }
 
@@ -1030,7 +811,7 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
     }
 
     private fun publish(index: Index, row: Entry, before: String, text: String, source: Boolean): VaultResult {
-        require(text.encodeToByteArray(throwOnInvalidSequence = true).size <= 4194304)
+        require(text.encodeToByteArray(throwOnInvalidSequence = true).size <= NOTE_LIMIT)
         val slot = if (row.backup == "0") "1" else "0"
         val backup = "${row.id}.$slot"
         put(backup, files.get(backup), before)
@@ -1044,6 +825,7 @@ class WorkingVault(private val files: WorkingFiles) : Notes {
     private fun confirmed(row: Entry, text: String, source: Boolean): VaultResult {
         ensure(content(row) == text)
         known[row.id] = Known(row.hash, null, describe(row.version(identity), text))
+        fresh += row.id
         val result = open(row.path, source)
         ensure(result.status == Status.OK, result.status)
         ensure(result.document?.let { it.version == row.version(identity) && it.notice == null } == true)

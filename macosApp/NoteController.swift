@@ -5,15 +5,15 @@ import VaultCore
 typealias Around = (files: [Item]?, result: BoardResult?)
 
 /// The open note in its text view.
-final class NoteController: ObservableObject {
+@Observable final class NoteController {
     private let session: Session
     private let writer: Writer
     /// Identity of the text view. A save keeps it, together with the cursor, focus and undo history.
-    @Published private(set) var opened = 0
+    private(set) var opened = 0
     /// Where the reader was in every note opened since the vault was chosen.
-    var marks = [Exact: Mark]()
+    @ObservationIgnored var marks = [Exact: Mark]()
     /// The place in the text while the whole file is shown.
-    private var aside: Mark?
+    @ObservationIgnored private var aside: Mark?
 
     init(_ session: Session) { (self.session, writer) = (session, session.writer) }
 
@@ -87,7 +87,7 @@ final class NoteController: ObservableObject {
                 if let here, !board.projects.contains(where: { Exact($0) == here }) {
                     if let route = home(note) { next.route = route }
                 } else if let project, project != here, here != nil || next.route == .loose, note.type != "project", note.inboxPreview == nil {
-                    session.moved = (id, project, note.type == "task")
+                    session.moved = (id, project, note.type == "task", false)
                 }
             }
         } else {

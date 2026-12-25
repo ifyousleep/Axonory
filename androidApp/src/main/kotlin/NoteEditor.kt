@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -41,7 +42,7 @@ private enum class Loss { DISK, DISCARD }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun NoteEditor(editor: Editor, doc: Document) {
+internal fun NoteEditor(editor: Editor, doc: Document, beside: Boolean = false) {
     val status = editor.notes.status
     val trouble = status.trouble
     val enabled = !editor.busy
@@ -85,7 +86,10 @@ internal fun NoteEditor(editor: Editor, doc: Document) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().heightIn(min = if (compact) 48.dp else 56.dp).padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                IconButton(editor.navigator::closeNote, enabled = enabled) { Icon(painterResource(R.drawable.back), "Назад") }
+                IconButton(editor.navigator::closeNote, enabled = enabled) {
+                    // Next to its list the note is put away, there is nowhere to go back to.
+                    if (beside) Icon(painterResource(R.drawable.close), "Закрыть заметку") else Icon(painterResource(R.drawable.back), "Назад")
+                }
                 Column(Modifier.weight(1f).padding(start = 8.dp)) {
                     Text(editor.notes.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
                         maxLines = if (compact) 1 else 4, overflow = TextOverflow.Ellipsis)
@@ -170,7 +174,7 @@ private fun TroublePanel(editor: Editor, status: NoteStatus, trouble: Trouble, h
     val color = MaterialTheme.colorScheme.onErrorContainer
     @Composable
     fun primary(label: String, action: () -> Unit) =
-        Button({ done(); action() }, Modifier.widthIn(max = 420.dp).fillMaxWidth().heightIn(min = 48.dp), enabled) { Text(label) }
+        Button({ done(); action() }, Modifier.widthIn(max = 420.dp).fillMaxWidth().heightIn(min = 48.dp), enabled) { Text(label, textAlign = TextAlign.Center) }
     @Composable
     fun secondary(label: String, action: () -> Unit) = TextButton({ done(); action() }, enabled = enabled,
         colors = ButtonDefaults.textButtonColors(contentColor = color)) { Text(label) }
@@ -273,15 +277,20 @@ private fun TextArea(editor: Editor, writable: Boolean, modifier: Modifier) {
                 snapshotFlow { scroll.value }.drop(1).collect { y ->
                     val text = layout.value ?: return@collect
                     editor.notes.anchor = text.getLineStart(text.getLineForVerticalPosition(y.toFloat()))
-                    // Focus first shows the caret. Left far above, it would pull the page away from the tapped line.
-                    if (!editor.notes.typing) editor.notes.edit(session, editor.notes.draft.copy(selection = TextRange(editor.notes.anchor)))
+                }
+            }
+            LaunchedEffect(Unit) {
+                // Focus first shows the caret. Left far above, it would pull the page away from the tapped line.
+                // It follows once the page stands still, because every move of the caret draws the whole field again.
+                snapshotFlow { scroll.isScrollInProgress }.drop(1).collect { moving ->
+                    if (!moving && !editor.notes.typing) editor.notes.edit(session, editor.notes.draft.copy(selection = TextRange(editor.notes.anchor)))
                 }
             }
             // The scroll belongs to a parent, otherwise a screen reader takes the field for a list.
             Box(Modifier.verticalScroll(scroll).fillMaxWidth()) {
                 BasicTextField(editor.notes.draft, { if (live() || it.text != editor.notes.draft.text) editor.notes.edit(session, it) },
                     Modifier.widthIn(max = width).fillMaxWidth().heightIn(min = height)
-                        .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp).focusRequester(focus)
+                        .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp).aboveBar().focusRequester(focus)
                         .onFocusChanged {
                             if (live()) {
                                 // After Tab the keyboard would stay and cover the list next to the editor.

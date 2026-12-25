@@ -38,7 +38,7 @@ enum class OpenNotice { DRAFT_RESTORED, DRAFT_LEFT, FILE_MISSING, FILE_CHANGED, 
 
 /** What a step of the editor came to. */
 enum class SaveReply {
-    SAVED, UNCHANGED, DRAFT_FAILED, NOT_WRITTEN, NO_ACCESS, UNCONFIRMED, UNSUPPORTED,
+    SAVED, UNCHANGED, DRAFT_FAILED, NOT_WRITTEN, NO_ACCESS, UNCONFIRMED, UNSUPPORTED, TOO_LARGE,
     /** The file differs from the text behind the editor, so the user chooses. */
     CONFLICT,
     /** The vault has moved on, although the file itself is the same. */
@@ -65,8 +65,9 @@ interface Notes {
     val identity: String
     /** Folders by name, then notes by what they call themselves. */
     fun list(folder: String): VaultResult
-    /** Child folders only. Reads no notes, so it suits a tree. */
-    fun folders(folder: String): VaultResult
+    /** Paths of all folders but the root, ordered by their own names. Reads no notes, so it suits a tree.
+     * Null when the registry cannot be read. */
+    fun folders(): List<String>?
     fun read(path: String): VaultResult
     /** Edit the header together with the text. */
     fun readSource(path: String): VaultResult

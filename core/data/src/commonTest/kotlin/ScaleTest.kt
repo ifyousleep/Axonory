@@ -178,6 +178,16 @@ class ScaleTest {
         assertEquals("Ещё раз", next.check(name) { _, _ -> true }!!.board!!.loose.single { it.path == path }.title)
     }
 
+    /** Nobody may look at the files for a long time, and the next start should still be quick. */
+    @Test fun changesOfTheAppReachTheCopyWithoutACheck() {
+        val first = board.show(null, null).board!!
+        repeat(140) { assertTrue(board.show(null, board.capture("мысль $it")).confirmed) }
+        val next = BoardController(WorkingVault(files).store)
+        val (shown, count) = files.reads { next.glance(null).board!! }
+        assertTrue(count <= 64, "$count")
+        assertEquals(first.inbox.size + 140, shown.inbox.size)
+    }
+
     /** A file that needs the user must not cost every start a look at all the others. */
     @Test fun oneOddFileDoesNotDelayTheFirstLists() {
         val first = board.show(null, null).board!!

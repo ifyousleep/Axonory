@@ -129,11 +129,22 @@ class FolderTest {
         board.show("Сад", CreateTask(Paths.document(vault.identity, "Полив.md")!!, project, "Полив", Priority.HIGH))
         val stale = board.show("Сад", null).board!!.openTasks.single().change
         disk.files["/Полив.md"] += "строка\n"
-        assertNull(board.show("Сад", stale).board)
+        val refused = board.show("Сад", stale)
+        assertEquals(BoardReply.REFUSED, refused.reply)
+        // The lists stay in sight and already know the edit.
+        assertNotEquals(stale, refused.board!!.openTasks.single().change)
         val fresh = board.show("Сад", null).board!!.openTasks.single().change
         assertEquals(1, board.show("Сад", fresh).board!!.doneTasks.size)
         assertContains(disk.files["/Полив.md"]!!, "строка")
         assertContains(disk.files["/Полив.md"]!!, "status: done")
+    }
+
+    @Test fun refusedCommandTellsTheReasonAndKeepsTheLists() {
+        val board = BoardController(vault.store)
+        val created = board.show(null, CreateProject(Paths.document(vault.identity, "a.md")!!, "Сад"))
+        assertFalse(created.confirmed)
+        assertEquals("a.md" to Reason.PATH_TAKEN, created.refusal?.let { it.path to it.reason })
+        assertNotNull(created.board)
     }
 
     @Test fun moveKeepsIdentityAndHistory() {
@@ -243,6 +254,97 @@ class FolderTest {
         assertEquals(Status.FAILED, vault.create(".axonory/a.md", "").status)
         assertEquals("Что дальше-.md", FolderNames.portable("Что дальше?.md"))
         assertEquals("a---", FolderNames.portable("a. ."))
+    }
+
+    @Test fun namesThatBecomeTheSameAreCopiedApart() {
+        val private = WorkingTest.Disk()
+        val old = WorkingVault(private)
+        val long = "д".repeat(58)
+        assertEquals(Status.OK, old.initialize(object : ImportSource {
+            override fun legacy(path: String) = FileValue(null)
+            override fun childrenAt(folder: String) = when (folder) {
+                "" -> listOf(Item("a?.md", false), Item("a:.md", false), Item("a-.md", false), Item(" .md", false),
+                    Item("Дом?", true), Item("Дом:", true), Item("$long?.md", false), Item("$long:.md", false), Item("b.md ", false))
+                else -> listOf(Item("c.md", false))
+            }
+            override fun load(path: String, binary: Boolean) = path
+        }).status)
+        val target = WorkingTest.Disk(visible = true)
+        val next = WorkingVault(target)
+        val result = next.initializeFrom(old)
+        assertEquals(Status.OK, result.status, "${result.problem}")
+        assertTrue(result.skipped.isEmpty())
+        fun file(path: String) = target.files["/$path"]
+        // The name that was fine from the start is kept.
+        assertEquals("a-.md", file("a-.md"))
+        assertEquals(setOf("a?.md", "a:.md"), setOf(file("a- 2.md"), file("a- 3.md")))
+        assertEquals(" .md", file("-.md"))
+        assertEquals("b.md ", file("b.md-"))
+        assertEquals(setOf("Дом?/c.md", "Дом:/c.md"), setOf(file("Дом-/c.md"), file("Дом- 2/c.md")))
+        assertEquals(2, target.files.keys.count { it.startsWith("/д") })
+        var notes = 0
+        assertEquals(Status.OK, WorkingVault(target).scan { notes++ }.status)
+        assertEquals(8, notes)
+    }
+
+    /** The name was free a moment ago. The file of somebody else stays theirs. */
+    @Test fun fileThatTakesTheNameFirstDoesNotBecomeTheNote() {
+        val racing = object : WorkingFiles by disk {
+            override fun put(name: String, expected: String?, value: String?): Status {
+                if (name == "/b.md") disk.files[name] = "foreign"
+                return disk.put(name, expected, value)
+            }
+        }
+        val result = WorkingVault(racing).create("b.md", "mine")
+        assertEquals(Status.CONFLICT to Reason.FILE_EXISTS, result.status to result.problem?.reason)
+        assertEquals(listOf("a.md"), WorkingVault(disk).list("").items.map { it.name })
+        assertEquals("foreign", disk.files["/b.md"])
+    }
+
+    @Test fun lostPreviousVersionDoesNotBlockTheVault() {
+        disk.fail = { it == "log" && disk.files["/a.md"] == "text 2" }
+        assertFalse(doc.save("text 2").success)
+        disk.fail = { false }
+        disk.files.remove("$id.0")
+        val again = WorkingVault(disk)
+        assertEquals(1, again.list("").items.size)
+        val open = again.read("a.md").document!!
+        assertEquals("text 2", open.initial)
+        assertNull(again.previous(open.version!!).text)
+        assertTrue(open.save("text 3").success)
+    }
+
+    @Test fun interruptedStepStaysReadableInAFolderThatCannotBeWritten() {
+        disk.fail = { it == "log" && disk.files["/a.md"] == "text 2" }
+        assertFalse(doc.save("text 2").success)
+        disk.fail = { true }
+        val before = disk.files.toMap()
+        val again = WorkingVault(disk)
+        assertEquals(listOf("a.md"), again.list("").items.map { it.name })
+        var text: String? = null
+        assertEquals(Status.OK, again.scan { text = it.lead }.status)
+        assertEquals("text 2", text)
+        assertEquals(before, disk.files)
+        assertNotEquals(Status.OK, again.create("b.md", "").status)
+        disk.fail = { false }
+        assertEquals("text 2", WorkingVault(disk).read("a.md").document!!.initial)
+    }
+
+    @Test fun choiceOfTheDiskIsFinishedAfterTheDraftCouldNotBeRemoved() = listOf(false, true).forEach { missing ->
+        val disk = WorkingTest.Disk(visible = true)
+        val vault = WorkingVault(disk).also { it.initialize(null) }
+        val doc = vault.create("a.md", "text").document!!
+        assertTrue(doc.checkpoint("mine"))
+        if (missing) disk.files.remove("/a.md") else disk.files["/a.md"] = "outside"
+        val open = vault.read("a.md").document!!
+        disk.fail = { it.endsWith(".draft") }
+        assertFalse(open.acceptDisk().success)
+        disk.fail = { false }
+        val outcome = open.acceptDisk()
+        assertTrue(outcome.success)
+        assertEquals(missing, outcome.removed)
+        if (!missing) assertEquals("outside", outcome.document.initial)
+        assertTrue(disk.files.keys.none { it.endsWith(".draft") })
     }
 
     @Test fun privateVaultMovesIntoAFolderWithItsIds() {

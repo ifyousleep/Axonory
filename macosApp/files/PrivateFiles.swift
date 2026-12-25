@@ -9,7 +9,7 @@ extension VaultResult {
     func checked() throws -> VaultResult {
         guard status == .ok else {
             throw NSError(domain: "Vault", code: 1, userInfo: [NSLocalizedDescriptionKey:
-                (status == .conflict ? "Конфликт файла, пути или ревизии." : "Операция не подтверждена.")
+                (status == .conflict ? "Файл изменился или путь занят." : "Операция не подтверждена.")
                     + (problem.map { " " + $0.text } ?? "")])
         }
         return self
@@ -28,7 +28,10 @@ final class WorkingBrowser: Browser {
     var label: String { folder?.lastPathComponent ?? WorkingBrowser.name(identity) }
     static func name(_ id: String) -> String { "Рабочий · " + id.prefix(8) }
     func list(_ folder: String) throws -> [Item] { try notes.list(folder: folder).checked().items }
-    func folders(_ folder: String) throws -> [String] { try notes.folders(folder: folder).checked().items.map(\.name) }
+    func folders() throws -> [String] {
+        guard let found = notes.folders() else { throw denied }
+        return found
+    }
     func open(_ path: String) throws -> VaultCore.Document {
         guard let document = try notes.read(path: path).checked().document else { throw denied }
         return document
@@ -92,6 +95,30 @@ struct Shelf {
             guard unlinkat(fd, name, 0) == 0 else { return .access }
         }
         return try matches(value) ? .ok : .failed
+    }
+}
+
+/// A file that can be made again at any time. It has the words of the notes, so nobody else may read it.
+extension Shelf {
+    func copy(_ name: String) throws -> String {
+        let raw = openat(fd, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard raw >= 0 else { throw denied }
+        let handle = FileHandle(fileDescriptor: raw, closeOnDealloc: true)
+        var info = stat()
+        guard fstat(raw, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size <= 1 << 30,
+              let text = String(data: try handle.readToEnd() ?? Data(), encoding: .utf8) else { throw denied }
+        return text
+    }
+
+    func keep(_ name: String, _ text: String) throws {
+        let temp = "." + UUID().uuidString
+        let raw = openat(stage, temp, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+        guard raw >= 0 else { throw denied }
+        defer { unlinkat(stage, temp, 0) }
+        let handle = FileHandle(fileDescriptor: raw, closeOnDealloc: true)
+        try handle.write(contentsOf: Data(text.utf8))
+        try handle.close()
+        guard renameat(stage, temp, fd, name) == 0 else { throw denied }
     }
 }
 
@@ -164,7 +191,6 @@ final class PrivateFiles: NSObject, WorkingFiles, StampedFiles, BatchFiles {
     func drafts() throws -> [String] {
         try FileManager.default.contentsOfDirectory(atPath: root.path).filter { $0.hasSuffix(".draft") }
     }
-    private var copy: URL { root.appendingPathComponent(VaultFolder.shared.COPY) }
-    func recall() -> String? { try? String(contentsOf: copy, encoding: .utf8) }
-    func remember(data: String) { try? Data(data.utf8).write(to: copy, options: .atomic) }
+    func recall() -> String? { try? shelf.copy(VaultFolder.shared.COPY) }
+    func remember(data: String) { try? shelf.keep(VaultFolder.shared.COPY, data) }
 }

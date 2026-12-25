@@ -14,7 +14,7 @@ private extension Property {
 
 /// The open file: where it lies, how its text is kept, its properties and the text itself.
 struct NoteView: View {
-    @ObservedObject var editor: Editor
+    let editor: Editor
     let doc: VaultCore.Document
     var column: FocusState<Column?>.Binding
     @AppStorage("textSize") private var size = TextSize.normal
@@ -117,7 +117,7 @@ struct NoteView: View {
             strip {
                 Text("Файл целиком, вместе со свойствами").foregroundStyle(.secondary)
                 Spacer(minLength: 0)
-                yaml("Скрыть YAML")
+                yaml("Скрыть свойства")
             }
         } else if editor.writer.header?.invalidHeader == true {
             strip {
@@ -139,7 +139,7 @@ struct NoteView: View {
                 .accessibilityValue(unfolded ? "Показаны" : "Скрыты") }
                 Spacer(minLength: 0)
                 if let assignable { project(assignable) }
-                if unfolded { yaml("Править YAML") }
+                if unfolded { yaml("Править свойства") }
             } below: {
                 if unfolded {
                     if fields.count > 7 { ScrollView { table(fields) }.frame(height: 160) } else { table(fields) }
@@ -245,6 +245,16 @@ struct NoteView: View {
 enum TextSize {
     static let normal = 15.0
     static let range = 12.0...24.0
+    static func larger(_ size: Double) -> Double { min(size + 1, range.upperBound) }
+
+    /// Plus shares its key with the equals sign, and people press it without Shift.
+    static func follow(_ event: NSEvent) -> NSEvent? {
+        guard event.charactersIgnoringModifiers == "=",
+              event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command else { return event }
+        let known = UserDefaults.standard.object(forKey: "textSize") as? Double ?? normal
+        UserDefaults.standard.set(larger(known), forKey: "textSize")
+        return nil
+    }
 }
 
 /// Buttons in a row that continues on the next line.

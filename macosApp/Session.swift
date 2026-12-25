@@ -39,54 +39,56 @@ final class Lists {
 
 /// What the parts of the window share: the open vault, the place in it and the lists read from it.
 /// The views only read it, the controllers change it.
-final class Session: ObservableObject {
+@Observable final class Session {
     let writer: Writer
-    @Published private(set) var store: Browser?
-    @Published private(set) var vault: String?
+    private(set) var store: Browser?
+    private(set) var vault: String?
     private(set) var controller: BoardController?
 
-    @Published var place: Place?
+    var place: Place?
     /// The last place of every section.
-    var last = [Int: Place]()
-    @Published var files = [Item]() { didSet { lines = nil } }
-    @Published var branches = [Exact: [Exact]]()
-    @Published var expanded = Set<Exact>()
-    @Published var board: Backlog? { didSet { if board !== oldValue { lists = Lists(board) } } }
+    @ObservationIgnored var last = [Int: Place]()
+    var files = [Item]() { didSet { lines = nil } }
+    var branches = [Exact: [Exact]]()
+    var expanded = Set<Exact>()
+    var board: Backlog? { didSet { if board !== oldValue { lists = Lists(board) } } }
     private(set) var lists = Lists(nil)
-    private var lines: [FileRow]?
+    @ObservationIgnored private var lines: [FileRow]?
     /// The rows of the open folder.
     var fileRows: [FileRow] {
+        let files = files // read even when the rows are ready, so that a view learns about the next ones
         if let lines { return lines }
         let made = TextsKt.fileRows(items: files)
         lines = made
         return made
     }
     /// Set while the notes are read for the first time. There are no lists until all of them are.
-    @Published var reading: Reading?
+    var reading: Reading?
     /// What was opened, until its notes are counted.
-    var arrived: String?
+    @ObservationIgnored var arrived: String?
     /// Asks for a look at the files behind the lists, and tells that the vault is another one. See Checker.
-    var look: () -> Void = {}
-    var left: () -> Void = {}
+    @ObservationIgnored var look: () -> Void = {}
+    @ObservationIgnored var left: () -> Void = {}
     /// Why Inbox and projects cannot be read, and the note that stops them when it is known.
-    @Published var failure: (reason: String, path: String?)?
+    var failure: (reason: String, path: String?)?
     /// Why the vault refused the last command, when it is known.
     private(set) var refusal: String?
-    @Published var details: Details?
+    var details: Details?
     /// Nil until the trash is opened, and when it cannot be read.
-    @Published var trash: [Trashed]?
+    var trash: [Trashed]?
     /// The task or note that has just left this list, and its new project.
-    @Published var moved: (id: String, project: Exact, task: Bool)?
+    /// Bare: the file had no properties before.
+    var moved: (id: String, project: Exact, task: Bool, bare: Bool)?
     /// Projects that were left at their notes and open there again.
     var atNotes = Set<Exact>()
     /// Only the notes with this tag are listed.
-    @Published var tag: String?
+    var tag: String?
     /// The folders are in the sidebar only while the user works with files.
-    @Published var browsing = false
+    var browsing = false
     /// Why the last command of a card was not confirmed.
-    @Published var trouble: (id: String, text: String)?
+    var trouble: (id: String, text: String)?
     /// A column that should receive the keyboard once the window shows the new state.
-    @Published var wanted: Column?
+    var wanted: Column?
 
     init(_ writer: Writer) { self.writer = writer }
 

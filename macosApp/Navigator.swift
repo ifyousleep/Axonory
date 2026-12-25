@@ -5,7 +5,8 @@ import VaultCore
 struct Screen {
     var place: Place
     var files = [Item]()
-    var branches = [Exact: [Exact]]()
+    /// Read with a folder only. The sidebar shows no tree before one is opened.
+    var branches: [Exact: [Exact]]?
     var doc: VaultCore.Document?
     var result: BoardResult?
     var details: Details?
@@ -24,31 +25,16 @@ private func cardDetails(_ store: Browser, _ note: KnowledgeNote) -> Details? {
     return Details(id: note.version.noteId, text: text, obstacle: doc.conflict ? .conflict : draft ? .draft : nil)
 }
 
-/// Child folders of the given folder and of each child, so that disclosure triangles are known in advance.
-private func level(_ store: Browser, _ folder: String) throws -> [Exact: [Exact]] {
-    func children(_ path: String) throws -> [Exact] {
-        try store.folders(path).map { Exact(Paths.shared.child(folder: path, name: $0)) }
-    }
-    let first = try children(folder)
-    var result = [Exact(folder): first]
-    for child in first { result[child] = (try? children(child.text)) ?? [] } // it reports the trouble when opened
-    return result
-}
-
-/// Every level that must be open to show the folder in the sidebar.
-private func openBranches(_ store: Browser, to folder: String) throws -> [Exact: [Exact]] {
-    var result = try level(store, "")
-    for part in folder.isEmpty ? [] : ancestors(folder) + [folder] {
-        result.merge(try level(store, part)) { $1 }
-    }
-    return result
+/// Child folders of every folder that has them.
+private func tree(_ store: Browser) throws -> [Exact: [Exact]] {
+    Dictionary(grouping: try store.folders().map(Exact.init)) { Exact(Paths.shared.parent(path: $0.text)) }
 }
 
 /// How the lists are read for a place: not at all, as they were confirmed last, or with every file.
 enum Look { case none, glance, files }
 
 /// The ways between the sidebar, the lists and the open row. A command moves the window along the same way.
-final class Navigator: ObservableObject {
+@Observable final class Navigator {
     private let session: Session
     private let notes: NoteController
     private let writer: Writer
@@ -79,10 +65,9 @@ final class Navigator: ObservableObject {
                 screen.doc = lenient ? try? store.open(path.text) : try store.open(path.text)
                 if screen.doc == nil { screen.place.pick = nil }
             }
-            screen.branches = try openBranches(store, to: folder.text)
+            screen.branches = try tree(store)
         case .project, .notes, .loose, .inbox, .problems, .trash:
             if place.route == .trash { screen.trash = controller?.trash().items }
-            screen.branches = try openBranches(store, to: "")
             if case .card(let id) = place.pick, let note = (screen.result?.board ?? board)?.note(id: id) {
                 if place.source { screen.doc = lenient ? try? open(note.path) : try open(note.path) }
                 if screen.doc == nil, place.project != nil { screen.details = cardDetails(store, note) }
@@ -93,13 +78,14 @@ final class Navigator: ObservableObject {
         return screen
     }
 
-    func show(_ screen: Screen) {
+    /// Again looks for edits from outside, which a check has just done.
+    func show(_ screen: Screen, again: Bool = true) {
         if screen.place.route != session.place?.route { (session.moved, session.tag) = (nil, nil) }
         if screen.place != session.place { session.trouble = nil }
         session.details = screen.details
         session.trash = screen.trash
         if let result = screen.result { session.accept(result) }
-        session.branches.merge(screen.branches) { $1 }
+        if let branches = screen.branches { session.branches = branches }
         session.files = screen.files
         // Unsaved text stays in sight even when its file has left the list.
         let loose = screen.doc.map { $0.conflict || !same($0.initial, $0.body) } ?? false
@@ -112,7 +98,7 @@ final class Navigator: ObservableObject {
         notes.show(doc, doc?.notice?.text ?? "")
         if let result = screen.result, screen.doc == nil, result.board != nil { writer.message = result.message }
         // Lists that cannot be read have just been tried with every file. Another look would fail and lead here again.
-        if let result = screen.result, result.board != nil || result.pending { session.look() }
+        if let result = screen.result, again && result.board != nil || result.pending { session.look() }
         switch session.place?.route {
         case .notes(let name): session.atNotes.insert(name)
         case .project(let name): session.atNotes.remove(name)
@@ -163,7 +149,7 @@ final class Navigator: ObservableObject {
     /// Menu commands return to the last place of a section.
     func open(section: Int) {
         guard session.working || section == 3 else { return }
-        let first = session.board?.projects.first.map { Route.project(Exact($0)) }
+        let first = session.lists.projects.first.map(Route.project) ?? (session.lists.loose.isEmpty ? nil : .loose)
         let start: Route? = section == 1 ? .inbox : section == 2 ? first : .folder(Exact(""))
         guard let next = session.last[section] ?? start.map({ Place(route: $0) }) else { return }
         go(next, focus: .list)
@@ -180,6 +166,11 @@ final class Navigator: ObservableObject {
     func reveal(_ id: String) {
         guard let path = session.board?.note(id: id)?.path else { return }
         go(.folder(Exact(Paths.shared.parent(path: path))), .note(Exact(path)), focus: .detail)
+    }
+
+    /// Opens a file that needs attention among the others of its folder.
+    func open(_ problem: ProblemRow) {
+        go(.folder(Exact(Paths.shared.parent(path: problem.path))), .note(Exact(problem.path)), focus: .detail)
     }
 
     /// Reads the current lists and the open note again. Unsaved text comes back from its draft and may turn out to be in conflict.
@@ -210,7 +201,7 @@ final class Navigator: ObservableObject {
             session.files = screen.files
             session.details = screen.details
             session.trash = screen.trash
-            session.branches.merge(screen.branches) { $1 }
+            if let branches = screen.branches { session.branches = branches }
             if place.source, !own, session.settled(place).pick == nil { notes.show(nil) }
             session.place = session.held(place)
             session.remember()
@@ -240,7 +231,7 @@ final class Navigator: ObservableObject {
         let controller = session.controller, message = writer.message
         // The card and the folder of the window may have changed, too.
         writer.transition({ try Self.read(store, controller, next, look: .glance, lenient: true) }) { [self] in
-            show($0)
+            show($0, again: false)
             if !message.isEmpty { writer.message = message }
         }
     }
@@ -258,10 +249,7 @@ final class Navigator: ObservableObject {
     }
 
     func expand(_ folder: Exact, _ open: Bool) {
-        guard open else { session.expanded.remove(folder); return }
-        session.expanded.insert(folder)
-        guard let store = session.store else { return }
-        writer.read({ try? level(store, folder.text) }) { self.session.branches.merge($0) { $1 } }
+        if open { session.expanded.insert(folder) } else { session.expanded.remove(folder) }
     }
 
     /// Runs one command. The window moves to the next place only when the core has confirmed it.
@@ -287,7 +275,10 @@ final class Navigator: ObservableObject {
                 session.accept(result)
                 writer.message = "Не удалось обновить список. Перечитайте хранилище."
             }
-            if rejected { writer.message = "Изменение не подтверждено. Проверьте актуальные свойства и черновик." }
+            if rejected {
+                writer.message = session.refusal.map { "Изменение не подтверждено: \($0)." }
+                    ?? "Изменение не подтверждено. Проверьте актуальные свойства и черновик."
+            }
             done(rejected)
         }
     }

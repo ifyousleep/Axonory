@@ -111,7 +111,7 @@ class FolderFilesTest {
         folders().create("Моё")
         val before = tree()
         docs.budget = 0
-        assertTrue(refusal { folders("Документы/Obsidian").open() }.contains("пока не поддерживается"))
+        assertTrue(refusal { folders("Документы/Obsidian").open() }.contains("Импортировать копию папки"))
         assertTrue(refusal { folders().open() }.contains("Моё"))
         assertTrue(refusal { folders("Битое").open() }.contains("повреждена"))
         assertTrue(refusal { folders("Документы/Нет").open() }.contains("Нет доступа"))
@@ -171,6 +171,22 @@ class FolderFilesTest {
         assertTrue(run { it.read("a.md").document!!.save("новый текст") } > 15)
         assertTrue(run { it.create("b.md", "новый текст") } > 10)
         assertTrue(run { it.rename(it.read("a.md").document!!.version!!, "b.md") } > 10)
+    }
+
+    /** Another device writes the log without the spare file, and then its copy arrives cut. */
+    @Test fun forgottenSpareLogNeverReplacesANewerOne() {
+        base.resolve("Документы").mkdir()
+        val vault = folders().create("Заметки").vault
+        vault.create("a.md", "a")
+        val service = base.resolve("Документы/Заметки/.axonory")
+        val old = service.resolve("log").readText()
+        vault.create("b.md", "b")
+        service.resolve("log.next").writeText(old)
+        val again = folders("Документы/Заметки").open().vault
+        assertEquals(2, again.list("").items.size)
+        assertEquals("", service.resolve("log.next").readText())
+        service.resolve("log").writeText(service.resolve("log").readText().dropLast(5))
+        assertEquals(Status.FAILED, folders("Документы/Заметки").open().vault.list("").status)
     }
 
     /** Both slots for previous versions are taken, so they and the log are written in place. */
