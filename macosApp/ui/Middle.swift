@@ -26,7 +26,7 @@ struct Middle: View {
                 if let failure = editor.session.failure, !editor.session.showsFiles {
                     unavailable(failure)
                 } else if let reading = editor.session.reading, !editor.session.showsFiles, editor.session.place?.route != .trash {
-                    ReadingView(reading: reading, checker: editor.checker)
+                    ReadingView(reading: reading, navigator: editor.navigator)
                 } else {
                     List(selection: pick) { rows }
                         // A row inserted at the top keeps the default height, so it must be the real one.
@@ -254,7 +254,7 @@ struct Middle: View {
 /// The lists come only as a whole. Until then the files, a new thought and the other vaults are at hand.
 private struct ReadingView: View {
     let reading: Reading
-    let checker: Checker
+    let navigator: Navigator
 
     var body: some View {
         VStack(spacing: 12) {
@@ -262,8 +262,8 @@ private struct ReadingView: View {
                 .foregroundStyle(.secondary).multilineTextAlignment(.center).monospacedDigit()
             if reading.total > 0 { ProgressView(value: Double(reading.done), total: Double(reading.total)) }
             else if !reading.stopped { ProgressView().controlSize(.small) }
-            if reading.stopped { Button("Продолжить", action: checker.resume).buttonStyle(.borderedProminent) }
-            else { Button("Остановить", action: checker.stop) }
+            if reading.stopped { Button("Продолжить", action: navigator.resume).buttonStyle(.borderedProminent) }
+            else { Button("Остановить", action: navigator.stop) }
         }
         .frame(maxWidth: 260).padding(20).frame(maxWidth: .infinity, maxHeight: .infinity)
     }

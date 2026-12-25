@@ -21,12 +21,11 @@ import com.ifyou.axonory.R
 import com.ifyou.axonory.files.Demo
 import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.files.privateName
+import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.texts.problems
-import com.ifyou.axonory.trash.TrashIntent
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.ReadingNotice
 import com.ifyou.axonory.ui.ReturnFocus
-import com.ifyou.axonory.ui.Section
 import com.ifyou.axonory.ui.common.AddButton
 import com.ifyou.axonory.ui.common.Heading
 import com.ifyou.axonory.ui.common.Notice
@@ -39,15 +38,17 @@ import com.ifyou.axonory.ui.inbox.FiledNotice
 import com.ifyou.axonory.ui.inbox.inboxRows
 import com.ifyou.axonory.ui.notes.NoteEditor
 import com.ifyou.axonory.ui.notes.notes
-import com.ifyou.axonory.ui.projects.NewCard
 import com.ifyou.axonory.ui.projects.projects
+import com.ifyou.axonory.ui.tabs
+import com.ifyou.axonory.ui.title
 import com.ifyou.axonory.views.*
+import com.ifyou.axonory.window.Area
 
 @Composable
-private fun SectionIcon(section: Section) = Symbol(when (section) {
-    Section.INBOX -> R.drawable.inbox
-    Section.PROJECTS -> R.drawable.projects
-    Section.FILES -> R.drawable.folder
+private fun AreaIcon(area: Area) = Symbol(when (area) {
+    Area.INBOX -> R.drawable.inbox
+    Area.PROJECTS -> R.drawable.projects
+    Area.FILES -> R.drawable.folder
 })
 
 /** Behind three buttons the system draws a veil, which text under them needs and a bar of our own does not. */
@@ -86,9 +87,9 @@ internal fun VaultHome(
         Row {
             if (managed && rail) NavigationRail(windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)) {
                 Spacer(Modifier.height(8.dp))
-                Section.tabs.forEach { tab ->
-                    NavigationRailItem(editor.session.section == tab, { editor.navigator.navigate(tab) },
-                        { SectionIcon(tab) }, enabled = !editor.busy, label = { Text(tab.title) })
+                tabs.forEach { tab ->
+                    NavigationRailItem(editor.session.area == tab, { editor.navigator.turn(tab) },
+                        { AreaIcon(tab) }, enabled = !editor.busy, label = { Text(tab.title) })
                 }
             }
             val doc = editor.notes.document
@@ -103,7 +104,7 @@ internal fun VaultHome(
                         Text(store.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                         Symbol(R.drawable.expand)
                     }
-                    if (managed && editor.session.section != Section.INBOX && doc == null) {
+                    if (managed && editor.session.area != Area.INBOX && doc == null) {
                         IconButton({ editor.inbox.startThought() }, enabled = !editor.busy) {
                             Icon(painterResource(R.drawable.write), "Новая мысль")
                         }
@@ -116,11 +117,11 @@ internal fun VaultHome(
                 }
                 // The bar below already stands above the system one.
                 Box(if (bar) Modifier.weight(1f).consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)) else Modifier.weight(1f)) {
-                    lists.SaveableStateProvider(editor.session.section.name + "/" +
-                        if (editor.session.section == Section.FILES) editor.session.folder.path else "") {
+                    lists.SaveableStateProvider(editor.session.area.name + "/" +
+                        if (editor.session.area == Area.FILES) editor.session.folder else "") {
                         SectionList(editor)
                     }
-                    if (managed && editor.session.section == Section.INBOX && !editor.busy) {
+                    if (managed && editor.session.area == Area.INBOX && !editor.busy) {
                         ExtendedFloatingActionButton(
                             onClick = { editor.inbox.startThought() },
                             modifier = Modifier.align(Alignment.BottomEnd).aboveBar().padding(16.dp)
@@ -130,19 +131,19 @@ internal fun VaultHome(
                             icon = { Symbol(R.drawable.write) }, text = { Text("Записать") }
                         )
                     }
-                    if (managed && editor.session.section == Section.PROJECTS && editor.session.lists.board != null && !editor.busy) {
-                        AddButton("Проект") { editor.projects.beginCreation(NewCard()) }
+                    if (managed && editor.session.area == Area.PROJECTS && editor.session.board != null && !editor.busy) {
+                        AddButton("Проект") { editor.forms.propose(FormKind.Project) }
                     }
-                    if (managed && editor.session.section == Section.FILES && !editor.busy) AddButton("Заметка", editor.notes::createNote)
+                    if (managed && editor.session.area == Area.FILES && !editor.busy) AddButton("Заметка", editor.forms::createNote)
                     Box(Modifier.align(Alignment.BottomCenter).aboveBar().padding(bottom = 84.dp)) {
                         CaptureNotice(editor)
                         FiledNotice(editor)
                     }
                 }
                 if (bar) NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                    Section.tabs.forEach { tab ->
-                        NavigationBarItem(editor.session.section == tab, { editor.navigator.navigate(tab) },
-                            { SectionIcon(tab) }, enabled = !editor.busy, label = { Text(tab.title) })
+                    tabs.forEach { tab ->
+                        NavigationBarItem(editor.session.area == tab, { editor.navigator.turn(tab) },
+                            { AreaIcon(tab) }, enabled = !editor.busy, label = { Text(tab.title) })
                     }
                 }
             }
@@ -177,11 +178,11 @@ private fun VaultChoices(editor: Editor, actions: VaultActions, close: () -> Uni
             Heading(working.label)
             Choice(R.drawable.folder, "Файлы", "Все папки и Markdown-файлы") {
                 close()
-                editor.navigator.navigate(Section.FILES)
+                editor.navigator.turn(Area.FILES)
             }
             Choice(R.drawable.trash, "Корзина", "Удалённые заметки, задачи и проекты") {
                 close()
-                editor.trash.send(TrashIntent.Open)
+                editor.navigator.openTrash()
             }
             if (working.location == null) Choice(R.drawable.up, "Сохранить копию в папке",
                 "Это хранилище исчезнет вместе с приложением, копия останется") {
@@ -252,39 +253,39 @@ internal fun RemoveVault(title: String, verb: String, action: () -> Unit) = Icon
 
 @Composable
 private fun SectionList(editor: Editor) {
-    val board = editor.session.lists.board
+    val board = editor.session.board
     val enabled = !editor.busy
-    val section = editor.session.section
+    val area = editor.session.area
     val list = rememberLazyListState()
     val focus = remember { FocusRequester() }
-    if (section == Section.FILES) ReturnFocus(editor, list, focus)
+    if (area == Area.FILES) ReturnFocus(editor, list, focus)
     LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 104.dp)) {
         item {
             Row(inset.padding(top = 8.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(section.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
-                if (section != Section.FILES && board != null) Text("  " +
-                    (if (section == Section.INBOX) board.inbox.size else board.projects.count(board::hasDescription)),
+                Text(area.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+                if (area != Area.FILES && board != null) Text("  " +
+                    (if (area == Area.INBOX) board.inbox.size else board.projects.count(board::hasDescription)),
                     style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         when {
-            section == Section.FILES -> notes(editor, focus)
-            board == null && editor.checker.reading != null -> item { ReadingNotice(editor.checker) }
+            area == Area.FILES -> notes(editor, focus)
+            board == null && editor.session.reading != null -> item { ReadingNotice(editor) }
             board == null -> item {
-                Button({ editor.navigator.navigate(section) }, inset, enabled = enabled) { Text("Повторить чтение") }
-                editor.session.lists.problem?.let { path ->
-                    TextButton({ editor.notes.open(path) }, Modifier.padding(horizontal = 8.dp), enabled) { Text("Открыть $path") }
+                Button({ editor.navigator.turn(area) }, inset, enabled = enabled) { Text("Повторить чтение") }
+                editor.session.problem?.let { path ->
+                    TextButton({ editor.navigator.open(path) }, Modifier.padding(horizontal = 8.dp), enabled) { Text("Открыть $path") }
                 }
             }
             else -> {
-                if (section == Section.INBOX) {
+                if (area == Area.INBOX) {
                     if (board.blank) item { FirstStep(editor) }
                     else if (board.inbox.isEmpty()) item { Notice("Все записи разобраны. Новую мысль можно записать здесь.") }
-                    inboxRows(board.inbox, enabled) { editor.inbox.reviewEntry(it) }
+                    inboxRows(board.inbox, enabled) { editor.navigator.openEntry(it.expected.noteId) }
                 } else projects(editor, board)
                 if (board.problems.isNotEmpty()) item { Heading("Проблемы хранилища") }
                 items(board.problems) { row ->
-                    ListItem(onClick = { editor.notes.open(row.path) }, enabled = enabled && row.opens,
+                    ListItem(onClick = { editor.navigator.open(row.path) }, enabled = enabled && row.opens,
                         leadingContent = { Icon(painterResource(R.drawable.warning), null, tint = MaterialTheme.colorScheme.error) },
                         supportingContent = { Text(row.text + "\n" + row.path) },
                         trailingContent = { if (row.opens) Symbol(R.drawable.next) }) { Text(row.title) }

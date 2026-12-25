@@ -10,6 +10,7 @@ import com.ifyou.axonory.sample.Example
 import com.ifyou.axonory.storage.*
 import com.ifyou.axonory.texts.report
 import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.window.Browser
 import java.io.File
 import java.util.UUID
 

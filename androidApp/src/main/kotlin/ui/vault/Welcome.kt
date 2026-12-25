@@ -20,12 +20,12 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
 import com.ifyou.axonory.files.privateName
+import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.common.Symbol
 import com.ifyou.axonory.ui.common.aboveBar
 import com.ifyou.axonory.ui.common.end
 import com.ifyou.axonory.ui.common.inset
-import com.ifyou.axonory.ui.projects.NewCard
 import com.ifyou.axonory.vault.FolderNames
 
 internal class VaultActions(
@@ -157,7 +157,7 @@ internal fun FirstStep(editor: Editor) {
         editor.session.own?.location?.let {
             Text("Заметки сохраняются в папке ${it.path}", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Button({ editor.projects.beginCreation(NewCard()) }, Modifier.fillMaxWidth(), enabled = !editor.busy) {
+        Button({ editor.forms.propose(FormKind.Project) }, Modifier.fillMaxWidth(), enabled = !editor.busy) {
             Text("Создать первый проект")
         }
         FilledTonalButton({ editor.inbox.startThought() }, Modifier.fillMaxWidth(), enabled = !editor.busy) {

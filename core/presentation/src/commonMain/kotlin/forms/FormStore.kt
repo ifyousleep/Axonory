@@ -1,0 +1,308 @@
+package com.ifyou.axonory.forms
+
+import com.ifyou.axonory.cards.*
+import com.ifyou.axonory.inbox.InboxStore
+import com.ifyou.axonory.knowledge.*
+import com.ifyou.axonory.notes.VaultResult
+import com.ifyou.axonory.presentation.*
+import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.views.*
+import com.ifyou.axonory.window.*
+import com.ifyou.axonory.workflow.*
+import kotlin.uuid.Uuid
+
+sealed interface FormKind {
+    data object Task : FormKind
+    data object Project : FormKind
+    data object Note : FormKind
+    data class Move(val version: Version) : FormKind
+}
+
+/** One form for a new task, project or note and for moving a note.
+ * It keeps its vault, version and key: the window may show something else by now, and a retry must not make a twin. */
+data class Form(
+    val kind: FormKind, val vault: String, val id: String = Uuid.random().toString(), val title: String = "", val project: String? = null,
+    val priority: Priority? = null, val folder: String = "",
+    /** The file name typed by the user. Until then it follows the title. */
+    val custom: String? = null,
+    /** The note that goes to the new project right after its creation. */
+    val assign: String? = null,
+    /** The name is typed together with its folder, as a path from the root. */
+    val path: Boolean = false
+) {
+    val label get() = CardRules.label(title)
+    val name get() = custom ?: CardRules.suggestedName(title, project.takeIf { kind == FormKind.Task })
+    val target get() = if (path) name.trim() else CardRules.fileName(name).let { if (it.isEmpty()) "" else Paths.child(folder, it) }
+    /** A file without properties. Everything else is a card, whose name has stricter rules. */
+    val plain get() = kind is FormKind.Move || kind == FormKind.Note && project == null
+}
+
+/** The project cannot take the record. */
+enum class ProjectFlaw { CLOSED, NONE }
+
+/** What stops the form, next to the field it is about. */
+class Flaws(val title: TitleFlaw?, val project: ProjectFlaw?, val file: PathFlaw?)
+
+/** Why nothing was confirmed. Words are those of a step that has failed. */
+class Refusal(val made: KnowledgeNote?, val lists: BoardResult?, val file: VaultResult?, val project: ProjectFlaw?, val words: String)
+
+/** Paths of all folders but the root. */
+class Folders(val paths: List<String>)
+
+data class FormState(val form: Form? = null, val refused: Refusal? = null, val folders: Folders = Folders(emptyList()))
+
+sealed interface FormIntent {
+    /** Custom is the proposed name of a file without a title. */
+    class Propose(val kind: FormKind, val title: String, val assign: String?, val custom: String?) : FormIntent
+    /** The open note gets another name or folder. */
+    data object Move : FormIntent
+    /** The same after a file was dropped on a folder. */
+    class Carry(val file: String, val folder: String) : FormIntent
+    /** A field that is going away may still report its text and must not bring a closed form back. */
+    class Edit(val form: Form) : FormIntent
+    class Submit(val form: Form) : FormIntent
+    /** Opens what an unconfirmed attempt has made after all. */
+    class Open(val note: KnowledgeNote) : FormIntent
+    data object Close : FormIntent
+    /** Another vault has folders of its own. */
+    data object Forget : FormIntent
+}
+
+sealed interface FormLabel {
+    data object Created : FormLabel
+    /** Right before the window shows the file at its new path. */
+    class Moving(val from: String, val to: String) : FormLabel
+    data object Written : FormLabel
+    /** The file is there, but the window could not be read again. */
+    data object Unread : FormLabel
+    data object Refused : FormLabel
+    /** The note has changed outside, so its name stays. The user has not seen the new text yet. */
+    data object Changed : FormLabel
+    /** The dropped note has something unsaved. */
+    data object Unsettled : FormLabel
+}
+
+/** What a form may tell before it is sent. The core checks everything again. */
+class Filling(private val window: WindowState, private val form: Form) {
+    /** An unconfirmed attempt may still have made the file. Its key stops every further attempt. */
+    val made get() = window.board?.note(form.id)
+
+    val flaws: Flaws get() {
+        if (made != null) return Flaws(null, null, null) // the file is there, nothing to correct
+        val board = window.board
+        val card = form.kind == FormKind.Task || form.kind == FormKind.Note
+        val project = when {
+            !card || board == null -> null
+            form.project != null -> ProjectFlaw.CLOSED.takeIf { window.receiving(form.project) == null }
+            else -> ProjectFlaw.NONE.takeIf { form.kind == FormKind.Task && window.receivers.isEmpty() }
+        }
+        return Flaws(if (form.kind is FormKind.Move) null else CardRules.titleFlaw(form.title, form.kind == FormKind.Project, board), project, file)
+    }
+
+    private val file: PathFlaw? get() {
+        // The folder has its own field here, so a separator can only be a mistake.
+        if (!form.path && form.name.any { it in "/\\" }) return PathFlaw.SEPARATOR
+        val moving = (form.kind as? FormKind.Move)?.version
+        // The vault itself knows best what a plain file may be called.
+        val lenient = form.path && form.plain
+        return CardRules.pathFlaw(form.vault, form.target, strict = !lenient, portable = !lenient && (form.path || window.vault?.portable == true),
+            window.board.takeUnless { lenient }, moving)
+    }
+
+    val ready: Boolean get() {
+        val flaws = flaws
+        if (made != null || flaws.title != null || flaws.project != null || flaws.file != null || form.target.isEmpty()) return false
+        return when (form.kind) {
+            FormKind.Task -> form.label.isNotEmpty() && form.priority != null && form.project != null && window.receiving(form.project) != null
+            FormKind.Project -> form.label.isNotEmpty()
+            FormKind.Note -> form.project == null || form.label.isNotEmpty() && window.receiving(form.project) != null
+            is FormKind.Move -> form.kind.version.address.path != form.target
+        }
+    }
+}
+
+/** New tasks, projects and notes, and another name for a note. Untitled names the file of a note that has no words of its own. */
+class FormStore(window: WindowStore, cards: CardStore, inbox: InboxStore, untitled: String) : Feature<FormIntent, FormState, FormLabel>(
+    store("Forms", FormState(), { FormSteps(window.steps, cards.steps, inbox, untitled) }) {
+        when (it) {
+            is Filled.Shown -> copy(form = it.form, refused = if (it.fresh) null else refused)
+            is Filled.Refused -> copy(refused = it.refusal)
+            is Filled.Read -> copy(folders = it.folders)
+        }
+    }
+)
+
+private sealed interface Filled {
+    class Shown(val form: Form?, val fresh: Boolean = true) : Filled
+    class Refused(val refusal: Refusal?) : Filled
+    class Read(val folders: Folders) : Filled
+}
+
+private class FormSteps(
+    private val window: WindowSteps, private val cards: CardSteps, private val inbox: InboxStore, private val untitled: String
+) : Steps<FormIntent, FormState, Filled, FormLabel>() {
+    private val desk = window.desk
+
+    override fun executeIntent(intent: FormIntent) = when (intent) {
+        is FormIntent.Propose -> propose(intent.kind, intent.title, intent.assign, intent.custom)
+        FormIntent.Move -> move()
+        is FormIntent.Carry -> carry(intent.file, intent.folder)
+        is FormIntent.Edit -> if (state.form?.id == intent.form.id) dispatch(Filled.Shown(intent.form, fresh = false)) else Unit
+        is FormIntent.Submit -> submit(intent.form)
+        is FormIntent.Open -> open(intent.note)
+        FormIntent.Close -> dispatch(Filled.Shown(null))
+        FormIntent.Forget -> {
+            dispatch(Filled.Shown(null))
+            dispatch(Filled.Read(Folders(emptyList())))
+        }
+    }
+
+    private fun propose(kind: FormKind, title: String, assign: String?, custom: String?) {
+        val now = window.now
+        val vault = now.vault ?: return
+        if (desk.busy || !now.working) return
+        val known = now.receivers
+        val here = now.place?.project
+        val likely = (if (kind == FormKind.Task) here ?: inbox.state.receiver else here)?.takeIf { it in known }
+        var form = Form(kind, vault.key, title = title, assign = assign, path = !now.columns, custom = custom,
+            // A note may stay without a project, so nothing is guessed for it.
+            project = if (kind != FormKind.Task && kind != FormKind.Note) null else likely ?: known.singleOrNull().takeIf { kind == FormKind.Task },
+            folder = if (now.columns) (now.place?.route as? Route.Folder)?.path.orEmpty() else "")
+        if (kind is FormKind.Move) {
+            val version = kind.version
+            // A technical name gives way to a proposal, which the user sees before anything is renamed.
+            val note = desk.document?.takeIf { it.version == version }?.describe() ?: now.board?.note(version.noteId)
+            val name = note?.let {
+                CardRules.filedName(it.heading ?: untitled, it.project.takeIf { _ -> it.type == "task" }, version, now.board)
+            } ?: version.address.name
+            val folder = version.address.folder
+            form = if (form.path) form.copy(custom = Paths.child(folder, name)) else form.copy(folder = folder, custom = name)
+        }
+        if (!now.columns) {
+            window.quiet()
+            desk.message = ""
+        }
+        dispatch(Filled.Shown(form))
+        if (now.columns) desk.aside(safely({ vault.notes.folders().orEmpty() }) { if (window.now.vault === vault) dispatch(Filled.Read(Folders(it))) })
+    }
+
+    private fun move() {
+        val version = desk.document?.version ?: return
+        if (!desk.locked) propose(FormKind.Move(version), "", null, null)
+    }
+
+    private fun carry(file: String, folder: String) {
+        val home = Paths.parent(file)
+        if (!window.now.working || desk.busy || state.form != null || home == folder) return
+        window.go(Place(Route.Folder(home), Pick.Note(file))) {
+            val document = desk.document
+            if (document == null || desk.locked || document.id.path != file) return@go publish(FormLabel.Unsettled)
+            move()
+            // Dragging asks for another folder only.
+            state.form?.let { dispatch(Filled.Shown(it.copy(folder = folder, custom = document.id.name))) }
+        }
+    }
+
+    private fun submit(form: Form) {
+        val now = window.now
+        val place = now.place ?: return
+        if (desk.busy || !now.working || form.vault != now.vault?.key || !Filling(now, form).ready) return
+        val destination = Paths.document(form.vault, form.target) ?: return
+        dispatch(Filled.Refused(null))
+        window.quiet()
+        val project = form.project?.let { it to (now.receiving(it) ?: return) }
+        val card = Pick.Card(form.id)
+        when (form.kind) {
+            FormKind.Task -> finish(form, CreateTask(destination, project!!.second, form.label, form.priority!!, form.id),
+                Place(Route.Project(project.first), card.takeIf { now.columns }))
+            FormKind.Project -> finish(form, CreateProject(destination, form.label, form.id), when {
+                form.assign == null -> Place(Route.Project(form.label))
+                now.columns -> place
+                else -> Place(Route.Notes(form.label))
+            })
+            FormKind.Note -> if (project == null) write(form, null)
+                else finish(form, CreateNote(destination, project.second, form.label, form.id), Place(Route.Notes(project.first), card))
+            is FormKind.Move -> write(form, form.kind.version)
+        }
+    }
+
+    private fun finish(form: Form, command: WorkflowCommand, next: Place) =
+        window.run(command, next, Attempt.CREATE, failed = { refuse() }) { refused ->
+            if (refused != null) {
+                val filling = Filling(window.now, form)
+                return@run refuse(filling.made, refused, project = filling.flaws.project)
+            }
+            dispatch(Filled.Shown(null))
+            window.focus(if (next.opensText) Column.DETAIL else Column.LIST)
+            publish(FormLabel.Created)
+            form.assign?.let { assign(it, form.label) }
+        }
+
+    private fun assign(id: String, project: String) =
+        cards.assign(id, project, if (window.now.columns) null else Place(Route.Notes(project)))
+
+    private fun refuse(made: KnowledgeNote? = null, lists: BoardResult? = null, file: VaultResult? = null, project: ProjectFlaw? = null) {
+        dispatch(Filled.Refused(Refusal(made, lists, file, project, desk.message)))
+        desk.message = ""
+        publish(FormLabel.Refused)
+    }
+
+    private fun open(note: KnowledgeNote) {
+        val project = note.project ?: return
+        val waiting = state.form?.assign
+        dispatch(Filled.Shown(null))
+        // The project was asked for by a note that wants to be in it.
+        if (waiting != null) return assign(waiting, project)
+        window.go(Place(if (note.plain) Route.Notes(project) else Route.Project(project),
+            Pick.Card(note.version.noteId).takeIf { note.type != "project" }), Column.LIST)
+    }
+
+    /** What came of a file: a place to show, or the reason why it was not written, or the note as somebody else has left it. */
+    private class End(val screen: Screen? = null, val problem: VaultResult? = null, val changed: Page? = null)
+
+    private fun write(form: Form, moving: Version?) {
+        val now = window.now
+        val notes = now.vault?.notes ?: return
+        val reader = window.reader() ?: return
+        val place = now.place ?: return
+        val document = desk.document.takeIf { moving != null && it?.version == moving }
+        val whole = document?.source == true
+        val path = form.target
+        val text = if (form.label.isEmpty()) "" else "# ${form.label}\n"
+        // Behind a single screen there is a list that the note was opened from.
+        val next = if (moving != null && !now.columns && place.route !is Route.Folder) place
+            else Place(Route.Folder(Paths.parent(path)), Pick.Note(path))
+        desk.run(if (moving == null) Attempt.CREATE else Attempt.RENAME, {
+            val free = notes.read(path).document == null
+            val result = if (moving == null) notes.create(path, text) else notes.rename(moving, path)
+            // The confirmation may be lost after the write. A path that was free and now holds this very note is the answer.
+            val found = if (result.status != Status.OK && free) notes.read(path).document else null
+            val there = if (moving == null) found?.body == text else found?.version?.noteId == moving.noteId
+            if (result.status != Status.OK && !there) {
+                // No other path helps when the note itself was changed outside. Its editor shows the choices.
+                val current = document?.let { reader.page(it.id.path, whole) }
+                if (current != null && (current.document.conflict || current.document.version != moving)) End(changed = current) else End(problem = result)
+            } else End(runCatching { reader.read(next, Look.GLANCE, whole = whole) }.getOrNull())
+        }, failed = { refuse() }) { end ->
+            if (end.problem != null) return@run refuse(file = end.problem)
+            dispatch(Filled.Shown(null))
+            when {
+                end.changed != null -> {
+                    desk.show(end.changed, kept = false)
+                    if (!end.changed.document.conflict) publish(FormLabel.Changed)
+                }
+                end.screen == null -> {
+                    window.see(Seen.Placed(place.list))
+                    desk.show(null, kept = false)
+                    publish(FormLabel.Unread)
+                }
+                else -> {
+                    if (moving != null) publish(FormLabel.Moving(moving.address.path, path))
+                    window.show(end.screen, kept = moving != null)
+                    window.focus(Column.DETAIL)
+                    publish(FormLabel.Written)
+                }
+            }
+        }
+    }
+}

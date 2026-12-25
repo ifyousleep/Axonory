@@ -13,7 +13,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.ifyou.axonory.files.Vaults
 import com.ifyou.axonory.ui.Editor
-import com.ifyou.axonory.ui.Place
+import com.ifyou.axonory.ui.Saved
 import com.ifyou.axonory.ui.VaultScreen
 import com.ifyou.axonory.ui.common.AxonoryTheme
 
@@ -37,7 +37,7 @@ class MainActivity : ComponentActivity() {
     /** Another app may have changed the files in the meantime. */
     override fun onStart() {
         super.onStart()
-        if (model.away) model.editor.checker.start(returned = true)
+        if (model.away) model.editor.navigator.look()
         model.away = false
     }
 
@@ -61,9 +61,8 @@ private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
 class EditorModel(app: Application, saved: SavedStateHandle) : AndroidViewModel(app) {
     /** The user may have been in another app, which a rotation is not. */
     internal var away = true
-    internal val editor = Editor(viewModelScope, worker, Vaults(app), Place.from(saved["place"]))
+    internal val editor = Editor(viewModelScope, worker, Vaults(app), Saved.from(saved["place"]))
     init { saved.setSavedStateProvider("place") { editor.vaults.place.bundle() } }
 
-    /** The worker outlives the editor, and the next one must not wait for a reading that nobody needs. */
-    override fun onCleared() = editor.checker.forget()
+    override fun onCleared() = editor.close()
 }

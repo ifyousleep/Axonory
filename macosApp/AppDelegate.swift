@@ -10,7 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Another app may have changed the files in the meantime.
-    func applicationDidBecomeActive(_ notification: Notification) { editor.checker.start(returned: true) }
+    func applicationDidBecomeActive(_ notification: Notification) { editor.navigator.look() }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard editor.inbox.leavesThought() else {

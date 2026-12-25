@@ -2,8 +2,9 @@ package com.ifyou.axonory.files
 
 import com.ifyou.axonory.notes.*
 import com.ifyou.axonory.storage.*
-import com.ifyou.axonory.texts.text
 import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.window.Browser
+import com.ifyou.axonory.window.Unread
 import com.ifyou.axonory.workflow.NoteStore
 import java.io.File
 import java.nio.file.Files
@@ -14,26 +15,19 @@ import java.security.MessageDigest
 import java.util.Base64
 import java.util.UUID
 
-/** The open files of the window. A refusal arrives as an exception, which the writer explains. */
-interface Browser {
-    val label: String
-    fun list(folder: String): List<Item>
-    fun open(path: String): Document
-}
-
 /** A private vault has no location, its files are reachable only through the app. */
 class WorkingBrowser(val vault: WorkingVault, val location: FolderLink? = null) : Browser {
     val identity get() = vault.identity
-    val notes: Notes get() = vault
     val store: NoteStore get() = vault.store
+    override val key get() = identity
+    override val notes: Notes get() = vault
     override val label = location?.name ?: privateName(identity)
-    override fun list(folder: String) = notes.list(folder).checked().items
-    override fun open(path: String) = requireNotNull(notes.read(path).checked().document)
+    /** A private vault goes to a folder with its first copy or export, so its names are as strict. */
+    override val portable get() = true
 }
 
-class VaultError(val result: VaultResult) : Exception(result.problem?.text ?: result.status.name)
-
-fun VaultResult.checked() = apply { if (status != Status.OK) throw VaultError(this) }
+/** A refusal arrives as an exception, which the writer explains. */
+fun VaultResult.checked() = apply { if (status != Status.OK) throw Unread(this) }
 
 internal fun privateName(id: String) = "Рабочий · " + id.take(8)
 

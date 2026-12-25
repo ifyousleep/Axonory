@@ -113,7 +113,7 @@ precondition(ids == 4)
 try Data("из другого редактора".utf8).write(to: mine.appendingPathComponent("Заметка.md"))
 editor.inbox.thought = "вторая"
 editor.inbox.capture(); rest(editor)
-editor.checker.start(returned: true); rest(editor) // reads the changed note again behind the open one
+editor.navigator.look(); rest(editor) // reads the changed note again behind the open one
 type("моя правка", editor)
 precondition(editor.writer.doc?.conflict == true && editor.writer.draft == "моя правка" && editor.writer.keeping == .written)
 editor.notes.settle(keepMine: false, session: editor.notes.opened); rest(editor)
@@ -247,9 +247,6 @@ editor.forms.propose(.project, title: "Озеро"); rest(editor)
 precondition(editor.forms.form?.path == "Озеро.md" && editor.forms.problems(in: editor.forms.form!).file != nil && !editor.forms.ready(editor.forms.form!))
 editor.forms.submit(editor.forms.form!); rest(editor)
 precondition(editor.forms.form != nil && editor.session.place == Place(route: .project(Exact("Сад")), pick: .card(card)))
-let taken = Paths.shared.document(vault: first, path: "Озеро.md")!
-editor.navigator.run(CreateProject(destination: taken, name: "Озеро", noteId: UUID().uuidString.lowercased())); rest(editor)
-precondition(editor.session.place == Place(route: .project(Exact("Сад")), pick: .card(card)) && !editor.writer.message.isEmpty)
 editor.forms.form = nil
 
 // A form opened for one vault does nothing in another.
@@ -340,7 +337,7 @@ precondition(editor.session.board?.inbox.filter { $0.text == "вторая" }.co
 // A note changed outside is found on the way back to the app. It stops the capture and is named.
 let beta = try stored("бета и новая правка", first), kept = try Data(contentsOf: beta)
 try Data("чужая".utf8).write(to: beta)
-editor.checker.start(returned: true); rest(editor)
+editor.navigator.look(); rest(editor)
 precondition(editor.session.failure?.path == "b.md" && editor.session.board == nil)
 editor.inbox.thought = "третья"
 editor.inbox.capture(); rest(editor)
@@ -1272,13 +1269,12 @@ precondition(editor.session.place == resting && editor.writer.draft == "недо
 let many = home.appendingPathComponent("many")
 try disk.createDirectory(at: many.appendingPathComponent("Склад"), withIntermediateDirectories: true)
 for i in 0..<600 { try Data("---\ntype: task\nproject: Склад\nstatus: open\n---\n# Задача \(i)\n".utf8).write(to: many.appendingPathComponent("Склад/\(i).md")) }
-let look = editor.session.look
-editor.session.look = {} // the queue would be faster than this test
+editor.session.desk.idles = false // the queue would be faster than this test
 editor.vaults.select(.folder(many)); rest(editor)
 precondition(editor.session.reading?.stopped == false)
-editor.checker.stop()
+editor.navigator.stop()
 precondition(editor.session.reading?.stopped == true && editor.session.board == nil && editor.session.failure == nil)
-editor.session.look = look
+editor.session.desk.idles = true
 editor.navigator.go(.folder(Exact(""))); rest(editor)
 precondition(editor.session.files.map(\.name) == ["Склад"] && editor.session.reading?.stopped == true)
 editor.inbox.thought = "не ждёт"
@@ -1287,7 +1283,7 @@ precondition(editor.inbox.thought.isEmpty && editor.session.board == nil && edit
 editor.navigator.go(.inbox); rest(editor)
 precondition(editor.session.reading?.stopped == true && editor.session.board == nil)
 // A step in the middle of the reading is carried out first.
-editor.checker.resume()
+editor.navigator.resume()
 editor.navigator.go(.folder(Exact(""))); rest(editor)
 precondition(editor.session.reading == nil && editor.session.place?.route == .folder(Exact("")))
 precondition(editor.session.board?.taskCount == 600 && editor.session.lists.inbox.map(\.text) == ["не ждёт"])
@@ -1301,10 +1297,10 @@ editor.navigator.go(.inbox); rest(editor)
 precondition(editor.writer.doc == nil)
 let hole = try stored("# Задача 7\n", editor.session.own!.identity), spare = home.appendingPathComponent("aside.md")
 try disk.moveItem(at: hole, to: spare)
-editor.checker.start(returned: true); rest(editor)
+editor.navigator.look(); rest(editor)
 precondition(editor.session.board == nil && editor.session.failure?.path == "Склад/7.md" && editor.session.reading == nil)
 try disk.moveItem(at: spare, to: hole)
-editor.checker.start(returned: true); rest(editor)
+editor.navigator.look(); rest(editor)
 precondition(editor.session.board?.taskCount == 600 && editor.session.failure == nil)
 
 print("Editor OK")

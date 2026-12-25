@@ -15,6 +15,7 @@ import com.ifyou.axonory.files.Demo
 import com.ifyou.axonory.files.Vaults
 import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.ui.common.AxonoryTheme
+import com.ifyou.axonory.window.Area
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Rule
@@ -103,7 +104,7 @@ class ScreenTest {
     @Test fun problemOpensItsFile() {
         openExample()
         (editor.session.storage as WorkingBrowser).vault.create("Спор.md", "---\ntype: task\nproject: Лес\nstatus: куда-то\n---\nТекст")
-        rule.runOnIdle { editor.navigator.navigate(Section.INBOX) }
+        rule.runOnIdle { editor.navigator.turn(Area.INBOX) }
         settle()
         rule.onNode(hasScrollAction()).performScrollToNode(hasText("Статус не распознан", substring = true))
         rule.onNode(hasText("Статус не распознан", substring = true) and hasClickAction()).performClick()

@@ -1,6 +1,5 @@
 package com.ifyou.axonory.ui.projects
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -19,14 +18,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
-import com.ifyou.axonory.files.WorkingBrowser
+import com.ifyou.axonory.cards.Asking
+import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.knowledge.*
 import com.ifyou.axonory.texts.*
 import com.ifyou.axonory.trash.TrashIntent
@@ -35,16 +34,14 @@ import com.ifyou.axonory.ui.ReadingNotice
 import com.ifyou.axonory.ui.ReturnFocus
 import com.ifyou.axonory.ui.common.AddButton
 import com.ifyou.axonory.ui.common.CardMenu
-import com.ifyou.axonory.ui.common.ConfirmLeave
 import com.ifyou.axonory.ui.common.Heading
 import com.ifyou.axonory.ui.common.Notice
-import com.ifyou.axonory.ui.common.Options
 import com.ifyou.axonory.ui.common.Symbol
 import com.ifyou.axonory.ui.common.aboveBar
 import com.ifyou.axonory.ui.common.end
 import com.ifyou.axonory.views.Backlog
 import com.ifyou.axonory.views.TaskRow
-import com.ifyou.axonory.workflow.*
+import com.ifyou.axonory.window.Route
 
 private val TaskStatus.caption get() = when (this) {
     TaskStatus.OPEN -> "Открыта"
@@ -93,7 +90,7 @@ internal fun LazyListScope.projects(editor: Editor, board: Backlog) {
                 1 -> ""
                 else -> "Несколько описаний · "
             }.let { it + board.extent(name).text.run { if (it.isEmpty()) this else replaceFirstChar(Char::lowercase) } }
-            ListItem(onClick = { editor.projects.open(name) }, enabled = !editor.busy,
+            ListItem(onClick = { editor.navigator.openProject(name) }, enabled = !editor.busy,
                 leadingContent = { Symbol(if (descriptions.isEmpty()) R.drawable.folder else R.drawable.projects) },
                 supportingContent = { Text(subtitle) }, trailingContent = { Symbol(R.drawable.next) }) {
                 Text(name, fontWeight = FontWeight.Medium)
@@ -122,86 +119,54 @@ private fun PageTitle(value: String) {
 
 @Composable
 internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder) {
-    val form = editor.projects.creation
-    val task = editor.session.project.task
-    val board = editor.session.lists.board
-    val project = editor.session.project.name
-    var confirm by rememberSaveable { mutableStateOf(false) }
-    fun close() {
-        if (editor.busy) return
-        if (form != null && (form.title.isNotEmpty() || form.customPath != null)) confirm = true
-        else editor.navigator.projectBack()
-    }
-    BackHandler { close() }
-    if (confirm) ConfirmLeave("Данные формы будут потеряны.", { confirm = false }) {
-        confirm = false
-        editor.navigator.projectBack()
-    }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val compact = form != null && maxHeight < 250.dp
-        Column(Modifier.fillMaxSize()) {
-            if (!compact) Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp).heightIn(min = 56.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                IconButton(::close, enabled = !editor.busy) {
-                    if (form == null) Icon(painterResource(R.drawable.back), "Назад") else Icon(painterResource(R.drawable.close), "Закрыть")
-                }
-                val label = when {
-                    form != null -> if (form.task) "Новая задача" else if (form.note) "Новая заметка" else "Новый проект"
-                    task != null -> project.orEmpty()
-                    else -> "Проекты"
-                }
-                Text(label, Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val description = project?.let { board?.description(it) }
-                if (form == null && task != null) CardMenu("Удалить задачу…", !editor.busy,
-                    { editor.navigator.reveal(task.note.path) }, removable = !task.locked) {
-                    editor.trash.send(TrashIntent.Ask(task.note.version))
-                } else if (form == null && description != null) CardMenu("Удалить проект…", !editor.busy,
-                    { editor.navigator.reveal(description.path) }) {
-                    editor.trash.send(TrashIntent.Ask(description.version))
-                }
+    val place = editor.session.place ?: return
+    val board = editor.session.board
+    val project = place.project
+    val task = editor.session.task
+    val navigator = editor.navigator
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(navigator::back, enabled = !editor.busy) { Icon(painterResource(R.drawable.back), "Назад") }
+            Text(if (task != null) project.orEmpty() else "Проекты", Modifier.weight(1f).padding(start = 8.dp),
+                style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val description = project?.let { board?.description(it) }
+            if (task != null) CardMenu("Удалить задачу…", !editor.busy, { navigator.reveal(task.path) },
+                removable = editor.session.details?.obstacle == null) {
+                editor.trash.send(TrashIntent.Ask(task.version))
+            } else if (description != null) CardMenu("Удалить проект…", !editor.busy, { navigator.reveal(description.path) }) {
+                editor.trash.send(TrashIntent.Ask(description.version))
             }
-            if (editor.message.isNotEmpty() && !compact) Text(editor.message, Modifier.fillMaxWidth()
-                .heightIn(max = 112.dp).verticalScroll(rememberScrollState()).padding(16.dp)
-                .semantics { liveRegion = LiveRegionMode.Polite },
-                color = if (form == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
-            when {
-                form != null -> CreationForm(editor, form, compact, ::close)
-                board == null && editor.checker.reading != null -> ReadingNotice(editor.checker)
-                project == null -> if (editor.session.project.loose) {
-                    if (board == null) Button({ editor.navigator.openLoose() }, Modifier.padding(20.dp), enabled = !editor.busy) {
-                        Text("Повторить чтение")
-                    } else lists.SaveableStateProvider("loose") { LoosePage(editor, board) }
-                }
-                board == null || board.project != project ->
-                    Button({ editor.projects.open(project) }, Modifier.padding(20.dp), enabled = !editor.busy) {
-                        Text("Повторить чтение")
-                    }
-                task != null -> lists.SaveableStateProvider("task/" + task.note.version.noteId) {
-                    TaskCard(editor.projects, task, board)
-                }
-                project in editor.session.project.atNotes -> lists.SaveableStateProvider("notes/$project") { NotesPage(editor, board, project) }
-                else -> lists.SaveableStateProvider("project/$project") { BacklogPage(editor.projects, board, project) }
-            }
+        }
+        if (editor.message.isNotEmpty()) Text(editor.message, Modifier.fillMaxWidth()
+            .heightIn(max = 112.dp).verticalScroll(rememberScrollState()).padding(16.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        when {
+            board == null && editor.session.reading != null -> ReadingNotice(editor)
+            board == null || project != null && board.project != project ->
+                Button(navigator::again, Modifier.padding(20.dp), enabled = !editor.busy) { Text("Повторить чтение") }
+            project == null -> lists.SaveableStateProvider("loose") { LoosePage(editor, board) }
+            task != null -> lists.SaveableStateProvider("task/" + task.version.noteId) { TaskCard(editor, task, board) }
+            place.route is Route.Notes -> lists.SaveableStateProvider("notes/$project") { NotesPage(editor, board, project) }
+            else -> lists.SaveableStateProvider("project/$project") { BacklogPage(editor, board, project) }
         }
     }
 }
 
 /** The name of the project and the choice between its two lists. The choice stays in sight. */
 @OptIn(ExperimentalMaterial3Api::class)
-private fun LazyListScope.projectHead(projects: ProjectController, board: Backlog, project: String, notes: Boolean) {
+private fun LazyListScope.projectHead(editor: Editor, board: Backlog, project: String, notes: Boolean) {
     item(key = "/title") { PageTitle(project) }
     stickyHeader(key = "/tabs") {
         SecondaryTabRow(if (notes) 1 else 0, containerColor = MaterialTheme.colorScheme.surface) {
-            Tab(!notes, { projects.prefer(project, notes = false) }, text = { Text("Бэклог · ${board.openTasks.size}") })
-            Tab(notes, { projects.prefer(project, notes = true) }, text = { Text("Заметки · ${board.filedCount}") })
+            Tab(!notes, { editor.navigator.prefer(project, notes = false) }, text = { Text("Бэклог · ${board.openTasks.size}") })
+            Tab(notes, { editor.navigator.prefer(project, notes = true) }, text = { Text("Заметки · ${board.filedCount}") })
         }
     }
     if (board.destination == null) item(key = "/hint") {
         Column(Modifier.padding(top = 8.dp)) {
             Notice(board.destinationHint.orEmpty())
-            if (!board.hasDescription(project)) TextButton({ projects.beginCreation(NewCard(title = project)) },
-                Modifier.padding(horizontal = 8.dp), enabled = !projects.busy) { Text("Создать описание") }
+            if (!board.hasDescription(project)) TextButton({ editor.forms.propose(FormKind.Project, title = project) },
+                Modifier.padding(horizontal = 8.dp), enabled = !editor.busy) { Text("Создать описание") }
         }
     }
 }
@@ -210,7 +175,7 @@ private fun LazyListScope.projectHead(projects: ProjectController, board: Backlo
 private fun NoteLine(
     editor: Editor, row: NoteRow, focus: FocusRequester, icon: Int = R.drawable.file, action: (@Composable () -> Unit)? = null
 ) {
-    ListItem(onClick = { editor.notes.open(row.note.path) }, enabled = !editor.busy,
+    ListItem(onClick = { editor.navigator.open(row.note.path) }, enabled = !editor.busy,
         modifier = if (row.note.version.noteId == editor.session.origin) Modifier.focusRequester(focus) else Modifier, leadingContent = { Symbol(icon) },
         supportingContent = row.detail?.let { { Text(it) } }, trailingContent = action ?: { Symbol(R.drawable.next) }) {
         Text(row.title, fontWeight = FontWeight.Medium, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -242,7 +207,7 @@ private fun NotesPage(editor: Editor, board: Backlog, project: String) {
     }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 104.dp)) {
-            projectHead(editor.projects, board, project, notes = true)
+            projectHead(editor, board, project, notes = true)
             if (board.tags.isNotEmpty()) item(key = "/tags") {
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 4.dp).selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -269,10 +234,7 @@ private fun NotesPage(editor: Editor, board: Backlog, project: String) {
             }
             end()
         }
-        val destination = board.destination
-        if (destination != null && !editor.busy) AddButton("Заметка") {
-            editor.projects.beginCreation(NewCard(ProjectChoice(project, destination), note = true))
-        }
+        if (board.destination != null && !editor.busy) AddButton("Заметка") { editor.forms.propose(FormKind.Note) }
     }
 }
 
@@ -301,13 +263,13 @@ private fun LoosePage(editor: Editor, board: Backlog) {
 
 /** Asked over the open note or over the list without projects. */
 @Composable
-internal fun ProjectQuestion(projects: ProjectController, form: ProjectController.Asking) {
-    Picker("Проект для «${form.note.displayTitle}»", form.choices, form.choices.find { it.name == form.note.project }, { it.name },
-        { projects.asking = null }, form.note.assignHint, projects::assignToNew, projects::assign)
+internal fun ProjectQuestion(editor: Editor, form: Asking) {
+    Picker("Проект для «${form.note.displayTitle}»", form.board.receivers, form.note.project, { it }, editor.projects::keep, form.note.assignHint,
+        create = { editor.forms.propose(FormKind.Project, assign = form.note.version.noteId) }) { editor.projects.assign(form.note.version.noteId, it) }
 }
 
 @Composable
-private fun BacklogPage(projects: ProjectController, board: Backlog, project: String) {
+private fun BacklogPage(editor: Editor, board: Backlog, project: String) {
     val duplicate = remember(board) {
         (board.openTasks + board.doneTasks).mapNotNull { board.note(it.change.expected.noteId)?.displayTitle }
             .groupingBy { it }.eachCount().filterValues { it > 1 }.keys
@@ -316,7 +278,7 @@ private fun BacklogPage(projects: ProjectController, board: Backlog, project: St
         // In large letters the priority goes under the title.
         val large = LocalDensity.current.fontScale > 1.3f
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = if (board.destination == null) 24.dp else 104.dp)) {
-            projectHead(projects, board, project, notes = false)
+            projectHead(editor, board, project, notes = false)
             fun group(title: String, rows: List<TaskRow>) {
                 item { Heading("$title · " + rows.size) }
                 items(rows, key = { it.change.expected.noteId }) { row ->
@@ -327,8 +289,8 @@ private fun BacklogPage(projects: ProjectController, board: Backlog, project: St
                         Text(note.priority?.token ?: "—", Modifier.semantics { contentDescription = note.priority.spoken },
                             color = accent(note.priority), style = MaterialTheme.typography.labelLarge)
                     }
-                    Row(Modifier.fillMaxWidth().clickable(enabled = !projects.busy, onClickLabel = "Открыть задачу", role = Role.Button) {
-                        projects.open(project, id)
+                    Row(Modifier.fillMaxWidth().clickable(enabled = !editor.busy, onClickLabel = "Открыть задачу", role = Role.Button) {
+                        editor.navigator.openTask(project, id)
                     }.heightIn(min = 64.dp).padding(horizontal = 20.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                         verticalAlignment = Alignment.CenterVertically) {
@@ -349,16 +311,13 @@ private fun BacklogPage(projects: ProjectController, board: Backlog, project: St
             if (board.openTasks.isEmpty() && board.doneTasks.isEmpty()) item { Notice("Здесь пока нет задач.") }
             end()
         }
-        val destination = board.destination
-        if (destination != null && !projects.busy) AddButton("Задача") {
-            projects.beginCreation(NewCard(ProjectChoice(project, destination)))
-        }
+        if (board.destination != null && !editor.busy) AddButton("Задача") { editor.forms.propose(FormKind.Task) }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun <T> Picker(
+internal fun <T> Picker(
     title: String, options: List<T>, selected: T?, label: (T) -> String, dismiss: () -> Unit,
     hint: String? = null, create: (() -> Unit)? = null, choose: (T) -> Unit
 ) {
@@ -401,41 +360,34 @@ private fun PropertyRow(icon: Int, label: String, value: String, enabled: Boolea
 private enum class Field { STATUS, PRIORITY, PROJECT }
 
 @Composable
-private fun TaskCard(projects: ProjectController, details: TaskDetails, board: Backlog) {
-    val note = details.note
+private fun TaskCard(editor: Editor, note: KnowledgeNote, board: Backlog) {
+    val projects = editor.projects
+    val details = editor.session.details
+    val locked = details?.obstacle != null
     val status = requireNotNull(note.status)
-    val version = note.version
     val project = requireNotNull(note.project)
-    val enabled = !projects.busy && !details.locked
+    val enabled = !editor.busy && !locked
     val color = MaterialTheme.colorScheme.primary
-    var field by remember(version) { mutableStateOf<Field?>(null) }
-    val choices = remember(board) { board.choices() }
-    fun apply(change: WorkflowCommand, name: String = project) = projects.open(name, version.noteId, change)
+    var field by remember(note.version) { mutableStateOf<Field?>(null) }
     val dismiss = { field = null }
     when (field) {
-        Field.STATUS -> Picker("Статус", TaskStatus.entries, status, { it.caption }, dismiss) {
-            apply(ChangeStatus(version, it))
-        }
-        Field.PRIORITY -> Picker("Приоритет", Priority.entries, note.priority, { it.caption }, dismiss) {
-            apply(ChangePriority(version, it))
-        }
-        Field.PROJECT -> Picker("Проект", choices, choices.find { it.name == project }, { it.name }, dismiss) {
-            apply(AssignProject(version, it.description), it.name)
-        }
+        Field.STATUS -> Picker("Статус", TaskStatus.entries, status, { it.caption }, dismiss) { projects.set(note, it) }
+        Field.PRIORITY -> Picker("Приоритет", Priority.entries, note.priority, { it.caption }, dismiss) { projects.set(note, it) }
+        Field.PROJECT -> Picker("Проект", board.receivers, project, { it }, dismiss) { projects.assign(note.version.noteId, it) }
         null -> Unit
     }
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
             PageTitle(note.displayTitle)
-            if (details.locked) Notice("Есть черновик. Сохраните изменения в редакторе перед сменой свойств.")
+            if (locked) Notice("Есть черновик. Сохраните изменения в редакторе перед сменой свойств.")
             PropertyRow(status.icon, "Статус", status.caption, enabled, color) { field = Field.STATUS }
             PropertyRow(R.drawable.flag, "Приоритет", note.priority?.caption ?: "Не задан", enabled,
                 accent(note.priority)) { field = Field.PRIORITY }
             PropertyRow(R.drawable.projects, "Проект", project, enabled, color) { field = Field.PROJECT }
             Heading("Текст карточки")
-            if (details.body.isNotEmpty()) Text(details.body, Modifier.padding(horizontal = 20.dp),
+            if (!details?.text.isNullOrEmpty()) Text(details.text, Modifier.padding(horizontal = 20.dp),
                 maxLines = 12, overflow = TextOverflow.Ellipsis)
-            TextButton(projects::openTaskFile, Modifier.padding(horizontal = 8.dp), enabled = !projects.busy) {
+            TextButton(editor.navigator::openFile, Modifier.padding(horizontal = 8.dp), enabled = !editor.busy) {
                 Text("Открыть в редакторе")
             }
             Notice(note.path)
@@ -443,77 +395,9 @@ private fun TaskCard(projects: ProjectController, details: TaskDetails, board: B
         val done = status == TaskStatus.DONE
         Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
             Box(Modifier.fillMaxWidth().aboveBar().padding(horizontal = 20.dp, vertical = 10.dp), Alignment.Center) {
-                Button({ apply(ChangeStatus(version, if (done) TaskStatus.OPEN else TaskStatus.DONE)) }, Modifier.widthIn(max = 420.dp).fillMaxWidth(),
+                Button({ projects.set(note, if (done) TaskStatus.OPEN else TaskStatus.DONE) }, Modifier.widthIn(max = 420.dp).fillMaxWidth(),
                     enabled = enabled) { Text(if (done) "Вернуть в открытые" else "Закрыть задачу") }
             }
         }
-    }
-}
-
-@Composable
-private fun CreationForm(editor: Editor, form: NewCard, compact: Boolean, close: () -> Unit) {
-    val vault = (editor.session.storage as WorkingBrowser).identity
-    val created = form.created(editor.session.lists.board)
-    val pathError = if (created != null) null else form.pathError(vault, editor.session.lists.board)
-    val titleError = if (created != null) null else form.titleError(editor.session.lists.board)
-    val command = if (created == null && pathError == null && titleError == null) form.command(vault) else null
-    val enabled = !editor.busy && created == null
-    val choices = remember(editor.session.lists.board) { editor.session.lists.board?.choices().orEmpty() }
-    var choose by remember { mutableStateOf(false) }
-    val focus = LocalFocusManager.current
-    if (choose) Picker("Проект", choices, form.project, { it.name }, { choose = false }) {
-        editor.projects.creation = form.copy(project = it)
-    }
-    val submit: @Composable (Modifier) -> Unit = { modifier ->
-        val project = created?.project
-        if (created != null && project != null) Button({
-            editor.projects.open(project, created.version.noteId.takeIf { form.task },
-                noteId = created.version.noteId.takeIf { form.note }, assign = form.assign)
-        }, modifier, enabled = !editor.busy) {
-            Text(if (form.task) "Открыть задачу" else if (form.note) "Открыть заметку" else if (form.assign != null) "Добавить заметку в проект" else "Открыть проект")
-        } else Button({
-            focus.clearFocus()
-            if (command != null) editor.projects.open(form.project?.name ?: form.title.trim(), command = command)
-        }, modifier, enabled = enabled && command != null) {
-            Text(if (form.task) "Создать задачу" else if (form.note) "Создать заметку" else "Создать проект")
-        }
-    }
-    val scroll = rememberScrollState()
-    LaunchedEffect(editor.message) {
-        if (editor.message.isNotEmpty()) {
-            focus.clearFocus()
-            scroll.scrollTo(0)
-        }
-    }
-    Column(Modifier.fillMaxSize().aboveBar()) {
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (compact) {
-                TextButton(close) { Text("Назад") }
-                if (editor.message.isNotEmpty()) Text(editor.message, color = MaterialTheme.colorScheme.error)
-            }
-            if (form.project != null) OutlinedButton({ choose = true }, Modifier.fillMaxWidth(), enabled && choices.isNotEmpty()) {
-                Text("Проект   ·   " + form.project.name, Modifier.weight(1f))
-                Symbol(R.drawable.expand)
-            }
-            OutlinedTextField(form.title, { text -> editor.projects.edit(form) { it.copy(title = text) } }, Modifier.fillMaxWidth(),
-                enabled = enabled, singleLine = true, label = { Text(if (form.project != null) "Заголовок" else "Название") },
-                isError = titleError != null, supportingText = titleError?.let { { Text(it) } })
-            if (form.task) {
-                Text("Приоритет", color = MaterialTheme.colorScheme.primary)
-                Options(Priority.entries.map { it.token }, form.priority?.ordinal ?: -1, enabled) {
-                    editor.projects.creation = form.copy(priority = Priority.entries[it])
-                }
-            }
-            OutlinedTextField(form.path, { text -> editor.projects.edit(form) { it.copy(customPath = text) } }, Modifier.fillMaxWidth(),
-                enabled = enabled, singleLine = true, label = { Text("Путь от корня") },
-                isError = pathError != null, supportingText = pathError?.let { { Text(it) } })
-            if (compact) submit(Modifier)
-            Notice(if (form.task) "Задача появится в группе «Открытые»."
-                else if (form.note) "Заметка откроется в редакторе. Папка должна существовать."
-                else if (form.assign != null) "Этот файл станет описанием проекта. Выбранная заметка сразу попадёт в него, её файл останется на месте."
-                else "Этот файл станет описанием проекта. Выберите существующую папку или оставьте файл в корне.")
-        }
-        if (!compact) submit(Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
     }
 }

@@ -5,10 +5,11 @@ import androidx.compose.ui.text.input.TextFieldValue
 import com.ifyou.axonory.files.PrivateFiles
 import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.files.checked
+import com.ifyou.axonory.files.list
+import com.ifyou.axonory.files.open
 import com.ifyou.axonory.notes.*
 import com.ifyou.axonory.sample.Sample
 import com.ifyou.axonory.storage.*
-import com.ifyou.axonory.ui.projects.isCard
 import com.ifyou.axonory.vault.*
 import java.io.File
 import java.util.UUID
@@ -140,32 +141,14 @@ class NoteStateTest {
         assertEquals(TextRange.Zero, TextFieldValue("один", TextRange(2)).withText("другое").selection)
     }
 
-    @Test fun cardIsOfferedForSavedTasksOnly() {
-        assertTrue(doc.describe()!!.isCard)
-        val source = store.vault.readSource(path).checked().document!!
-        val plain = source.save(source.body.replace("type: task", "type: note")).document
-        assertFalse(plain.describe()!!.isCard)
-        assertEquals(doc.version!!.noteId, plain.describe()!!.version.noteId)
-    }
-
-    @Test fun pathFormSuggestsAFreeNameAndKeepsTheReason() {
-        val vault = store.vault.identity
-        val first = PathForm.create("Лес", store.list("Лес"))
-        assertEquals("Лес/Новая заметка.md", first.path)
-        assertEquals("Новая заметка", first.input.text.substring(first.input.selection.start, first.input.selection.end))
-        store.vault.create(first.path, "").checked()
-        assertEquals("Лес/Новая заметка 2.md", PathForm.create("Лес", store.list("Лес")).path)
-        assertTrue(first.ready(vault))
-        assertFalse(first.copy(input = TextFieldValue("Лес/план")).ready(vault))
-        assertNotNull(first.copy(input = TextFieldValue("../план.md")).problem(vault))
-        val move = PathForm.move(doc.id)
-        assertFalse(move.ready(vault))
-        assertTrue(move.copy(input = TextFieldValue("План.md ")).ready(vault))
-        assertEquals("занят", move.copy(error = "занят").problem(vault))
-        val renaming = PathForm.move(doc.id, "Кедр.md")
-        assertEquals("Лес/Кедр.md", renaming.path)
-        assertTrue(renaming.ready(vault) && !renaming.changed)
-        assertFalse(renaming.copy(input = TextFieldValue(path)).ready(vault))
+    @Test fun markFindsItsPlaceInAnotherText() {
+        val mark = Mark(null, "один два", TextRange(5), 3)
+        assertEquals(TextRange(9), mark.on("---\nодин два").selection)
+        // The caret is lost with its text, the first visible character still tells where the page was.
+        assertEquals(TextRange(3), mark.on("совсем другое").selection)
+        assertEquals(TextRange(2), Mark(null, null, TextRange(7), 1).on("но").selection)
+        assertTrue(mark.of(doc))
+        assertFalse(Mark("другая", "", TextRange.Zero, 0).of(doc))
     }
 
     @Test fun ancestorsLeadToTheRoot() {

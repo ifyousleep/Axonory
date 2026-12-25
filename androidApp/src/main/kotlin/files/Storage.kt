@@ -8,6 +8,7 @@ import android.provider.DocumentsContract.Document as D
 import com.ifyou.axonory.notes.*
 import com.ifyou.axonory.storage.*
 import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.window.Browser
 import java.io.File
 import java.nio.file.Files
 import java.security.MessageDigest
@@ -18,7 +19,23 @@ private fun folderFor(root: File, directoryKey: String): File {
     return root.resolve(key).also { check(it.isDirectory || it.mkdirs()) }
 }
 
+/** Files that can only be read and edited, so most of what a window asks of its notes is refused. */
+private class PlainNotes(private val files: Storage) : Notes {
+    override val identity get() = files.identity
+    private fun result(read: () -> VaultResult) = runCatching(read).getOrElse { VaultResult(Status.FAILED) }
+    private val refused get() = VaultResult(Status.FAILED)
+    override fun list(folder: String) = result { VaultResult(Status.OK, items = files.list(folder)) }
+    override fun folders() = emptyList<String>()
+    override fun read(path: String) = result { VaultResult(Status.OK, files.open(path)) }
+    override fun readSource(path: String) = refused
+    override fun create(path: String, text: String) = refused
+    override fun rename(version: Version, path: String) = refused
+}
+
 abstract class Storage(private val drafts: File, final override val identity: String) : Vault, Browser {
+    final override val key get() = identity
+    final override val notes: Notes = PlainNotes(this)
+    final override val portable get() = false
     abstract override val label: String
     abstract fun entries(folder: String): List<Item>
     abstract fun read(id: DocumentId): String?
@@ -28,7 +45,7 @@ abstract class Storage(private val drafts: File, final override val identity: St
         return folderFor(drafts, id.directoryKey).resolve(id.draftName)
     }
 
-    override fun list(folder: String): List<Item> {
+    fun list(folder: String): List<Item> {
         require(Paths.validFolder(folder))
         val key = Paths.directoryKey(identity, folder)
         val items = entries(folder)
@@ -36,7 +53,7 @@ abstract class Storage(private val drafts: File, final override val identity: St
         return checkNotNull(Paths.listing(items, names))
     }
 
-    override fun open(path: String): Document {
+    fun open(path: String): Document {
         val id = requireNotNull(Paths.document(identity, path))
         val draft = checkpoint(id)
         val data = if (Files.notExists(draft.toPath())) null else DemoFile(draft).read()

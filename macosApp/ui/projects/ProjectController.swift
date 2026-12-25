@@ -1,19 +1,29 @@
 import SwiftUI
 import VaultCore
 
-/// Tasks and the projects that take them.
-@Observable final class ProjectController {
+/// Tasks and the projects that take them. The commands belong to the shared store.
+final class ProjectController {
+    let store: CardStore
     private let session: Session
-    private let navigator: Navigator
     private let writer: Writer
 
-    init(_ session: Session, _ navigator: Navigator) { (self.session, self.navigator, writer) = (session, navigator, session.writer) }
-
-    /// Projects with a single valid description. The core offers them and checks again.
-    func receiving(_ project: Exact) -> Version? {
-        session.board?.destinations.first { $0.project.map(Exact.init) == project }?.version
+    init(_ session: Session) {
+        (self.session, writer) = (session, session.writer)
+        store = CardStore(window: session.window)
+        store.watch(state: { _ in }, label: { [writer] in
+            switch $0 {
+            case is CardLabelSaved: writer.announce("Изменение сохранено")
+            case let unsaved as CardLabelUnsaved:
+                if unsaved.blamed, writer.doc == nil { writer.message = "" } // the source has no place for the reason
+                writer.announce("Изменение не подтверждено")
+            case let assigned as CardLabelAssigned: writer.message = TextsKt.assignedText(project: assigned.project, bare: assigned.bare)
+            case is CardLabelUnassigned: writer.message = TextsKt.NOT_ASSIGNED
+            default: break
+            }
+        })
     }
 
+    /// Projects with a single valid description. The core offers them and checks again.
     var receivers: [Exact] { session.lists.receivers }
 
     /// The note whose project can be chosen: the open file or the row of a list.
@@ -36,59 +46,15 @@ import VaultCore
             || writer.locked && writer.doc?.version?.noteId == note.version.noteId
     }
 
-    func set(_ note: KnowledgeNote, status: TaskStatus) {
-        if note.status != status { change(note, ChangeStatus(expected: note.version, target: status)) }
-    }
-
-    func set(_ note: KnowledgeNote, priority: Priority) {
-        if note.priority != priority { change(note, ChangePriority(expected: note.version, target: priority)) }
-    }
-
+    func set(_ note: KnowledgeNote, status: TaskStatus) { store.accept(intent: CardIntentStatus(note: note, status: status)) }
+    func set(_ note: KnowledgeNote, priority: Priority) { store.accept(intent: CardIntentUrgency(note: note, priority: priority)) }
     func toggle(_ note: KnowledgeNote) { set(note, status: note.status == .done ? .open : .done) }
 
-    /// The same command for the card, the menus and a drop on a project.
+    /// The same command for the card, the menus and a drop on a project. False when nothing can come of it.
     @discardableResult
     func assign(_ id: String, to project: Exact) -> Bool {
-        guard !writer.busy, let board = session.board, let place = session.place, let note = board.note(id: id),
-              note.type == "task" || note.assignable, note.project.map(Exact.init) != project,
-              let target = receiving(project) else { return false }
-        var next = place
-        let rows = Session.rows(place, board, tag: session.tag)
-        let task = note.type == "task"
-        if place.pick == .card(id) {
-            let index = rows.firstIndex(of: id) ?? rows.count
-            next.pick = (index + 1 < rows.count ? rows[index + 1] : index > 0 ? rows[index - 1] : nil).map(Pick.card)
-            next.source = false
-        }
-        change(note, AssignProject(expected: note.version, project: target), to: next) { [self] in
-            // In a folder the file stays where it is.
-            if session.showsFiles { return writer.message = TextsKt.assignedText(project: project.text, bare: note.bare) }
-            // A list is gone together with its last row, unless it is a project with a description.
-            guard session.place?.route == place.route else {
-                return navigator.go(task ? .project(project) : .notes(project), .card(id), focus: .list)
-            }
-            session.left(id, for: project, task: task, bare: note.bare)
-            session.focus(.list)
-        }
+        guard !writer.busy, session.place != nil, session.state.assignable(id: id, project: project.text) else { return false }
+        store.accept(intent: CardIntentAssign(id: id, project: project.text))
         return true
-    }
-
-    private func change(_ note: KnowledgeNote, _ command: WorkflowCommand, to next: Place? = nil,
-                        done: @escaping () -> Void = {}) {
-        guard !writer.busy else { return }
-        let id = note.version.noteId
-        session.clearTrouble()
-        session.clearMoved()
-        navigator.run(command, to: next) { [self] rejected in
-            guard rejected else {
-                writer.announce("Изменение сохранено")
-                return done()
-            }
-            if session.place?.pick == .card(id), session.failure == nil {
-                session.explain(id, "Показаны значения из файла. Если есть черновик, сначала сохраните его.")
-                if writer.doc == nil { writer.message = "" } // the source has no place for the reason
-            }
-            writer.announce("Изменение не подтверждено")
-        }
     }
 }

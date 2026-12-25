@@ -8,11 +8,12 @@ let registryLimit = Int(VaultFolder.shared.REGISTRY_LIMIT)
 extension VaultResult {
     func checked() throws -> VaultResult {
         guard status == .ok else {
-            throw NSError(domain: "Vault", code: 1, userInfo: [NSLocalizedDescriptionKey:
-                (status == .conflict ? "Файл изменился или путь занят." : "Операция не подтверждена.")
-                    + (problem.map { " " + $0.text } ?? "")])
+            throw NSError(domain: "Vault", code: 1, userInfo: [NSLocalizedDescriptionKey: reason])
         }
         return self
+    }
+    var reason: String {
+        (status == .conflict ? "Файл изменился или путь занят." : "Операция не подтверждена.") + (problem.map { " " + $0.text } ?? "")
     }
 }
 

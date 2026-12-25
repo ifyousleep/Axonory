@@ -14,17 +14,3 @@ import VaultCore
 
     func send(_ intent: Intent) { feature.accept(intent: intent) }
 }
-
-/// The writer as the shared stores see it.
-class WriterQueue: Queue {
-    let writer: Writer
-    init(_ writer: Writer) { self.writer = writer }
-
-    var busy: Bool { writer.busy }
-    func step(attempt: Attempt, work: @escaping () -> Then?, failed: @escaping () -> Void) {
-        writer.transition({
-            guard let then = work() else { throw CocoaError(.fileReadUnknown) }
-            return then
-        }, failed: failed) { $0.show() }
-    }
-}

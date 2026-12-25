@@ -5,7 +5,6 @@ import VaultCore
 @Observable final class VaultController {
     private let session: Session
     private let notes: NoteController
-    private let navigator: Navigator
     private let inbox: InboxController
     private let forms: FormController
     private let writer: Writer
@@ -17,8 +16,8 @@ import VaultCore
     /// The question before a vault leaves the list.
     var loss: VaultLoss?
 
-    init(_ session: Session, _ notes: NoteController, _ navigator: Navigator, _ inbox: InboxController, _ forms: FormController) {
-        (self.session, self.notes, self.navigator, self.inbox, self.forms, writer) = (session, notes, navigator, inbox, forms, session.writer)
+    init(_ session: Session, _ notes: NoteController, _ inbox: InboxController, _ forms: FormController) {
+        (self.session, self.notes, self.inbox, self.forms, writer) = (session, notes, inbox, forms, session.writer)
     }
 
     func name(_ id: String) -> String { links[id]?.name ?? WorkingBrowser.name(id) }
@@ -33,43 +32,73 @@ import VaultCore
     }
 
     private func enter(_ selection: Selection, leaving left: String) {
-        let old = session.store
-        var known: [String]?
-        writer.transition({ () -> (Connection, BoardController?, Screen)? in
-            known = try VaultFiles.ids()
-            guard let next = try VaultFiles.connect(selection, from: old) else { return nil }
-            known = try VaultFiles.ids()
+        session.send(WindowIntentEnter(door: VaultDoor(self, selection, left, from: session.store)))
+    }
+
+    /// The way into the chosen vault.
+    private final class VaultDoor: Door {
+        private let vaults: VaultController
+        private let selection: Selection, left: String, old: Browser?
+        private var known: [String]?
+        private var next: Connection?
+
+        init(_ vaults: VaultController, _ selection: Selection, _ left: String, from old: Browser?) {
+            (self.vaults, self.selection, self.left, self.old) = (vaults, selection, left, old)
+        }
+
+        func open() throws -> Found {
+            do {
+                known = try VaultFiles.ids()
+                next = try VaultFiles.connect(selection, from: old)
+                known = try VaultFiles.ids()
+            } catch {
+                vaults.session.desk.trouble = error
+                throw error
+            }
+            guard let next else { return Found(arrival: nil) }
             let controller = (next.browser as? WorkingBrowser)?.scenarios()
             let start = Place(route: controller == nil ? .folder(Exact("")) : .inbox)
             let place = Place.load(next.key, from: .standard) ?? start
-            return (next, controller, try Navigator.read(next.browser, controller, place, look: .glance, lenient: true))
-        }, failed: { [self] in
-            know(known)
-            if case .restore = selection, writer.message.isEmpty || links[VaultFiles.last ?? ""] == nil {
-                writer.message = "Последнее хранилище не открылось. Выберите другое."
-            }
-        }) { [self] found in
-            know(known ?? [])
-            guard let (next, controller, screen) = found else { return }
+            return Found(arrival: Arrival(vault: OpenVault(next.key, next.browser), board: controller, place: place.core, others: [], atNotes: [],
+                                          whole: false, greeting: arrived))
+        }
+
+        private var arrived: String? {
+            guard case .open = selection, let folder = (next?.browser as? WorkingBrowser)?.folder else { return nil }
+            return "Хранилище открыто: " + (folder.path as NSString).abbreviatingWithTildeInPath + "."
+        }
+
+        func leaving() {
+            vaults.leave(for: next?.key, leaving: left) // a long import leaves time to type another thought
+        }
+
+        func entered(arrival: Arrival?, lists: BoardResult?) {
+            vaults.know(known ?? [])
+            guard let next else { return }
+            let writer = vaults.writer
             VaultFiles.last = next.key
-            enter(next.browser, next.key, controller, leaving: left) // a long import leaves time to type another thought
-            navigator.show(screen)
-            session.focus(.list)
+            vaults.session.focus(.list)
             if !next.report.isEmpty { writer.message = next.report }
-            if case .open = selection, let folder = session.location, writer.message.isEmpty {
-                let arrived = "Хранилище открыто: " + (folder.path as NSString).abbreviatingWithTildeInPath + "."
-                session.expect(arrived)
-                writer.message = session.board.map { arrived + " " + $0.summary } ?? arrived
+            if let arrived, writer.message.isEmpty {
+                writer.message = lists?.board.map { arrived + " " + $0.summary } ?? arrived
                 writer.announce(writer.message)
+            }
+        }
+
+        func failed() {
+            vaults.know(known)
+            if case .restore = selection, vaults.writer.message.isEmpty || vaults.links[VaultFiles.last ?? ""] == nil {
+                vaults.writer.message = "Последнее хранилище не открылось. Выберите другое."
             }
         }
     }
 
-    private func enter(_ store: Browser?, _ vault: String?, _ controller: BoardController?, leaving thought: String) {
+    /// Nothing that belongs to one vault may reach the next.
+    private func leave(for next: String?, leaving thought: String) {
         inbox.enter(leaving: thought)
         forms.enter()
         notes.marks = [:]
-        session.enter(store, vault, controller)
+        writer.vault = next
     }
 
     func askRemoval(_ id: String) {
@@ -95,8 +124,8 @@ import VaultCore
     }
 
     private func leave() {
-        notes.show(nil)
-        enter(nil, nil, nil, leaving: inbox.thought)
+        leave(for: nil, leaving: inbox.thought)
+        session.send(WindowIntentLeave.shared)
         writer.parted = true
     }
 
