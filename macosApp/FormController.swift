@@ -24,16 +24,22 @@ final class FormController: ObservableObject {
         folders = [Exact("")]
     }
 
-    func propose(_ kind: Form.Kind, title: String = "") {
+    func propose(_ kind: Form.Kind, title: String = "", assign: String? = nil) {
         guard session.working, !writer.busy, let vault = session.vault, let store = session.store else { return }
         var next = Form(kind: kind, vault: vault, title: title)
+        next.assign = assign
         if case .folder(let folder) = session.place?.route { next.folder = folder }
         if case .move(let version) = kind {
             next.folder = Exact(Paths.shared.parent(path: version.address.path))
-            next.custom = version.address.name
+            // A technical name gives way to a proposal, which the user sees before anything is renamed.
+            let note = writer.doc?.version == version ? writer.header : session.board?.note(id: version.noteId)
+            next.custom = note.map {
+                CardRules.shared.filedName(title: $0.displayTitle, project: $0.type == "task" ? $0.project : nil, note: version, board: session.board)
+            } ?? version.address.name
         }
-        let known = projects.receivers, current = session.place?.project.map(Exact.init) ?? inbox.receiver
-        next.project = current.flatMap { known.contains($0) ? $0 : nil } ?? (known.count == 1 ? known[0] : nil)
+        let known = projects.receivers, here = session.place?.project.map(Exact.init), current = next.task ? here ?? inbox.receiver : here
+        // A note may stay without a project, so nothing is guessed for it.
+        next.project = current.flatMap { known.contains($0) ? $0 : nil } ?? (next.task && known.count == 1 ? known[0] : nil)
         refused = nil
         form = next
         writer.read({ allFolders(store) }) { self.folders = $0 }
@@ -53,6 +59,7 @@ final class FormController: ObservableObject {
             }
             move()
             form?.folder = folder
+            form?.custom = writer.doc?.id.name // dragging asks for another folder only
         }
         return true
     }
@@ -67,13 +74,13 @@ final class FormController: ObservableObject {
         guard made(form) == nil else { return (nil, nil, nil) } // the file is there, nothing to correct
         let board = session.board
         var title: String?, project: String?
-        if form.titled {
-            title = CardRules.shared.titleFlaw(title: form.title, project: !form.task, board: board)?.text
+        if !form.isMove {
+            title = CardRules.shared.titleFlaw(title: form.title, project: form.isProject, board: board)?.text
         }
-        if form.task, board != nil {
+        if !form.isMove, !form.isProject, board != nil {
             if let name = form.project {
-                if projects.receiving(name) == nil { project = "Проект не принимает задачи. Проверьте, что описание у него одно." }
-            } else if projects.receivers.isEmpty { project = "Сначала создайте проект с описанием" }
+                if projects.receiving(name) == nil { project = "Проект не принимает новые записи. Проверьте, что описание у него одно." }
+            } else if form.task, projects.receivers.isEmpty { project = "Сначала создайте проект с описанием" }
         }
         // The folder has its own field here, so a separator can only be a mistake.
         if form.name.contains(where: { "/\\".contains($0) }) { return (title, project, "В имени файла нельзя / и \\") }
@@ -90,7 +97,7 @@ final class FormController: ObservableObject {
         switch form.kind {
         case .task: return !form.label.isEmpty && form.priority != nil && form.project.flatMap(projects.receiving) != nil
         case .project: return !form.label.isEmpty
-        case .note: return true
+        case .note: return form.project.map { !form.label.isEmpty && projects.receiving($0) != nil } ?? true
         case .move(let version): return !version.address.path.utf8.elementsEqual(form.path.utf8)
         }
     }
@@ -107,8 +114,12 @@ final class FormController: ObservableObject {
                                     noteId: form.id), Place(route: .project(name), pick: .card(form.id)))
         case .project:
             finish(form, CreateProject(destination: destination, name: form.label, noteId: form.id),
-                   Place(route: .project(Exact(form.label))))
-        case .note: place(form, in: own, moving: nil)
+                   form.assign == nil ? Place(route: .project(Exact(form.label))) : session.place ?? Place(route: .inbox))
+        case .note:
+            guard let name = form.project else { return place(form, in: own, moving: nil) }
+            guard let project = projects.receiving(name) else { return }
+            finish(form, CreateNote(destination: destination, project: project, title: form.label, noteId: form.id),
+                   Place(route: .notes(name), pick: .card(form.id)))
         case .move(let version): place(form, in: own, moving: version)
         }
     }
@@ -121,8 +132,9 @@ final class FormController: ObservableObject {
                     ?? "Создание не подтверждено. Проверьте имя, папку и список файлов перед повтором.")
             } else {
                 self.form = nil
-                session.wanted = .list
+                session.wanted = next.opensText ? .detail : .list
                 writer.announce("Создано")
+                if let id = form.assign { assign(id, to: Exact(form.label)) }
             }
         } failed: { self.refuse(self.writer.message) }
     }
@@ -139,7 +151,7 @@ final class FormController: ObservableObject {
             let free = (try? own.open(path)) == nil
             do {
                 _ = try (moving.map { own.notes.rename(version: $0, path: path) }
-                    ?? own.notes.create(path: path, text: "")).checked()
+                    ?? own.notes.create(path: path, text: form.label.isEmpty ? "" : "# \(form.label)\n")).checked()
             } catch {
                 // The confirmation may be lost after the write. A path that was free and is taken now is the answer.
                 guard free, (try? own.open(path)) != nil else { throw error }
@@ -163,7 +175,15 @@ final class FormController: ObservableObject {
     /// Opens what an unconfirmed attempt has made after all.
     func open(_ note: KnowledgeNote) {
         guard let name = note.project else { return }
+        let waiting = form?.assign
         form = nil
-        navigator.go(.project(Exact(name)), note.type == "task" ? .card(note.version.noteId) : nil, focus: .list)
+        // The project was asked for by a note that wants to be in it.
+        if let waiting { return assign(waiting, to: Exact(name)) }
+        let pick = Pick.card(note.version.noteId)
+        navigator.go(note.plain ? .notes(Exact(name)) : .project(Exact(name)), note.type == "project" ? nil : pick, focus: .list)
+    }
+
+    private func assign(_ id: String, to project: Exact) {
+        if !projects.assign(id, to: project) { writer.message = TextsKt.NOT_ASSIGNED }
     }
 }

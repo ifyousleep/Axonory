@@ -89,17 +89,23 @@ private fun pathProblem(vaultId: String, path: String) =
     CardRules.pathFlaw(vaultId, path, strict = false, portable = false, board = null, moving = null)?.text
 
 /** One form for a new note and for moving the open one. The core checks the folder and collisions. */
-internal data class PathForm(val initial: String, val moving: Boolean, val input: TextFieldValue, val error: String? = null) {
+internal data class PathForm(
+    val initial: String, val moving: Boolean, val input: TextFieldValue, val error: String? = null,
+    /** Where the note lies now. */
+    val current: String? = null
+) {
     val path get() = input.text.trim()
     val changed get() = input.text != initial
     fun problem(vaultId: String) = error ?: pathProblem(vaultId, path)
-    fun ready(vaultId: String) = path.isNotEmpty() && (!moving || path != initial) && pathProblem(vaultId, path) == null
+    fun ready(vaultId: String) = path.isNotEmpty() && path != current && pathProblem(vaultId, path) == null
 
     companion object {
         private fun form(path: String, moving: Boolean) = PathForm(path, moving,
             TextFieldValue(path, TextRange(path.length - path.substringAfterLast('/').length, path.length - 3)))
 
-        fun move(id: DocumentId) = form(id.path, true)
+        /** The name may be only a proposal. Nothing is renamed until the user agrees. */
+        fun move(id: DocumentId, name: String = id.name) =
+            form(Paths.child(id.folder, name), true).copy(current = id.path)
 
         fun create(folder: String, files: List<Item>): PathForm {
             val taken = files.map { it.name.lowercase() }.toSet()
@@ -119,7 +125,8 @@ internal data class Place(
     val vault: String?, val section: Section, val folder: String,
     val project: String? = null, val task: String? = null, val taskFromNote: Boolean = false, val review: String? = null,
     val note: String? = null, val source: Boolean = false,
-    val start: Int = 0, val end: Int = 0, val anchor: Int = 0
+    val start: Int = 0, val end: Int = 0, val anchor: Int = 0,
+    val loose: Boolean = false, val atNotes: Set<String> = emptySet()
 ) {
     fun bundle() = Bundle().apply {
         putString("vault", vault)
@@ -131,6 +138,8 @@ internal data class Place(
         putString("review", review)
         putString("note", note)
         putBoolean("source", source)
+        putBoolean("loose", loose)
+        putStringArray("atNotes", atNotes.toTypedArray())
         putIntArray("position", intArrayOf(start, end, anchor))
     }
 
@@ -140,7 +149,8 @@ internal data class Place(
             val position = data?.getIntArray("position")?.takeIf { it.size == 3 } ?: return null
             return Place(data.getString("vault"), section, data.getString("folder").orEmpty(), data.getString("project"),
                 data.getString("task"), data.getBoolean("taskFromNote"), data.getString("review"),
-                data.getString("note"), data.getBoolean("source"), position[0], position[1], position[2])
+                data.getString("note"), data.getBoolean("source"), position[0], position[1], position[2],
+                data.getBoolean("loose"), data.getStringArray("atNotes").orEmpty().toSet())
         }
     }
 }

@@ -27,7 +27,7 @@ private func cardDetails(_ store: Browser, _ note: KnowledgeNote) -> Details? {
 /// Child folders of the given folder and of each child, so that disclosure triangles are known in advance.
 private func level(_ store: Browser, _ folder: String) throws -> [Exact: [Exact]] {
     func children(_ path: String) throws -> [Exact] {
-        try store.list(path).filter(\.directory).map { Exact(Paths.shared.child(folder: path, name: $0.name)) }
+        try store.folders(path).map { Exact(Paths.shared.child(folder: path, name: $0)) }
     }
     let first = try children(folder)
     var result = [Exact(folder): first]
@@ -59,6 +59,7 @@ final class Navigator: ObservableObject {
             guard whole, let own = store as? WorkingBrowser else { return try store.open(path) }
             return try own.notes.readSource(path: path).checked().document!
         }
+        let place = place.whole
         var screen = Screen(place: place)
         if rescan { screen.result = controller?.show(project: place.project, change: nil) }
         switch place.route {
@@ -72,7 +73,7 @@ final class Navigator: ObservableObject {
                 if screen.doc == nil { screen.place.pick = nil }
             }
             screen.branches = try openBranches(store, to: folder.text)
-        case .project, .inbox, .problems, .trash:
+        case .project, .notes, .loose, .inbox, .problems, .trash:
             if place.route == .trash { screen.trash = controller?.trash().items }
             screen.branches = try openBranches(store, to: "")
             if case .card(let id) = place.pick, let note = (screen.result?.board ?? board)?.note(id: id) {
@@ -80,12 +81,13 @@ final class Navigator: ObservableObject {
                 if screen.doc == nil, place.project != nil { screen.details = cardDetails(store, note) }
             }
             screen.place.source = screen.doc != nil
+            if place.opensText, screen.doc == nil { screen.place.pick = nil }
         }
         return screen
     }
 
     func show(_ screen: Screen) {
-        if screen.place.route != session.place?.route { session.moved = nil }
+        if screen.place.route != session.place?.route { (session.moved, session.tag) = (nil, nil) }
         if screen.place != session.place { session.trouble = nil }
         session.details = screen.details
         session.trash = screen.trash
@@ -95,9 +97,19 @@ final class Navigator: ObservableObject {
         // Unsaved text stays in sight even when its file has left the list.
         let loose = screen.doc.map { $0.conflict || !same($0.initial, $0.body) } ?? false
         session.place = screen.place.source && loose ? screen.place : session.settled(screen.place)
+        // A new note may lack the tag, and its row has to be in sight.
+        if let tag = session.tag, case .card(let id) = session.place?.pick, let note = session.board?.note(id: id), !note.tags.contains(tag) {
+            session.tag = nil
+        }
         let doc = session.place?.pick == nil ? nil : screen.doc
         notes.show(doc, doc?.notice?.text ?? "")
         if let result = screen.result, screen.doc == nil, result.board != nil { writer.message = result.message }
+        switch session.place?.route {
+        case .notes(let name): session.atNotes.insert(name)
+        case .project(let name): session.atNotes.remove(name)
+        case .folder: session.browsing = true
+        default: break
+        }
         if case .folder(let folder) = screen.place.route { session.expanded.formUnion(ancestors(folder.text).map(Exact.init)) }
         session.remember()
     }
@@ -109,7 +121,7 @@ final class Navigator: ObservableObject {
     }
 
     func go(_ next: Place, focus: Column?, then: @escaping () -> Void = {}) {
-        let route = next.route
+        let next = next.whole, route = next.route
         writer.navigate { [self] in
             guard let store = session.store else { return }
             guard next != session.place else {
@@ -135,7 +147,7 @@ final class Navigator: ObservableObject {
     }
 
     var flips: Bool {
-        guard session.working, !writer.busy, let place = session.place, place.route != .trash, case .card = place.pick else { return false }
+        guard session.working, !writer.busy, let place = session.place, place.route != .trash, !place.opensText, case .card = place.pick else { return false }
         return !place.source || session.settled(place).pick != nil
     }
 
@@ -146,6 +158,13 @@ final class Navigator: ObservableObject {
         let start: Route? = section == 1 ? .inbox : section == 2 ? first : .folder(Exact(""))
         guard let next = session.last[section] ?? start.map({ Place(route: $0) }) else { return }
         go(next, focus: .list)
+    }
+
+    /// The folders leave the sidebar. The window goes back to the projects if it shows one of them.
+    func closeFiles() {
+        guard session.showsFiles else { return session.browsing = false }
+        let next = session.last[2] ?? Place(route: .inbox)
+        go(next, focus: .list) { self.session.browsing = false }
     }
 
     /// Opens the file behind a card.
@@ -160,6 +179,7 @@ final class Navigator: ObservableObject {
         PlainText.finish()
         var lists = place // the open note is read separately
         if case .note = place.pick { lists.pick = nil }
+        if place.opensText { lists.pick = nil }
         lists.source = false
         session.trouble = nil
         let controller = session.controller, doc = writer.doc, own = !writer.clean, text = writer.draft
@@ -196,7 +216,10 @@ final class Navigator: ObservableObject {
     /// Gives up the text after the last written draft.
     func discard() {
         guard !writer.busy else { return }
-        if session.place?.source == true { session.place?.source = false } else { session.place?.pick = nil }
+        if session.place?.source == true, session.place?.opensText != true { session.place?.source = false } else {
+            session.place?.pick = nil
+            session.place?.source = false
+        }
         notes.show(nil)
         session.remember()
         reload()

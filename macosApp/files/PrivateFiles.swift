@@ -27,6 +27,7 @@ final class WorkingBrowser: Browser {
     var label: String { folder?.lastPathComponent ?? WorkingBrowser.name(identity) }
     static func name(_ id: String) -> String { "Рабочий · " + id.prefix(8) }
     func list(_ folder: String) throws -> [Item] { try notes.list(folder: folder).checked().items }
+    func folders(_ folder: String) throws -> [String] { try notes.folders(folder: folder).checked().items.map(\.name) }
     func open(_ path: String) throws -> VaultCore.Document {
         guard let document = try notes.read(path: path).checked().document else { throw denied }
         return document

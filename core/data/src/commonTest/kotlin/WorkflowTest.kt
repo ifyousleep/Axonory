@@ -29,6 +29,35 @@ class WorkflowTest {
         StoreContract.verify { WorkingVault(disk).store }
     }
 
+    @Test fun projectIsAddedAboveTheTextAsItWas() {
+        val texts = listOf("# Лук\nхранить в сухом\n", "", "одна строка", "\uFEFFстрока\r\nвторая\r\n", "\n\n--- \nне заголовок",
+            "---\ntags: [еда]\n# слово\n---\nтекст", "---\n---\nтекст")
+        texts.forEachIndexed { i, text ->
+            assertEquals(Status.OK, vault.create("$i.md", text).status)
+            assertEquals(Status.OK, ws.rebuild())
+            val note = ws.index!!.query().single { it.path == "$i.md" }
+            assertEquals(i != 5, note.bare)
+            val saved = ws.execute(AssignProject(note.version, a)).saved
+            assertNotNull(saved, text)
+            val now = disk.files.getValue("${note.version.noteId}.md")
+            val line = "project: ${yamlString(name)}"
+            val expected = when (i) {
+                3 -> "\uFEFF---\r\n$line\r\n---\r\nстрока\r\nвторая\r\n"
+                5, 6 -> text.replaceFirst("---\n", "---\n$line\n")
+                else -> "---\n$line\n---\n$text"
+            }
+            assertContentEquals(expected.encodeToByteArray(), now.encodeToByteArray())
+            assertEquals(note.lead to name, ws.index!!.get(saved.noteId)!!.let { it.lead to it.project })
+            assertNotNull(ws.execute(AssignProject(saved, b)).saved)
+            assertEquals(expected.replace(yamlString(name), "'Дом'"), disk.files.getValue("${note.version.noteId}.md"))
+        }
+        assertEquals(ws.index!!.query(), restart().index!!.query())
+        // A header that cannot be read is never touched.
+        assertEquals(Status.OK, vault.create("x.md", "---\nкак: есть\nтекст").status)
+        assertEquals(Status.OK, ws.rebuild())
+        assertEquals(Status.FAILED, ws.execute(AssignProject(ws.index!!.query().single { it.path == "x.md" }.version, a)).status)
+    }
+
     @Test fun projectsAndCards() {
         assertTrue(board(name).openTasks.isEmpty())
         val v = ws.execute(create).saved!!
@@ -164,6 +193,33 @@ class WorkflowTest {
             assertEquals(after, note.version != v)
             assertEquals(note, restart().index!!.get(v.noteId))
         }
+    }
+
+    @Test fun interruptedAssignment() {
+        val text = "Тропа вдоль берега\n"
+        val v = vault.create("Тропа.md", text).document!!.version!!
+        val file = "${v.noteId}.md"
+        for (after in listOf(false, true)) {
+            assertEquals(Status.OK, ws.rebuild())
+            disk.fail = { if (after) it == "index" && disk.files[file] != text else it == file }
+            assertEquals(Status.ACCESS, ws.execute(AssignProject(v, b)).status)
+            disk.fail = { false }
+            assertEquals(Status.OK, ws.rebuild())
+            val note = ws.index!!.get(v.noteId)!!
+            assertEquals(after, note.project != null)
+            assertTrue(disk.files.getValue(file).endsWith(text))
+            assertEquals(note, restart().index!!.get(v.noteId))
+        }
+    }
+
+    @Test fun anotherCaseOfTheKeyIsNotAssigned() {
+        val text = "---\nProject: Сад\n---\nтекст"
+        val v = vault.create("Сад.md", text).document!!.version!!
+        assertEquals(Status.OK, ws.rebuild())
+        val note = ws.index!!.get(v.noteId)!!
+        assertTrue(note.plain && note.oddProject && !note.assignable)
+        assertEquals(Status.FAILED, ws.execute(AssignProject(v, b)).status)
+        assertEquals(text, disk.files["${v.noteId}.md"])
     }
 
     @Test fun quotedAssignmentAndInvalidProject() {

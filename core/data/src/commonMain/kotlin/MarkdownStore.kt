@@ -22,6 +22,8 @@ internal class MarkdownStore(private val vault: WorkingVault) : NoteStore {
         is NewNote.Project -> "---\ntype: project\nproject: ${yamlString(content.name)}\n---\n# ${content.name}\n"
         is NewNote.Task -> "---\ntype: task\ntitle: ${yamlString(content.title)}\nproject: ${yamlString(content.project)}\n" +
             "status: open\npriority: ${content.priority.token}\n---\n# ${content.title}\n"
+        is NewNote.Filed -> "---\ntype: note\ntitle: ${yamlString(content.title)}\nproject: ${yamlString(content.project)}\n" +
+            "status: filed\n---\n# ${content.title}\n"
         is NewNote.Thought -> "---\ntype: note\nstatus: inbox\n---\n" + content.text
     }
 
@@ -42,6 +44,8 @@ internal class MarkdownStore(private val vault: WorkingVault) : NoteStore {
         return result.written(patched)
     }
 
+    override fun move(version: Version, path: String) =
+        vault.rename(version, path).let { it.written(it.session?.registered) }
     override fun delete(version: Version) = vault.delete(version).written()
     override fun restore(version: Version) = vault.restore(version).let { it.written(it.session?.registered) }
     override fun purge(version: Version) = vault.purge(version).written()

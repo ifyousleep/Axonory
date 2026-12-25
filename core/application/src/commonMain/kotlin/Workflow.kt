@@ -18,7 +18,12 @@ data class CreateTask(
     val destination: DocumentId, val project: Version, val title: String, val priority: Priority,
     val noteId: String = Uuid.random().toString()
 ) : WorkflowCommand
+/** An empty note of a project, ready to be written. */
+data class CreateNote(
+    val destination: DocumentId, val project: Version, val title: String, val noteId: String = Uuid.random().toString()
+) : WorkflowCommand
 data class ChangePriority(val expected: Version, val target: Priority) : WorkflowCommand
+/** For tasks and notes. A thought from the Inbox needs a Triage. */
 data class AssignProject(val expected: Version, val project: Version) : WorkflowCommand
 data class Capture(val vaultId: String, val text: String, val noteId: String = Uuid.random().toString()) : WorkflowCommand
 /** The key belongs to the text. An unconfirmed thought is sent again with the same one, so a retry never makes a twin. */
@@ -26,9 +31,10 @@ data class Capture(val vaultId: String, val text: String, val noteId: String = U
 fun captureAgain(vaultId: String, text: String, unconfirmed: Capture?) =
     unconfirmed?.takeIf { it.vaultId == vaultId && it.text == text } ?: Capture(vaultId, text)
 enum class Classification { TASK, NOTE }
+/** With a path the note also gets a new name. Null leaves the file where it is. */
 data class Triage(
     val expected: Version, val project: Version, val kind: Classification, val title: String,
-    val priority: Priority? = null
+    val priority: Priority? = null, val path: String? = null
 ) : WorkflowCommand
 data class WriteResult(val status: Status, val saved: Version? = null)
 
@@ -71,7 +77,8 @@ class Trashed internal constructor(val version: Version, val removed: Long, note
         note?.type == "task" -> NoteKind.TASK
         else -> NoteKind.NOTE
     }
-    val title = note?.heading ?: version.address.name
+    /** As KnowledgeNote.heading. */
+    val heading = if (note == null) FileNames.readable(version.address.name) else note.heading
 }
 /** Null items mean that the trash could not be read. */
 class TrashList(val items: List<Trashed>?)
@@ -113,6 +120,14 @@ class Workspace(private val store: NoteStore) {
         return create(command.destination, command.noteId, NewNote.Task(command.title, project, command.priority))
     }
 
+    fun execute(command: CreateNote): WriteResult {
+        if (!validLabel(command.title)) return WriteResult(Status.FAILED)
+        val status = rebuild()
+        if (status != Status.OK) return WriteResult(status)
+        val project = resolve(command.project) ?: return WriteResult(Status.CONFLICT)
+        return create(command.destination, command.noteId, NewNote.Filed(command.title, project))
+    }
+
     fun execute(command: Capture): WriteResult {
         if (command.vaultId != store.identity) return WriteResult(Status.CONFLICT)
         if (command.text.isBlank()) return WriteResult(Status.FAILED)
@@ -143,8 +158,17 @@ class Workspace(private val store: NoteStore) {
             put(NoteField.TITLE, command.title)
             command.priority?.let { put(NoteField.PRIORITY, it.token) }
         }
-        return replace(note, changes)
+        val path = command.path?.takeIf { it != note.path } ?: return replace(note, changes)
+        if (!validPath(path)) return WriteResult(Status.FAILED)
+        // The name goes first. Whatever stops the command after it, the thought is still in the Inbox and can be sent again.
+        val moved = store.move(note.version, path)
+        val renamed = moved.note
+        if (moved.status != Status.OK || renamed == null) return finish(moved)
+        return replace(renamed, changes)
     }
+
+    private fun validPath(path: String) =
+        Paths.document(store.identity, path)?.let { validLabel(it.name.dropLast(3)) } == true
 
     fun execute(command: Removal): RemovalResult = when (command) {
         is Delete -> delete(command)
@@ -236,9 +260,10 @@ class Workspace(private val store: NoteStore) {
         val snapshot = index ?: return WriteResult(Status.FAILED)
         val note = snapshot.get(expected.noteId)
         if (note?.version != expected) return WriteResult(Status.CONFLICT)
-        if (note.type != "task" || note.status == null || note.property(field.key) == Property.Scalar(target) ||
+        val fits = note.type == "task" && note.status != null || field == NoteField.PROJECT && note.assignable
+        if (!fits || note.property(field.key) == Property.Scalar(target) ||
             field == NoteField.PRIORITY && note.priority == null && note.property(field.key) != Property.Missing ||
-            field == NoteField.PROJECT && note.project == null && note.property(field.key) != Property.Missing
+            field == NoteField.PROJECT && note.oddProject
         ) return WriteResult(Status.FAILED)
 
         return replace(note, mapOf(field to target))

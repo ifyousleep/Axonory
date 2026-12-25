@@ -23,6 +23,16 @@ private struct Menus: Commands {
 
     private var project: Version? { editor.session.place?.project.flatMap { editor.projects.description(Exact($0)) } }
 
+    /// The open note or the selected row of notes.
+    private var file: KnowledgeNote? {
+        guard editor.session.showsFiles || editor.session.place?.opensText == true else { return nil }
+        return (editor.writer.doc?.version?.noteId).flatMap { editor.session.board?.note(id: $0) }
+    }
+
+    private func show(_ tab: (Exact) -> Route) {
+        if let name = editor.session.place?.project { editor.navigator.go(tab(Exact(name)), focus: .list) }
+    }
+
     private func show(section: Int) {
         editor.navigator.open(section: section)
         showWindow()
@@ -43,7 +53,8 @@ private struct Menus: Commands {
         CommandGroup(before: .saveItem) {
             Button("Сохранить", action: editor.notes.save).keyboardShortcut("s")
                 .disabled(!editor.writer.canSave || editor.inbox.typing)
-            Button("Перенести…") { editor.forms.move() }.disabled(!editor.session.settledNote || editor.inbox.typing || editor.asking)
+            Button("Переименовать или перенести…") { editor.forms.move() }.disabled(!editor.session.settledNote || editor.inbox.typing || editor.asking)
+            NoteItems(note: file, editor: editor, shortcut: editor.session.place?.opensText == true).disabled(editor.inbox.typing || editor.asking)
             Divider()
             // The list takes the Delete key. In a text it belongs to the letters.
             Button("Удалить…") { editor.trash.ask(editor.trash.deletable) }
@@ -61,7 +72,11 @@ private struct Menus: Commands {
             Button("Inbox") { show(section: 1) }.keyboardShortcut("1").disabled(!editor.session.working || editor.asking)
             Button("Проекты") { show(section: 2) }.keyboardShortcut("2")
                 .disabled(editor.session.board?.projects.isEmpty != false || editor.asking)
-            Button("Заметки") { show(section: 3) }.keyboardShortcut("3").disabled(editor.session.store == nil || editor.asking)
+            Group {
+                Button("Бэклог проекта") { show { .project($0) } }.keyboardShortcut("1", modifiers: [.command, .option])
+                Button("Заметки проекта") { show { .notes($0) } }.keyboardShortcut("2", modifiers: [.command, .option])
+            }.disabled(editor.session.place?.project == nil || editor.asking)
+            Button("Файлы") { show(section: 3) }.keyboardShortcut("3").disabled(editor.session.store == nil || editor.asking)
             Button("Корзина") {
                 editor.navigator.go(.trash, focus: .list)
                 showWindow()

@@ -48,6 +48,37 @@ class CardRulesTest {
         assertEquals(family.repeat(4) + ".md", CardRules.suggestedName(family.repeat(9), null))
     }
 
+    @Test fun onlyATechnicalNameGivesWayToTheTitle() {
+        fun version(path: String) = Version(Paths.document(store.identity, path)!!, "n", "1")
+        val inbox = version("Лес/Inbox-0f8fad5b-d9cb-469f-a165-70867728950e.md")
+        fun name(title: String, project: String? = null, note: Version = inbox) = CardRules.filedName(title, project, note, board)
+        assertEquals("", name(" "))
+        assertEquals("Дом.md", name(" Дом "))
+        assertEquals("Сад — Дом.md", name("Дом", "Сад"))
+        assertEquals("мысль.md", name("Дом", note = version("мысль.md")))
+        // The root has this name already.
+        val root = version("Inbox-0f8fad5b-d9cb-469f-a165-70867728950e.md")
+        assertEquals("Дом 2.md", name("Дом", note = root))
+        val long = "ё".repeat(200)
+        val first = name(long, note = root)
+        val control = BoardController(store)
+        val taken = control.show(null, CreateProject(Paths.document(store.identity, first)!!, "Длинный")).board!!
+        val second = CardRules.filedName(long, null, root, taken)
+        assertTrue(second.endsWith("ё 2.md") && second.encodeToByteArray().size <= 120, second)
+        assertNull(CardRules.nameFlaw(second, root, true, taken))
+    }
+
+    @Test fun nameInItsFolderIsChecked() {
+        val note = Version(Paths.document(store.identity, "план .md")!!, "n", "1")
+        fun flaw(name: String) = CardRules.nameFlaw(name, note, true, board)
+        assertNull(flaw("план .md")) // it may be older than the rules
+        assertNull(flaw("Новый план"))
+        assertNull(flaw(""))
+        for ((name, flaw) in mapOf("а/б" to PathFlaw.SEPARATOR, "дом" to PathFlaw.TAKEN, "а?" to PathFlaw.NOT_PORTABLE,
+            "ё".repeat(60) to PathFlaw.LONG_NAME, ".md" to PathFlaw.NO_NAME)) assertEquals(flaw, flaw(name), name)
+        assertEquals(listOf("а.md", "а.MD", ""), listOf(" а ", "а.MD", " ").map(CardRules::fileName))
+    }
+
     @Test fun pathNamesItsFlaw() {
         val flaws = mapOf("" to null, "Лес/" to PathFlaw.NO_NAME, "Лес/.md" to PathFlaw.NO_NAME, "ё".repeat(60) + ".md" to PathFlaw.LONG_NAME,
             "Лес/план" to PathFlaw.NOT_A_PATH, "ab" to PathFlaw.NOT_A_PATH, "../a.md" to PathFlaw.NOT_A_PATH, "a\\b.md" to PathFlaw.BAD_NAME,

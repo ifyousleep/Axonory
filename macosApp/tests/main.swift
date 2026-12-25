@@ -418,7 +418,7 @@ precondition(Set([Exact(composed), Exact(decomposed), Exact(composed)]).count ==
 let suite = "com.ifyou.axonory.test.place"
 let settings = UserDefaults(suiteName: suite)!
 defer { settings.removePersistentDomain(forName: suite) }
-let places = [Place(route: .inbox, pick: .card("a")), Place(route: .problems), Place(route: .project(Exact(composed))),
+let places = [Place(route: .inbox, pick: .card("a")), Place(route: .problems), Place(route: .loose, pick: .card("b"), source: true), Place(route: .notes(Exact(decomposed))), Place(route: .project(Exact(composed))),
               Place(route: .folder(Exact("")), pick: .folder(Exact("Проекты"))),
               Place(route: .folder(Exact("Проекты/Сад")), pick: .note(Exact("Проекты/Сад/\(decomposed).md")))]
 for place in places {

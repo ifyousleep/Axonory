@@ -70,6 +70,15 @@ object StoreContract {
         same(listOf("task", "Мысль", Priority.HIGH, null), listOf(filed.type, filed.title, filed.priority, filed.inboxPreview), "new properties")
         restart("changes")
 
+        // Another path changes neither the note nor its id. The old version and a taken path are refused.
+        val moved = store.move(filed.version, "Мысль о доме.md").ok("a move")
+        same(listOf(thought, "Мысль о доме.md", filed.properties, filed.lead), listOf(moved.version.noteId, moved.path, moved.properties, moved.lead), "a move")
+        check(moved.version.revision != filed.version.revision) { "a move must give a new revision" }
+        same(Status.CONFLICT, store.move(filed.version, "Ещё.md").status, "a move of an old version")
+        same(Status.CONFLICT, store.move(moved.version, "дом.md").status, "a move to a taken path")
+        same(moved.version, all().getValue(thought).version, "a note after refused moves")
+        restart("a move")
+
         // The trash keeps a note until it is purged. Repeated steps do no harm.
         same(Status.OK, store.delete(done.version).status, "a deletion")
         same(Status.OK, store.delete(done.version).status, "a repeated deletion")
@@ -93,5 +102,15 @@ object StoreContract {
         same(emptyList<Version>(), bin(), "the trash after a purge")
         same(setOf(home, thought, other), all().keys, "notes after a purge")
         restart("a purge")
+
+        // A note of a project is not in the Inbox and keeps its words when the project changes.
+        val fifth = "00000005-0000-4000-8000-000000000000"
+        val note = store.create(fifth, "Рецепт.md", NewNote.Filed("Рецепт: 'чай'", "Дом: 'ёж' # 1")).ok("a note")
+        same(listOf("note", "Рецепт: 'чай'", project.project, null, true),
+            listOf(note.type, note.title, note.project, note.inboxPreview, note.plain), "a note")
+        val given = store.change(note, mapOf(NoteField.PROJECT to "Сад")).ok("another project")
+        same(listOf(fifth, "Рецепт.md", note.title, "Сад", note.type, note.lead),
+            listOf(given.version.noteId, given.path, given.title, given.project, given.type, given.lead), "another project")
+        restart("another project")
     }
 }
