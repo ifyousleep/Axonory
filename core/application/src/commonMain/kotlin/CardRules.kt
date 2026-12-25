@@ -31,7 +31,7 @@ object CardRules {
     }
 
     private fun cut(name: String): String {
-        var end = name.length
+        var end = minOf(name.length, STEM) // no character is shorter than a byte, and a pasted title may be huge
         while (end > 0 && (joined(name, end) || name.substring(0, end).encodeToByteArray().size > STEM)) end--
         // One symbol with a pile of accents may be longer than the limit.
         return if (end > 0) name.substring(0, end) else "-"

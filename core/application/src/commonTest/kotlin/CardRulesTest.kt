@@ -41,6 +41,8 @@ class CardRulesTest {
                 assertTrue(name.encodeToByteArray().size <= 120, name)
             }
         }
+        // A pasted text must not freeze the form.
+        assertEquals("x".repeat(117) + ".md", CardRules.suggestedName("x".repeat(3_000_000), null))
         assertEquals("ё".repeat(58) + ".md", CardRules.suggestedName("ё".repeat(200), null))
         assertEquals("е\u0308".repeat(29) + ".md", CardRules.suggestedName("е\u0308".repeat(80), null))
         assertEquals(family.repeat(4) + ".md", CardRules.suggestedName(family.repeat(9), null))
