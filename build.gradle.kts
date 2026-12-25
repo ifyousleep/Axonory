@@ -31,8 +31,12 @@ val bypass = Regex("\\b(own|store|browser)[?!]?\\.vault\\b")
 val queues = Regex("\\bExecutors\\.|\\bDispatchQueue\\(label")
 val writers = setOf("androidApp/src/main/kotlin/MainActivity.kt", "macosApp/ui/Writer.swift")
 
-// Screens read the shared state. What changes it is asked of a controller, except for these two questions.
-val orders = Regex("\\beditor\\.session\\.(?!home\\(|lists\\.notes\\()((lists|folder|project|sorting)\\.)?\\w+\\(")
+// The shared stores alone run the commands and change what the window shows. An app opens the scenarios of a vault and hands them over.
+val commands = Regex("\\b(ChangeStatus|ChangePriority|AssignProject|CreateTask|CreateNote|CreateProject|Triage|Delete|Capture)\\(|" +
+    "\\b(BoardController|scenarios)\\b|\\bnotes[?!]*\\.(create|rename)\\(")
+val doors = setOf("androidApp/src/main/kotlin/ui/vault/VaultController.kt", "macosApp/ui/vault/VaultController.swift")
+// Screens read the state of the window. What changes it is an intent, which a controller sends. The only question is where a project opens.
+val orders = Regex("\\beditor\\.session\\.(?!home\\()\\w+\\(|\\beditor\\.session\\.(window|desk)\\b")
 
 val checkBoundaries = tasks.register("checkBoundaries") {
     group = "verification"
@@ -79,8 +83,10 @@ val checkBoundaries = tasks.register("checkBoundaries") {
             if (files.isEmpty) problems += "${app.sources} has no sources, so nothing is checked"
             for (file in files) lines(file) { place, code ->
                 (app.disk.find(code) ?: bypass.find(code))?.let { problems += "$place must leave ${it.value} to the folder files" }
-                orders.find(code)?.let { problems += "$place must ask a controller instead of ${it.value}…)" }
-                if (place.substringBeforeLast(':') !in writers && queues.containsMatchIn(code)) problems += "$place must not have a queue of its own"
+                orders.find(code)?.let { problems += "$place must ask a controller instead of ${it.value}" }
+                val file = place.substringBeforeLast(':')
+                if (file !in doors) commands.find(code)?.let { problems += "$place must send an intent instead of ${it.value}" }
+                if (file !in writers && queues.containsMatchIn(code)) problems += "$place must not have a queue of its own"
             }
         }
         if (problems.isNotEmpty()) throw GradleException(problems.joinToString("\n"))
