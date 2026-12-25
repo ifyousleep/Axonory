@@ -162,8 +162,9 @@ internal class Writer(private val scope: CoroutineScope, private val worker: Exe
         if (!busy) keep(doc)
     }
 
-    /** Next is read on the worker after the save. Saved gets it only when the note goes on in a new session. */
-    fun <T> save(next: (Outcome) -> T, saved: (Outcome, T) -> Unit) {
+    /** Next is read on the worker after the save. Done gets it after a refusal, too: the core knows by then what is on the disk,
+     * and a later check would find nothing new to tell the window. */
+    fun <T> save(next: (Outcome) -> T, done: (Outcome, T) -> Unit) {
         val doc = document ?: return
         val value = draft.text
         if (busy || doc.conflict || value == doc.body) return
@@ -180,8 +181,8 @@ internal class Writer(private val scope: CoroutineScope, private val worker: Exe
             if (outcome.success) {
                 document = outcome.document
                 if (latest) draft = draft.withText(outcome.document.initial)
-                saved(outcome, result)
             }
+            done(outcome, result)
             // A recovered save may leave nothing to write except the draft that is no longer needed.
             if (!latest || !outcome.success && value == outcome.document.body) keep(outcome.document)
         }

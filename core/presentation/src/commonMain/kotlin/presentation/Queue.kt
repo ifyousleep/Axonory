@@ -8,7 +8,7 @@ enum class Attempt {
 }
 
 /** What the main thread does after a step. With a cause the step has failed. */
-class Then internal constructor(val cause: Throwable?, val show: () -> Unit)
+class Then(val cause: Throwable?, val show: () -> Unit)
 
 /** The only writer of the window. It lives on the platform together with the text of the open note. */
 interface Queue {

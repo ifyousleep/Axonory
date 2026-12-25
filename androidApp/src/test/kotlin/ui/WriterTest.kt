@@ -2,6 +2,8 @@ package com.ifyou.axonory.ui
 
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import com.ifyou.axonory.contract.WriterBench
+import com.ifyou.axonory.contract.WriterContract
 import com.ifyou.axonory.files.PrivateFiles
 import com.ifyou.axonory.files.Refusal
 import com.ifyou.axonory.files.WorkingBrowser
@@ -9,6 +11,7 @@ import com.ifyou.axonory.files.checked
 import com.ifyou.axonory.files.open
 import com.ifyou.axonory.sample.Sample
 import com.ifyou.axonory.storage.*
+import com.ifyou.axonory.ui.notes.NoteController
 import com.ifyou.axonory.ui.notes.NoteStatus
 import com.ifyou.axonory.ui.notes.Phase
 import com.ifyou.axonory.vault.*
@@ -182,7 +185,7 @@ class WriterTest {
         type("Мой текст")
         threads.settle()
         refused = { !it.endsWith(".draft") }
-        writer.save({ }) { _, _ -> fail() }
+        writer.save({ }) { outcome, _ -> assertFalse(outcome.success) }
         threads.settle()
         assertEquals("Мой текст", writer.draft.text)
         assertNotNull(writer.status.failure)
@@ -196,6 +199,25 @@ class WriterTest {
         assertEquals(TextRange(2), writer.draft.selection)
         assertEquals(NoteStatus(), writer.status)
         assertTrue(drafts.isEmpty())
+    }
+
+    /** The same promises as on macOS, whatever comes between the worker and the main thread. */
+    @Test fun writerKeepsTheContract() = WriterContract.verify {
+        val threads = Threads()
+        val session = Session(Writer(threads.scope, threads))
+        val notes = NoteController(session)
+        object : WriterBench {
+            override val window = session.window
+            override val desk = session.desk
+            override val stuck get() = notes.status.unwritten
+            override fun type(text: String) = notes.edit(notes.opened, TextFieldValue(text, TextRange(text.length)))
+            override fun save() = notes.save()
+            override fun settle(mine: Boolean) = if (mine) notes.saveCopy() else notes.acceptDisk()
+            override fun work() = threads.work()
+            override fun show() = threads.show()
+            // The worker belongs to the process and writes everything that it has been given.
+            override fun quit() = threads.work()
+        }
     }
 
     @Test fun requestsWaitForTheWriterAndGoOneByOne() {

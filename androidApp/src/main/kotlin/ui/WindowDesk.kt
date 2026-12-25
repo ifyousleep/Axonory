@@ -29,7 +29,8 @@ internal class WindowDesk(private val writer: Writer) : Desk {
     }, failed) { it.show() }
     /** A thought has a screen of its own here, so nothing is typed beside it. */
     override fun beside(attempt: Attempt, work: () -> Then, failed: () -> Unit) = step(attempt, work, failed)
-    override fun aside(work: () -> Then) = writer.aside { work().show }
+    /** A failure is not worth a word, nobody has asked for this reading. */
+    override fun aside(work: () -> Then) = writer.aside { work().let { if (it.cause == null) it.show else ({}) } }
 
     override fun next(step: () -> Unit) {
         if (!writer.busy) step()
