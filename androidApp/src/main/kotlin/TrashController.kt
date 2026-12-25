@@ -3,6 +3,7 @@ package com.ifyou.axonory
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.ifyou.axonory.texts.displayTitle
 import com.ifyou.axonory.texts.message
 import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.workflow.*
@@ -28,7 +29,7 @@ internal class TrashController(
             when {
                 board == null -> writer.message = result.message
                 note?.version != version -> writer.message = "Файл изменился. Откройте его заново."
-                else -> removing = Removing(version, note.heading, board.impact(version.noteId))
+                else -> removing = Removing(version, note.displayTitle, board.impact(version.noteId))
             }
         }
     }

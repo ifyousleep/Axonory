@@ -161,6 +161,10 @@ class NoteStateTest {
         assertFalse(move.ready(vault))
         assertTrue(move.copy(input = TextFieldValue("План.md ")).ready(vault))
         assertEquals("занят", move.copy(error = "занят").problem(vault))
+        val renaming = PathForm.move(doc.id, "Кедр.md")
+        assertEquals("Лес/Кедр.md", renaming.path)
+        assertTrue(renaming.ready(vault) && !renaming.changed)
+        assertFalse(renaming.copy(input = TextFieldValue(path)).ready(vault))
     }
 
     @Test fun ancestorsLeadToTheRoot() {

@@ -38,9 +38,7 @@ func allFolders(_ store: Browser) -> [Exact] {
     while next < result.count {
         let folder = result[next].text
         next += 1
-        for item in (try? store.list(folder)) ?? [] where item.directory {
-            result.append(Exact(Paths.shared.child(folder: folder, name: item.name)))
-        }
+        result += ((try? store.folders(folder)) ?? []).map { Exact(Paths.shared.child(folder: folder, name: $0)) }
     }
     return result.sorted { $0.text.localizedStandardCompare($1.text) == .orderedAscending }
 }

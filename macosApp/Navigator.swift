@@ -27,7 +27,7 @@ private func cardDetails(_ store: Browser, _ note: KnowledgeNote) -> Details? {
 /// Child folders of the given folder and of each child, so that disclosure triangles are known in advance.
 private func level(_ store: Browser, _ folder: String) throws -> [Exact: [Exact]] {
     func children(_ path: String) throws -> [Exact] {
-        try store.list(path).filter(\.directory).map { Exact(Paths.shared.child(folder: path, name: $0.name)) }
+        try store.folders(path).map { Exact(Paths.shared.child(folder: path, name: $0)) }
     }
     let first = try children(folder)
     var result = [Exact(folder): first]

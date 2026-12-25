@@ -70,6 +70,15 @@ object StoreContract {
         same(listOf("task", "Мысль", Priority.HIGH, null), listOf(filed.type, filed.title, filed.priority, filed.inboxPreview), "new properties")
         restart("changes")
 
+        // Another path changes neither the note nor its id. The old version and a taken path are refused.
+        val moved = store.move(filed.version, "Мысль о доме.md").ok("a move")
+        same(listOf(thought, "Мысль о доме.md", filed.properties, filed.lead), listOf(moved.version.noteId, moved.path, moved.properties, moved.lead), "a move")
+        check(moved.version.revision != filed.version.revision) { "a move must give a new revision" }
+        same(Status.CONFLICT, store.move(filed.version, "Ещё.md").status, "a move of an old version")
+        same(Status.CONFLICT, store.move(moved.version, "дом.md").status, "a move to a taken path")
+        same(moved.version, all().getValue(thought).version, "a note after refused moves")
+        restart("a move")
+
         // The trash keeps a note until it is purged. Repeated steps do no harm.
         same(Status.OK, store.delete(done.version).status, "a deletion")
         same(Status.OK, store.delete(done.version).status, "a repeated deletion")

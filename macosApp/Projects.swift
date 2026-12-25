@@ -33,10 +33,6 @@ extension Priority {
     }
 }
 
-private extension KnowledgeNote {
-    var name: String { title ?? version.address.name }
-}
-
 /// A task on its way to a project of the same window.
 struct TaskDrag: Codable, Transferable {
     let vault: String
@@ -88,7 +84,7 @@ struct TaskLine: View {
                     .foregroundStyle(.secondary).frame(width: 18, height: 24).contentShape(Rectangle())
             }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).disabled(editor.busy || editor.projects.locks(note))
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: note.name).fontWeight(.medium).lineLimit(1)
+                Text(verbatim: note.displayTitle).fontWeight(.medium).lineLimit(1)
                 Text(verbatim: twin ? note.path : note.status?.caption ?? "").font(.callout).foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.middle)
             }
@@ -102,7 +98,7 @@ struct TaskLine: View {
         .padding(.vertical, 5).contentShape(Rectangle())
         .draggable(TaskDrag(vault: editor.session.vault ?? "", id: note.version.noteId))
         .accessibilityElement(children: .ignore).accessibilityAddTraits(.isStaticText)
-        .accessibilityLabel([note.name, twin ? note.path : nil, note.status?.caption, note.priority.map { $0.caption + " приоритет" }]
+        .accessibilityLabel([note.displayTitle, twin ? note.path : nil, note.status?.caption, note.priority.map { $0.caption + " приоритет" }]
             .compactMap { $0 }.joined(separator: ", "))
         .accessibilityActions {
             ForEach(TaskStatus.all.filter { $0 != note.status }, id: \.token) { status in
@@ -257,7 +253,7 @@ struct TaskCard: View {
     }
 
     private var title: some View {
-        Text(verbatim: note.name).font(.title.weight(.semibold)).textSelection(.enabled).accessibilityAddTraits(.isHeader)
+        Text(verbatim: note.displayTitle).font(.title.weight(.semibold)).textSelection(.enabled).accessibilityAddTraits(.isHeader)
     }
 
     private func toggle(_ locked: Bool) -> some View {

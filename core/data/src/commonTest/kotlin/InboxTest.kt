@@ -1,5 +1,6 @@
 package com.ifyou.axonory.storage
 
+import com.ifyou.axonory.forms.CardRules
 import com.ifyou.axonory.knowledge.*
 import com.ifyou.axonory.notes.*
 import com.ifyou.axonory.vault.*
@@ -140,6 +141,31 @@ class InboxTest {
         assertTrue(ui.show(null, next).captured)
         assertEquals(2, restart().board().inbox.size)
         assertNotEquals(next.noteId, ui.capture(next.text).noteId)
+    }
+
+    @Test fun filedNoteIsRenamedInBothKindsOfVault() = listOf(false, true).forEach { visible ->
+        val disk = WorkingTest.Disk(visible)
+        val vault = WorkingVault(disk).also { it.initialize(null) }
+        val ui = BoardController(vault.store)
+        val home = ui.show("Дом", CreateProject(Paths.document(vault.identity, "Дом.md")!!, "Дом")).board!!.destination!!
+        fun file(command: Triage) = ui.show("Дом", command)
+        val ids = List(2) { ui.show("Дом", ui.capture("# Ёлка\n\n$it")).board!!.inbox.single { row -> row.text.endsWith("$it") }.expected }
+        for ((i, id) in ids.withIndex()) {
+            val name = CardRules.filedName("Ёлка", null, id, ui.show("Дом", null).board)
+            assertEquals(if (i == 0) "Ёлка.md" else "Ёлка 2.md", name)
+            if (visible) { // a file that the vault does not know keeps its place
+                disk.files["/чужой.md"] = "чужое"
+                val refused = file(Triage(id, home, Classification.NOTE, "Ёлка", path = "чужой.md"))
+                assertEquals(Reason.FILE_EXISTS, refused.refusal?.reason)
+                assertEquals("чужое", disk.files.remove("/чужой.md"))
+            }
+            val note = file(Triage(id, home, Classification.NOTE, "Ёлка", path = name)).board!!.note(id.noteId)!!
+            assertEquals(listOf(name, "Ёлка", "Дом"), listOf(note.path, note.heading, note.project))
+            assertTrue(vault.read(name).document!!.body == "# Ёлка\n\n$i")
+            assertEquals("---\ntype: note\nstatus: inbox\n---\n# Ёлка\n\n$i", vault.previous(note.version).text)
+        }
+        if (visible) assertEquals(setOf("/Дом.md", "/Ёлка.md", "/Ёлка 2.md"), disk.files.keys.filter { it.startsWith("/") }.toSet())
+        assertEquals(listOf("Дом", "Ёлка", "Ёлка"), vault.list("").items.map { it.heading })
     }
 
     @Test fun controllerTrimsTitle() {

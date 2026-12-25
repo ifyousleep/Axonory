@@ -67,12 +67,17 @@ class InboxStateTest {
         assertNull(note.priority)
         assertEquals("Маршрут", note.title)
         assertEquals(board.destination, note.project)
+        assertEquals("Маршрут.md", note.path)
+        assertEquals("Озеро — Маршрут.md", entry.command(board)!!.path)
+        assertEquals("План.md", entry.copy(customName = " План ").command(board)!!.path)
+        assertNull(entry.copy(customName = "озеро").command(board))
+        assertNotNull(entry.copy(customName = "Лес/План").nameError(board))
         val after = controller.show("Озеро", note).board!!
         assertTrue(after.inbox.isEmpty())
         assertNull(entry.command(after))
         val file = folder.root.resolve(vault.identity).resolve(note.expected.noteId + ".md")
         assertTrue(file.readText().endsWith("---\n" + text))
-        assertEquals(text.replace("\r\n", "\n"), WorkingBrowser(vault).open(note.expected.address.path).body)
+        assertEquals(text.replace("\r\n", "\n"), WorkingBrowser(vault).open("Маршрут.md").body)
     }
 
     @Test fun repeatedSuccessfulCaptureAndStaleEntry() {

@@ -43,7 +43,7 @@ private struct Menus: Commands {
         CommandGroup(before: .saveItem) {
             Button("Сохранить", action: editor.notes.save).keyboardShortcut("s")
                 .disabled(!editor.writer.canSave || editor.inbox.typing)
-            Button("Перенести…") { editor.forms.move() }.disabled(!editor.session.settledNote || editor.inbox.typing || editor.asking)
+            Button("Переименовать или перенести…") { editor.forms.move() }.disabled(!editor.session.settledNote || editor.inbox.typing || editor.asking)
             Divider()
             // The list takes the Delete key. In a text it belongs to the letters.
             Button("Удалить…") { editor.trash.ask(editor.trash.deletable) }

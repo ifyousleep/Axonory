@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -86,8 +87,8 @@ internal fun NoteEditor(editor: Editor, doc: Document) {
                 verticalAlignment = Alignment.CenterVertically) {
                 IconButton(editor.navigator::closeNote, enabled = enabled) { Icon(painterResource(R.drawable.back), "Назад") }
                 Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                    Text(doc.id.name, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
-                        maxLines = if (compact) 1 else 4)
+                    Text(editor.notes.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
+                        maxLines = if (compact) 1 else 4, overflow = TextOverflow.Ellipsis)
                     if (compact && trouble == null) Text(status.phase.label, style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary)
                 }
@@ -100,7 +101,7 @@ internal fun NoteEditor(editor: Editor, doc: Document) {
                 TextButton({ if (typing) root.requestFocus() else choose = true }) { Text("Что делать") }
             }
             if (!compact) {
-                Text(doc.id.folder.replace("/", " / ").ifEmpty { "Заметки" }, inset.padding(bottom = 12.dp),
+                Text(doc.id.path.replace("/", " / "), inset.padding(bottom = 12.dp),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 HorizontalDivider()
                 if (trouble != null) TroublePanel(editor, status, trouble, half, {}) { loss = it }
@@ -143,9 +144,9 @@ private fun Menu(editor: Editor, doc: Document, enabled: Boolean) {
             }, enabled = active)
             if (editor.notes.hasCard) entry("Открыть карточку задачи", enabled, editor.projects::openCard)
             entry(if (doc.source) "Скрыть свойства" else "Править свойства", action = editor.notes::toggleSource)
-            entry("Перенести", action = editor.notes::moveNote)
+            entry("Переименовать или перенести", action = editor.notes::moveNote)
             entry("Удалить…") { editor.trash.ask(doc.version) }
-            if (!clean) Text("Свойства, перенос и удаление доступны после сохранения.",
+            if (!clean) Text("Свойства, имя, перенос и удаление доступны после сохранения.",
                 Modifier.widthIn(max = 260.dp).padding(horizontal = 12.dp, vertical = 8.dp),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

@@ -26,9 +26,10 @@ data class Capture(val vaultId: String, val text: String, val noteId: String = U
 fun captureAgain(vaultId: String, text: String, unconfirmed: Capture?) =
     unconfirmed?.takeIf { it.vaultId == vaultId && it.text == text } ?: Capture(vaultId, text)
 enum class Classification { TASK, NOTE }
+/** With a path the note also gets a new name. Null leaves the file where it is. */
 data class Triage(
     val expected: Version, val project: Version, val kind: Classification, val title: String,
-    val priority: Priority? = null
+    val priority: Priority? = null, val path: String? = null
 ) : WorkflowCommand
 data class WriteResult(val status: Status, val saved: Version? = null)
 
@@ -71,7 +72,8 @@ class Trashed internal constructor(val version: Version, val removed: Long, note
         note?.type == "task" -> NoteKind.TASK
         else -> NoteKind.NOTE
     }
-    val title = note?.heading ?: version.address.name
+    /** As KnowledgeNote.heading. */
+    val heading = if (note == null) FileNames.readable(version.address.name) else note.heading
 }
 /** Null items mean that the trash could not be read. */
 class TrashList(val items: List<Trashed>?)
@@ -143,8 +145,17 @@ class Workspace(private val store: NoteStore) {
             put(NoteField.TITLE, command.title)
             command.priority?.let { put(NoteField.PRIORITY, it.token) }
         }
-        return replace(note, changes)
+        val path = command.path?.takeIf { it != note.path } ?: return replace(note, changes)
+        if (!validPath(path)) return WriteResult(Status.FAILED)
+        // The name goes first. Whatever stops the command after it, the thought is still in the Inbox and can be sent again.
+        val moved = store.move(note.version, path)
+        val renamed = moved.note
+        if (moved.status != Status.OK || renamed == null) return finish(moved)
+        return replace(renamed, changes)
     }
+
+    private fun validPath(path: String) =
+        Paths.document(store.identity, path)?.let { validLabel(it.name.dropLast(3)) } == true
 
     fun execute(command: Removal): RemovalResult = when (command) {
         is Delete -> delete(command)

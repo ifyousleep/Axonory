@@ -18,7 +18,7 @@ struct CreateSheet: View {
         case .task: "Новая задача"
         case .project: "Новый проект"
         case .note: "Новая заметка"
-        case .move: "Перенести заметку"
+        case .move: "Имя и папка"
         }
     }
 
@@ -53,12 +53,12 @@ struct CreateSheet: View {
                 if let problem = problems.file { Complaint(text: problem) }
             }.grouped()
             if form.isMove {
-                Text("Ссылки на эту заметку в других файлах не изменятся.").font(.callout).foregroundStyle(.secondary)
+                Text("Переименуется файл заметки, её текст останется прежним. Ссылки на неё в других файлах не изменятся.").font(.callout).foregroundStyle(.secondary)
             }
             HStack {
                 Spacer()
                 Button("Отмена", role: .cancel) { editor.forms.form = nil }.keyboardShortcut(.cancelAction)
-                Button(form.isMove ? "Перенести" : "Создать", action: submit)
+                Button(form.isMove ? "Применить" : "Создать", action: submit)
                     .keyboardShortcut(.defaultAction).disabled(!editor.forms.ready(form))
             }
         }

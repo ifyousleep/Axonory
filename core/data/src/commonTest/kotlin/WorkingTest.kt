@@ -56,6 +56,28 @@ class WorkingTest {
         assertEquals(Status.CONFLICT, other.rename(moved.version!!, "c.md").status)
     }
 
+    @Test fun listShowsWhatNotesCallThemselves() = listOf(false, true).forEach { visible ->
+        val disk = Disk(visible)
+        val vault = WorkingVault(disk)
+        vault.initialize(object : ImportSource {
+            override fun legacy(path: String) = FileValue(null)
+            override fun childrenAt(folder: String) = if (folder == "") listOf(Item("Лес", true)) else emptyList()
+            override fun load(path: String, binary: Boolean) = ""
+        })
+        val id = "Inbox-0f8fad5b-d9cb-469f-a165-70867728950e.md"
+        vault.create("я.md", "---\ntitle: 'Арка'\n---\nтекст")
+        vault.create("б.md", "")
+        vault.create(id, "\n")
+        vault.create("в.md", "---\nx: |\n---\nбез свойств")
+        val lost = vault.create("г.md", "Вода").document!!.version!!
+        disk.files.remove(if (visible) "/г.md" else "${lost.noteId}.md")
+        assertEquals(listOf("Лес" to null, "я.md" to "Арка", "б.md" to "б", "в.md" to "без свойств", "г.md" to "г", id to null),
+            vault.list("").items.map { it.name to it.heading })
+        assertEquals(listOf("Лес"), vault.folders("").items.map { it.name })
+        assertTrue(vault.folders("Лес").items.isEmpty())
+        assertNotEquals(Status.OK, vault.folders("Нет").status)
+    }
+
     @Test fun interruptedBeforeReplace() {
         disk.fail = { it.endsWith(".md") }
         assertEquals(Status.ACCESS, doc.save("retry").status)

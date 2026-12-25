@@ -39,6 +39,8 @@ interface NoteStore {
     @HiddenFromObjC fun create(noteId: String, path: String, content: NewNote): Written
     /** Everything else in the note stays as it was. */
     @HiddenFromObjC fun change(note: KnowledgeNote, fields: Map<NoteField, String>): Written
+    /** The same note under another path. Its text and id stay. A taken path is a conflict. */
+    @HiddenFromObjC fun move(version: Version, path: String): Written
     /** To the trash. A repeated step succeeds, as do the two below. */
     @HiddenFromObjC fun delete(version: Version): Written
     /** The note may come back under another path when its own is taken. */

@@ -30,7 +30,11 @@ final class FormController: ObservableObject {
         if case .folder(let folder) = session.place?.route { next.folder = folder }
         if case .move(let version) = kind {
             next.folder = Exact(Paths.shared.parent(path: version.address.path))
-            next.custom = version.address.name
+            // A technical name gives way to a proposal, which the user sees before anything is renamed.
+            let note = writer.doc?.version == version ? writer.header : session.board?.note(id: version.noteId)
+            next.custom = note.map {
+                CardRules.shared.filedName(title: $0.displayTitle, project: $0.type == "task" ? $0.project : nil, note: version, board: session.board)
+            } ?? version.address.name
         }
         let known = projects.receivers, current = session.place?.project.map(Exact.init) ?? inbox.receiver
         next.project = current.flatMap { known.contains($0) ? $0 : nil } ?? (known.count == 1 ? known[0] : nil)
@@ -53,6 +57,7 @@ final class FormController: ObservableObject {
             }
             move()
             form?.folder = folder
+            form?.custom = writer.doc?.id.name // dragging asks for another folder only
         }
         return true
     }

@@ -1,8 +1,7 @@
 package com.ifyou.axonory.texts
 
 import com.ifyou.axonory.forms.PathFlaw
-import com.ifyou.axonory.knowledge.Issue
-import com.ifyou.axonory.knowledge.TitleFlaw
+import com.ifyou.axonory.knowledge.*
 import com.ifyou.axonory.notes.*
 import com.ifyou.axonory.vault.*
 import com.ifyou.axonory.views.*
@@ -33,6 +32,28 @@ val Problem.text get() = "$path · " + when (reason) {
     Reason.NOT_EXPORTED -> "не записан в папку экспорта"
     Reason.NOT_ERASED -> "файл не читается. Если доступ к папке есть, удалите его сами и повторите"
     Reason.RENAMED -> "сохранён как $target"
+}
+
+private const val UNTITLED = "Без названия"
+
+/** The title for every list, card and question. The technical name of a file never stands in for it. */
+val KnowledgeNote.displayTitle get() = heading ?: UNTITLED
+val Trashed.displayTitle get() = heading ?: UNTITLED
+
+/** The title of an open note whose text cannot be described, as in the demo or during a conflict. */
+fun fileTitle(name: String) = FileNames.readable(name) ?: UNTITLED
+
+/** A row of a folder. The detail is the name of the file, when the title alone would hide or confuse something. */
+class FileRow(val item: Item, val title: String, val detail: String?)
+
+fun fileRows(items: List<Item>): List<FileRow> {
+    val titles = items.map { if (it.directory) it.name else it.heading ?: fileTitle(it.name) }
+    val twins = items.indices.filter { !items[it].directory }.groupingBy { titles[it] }.eachCount()
+    return items.mapIndexed { i, item ->
+        val stem = FileNames.readable(item.name)
+        val told = item.directory || twins.getValue(titles[i]) == 1 && (stem == null || stem == titles[i])
+        FileRow(item, titles[i], item.name.takeUnless { told })
+    }
 }
 
 /** What an import, export or copy has left out or renamed. Empty when there is nothing to tell. */
@@ -78,7 +99,7 @@ val Outcome.message get() = reply.text + if (draftLeft) " Не удалось у
 /** Empty after a confirmed command. */
 val BoardResult.message get() = when (reply) {
     BoardReply.DONE -> ""
-    BoardReply.REFUSED -> "Нет подтверждения ($status). Список перечитан. Проверьте поля, ревизию и черновик."
+    BoardReply.REFUSED -> refusal?.let { "Не подтверждено: ${it.text}. Список перечитан." } ?: "Нет подтверждения ($status). Список перечитан. Проверьте поля, ревизию и черновик."
     BoardReply.TAKEN ->
         "Нет подтверждения ($status). UUID уже занят. Проверьте Inbox и файлы. Другой текст создаст новую запись."
     BoardReply.UNREAD -> problem?.let { "Бэклог недоступен. ${it.text}. Откройте эту заметку и выберите версию." }
@@ -156,5 +177,6 @@ val PathFlaw.text get() = when (this) {
     PathFlaw.BAD_NAME -> "Недопустимое имя файла"
     PathFlaw.TRAILING_SPACE -> "Уберите пробел перед .md"
     PathFlaw.NOT_PORTABLE -> "Имя не начинается с точки и не содержит \" * : < > ? |"
+    PathFlaw.SEPARATOR -> "В имени файла нельзя / и \\"
     PathFlaw.TAKEN -> "Этот путь занят. Измените имя файла."
 }

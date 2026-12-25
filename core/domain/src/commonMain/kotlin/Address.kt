@@ -24,8 +24,12 @@ data class DocumentId internal constructor(val vault: String, val path: String) 
     val draftName get() = name.encodeToByteArray().toHexString() + ".draft"
 }
 
-/** Unsupported marks links and special files, which an import skips and reports. */
-class Item(val name: String, val directory: Boolean, val hasDraft: Boolean = false, val unsupported: Boolean = false)
+/** Unsupported marks links and special files, which an import skips and reports.
+ * The heading is what a note calls itself, null when it is not known. */
+class Item(
+    val name: String, val directory: Boolean, val hasDraft: Boolean = false, val unsupported: Boolean = false,
+    val heading: String? = null
+)
 
 object Paths {
     fun directoryKey(vault: String, folder: String) = "${vault.length}:$vault$folder"

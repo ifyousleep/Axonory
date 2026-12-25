@@ -30,6 +30,27 @@ class RulesTest {
         assertEquals(projectKey("Чай"), projectKey("чаи\u0306"))
     }
 
+    @Test fun headingPrefersWordsOfThePersonAndNeverShowsAnId() {
+        val inbox = "Inbox-0f8fad5b-d9cb-469f-a165-70867728950e.md"
+        assertEquals("Чай", note("1", inbox, "title" to "Чай").copy(lead = "первая").heading)
+        assertEquals("Дом", note("1", inbox, "type" to "project", "project" to "Дом").copy(lead = "первая").heading)
+        assertEquals("первая", note("1", "файл.md", "title" to "  ", "project" to "Дом").copy(lead = "первая").heading)
+        assertEquals("файл", note("1", "Лес/файл.md").heading)
+        assertNull(note("1", inbox).heading)
+        assertTrue(FileNames.technical(inbox) && FileNames.technical("0F8FAD5B-D9CB-469F-A165-70867728950E.md"))
+        assertFalse(FileNames.technical("Inbox-план.md") || FileNames.technical("план 0f8fad5b-d9cb-469f-a165-70867728950e.md"))
+    }
+
+    @Test fun leadIsTheFirstLineThatSaysSomething() {
+        val leads = mapOf("" to null, " \n---\n***\n" to null, "\n\n## Маршрут на озеро\nтекст" to "Маршрут на озеро",
+            "- [ ] **Купить** `лампу`" to "Купить лампу", "> 1. пункт\r\nещё" to "пункт", "#тег" to "#тег", "🌿" to "🌿",
+            "см. [[Лес/План|план]], [[Сад]] и [карту](https://a.b/c)" to "см. план, Сад и карту",
+            "```\nкод" to "код", "2026 год" to "2026 год", "a_b * c" to "a_b * c")
+        for ((text, lead) in leads) assertEquals(lead, leadLine(text), text)
+        assertEquals("я".repeat(120), leadLine("я".repeat(5000)))
+        assertEquals("a".repeat(119), leadLine("a".repeat(119) + "🌿"))
+    }
+
     @Test fun namesForEverySystem() {
         assertEquals("а-б.md", FolderNames.portable("а:б.md"))
         assertEquals("-скрыто", FolderNames.portable(".скрыто"))

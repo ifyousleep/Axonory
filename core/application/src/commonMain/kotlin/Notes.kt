@@ -63,7 +63,10 @@ class Outcome(
 /** Notes of an open vault as files: for the folder tree and the editor. */
 interface Notes {
     val identity: String
+    /** Folders by name, then notes by what they call themselves. */
     fun list(folder: String): VaultResult
+    /** Child folders only. Reads no notes, so it suits a tree. */
+    fun folders(folder: String): VaultResult
     fun read(path: String): VaultResult
     /** Edit the header together with the text. */
     fun readSource(path: String): VaultResult

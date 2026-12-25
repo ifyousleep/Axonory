@@ -54,7 +54,13 @@ func descend(_ root: Int32, _ folder: String) throws -> Int32 {
 protocol Browser {
     var label: String { get }
     func list(_ folder: String) throws -> [Item]
+    /// Child folders by name. A working vault reads no notes for them.
+    func folders(_ folder: String) throws -> [String]
     func open(_ path: String) throws -> VaultCore.Document
+}
+
+extension Browser {
+    func folders(_ folder: String) throws -> [String] { try list(folder).filter(\.directory).map(\.name) }
 }
 
 final class LocalVault: NSObject, Vault, Browser, ImportSource, ExportTarget {
@@ -139,7 +145,7 @@ final class LocalVault: NSObject, Vault, Browser, ImportSource, ExportTarget {
                 continue
             }
             items.append(Item(name: name, directory: kind == S_IFDIR, hasDraft: false,
-                              unsupported: kind != S_IFDIR && kind != S_IFREG))
+                              unsupported: kind != S_IFDIR && kind != S_IFREG, heading: nil))
         }
         return items
     }
