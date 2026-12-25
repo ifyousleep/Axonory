@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application android:label="Axonory" android:allowBackup="false" android:fullBackupContent="@xml/backup_rules"
-        android:icon="@drawable/ic_launcher" android:dataExtractionRules="@xml/data_extraction_rules"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:icon="@mipmap/ic_launcher" android:dataExtractionRules="@xml/data_extraction_rules"
+        android:theme="@style/Axonory">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>

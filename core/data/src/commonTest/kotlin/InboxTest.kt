@@ -77,6 +77,8 @@ class InboxTest {
             val v = vault.create("$i.md", source.replaceFirst("type:", "$field\ntype:")).document!!.version!!
             val before = disk.files.toMap()
             assertNull(ws.execute(task(v)).saved)
+            // Nor does the note get the new name without the new properties.
+            assertNull(ws.execute(task(v).copy(path = "имя $i.md")).saved)
             assertEquals(before, disk.files)
         }
         val v = ws.execute(capture).saved!!

@@ -2,7 +2,7 @@ import SwiftUI
 import VaultCore
 
 /// The choice of a vault. The files themselves are the business of VaultFiles.
-final class VaultController: ObservableObject {
+@Observable final class VaultController {
     private let session: Session
     private let notes: NoteController
     private let navigator: Navigator
@@ -11,10 +11,10 @@ final class VaultController: ObservableObject {
     private let writer: Writer
 
     /// Private vaults, then those in folders of the user.
-    @Published private(set) var ids = [String]()
-    @Published private(set) var links = [String: FolderLink]()
+    private(set) var ids = [String]()
+    private(set) var links = [String: FolderLink]()
     /// The question before a vault leaves the list.
-    @Published var loss: VaultLoss?
+    var loss: VaultLoss?
 
     init(_ session: Session, _ notes: NoteController, _ navigator: Navigator, _ inbox: InboxController, _ forms: FormController) {
         (self.session, self.notes, self.navigator, self.inbox, self.forms, writer) = (session, notes, navigator, inbox, forms, session.writer)
@@ -26,7 +26,13 @@ final class VaultController: ObservableObject {
         if case .working(let id) = selection, id == session.vault { return }
         if case .demo = selection, session.vault == Place.demo { return }
         guard !writer.busy, inbox.leavesThought() else { return }
-        let left = inbox.thought, old = session.store
+        // The question may have been open for long, and a check behind it may have begun a step.
+        let left = inbox.thought
+        writer.afterwards { self.enter(selection, leaving: left) }
+    }
+
+    private func enter(_ selection: Selection, leaving left: String) {
+        let old = session.store
         var known: [String]?
         writer.transition({ () -> (Connection, BoardController?, Screen)? in
             known = try VaultFiles.ids()
@@ -74,6 +80,10 @@ final class VaultController: ObservableObject {
     func remove(_ loss: VaultLoss) {
         self.loss = nil
         guard !writer.busy, !loss.open || inbox.leavesThought() else { return }
+        writer.afterwards { self.erase(loss) }
+    }
+
+    private func erase(_ loss: VaultLoss) {
         writer.transition({ try VaultFiles.remove(loss) }) { [self] found in
             VaultFiles.forget(loss)
             know(found)
@@ -109,7 +119,7 @@ final class VaultController: ObservableObject {
         panel.prompt = "Создать"
         panel.directoryURL = VaultFiles.documents
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        select(.create(url, copy: copy))
+        writer.afterwards { self.select(.create(url, copy: copy)) }
     }
 
     /// The same files again, for example after the app was removed.
@@ -122,7 +132,7 @@ final class VaultController: ObservableObject {
         panel.allowsMultipleSelection = false
         panel.prompt = "Открыть"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        select(.open(url))
+        writer.afterwards { self.select(.open(url)) }
     }
 
     func choose(export: Bool = false) {
@@ -134,10 +144,12 @@ final class VaultController: ObservableObject {
         panel.canCreateDirectories = export
         panel.prompt = export ? "Экспорт в пустую папку" : "Импорт"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        guard export else { select(.folder(url)); return }
-        guard let own = session.own else { return }
-        writer.perform({ try VaultFiles.export(own, to: url) }) {
-            self.writer.message = $0.isEmpty ? "Экспорт завершён" : "Экспорт завершён не полностью. " + $0
+        writer.afterwards { [self] in
+            guard export else { return select(.folder(url)) }
+            guard let own = session.own else { return }
+            writer.perform({ try VaultFiles.export(own, to: url) }) {
+                self.writer.message = $0.isEmpty ? "Экспорт завершён" : "Экспорт завершён не полностью. " + $0
+            }
         }
     }
 }

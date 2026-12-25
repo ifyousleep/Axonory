@@ -2,7 +2,7 @@ import SwiftUI
 import VaultCore
 
 /// Tasks and the projects that take them.
-final class ProjectController: ObservableObject {
+@Observable final class ProjectController {
     private let session: Session
     private let navigator: Navigator
     private let writer: Writer
@@ -62,12 +62,12 @@ final class ProjectController: ObservableObject {
         }
         change(note, AssignProject(expected: note.version, project: target), to: next) { [self] in
             // In a folder the file stays where it is.
-            if session.showsFiles { return writer.message = TextsKt.assignedText(project: project.text) }
+            if session.showsFiles { return writer.message = TextsKt.assignedText(project: project.text, bare: note.bare) }
             // A list is gone together with its last row, unless it is a project with a description.
             guard session.place?.route == place.route else {
                 return navigator.go(task ? .project(project) : .notes(project), .card(id), focus: .list)
             }
-            session.moved = (id, project, task)
+            session.moved = (id, project, task, note.bare)
             session.wanted = .list
         }
         return true

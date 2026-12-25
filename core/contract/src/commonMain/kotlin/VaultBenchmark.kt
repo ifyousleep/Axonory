@@ -38,7 +38,7 @@ class VaultBenchmark(private val rounds: Int = 5, private val open: () -> Workin
             // The first write may wait for something that the later ones already know, so it is timed alone.
             val doubled = checkNotNull(vault.read(first.loose.last().path).document)
             time("first save") { check(doubled.save(doubled.body + "\nправка").success) }
-            time("folders of the tree") { check(vault.folders("").items.isNotEmpty()) }
+            time("folders of the tree") { check(!vault.folders().isNullOrEmpty()) }
             time("root folder") { check(vault.list("").items.isNotEmpty()) }
             time("large folder") { check(vault.list("Архив").items.isNotEmpty()) }
 

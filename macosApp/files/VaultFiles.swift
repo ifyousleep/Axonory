@@ -101,7 +101,7 @@ enum VaultFiles {
         let source: ImportSource
         switch selection {
         case .folder(let folder): source = try LocalVault(root: folder, drafts: drafts)
-        case .sample: source = Sample.shared
+        case .sample: source = Example.shared
         default:
             return Connection(key: key, browser: WorkingBrowser(try WorkingVault(files: PrivateFiles(root))), report: "")
         }

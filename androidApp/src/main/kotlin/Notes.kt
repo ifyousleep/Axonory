@@ -165,7 +165,7 @@ internal fun PathScreen(editor: Editor, form: PathForm) {
     if (confirm) ConfirmLeave("Введённый путь исчезнет из формы.", { confirm = false }) { editor.notes.pathForm = null }
     val focus = remember { FocusRequester() }
     LaunchedEffect(form.error) { focus.requestFocus() }
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().aboveBar()) {
         InboxBar(if (form.moving) "Имя и папка" else "Новая заметка", enabled, close = true, back = ::close)
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {

@@ -72,9 +72,7 @@ class WorkingTest {
         disk.files.remove(if (visible) "/г.md" else "${lost.noteId}.md")
         assertEquals(listOf("Лес" to null, "я.md" to "Арка", "б.md" to "б", "в.md" to "без свойств", "г.md" to "г", id to null),
             vault.list("").items.map { it.name to it.heading })
-        assertEquals(listOf("Лес"), vault.folders("").items.map { it.name })
-        assertTrue(vault.folders("Лес").items.isEmpty())
-        assertNotEquals(Status.OK, vault.folders("Нет").status)
+        assertEquals(listOf("Лес"), vault.folders())
     }
 
     @Test fun interruptedBeforeReplace() {
@@ -274,6 +272,23 @@ class WorkingTest {
         val copy = doc.saveCopy("mine").document
         assertEquals(prefix.removeSuffix("[[Сад]]  \r\n") + "mine", disk.files["${copy.version!!.noteId}.md"])
         assertEquals("external", vault.read("a.md").document!!.initial)
+    }
+
+    @Test fun sameTextDuringAConflictIsNotReportedAsSaved() {
+        disk.files["$id.md"] = "external"
+        assertEquals(SaveReply.CONFLICT, vault.read("a.md").document!!.save("external").reply)
+        assertEquals(SaveReply.CONFLICT, doc.save("mine").reply)
+        assertEquals(SaveReply.CONFLICT, doc.save(doc.body).reply)
+    }
+
+    @Test fun hugeTextStaysInTheDraft() {
+        val before = disk.files["$id.md"]
+        val huge = "ё".repeat(NOTE_LIMIT / 2)
+        val outcome = doc.save(huge)
+        assertEquals(SaveReply.TOO_LARGE, outcome.reply)
+        assertTrue(!outcome.success && outcome.drafted && doc.hasDraft && !doc.conflict)
+        assertEquals(before, disk.files["$id.md"])
+        assertTrue(doc.save("меньше").success)
     }
 
     @Test fun deletedFileIsReportedAndItsTextSurvivesAsCopy() {

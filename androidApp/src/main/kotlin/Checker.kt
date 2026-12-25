@@ -2,6 +2,8 @@ package com.ifyou.axonory
 
 import com.ifyou.axonory.texts.message
 import com.ifyou.axonory.texts.summary
+import com.ifyou.axonory.vault.Status
+import com.ifyou.axonory.views.BoardReply
 import com.ifyou.axonory.views.BoardResult
 
 /** How many notes are read before the lists can be shown. */
@@ -55,10 +57,15 @@ internal class Checker(private val session: Session, private val projects: Proje
         val current = session.workflow ?: return {}
         val project = session.projectName ?: session.lastProject
         val begun = System.nanoTime()
-        val result = current.check(project) { done, total ->
-            writer.show { if (session.reading?.stopped == false) session.reading = Reading(done, total) }
-            go()
-        } ?: if (owed) current.glance(project) else null
+        val result = try {
+            current.check(project) { done, total ->
+                writer.show { if (session.reading?.stopped == false) session.reading = Reading(done, total) }
+                go()
+            } ?: if (owed) current.glance(project) else null
+        } catch (_: Exception) {
+            // Otherwise the window would wait for this reading for ever.
+            BoardResult(null, BoardReply.UNREAD, Status.FAILED)
+        }
         if (result?.pending == true) return null
         owed = result != null
         val end = System.nanoTime()

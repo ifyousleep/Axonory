@@ -3,7 +3,7 @@ import VaultCore
 
 /// The work area: a card, the text of a file or a hint what to choose.
 struct Detail: View {
-    @ObservedObject var editor: Editor
+    let editor: Editor
     var column: FocusState<Column?>.Binding
 
     var body: some View {
@@ -38,7 +38,7 @@ struct Detail: View {
                     if editor.session.working {
                         ToolbarItem(placement: .primaryAction) {
                             Menu("Действия", systemImage: "ellipsis") {
-                                Button(doc.source ? "Скрыть YAML" : "Править YAML", action: editor.notes.toggleSource)
+                                Button(doc.source ? "Скрыть свойства" : "Править свойства", action: editor.notes.toggleSource)
                                 Button("Переименовать или перенести…") { editor.forms.move() }
                                 if let id = doc.version?.noteId, !editor.session.showsFiles {
                                     Button("Показать в файлах") { editor.navigator.reveal(id) }
@@ -63,7 +63,7 @@ struct Detail: View {
             NoteView(editor: editor, doc: doc, column: column)
         } else if editor.session.place?.route == .trash, case .card(let id) = editor.session.place?.pick {
             if let item = editor.session.trash?.first(where: { $0.version.noteId == id }) { TrashCard(item: item, editor: editor).id(id) }
-        } else if case .card(let id) = editor.session.place?.pick, let board = editor.session.board {
+        } else if case .card(let id) = editor.session.place?.pick, editor.session.board != nil {
             if let row = editor.session.lists.inbox.first(where: { $0.expected.noteId == id }) {
                 ReviewCard(row: row, editor: editor, column: column).id(id)
             } else if let note = editor.projects.task {

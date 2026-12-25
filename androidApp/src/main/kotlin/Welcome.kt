@@ -13,7 +13,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.ImeAction
@@ -63,14 +62,13 @@ internal fun Welcome(editor: Editor, actions: VaultActions) {
                 }
             }
             item {
-                Card(Modifier.fillMaxWidth().alpha(0.6f).semantics(mergeDescendants = true) { disabled() },
-                    colors = plain) {
+                Card(Modifier.fillMaxWidth(), colors = plain) {
                     Column(Modifier.padding(16.dp), Arrangement.spacedBy(12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.weight(1f)) { Title(R.drawable.layers, "Подключить сервер") }
-                            Text("Скоро", style = MaterialTheme.typography.labelLarge)
-                        }
-                        Text("Синхронизация через ваш собственный сервер.")
+                        Title(R.drawable.projects, "Сначала посмотреть")
+                        Text("Пример появится внутри приложения. Удалить его можно в любой момент.")
+                        FilledTonalButton(editor.vaults::openExample, Modifier.fillMaxWidth()) { Text("Создать пример задач") }
+                        TextButton({ editor.vaults.open(null) }, Modifier.fillMaxWidth()) { Text("Попробовать редактор") }
+                        TextButton(actions.import, Modifier.fillMaxWidth()) { Text("Импортировать копию папки") }
                     }
                 }
             }
@@ -84,6 +82,7 @@ internal fun Welcome(editor: Editor, actions: VaultActions) {
             items(editor.vaults.ids, key = { it }) { id ->
                 Known(privateName(id), "Внутри приложения", "Удалить", { editor.vaults.askRemoval(id) }) { editor.vaults.open(id) }
             }
+            end()
         }
     }
 }
@@ -125,7 +124,7 @@ internal fun NewVaultScreen(
         else -> null
     }
     val ready = value.isNotEmpty() && problem == null && !busy
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().aboveBar()) {
         TopAppBar({ Text(if (copy) "Копия в папке" else "Новое хранилище") }, windowInsets = WindowInsets(0),
             navigationIcon = { IconButton(close) { Icon(painterResource(R.drawable.close), "Закрыть") } })
         Column(Modifier.widthIn(max = 600.dp).verticalScroll(rememberScrollState()).padding(20.dp),

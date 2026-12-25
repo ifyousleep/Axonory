@@ -15,6 +15,11 @@ class RulesTest {
         for (bad in listOf("a/b", "a\\b", "..")) assertFalse(validProject(bad))
     }
 
+    @Test fun pathIsAsDeepAsTheRegistryTakes() {
+        assertNotNull(Paths.document("vault", "a/".repeat(63) + "b.md"))
+        assertNull(Paths.document("vault", "a/".repeat(64) + "b.md"))
+    }
+
     @Test fun onlyTheSingleDescriptionAcceptsCards() {
         val home = note("1", "Дом.md", "type" to "project", "project" to "Дом")
         val card = note("2", "Полка.md", "type" to "task", "project" to "Дом", "status" to "open")

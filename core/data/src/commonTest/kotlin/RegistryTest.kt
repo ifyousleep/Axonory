@@ -71,6 +71,9 @@ class RegistryTest {
         repeat(200) { fill1("x$it.md") }
         assertEquals(2, number("log"))
         refused("the index is late") { put("index", old.getValue("index")) }
+        repeat(201) { fill1("y$it.md") }
+        assertEquals(3, number("log"))
+        refused("the log is much too old") { put("log", old.getValue("log")) }
     }
 
     @Test fun aRowThatIsGoneStaysGone() {

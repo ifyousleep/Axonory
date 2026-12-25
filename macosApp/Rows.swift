@@ -1,6 +1,12 @@
 import SwiftUI
 
-/// One value of a form: the name on the left, the control on the right.
+/// The names of a form share one width, so that every value starts on the same line.
+private struct FieldName: View {
+    let title: String
+    var body: some View { Text(title).frame(width: 84, alignment: .leading).accessibilityHidden(true) }
+}
+
+/// One value of a form: the name on the left, the control next to it.
 /// Tab reaches the row even when the system lets it stop at text only. Arrows change the value.
 struct ChoiceRow<Value: Equatable, Control: View>: View {
     let title: String
@@ -11,12 +17,12 @@ struct ChoiceRow<Value: Equatable, Control: View>: View {
 
     var body: some View {
         HStack {
-            Text(title).accessibilityHidden(true)
-            Spacer(minLength: 12)
+            FieldName(title: title)
             ViewThatFits(in: .horizontal) { // a long project name is shortened
                 control.labelsHidden().fixedSize()
                 control.labelsHidden()
             }
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, 12).frame(minHeight: 38).contentShape(Rectangle())
         .focusable(!NSApp.isFullKeyboardAccessEnabled, interactions: .edit)
@@ -41,9 +47,9 @@ struct TextRow: View {
 
     var body: some View {
         HStack {
-            Text(title).accessibilityHidden(true)
+            FieldName(title: title)
             TextField(title, text: $text, prompt: Text(prompt)).labelsHidden()
-                .textFieldStyle(.plain).multilineTextAlignment(.trailing)
+                .textFieldStyle(.plain)
                 .accessibilityLabel(title).onSubmit(submit)
         }.padding(.horizontal, 12).frame(minHeight: 38)
     }
@@ -63,31 +69,33 @@ extension View {
     func grouped() -> some View { background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10)) }
 }
 
-/// The name of a value on the left and a system control on the right, which VoiceOver reads with the same name.
+/// The name of a value and a system control next to it, which VoiceOver reads with the same name.
 struct ValueRow<Control: View>: View {
     let title: String
     @ViewBuilder let control: Control
 
     var body: some View {
         HStack {
-            Text(title).accessibilityHidden(true)
-            Spacer(minLength: 12)
+            FieldName(title: title)
             control
+            Spacer(minLength: 0)
         }.padding(.horizontal, 12).frame(minHeight: 38)
     }
 }
 
-extension ObservableObject {
-    /// What $ gives for the watched object itself, for a part of it.
+extension Observable where Self: AnyObject {
+    /// What $ gives for a value of the view itself. It is read at once, so that the view follows it.
     func bind<Value>(_ path: ReferenceWritableKeyPath<Self, Value>) -> Binding<Value> {
-        Binding(get: { self[keyPath: path] }, set: { self[keyPath: path] = $0 })
+        _ = self[keyPath: path]
+        return Binding(get: { self[keyPath: path] }, set: { self[keyPath: path] = $0 })
     }
 }
 
 extension Binding {
     /// Lists and pickers may report a choice in the middle of a window update, where nothing may be published.
     static func choice(_ get: @escaping () -> Value, _ set: @escaping (Value) -> Void) -> Binding {
-        Binding(get: get, set: { value in DispatchQueue.main.async { set(value) } })
+        _ = get() // the view follows it
+        return Binding(get: get, set: { value in DispatchQueue.main.async { set(value) } })
     }
 }
 

@@ -1,4 +1,3 @@
-import Combine
 import SwiftUI
 import VaultCore
 
@@ -43,7 +42,7 @@ var vaultWindow: NSWindow? {
 }
 
 private struct CaptureForm: View {
-    @ObservedObject var editor: Editor
+    let editor: Editor
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -60,7 +59,12 @@ private struct CaptureForm: View {
                             showWindow()
                         }
                     }
-                    if refusal.present { Button("Очистить", action: editor.inbox.forget) }
+                    if refusal.present {
+                        Button("Очистить") {
+                            PlainText.finish()
+                            editor.inbox.forget()
+                        }
+                    }
                 }.padding([.horizontal, .top], 14)
             }
             PlainText(text: editor.inbox.bind(\.thought), label: "Мысль", editable: !editor.writer.capturing) { editor.inbox.composing = false }
@@ -93,7 +97,6 @@ private struct CaptureForm: View {
 /// One small window above the main one. Closing it only hides the text.
 final class CapturePanel: NSObject, NSWindowDelegate {
     private let editor: Editor
-    private var link: AnyCancellable?
     private lazy var panel: NSPanel = {
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 460, height: 240),
                             styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: true)
@@ -112,9 +115,8 @@ final class CapturePanel: NSObject, NSWindowDelegate {
     init(_ editor: Editor) {
         self.editor = editor
         super.init()
-        // Every assignment counts, so that a repeated ⌘N brings the open panel back to the keyboard.
-        link = editor.inbox.$composing.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] open in
-            if open { self?.show() } else { self?.hide() }
+        editor.inbox.composed = { [weak self] open in
+            DispatchQueue.main.async { if open { self?.show() } else { self?.hide() } }
         }
     }
 
@@ -161,7 +163,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let editor = Editor()
     private var panel: CapturePanel?
 
-    func applicationDidFinishLaunching(_ notification: Notification) { panel = CapturePanel(editor) }
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        panel = CapturePanel(editor)
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: TextSize.follow)
+    }
 
     /// Another app may have changed the files in the meantime.
     func applicationDidBecomeActive(_ notification: Notification) { editor.checker.start(returned: true) }

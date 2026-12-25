@@ -22,21 +22,23 @@ struct Unsent {
 }
 
 /// Thoughts: writing them down in the panel and filing them from the Inbox.
-final class InboxController: ObservableObject {
+@Observable final class InboxController {
     private let session: Session
     private let navigator: Navigator
     private let projects: ProjectController
     private let writer: Writer
 
     /// The capture panel is open. The text lives in memory only and outlasts the panel.
-    @Published var composing = false
+    var composing = false { didSet { composed(composing) } }
+    /// Told about every assignment, so that a repeated ⌘N brings the open panel back to the keyboard.
+    @ObservationIgnored var composed: (Bool) -> Void = { _ in }
     /// The panel has the keyboard, so commands for the note and the card behind it must wait.
-    @Published var typing = false
+    var typing = false
     /// The panel returns by itself and must not take the keyboard.
-    var quiet = false
-    @Published var thought = ""
-    @Published private(set) var refusal: Unsent?
-    @Published var reviews = [String: Review]()
+    @ObservationIgnored var quiet = false
+    var thought = ""
+    private(set) var refusal: Unsent?
+    var reviews = [String: Review]()
     /// The project of the previous record is the likely one for the next.
     private(set) var receiver: Exact?
 
@@ -58,7 +60,7 @@ final class InboxController: ObservableObject {
     }
 
     /// Asks before the text is lost. Tests answer for the user.
-    var discards: () -> Bool = {
+    @ObservationIgnored var discards: () -> Bool = {
         let alert = NSAlert()
         alert.messageText = "Мысль не отправлена в Inbox"
         alert.informativeText = "Если продолжить, её текст исчезнет."
@@ -173,9 +175,9 @@ final class InboxController: ObservableObject {
             } else {
                 reviews[id] = nil
                 receiver = review.project
-                if let project = review.project { session.moved = (id, project, review.kind == .task) }
+                if let project = review.project { session.moved = (id, project, review.kind == .task, false) }
                 session.wanted = session.place?.pick == nil ? .list : .detail
-                writer.announce(TextsKt.filedText(task: review.kind == .task, project: review.project?.text ?? ""))
+                writer.announce(TextsKt.filedText(task: review.kind == .task, project: review.project?.text ?? "", bare: false))
             }
         }
     }

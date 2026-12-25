@@ -5,7 +5,7 @@ import com.ifyou.axonory.notes.*
 import com.ifyou.axonory.vault.*
 import com.ifyou.axonory.views.*
 import com.ifyou.axonory.workflow.*
-import com.ifyou.axonory.sample.Sample
+import com.ifyou.axonory.sample.*
 import kotlin.test.*
 
 class KnowledgeTest {
@@ -67,14 +67,13 @@ class KnowledgeTest {
     }
 
     @Test fun unsupportedOrMalformed() {
-        for (bad in listOf("Status: done", "project: null", "project: ~", "x".repeat(1025) + ": 1",
-            "x" + " ".repeat(1024) + ": 1", "status: done", "other: [", "other: \"x", "other: {x: 1}", "other: &a open",
-            "other: *x", "other: |\n  text", "other: [x,,y]", "broken", "  status: x", "other: 'x'#bad",
+        for (bad in listOf("Status: done", "x".repeat(1025) + ": 1",
+            "x" + " ".repeat(1024) + ": 1", "status: done", "other: [", "other: \"x", "other: {x: 1", "other: &a open", "other: [a}",
+            "other: *x", "other: |x\n  text", "other: [x,,y]", "other: \"\\q\"", "\tother: x", "other:\n    x: a\n  y: b", "- x", "broken", "  status: x", "other: 'x'#bad",
             "other: a: b", "other: a\rb", "other:\n  x: a\n  x: b", "other: [one, 'two]")) {
             assertNull(parseHeader("---\ntype: task\nstatus: open\n$bad\n---\n"), bad)
         }
         assertEquals(Property.Scalar("null"), parseHeader("---\nproject: 'null'\n---")!!.values["project"])
-        assertNull(parseHeader("---\nstatus: open"))
         val text = "---\ntype: task\nstatus: open\nstatus: done\n---"
         val invalid = vault.create("bad.md", text).document!!.version!!
         workspace.rebuild()
@@ -90,11 +89,75 @@ class KnowledgeTest {
             "'it''s'" to "it's", "\"a \\\"b\\\" \\\\\"" to "a \"b\" \\", "''" to "")) {
             assertEquals(Property.Scalar(value), parseHeader("---\ntitle: $raw\n---")?.values?.get("title"), raw)
         }
-        for (bad in listOf("[a]b", "]a", ", a", "{a}", "\"a \\n\"", "\"a\\\"", "'a''", "[a, b c]d", "[a#b]")) {
+        for (bad in listOf("[a]b", "]a", ", a", "\"a\\\"", "'a''", "[a, b c]d", "[a #b]")) {
             assertNull(parseHeader("---\ntitle: $bad\n---"), bad)
         }
         val card = "---\ntype: task\ntitle: 'Дом, ''сад'''\nproject: Сад, дом\nstatus: 'open'\n---\n"
         assertEquals(card.replace("open", "done"), parseHeader(card)!!.patch(card, "status", "done"))
+    }
+
+    /** What Obsidian writes and accepts must not take a note out of its project. */
+    @Test fun headersFromObsidian() {
+        fun value(text: String) = parseHeader("---\ntype: task\n$text\nstatus: open\n---\nтекст").let { header ->
+            assertNotNull(header, text)
+            assertEquals(Property.Scalar("open"), header.values["status"], text)
+            header.values.filterKeys { it != "type" && it != "status" }.values.single()
+        }
+        fun list(vararg items: String) = Property.Sequence(items.toList())
+        for ((text, expected) in listOf(
+            "tags:\n- дом\n- сад" to list("дом", "сад"), "tags:\n    - дом\n    - сад" to list("дом", "сад"),
+            "tags:\n  - дом\n  -\n  - null" to list("дом"), "aliases: [C#, -1, 'a, b']" to list("C#", "-1", "a, b"),
+            "tags: [дом,\n  сад]" to list("дом", "сад"), "tags: []" to list(),
+            "дата сдачи: 2026-01-02" to Property.Scalar("2026-01-02"), "'a: b': x" to Property.Scalar("x"),
+            "n: -1" to Property.Scalar("-1"), "n:\tx\t# y" to Property.Scalar("x"),
+            "n: \"\\u0436\\x41\\U0001F331\"" to Property.Scalar("жA🌱"), "n: https://a.b/c#d" to Property.Scalar("https://a.b/c#d"),
+            "title: >-\n  длинное\n  название" to Property.Scalar("длинное название"),
+            "title: длинное\n  название" to Property.Scalar("длинное название"),
+            "map:\n    a: 1\n    b: x" to Property.Mapping(mapOf("a" to Property.Scalar("1"), "b" to Property.Scalar("x"))))) {
+            assertEquals(expected, value(text), text)
+        }
+        // The app has no use for these. Only the property itself is lost for it.
+        for (text in listOf("due: null", "due: ~", "due:", "x: {a: 1, b: '}'}", "up: [[Лес]]", "up: [[Лес|я]] # x", "x: {{title}}",
+            "x: |\n  status: done\n\n  # не комментарий\n    глубже", "x: |-\n  одна", "x: >\n  a\n\n  b", "x: \"a\\nb\"",
+            "x: \"\\ud83c\"", "x:\n  - a: 1\n    b: 2\n  - a: 3", "x:\n  - - a", "x:\n  a:\n    b: 1\n  c: 2",
+            "x:\n  - |\n    status: done", "x: \"a\\\n  b\"")) {
+            assertEquals(Property.Invalid, value(text), text)
+        }
+    }
+
+    @Test fun changesLeaveForeignPropertiesAsTheyWere() {
+        val card = "---\nтеги:\n- дом\ntype: task\ntitle: >-\n  длинное\n  название\nписьмо: |\n  status: open\n\ndue: null\nup: [[Лес]]\nstatus: open\n---\nтекст"
+        val header = parseHeader(card)!!
+        assertEquals(card.replace("\nstatus: open", "\nstatus: done"), header.patch(card, "status", "done"))
+        assertEquals(card.replaceFirst("---\n", "---\nproject: 'Сад'\n"), header.patch(card, "project", "Сад"))
+        assertNull(header.patch(card, "title", "другое"))
+        assertNull(parseHeader("---\nstatus: null\n---\n")!!.patch("---\nstatus: null\n---\n", "status", "done"))
+    }
+
+    @Test fun ruleAboveTheTextIsNotAHeader() {
+        val text = "---\nstatus: open"
+        val note = describe(version, text)
+        assertFalse(note.invalidHeader)
+        assertTrue(note.plain && note.bare)
+        assertEquals("---\nproject: 'Сад'\n---\n$text", parseHeader(text)!!.patch(text, "project", "Сад"))
+        assertTrue(describe(version, "---\nслова\n---\n").invalidHeader)
+        assertEquals("x", describe(version, "---\t\ntitle: x\n---\t\nтекст").title)
+    }
+
+    @Test fun summaryCountsEveryNoteOnce() {
+        val vault = WorkingVault(WorkingTest.Disk()).also { it.initialize(null) }
+        listOf("---\ntype: project\nproject: Дом\n---\n", "---\ntype: project\n---\n", "---\ntype: task\nproject: Дом\nstatus: open\n---\n", "мысль")
+            .forEachIndexed { i, text -> assertEquals(Status.OK, vault.create("$i.md", text).status) }
+        val ws = com.ifyou.axonory.workflow.Workspace(vault.store).also { it.rebuild() }
+        val board = com.ifyou.axonory.views.Backlog(ws.index!!, null)
+        assertEquals(4, board.taskCount + board.noteCount + board.projectNotes.size)
+    }
+
+    @Test fun linksOfTheTextOnly() {
+        for (header in listOf("up: \"[[Верх]]\"", "сломано [[Верх]]")) {
+            val note = describe(version, "---\n$header\n---\n![[схема.png]] [[#Раздел]] [[Лес#Сосны|я]] [[|x]]![[a]][[Сад]]")
+            assertEquals(listOf(WikiLink("Лес", "я"), WikiLink("Сад", null)), note.links, header)
+        }
     }
 
     @Test fun linksIgnoreUnicodeForm() {
@@ -169,5 +232,13 @@ class KnowledgeTest {
             assertEquals(Status.OK, workspace.rebuild())
             assertEquals(if (after) TaskStatus.DONE else TaskStatus.OPEN, workspace.index!!.get(version.noteId)!!.status)
         }
+    }
+
+    @Test fun exampleHasNothingToRepair() {
+        val example = WorkingVault(WorkingTest.Disk()).also { assertEquals(Status.OK, it.initialize(Example).status) }
+        val board = assertNotNull(BoardController(example.store).show("Лес", null).board)
+        assertTrue(board.projects.all(board::hasDescription) && board.invalid.isEmpty() && board.loose.isEmpty())
+        assertEquals(1, board.inbox.size)
+        assertNotNull(board.destination)
     }
 }

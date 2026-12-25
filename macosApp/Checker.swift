@@ -35,9 +35,9 @@ final class Checker {
     func start(returned: Bool = false) {
         guard session.controller != nil, session.reading?.stopped != true else { return }
         if !returned, session.reading == nil, took > 0.5, Date().timeIntervalSince(ended) < 30 { return }
-        writer.whenIdle { [self] in
+        writer.whenIdle { [weak self] in
             // Any other project would need a step, and a step comes first.
-            guard let controller = session.controller else { return nil }
+            guard let self, let controller = session.controller else { return nil }
             let project = session.place?.project
             return { go in self.check(controller, project, go) }
         }

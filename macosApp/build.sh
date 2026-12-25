@@ -8,10 +8,13 @@ tasks=(checkBoundaries ":shared:link${kind}FrameworkMacosArm64")
 if [[ "${1:-}" == test ]]; then tasks+=(:core:contract:linkDebugFrameworkMacosArm64); fi
 ./gradlew --parallel "${tasks[@]}"
 app=macosApp/build/Axonory.app
+# Nothing of an earlier build may stay in the bundle, such as a renamed note of the demo.
+rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/Demo"
 cp fixtures/*.md "$app/Contents/Resources/Demo/"
 mkdir -p "$app/Contents/Resources/ru.lproj"
 cp macosApp/Info.plist "$app/Contents/"
+cp macosApp/icon/Axonory.icns "$app/Contents/Resources/"
 core=shared
 compile() { xcrun swiftc -target arm64-apple-macos14.0 ${fast[@]+"${fast[@]}"} \
     -F "$core/build/bin/macosArm64/$(tr DR dr <<< "$kind")Framework" -framework VaultCore "$@"; }
@@ -21,14 +24,17 @@ if [[ "${1:-}" == test ]]; then
     # This one also needs the contract of the stores, which the app does not have.
     core=core/contract compile macosApp/files/{DemoFile,LocalVault,PrivateFiles,FolderFiles}.swift macosApp/Place.swift macosApp/tests/main.swift \
         -o macosApp/build/FileTest & jobs+=($!)
+    model=()
+    for file in macosApp/{,files/}*.swift; do [[ "$file" == */Axonory.swift ]] || model+=("$file"); done
     plist=macosApp/build/EditorTest.plist
     cp macosApp/Info.plist "$plist"
     plutil -replace CFBundleIdentifier -string com.ifyou.axonory.test "$plist"
     compile -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker "$plist" \
-        $(ls macosApp/{,files/}*.swift | grep -v /Axonory.swift) macosApp/tests/editor/main.swift -o macosApp/build/EditorTest & jobs+=($!)
+        "${model[@]}" macosApp/tests/editor/main.swift -o macosApp/build/EditorTest & jobs+=($!)
 fi
 for job in "${jobs[@]}"; do wait "$job"; done
-codesign --force --sign - "$app"
+# The hardened runtime needs no key. A signature for other Macs and notarization do.
+codesign --force --options runtime --sign - "$app"
 if [[ "${1:-}" == test ]]; then
     # Tests run in a home of their own, outside the user's data. Only the settings need cleaning by name.
     clean() {

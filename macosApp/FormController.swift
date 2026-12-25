@@ -2,7 +2,7 @@ import SwiftUI
 import VaultCore
 
 /// The sheet for a new task, project or note and for moving the open one.
-final class FormController: ObservableObject {
+@Observable final class FormController {
     private let session: Session
     private let notes: NoteController
     private let navigator: Navigator
@@ -10,9 +10,9 @@ final class FormController: ObservableObject {
     private let inbox: InboxController
     private let writer: Writer
 
-    @Published var form: Form?
-    @Published private(set) var refused: String?
-    @Published private(set) var folders = [Exact("")]
+    var form: Form?
+    private(set) var refused: String?
+    private(set) var folders = [Exact("")]
 
     init(_ session: Session, _ notes: NoteController, _ navigator: Navigator, _ projects: ProjectController, _ inbox: InboxController) {
         (self.session, self.notes, self.navigator, self.projects, self.inbox, writer) = (session, notes, navigator, projects, inbox, session.writer)
@@ -128,7 +128,7 @@ final class FormController: ObservableObject {
         navigator.run(command, to: next) { [self] rejected in
             if rejected {
                 refuse(made(form).map { "Файл уже создан · \($0.path). Повтор не нужен, откройте его." }
-                    ?? session.failure?.reason ?? (problems(in: form).project == nil ? nil : "Проект изменился, пока лист был открыт.")
+                    ?? session.failure?.reason ?? session.refusal.map { "Не подтверждено: \($0)." } ?? (problems(in: form).project == nil ? nil : "Проект изменился, пока лист был открыт.")
                     ?? "Создание не подтверждено. Проверьте имя, папку и список файлов перед повтором.")
             } else {
                 self.form = nil
@@ -146,15 +146,16 @@ final class FormController: ObservableObject {
     }
 
     private func place(_ form: Form, in own: WorkingBrowser, moving: Version?) {
-        let controller = session.controller, path = form.path
+        let controller = session.controller, path = form.path, text = form.label.isEmpty ? "" : "# \(form.label)\n"
         writer.transition({ () -> Screen? in
             let free = (try? own.open(path)) == nil
             do {
                 _ = try (moving.map { own.notes.rename(version: $0, path: path) }
-                    ?? own.notes.create(path: path, text: form.label.isEmpty ? "" : "# \(form.label)\n")).checked()
+                    ?? own.notes.create(path: path, text: text)).checked()
             } catch {
-                // The confirmation may be lost after the write. A path that was free and is taken now is the answer.
-                guard free, (try? own.open(path)) != nil else { throw error }
+                // The confirmation may be lost after the write. A path that was free and now holds this very note is the answer.
+                guard free, let found = try? own.open(path),
+                      moving.map({ found.version?.noteId == $0.noteId }) ?? found.body.utf8.elementsEqual(text.utf8) else { throw error }
             }
             let place = Place(route: .folder(Exact(Paths.shared.parent(path: path))), pick: .note(Exact(path)))
             return try? Navigator.read(own, controller, place, look: .glance)

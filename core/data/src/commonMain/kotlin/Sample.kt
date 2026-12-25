@@ -22,3 +22,16 @@ object Sample : ImportSource {
         else data.keys.filter { Paths.parent(it) == folder }.map { Item(it.substringAfterLast('/'), false) }
     override fun load(path: String, binary: Boolean) = data.getValue(path)
 }
+
+/** The sample as the apps offer it: its projects are described and Inbox has something to sort out. */
+object Example : ImportSource by Sample {
+    private val data = mapOf(
+        "Лес.md" to "---\ntype: project\nproject: Лес\n---\n# Лес\nЧто посадить и полить этой весной.\n",
+        "Сад.md" to "---\ntype: project\nproject: Сад\n---\n# Сад\nУрожай и заготовки.\n",
+        "Inbox-7b1f4c52-3f0e-4d8a-9a57-2c6d1e90b3a4.md" to
+            "---\ntype: note\nstatus: inbox\n---\nСпросить соседей про саженцы\nОбещали поделиться вишней."
+    )
+    override fun childrenAt(folder: String) = Sample.childrenAt(folder) +
+        if (folder.isEmpty()) data.keys.map { Item(it, false) } else emptyList()
+    override fun load(path: String, binary: Boolean) = data[path] ?: Sample.load(path, binary)
+}

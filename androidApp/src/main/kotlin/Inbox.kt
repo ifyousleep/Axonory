@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
@@ -108,11 +109,14 @@ internal fun CaptureScreen(editor: Editor, form: Thought) {
     BackHandler { close() }
     if (confirm) ConfirmLeave("Введённый текст исчезнет из формы.", { confirm = false }) { editor.inbox.thought = null }
     if (form.checking) {
-        InboxBar("Проверить Inbox", enabled, back = ::close)
-        LazyColumn {
-            val rows = editor.session.board?.inbox.orEmpty()
-            if (rows.isEmpty()) item { Text("В Inbox нет записей", Modifier.padding(20.dp)) }
-            inboxRows(rows, false)
+        Column(Modifier.fillMaxSize()) {
+            InboxBar("Проверить Inbox", enabled, back = ::close)
+            LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                val rows = editor.session.board?.inbox.orEmpty()
+                if (rows.isEmpty()) item { Text("В Inbox нет записей", Modifier.padding(20.dp)) }
+                inboxRows(rows, false)
+                end()
+            }
         }
         return
     }
@@ -126,8 +130,13 @@ internal fun CaptureScreen(editor: Editor, form: Thought) {
             scroll.scrollTo(0)
         }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().onPreviewKeyEvent {
+    BoxWithConstraints(Modifier.fillMaxSize().aboveBar().onPreviewKeyEvent {
         when {
+            // A thought has no use for a tab, and without a mouse the buttons would be out of reach.
+            it.key == Key.Tab && !it.isCtrlPressed && !it.isAltPressed -> {
+                if (it.type == KeyEventType.KeyDown) manager.moveFocus(if (it.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
+                true
+            }
             it.key == Key.Enter && it.isCtrlPressed -> {
                 if (it.type == KeyEventType.KeyDown) editor.inbox.capture()
                 true
@@ -216,7 +225,12 @@ internal fun ReviewScreen(editor: Editor, entry: ReviewEntry) {
     }
     val task = entry.kind == Classification.TASK
     val command = entry.command(board)
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val submit: @Composable (Modifier) -> Unit = { modifier ->
+        Button({ if (command != null) editor.navigator.backlog(board?.project, command) }, modifier, enabled = enabled && command != null) {
+            Text(if (task) "Сделать задачей" else "Сделать заметкой")
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().aboveBar()) {
         val compact = maxHeight < 250.dp && WindowInsets.isImeVisible
         Column(Modifier.fillMaxSize()) {
             if (!compact) InboxBar("Разобрать", enabled, actions = {
@@ -224,6 +238,8 @@ internal fun ReviewScreen(editor: Editor, entry: ReviewEntry) {
             }, back = ::close)
             Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // The keyboard leaves no room for the bar and the button, so they scroll with the form.
+                if (compact) TextButton(::close, enabled = enabled) { Text("Назад") }
                 if (editor.message.isNotEmpty()) Text(editor.message, color = MaterialTheme.colorScheme.error)
                 Text(entry.row.text)
                 TextButton(editor.inbox::openEntry, enabled = enabled) { Text("Открыть файл") }
@@ -247,15 +263,16 @@ internal fun ReviewScreen(editor: Editor, entry: ReviewEntry) {
                         }
                     }
                 }
-                if (board != null && board.project != entry.projectName) {
+                // While another project is being read, the lists still belong to the previous one.
+                if (editor.busy) Unit else if (board != null && board.project != entry.projectName) {
                     Text("Проект недоступен. Выберите проект заново.", color = MaterialTheme.colorScheme.error)
                 } else board?.destinationHint?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (board == null) {
-                    TextButton({ editor.navigator.backlog(entry.projectName) }, enabled = enabled) { Text("Повторить чтение") }
+                    if (enabled) TextButton({ editor.navigator.backlog(entry.projectName) }) { Text("Повторить чтение") }
                 } else if (board.inbox.none { it.expected == entry.row.expected }) {
                     Text("Вернитесь в Inbox и проверьте актуальную запись.", color = MaterialTheme.colorScheme.error)
                 }
-                OutlinedTextField(entry.title, { editor.inbox.review = entry.copy(title = it) }, Modifier.fillMaxWidth(),
+                OutlinedTextField(entry.title, { text -> editor.inbox.edit(entry) { it.copy(title = text) } }, Modifier.fillMaxWidth(),
                     enabled = enabled, label = { Text("Заголовок") }, singleLine = true)
                 if (task) {
                     Text("Приоритет", color = MaterialTheme.colorScheme.primary)
@@ -266,17 +283,15 @@ internal fun ReviewScreen(editor: Editor, entry: ReviewEntry) {
                 if (entry.title.isNotBlank() || entry.customName != null) {
                     val problem = entry.nameError(board)
                     // Emptying the field returns to the suggested name.
-                    OutlinedTextField(entry.name(board), { editor.inbox.review = entry.copy(customName = it.ifEmpty { null }) },
+                    OutlinedTextField(entry.name(board), { text -> editor.inbox.edit(entry) { it.copy(customName = text.ifEmpty { null }) } },
                         Modifier.fillMaxWidth(), enabled = enabled, label = { Text("Имя файла") }, singleLine = true,
                         isError = problem != null, supportingText = problem?.let { { Text(it) } })
                 }
+                if (compact) submit(Modifier)
                 Text("Запись уйдёт из Inbox. Её текст сохранится.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (!compact) Button({ if (command != null) editor.navigator.backlog(board?.project, command) },
-                Modifier.padding(horizontal = 20.dp, vertical = 8.dp), enabled = enabled && command != null) {
-                Text(if (task) "Сделать задачей" else "Сделать заметкой")
-            }
+            if (!compact) submit(Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         }
     }
 }

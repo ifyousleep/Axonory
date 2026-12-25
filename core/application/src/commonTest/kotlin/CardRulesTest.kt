@@ -88,7 +88,9 @@ class CardRulesTest {
         assertNull(path("a .md", strict = false))
         assertNull(path("a?.md", portable = false))
         val own = board.description("Дом")!!.version
-        assertNull(path("дом.md", moving = own))
+        assertNull(path("дом.md", portable = false, moving = own))
+        assertNull(path("Дом.md", moving = own))
+        assertEquals(PathFlaw.ONLY_CASE, path("дом.md", moving = own))
         assertEquals(PathFlaw.TAKEN, path("дом.md", moving = Version(Paths.document(store.identity, "b.md")!!, "b", "1")))
     }
 

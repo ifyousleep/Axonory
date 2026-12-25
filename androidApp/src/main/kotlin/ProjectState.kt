@@ -74,6 +74,7 @@ internal fun BoardController.loadProject(
         confirmed -> ""
         created != null -> "Файл уже создан · ${created.path}. Повтор не нужен, откройте его."
         command == null -> result.message
+        result.refusal != null -> result.message
         command is CreateTask || command is CreateProject || command is CreateNote ->
             "Создание не подтверждено. Проверьте имя, папку и список файлов перед повтором."
         else -> "Изменение не подтверждено. Проверьте актуальные свойства и черновик."
@@ -81,7 +82,7 @@ internal fun BoardController.loadProject(
     if (snapshot == null || taskId == null) return ProjectResult(snapshot, null, error, confirmed)
     val note = snapshot.note(taskId)
     if (note?.isCard != true) {
-        return ProjectResult(snapshot, null, "Задача больше не входит в бэклог.", confirmed)
+        return ProjectResult(snapshot, null, "Задачи больше нет в этом проекте. Возможно, файл изменён вне приложения.", confirmed)
     }
     // Opening accepts an edit from outside, so the lists come after it.
     val doc = runCatching { store.open(note.path) }.getOrNull()
@@ -91,7 +92,7 @@ internal fun BoardController.loadProject(
         return ProjectResult(board, null, "Карточка изменилась. Откройте её заново.", confirmed)
     }
     if (doc == null || doc.version != fresh.version || doc.conflict) {
-        return ProjectResult(board, null, "Проверьте файл в заметках · ${note.path}", confirmed)
+        return ProjectResult(board, null, "Проверьте файл ${note.path} в разделе «Файлы».", confirmed)
     }
     val preview = when {
         doc.source -> ""

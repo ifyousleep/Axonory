@@ -23,7 +23,7 @@ struct ThoughtRow: View {
 /// Turns one thought into a task or a note of a project.
 struct ReviewCard: View {
     let row: InboxRow
-    @ObservedObject var editor: Editor
+    let editor: Editor
     var column: FocusState<Column?>.Binding
 
     private var id: String { row.expected.noteId }
@@ -115,7 +115,7 @@ struct ReviewCard: View {
 
 /// The same choices in the menu bar.
 struct ReviewMenu: View {
-    @ObservedObject var editor: Editor
+    let editor: Editor
 
     private var id: String? {
         guard editor.session.place?.route == .inbox, editor.session.board != nil, case .card(let id) = editor.session.place?.pick else { return nil }
@@ -128,7 +128,8 @@ struct ReviewMenu: View {
     }
 
     private func item<Value: Equatable>(_ title: String, _ field: WritableKeyPath<Review, Value>, _ value: Value) -> some View {
-        Toggle(title, isOn: Binding(get: { id.map { editor.inbox.review($0)[keyPath: field] == value } ?? false }, set: { _ in
+        let chosen = id.map { editor.inbox.review($0)[keyPath: field] == value } ?? false
+        return Toggle(title, isOn: Binding(get: { chosen }, set: { _ in
             guard let id else { return }
             var review = editor.inbox.review(id)
             review[keyPath: field] = value

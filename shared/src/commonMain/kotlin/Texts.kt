@@ -10,7 +10,8 @@ import com.ifyou.axonory.workflow.*
 // Russian words for what the core reports. An app may use its own words for any of these values.
 // No decision may depend on a text, the typed values are there for that.
 
-val Problem.text get() = "$path · " + when (reason) {
+val Problem.text get() = "$path · $words"
+private val Problem.words get() = when (reason) {
     Reason.FOLDER_MISSING -> "папки нет"
     Reason.FOLDER_UNREADABLE -> "папка не читается"
     Reason.FILE_MISSING -> "файл удалён"
@@ -83,7 +84,7 @@ fun noteRows(notes: List<KnowledgeNote>): List<NoteRow> {
 /** Without groups the detail tells the folder, and the whole path when the title is not enough. */
 fun looseRows(notes: List<KnowledgeNote>) = noteRows(notes).map { row ->
     val place = if (row.detail == null) folderTitle(row.note.version.address.folder) else row.note.path
-    NoteRow(row.note, row.title, if (row.note.oddProject) "$place · Проверьте project" else place)
+    NoteRow(row.note, row.title, if (row.note.oddProject) "$place · Проект не распознан" else place)
 }
 
 fun folderTitle(folder: String) = if (folder.isEmpty()) "Корень" else folder.replace("/", " / ")
@@ -94,15 +95,16 @@ private fun count(n: Int, one: String, few: String, many: String) = "$n " + when
     else -> many
 }
 
-val Extent.text get() = (if (open == 0) "Нет открытых задач" else count(open, "задача", "задачи", "задач")) + " · " + notesCount(notes)
+val Extent.text get() = (if (open == 0) "Нет открытых задач" else count(open, "открытая задача", "открытые задачи", "открытых задач")) + " · " + notesCount(notes)
 fun notesCount(n: Int) = if (n == 0) "нет заметок" else count(n, "заметка", "заметки", "заметок")
 
 /** What a choice of a project does to the file. */
-val KnowledgeNote.assignHint get() = (if (bare) "В начало файла добавится блок свойств с одним project."
+val KnowledgeNote.assignHint get() = (if (bare) "В начало файла добавится блок свойств с именем проекта."
     else "В файле изменится только свойство project.") + " Текст и папка останутся прежними."
-fun assignedText(project: String) = "Теперь в проекте «$project»"
+fun assignedText(project: String, bare: Boolean = false) = "Теперь в проекте «$project»" + added(bare)
+private fun added(bare: Boolean) = if (bare) ". В начало файла добавлен блок свойств." else ""
 const val NOT_ASSIGNED = "Смена проекта не подтверждена. Файл мог измениться, или у него есть черновик. Проверьте его и повторите."
-fun filedText(task: Boolean, project: String) = (if (task) "Задача" else "Заметка") + " в «$project»"
+fun filedText(task: Boolean, project: String, bare: Boolean = false) = (if (task) "Задача" else "Заметка") + " в «$project»" + added(bare)
 
 /** What an import, export or copy has left out or renamed. Empty when there is nothing to tell. */
 val VaultResult.report get() = listOf(part("Пропущено", skipped), part("Имя изменено", renamed))
@@ -126,6 +128,7 @@ private val SaveReply.text get() = when (this) {
     SaveReply.NOT_WRITTEN -> "Ошибка записи или нет доступа. Черновик сохранён."
     SaveReply.NO_ACCESS -> "Нет доступа. Проверьте права и повторите."
     SaveReply.UNCONFIRMED -> "Не удалось подтвердить запись. Откройте заметку заново."
+    SaveReply.TOO_LARGE -> "Текст больше 4 МиБ. Черновик сохранён, разделите заметку."
     SaveReply.UNSUPPORTED -> "Действие доступно только в рабочем хранилище."
     SaveReply.CONFLICT -> "Конфликт. Черновик сохранён. Выберите, какую версию оставить."
     SaveReply.REJECTED -> "Хранилище отклонило запись. Черновик сохранён."
@@ -156,11 +159,17 @@ fun readingText(done: Int, total: Int, stopped: Boolean) = when {
 /** Empty after a confirmed command. */
 val BoardResult.message get() = when (reply) {
     BoardReply.DONE, BoardReply.PENDING -> ""
-    BoardReply.REFUSED -> refusal?.let { "Не подтверждено: ${it.text}. Список перечитан." } ?: "Нет подтверждения ($status). Список перечитан. Проверьте поля, ревизию и черновик."
+    BoardReply.REFUSED -> refusal?.let { "Не подтверждено: ${it.text}. Список перечитан." } ?: "Изменение не подтверждено. ${status.hint}Список перечитан, проверьте поля и черновик."
     BoardReply.TAKEN ->
-        "Нет подтверждения ($status). UUID уже занят. Проверьте Inbox и файлы. Другой текст создаст новую запись."
-    BoardReply.UNREAD -> problem?.let { "Бэклог недоступен. ${it.text}. Откройте эту заметку и выберите версию." }
-        ?: "Бэклог недоступен ($status). Проверьте файл, ревизию и черновик. Откройте бэклог снова."
+        "Запись не подтверждена, но, возможно, уже сохранена. Проверьте Inbox. Другой текст станет новой записью."
+    BoardReply.UNREAD -> problem?.let { "Списки не прочитаны. ${it.text}. Откройте эту заметку и выберите версию." }
+        ?: "Списки не прочитаны. ${status.hint}Проверьте хранилище и повторите чтение."
+}
+
+private val Status.hint get() = when (this) {
+    Status.ACCESS -> "Нет доступа к файлам. "
+    Status.CONFLICT -> "Файлы изменились. "
+    else -> ""
 }
 
 val Removed.message get() = when (val end = outcome) {
@@ -199,14 +208,20 @@ val Impact.summary get() = "В корзину переместится толь�
 val Backlog.summary get() =
     "Проекты: ${projectNotes.size} · задачи: $taskCount · записи и заметки: $noteCount"
 
-val Backlog.problems get() = unread.map { it.text } + invalid.map { note ->
-    "${note.path} · " + when (note.issue) {
-        Issue.HEADER, null -> "Ошибка или неподдерживаемый YAML"
-        Issue.PROJECT -> "Проверьте project"
-        Issue.STATUS -> "Проверьте status"
-        Issue.PRIORITY -> "Проверьте priority"
-    }
+/** A file that needs attention. Its row opens it, unless the trouble is a whole folder. */
+class ProblemRow(val path: String, val title: String, val text: String) {
+    val opens get() = path.endsWith(".md", true)
 }
+
+val Backlog.problems get() = unread.map { ProblemRow(it.path, fileTitle(it.path.substringAfterLast('/')), it.words.replaceFirstChar(Char::uppercase)) } +
+    invalid.map { note ->
+        ProblemRow(note.path, note.heading ?: fileTitle(note.version.address.name), when (note.issue) {
+            Issue.HEADER, null -> "Свойства в начале файла не читаются"
+            Issue.PROJECT -> "Проект не распознан, проверьте свойство project"
+            Issue.STATUS -> "Статус не распознан, проверьте свойство status"
+            Issue.PRIORITY -> "Приоритет не распознан, проверьте свойство priority"
+        })
+    }
 
 /** Why Inbox notes cannot be assigned to the selected project. */
 val Backlog.destinationHint get() = when (obstacle) {
@@ -235,5 +250,6 @@ val PathFlaw.text get() = when (this) {
     PathFlaw.TRAILING_SPACE -> "Уберите пробел перед .md"
     PathFlaw.NOT_PORTABLE -> "Имя не начинается с точки и не содержит \" * : < > ? |"
     PathFlaw.SEPARATOR -> "В имени файла нельзя / и \\"
+    PathFlaw.ONLY_CASE -> "В папке нельзя сменить только регистр букв. Выберите другое имя."
     PathFlaw.TAKEN -> "Этот путь занят. Измените имя файла."
 }

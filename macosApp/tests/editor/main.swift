@@ -275,7 +275,7 @@ editor.navigator.go(.inbox); rest(editor)
 // A capture goes to the Inbox and clears only the text that was sent.
 editor.inbox.thought = "мысль 🌱\nвторая строка"
 editor.inbox.capture(); rest(editor)
-precondition(editor.inbox.thought.isEmpty && editor.session.board?.inbox.first?.text == "мысль 🌱\nвторая строка")
+precondition(editor.inbox.thought.isEmpty && editor.session.board?.inbox.contains { $0.text == "мысль 🌱\nвторая строка" } == true)
 
 // The first vault returns to its own place, and the moved note is followed.
 editor.vaults.select(.working(first)); rest(editor)
@@ -298,6 +298,11 @@ precondition(editor.writer.doc?.missing == false && editor.writer.draft == "чу
 precondition(editor.session.board?.problems.isEmpty == false)
 editor.navigator.go(.problems); rest(editor)
 precondition(editor.session.place?.route == .problems)
+// Its rows open their files.
+let odd = editor.session.lists.problems.first { $0.path == "Сад/Спорная.md" }!
+precondition(odd.opens && odd.title == "спорная" && odd.text.contains("status"))
+editor.navigator.open(odd); rest(editor)
+precondition(editor.writer.doc?.id.path == "Сад/Спорная.md" && editor.session.place?.route == folder("Сад"))
 editor.navigator.open(section: 1); rest(editor)
 precondition(editor.session.place?.route == .inbox)
 
@@ -807,11 +812,30 @@ precondition(editor.writer.clean && !editor.writer.leave())
 try disk.setAttributes([.posixPermissions: 0o700], ofItemAtPath: index.path)
 editor.notes.retryDraft(); rest(editor)
 precondition(!editor.writer.stuck && !editor.writer.stored && editor.writer.leave())
+// Quitting at once, before the disk has answered, must not miss it either.
+type("черновик, который не нужен", editor)
+precondition(editor.writer.stored)
+try disk.setAttributes([.posixPermissions: 0o500], ofItemAtPath: index.path)
+editor.notes.edit(editor.writer.doc!.body, session: editor.notes.opened)
+precondition(editor.writer.clean && !editor.writer.leave())
+try disk.setAttributes([.posixPermissions: 0o700], ofItemAtPath: index.path)
+editor.notes.retryDraft(); rest(editor)
+precondition(!editor.writer.stuck && !editor.writer.stored && editor.writer.leave())
 // A note without edits has nothing to lose, whatever happens to the disk.
 try disk.setAttributes([.posixPermissions: 0], ofItemAtPath: index.path)
 editor.navigator.go(folder("Дом")); rest(editor)
 precondition(!editor.writer.stuck && editor.writer.doc?.id.path == "b.md" && !editor.writer.message.isEmpty)
 try disk.setAttributes([.posixPermissions: 0o700], ofItemAtPath: index.path)
+
+// A conflict found by a save hides the properties, which are no longer those of the file.
+editor.navigator.go(folder(""), note("b.md")); rest(editor)
+type("до чужой правки", editor)
+precondition(editor.writer.header != nil)
+try Data("чужая правка".utf8).write(to: index.appendingPathComponent(editor.writer.doc!.version!.noteId + ".md"))
+editor.notes.save(); rest(editor)
+precondition(editor.writer.doc?.conflict == true && editor.writer.header == nil)
+editor.notes.settle(keepMine: false, session: editor.notes.opened); rest(editor)
+precondition(editor.writer.draft == "чужая правка" && editor.writer.header != nil)
 
 // Quitting while a conflict is being settled does not bring the draft back.
 for mine in [true, false] {

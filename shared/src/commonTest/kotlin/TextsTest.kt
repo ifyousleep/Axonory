@@ -32,7 +32,7 @@ class TextsTest {
     }
 
     @Test fun countersAgreeWithTheirWords() {
-        assertEquals(listOf("1 задача · 1 заметка", "2 задачи · 3 заметки", "11 задач · 14 заметок", "21 задача · 112 заметок", "Нет открытых задач · нет заметок"),
+        assertEquals(listOf("1 открытая задача · 1 заметка", "2 открытые задачи · 3 заметки", "11 открытых задач · 14 заметок", "21 открытая задача · 112 заметок", "Нет открытых задач · нет заметок"),
             listOf(1 to 1, 2 to 3, 11 to 14, 21 to 112, 0 to 0).map { (open, notes) -> Extent(open, notes).text })
     }
 
@@ -64,11 +64,22 @@ class TextsTest {
         assertEquals("", message(BoardReply.DONE))
         assertEquals("Не подтверждено: a.md · путь занят. Список перечитан.", BoardResult(null, BoardReply.REFUSED,
             Status.CONFLICT, refusal = Problem("a.md", Reason.PATH_TAKEN)).message)
-        assertTrue("(ACCESS)" in message(BoardReply.REFUSED) && "UUID уже занят" in message(BoardReply.TAKEN))
-        assertEquals("Бэклог недоступен (ACCESS). Проверьте файл, ревизию и черновик. Откройте бэклог снова.",
+        // Names of the core and identifiers mean nothing to a person.
+        for (reply in BoardReply.entries) assertFalse(Regex("ACCESS|UUID|ревизи").containsMatchIn(message(reply)))
+        assertEquals("Списки не прочитаны. Нет доступа к файлам. Проверьте хранилище и повторите чтение.",
             message(BoardReply.UNREAD))
-        assertEquals("Бэклог недоступен. a.md · файл удалён. Откройте эту заметку и выберите версию.",
+        assertEquals("Списки не прочитаны. a.md · файл удалён. Откройте эту заметку и выберите версию.",
             message(BoardReply.UNREAD, Problem("a.md", Reason.FILE_MISSING)))
+    }
+
+    @Test fun problemsNameTheFileToOpen() {
+        val unread = listOf(Problem("Лес/б.md", Reason.BAD_TEXT), Problem("Нет", Reason.FOLDER_MISSING))
+        val odd = note("План", "task", "Дом").let { it.copy(properties = it.properties + ("status" to Property.Scalar("куда-то"))) }
+        val rows = Backlog(knowledgeIndex(listOf(odd)), null, unread).problems
+        assertEquals(listOf("Лес/б.md", "Нет", "а.md"), rows.map { it.path })
+        assertEquals(listOf("б", "Нет", "План"), rows.map { it.title })
+        assertEquals(listOf(true, false, true), rows.map { it.opens })
+        assertTrue(rows[0].text.startsWith("Не UTF-8") && "status" in rows[2].text)
     }
 
     @Test fun removalNamesWhatHasMoved() {

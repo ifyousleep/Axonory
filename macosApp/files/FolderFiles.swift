@@ -127,7 +127,7 @@ final class FolderFiles: NSObject, WorkingFiles, StampedFiles, BatchFiles {
             let inside = (try? fs.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil))?.prefix(1000)
                 .first { fs.fileExists(atPath: $0.appendingPathComponent(service).path) }
             throw Refusal(text: inside.map { "Хранилище находится глубже. Выберите саму папку «\($0.lastPathComponent)»." }
-                ?? "В этой папке нет хранилища Axonory. Импорт других хранилищ пока не поддерживается. Папка не изменена.")
+                ?? "В этой папке нет хранилища Axonory. Чтобы взять заметки отсюда, выберите «Импортировать копию папки…». Папка не изменена.")
         }
         let shelf = try directory(folder.appendingPathComponent(service).path)
         defer { close(shelf) }

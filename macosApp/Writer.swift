@@ -27,67 +27,86 @@ final class Flag {
 
 /// The single writer of the window together with the text it must not lose.
 /// Every step runs on one queue, and a step that leaves the open note writes its draft first.
-final class Writer: ObservableObject {
-    @Published private(set) var doc: VaultCore.Document? {
-        didSet { // the vault queue has nothing to do with the new session yet
-            header = doc?.describe()
-            stored = doc?.hasDraft ?? false
+@Observable final class Writer {
+    private(set) var doc: VaultCore.Document? {
+        get {
+            _ = turns
+            return session
+        }
+        set { // the vault queue has nothing to do with the new session yet
+            session = newValue
+            turns += 1
+            seen = newValue.map(Trouble.init)
+            header = newValue?.describe()
+            stored = newValue?.hasDraft ?? false
             compare()
         }
     }
+    @ObservationIgnored private var session: VaultCore.Document?
+    /// The core changes a session in place, which a view would not notice.
+    private var turns = 0
+    @ObservationIgnored private var seen: Trouble?
+    private struct Trouble: Equatable {
+        let conflict: Bool, missing: Bool
+        init(_ doc: VaultCore.Document) { (conflict, missing) = (doc.conflict, doc.missing) }
+    }
     /// Properties of the open file. Nil for the demo and during a conflict.
-    @Published private(set) var header: KnowledgeNote?
-    @Published private(set) var draft = "" { didSet { compare() } }
+    private(set) var header: KnowledgeNote?
+    private(set) var draft = "" { didSet { compare() } }
     /// The text is the one in the file. Asked many times for every key, so it is compared only once.
-    @Published private(set) var clean = true
-    @Published private(set) var keeping = Keeping.settled
+    private(set) var clean = true
+    private(set) var keeping = Keeping.settled
     /// The disk holds a draft of the open note.
-    @Published private(set) var stored = false
+    private(set) var stored = false
     /// Why the text has not reached its file, although it is safe as a draft.
-    @Published private(set) var unsaved: String?
-    @Published var message = ""
+    private(set) var unsaved: String?
+    var message = ""
     /// The message tells about a success, although no vault is open.
-    @Published var parted = false
-    @Published private(set) var busy = false
+    var parted = false
+    private(set) var busy = false
     /// Typing stays possible while a save runs.
-    @Published private(set) var saving = false
+    private(set) var saving = false
     /// A thought is on its way to the Inbox and leaves the open note alone.
-    @Published private(set) var capturing = false
+    private(set) var capturing = false
     /// The disk has kept the window waiting long enough to say so.
-    @Published private(set) var slow = false
+    private(set) var slow = false
 
     /// The vault that the waiting steps belong to. They are dropped with it.
-    var vault: String?
-    private var waiting: (() -> Void)?
+    @ObservationIgnored var vault: String?
+    @ObservationIgnored private var waiting:(() -> Void)?
     /// What the running step has done to the open note before the window knows it. Belongs to the vault queue.
     /// A settled conflict needs no draft any more.
-    private var outcome: (doc: VaultCore.Document, settled: Bool)?
+    @ObservationIgnored private var outcome:(doc: VaultCore.Document, settled: Bool)?
     private let pending = PendingDraft()
 
     /// Reading that nobody waits for. Made on the main thread, run on the queue, and nil when it had to make way.
     typealias Idle = (_ go: @escaping () -> Bool) -> (() -> Void)?
-    private var idler: (() -> Idle?)?
-    private var idles = 0, idling = false
+    @ObservationIgnored private var idler:(() -> Idle?)?
+    @ObservationIgnored private var idles = 0
+    @ObservationIgnored private var idling = false
     /// Somebody waits for the queue.
     private let wanted = Flag()
     /// Nothing is left to do, not even for nobody.
     var resting: Bool { !busy && !idling && idler == nil }
 
     private let queue = DispatchQueue(label: "vault", qos: .userInitiated)
-    private var revision = 0
-    private var strokes = 0
+    @ObservationIgnored private var revision = 0
+    @ObservationIgnored private var strokes = 0
 
     /// VoiceOver says it. Tests listen instead.
-    var speaks: (String) -> Void = { AccessibilityNotification.Announcement($0).post() }
-    private var spoken = false
+    @ObservationIgnored var speaks:(String) -> Void = { AccessibilityNotification.Announcement($0).post() }
+    @ObservationIgnored private var spoken = false
+    @ObservationIgnored private var quitting:NSObjectProtocol?
 
     init() {
-        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
+        quitting = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
                                                object: nil, queue: nil) { [queue, wanted] _ in
             wanted.up = true
             queue.sync {}
         }
     }
+
+    deinit { quitting.map(NotificationCenter.default.removeObserver) }
 
     func announce(_ text: String) {
         spoken = true
@@ -98,6 +117,16 @@ final class Writer: ObservableObject {
         let next = same(draft, doc?.body ?? "")
         if next != clean { clean = next }
         if next, unsaved != nil, doc?.conflict != true { unsaved = nil } // nothing is left to save
+    }
+
+    /// The core may go on with the same session under another revision or find a conflict in it.
+    private func follow() {
+        if let session, seen != Trouble(session) {
+            seen = Trouble(session)
+            turns += 1
+        }
+        guard let doc, doc.conflict ? header != nil : header?.version != doc.version else { return }
+        header = doc.describe()
     }
 
     var idle: Bool { !busy || saving || capturing }
@@ -227,6 +256,7 @@ final class Writer: ObservableObject {
             guard kept, old != nil else { return }
             if stuck || keeping == .writing { keeping = clean ? .settled : .written }
             stored = old?.hasDraft ?? false
+            follow()
             compare()
         }
         perform({
@@ -240,7 +270,8 @@ final class Writer: ObservableObject {
     /// which may be busy with quitting itself.
     func leave() -> Bool {
         PlainText.finish()
-        guard let doc, !clean || saving || stuck else { return true }
+        // A clean text may still have a draft on the disk, which would bring the old edits back.
+        guard let doc, !clean || saving || stuck || stored || keeping == .writing else { return true }
         let text = draft, late = busy
         wanted.up = true
         let ok = queue.sync { () -> Bool in
@@ -300,6 +331,7 @@ final class Writer: ObservableObject {
             DispatchQueue.main.async {
                 guard self.strokes == next.revision else { return }
                 self.stored = stored
+                self.follow()
                 self.compare() // the core may have finished an unconfirmed save
                 if !ok, !self.stuck { self.announce("Черновик не записан") }
                 self.keeping = !ok ? .failed : self.clean ? .settled : .written
@@ -331,6 +363,7 @@ final class Writer: ObservableObject {
                 self.message = result.reply == .saved && !result.draftLeft ? "" : result.message
             } else {
                 self.stored = result.document.hasDraft
+                self.follow()
                 self.keeping = result.drafted ? .written : .failed
                 if result.drafted, !doc.conflict { self.unsaved = result.message }
             }

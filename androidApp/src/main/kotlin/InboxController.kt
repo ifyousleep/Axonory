@@ -35,6 +35,12 @@ internal class InboxController(private val session: Session, private val notes: 
         writer.message = ""
     }
 
+    /** A field that is going away may still report its text and must not bring the entry back. */
+    fun edit(entry: ReviewEntry, change: (ReviewEntry) -> ReviewEntry) {
+        val now = review ?: return
+        if (!writer.busy && now.row.expected.noteId == entry.row.expected.noteId) review = change(now)
+    }
+
     fun capture() {
         val form = thought ?: return
         val current = session.workflow ?: return

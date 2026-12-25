@@ -50,6 +50,8 @@ struct PlainText: NSViewRepresentable {
         var size = 0.0
         /// The text in the view, ready for quick comparison.
         var shown = ""
+        /// More characters than any window shows.
+        private static let page = 20_000
         /// The view is still on its way to the remembered place.
         var settling = true
         init(_ parent: PlainText) { self.parent = parent }
@@ -102,10 +104,14 @@ struct PlainText: NSViewRepresentable {
         func restore(_ view: NSTextView) {
             defer { settling = false }
             guard let mark = parent.page?.mark, let layout = view.layoutManager, let container = view.textContainer else { return }
-            let end = view.string.utf16.count, start = min(max(0, end - mark.start), end)
-            view.setSelectedRange(NSRange(location: start, length: min(mark.length, end - start)))
+            let text = view.string as NSString, end = text.length
+            // Another program may have changed the text, and a caret inside of an emoji would break it.
+            func whole(_ place: Int) -> Int { place < end ? text.rangeOfComposedCharacterSequence(at: place).location : end }
+            let start = whole(max(0, end - mark.start)), stop = whole(min(end, start + mark.length))
+            view.setSelectedRange(NSRange(location: start, length: max(0, stop - start)))
             guard let top = mark.top.map({ max(0, end - $0) }), top > 0 else { return }
-            layout.ensureLayout(for: container)
+            // Only what lies above and the page itself. A long text goes on with its lines while nobody waits.
+            layout.ensureLayout(forCharacterRange: NSRange(location: 0, length: min(end, top + Self.page)))
             let line = layout.boundingRect(forGlyphRange: layout.glyphRange(forCharacterRange: NSRange(location: min(top, end), length: 0),
                                                                           actualCharacterRange: nil), in: container)
             view.scroll(NSPoint(x: 0, y: line.minY))

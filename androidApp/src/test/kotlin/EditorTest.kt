@@ -9,6 +9,7 @@ import com.ifyou.axonory.files.PrivateFiles
 import com.ifyou.axonory.files.Vaults
 import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.knowledge.*
+import com.ifyou.axonory.sample.Sample
 import com.ifyou.axonory.storage.WorkingVault
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.vault.Version
@@ -21,7 +22,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-private class Prefs : SharedPreferences, SharedPreferences.Editor {
+internal class Prefs : SharedPreferences, SharedPreferences.Editor {
     val data = mutableMapOf<String, Any?>()
     var broken = false
     override fun getAll() = data
@@ -60,7 +61,7 @@ class EditorTest {
         home = folder.newFolder("home").canonicalFile
         val demo = folder.newFolder("demo").also { it.resolve("Демо.md").writeText("Проба") }
         assertTrue(home.resolve("Working").mkdir())
-        vaults = Vaults(prefs, home, { error("no provider") }, { Demo(demo, it) })
+        vaults = Vaults(prefs, home, { error("no provider") }, Sample) { Demo(demo, it) }
         editor = start()
         assertNull(editor.session.storage)
         did { vaults.openExample() }
@@ -114,6 +115,27 @@ class EditorTest {
         did { vaults.open(first) }
         assertEquals(first, id)
         assertEquals(Section.INBOX, editor.session.section)
+    }
+
+    @Test fun nothingBegunInOneVaultGoesOnInTheNext() {
+        val first = id
+        did { vaults.openExample() }
+        openPlan()
+        did { notes.moveNote() }
+        did { projects.askProject(notes.document!!.version) }
+        did { trash.ask(notes.document!!.version) }
+        assertNotNull(editor.notes.pathForm)
+        assertNotNull(editor.trash.removing)
+        val card = NewCard(title = "Сад")
+        did { projects.beginCreation(card) }
+        did { vaults.open(first) }
+        assertEquals(first, id)
+        assertNull(editor.notes.pathForm)
+        assertNull(editor.projects.asking)
+        assertNull(editor.trash.removing)
+        // The field of the closed form reports its text once more.
+        editor.projects.edit(card) { it.copy(title = "Сад!") }
+        assertNull(editor.projects.creation)
     }
 
     /** Nothing is remembered about this vault yet, so all of its notes have to be read. */

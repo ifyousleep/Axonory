@@ -3,10 +3,11 @@ import VaultCore
 
 /// The same choices in the sidebar and in the File menu.
 struct Vaults: View {
-    @ObservedObject var editor: Editor
+    let editor: Editor
 
     private func row(_ title: String, _ key: String, _ selection: Selection) -> some View {
-        Toggle(title, isOn: Binding(get: { editor.session.vault == key }, set: { _ in editor.vaults.select(selection) }))
+        let open = editor.session.vault == key
+        return Toggle(title, isOn: Binding(get: { open }, set: { _ in editor.vaults.select(selection) }))
     }
 
     var body: some View {
@@ -29,7 +30,7 @@ struct Vaults: View {
 
 /// The ways to a vault in a folder of the user, in the sidebar and in the File menu.
 struct VaultCommands: View {
-    @ObservedObject var editor: Editor
+    let editor: Editor
     var shortcuts = false
 
     var body: some View {
@@ -46,7 +47,7 @@ struct VaultCommands: View {
 }
 
 struct Sidebar: View {
-    @ObservedObject var editor: Editor
+    let editor: Editor
     @Binding var details: Bool
 
     var body: some View {
@@ -174,7 +175,7 @@ private struct ProjectRow: View {
 }
 
 private struct Branch: View {
-    @ObservedObject var editor: Editor
+    let editor: Editor
     let folder: Exact
 
     private var label: some View {

@@ -6,7 +6,7 @@ import android.content.SharedPreferences
 import android.net.Uri
 import androidx.core.net.toUri
 import com.ifyou.axonory.notes.*
-import com.ifyou.axonory.sample.Sample
+import com.ifyou.axonory.sample.Example
 import com.ifyou.axonory.storage.*
 import com.ifyou.axonory.texts.report
 import com.ifyou.axonory.vault.*
@@ -38,10 +38,10 @@ internal class VaultLoss(
  * The only place that makes, opens and removes them. Everything here runs on the writer's worker. */
 internal class Vaults(
     private val prefs: SharedPreferences, private val home: File, private val resolver: () -> ContentResolver,
-    private val demo: (drafts: File) -> Browser
+    private val example: ImportSource = Example, private val demo: (drafts: File) -> Browser
 ) {
     constructor(app: Application) : this(app.getSharedPreferences("vault", 0), app.noBackupFilesDir,
-        { app.contentResolver }, { Demo(demoRoot(app), it) })
+        { app.contentResolver }, demo = { Demo(demoRoot(app), it) })
 
     /** Private vaults by UUID and the ways to the folders. Everything else about a folder lies in it. */
     class Known(val ids: List<String>, val links: Map<String, FolderLink>)
@@ -89,7 +89,7 @@ internal class Vaults(
     fun fill(source: Source): Entered {
         val root = root(UUID.randomUUID().toString())
         val from = when (source) {
-            Source.Example -> Sample
+            Source.Example -> example
             is Source.Folder -> Tree(resolver(), source.tree, demoDrafts)
         }
         check(root.mkdirs())
@@ -129,7 +129,9 @@ internal class Vaults(
         Folders.keep(resolver, tree)
         try {
             val opened = action(Folders.at(resolver, tree, folderDrafts))
+            val before = links()[opened.vault.identity]
             write { putString("folder." + opened.vault.identity, opened.link.encode()) }
+            if (before != null) release(before)
             return Entered(opened.browser(), opened.report)
         } catch (e: Exception) {
             if (!held) Folders.release(resolver, tree)
@@ -165,9 +167,12 @@ internal class Vaults(
             remove("folder.$id")
             if (last) remove("working")
         }
-        if (link != null && links().values.none { it.tree == link.tree }) {
-            Folders.release(resolver(), link.tree.toUri())
-        }
+        if (link != null) release(link)
         return known()
+    }
+
+    /** Several vaults may lie in one granted folder. */
+    private fun release(link: FolderLink) {
+        if (links().values.none { it.tree == link.tree }) Folders.release(resolver(), link.tree.toUri())
     }
 }

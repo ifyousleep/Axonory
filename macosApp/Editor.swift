@@ -1,8 +1,8 @@
-import Combine
+import Observation
 import VaultCore
 
-/// Everything behind the window, put together. The views watch it as a whole, so each part passes its changes on.
-final class Editor: ObservableObject {
+/// Everything behind the window, put together. A view is updated only by the values that it has read.
+final class Editor {
     let writer = Writer()
     let session: Session
     let notes: NoteController
@@ -13,7 +13,6 @@ final class Editor: ObservableObject {
     let trash: TrashController
     let vaults: VaultController
     let checker: Checker
-    private var relays = [AnyCancellable]()
 
     init() {
         session = Session(writer)
@@ -25,9 +24,6 @@ final class Editor: ObservableObject {
         checker = Checker(session, navigator)
         trash = TrashController(session, notes, navigator, projects, inbox)
         vaults = VaultController(session, notes, navigator, inbox, forms)
-        relays = [writer.objectWillChange, session.objectWillChange, notes.objectWillChange, navigator.objectWillChange,
-                  projects.objectWillChange, inbox.objectWillChange, forms.objectWillChange, trash.objectWillChange,
-                  vaults.objectWillChange].map { $0.sink { [weak self] in self?.objectWillChange.send() } }
         vaults.select(.restore)
     }
 

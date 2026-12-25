@@ -86,7 +86,7 @@ struct TaskLine: View {
     let note: KnowledgeNote
     /// Another task here has the same title, so the path tells them apart.
     let twin: Bool
-    @ObservedObject var editor: Editor
+    let editor: Editor
 
     private var selected: Bool { editor.session.place?.pick == .card(note.version.noteId) }
 
@@ -138,7 +138,7 @@ private struct StatusItems: View {
 /// The commands of one task, in the menu bar and in the context menu of its row.
 struct TaskItems: View {
     let note: KnowledgeNote
-    @ObservedObject var editor: Editor
+    let editor: Editor
     var shortcuts = false
 
     private func key(_ key: KeyEquivalent, _ modifiers: EventModifiers = .command) -> KeyboardShortcut? {
@@ -172,7 +172,7 @@ struct TaskItems: View {
 }
 
 struct TaskMenu: View {
-    @ObservedObject var editor: Editor
+    let editor: Editor
 
     var body: some View {
         if let note = editor.projects.task {
@@ -185,7 +185,7 @@ struct TaskMenu: View {
 
 /// The two lists of a project.
 struct ProjectTabs: View {
-    @ObservedObject var editor: Editor
+    let editor: Editor
 
     var body: some View {
         if let project = editor.session.place?.project.map(Exact.init) {
@@ -227,7 +227,7 @@ struct NoteLine: View {
 /// The commands of one note, in the menus and in the context menu of its row.
 struct NoteItems: View {
     let note: KnowledgeNote?
-    @ObservedObject var editor: Editor
+    let editor: Editor
     var shortcut = false
 
     var body: some View {
@@ -240,6 +240,7 @@ struct NoteItems: View {
             }
             Divider()
             Button("Новый проект…") { editor.forms.propose(.project, assign: id) }
+            if note?.bare == true { Text("В начало файла добавится блок свойств") }
         }.disabled(editor.projects.assignable(id) == nil || editor.busy || note.map(editor.projects.locks) != false)
         Button("Показать в файлах") { if let id { editor.navigator.reveal(id) } }
             .keyboardShortcut(shortcut ? KeyboardShortcut("j", modifiers: [.command, .shift]) : nil)
@@ -249,12 +250,12 @@ struct NoteItems: View {
 
 /// Above the list: where a task or note has gone, or why the project cannot take new ones.
 struct ProjectNotes: View {
-    @ObservedObject var editor: Editor
+    let editor: Editor
 
     var body: some View {
         if let moved = editor.session.moved {
             strip {
-                Text(verbatim: TextsKt.filedText(task: moved.task, project: moved.project.text)).lineLimit(2)
+                Text(verbatim: TextsKt.filedText(task: moved.task, project: moved.project.text, bare: moved.bare)).lineLimit(2)
                 Spacer(minLength: 4)
                 Button("Открыть") {
                     editor.navigator.go(moved.task ? .project(moved.project) : .notes(moved.project), .card(moved.id), focus: .list)
@@ -286,7 +287,7 @@ struct ProjectNotes: View {
 /// Properties of a task change at once, one command for one value.
 struct TaskCard: View {
     let note: KnowledgeNote
-    @ObservedObject var editor: Editor
+    let editor: Editor
     var column: FocusState<Column?>.Binding
 
     private var id: String { note.version.noteId }

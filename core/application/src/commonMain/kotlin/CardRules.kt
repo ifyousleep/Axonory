@@ -3,8 +3,9 @@ package com.ifyou.axonory.forms
 import com.ifyou.axonory.knowledge.*
 import com.ifyou.axonory.vault.*
 import com.ifyou.axonory.views.Backlog
+import kotlin.native.HiddenFromObjC
 
-enum class PathFlaw { NO_NAME, LONG_NAME, NOT_A_PATH, BAD_NAME, TRAILING_SPACE, NOT_PORTABLE, TAKEN, SEPARATOR }
+enum class PathFlaw { NO_NAME, LONG_NAME, NOT_A_PATH, BAD_NAME, TRAILING_SPACE, NOT_PORTABLE, TAKEN, SEPARATOR, ONLY_CASE }
 
 /** What a form of either app may tell before a command is sent. The commands check everything again.
  * A field that is still empty has no flaw, the form is just not ready. */
@@ -59,7 +60,9 @@ object CardRules {
         }
     }
 
-    private fun cut(name: String, limit: Int = STEM): String {
+    /** The beginning of a name within the limit in bytes. */
+    @HiddenFromObjC
+    fun cut(name: String, limit: Int = STEM): String {
         var end = minOf(name.length, limit) // no character is shorter than a byte, and a pasted title may be huge
         while (end > 0 && (joined(name, end) || name.substring(0, end).encodeToByteArray().size > limit)) end--
         // One symbol with a pile of accents may be longer than the limit.
@@ -74,7 +77,8 @@ object CardRules {
     }
 
     /** Strict names are the ones that the commands for cards accept. Portable names suit a folder of the user.
-     * Without the board a taken path is found only by the vault. A moved note may change the case of its own name. */
+     * Without the board a taken path is found only by the vault. A moved note may change the case of its own name,
+     * but not in a folder of the user: most disks take both names for one file. */
     fun pathFlaw(
         vault: String, path: String, strict: Boolean, portable: Boolean, board: Backlog?, moving: Version?
     ): PathFlaw? {
@@ -90,6 +94,7 @@ object CardRules {
             strict && !validLabel(stem) -> PathFlaw.BAD_NAME
             portable && !FolderNames.valid(name) -> PathFlaw.NOT_PORTABLE
             board?.containsPath(path) == true && (moving == null || !same(moving.address.path, path)) -> PathFlaw.TAKEN
+            portable && moving != null && moving.address.path != path && same(moving.address.path, path) -> PathFlaw.ONLY_CASE
             else -> null
         }
     }

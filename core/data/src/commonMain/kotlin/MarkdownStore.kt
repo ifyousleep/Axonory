@@ -32,18 +32,21 @@ internal class MarkdownStore(private val vault: WorkingVault) : NoteStore {
     // Validate each scalar against the preceding patch, then publish the whole document once.
     override fun change(note: KnowledgeNote, fields: Map<NoteField, String>): Written {
         var patched: String? = null
-        val result = vault.replaceCommitted(note.version) { source ->
-            val header = parseHeader(source) ?: return@replaceCommitted null
-            if (header.values != note.properties) return@replaceCommitted null
-            var text = source
-            for ((field, target) in fields) {
-                val current = if (text === source) header else parseHeader(text) ?: return@replaceCommitted null
-                text = current.patch(text, field.key, target) ?: return@replaceCommitted null
-            }
-            patched = text
-            text
-        }
+        val result = vault.replaceCommitted(note.version) { source -> patch(source, note, fields).also { patched = it } }
         return result.written(patched)
+    }
+
+    override fun accepts(note: KnowledgeNote, fields: Map<NoteField, String>) =
+        vault.disk(note.version)?.text?.let { patch(it, note, fields) }.let { it != null && it.encodeToByteArray().size <= NOTE_LIMIT }
+
+    private fun patch(source: String, note: KnowledgeNote, fields: Map<NoteField, String>): String? {
+        val header = parseHeader(source)?.takeIf { it.values == note.properties } ?: return null
+        var text = source
+        for ((field, target) in fields) {
+            val current = if (text === source) header else parseHeader(text) ?: return null
+            text = current.patch(text, field.key, target) ?: return null
+        }
+        return text
     }
 
     override fun move(version: Version, path: String) =
