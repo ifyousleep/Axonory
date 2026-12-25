@@ -13,10 +13,10 @@ struct Vaults: View {
     var body: some View {
         ForEach(editor.vaults.ids, id: \.self) { id in row(title(id), id, .working(id)) }
         Divider()
-        Menu("Для испытаний") {
-            row("Демо", Place.demo, .demo)
-            Button("Создать пример задач") { editor.vaults.select(.sample) }
-            Button("Импортировать копию папки…") { editor.vaults.choose() }
+        Menu("For Testing") {
+            row("Demo", Place.demo, .demo)
+            Button("Create Sample Tasks") { editor.vaults.select(.sample) }
+            Button("Import Folder Copy…") { editor.vaults.choose() }
         }
     }
 
@@ -34,14 +34,14 @@ struct VaultCommands: View {
     var shortcuts = false
 
     var body: some View {
-        Button("Новое хранилище…") { editor.vaults.create() }
-        Button("Открыть хранилище…") { editor.vaults.open() }
+        Button("New Vault…") { editor.vaults.create() }
+        Button("Open Vault…") { editor.vaults.open() }
             .keyboardShortcut(shortcuts ? KeyboardShortcut("o") : nil)
         if editor.session.working, editor.session.location == nil {
-            Button("Сохранить копию в папке…") { editor.vaults.create(copy: true) }.disabled(!editor.writer.clean)
+            Button("Save Copy to Folder…") { editor.vaults.create(copy: true) }.disabled(!editor.writer.clean)
         }
         if let url = editor.session.location {
-            Button("Показать в Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
         }
     }
 }

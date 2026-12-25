@@ -1,7 +1,7 @@
 import SwiftUI
 import VaultCore
 
-typealias FormHeld = Held<any FormIntent, FormState, any FormLabel>
+typealias FormHeld = StoreHolder<any FormIntent, FormState, any FormLabel>
 
 /// The sheet for a new task, project or note and for moving the open one.
 @Observable final class FormController {
@@ -35,27 +35,27 @@ typealias FormHeld = Held<any FormIntent, FormState, any FormLabel>
 
     var refused: String? {
         guard let refusal = held.state.refused else { return nil }
-        if let made = refusal.made { return "Файл уже создан · \(made.path). Повтор не нужен, откройте его." }
+        if let made = refusal.made { return "File already created · \(made.path). No need to retry; open it." }
         if let file = refusal.file { return file.reason }
         guard let lists = refusal.lists else { return refusal.words }
         if lists.board == nil, !lists.pending { return lists.message }
-        return lists.refusal.map { "Не подтверждено: \($0.text)." }
-            ?? (refusal.project == nil ? nil : "Проект изменился, пока лист был открыт.")
-            ?? "Создание не подтверждено. Проверьте имя, папку и список файлов перед повтором."
+        return lists.refusal.map { "Not confirmed: \($0.text)." }
+            ?? (refusal.project == nil ? nil : "Project changed while the sheet was open.")
+            ?? "Creation not confirmed. Check the name, folder, and file list before retrying."
     }
 
     private func tell(_ label: any FormLabel) {
         switch label {
-        case is FormLabelCreated: writer.announce("Создано")
+        case is FormLabelCreated: writer.announce("Created")
         case let moving as FormLabelMoving: notes.marks[Exact(moving.to)] = notes.marks[Exact(moving.from)]
-        case is FormLabelWritten: writer.message = "Готово"
-        case is FormLabelUnread: writer.message = "Готово. Не удалось обновить список, перечитайте хранилище."
+        case is FormLabelWritten: writer.message = "Done"
+        case is FormLabelUnread: writer.message = "Done. Could not refresh list; reload the vault."
         case is FormLabelRefused: writer.announce(refused ?? "")
         case is FormLabelChanged:
-            writer.message = "Файл изменился вне приложения, имя осталось прежним. Проверьте текст."
+            writer.message = "File was modified outside the app; name unchanged. Check the text."
             writer.announce(writer.message)
         case is FormLabelUnsettled:
-            writer.message = "Сначала сохраните черновик или разрешите конфликт. Потом заметку можно перенести."
+            writer.message = "Save the draft or resolve the conflict first before moving the note."
             writer.announce(writer.message)
         default: break
         }
@@ -86,9 +86,9 @@ typealias FormHeld = Held<any FormIntent, FormState, any FormLabel>
     func problems(in form: Form) -> (title: String?, project: String?, file: String?) {
         let flaws = filling(form).flaws
         let project: String? = switch flaws.project {
-        case .closed?: "Проект не принимает новые записи. Проверьте, что описание у него одно."
+        case .closed?: "This project does not accept new entries. Make sure it has a single description."
         case nil: nil
-        default: "Сначала создайте проект с описанием"
+        default: "Create a project with a description first"
         }
         return (flaws.title?.text, project, flaws.file?.text)
     }

@@ -135,7 +135,7 @@ editor.vaults.select(.open(documents)); rest(editor)
 precondition(editor.session.store == nil && editor.writer.message.contains("Мои заметки"))
 editor.vaults.select(.open(mine)); rest(editor)
 precondition(editor.session.vault == own && editor.vaults.ids == [own] && editor.session.board?.projects == ["Сад?"] && editor.session.board?.inbox.count == 2)
-precondition(editor.writer.message.contains("Проекты: 1 · задачи: 1 · записи и заметки: 3"), editor.writer.message)
+precondition(editor.writer.message.contains("Projects: 1 · tasks: 1 · inbox & notes: 3"), editor.writer.message)
 precondition(try! disk.contentsOfDirectory(atPath: mine.path).sorted() == listed)
 editor.vaults.select(.open(mine)); rest(editor)
 precondition(editor.session.vault == own && editor.vaults.ids == [own])
@@ -144,7 +144,7 @@ precondition(editor.session.vault == own && editor.vaults.ids == [own])
 let twin = documents.appendingPathComponent("Копия")
 try disk.copyItem(at: mine, to: twin)
 editor.vaults.select(.open(twin)); rest(editor)
-precondition(editor.writer.message.contains("копия") && editor.session.location.map { FolderFiles.same($0, mine) } == true)
+precondition(editor.writer.message.contains("copy") && editor.session.location.map { FolderFiles.same($0, mine) } == true)
 try disk.removeItem(at: twin)
 
 // The folder follows a new name and is asked for again when it is gone.
@@ -155,7 +155,7 @@ precondition(editor.session.vault == own && editor.session.store?.label == "Но
 let away = home.appendingPathComponent("away.zip")
 try disk.moveItem(at: renamed.appendingPathComponent(".axonory"), to: away)
 editor = start()
-precondition(editor.session.store == nil && editor.vaults.ids == [own] && editor.writer.message.contains("нет хранилища"), editor.writer.message)
+precondition(editor.session.store == nil && editor.vaults.ids == [own] && editor.writer.message.contains("No Axonory vault"), editor.writer.message)
 try disk.moveItem(at: away, to: renamed.appendingPathComponent(".axonory"))
 editor.vaults.select(.working(own)); rest(editor)
 precondition(editor.session.vault == own)
@@ -423,7 +423,7 @@ let aside = editor.inbox.command(for: fourth.noteId)!
 precondition(Stranger(store: core.store).run(command: aside).message.isEmpty)
 editor.inbox.triage(fourth.noteId); rest(editor)
 precondition(editor.session.place == Place(route: .inbox) && editor.session.trouble == nil && editor.inbox.reviews[fourth.noteId] == nil)
-precondition(editor.writer.message.hasPrefix("Записи больше нет"))
+precondition(editor.writer.message.hasPrefix("Entry is no longer"))
 editor.navigator.go(.inbox, .card(queue[2])); rest(editor)
 editor.inbox.reviews[queue[2]] = nil
 
@@ -567,20 +567,20 @@ precondition(editor.projects.task?.priority == .medium && editor.projects.task?.
 editor.forms.propose(.task, title: "Проверить / фонарь"); rest(editor)
 editor.forms.form!.priority = .low
 editor.forms.form!.folder = Exact("Дом/Глубже")
-precondition(editor.forms.problems(in: editor.forms.form!).file == "Этот путь занят. Измените имя файла.")
+precondition(editor.forms.problems(in: editor.forms.form!).file == "This path is already taken. Change the filename.")
 editor.forms.form!.title = String(repeating: "длинное ", count: 40)
 precondition(editor.forms.form!.path.components(separatedBy: "/").last!.utf8.count <= 120 && editor.forms.ready(editor.forms.form!))
 editor.forms.form!.title = "две\u{2028}строки"
-precondition(editor.forms.problems(in: editor.forms.form!).title == "Введите одну строку" && !editor.forms.ready(editor.forms.form!))
+precondition(editor.forms.problems(in: editor.forms.form!).title == "Use a single line" && !editor.forms.ready(editor.forms.form!))
 editor.forms.form!.custom = String(repeating: "д", count: 60)
-precondition(editor.forms.problems(in: editor.forms.form!).file == "Имя файла слишком длинное")
+precondition(editor.forms.problems(in: editor.forms.form!).file == "Filename is too long")
 
 editor.forms.form!.custom = "а/б"
-precondition(editor.forms.problems(in: editor.forms.form!).file == "В имени файла нельзя / и \\")
+precondition(editor.forms.problems(in: editor.forms.form!).file == "Filename cannot contain / or \\")
 editor.forms.form!.custom = ".md"
-precondition(editor.forms.problems(in: editor.forms.form!).file == "Введите имя файла")
+precondition(editor.forms.problems(in: editor.forms.form!).file == "Enter a filename")
 editor.forms.form!.custom = "имя .md"
-precondition(editor.forms.problems(in: editor.forms.form!).file == "Уберите пробел перед .md")
+precondition(editor.forms.problems(in: editor.forms.form!).file == "Remove space before .md")
 
 // The file was made although the window never heard of it: no second one, only a way to open it.
 editor.forms.form!.custom = nil
@@ -590,7 +590,7 @@ let other2 = Stranger(store: core.store)
 precondition(other2.run(command: CreateTask(destination: Paths.shared.document(vault: first, path: lost.path)!,
     project: editor.session.board!.destinations.first { $0.project == "Двор" }!.version, title: "Потерянная", priority: .low, noteId: lost.id)).board != nil)
 editor.forms.submit(lost); rest(editor)
-precondition(editor.forms.made(lost)?.path == lost.path && editor.forms.refused!.hasPrefix("Файл уже создан") && !editor.forms.ready(lost))
+precondition(editor.forms.made(lost)?.path == lost.path && editor.forms.refused!.hasPrefix("File already created") && !editor.forms.ready(lost))
 precondition(editor.forms.problems(in: lost).file == nil)
 editor.forms.open(editor.forms.made(lost)!); rest(editor)
 precondition(editor.forms.form == nil && editor.session.place == Place(route: .project(yard), pick: .card(lost.id)))
@@ -646,7 +646,7 @@ editor.forms.propose(.project, title: "Берег: новый"); rest(editor)
 editor.forms.submit(editor.forms.form!); rest(editor)
 precondition(editor.session.place == Place(route: .project(Exact("Берег: новый"))) && editor.session.board?.destination != nil)
 editor.forms.propose(.project, title: "берег: НОВЫЙ")
-precondition(editor.forms.problems(in: editor.forms.form!).title == "Проект с таким именем уже существует")
+precondition(editor.forms.problems(in: editor.forms.form!).title == "A project with this name already exists")
 editor.forms.form = nil
 
 // Properties of the open file are read by the core. The whole file keeps them as text.
@@ -960,7 +960,7 @@ stage.makeKeyAndOrderFront(nil)
 func flip(to index: Int) {
     var control: NSSegmentedControl?
     spin {
-        control = all(NSSegmentedControl.self, in: stage.contentView!.superview!).first { $0.segmentCount == 2 && $0.label(forSegment: 1) == "Исходник" }
+        control = all(NSSegmentedControl.self, in: stage.contentView!.superview!).first { $0.segmentCount == 2 && $0.label(forSegment: 1) == "Source" }
         return control?.isEnabled == true
     }
     control!.selectedSegment = index
@@ -1054,7 +1054,7 @@ editor.notes.save(); rest(editor)
 editor.trash.ask(editor.deletable); rest(editor)
 precondition(editor.trash.state.removing?.note.displayTitle == "нужный текст" && editor.trash.state.removing?.impact == nil && editor.asking)
 editor.trash.send(TrashIntentDelete.shared); rest(editor)
-precondition(editor.writer.doc == nil && editor.session.place == Place(route: folder("")) && editor.writer.message.contains("корзин"), editor.writer.message)
+precondition(editor.writer.doc == nil && editor.session.place == Place(route: folder("")) && editor.writer.message.contains("trash"), editor.writer.message)
 precondition(!visible().contains("Заметка.md") && !editor.session.files.contains { $0.name == "Заметка.md" })
 editor.navigator.go(.trash); rest(editor)
 precondition(editor.session.trash?.count == 1 && editor.session.place == Place(route: .trash))
@@ -1135,7 +1135,7 @@ editor.vaults.remove(editor.vaults.loss!); rest(editor)
 precondition(!disk.fileExists(atPath: place2.path) && !editor.vaults.ids.contains(victim) && editor.session.vault == bedID)
 precondition(editor.writer.draft == "нужный текст и черновик" && (try! disk.subpathsOfDirectory(atPath: bed.path).sorted()) == all)
 precondition(files.keys.allSatisfy { disk.fileExists(atPath: source.appendingPathComponent($0).path) }, "The imported folder is not ours")
-precondition(editor.vaults.ids == editor.vaults.ids.filter { $0 != victim } && editor.writer.message == "Хранилище удалено")
+precondition(editor.vaults.ids == editor.vaults.ids.filter { $0 != victim } && editor.writer.message == "Vault deleted")
 
 // The same for the open one. A thought that was not sent takes the user's word.
 editor.vaults.select(.sample); rest(editor)
@@ -1212,7 +1212,7 @@ precondition(lines("Мост.md").contains("project: 'Озеро'"))
 editor.navigator.reveal(trail); rest(editor)
 precondition(editor.session.place == Place(route: folder(""), pick: note("Тропа.md")) && editor.session.browsing)
 editor.projects.assign(trail, to: lake); rest(editor)
-precondition(editor.session.place == Place(route: folder(""), pick: note("Тропа.md")) && editor.writer.message == "Теперь в проекте «Озеро»")
+precondition(editor.session.place == Place(route: folder(""), pick: note("Тропа.md")) && editor.writer.message == "Moved to project \"Озеро\"")
 precondition(editor.writer.draft == "Тропа вдоль леса\n" && editor.session.settledNote)
 editor.navigator.closeFiles(); rest(editor)
 precondition(!editor.session.browsing && editor.session.place?.project == "Река")

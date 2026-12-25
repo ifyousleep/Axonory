@@ -1,0 +1,57 @@
+# Contributing to Axonory
+
+Thank you for your interest in contributing to Axonory!
+
+## Prerequisites
+
+- JDK 17 (or Android Studio bundled JBR)
+- Android SDK Platform 37 (`ANDROID_HOME` or `sdk.dir` in `local.properties`)
+- macOS on Apple Silicon with full Xcode selected via `xcode-select` (required for `macosArm64` KMP targets and `macosApp`)
+
+## Project Layout
+
+All Kotlin source and test directories follow the standard package hierarchy `src/<sourceSet>/kotlin/com/ifyou/axonory/...`:
+
+- `:core:domain` — Pure domain models and rules (no platform or UI dependencies).
+- `:core:application` — Commands, workflow orchestration, view computation, and storage ports.
+- `:core:presentation` — Shared MVIKotlin stores. MVIKotlin types remain internal to this module.
+- `:core:data` — `WorkingVault`, SBV registry, YAML frontmatter parsing/patching, drafts, import/export.
+- `:core:contract` — Shared contract tests run against in-memory, Android, and macOS storage adapters.
+- `:shared` — Single entry point for apps; exports `VaultCore.framework` for Swift.
+- `androidApp` — Jetpack Compose UI and Android file adapters (`.../files/`).
+- `macosApp` — SwiftUI/AppKit UI and macOS file adapters (`macosApp/files/`).
+
+Dependencies are managed centrally in `gradle/libs.versions.toml`.
+
+## Architecture Rules
+
+Axonory enforces module and layer boundaries via the Gradle task `checkBoundaries` (part of `check`):
+
+- Layer dependencies flow strictly downward: `presentation` / `data` → `application` → `domain`.
+- Core modules (`:core:domain`, `:core:application`, `:core:presentation`) must remain platform-independent and free of hardcoded user-facing strings (the only platform-specific code in `:core:domain` is Unicode normalization).
+- Platform disk access (`FileManager`, `ContentResolver`, `java.io`, `WorkingVault`, etc.) stays strictly inside the `files/` directory of each app.
+- Screen code interacts with stores through intents and controllers rather than calling mutating core commands directly (`@RunsCommands` enforces this at compile time).
+
+## Adding a Feature or Command
+
+1. Add domain models and pure rules in `:core:domain`.
+2. Add commands, typed results, and orchestration in `:core:application` (no user-facing text).
+3. If storage behavior changes, update `NoteStore`, implement it in `:core:data`, and add coverage to `StoreContract` in `:core:contract`.
+4. Add or update unit tests in `:core:application` / `:core:presentation` / `:core:data`.
+5. Wire intents and state in `:core:presentation` and update both `androidApp` and `macosApp` controllers/views.
+
+## Running Checks Before a PR
+
+```sh
+# Gradle boundaries, KMP tests (JVM + macOS arm64), Android tests, lint, and debug build
+./gradlew --parallel checkBoundaries :shared:allTests :androidApp:testDebugUnitTest :androidApp:lintDebug :androidApp:assembleDebug
+
+# macOS app build + Swift adapter and editor contract tests
+./macosApp/build.sh test
+```
+
+## Pull Requests
+
+- Keep changes focused and well-tested.
+- Follow the [Pull Request Template](.github/PULL_REQUEST_TEMPLATE.md).
+- Be respectful and follow our [Code of Conduct](CODE_OF_CONDUCT.md).

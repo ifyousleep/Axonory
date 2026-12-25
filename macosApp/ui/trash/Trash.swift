@@ -16,22 +16,22 @@ struct DeleteSheet: View {
         let targets = impact?.targets ?? []
         let target = targets.firstIndex { $0.version == shown.target }
         VStack(alignment: .leading, spacing: 14) {
-            Text("Удалить «\(shown.note.displayTitle)»?").font(.headline).lineLimit(3).accessibilityAddTraits(.isHeader)
-            Text(impact?.summary ?? "Файл переместится в корзину этого хранилища. Вернуть его можно в разделе «Корзина».")
+            Text("Delete “\(shown.note.displayTitle)”?").font(.headline).lineLimit(3).accessibilityAddTraits(.isHeader)
+            Text(impact?.summary ?? "The file will be moved to this vault’s trash. You can restore it from Trash.")
                 .fixedSize(horizontal: false, vertical: true)
             if !targets.isEmpty {
-                ValueRow(title: "Карточки") {
-                    PopUp(label: "Карточки", titles: ["Оставить как есть"] + targets.map { "Перенести в «\($0.project ?? "")»" },
+                ValueRow(title: "Cards") {
+                    PopUp(label: "Cards", titles: ["Leave as Is"] + targets.map { "Move to “\($0.project ?? "")”" },
                           selected: target.map { $0 + 1 } ?? 0) { trash.send(TrashIntentAim(target: $0 == 0 ? nil : targets[$0 - 1].version)) }
                 }.grouped()
                 if target == nil {
-                    Text("Задачи и заметки останутся в проекте без описания.").font(.callout).foregroundStyle(.secondary)
+                    Text("Tasks and notes stay in the project without a description.").font(.callout).foregroundStyle(.secondary)
                 }
             }
             HStack {
                 Spacer()
-                Button("Отмена", role: .cancel) { trash.send(TrashIntentKeep.shared) }.keyboardShortcut(.cancelAction)
-                Button(target == nil ? "Переместить в корзину" : "Перенести и удалить") {
+                Button("Cancel", role: .cancel) { trash.send(TrashIntentKeep.shared) }.keyboardShortcut(.cancelAction)
+                Button(target == nil ? "Move to Trash" : "Move and Delete") {
                     trash.send(TrashIntentDelete.shared)
                 }.keyboardShortcut(.defaultAction)
             }
@@ -41,7 +41,7 @@ struct DeleteSheet: View {
 }
 
 /// Every question of a deletion except the sheet, which offers a choice.
-struct Farewells: ViewModifier {
+struct DeletionDialogs: ViewModifier {
     let editor: Editor
 
     func body(content: Content) -> some View {
@@ -52,21 +52,21 @@ struct Farewells: ViewModifier {
             .alert(editor.vaults.loss?.title ?? "", isPresented: Binding(get: { editor.vaults.loss != nil }, set: { if !$0 { editor.vaults.loss = nil } }),
                    presenting: editor.vaults.loss) { loss in
                 if loss.link == nil {
-                    Button("Удалить навсегда", role: .destructive) { editor.vaults.remove(loss) }
+                    Button("Delete Permanently", role: .destructive) { editor.vaults.remove(loss) }
                     if loss.open, loss.contents != nil {
-                        Button("Сохранить копию в папке…") { DispatchQueue.main.async { editor.vaults.create(copy: true) } }
+                        Button("Save Copy to Folder…") { DispatchQueue.main.async { editor.vaults.create(copy: true) } }
                     }
                 } else {
-                    Button("Отключить") { editor.vaults.remove(loss) }
+                    Button("Disconnect") { editor.vaults.remove(loss) }
                 }
-                Button("Отмена", role: .cancel) {}
+                Button("Cancel", role: .cancel) {}
             } message: { Text($0.text) }
-            .alert("Удалить «\(editor.trash.state.purging?.displayTitle ?? "")» навсегда?",
+            .alert("Delete “\(editor.trash.state.purging?.displayTitle ?? "")” permanently?",
                    isPresented: Binding(get: { editor.trash.state.purging != nil }, set: { if !$0 { editor.trash.send(TrashIntentKeep.shared) } }),
                    presenting: editor.trash.state.purging) { item in
-                Button("Удалить навсегда", role: .destructive) { editor.trash.send(TrashIntentPurge.shared) }
-                Button("Отмена", role: .cancel) {}
-            } message: { _ in Text("Текст и его предыдущая версия будут стёрты. Вернуть их будет нельзя.") }
+                Button("Delete Permanently", role: .destructive) { editor.trash.send(TrashIntentPurge.shared) }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in Text("The text and its previous version will be erased. This cannot be undone.") }
     }
 }
 
@@ -80,8 +80,8 @@ struct TrashItems: View {
     let busy: Bool
 
     var body: some View {
-        Button("Восстановить") { trash.send(TrashIntentRestore(item: item)) }.disabled(busy || item.damaged)
-        Button("Удалить навсегда…") { trash.send(TrashIntentAskPurge(item: item)) }.disabled(busy)
+        Button("Restore") { trash.send(TrashIntentRestore(item: item)) }.disabled(busy || item.damaged)
+        Button("Delete Permanently…") { trash.send(TrashIntentAskPurge(item: item)) }.disabled(busy)
     }
 }
 
@@ -91,7 +91,7 @@ struct TrashRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(verbatim: item.displayTitle).fontWeight(.medium).lineLimit(1)
-            Text("\(item.kind) · удалено \(item.date)").font(.callout).foregroundStyle(.secondary).lineLimit(1)
+            Text("\(item.kind) · deleted \(item.date)").font(.callout).foregroundStyle(.secondary).lineLimit(1)
         }.padding(.vertical, 5).accessibilityElement(children: .combine)
     }
 }
@@ -105,15 +105,15 @@ struct TrashCard: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Text(verbatim: item.displayTitle).font(.title.weight(.semibold)).textSelection(.enabled).accessibilityAddTraits(.isHeader)
-                Text(verbatim: "\(item.kind) · удалено \(item.date)\n\(item.path)").foregroundStyle(.secondary).textSelection(.enabled)
+                Text(verbatim: "\(item.kind) · deleted \(item.date)\n\(item.path)").foregroundStyle(.secondary).textSelection(.enabled)
                 if item.damaged {
-                    Notice(title: "Восстановить нельзя", text: "Текст не читается или изменён вне приложения.") {}
+                    Notice(title: "Cannot Restore", text: "Text is unreadable or modified outside the app.") {}
                 } else {
-                    Text("Файл лежит в корзине, пока вы не удалите его навсегда.")
+                    Text("Files stay in Trash until you delete them permanently.")
                 }
                 HStack(spacing: 12) {
-                    Button("Восстановить") { trash.send(TrashIntentRestore(item: item)) }.buttonStyle(.borderedProminent).disabled(item.damaged)
-                    Button("Удалить навсегда…") { trash.send(TrashIntentAskPurge(item: item)) }
+                    Button("Restore") { trash.send(TrashIntentRestore(item: item)) }.buttonStyle(.borderedProminent).disabled(item.damaged)
+                    Button("Delete Permanently…") { trash.send(TrashIntentAskPurge(item: item)) }
                 }.disabled(busy)
             }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
         }

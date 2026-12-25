@@ -5,3 +5,8 @@ build/
 local.properties
 .DS_Store
 *.iml
+macosApp/build/
+macosApp/.build/
+macosApp/.swiftpm/
+*.xcuserstate
+xcuserdata/

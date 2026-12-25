@@ -1,7 +1,7 @@
 import SwiftUI
 import VaultCore
 
-typealias TrashHeld = Held<any TrashIntent, TrashState, any TrashLabel>
+typealias TrashHeld = StoreHolder<any TrashIntent, TrashState, any TrashLabel>
 
 extension TrashHeld {
     convenience init(_ session: Session) {
@@ -10,7 +10,7 @@ extension TrashHeld {
             switch $0 {
             case let read as TrashLabelRead:
                 if read.result.board == nil { writer.message = read.result.pending ? TextsKt.STILL_READING : read.result.message }
-            case is TrashLabelChanged: writer.message = "Файл изменился. Выберите его заново."
+            case is TrashLabelChanged: writer.message = "File changed. Select it again."
             default: break
             }
         }

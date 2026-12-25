@@ -9,7 +9,7 @@ struct ThoughtRow: View {
         let lines = row.text.components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: lines.first ?? "Без текста").fontWeight(.medium).lineLimit(lines.count > 1 ? 1 : 2)
+            Text(verbatim: lines.first ?? "Empty").fontWeight(.medium).lineLimit(lines.count > 1 ? 1 : 2)
             if lines.count > 1 {
                 Text(verbatim: lines.dropFirst().joined(separator: " ")).font(.callout)
                     .foregroundStyle(.secondary).lineLimit(1)
@@ -38,8 +38,8 @@ struct ReviewCard: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 if let trouble = editor.session.trouble, trouble.id == id {
-                    Notice(title: "Запись не разобрана", text: trouble.text) {
-                        Button("Открыть исходник", action: editor.navigator.flip)
+                    Notice(title: "Entry Not Triaged", text: trouble.text) {
+                        Button("Open Source", action: editor.navigator.flip)
                     }
                 }
                 VStack(alignment: .leading, spacing: 8) {
@@ -48,11 +48,11 @@ struct ReviewCard: View {
                         Text(verbatim: row.expected.address.path).font(.callout).foregroundStyle(.secondary)
                             .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                         Spacer(minLength: 0)
-                        Button("Показать в файлах") { editor.navigator.reveal(id) }.controlSize(.small).fixedSize()
+                        Button("Show in Files") { editor.navigator.reveal(id) }.controlSize(.small).fixedSize()
                     }
                 }
                 if editor.projects.receivers.isEmpty {
-                    Text("Нет проектов с описанием. Создайте проект, чтобы разобрать запись.").foregroundStyle(.secondary)
+                    Text("No projects with descriptions. Create a project to triage this entry.").foregroundStyle(.secondary)
                 } else {
                     form(task)
                     ViewThatFits(in: .horizontal) {
@@ -66,44 +66,44 @@ struct ReviewCard: View {
     }
 
     private var hint: some View {
-        Text("Запись уйдёт из Inbox. Её текст сохранится.").font(.callout).foregroundStyle(.secondary)
+        Text("The entry will leave Inbox. Its text will be preserved.").font(.callout).foregroundStyle(.secondary)
     }
 
     private func submit() { editor.inbox.triage(id) }
 
     private func button(_ task: Bool) -> some View {
-        Button(task ? "Сделать задачей" : "Сделать заметкой") { submit() }
+        Button(task ? "Create Task" : "Create Note") { submit() }
             .buttonStyle(.borderedProminent).disabled(editor.busy || editor.inbox.command(for: id) == nil)
     }
 
     private func form(_ task: Bool) -> some View {
         VStack(spacing: 0) {
-            ChoiceRow(title: "Сделать", values: kinds, value: review.kind, submit: submit) {
-                Picker("Сделать", selection: review.kind) {
-                    Text("Задачей").tag(Classification.task)
-                    Text("Заметкой").tag(Classification.note)
+            ChoiceRow(title: "Turn into", values: kinds, value: review.kind, submit: submit) {
+                Picker("Turn into", selection: review.kind) {
+                    Text("Task").tag(Classification.task)
+                    Text("Note").tag(Classification.note)
                 }.pickerStyle(.segmented)
             }
             Divider()
-            ChoiceRow(title: "Проект", values: editor.projects.receivers.map(Exact?.some), value: review.project, submit: submit) {
-                Picker("Проект", selection: review.project) {
-                    if review.wrappedValue.project == nil { Text("Выберите проект").tag(Exact?.none) }
+            ChoiceRow(title: "Project", values: editor.projects.receivers.map(Exact?.some), value: review.project, submit: submit) {
+                Picker("Project", selection: review.project) {
+                    if review.wrappedValue.project == nil { Text("Select project").tag(Exact?.none) }
                     ForEach(editor.projects.receivers, id: \.self) { Text(verbatim: $0.text).tag(Exact?.some($0)) }
                 }
             }
             Divider()
-            TextRow(title: "Заголовок", text: review.title, submit: submit).focused(column, equals: .detail)
+            TextRow(title: "Title", text: review.title, submit: submit).focused(column, equals: .detail)
             Divider()
             // Emptying the field returns to the suggested name.
-            TextRow(title: "Имя файла", text: Binding(get: { editor.inbox.name(for: row) }, set: {
+            TextRow(title: "Filename", text: Binding(get: { editor.inbox.name(for: row) }, set: {
                 review.wrappedValue.name = $0.isEmpty ? nil : $0
-            }), prompt: "По заголовку", submit: submit)
+            }), prompt: "From title", submit: submit)
             if let problem = editor.inbox.nameProblem(for: row) { Complaint(text: problem) }
             if task {
                 Divider()
-                ChoiceRow(title: "Приоритет", values: priorities, value: review.priority, submit: submit) {
-                    Picker("Приоритет", selection: review.priority) {
-                        Text("—").accessibilityLabel("Без изменения").tag(Priority?.none)
+                ChoiceRow(title: "Priority", values: priorities, value: review.priority, submit: submit) {
+                    Picker("Priority", selection: review.priority) {
+                        Text("—").accessibilityLabel("Unchanged").tag(Priority?.none)
                         ForEach([Priority.high, .medium, .low], id: \.token) { Text($0.token).tag(Priority?.some($0)) }
                     }.pickerStyle(.segmented)
                 }
@@ -139,22 +139,22 @@ struct ReviewMenu: View {
 
     var body: some View {
         Group {
-            item("Задачей", \.kind, .task)
-            item("Заметкой", \.kind, .note)
+            item("Task", \.kind, .task)
+            item("Note", \.kind, .note)
             Divider()
-            Menu("Проект") { ForEach(editor.projects.receivers, id: \.self) { item($0.text, \.project, $0) } }
+            Menu("Project") { ForEach(editor.projects.receivers, id: \.self) { item($0.text, \.project, $0) } }
                 .disabled(editor.projects.receivers.isEmpty)
-            Menu("Приоритет") {
-                item("Без изменения", \.priority, nil)
+            Menu("Priority") {
+                item("Unchanged", \.priority, nil)
                 item("P1", \.priority, .high).keyboardShortcut(key("1", [.command, .control]))
                 item("P2", \.priority, .medium).keyboardShortcut(key("2", [.command, .control]))
                 item("P3", \.priority, .low).keyboardShortcut(key("3", [.command, .control]))
             }.disabled(id.map { editor.inbox.review($0).kind == .note } ?? true)
             Divider()
         }.disabled(id == nil)
-        Button("Разобрать") { if let id { editor.inbox.triage(id) } }
+        Button("Triage") { if let id { editor.inbox.triage(id) } }
             .disabled(editor.busy || editor.writer.locked || id.flatMap(editor.inbox.command) == nil)
-        Button("Показать в файлах") { if let id { editor.navigator.reveal(id) } }
+        Button("Show in Files") { if let id { editor.navigator.reveal(id) } }
             .keyboardShortcut(key("j", [.command, .shift])).disabled(id == nil)
     }
 }

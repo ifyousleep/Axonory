@@ -270,7 +270,7 @@ final class LocalVault: NSObject, Vault, Browser, ImportSource, ExportTarget {
     }
 
     func createCopy(id: DocumentId, text: String, conflict: Bool) -> String? {
-        let name = "конфликт-\(UUID().uuidString).md"
+        let name = "conflict-\(UUID().uuidString).md"
         return (try? publish(id, text, name, nil)) == .saved ? name : nil
     }
 }

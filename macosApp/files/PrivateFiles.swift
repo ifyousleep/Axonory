@@ -13,7 +13,7 @@ extension VaultResult {
         return self
     }
     var reason: String {
-        (status == .conflict ? "Файл изменился или путь занят." : "Операция не подтверждена.") + (problem.map { " " + $0.text } ?? "")
+        (status == .conflict ? "File changed or path is already taken." : "Operation not confirmed.") + (problem.map { " " + $0.text } ?? "")
     }
 }
 
@@ -27,7 +27,7 @@ final class WorkingBrowser: Browser {
     /// The same notes for the shared stores.
     var store: NoteStore { vault.store }
     var label: String { folder?.lastPathComponent ?? WorkingBrowser.name(identity) }
-    static func name(_ id: String) -> String { "Рабочий · " + id.prefix(8) }
+    static func name(_ id: String) -> String { "Vault · " + id.prefix(8) }
     func list(_ folder: String) throws -> [Item] { try notes.list(folder: folder).checked().items }
     func folders() throws -> [String] {
         guard let found = notes.folders() else { throw denied }

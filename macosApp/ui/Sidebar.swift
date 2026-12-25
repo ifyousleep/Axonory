@@ -14,30 +14,30 @@ struct Sidebar: View {
                 Label("Inbox", systemImage: "tray").badge(editor.session.lists.inbox.count).tag(Route.inbox)
                 let problems = editor.session.lists.problems
                 if !problems.isEmpty {
-                    Label("Проблемы хранилища", systemImage: "exclamationmark.triangle")
+                    Label("Vault Issues", systemImage: "exclamationmark.triangle")
                         .badge(problems.count).tag(Route.problems)
                 }
-                Section("Проекты") { projects }
+                Section("Projects") { projects }
             }
             if editor.session.store != nil {
                 if editor.session.browsing || !editor.session.working { Section {
-                    Label("Корень", systemImage: "folder")
+                    Label("Root", systemImage: "folder")
                         .modifier(Target<NoteDrag>(margin: 6) { editor.forms.drop($0, on: Exact("")) }).tag(Route.folder(Exact("")))
                     ForEach(editor.session.branches[Exact("")] ?? [], id: \.self) { Branch(editor: editor, folder: $0) }
                 } header: {
                     HStack {
-                        Text("Файлы")
+                        Text("Files")
                         Spacer(minLength: 4)
                         if editor.session.working {
-                            Button("Скрыть файлы", systemImage: "xmark", action: editor.navigator.closeFiles)
-                                .labelStyle(.iconOnly).buttonStyle(.borderless).help("Скрыть файлы").disabled(editor.busy).padding(.trailing, 10)
+                            Button("Hide Files", systemImage: "xmark", action: editor.navigator.closeFiles)
+                                .labelStyle(.iconOnly).buttonStyle(.borderless).help("Hide Files").disabled(editor.busy).padding(.trailing, 10)
                         }
                     }
                 } }
-                if editor.session.working { Label("Корзина", systemImage: "trash").tag(Route.trash) }
+                if editor.session.working { Label("Trash", systemImage: "trash").tag(Route.trash) }
             }
         }
-        .accessibilityLabel("Навигация")
+        .accessibilityLabel("Navigation")
         .safeAreaInset(edge: .top, spacing: 0) { switcher }
     }
 
@@ -53,49 +53,49 @@ struct Sidebar: View {
             ForEach(names.filter { board.hasDescription(name: $0.text) }, id: \.self) { name in
                 ProjectRow(editor: editor, name: name, accepts: editor.projects.receivers.contains(name)).tag(Route.project(name))
                     .contextMenu {
-                        Button("Показать описание в файлах") {
+                        Button("Show Description in Files") {
                             if let note = editor.projects.description(name) { editor.navigator.reveal(note.noteId) }
                         }.disabled(editor.busy || editor.projects.description(name) == nil)
-                        Button("Удалить проект…") { editor.trash.ask(editor.projects.description(name)) }
+                        Button("Delete Project…") { editor.trash.ask(editor.projects.description(name)) }
                             .disabled(editor.busy || editor.projects.description(name) == nil)
                     }
             }
             ForEach(names.filter { !board.hasDescription(name: $0.text) }, id: \.self) { name in
                 Label(name.text, systemImage: "square.dashed").foregroundStyle(.secondary)
                     .listItemTint(Color.secondary).tag(Route.project(name))
-                    .accessibilityHint("Без описания").help("Без описания")
+                    .accessibilityHint("No description").help("No description")
             }
             let loose = editor.session.lists.loose.count
             if loose > 0 {
-                Label("Без проекта", systemImage: "doc.text").foregroundStyle(.secondary)
+                Label("No Project", systemImage: "doc.text").foregroundStyle(.secondary)
                     .listItemTint(Color.secondary).badge(loose).tag(Route.loose)
             }
-            if names.isEmpty { Text("Нет проектов").foregroundStyle(.secondary) }
+            if names.isEmpty { Text("No projects").foregroundStyle(.secondary) }
         } else {
-            Text(editor.session.reading == nil ? "Не прочитаны" : "Читаются…").foregroundStyle(.secondary)
+            Text(editor.session.reading == nil ? "Unread" : "Reading…").foregroundStyle(.secondary)
         }
     }
 
     private var switcher: some View {
         Menu {
             if editor.session.working {
-                Button("Файлы") { editor.navigator.open(section: 3) }
+                Button("Files") { editor.navigator.open(section: 3) }
                 Divider()
             }
             Vaults(editor: editor)
             Divider()
             VaultCommands(editor: editor)
-            Button("Экспортировать в пустую папку…") { editor.vaults.choose(export: true) }
+            Button("Export to Empty Folder…") { editor.vaults.choose(export: true) }
                 .disabled(!editor.session.working || !editor.writer.clean)
             Divider()
             VaultRemoval(vaults: editor.vaults)
             if editor.session.working {
-                Button("Сведения о хранилище…") { details = true }
+                Button("Vault Info…") { details = true }
             }
         } label: {
             HStack(spacing: 7) {
                 Image(systemName: "square.3.layers.3d").foregroundStyle(.secondary).accessibilityHidden(true)
-                Text(editor.session.store == nil ? "Нет хранилища" : editor.session.vault == Place.demo ? "Демо" : editor.session.store!.label)
+                Text(editor.session.store == nil ? "No Vault" : editor.session.vault == Place.demo ? "Demo" : editor.session.store!.label)
                     .fontWeight(.medium).lineLimit(1)
                 Spacer(minLength: 2)
                 Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(.secondary)
@@ -105,8 +105,8 @@ struct Sidebar: View {
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
         .disabled(editor.busy)
-        .accessibilityLabel("Хранилище")
-        .accessibilityValue(editor.session.store?.label ?? "Не выбрано")
+        .accessibilityLabel("Vault")
+        .accessibilityValue(editor.session.store?.label ?? "None selected")
         .padding(.horizontal, 16).padding(.vertical, 8)
     }
 }

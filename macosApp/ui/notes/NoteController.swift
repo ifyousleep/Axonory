@@ -35,7 +35,7 @@ import VaultCore
     func copyText() {
         PlainText.finish()
         NSPasteboard.general.clearContents()
-        writer.message = NSPasteboard.general.setString(writer.draft, forType: .string) ? "Текст скопирован" : "Текст не скопирован"
+        writer.message = NSPasteboard.general.setString(writer.draft, forType: .string) ? "Text copied" : "Could not copy text"
         writer.announce(writer.message)
     }
 

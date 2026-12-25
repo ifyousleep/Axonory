@@ -11,7 +11,7 @@ final class Lists {
     lazy var projects = (board?.projects ?? []).map(Exact.init)
     lazy var problems = board?.problems ?? []
     lazy var receivers = (board?.destinations ?? []).compactMap { $0.project.map(Exact.init) }
-    lazy var tasks: [(title: String, notes: [KnowledgeNote])] = [("Открытые", board?.openTasks ?? []), ("Готово", board?.doneTasks ?? [])].map { title, rows in
+    lazy var tasks: [(title: String, notes: [KnowledgeNote])] = [("Open", board?.openTasks ?? []), ("Done", board?.doneTasks ?? [])].map { title, rows in
         (title, rows.compactMap { self.board?.note(id: $0.change.expected.noteId) })
     }
     /// Titles that several tasks have.

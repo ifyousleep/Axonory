@@ -7,7 +7,7 @@ private extension Property {
         case let value as Property.Scalar: value.value
         case let list as Property.Sequence: list.values.joined(separator: ", ")
         case let map as Property.Mapping: map.values.keys.sorted().map { "\($0): \(map.values[$0]!.words)" }.joined(separator: ", ")
-        default: "Не распознано"
+        default: "Unrecognized"
         }
     }
 }
@@ -32,7 +32,7 @@ struct NoteView: View {
             properties
             notice
             // A view on its way out is updated once more and must not take the text of the next note.
-            PlainText(text: Binding(get: { session == editor.notes.opened ? editor.writer.draft : text }, set: { editor.notes.edit($0, session: session) }), label: "Текст заметки",
+            PlainText(text: Binding(get: { session == editor.notes.opened ? editor.writer.draft : text }, set: { editor.notes.edit($0, session: session) }), label: "Note text",
                       editable: editor.writer.idle,
                       page: Page(size: doc.source ? size - 2 : size, source: doc.source, mark: editor.notes.marks[path]) {
                           if session == editor.notes.opened { editor.notes.marks[path] = $0 }
@@ -42,7 +42,7 @@ struct NoteView: View {
             .focused(column, equals: .detail)
             .overlay(alignment: .topLeading) {
                 if editor.writer.draft.isEmpty {
-                    Text("Начните писать").font(.system(size: size)).foregroundStyle(.tertiary)
+                    Text("Start writing").font(.system(size: size)).foregroundStyle(.tertiary)
                         .padding(.leading, 24).padding(.top, 18).allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
@@ -50,17 +50,17 @@ struct NoteView: View {
         }
         .background(Color(nsColor: .textBackgroundColor))
         .onChange(of: session) { loss = nil }
-        .alert(loss == .draft ? "Закрыть без записи?" : doc.missing ? "Убрать запись о заметке?" : "Взять версию с диска?",
+        .alert(loss == .draft ? "Close Without Saving?" : doc.missing ? "Remove Note Entry?" : "Use Disk Version?",
                isPresented: Binding(get: { loss != nil }, set: { if !$0 { loss = nil } }), presenting: loss) { loss in
-            Button(loss == .draft ? "Закрыть" : doc.missing ? "Убрать" : "Взять с диска", role: .destructive) {
+            Button(loss == .draft ? "Close" : doc.missing ? "Remove" : "Use Disk", role: .destructive) {
                 if loss == .draft { editor.navigator.discard() } else { editor.notes.settle(keepMine: false, session: session) }
             }
-            Button("Отмена", role: .cancel) {}
+            Button("Cancel", role: .cancel) {}
         } message: { loss in
-            Text(loss == .draft ? "Правки после последнего записанного черновика будут потеряны."
-                : doc.missing ? "Файла на диске нет. Запись о заметке исчезнет из хранилища"
-                    + (own ? " вместе с вашим черновиком. Чтобы оставить текст, сохраните его отдельно." : ".")
-                : "Ваш черновик этой заметки будет удалён. Чтобы оставить оба текста, сохраните свой отдельно.")
+            Text(loss == .draft ? "Edits made after the last saved draft will be lost."
+                : doc.missing ? "The file is gone from disk. Its entry will be removed from the vault"
+                    + (own ? " along with your draft. Save separately to keep your text." : ".")
+                : "Your draft for this note will be deleted. Save your text separately to keep both versions.")
         }
     }
 
@@ -70,14 +70,14 @@ struct NoteView: View {
     // MARK: Path and state
 
     private var state: (text: String, symbol: String, warns: Bool)? {
-        if editor.writer.saving { return ("Сохранение…", "pencil", false) }
-        if editor.writer.stuck { return ("Черновик не записан", "exclamationmark.triangle", true) }
-        if editor.writer.unsaved != nil, !doc.conflict { return ("Файл не сохранён", "exclamationmark.triangle", true) }
+        if editor.writer.saving { return ("Saving…", "pencil", false) }
+        if editor.writer.stuck { return ("Draft not saved", "exclamationmark.triangle", true) }
+        if editor.writer.unsaved != nil, !doc.conflict { return ("File not saved", "exclamationmark.triangle", true) }
         switch editor.writer.keeping {
-        case .writing: return ("Запись черновика…", "pencil", false)
-        case .restored: return ("Черновик восстановлен", "pencil", false)
-        case .written: return ("Черновик записан", "pencil", false)
-        default: return doc.conflict ? nil : ("Сохранено", "checkmark", false)
+        case .writing: return ("Writing draft…", "pencil", false)
+        case .restored: return ("Draft restored", "pencil", false)
+        case .written: return ("Draft saved", "pencil", false)
+        default: return doc.conflict ? nil : ("Saved", "checkmark", false)
         }
     }
 
@@ -115,15 +115,15 @@ struct NoteView: View {
         let fields = fields
         if doc.source {
             strip {
-                Text("Файл целиком, вместе со свойствами").foregroundStyle(.secondary)
+                Text("Full file including frontmatter properties").foregroundStyle(.secondary)
                 Spacer(minLength: 0)
-                yaml("Скрыть свойства")
+                yaml("Hide Properties")
             }
         } else if editor.writer.header?.invalidHeader == true {
             strip {
-                Label("Свойства не распознаны", systemImage: "exclamationmark.triangle").foregroundStyle(Color.warning)
+                Label("Properties Not Recognized", systemImage: "exclamationmark.triangle").foregroundStyle(Color.warning)
                 Spacer(minLength: 0)
-                yaml("Открыть файл целиком")
+                yaml("Open Full File")
             }
         } else if !fields.isEmpty || assignable != nil {
             strip {
@@ -131,15 +131,15 @@ struct NoteView: View {
                     HStack(spacing: 6) {
                         Image(systemName: unfolded ? "chevron.down" : "chevron.right").font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary).frame(width: 10)
-                        Text("Свойства").fontWeight(.medium)
+                        Text("Properties").fontWeight(.medium)
                         Text("\(fields.count)").foregroundStyle(.secondary)
                     }.contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).accessibilityLabel("Свойства, \(fields.count)")
-                .accessibilityValue(unfolded ? "Показаны" : "Скрыты") }
+                .buttonStyle(.plain).accessibilityLabel("Properties, \(fields.count)")
+                .accessibilityValue(unfolded ? "Shown" : "Hidden") }
                 Spacer(minLength: 0)
                 if let assignable { project(assignable) }
-                if unfolded { yaml("Править свойства") }
+                if unfolded { yaml("Edit Properties") }
             } below: {
                 if unfolded {
                     if fields.count > 7 { ScrollView { table(fields) }.frame(height: 160) } else { table(fields) }
@@ -156,21 +156,21 @@ struct NoteView: View {
     private func project(_ note: KnowledgeNote) -> some View {
         let known = editor.projects.receivers, current = note.project.map(Exact.init)
         let missing = current.map { !known.contains($0) } ?? true
-        let titles = known.map(\.text) + (missing ? [note.project ?? "Без проекта"] : []) + ["Новый проект…"]
+        let titles = known.map(\.text) + (missing ? [note.project ?? "No Project"] : []) + ["New Project…"]
         return HStack(spacing: 8) {
-            Text("Проект").foregroundStyle(.secondary).accessibilityHidden(true)
-            PopUp(label: "Проект", titles: titles, selected: current.flatMap(known.firstIndex) ?? known.count) {
+            Text("Project").foregroundStyle(.secondary).accessibilityHidden(true)
+            PopUp(label: "Project", titles: titles, selected: current.flatMap(known.firstIndex) ?? known.count) {
                 if known.indices.contains($0) { editor.projects.assign(note.version.noteId, to: known[$0]) }
                 else if $0 == titles.count - 1 { editor.forms.propose(.project, assign: note.version.noteId) }
             }
         }
         .controlSize(.small).disabled(!editor.session.settledNote)
-        .help(editor.session.settledNote ? note.assignHint : "Доступно без несохранённых правок")
+        .help(editor.session.settledNote ? note.assignHint : "Available when there are no unsaved changes")
     }
 
     private func yaml(_ title: String) -> some View {
         Button(title, action: editor.notes.toggleSource).controlSize(.small).fixedSize().disabled(!editor.session.settledNote)
-            .help(editor.session.settledNote ? "" : "Доступно без несохранённых правок")
+            .help(editor.session.settledNote ? "" : "Available when there are no unsaved changes")
     }
 
     private func table(_ fields: [(key: String, value: String)]) -> some View {
@@ -198,38 +198,38 @@ struct NoteView: View {
 
     // MARK: Trouble
 
-    private var copy: some View { Button("Скопировать текст", action: editor.notes.copyText) }
+    private var copy: some View { Button("Copy Text", action: editor.notes.copyText) }
 
     /// Stays above the text and never covers it.
     @ViewBuilder private var notice: some View {
         let session = editor.notes.opened
         Group {
             if editor.writer.stuck {
-                Notice(title: "Ошибка записи черновика", text: say("Не закрывайте редактор: последний текст есть только здесь. Выберите, что с ним сделать.")) {
-                    Button("Повторить запись черновика", action: editor.notes.retryDraft).buttonStyle(.borderedProminent)
+                Notice(title: "Failed to Save Draft", text: say("Keep the editor open: your latest text exists only here. Choose what to do.")) {
+                    Button("Retry Draft Save", action: editor.notes.retryDraft).buttonStyle(.borderedProminent)
                     copy
-                    if editor.session.working { Button("Сохранить мой текст отдельно") { editor.notes.settle(keepMine: true, session: session) } }
-                    Button("Закрыть без записи…") { loss = .draft }
+                    if editor.session.working { Button("Save My Text Separately") { editor.notes.settle(keepMine: true, session: session) } }
+                    Button("Close Without Saving…") { loss = .draft }
                 }
             } else if doc.conflict {
-                Notice(title: doc.missing ? "Файл удалён с диска" : "Файл изменён на диске", text: say(
-                    own ? "Ваш текст остаётся в редакторе. Можно сохранить его " + (doc.missing ? "отдельной заметкой." : "рядом с исходным файлом.")
-                        : doc.missing ? "Черновика нет. Запись о заметке можно убрать из хранилища."
-                        : "В редакторе версия с диска. Примите её, чтобы продолжить работу.")) {
+                Notice(title: doc.missing ? "File Deleted on Disk" : "File Modified on Disk", text: say(
+                    own ? "Your text remains in the editor. You can save it " + (doc.missing ? "as a separate note." : "next to the original file.")
+                        : doc.missing ? "No draft present. You can remove this entry from the vault."
+                        : "The editor shows the disk version. Accept it to continue working.")) {
                     if own {
-                        Button("Сохранить мой текст отдельно") { editor.notes.settle(keepMine: true, session: session) }
+                        Button("Save My Text Separately") { editor.notes.settle(keepMine: true, session: session) }
                             .buttonStyle(.borderedProminent)
-                        Button(doc.missing ? "Удалить черновик и запись…" : "Взять версию с диска…") { loss = .disk }
+                        Button(doc.missing ? "Delete Draft and Entry…" : "Use Disk Version…") { loss = .disk }
                     } else if doc.missing {
-                        Button("Убрать запись…") { loss = .disk }.buttonStyle(.borderedProminent)
+                        Button("Remove Entry…") { loss = .disk }.buttonStyle(.borderedProminent)
                     } else {
-                        Button("Принять версию с диска") { editor.notes.settle(keepMine: false, session: session) }
+                        Button("Accept Disk Version") { editor.notes.settle(keepMine: false, session: session) }
                             .buttonStyle(.borderedProminent)
                     }
                 }
             } else if let reason = editor.writer.unsaved {
-                Notice(title: "Файл не сохранён", text: reason) {
-                    Button("Повторить сохранение", action: editor.notes.save).buttonStyle(.borderedProminent).disabled(!editor.writer.canSave)
+                Notice(title: "File not saved", text: reason) {
+                    Button("Retry Save", action: editor.notes.save).buttonStyle(.borderedProminent).disabled(!editor.writer.canSave)
                     copy
                 }
             }

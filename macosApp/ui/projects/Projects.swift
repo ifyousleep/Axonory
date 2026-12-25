@@ -6,10 +6,10 @@ extension TaskStatus {
     static let all: [TaskStatus] = [.open, .active, .blocked, .done]
     var caption: String {
         switch self {
-        case .open: "Открыта"
-        case .active: "В работе"
-        case .blocked: "Заблокирована"
-        default: "Готово"
+        case .open: "Open"
+        case .active: "In Progress"
+        case .blocked: "Blocked"
+        default: "Done"
         }
     }
     var symbol: String {
@@ -26,9 +26,9 @@ extension Priority {
     static let all: [Priority] = [.high, .medium, .low]
     var caption: String {
         switch self {
-        case .high: "Высокий"
-        case .medium: "Средний"
-        default: "Низкий"
+        case .high: "High"
+        case .medium: "Medium"
+        default: "Low"
         }
     }
 }
@@ -103,22 +103,32 @@ struct TaskLine: View {
             }
             Spacer(minLength: 4)
             if let priority = note.priority {
-                Text(priority.token).font(.callout.weight(.semibold))
+                Text(priority.token).font(.caption.weight(.semibold))
                     .foregroundStyle(selected ? AnyShapeStyle(.primary)
-                        : priority == .high ? AnyShapeStyle(Color.warning) : AnyShapeStyle(.secondary))
+                        : priority == .high ? AnyShapeStyle(Color.warning)
+                        : priority == .medium ? AnyShapeStyle(Color.accentColor)
+                        : AnyShapeStyle(.secondary))
+                    .padding(.horizontal, 7).padding(.vertical, 2)
+                    .background(
+                        selected ? AnyShapeStyle(.white.opacity(0.22))
+                            : priority == .high ? AnyShapeStyle(Color.warning.opacity(0.14))
+                            : priority == .medium ? AnyShapeStyle(Color.accentColor.opacity(0.12))
+                            : AnyShapeStyle(.quaternary),
+                        in: Capsule()
+                    )
             }
         }
         .padding(.vertical, 5).contentShape(Rectangle())
         .draggable(TaskDrag(vault: editor.session.vault ?? "", id: note.version.noteId))
         .accessibilityElement(children: .ignore).accessibilityAddTraits(.isStaticText)
-        .accessibilityLabel([note.displayTitle, twin ? note.path : nil, note.status?.caption, note.priority.map { $0.caption + " приоритет" }]
+        .accessibilityLabel([note.displayTitle, twin ? note.path : nil, note.status?.caption, note.priority.map { $0.caption + " priority" }]
             .compactMap { $0 }.joined(separator: ", "))
         .accessibilityActions {
             ForEach(TaskStatus.all.filter { $0 != note.status }, id: \.token) { status in
-                Button("Статус: " + status.caption) { editor.projects.set(note, status: status) }
+                Button("Status: " + status.caption) { editor.projects.set(note, status: status) }
             }
             ForEach(Priority.all.filter { $0 != note.priority }, id: \.token) { priority in
-                Button("Приоритет: " + priority.caption) { editor.projects.set(note, priority: priority) }
+                Button("Priority: " + priority.caption) { editor.projects.set(note, priority: priority) }
             }
         }
     }
@@ -147,17 +157,17 @@ struct TaskItems: View {
 
     var body: some View {
         Group {
-            Button(note.status == .done ? "Вернуть в открытые" : "Закрыть задачу") { editor.projects.toggle(note) }
+            Button(note.status == .done ? "Reopen" : "Close Task") { editor.projects.toggle(note) }
                 .keyboardShortcut(key("k"))
-            Menu("Статус") { StatusItems(note: note, projects: editor.projects) }
-            Menu("Приоритет") {
+            Menu("Status") { StatusItems(note: note, projects: editor.projects) }
+            Menu("Priority") {
                 ForEach(Priority.all, id: \.token) { priority in
                     Toggle(priority.token + " · " + priority.caption, isOn: Binding(get: { note.priority == priority }, set: { _ in
                         editor.projects.set(note, priority: priority)
                     })).keyboardShortcut(key(KeyEquivalent(priority.token.last!), [.command, .control]))
                 }
             }
-            Menu("Проект") {
+            Menu("Project") {
                 ForEach(editor.projects.receivers, id: \.self) { project in
                     Toggle(project.text, isOn: Binding(get: { note.project.map(Exact.init) == project }, set: { _ in
                         editor.projects.assign(note.version.noteId, to: project)
@@ -166,7 +176,7 @@ struct TaskItems: View {
             }.disabled(editor.projects.receivers.isEmpty)
         }.disabled(editor.busy || editor.projects.locks(note))
         Divider()
-        Button("Показать в файлах") { editor.navigator.reveal(note.version.noteId) }
+        Button("Show in Files") { editor.navigator.reveal(note.version.noteId) }
             .keyboardShortcut(key("j", [.command, .shift]))
     }
 }
@@ -178,7 +188,7 @@ struct TaskMenu: View {
         if let note = editor.projects.task {
             TaskItems(note: note, editor: editor, shortcuts: true)
         } else {
-            Button("Закрыть задачу") {}.disabled(true)
+            Button("Close Task") {}.disabled(true)
         }
     }
 }
@@ -189,7 +199,7 @@ struct ProjectTabs: View {
 
     var body: some View {
         if let project = editor.session.place?.project.map(Exact.init) {
-            Segments(label: "Раздел проекта", titles: ["Бэклог", "Заметки"], selected: editor.session.place?.opensText == true ? 1 : 0, wide: true) {
+            Segments(label: "Project section", titles: ["Backlog", "Notes"], selected: editor.session.place?.opensText == true ? 1 : 0, wide: true) {
                 editor.navigator.go($0 == 1 ? .notes(project) : .project(project))
             }
             .disabled(editor.busy).padding(.horizontal, 16).padding(.vertical, 8)
@@ -197,14 +207,14 @@ struct ProjectTabs: View {
         if case .notes = editor.session.place?.route, let tags = editor.session.listed?.tags, !tags.isEmpty {
             HStack {
                 Menu {
-                    Toggle("Все теги", isOn: Binding(get: { tag == nil }, set: { _ in editor.navigator.filter(nil) }))
+                    Toggle("All tags", isOn: Binding(get: { tag == nil }, set: { _ in editor.navigator.filter(nil) }))
                     Divider()
                     ForEach(tags, id: \.self) { name in
                         Toggle("#" + name, isOn: Binding(get: { tag == name }, set: { _ in editor.navigator.filter(name) }))
                     }
-                } label: { Label(tag.map { "#" + $0 } ?? "Все теги", systemImage: "line.3.horizontal.decrease") }
-                    .menuStyle(.button).buttonStyle(.borderless).fixedSize().accessibilityLabel("Фильтр по тегу")
-                    .accessibilityValue(tag ?? "Все теги")
+                } label: { Label(tag.map { "#" + $0 } ?? "All tags", systemImage: "line.3.horizontal.decrease") }
+                    .menuStyle(.button).buttonStyle(.borderless).fixedSize().accessibilityLabel("Filter by tag")
+                    .accessibilityValue(tag ?? "All tags")
                 Spacer(minLength: 0)
             }.font(.callout).padding(.horizontal, 16).padding(.bottom, 6)
         }
@@ -232,17 +242,17 @@ struct NoteItems: View {
 
     var body: some View {
         let id = note?.version.noteId
-        Menu("Проект заметки") {
+        Menu("Note Project") {
             ForEach(editor.projects.receivers, id: \.self) { project in
                 Toggle(project.text, isOn: Binding(get: { note?.project.map(Exact.init) == project }, set: { _ in
                     if let id { editor.projects.assign(id, to: project) }
                 }))
             }
             Divider()
-            Button("Новый проект…") { editor.forms.propose(.project, assign: id) }
-            if note?.bare == true { Text("В начало файла добавится блок свойств") }
+            Button("New Project…") { editor.forms.propose(.project, assign: id) }
+            if note?.bare == true { Text("A properties header will be added to the top of the file") }
         }.disabled(editor.projects.assignable(id) == nil || editor.busy || note.map(editor.projects.locks) != false)
-        Button("Показать в файлах") { if let id { editor.navigator.reveal(id) } }
+        Button("Show in Files") { if let id { editor.navigator.reveal(id) } }
             .keyboardShortcut(shortcut ? KeyboardShortcut("j", modifiers: [.command, .shift]) : nil)
             .disabled(id == nil || editor.busy)
     }
@@ -257,19 +267,19 @@ struct ProjectNotes: View {
             strip {
                 Text(verbatim: TextsKt.filedText(task: moved.task, project: moved.project.text, bare: moved.bare)).lineLimit(2)
                 Spacer(minLength: 4)
-                Button("Открыть") {
+                Button("Open") {
                     editor.navigator.go(moved.task ? .project(moved.project) : .notes(moved.project), .card(moved.id), focus: .list)
                 }
-                Button("Скрыть", systemImage: "xmark") { editor.navigator.hideMoved() }.labelStyle(.iconOnly).buttonStyle(.borderless)
+                Button("Hide", systemImage: "xmark") { editor.navigator.hideMoved() }.labelStyle(.iconOnly).buttonStyle(.borderless)
             }
         } else if let board = editor.session.listed, let name = editor.session.place?.project, board.destination == nil {
             strip {
                 if board.hasDescription(name: name) {
                     Text(board.destinationHint ?? "").lineLimit(4) // a fixed height would push the window apart
                 } else {
-                    Text("Нет описания").help("Новые задачи и заметки можно добавлять только в проект с описанием")
+                    Text("No description").help("New tasks and notes can only be added to a project with a description")
                     Spacer(minLength: 4)
-                    Button("Создать описание") { editor.forms.propose(.project, title: name) }.fixedSize()
+                    Button("Create Description") { editor.forms.propose(.project, title: name) }.fixedSize()
                 }
             }
         }
@@ -296,36 +306,46 @@ struct TaskCard: View {
     var body: some View {
         let locked = details?.obstacle != nil
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 20) {
                 ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 16) { title.lineLimit(1); Spacer(minLength: 0); toggle(locked) }
+                    HStack(alignment: .firstTextBaseline, spacing: 16) { title.lineLimit(2); Spacer(minLength: 0); toggle(locked) }
                     VStack(alignment: .leading, spacing: 10) { title; toggle(locked) }
                 }
-                HStack(spacing: 12) {
-                    Text(verbatim: note.path).font(.callout).foregroundStyle(.secondary)
-                        .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-                    Spacer(minLength: 0)
-                    Button("Показать в файлах") { editor.navigator.reveal(id) }.controlSize(.small).fixedSize()
-                }
+                propertyPills.disabled(locked || editor.busy)
                 if details?.obstacle == .draft {
-                    Notice(title: "Есть несохранённый текст", text: "Сохраните правки в файле, чтобы менять свойства задачи.") {
-                        Button("Открыть исходник", action: editor.navigator.flip)
+                    Notice(title: "Unsaved Changes", text: "Save your edits in the file before changing task properties.") {
+                        Button("Open Source", action: editor.navigator.flip)
                     }
                 } else if details?.obstacle == .conflict {
-                    Notice(title: "Файл изменён вне приложения", text: "Откройте его и выберите версию, чтобы менять свойства задачи.") {
-                        Button("Открыть исходник", action: editor.navigator.flip)
+                    Notice(title: "File Modified Outside App", text: "Open it and choose a version before changing task properties.") {
+                        Button("Open Source", action: editor.navigator.flip)
                     }
                 } else if let trouble = editor.session.trouble, trouble.id == id {
-                    Notice(title: "Изменение не подтверждено", text: trouble.text) {}
+                    Notice(title: "Change Not Confirmed", text: trouble.text) {}
                 }
-                properties.disabled(locked || editor.busy)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Текст карточки").font(.headline).accessibilityAddTraits(.isHeader)
-                    if let text = details?.text, !text.isEmpty {
-                        Text(verbatim: text).font(.system(size: 15)).lineSpacing(4).textSelection(.enabled)
-                    } else {
-                        Text(details == nil ? "Текст не прочитан" : "Текста пока нет").foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("Card Text").font(.headline).accessibilityAddTraits(.isHeader)
+                        Spacer()
+                        Button("Open Source", action: editor.navigator.flip)
+                            .buttonStyle(.bordered).controlSize(.small)
                     }
+                    if let text = details?.text, !text.isEmpty {
+                        Text(verbatim: text).font(.system(size: 14.5)).lineSpacing(5).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        Text(details == nil ? "Text not read" : "No text yet").foregroundStyle(.secondary)
+                    }
+                }
+                .padding(16)
+                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
+                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color(nsColor: .separatorColor)) }
+
+                HStack(spacing: 12) {
+                    Text(verbatim: note.path).font(.callout.monospaced()).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                    Spacer(minLength: 0)
+                    Button("Show in Files") { editor.navigator.reveal(id) }.controlSize(.small).fixedSize()
                 }
             }
             .padding(24).frame(maxWidth: .infinity, alignment: .leading)
@@ -337,33 +357,51 @@ struct TaskCard: View {
     }
 
     private func toggle(_ locked: Bool) -> some View {
-        Button(note.status == .done ? "Вернуть в открытые" : "Закрыть задачу") { editor.projects.toggle(note) }
-            .buttonStyle(.borderedProminent).fixedSize().disabled(locked || editor.busy)
+        Button(note.status == .done ? "Reopen" : "Close Task") { editor.projects.toggle(note) }
+            .buttonStyle(.borderedProminent).controlSize(.large).fixedSize().disabled(locked || editor.busy)
     }
 
-    private var properties: some View {
-        let priorities = Priority.all, projects = editor.projects.receivers, project = note.project.map(Exact.init)
-        // A value outside the list stays visible until another one is chosen.
+    private var propertyPills: some View {
+        let statuses = TaskStatus.all, priorities = Priority.all, projects = editor.projects.receivers
+        let project = note.project.map(Exact.init)
         let missing = project.map { !projects.contains($0) } ?? true
         let unreadable = !(note.property(key: "priority") is Property.Missing)
-        return VStack(spacing: 0) {
-            row("Статус", TaskStatus.all.map(\.caption), TaskStatus.all.firstIndex { $0 == note.status }) {
-                editor.projects.set(note, status: TaskStatus.all[$0])
-            }.focused(column, equals: .detail)
-            Divider()
-            row("Приоритет", priorities.map { $0.token + " · " + $0.caption } + (note.priority == nil ? [unreadable ? "Не распознан" : "Не задан"] : []),
-                priorities.firstIndex { $0 == note.priority } ?? priorities.count) {
-                if priorities.indices.contains($0) { editor.projects.set(note, priority: priorities[$0]) }
+        return Flow(spacing: 12) {
+            propertyField("Status", systemImage: note.status?.symbol ?? "circle") {
+                PopUp(
+                    label: "Status",
+                    titles: statuses.map(\.caption),
+                    selected: note.status.flatMap(statuses.firstIndex)
+                ) { editor.projects.set(note, status: statuses[$0]) }
+                    .focused(column, equals: .detail)
             }
-            Divider()
-            row("Проект", projects.map(\.text) + (missing ? [note.project ?? "Не задан"] : []),
-                project.flatMap(projects.firstIndex) ?? projects.count) {
-                if projects.indices.contains($0) { editor.projects.assign(id, to: projects[$0]) }
+            propertyField("Priority", systemImage: "flag") {
+                PopUp(
+                    label: "Priority",
+                    titles: priorities.map { $0.token + " · " + $0.caption } + (note.priority == nil ? [unreadable ? "Unrecognized" : "Not set"] : []),
+                    selected: note.priority.flatMap(priorities.firstIndex) ?? priorities.count
+                ) { if $0 < priorities.count { editor.projects.set(note, priority: priorities[$0]) } }
             }
-        }.grouped()
+            propertyField("Project", systemImage: "square.grid.2x2") {
+                PopUp(
+                    label: "Project",
+                    titles: projects.map(\.text) + (missing ? [note.project ?? "Not set"] : []),
+                    selected: project.flatMap(projects.firstIndex) ?? projects.count
+                ) { if $0 < projects.count { editor.projects.assign(id, to: projects[$0]) } }
+                    .disabled(projects.isEmpty)
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
+        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color(nsColor: .separatorColor)) }
     }
 
-    private func row(_ title: String, _ values: [String], _ selected: Int?, _ choose: @escaping (Int) -> Void) -> some View {
-        ValueRow(title: title) { PopUp(label: title, titles: values, selected: selected, choose: choose) }
+    private func propertyField(_ title: String, systemImage: String, @ViewBuilder control: () -> some View) -> some View {
+        HStack(spacing: 6) {
+            Label(title, systemImage: systemImage)
+                .font(.callout.weight(.medium))
+                .foregroundStyle(.secondary)
+            control()
+        }
     }
 }

@@ -1,0 +1,144 @@
+package com.ifyou.axonory.ui.notes
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import com.ifyou.axonory.files.checked
+import com.ifyou.axonory.knowledge.KnowledgeNote
+import com.ifyou.axonory.notes.*
+import com.ifyou.axonory.texts.displayTitle
+import com.ifyou.axonory.texts.fileTitle
+import com.ifyou.axonory.texts.message
+import com.ifyou.axonory.texts.text
+import com.ifyou.axonory.ui.Session
+import com.ifyou.axonory.window.*
+
+private val Document.key get() = version?.noteId ?: id.path
+
+/** Where the user has left a note. After a restart only the positions are known. */
+internal class Mark(private val key: String?, private val text: String?, val selection: TextRange, val anchor: Int) {
+    fun of(doc: Document) = key == null || key == doc.key
+
+    fun on(next: String): TextFieldValue {
+        val value = if (text == null) TextFieldValue(next, selection) else TextFieldValue(text, selection).withText(next)
+        // A caret that lost its place would pull the page back to the top.
+        return if (value.selection == TextRange.Zero) value.copy(selection = TextRange(anchor.coerceIn(0, next.length))) else value
+    }
+}
+
+/** The note editor: the open note and its text field. */
+internal class NoteController(private val session: Session) {
+    private val writer = session.writer
+    val document get() = writer.document
+    val draft get() = writer.draft
+    val status get() = writer.status
+    val saving get() = writer.saving
+
+    /** The first visible character. It survives a new width, unlike an offset in pixels. */
+    var anchor = 0
+    var typing = false
+    /** Identity of the text field. A save keeps it, together with the cursor and focus. */
+    var opened by mutableIntStateOf(0)
+        private set
+
+    /** The saved note behind the text. Null when it cannot be described. */
+    private var known by mutableStateOf<KnowledgeNote?>(null)
+    val title get() = known?.displayTitle ?: fileTitle(document?.id?.name.orEmpty())
+    /** The open file is a task that has a card. A row of a project or of the Inbox is one already. */
+    val card get() = known?.takeIf { it.type == "task" && it.project != null && it.status != null && session.place?.route is Route.Folder }
+    /** The project of the open note can be chosen. */
+    val assignable get() = known?.assignable == true && document?.version != null
+
+    private var left: Mark? = null
+    /** The place in the open note or in the one that was open last. */
+    val mark get() = writer.document?.let { Mark(it.key, writer.draft.text, writer.draft.selection, anchor) } ?: left
+
+    init { session.desk.attachPagePresenter(::show) }
+
+    /** The window shows the note next, in the vault that it was left in. */
+    fun restore(mark: Mark?) {
+        writer.close()
+        left = mark
+    }
+
+    /** Null closes the note. Kept returns to the place where the user has left it. */
+    fun show(page: Page?, kept: Boolean) {
+        left = mark
+        if (page == null) {
+            writer.close()
+            known = null
+            return
+        }
+        val doc = page.document
+        val before = left?.takeIf { kept && it.of(doc) }
+        open(page, before?.on(doc.initial) ?: TextFieldValue(doc.initial), before?.anchor ?: 0)
+    }
+
+    private fun open(page: Page, value: TextFieldValue, top: Int) {
+        val doc = page.document
+        writer.open(doc, value)
+        known = page.note
+        // A managed note reports recovery and conflicts through its status.
+        writer.message = if (doc.version == null) doc.notice?.text.orEmpty() else ""
+        anchor = top.coerceIn(0, value.text.length)
+        typing = false
+        opened++
+    }
+
+    /** A field that is on its way out still reports, so it names its session. */
+    fun edit(field: Int, value: TextFieldValue) {
+        if (field == opened) writer.type(value)
+    }
+
+    fun retryDraft() = writer.retry()
+
+    fun save() {
+        val doc = writer.document ?: return
+        val around = session.window.around(doc)
+        writer.save({ outcome ->
+            around.read()
+            outcome.document.describe()
+        }) { outcome, note ->
+            known = note
+            // A demo conflict continues in a copy.
+            if (outcome.document.id != doc.id) writer.message = outcome.message
+            session.send(WindowIntent.Written(outcome, around))
+        }
+    }
+
+    fun acceptDisk() = settle { doc, _ -> doc.acceptDisk() }
+    fun saveCopy() = settle(copy = true) { doc, value -> doc.saveCopy(value) }
+
+    /** A note that is gone by then leads back to where it was opened. */
+    private fun settle(copy: Boolean = false, action: (Document, String) -> Outcome) {
+        val around = session.window.around(writer.document ?: return)
+        writer.settle({ doc, value ->
+            val outcome = action(doc, value)
+            around.read()
+            outcome to outcome.document.takeUnless { outcome.removed }?.let { Page(it, it.describe()) }
+        }, copy) { outcome, page ->
+            if (outcome.success || outcome.removed) show(page, kept = false)
+            session.send(WindowIntent.Written(outcome, around))
+            writer.message = outcome.message
+        }
+    }
+
+    /** Switch between the text alone and the whole file with its header. */
+    fun toggleSource() {
+        val store = session.own ?: return
+        val doc = writer.document ?: return
+        val value = writer.draft
+        val top = anchor
+        writer.perform("Could not reopen note.", {
+            val result = if (doc.source) store.notes.read(doc.id.path) else store.notes.readSource(doc.id.path)
+            requireNotNull(result.checked().document).let { Page(it, it.describe()) }
+        }) {
+            val next = it.document.initial
+            // From the very top the header itself should come into view.
+            open(it, value.withText(next), if (top == 0) 0 else TextFieldValue(value.text, TextRange(top)).withText(next).selection.start)
+        }
+    }
+}
