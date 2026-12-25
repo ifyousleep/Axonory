@@ -38,28 +38,29 @@ internal class Checks(private val window: WindowSteps) {
 
     /** A check of a large vault is not repeated with every step between the lists, unless the user may have been elsewhere. */
     fun look(returned: Boolean = false) {
-        if (window.now.scenarios == null || window.now.reading?.stopped == true) return
+        if (window.scenarios == null || window.now.reading?.stopped == true) return
         if (!returned && window.now.reading == null && took > LONG && ended.elapsedNow() < PAUSE) return
         window.desk.whenIdle(Check())
     }
 
     private inner class Check : Idle {
-        private var scenarios: BoardController? = null
+        private var services: Services? = null
         private var project: String? = null
 
         override fun prepare() {
             // Any other project would need a step, and a step comes first.
-            scenarios = window.now.scenarios
+            services = window.services
             project = window.now.place?.project ?: window.now.scope
         }
 
         override fun read(go: Go): Then? {
-            val scenarios = scenarios ?: return null
+            val services = services
+            val scenarios = services?.scenarios ?: return null
             val begun = TimeSource.Monotonic.markNow()
             val found = try {
                 scenarios.check(project) { done, total ->
                     window.desk.post {
-                        if (window.now.scenarios === scenarios && window.now.reading?.stopped == false) window.see(Seen.Progress(Reading(done, total)))
+                        if (window.services === services && window.now.reading?.stopped == false) window.see(Seen.Progress(Reading(done, total)))
                     }
                     go.on()
                 } ?: if (owed) scenarios.glance(project) else null
@@ -93,10 +94,10 @@ internal class Checks(private val window: WindowSteps) {
         if (window.desk.document != null) return window.see(Seen.Settled(open = true))
         // The card and the folder of the window may have changed, too. The user may be typing in a form, so this is not a step
         // that everybody waits for. A step that has begun meanwhile reads for itself.
-        val vault = window.now.vault
+        val services = window.services
         window.desk.aside(safely({ reader.read(place, Look.GLANCE, lenient = true) }) {
             val now = window.now
-            if (now.vault !== vault || now.place != place || window.desk.busy || window.desk.document != null) return@safely
+            if (window.services !== services || now.place != place || window.desk.busy || window.desk.document != null) return@safely
             val words = window.desk.message
             window.show(it, again = false, origin = now.origin, revealed = now.revealed)
             if (words.isNotEmpty()) window.desk.message = words

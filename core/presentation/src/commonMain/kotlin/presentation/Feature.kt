@@ -1,10 +1,16 @@
 package com.ifyou.axonory.presentation
 
+import com.arkivanov.mvikotlin.core.rx.Disposable
 import com.arkivanov.mvikotlin.core.rx.observer
 import com.arkivanov.mvikotlin.core.store.Executor
 import com.arkivanov.mvikotlin.core.store.Reducer
 import com.arkivanov.mvikotlin.core.store.Store
 import com.arkivanov.mvikotlin.main.store.DefaultStoreFactory
+
+/** What a watcher gets back. Once it has stopped, neither states nor labels come and nothing holds the watcher. */
+class Watch internal constructor(private vararg val parts: Disposable) {
+    fun stop() = parts.forEach { it.dispose() }
+}
 
 /** One function of the window. A screen reads the state and sends intents, only the reducer changes the state.
  * A label happens once and is not kept. Everything here belongs to the main thread. */
@@ -13,10 +19,11 @@ abstract class Feature<Intent : Any, State : Any, Label : Any> internal construc
     fun accept(intent: Intent) = store.accept(intent)
 
     /** The present state comes at once, before this returns. */
-    fun watch(state: (State) -> Unit, label: (Label) -> Unit) {
-        store.states(observer(onNext = state))
-        store.labels(observer(onNext = label))
-    }
+    fun watch(state: (State) -> Unit, label: (Label) -> Unit) =
+        Watch(store.states(observer(onNext = state)), store.labels(observer(onNext = label)))
+
+    /** Its window is gone. Every watcher is let go, and a step that is still on its way changes nothing here. */
+    open fun close() = store.dispose()
 }
 
 /** Carries out intents. What it has learned goes to the reducer as a message. */

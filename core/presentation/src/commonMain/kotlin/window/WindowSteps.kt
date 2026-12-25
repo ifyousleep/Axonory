@@ -7,7 +7,10 @@ import com.ifyou.axonory.vault.Paths
 /** Steps to another place. What does not choose a place belongs to one of the parts. */
 internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Seen, WindowLabel>() {
     val now get() = state
-    private val guests = mutableListOf<() -> Unit>()
+    /** The open vault itself. The state has only facts about it. */
+    var services: Services? = null
+    val scenarios get() = services?.scenarios
+    internal val guests = mutableListOf<() -> Unit>()
     val commands = WindowCommands(this)
     val note = OpenNote(this)
     private val checks = Checks(this)
@@ -43,14 +46,20 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
         checks.forget()
         guests.forEach { it() }
     }
-    fun whenParted(forget: () -> Unit) { guests += forget }
+    /** What comes back takes the guest away again. */
+    fun whenParted(forget: () -> Unit): () -> Unit {
+        guests += forget
+        return { guests -= forget }
+    }
+    /** The writer may outlive the window and must not read for it any more. */
+    override fun dispose() = desk.whenIdle(null)
 
     fun see(seen: Seen) = dispatch(seen)
     fun tell(label: WindowLabel) = publish(label)
     fun focus(column: Column?) = see(Seen.Wanted(column))
     fun quiet() = see(Seen.Quiet)
 
-    fun reader() = state.vault?.let { Reader(it.notes, state.scenarios, state.columns, state.board, state.scope) }
+    fun reader() = services?.let { Reader(it.vault.notes, it.scenarios, state.columns, state.board, state.scope) }
 
     /** The file that a card was opened from was shown with its header. */
     private var header = false
@@ -203,6 +212,7 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
 internal abstract class VaultSteps<Intent : Any, State : Any, Message : Any, Label : Any>(
     protected val window: WindowSteps
 ) : Steps<Intent, State, Message, Label>() {
-    init { window.whenParted { forget() } }
+    private val leave = window.whenParted { forget() }
+    override fun dispose() = leave()
     protected abstract fun forget()
 }

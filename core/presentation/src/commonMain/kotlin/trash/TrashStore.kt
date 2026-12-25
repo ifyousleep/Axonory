@@ -61,7 +61,7 @@ private class TrashSteps(window: WindowSteps) : VaultSteps<TrashIntent, TrashSta
     }
 
     private fun ask(version: Version) {
-        val scenarios = window.now.scenarios ?: return
+        val scenarios = window.scenarios ?: return
         val project = window.now.place?.project ?: window.now.scope
         if (window.desk.busy) return
         window.desk.run(Attempt.ASK_DELETE, { scenarios.glance(project) }) { result ->

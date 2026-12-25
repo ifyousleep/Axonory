@@ -332,12 +332,12 @@ func folderVault() throws {
     precondition(again.delete(version: rose.version!).status == .ok)
     precondition(!fs.fileExists(atPath: home.appendingPathComponent("Роза.md").path))
     precondition(try! tree().contains { $0.key.hasSuffix(".trash") && $0.value == Data("роза".utf8) })
-    let binned = BoardController(store: again.store)
-    precondition(again.restore(version: binned.trash().items![0].version).document!.body == "роза")
+    let binned = Stranger(store: again.store)
+    precondition(again.restore(version: binned.trash()[0].version).document!.body == "роза")
     precondition(again.delete(version: again.read(path: "Роза.md").document!.version!).status == .ok)
-    precondition(again.purge(version: binned.trash().items![0].version).status == .ok)
+    precondition(again.purge(version: binned.trash()[0].version).status == .ok)
     precondition(try! tree().values.allSatisfy { !String(decoding: $0, as: UTF8.self).contains("роза") })
-    precondition(binned.trash().items!.isEmpty)
+    precondition(binned.trash().isEmpty)
 
     // Folders that are not ours stay as they are.
     let foreign = place.appendingPathComponent("Obsidian")

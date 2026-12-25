@@ -23,9 +23,9 @@ sources=()
 while IFS= read -r file; do sources+=("$file"); done < <(find macosApp -name '*.swift' -not -path 'macosApp/build/*' -not -path 'macosApp/tests/*' | sort)
 compile -parse-as-library "${sources[@]}" -o "$app/Contents/MacOS/Axonory" & jobs=($!)
 if [[ "${1:-}" == test ]]; then
-    # Independent programs, so they compile at the same time.
-    # This one also needs the contract of the stores, which the app does not have.
-    core=core/contract compile macosApp/files/{DemoFile,LocalVault,PrivateFiles,FolderFiles}.swift macosApp/ui/Place.swift macosApp/tests/main.swift \
+    # Independent programs, so they compile at the same time. They also need the contracts, which the app does not have.
+    core=core/contract
+    compile macosApp/files/{DemoFile,LocalVault,PrivateFiles,FolderFiles}.swift macosApp/ui/Place.swift macosApp/tests/main.swift \
         -o macosApp/build/FileTest & jobs+=($!)
     model=()
     for file in "${sources[@]}"; do [[ "$file" == */Axonory.swift ]] || model+=("$file"); done

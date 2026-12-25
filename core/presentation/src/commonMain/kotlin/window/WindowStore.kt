@@ -64,5 +64,7 @@ class WindowStore private constructor(internal val steps: WindowSteps, columns: 
 ) {
     constructor(desk: Desk, columns: Boolean) : this(WindowSteps(desk), columns)
 
+    /** The open vault, as the platform has handed it over. */
+    val vault: Browser? get() = steps.services?.vault
     fun around(document: Document) = steps.note.around(document)
 }

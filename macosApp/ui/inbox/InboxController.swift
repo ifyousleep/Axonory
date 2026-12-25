@@ -51,6 +51,8 @@ typealias InboxHeld = Held<any InboxIntent, InboxState, any InboxLabel>
     }
 
     private var state: InboxState { held.state }
+    /// The window is gone.
+    func end() { held.close() }
 
     /// The capture panel is open. The text lives in memory only and outlasts the panel.
     var composing: Bool {

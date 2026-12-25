@@ -11,7 +11,7 @@ kotlin {
             for (module in listOf(":core:domain", ":core:application", ":core:presentation", ":core:data", ":shared")) export(project(module))
         }
     }
-    compilerOptions { optIn.add("kotlin.experimental.ExperimentalObjCRefinement") }
+    compilerOptions { optIn.addAll("kotlin.experimental.ExperimentalObjCRefinement", "com.ifyou.axonory.workflow.RunsCommands") }
     // The invented vaults and the measurements also need the files behind a store.
     sourceSets.commonMain.dependencies { api(project(":shared")) }
 }

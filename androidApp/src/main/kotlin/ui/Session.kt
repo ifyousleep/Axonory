@@ -23,10 +23,12 @@ internal class Session(val writer: Writer) {
     /** The whole state, for what the core works out from it. */
     val state get() = held.state
     fun send(intent: WindowIntent) = held.send(intent)
+    fun close() = held.close()
 
     private fun <T> part(read: (WindowState) -> T) = derivedStateOf { read(held.state) }
 
-    val storage by part { it.vault }
+    /** The files behind the open vault. */
+    val storage by part { state -> state.vault?.let { window.vault } }
     /** Null for the demo, which has neither projects nor an Inbox. */
     val own get() = storage as? WorkingBrowser
     val place by part { it.place }

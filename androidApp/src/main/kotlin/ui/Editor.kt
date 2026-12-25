@@ -27,6 +27,12 @@ internal class Editor(scope: CoroutineScope, worker: Executor, vaults: Vaults, s
     val trash = trashOf(session)
     val vaults = VaultController(session, notes, vaults, start)
 
-    /** The worker outlives the window, and the next one must not wait for a reading that nobody needs. */
-    fun close() = writer.whenIdle(null)
+    /** The window is gone. The worker outlives it, and the next one must not wait for a reading that nobody needs. */
+    fun close() {
+        forms.end()
+        trash.close()
+        projects.end()
+        inbox.end()
+        session.close()
+    }
 }

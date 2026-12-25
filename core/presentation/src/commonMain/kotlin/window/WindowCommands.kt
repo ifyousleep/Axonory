@@ -14,7 +14,7 @@ internal class WindowCommands(private val window: WindowSteps) {
         proof: (Backlog) -> Boolean = { false }, failed: () -> Unit = {}, done: (refused: BoardResult?) -> Unit = {}
     ) {
         val place = window.now.place ?: return
-        val scenarios = window.now.scenarios ?: return
+        val scenarios = window.scenarios ?: return
         val reader = window.reader() ?: return
         val next = to ?: place
         val whole = window.desk.document?.source == true && next == place
@@ -47,7 +47,7 @@ internal class WindowCommands(private val window: WindowSteps) {
     /** A note leaves the lists or comes back. */
     fun remove(attempt: Attempt, command: Removal, removing: Removing?) {
         val place = window.now.place ?: return
-        val scenarios = window.now.scenarios ?: return
+        val scenarios = window.scenarios ?: return
         if (window.desk.busy) return
         val reader = window.reader() ?: return
         val next = if (removing != null) after(removing, place) else after(command, place)

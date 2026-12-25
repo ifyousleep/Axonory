@@ -27,6 +27,8 @@ internal class ProjectController(private val session: Session) {
     /** From the open note or from the list without projects. */
     fun askProject(version: Version) = held.send(CardIntent.Ask(version))
     fun keep() = held.send(CardIntent.Keep)
+    /** The window is gone. */
+    fun end() = held.close()
 
     fun set(note: KnowledgeNote, status: TaskStatus) = held.send(CardIntent.Status(note, status))
     fun set(note: KnowledgeNote, priority: Priority) = held.send(CardIntent.Urgency(note, priority))

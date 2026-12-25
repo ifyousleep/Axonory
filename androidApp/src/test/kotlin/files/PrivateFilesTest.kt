@@ -1,3 +1,5 @@
+@file:OptIn(com.ifyou.axonory.workflow.RunsCommands::class)
+
 package com.ifyou.axonory.files
 
 import com.ifyou.axonory.contract.StoreContract

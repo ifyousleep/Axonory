@@ -7,6 +7,7 @@ import VaultCore
     let writer: Writer
     let window: WindowStore
     @ObservationIgnored let desk: WindowDesk
+    @ObservationIgnored private var watch: Watch?
     /// The whole state, for what the core works out from it.
     private(set) var state: WindowState
 
@@ -52,10 +53,14 @@ import VaultCore
         desk = WindowDesk(writer)
         window = WindowStore(desk: desk, columns: true)
         state = window.state
-        window.watch(state: { [weak self] in self?.take($0) }, label: { [weak self] in self?.tell($0) })
+        watch = window.watch(state: { [weak self] in self?.take($0) }, label: { [weak self] in self?.tell($0) })
     }
 
     func send(_ intent: any WindowIntent) { window.accept(intent: intent) }
+    func close() {
+        watch?.stop()
+        window.close()
+    }
     func focus(_ column: Column?) { send(WindowIntentFocus(column: column)) }
 
     private func set<Value: Equatable>(_ path: ReferenceWritableKeyPath<Session, Value>, _ value: Value) {
@@ -66,7 +71,7 @@ import VaultCore
         let old = state
         state = next
         if next.vault !== old.vault {
-            store = (next.vault as? OpenVault)?.browser
+            store = (window.vault as? OpenVault)?.browser
             vault = next.vault?.key
             chosen = nil
         }

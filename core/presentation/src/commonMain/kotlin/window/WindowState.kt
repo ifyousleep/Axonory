@@ -27,11 +27,19 @@ class Blame(val id: String, val refusal: Problem?)
 /** A task or note that has just left the list, and its new project. Bare: the file had no properties before. */
 class Relocated(val id: String, val project: String, val task: Boolean, val bare: Boolean)
 
-/** What the parts of the window share: the open vault, the place in it and what was read for it. */
+/** The facts about an open vault. What reads and changes it stays with the steps of the window. */
+class Opened(
+    /** Tells the vaults apart, the demo included. */
+    val key: String, val label: String,
+    /** The notes lie in a folder of the user, which does not take every name. */
+    val portable: Boolean,
+    /** False for the demo, which has neither projects nor an Inbox. */
+    val working: Boolean
+)
+
+/** What the parts of the window share. Only data: the open vault, the place in it and what was read for it. */
 data class WindowState(
-    val vault: Browser? = null,
-    /** Null for the demo, which has neither projects nor an Inbox. */
-    val scenarios: BoardController? = null,
+    val vault: Opened? = null,
     val place: Place? = null,
     /** Where the next start returns to. An edit from outside may take the place away for a while. */
     val chosen: Place? = null,
@@ -71,7 +79,7 @@ data class WindowState(
     /** The lists stay in sight next to the open row. Otherwise a row takes the whole window. */
     val columns: Boolean = true
 ) {
-    val working get() = scenarios != null
+    val working get() = vault?.working == true
     val folder get() = ((place?.route ?: Route.Inbox) as? Route.Folder ?: last[Area.FILES]?.route as? Route.Folder)?.path.orEmpty()
     /** The board, if it is about the project in the window. A name that is gone would show the lists of another project. */
     val listed get() = place?.project.let { name -> board?.takeIf { name == null || it.project == name } }

@@ -6,11 +6,12 @@ final class ProjectController {
     let store: CardStore
     private let session: Session
     private let writer: Writer
+    private var watch: Watch?
 
     init(_ session: Session) {
         (self.session, writer) = (session, session.writer)
         store = CardStore(window: session.window)
-        store.watch(state: { _ in }, label: { [writer] in
+        watch = store.watch(state: { _ in }, label: { [writer] in
             switch $0 {
             case is CardLabelSaved: writer.announce("Изменение сохранено")
             case let unsaved as CardLabelUnsaved:
@@ -21,6 +22,12 @@ final class ProjectController {
             default: break
             }
         })
+    }
+
+    /// The window is gone.
+    func end() {
+        watch?.stop()
+        store.close()
     }
 
     /// Projects with a single valid description. The core offers them and checks again.

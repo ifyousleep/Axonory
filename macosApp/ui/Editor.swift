@@ -27,6 +27,15 @@ final class Editor {
 
     var busy: Bool { writer.busy }
 
+    /// The window is gone. What it still writes comes to its end, but nobody is told about it.
+    func close() {
+        forms.end()
+        trash.close()
+        projects.end()
+        inbox.end()
+        session.close()
+    }
+
     /// A question is open, so the commands of the window behind it must wait.
     var asking: Bool { forms.form != nil || trash.state.removing != nil || trash.state.purging != nil || vaults.loss != nil }
 }

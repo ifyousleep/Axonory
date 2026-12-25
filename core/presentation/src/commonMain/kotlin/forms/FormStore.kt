@@ -159,7 +159,7 @@ private class FormSteps(
 
     private fun propose(kind: FormKind, title: String, assign: String?, custom: String?) {
         val now = window.now
-        val vault = now.vault ?: return
+        val vault = window.services?.vault ?: return
         if (desk.busy || !now.working) return
         val known = now.receivers
         val here = now.place?.project
@@ -183,7 +183,7 @@ private class FormSteps(
             desk.message = ""
         }
         dispatch(Filled.Shown(form))
-        if (now.columns) desk.aside(safely({ vault.notes.folders().orEmpty() }) { if (window.now.vault === vault) dispatch(Filled.Read(Folders(it))) })
+        if (now.columns) desk.aside(safely({ vault.notes.folders().orEmpty() }) { if (window.services?.vault === vault) dispatch(Filled.Read(Folders(it))) })
     }
 
     private fun move() {
@@ -262,7 +262,7 @@ private class FormSteps(
 
     private fun write(form: Form, moving: Version?) {
         val now = window.now
-        val notes = now.vault?.notes ?: return
+        val notes = window.services?.vault?.notes ?: return
         val reader = window.reader() ?: return
         val place = now.place ?: return
         val document = desk.document.takeIf { moving != null && it?.version == moving }

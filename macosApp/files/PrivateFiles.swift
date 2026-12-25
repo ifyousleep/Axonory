@@ -24,8 +24,8 @@ final class WorkingBrowser: Browser {
     init(_ vault: WorkingVault, folder: URL? = nil) { (self.vault, self.folder) = (vault, folder) }
     var identity: String { vault.identity }
     var notes: VaultCore.Notes { vault }
-    /// Projects, tasks, the Inbox and the trash of this vault.
-    func scenarios() -> BoardController { BoardController(store: vault.store) }
+    /// The same notes for the shared stores.
+    var store: NoteStore { vault.store }
     var label: String { folder?.lastPathComponent ?? WorkingBrowser.name(identity) }
     static func name(_ id: String) -> String { "Рабочий · " + id.prefix(8) }
     func list(_ folder: String) throws -> [Item] { try notes.list(folder: folder).checked().items }
