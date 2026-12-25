@@ -24,7 +24,8 @@ private class DiskDocs(private val base: File) : Docs {
     private fun node(file: File) = Node(file.name, file.relativeTo(base).path, file.isDirectory,
         stamp = Stamp(file.lastModified(), file.length()))
 
-    override fun children(parent: String) = checkNotNull(file(parent).listFiles()).map(::node)
+    val listed = java.util.concurrent.ConcurrentLinkedQueue<String>()
+    override fun children(parent: String) = checkNotNull(file(parent).listFiles()).map(::node).also { listed += parent }
     override fun find(key: String) = node(file(key).also { check(it.exists()) })
     val reads = java.util.concurrent.atomic.AtomicInteger()
     override fun read(key: String) = file(key).readBytes().also { if (key.endsWith(".md")) reads.incrementAndGet() }
@@ -321,6 +322,31 @@ class FolderFilesTest {
         home.resolve("5.md").apply { writeText("чужой 5"); setLastModified(1_000_000L) }
         assertEquals(Status.CONFLICT, doc.save("мой").status)
         assertEquals("чужой 5", home.resolve("5.md").readText())
+    }
+
+    /** Listing a large folder is the slowest step of the provider. */
+    @Test fun aNewNoteListsItsFolderOnce() {
+        base.resolve("Документы").mkdir()
+        val vault = folders().create("Заметки").vault
+        val home = "Документы/Заметки"
+        vault.create("a.md", "текст")
+        docs.listed.clear()
+        assertEquals(Status.OK, vault.create("b.md", "текст").status)
+        assertEquals(1, docs.listed.count { it == home })
+        docs.listed.clear()
+        assertTrue(vault.read("b.md").document!!.save("новый").success)
+        assertEquals(0, docs.listed.count { it == home })
+    }
+
+    @Test fun nameTakenAfterTheCheckIsNotOverwritten() {
+        base.resolve("Документы").mkdir()
+        val vault = folders().create("Заметки").vault
+        val file = base.resolve("Документы/Заметки/a.md")
+        docs.before = { if (it == "create") file.writeText("чужой") }
+        assertNotEquals(Status.OK, vault.create("a.md", "мой").status)
+        docs.before = {}
+        assertEquals("чужой", file.readText())
+        assertFalse(file.parentFile!!.list()!!.any { it.endsWith(".axonory") && it != ".axonory" })
     }
 
     @Test fun nameTakenDuringCreationIsNotOverwritten() {

@@ -96,11 +96,20 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
 
     /** Whatever an earlier attempt has left beside a settled target is of no use. */
     private fun sweep(leaf: String, parent: String, nodes: Collection<Node>?) {
-        val left = swept[parent] ?: (nodes ?: list(parent)).filter { it.name.startsWith(".") && it.name.endsWith(STAGE) }
+        val left = swept[parent] ?: (nodes ?: list(parent)).unfinished()
         val own = stages(leaf, left)
         own.forEach { delete(it.key) }
         swept[parent] = left - own.toSet()
     }
+
+    private fun Collection<Node>.unfinished() = filter { it.name.startsWith(".") && it.name.endsWith(STAGE) }
+
+    /** The last note that was looked for and is not there. A command asks first whether a name is free and then takes it,
+     * and one listing of a large folder serves both. Nothing is lost when the name is taken in between: renaming never overwrites. */
+    private class Absent(val name: String, val nodes: Collection<Node>, val since: Long = System.nanoTime())
+    private var absent: Absent? = null
+
+    private fun missing(name: String) = absent?.takeIf { it.name == name && System.nanoTime() - it.since < 1_000_000_000 }
 
     private fun stages(leaf: String, nodes: Collection<Node>) = nodes.filter {
         it.name.startsWith(".$leaf.") && it.name.endsWith(STAGE) &&
@@ -119,6 +128,10 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
         val leaf = leaf(name)
         val parent = parent(name)
         val key = "$parent/$leaf"
+        if (recover) missing(name)?.let {
+            seen(it.nodes)
+            return null
+        }
         return try {
             docs.read(key).let { if (name == VaultFolder.LOG && recover) whole(key, it) else it }
         } catch (e: Exception) {
@@ -132,7 +145,11 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
             if (!recover) return null
             val stage = stages(leaf, nodes).firstOrNull {
                 digest(docs.read(it.key)).startsWith(it.name.dropLast(STAGE.length).takeLast(HASH))
-            } ?: return null
+            }
+            if (stage == null) {
+                if (parent != service) absent = Absent(name, nodes)
+                return null
+            }
             check(rename(stage.key, leaf).name == leaf)
             seen(list(parent))
             docs.read(key)
@@ -206,6 +223,8 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
         return buildMap {
             for ((group, nodes) in groups.zip(listings)) {
                 val found = nodes.getOrNull()?.associateBy { it.name } ?: continue
+                // The next write in this folder need not list it again.
+                if (group.first != service) swept.getOrPut(group.first) { found.values.unfinished() }
                 for (name in group.second) found[leaf(name)]?.stamp?.takeIf { it.modified < settled }
                     ?.let { put(name, "${it.modified}:${it.size}") }
             }
@@ -240,6 +259,7 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
         } finally {
             if (!done) {
                 swept.remove(parent(name))
+                absent = null
                 forget()
             }
         }
@@ -251,6 +271,7 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
         // A listing of a large folder is slow, so one serves both steps.
         var nodes: Collection<Node>? = null
         if (!read(name) { nodes = it }.same(expected)) return Status.CONFLICT
+        absent = null
         sweep(leaf, parent, nodes)
         val stage = create(parent, ".$leaf.${digest(value).take(HASH)}$STAGE", value)
         // A new file needs no second look: renaming never overwrites and tells below that the name was taken.
@@ -284,6 +305,7 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
     }
 
     fun mkdir(name: String): Status {
+        absent = null
         val leaf = leaf(name)
         val made = docs.create(parent(name), leaf, null)
         if (made.name == leaf) return Status.OK
