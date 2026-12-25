@@ -93,16 +93,57 @@ class Workspace(private val store: NoteStore) {
     var skipped = emptyList<Problem>()
         private set
 
-    fun rebuild(): Status {
+    /** The last scan was stopped. It has changed nothing here. */
+    var stopped = false
+        private set
+
+    fun rebuild(watch: ((done: Int, total: Int) -> Boolean)? = null): Status {
         val notes = mutableListOf<KnowledgeNote>()
-        val result = store.scan { notes += it }
+        val result = store.scan(watch) { notes += it }
+        stopped = result.problem?.reason == Reason.STOPPED
+        if (stopped) return result.status
+        begun = true
         index = if (result.status == Status.OK) knowledgeIndex(notes) else null
         problem = result.problem
         skipped = result.skipped
         return result.status
     }
 
-    // Refresh before resolving a cross-document reference, including recovery of pending creates.
+    private var begun = false
+
+    /** Nobody has read the notes yet, and there is nothing to recall them from. Only a scan helps, which may take long. */
+    fun unread(): Boolean {
+        if (begun) return false
+        val notes = mutableListOf<KnowledgeNote>()
+        if (!store.recall { notes += it }) return true
+        begun = true
+        index = knowledgeIndex(notes)
+        return false
+    }
+
+    /** The index with everything that the store itself has changed, by any way. Edits from outside are met by the store:
+     * it compares every note that a command touches, and the next scan shows the others. */
+    fun refresh(): Status {
+        val snapshot = index ?: if (begun || unread()) return rebuild() else index!!
+        val changed = mutableListOf<KnowledgeNote>()
+        val gone = mutableSetOf<String>()
+        val result = store.update({ changed += it }, { gone += it })
+        if (result.status != Status.OK) return rebuild()
+        index = snapshot.updated(changed, gone)
+        skipped = result.skipped
+        return Status.OK
+    }
+
+    /** Before a command that refers to a project. Whatever looks outdated is read again. */
+    private fun prepare(project: Version? = null, note: Version? = null): Status {
+        val status = refresh()
+        if (status != Status.OK) return status
+        val known = (project == null || resolve(project) != null && store.holds(project)) &&
+            (note == null || index!!.get(note.noteId)?.version == note)
+        return if (known) status else rebuild()
+    }
+
+    // The name of a new project must be free among all notes, also those that were edited outside a moment ago.
     fun execute(command: CreateProject): WriteResult {
         val name = command.name
         if (!validProject(name)) return WriteResult(Status.FAILED)
@@ -114,7 +155,7 @@ class Workspace(private val store: NoteStore) {
 
     fun execute(command: CreateTask): WriteResult {
         if (!validLabel(command.title)) return WriteResult(Status.FAILED)
-        val status = rebuild()
+        val status = prepare(command.project)
         if (status != Status.OK) return WriteResult(status)
         val project = resolve(command.project) ?: return WriteResult(Status.CONFLICT)
         return create(command.destination, command.noteId, NewNote.Task(command.title, project, command.priority))
@@ -122,7 +163,7 @@ class Workspace(private val store: NoteStore) {
 
     fun execute(command: CreateNote): WriteResult {
         if (!validLabel(command.title)) return WriteResult(Status.FAILED)
-        val status = rebuild()
+        val status = prepare(command.project)
         if (status != Status.OK) return WriteResult(status)
         val project = resolve(command.project) ?: return WriteResult(Status.CONFLICT)
         return create(command.destination, command.noteId, NewNote.Filed(command.title, project))
@@ -132,7 +173,8 @@ class Workspace(private val store: NoteStore) {
         if (command.vaultId != store.identity) return WriteResult(Status.CONFLICT)
         if (command.text.isBlank()) return WriteResult(Status.FAILED)
         val address = Paths.document(store.identity, "Inbox-${command.noteId}.md") ?: return WriteResult(Status.FAILED)
-        val status = rebuild()
+        // A thought refers to no other note, so it does not wait until all of them are read.
+        val status = if (unread()) Status.OK else prepare()
         if (status != Status.OK) return WriteResult(status)
         return create(address, command.noteId, NewNote.Thought(command.text))
     }
@@ -140,7 +182,7 @@ class Workspace(private val store: NoteStore) {
     fun execute(command: Triage): WriteResult {
         val task = command.kind == Classification.TASK
         if (!validLabel(command.title) || !task && command.priority != null) return WriteResult(Status.FAILED)
-        val status = rebuild()
+        val status = prepare(command.project, command.expected)
         if (status != Status.OK) return WriteResult(status)
         val project = resolve(command.project) ?: return WriteResult(Status.CONFLICT)
         val note = index!!.get(command.expected.noteId)
@@ -200,7 +242,7 @@ class Workspace(private val store: NoteStore) {
             if (cards.isEmpty()) null else Moved(destination, cards.size)
         }
         val result = store.delete(command.expected)
-        index = null
+        if (result.status != Status.OK) index = null
         return if (result.status == Status.OK) RemovalResult(Status.OK, RemovalOutcome.Deleted(moved))
             else RemovalResult(result.status, RemovalOutcome.NotDeleted(result.problem, moved))
     }
@@ -214,13 +256,13 @@ class Workspace(private val store: NoteStore) {
 
     private fun restore(command: Restore): RemovalResult {
         val project = trash().items?.find { it.version == command.expected }?.project
-        val status = if (project == null) Status.OK else rebuild()
+        val status = if (project == null) Status.OK else if (unread()) Status.FAILED else rebuild()
         if (status != Status.OK) return RemovalResult(status, RemovalOutcome.NamesUnread)
         if (project != null && index!!.projects(project).isNotEmpty()) {
             return RemovalResult(Status.CONFLICT, RemovalOutcome.ProjectExists(project))
         }
         val result = store.restore(command.expected)
-        index = null
+        if (result.status != Status.OK) index = null
         val path = result.note?.path
         if (result.status != Status.OK || path == null) {
             return RemovalResult(result.status.takeIf { it != Status.OK } ?: Status.FAILED,
@@ -238,19 +280,21 @@ class Workspace(private val store: NoteStore) {
     }
 
     fun execute(command: AssignProject): WriteResult {
-        val status = rebuild()
+        val status = prepare(command.project, command.expected)
         if (status != Status.OK) return WriteResult(status)
         val target = resolve(command.project) ?: return WriteResult(Status.CONFLICT)
         return edit(command.expected, NoteField.PROJECT, target)
     }
 
     fun execute(command: ChangePriority): WriteResult {
+        if (index != null) refresh()
         val note = index?.get(command.expected.noteId)
         if (note?.version == command.expected && note.priority == command.target) return WriteResult(Status.FAILED)
         return edit(command.expected, NoteField.PRIORITY, command.target.token)
     }
 
     fun execute(command: ChangeStatus): StatusChangeResult {
+        if (index != null) refresh()
         val previous = index?.get(command.expected.noteId)?.status
         val result = edit(command.expected, NoteField.STATUS, command.target.token)
         return StatusChangeResult(result.status, result.saved?.let { StatusChanged(command, checkNotNull(previous), it) })
@@ -279,7 +323,8 @@ class Workspace(private val store: NoteStore) {
             problem = result.problem
             return WriteResult(if (result.status == Status.OK) Status.FAILED else result.status)
         }
-        index = index!!.updated(note)
+        // The write is confirmed, whether or not the lists can follow it.
+        if (begun) refresh()
         return WriteResult(Status.OK, note.version)
     }
 }

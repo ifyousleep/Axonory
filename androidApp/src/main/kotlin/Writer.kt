@@ -39,6 +39,11 @@ internal class Writer(private val scope: CoroutineScope, private val worker: Exe
     @Volatile private var revision = 0
     /** The session a running save leads to. Used on the worker only. */
     private var successor: Document? = null
+    /** Reading that nobody waits for. It returns null when it had to make way. */
+    private var idle: ((go: () -> Boolean) -> (() -> Unit)?)? = null
+    private var idling = false
+    /** Somebody waits for the worker. */
+    @Volatile private var wanted = false
     private val requests = sortedMapOf<Request, () -> Unit>()
 
     fun open(doc: Document, value: TextFieldValue) {
@@ -68,6 +73,7 @@ internal class Writer(private val scope: CoroutineScope, private val worker: Exe
         busy = true
         message = ""
         revision++
+        wanted = true
         worker.execute {
             val result = runCatching {
                 if (doc?.checkpoint(value) == false) throw DraftError()
@@ -89,8 +95,40 @@ internal class Writer(private val scope: CoroutineScope, private val worker: Exe
                     failed()
                 }
                 for (request in Request.entries) if (!busy) requests.remove(request)?.invoke()
+                rest()
             }
         }
+    }
+
+    /** The work runs whenever the worker is free. Once go is false it returns as soon as it can and starts again later.
+     * What it returns in the end is run on the main thread. A newer work replaces it, null only stops it. */
+    fun whenIdle(work: ((go: () -> Boolean) -> (() -> Unit)?)?) {
+        idle = work
+        wanted = true
+        rest()
+    }
+
+    private fun rest() {
+        val work = idle ?: return
+        if (busy || idling) return
+        idling = true
+        wanted = false
+        worker.execute {
+            val end = runCatching { work { !wanted } }.getOrDefault {}
+            scope.launch {
+                idling = false
+                if (end != null && !busy && idle === work) {
+                    idle = null
+                    end()
+                }
+                rest()
+            }
+        }
+    }
+
+    /** From the worker to the window. */
+    fun show(change: () -> Unit) {
+        scope.launch { change() }
     }
 
     fun type(value: TextFieldValue) {
@@ -150,6 +188,7 @@ internal class Writer(private val scope: CoroutineScope, private val worker: Exe
         val value = draft.text
         val version = ++revision
         val waiting = saving
+        wanted = true
         worker.execute {
             if (version != revision) return@execute
             val doc = successor.takeIf { waiting } ?: opened

@@ -3,10 +3,14 @@ package com.ifyou.axonory
 import android.content.SharedPreferences
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import com.ifyou.axonory.contract.LargeVault
 import com.ifyou.axonory.files.Demo
+import com.ifyou.axonory.files.PrivateFiles
 import com.ifyou.axonory.files.Vaults
 import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.knowledge.*
+import com.ifyou.axonory.storage.WorkingVault
+import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.workflow.ChangePriority
 import com.ifyou.axonory.workflow.Classification
@@ -110,6 +114,88 @@ class EditorTest {
         did { vaults.open(first) }
         assertEquals(first, id)
         assertEquals(Section.INBOX, editor.session.section)
+    }
+
+    /** Nothing is remembered about this vault yet, so all of its notes have to be read. */
+    private fun largeVault() = java.util.UUID.randomUUID().toString().also {
+        val folder = home.resolve("Working/$it")
+        assertTrue(folder.mkdir())
+        assertEquals(Status.OK, WorkingVault(PrivateFiles(folder)).initialize(LargeVault(600)).status)
+    }
+
+    @Test fun firstReadingMakesWayAndCanBeStopped() {
+        val large = largeVault()
+        editor.vaults.open(large)
+        threads.work()
+        threads.show()
+        assertEquals(large, id)
+        assertNotNull(editor.session.reading)
+        assertNull(editor.session.board)
+        editor.checker.stop()
+        threads.settle()
+        assertTrue(editor.session.reading!!.stopped)
+        did { navigator.navigate(Section.PROJECTS) }
+        assertTrue(editor.session.reading!!.stopped)
+        assertNull(editor.session.board)
+        assertEquals("", editor.message)
+
+        // The files are at hand, and a thought is written down at once.
+        did { navigator.navigate(Section.FILES) }
+        assertTrue(names().isNotEmpty())
+        did { inbox.startThought() }
+        editor.inbox.thought = editor.inbox.thought!!.copy(input = TextFieldValue("не ждёт"))
+        did { inbox.capture() }
+        assertNull(editor.inbox.thought)
+        did { navigator.navigate(Section.INBOX) }
+        assertNull(editor.session.board)
+
+        // A step in the middle of the reading is carried out first.
+        editor.checker.resume()
+        editor.navigator.navigate(Section.FILES)
+        threads.settle()
+        assertEquals(Section.FILES, editor.session.section)
+        assertNull(editor.session.reading)
+        did { navigator.navigate(Section.INBOX) }
+        assertEquals(1, editor.session.board!!.inbox.count { it.text == "не ждёт" })
+        assertEquals(601, editor.session.board!!.let { it.taskCount + it.noteCount + it.projectNotes.size })
+
+        // The next start shows the lists before it looks at the files.
+        editor = Editor(threads.scope, threads, vaults, null)
+        threads.work()
+        threads.show()
+        assertNotNull(editor.session.board)
+        threads.settle()
+        assertNull(editor.session.reading)
+    }
+
+    /** The worker belongs to the process, and the next window has to wait for whatever is on it. */
+    @Test fun closedWindowEndsItsReading() {
+        val large = largeVault()
+        fun known() = WorkingVault(PrivateFiles(home.resolve("Working/$large"))).store.recall {}
+        editor.vaults.open(large)
+        threads.work()
+        threads.show()
+        assertNotNull(editor.session.reading)
+        editor.checker.forget()
+        threads.settle()
+        assertFalse(known())
+        editor = Editor(threads.scope, threads, vaults, null)
+        threads.settle()
+        assertTrue(known())
+    }
+
+    /** The lists come at once and are corrected when the files say something else. */
+    @Test fun editFromOutsideReachesTheOpenList() {
+        val large = largeVault()
+        did { vaults.open(large) }
+        did { navigator.navigate(Section.PROJECTS) }
+        val name = editor.session.board!!.projects.first()
+        did { projects.open(name) }
+        val task = editor.session.board!!.openTasks.first().change.expected
+        assertTrue(file(task.noteId).delete())
+        did { checker.start(returned = true) }
+        assertNull(editor.session.board)
+        assertTrue(editor.message.isNotEmpty())
     }
 
     @Test fun vaultThatDoesNotOpenLeavesTheCurrentOne() {

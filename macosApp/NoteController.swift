@@ -61,10 +61,10 @@ final class NoteController: ObservableObject {
         let store = session.store, controller = session.controller
         let project = session.place?.project, id = doc.version?.noteId
         return {
-            var result = controller?.show(project: project, change: nil)
+            var result = controller?.glance(project: project)
             // The text may have taken the last note of a project away. Then the lists of its new project are needed.
             if let project, let board = result?.board, !board.projects.contains(where: { Exact($0) == Exact(project) }),
-               let next = id.flatMap({ board.note(id: $0) })?.project { result = controller?.show(project: next, change: nil) }
+               let next = id.flatMap({ board.note(id: $0) })?.project { result = controller?.glance(project: next) }
             return (try? store?.list(doc.id.folder), result)
         }
     }

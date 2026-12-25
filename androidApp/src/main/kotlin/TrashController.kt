@@ -3,6 +3,7 @@ package com.ifyou.axonory
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.ifyou.axonory.texts.STILL_READING
 import com.ifyou.axonory.texts.displayTitle
 import com.ifyou.axonory.texts.message
 import com.ifyou.axonory.vault.Version
@@ -23,11 +24,11 @@ internal class TrashController(
         val current = session.workflow ?: return
         if (version == null) return
         val project = session.projectName ?: session.lastProject
-        writer.perform("Не удалось проверить, что затронет удаление.", { current.show(project, null) }) { result ->
+        writer.perform("Не удалось проверить, что затронет удаление.", { current.glance(project) }) { result ->
             val board = result.board
             val note = board?.note(version.noteId)
             when {
-                board == null -> writer.message = result.message
+                board == null -> writer.message = if (result.pending) STILL_READING else result.message
                 note?.version != version -> writer.message = "Файл изменился. Откройте его заново."
                 else -> removing = Removing(version, note.displayTitle, board.impact(version.noteId))
             }

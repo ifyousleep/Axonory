@@ -1,0 +1,70 @@
+package com.ifyou.axonory.contract
+
+import com.ifyou.axonory.knowledge.*
+import com.ifyou.axonory.storage.WorkingVault
+import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.views.*
+import com.ifyou.axonory.workflow.*
+import kotlin.time.DurationUnit
+import kotlin.time.TimeSource
+
+/** What a person waits for, timed on the files of a platform. Open gives the vault again as after a restart.
+ * The vault is changed, so it must be an invented one, see LargeVault. */
+class VaultBenchmark(private val rounds: Int = 5, private val open: () -> WorkingVault) {
+    private val times = mutableMapOf<String, MutableList<Double>>()
+
+    private fun <T> time(step: String, action: () -> T): T {
+        val start = TimeSource.Monotonic.markNow()
+        val result = action()
+        times.getOrPut(step) { mutableListOf() } += start.elapsedNow().toDouble(DurationUnit.MILLISECONDS)
+        return result
+    }
+
+    private fun BoardResult.ok(): Backlog {
+        check(confirmed) { "$reply $status $problem $refusal" }
+        return checkNotNull(board)
+    }
+
+    /** One line for each step: median and the 95th percentile, in milliseconds. With less than 20 rounds that is the slowest. */
+    fun run(): String {
+        repeat(rounds) { round ->
+            val vault = time("open", open)
+            val board = BoardController(vault.store)
+            if (round > 0) time("first lists after a restart") { board.glance(null).ok() }
+            val first = time(if (round == 0) "reading everything" else "first check after a restart") { board.show(null, null).ok() }
+            val name = checkNotNull(first.project)
+            time("another project") { board.glance(first.projects.last()).ok() }
+            time("check for outside edits") { check(board.check(name) { _, _ -> true } == null) }
+            // The first write may wait for something that the later ones already know, so it is timed alone.
+            val doubled = checkNotNull(vault.read(first.loose.last().path).document)
+            time("first save") { check(doubled.save(doubled.body + "\nправка").success) }
+            time("folders of the tree") { check(vault.folders("").items.isNotEmpty()) }
+            time("root folder") { check(vault.list("").items.isNotEmpty()) }
+            time("large folder") { check(vault.list("Архив").items.isNotEmpty()) }
+
+            val note = first.filed(null).last().notes.last()
+            val doc = time("open a note") { checkNotNull(vault.read(note.path).document) }
+            time("write a draft") { check(doc.checkpoint(doc.body + "\nчерновик $round")) }
+            time("save a note") { check(doc.save(doc.body + "\nправка $round").success) }
+            time("lists after a save") { board.glance(name).ok() }
+
+            val captured = time("capture a thought") { board.show(name, board.capture("Мысль $round")).ok() }
+            val thought = captured.inbox.first { it.text == "Мысль $round" }.expected
+            val target = checkNotNull(captured.destination)
+            time("sort out a thought") {
+                board.show(name, Triage(thought, target, Classification.TASK, "Из мысли", Priority.HIGH)).ok()
+            }
+            val created = CreateTask(checkNotNull(Paths.document(vault.identity, "Новая ${thought.noteId}.md")), target, "Новая", Priority.LOW)
+            val card = checkNotNull(time("create a task") { board.show(name, created).ok() }.note(created.noteId))
+            val done = checkNotNull(time("close a task") { board.show(name, ChangeStatus(card.version, TaskStatus.DONE)).ok() }.note(created.noteId))
+            time("delete a task") { check(board.remove(name, Delete(done.version)).done) }
+            val trashed = checkNotNull(time("open the trash") { board.trash() }.items).first { it.version.noteId == created.noteId }
+            time("restore a task") { check(board.remove(name, Restore(trashed.version)).done) }
+        }
+        return times.entries.joinToString("\n") { (step, all) ->
+            val sorted = all.sorted()
+            fun Double.shown() = ((this * 10).toLong() / 10.0).toString().padStart(9)
+            step.padEnd(28) + sorted[(sorted.size - 1) / 2].shown() + sorted[(sorted.size * 95 + 99) / 100 - 1].shown()
+        }
+    }
+}

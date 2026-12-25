@@ -197,7 +197,7 @@ func verifyWorking() throws {
 }
 try verifyWorking()
 
-// Simulate a process stopping after the Markdown rename, before the final index rename.
+// Simulate a process stopping after the Markdown rename, before the final rename of the log.
 final class InterruptedFiles: NSObject, WorkingFiles {
     let disk: PrivateFiles
     var identity: String { disk.identity }
@@ -207,7 +207,7 @@ final class InterruptedFiles: NSObject, WorkingFiles {
     func digest(text: String) -> String { disk.digest(text: text) }
     func fetch(name: String) throws -> FileValue { try disk.fetch(name: name) }
     func put(name: String, expected: String?, value: String?) throws -> Status {
-        if name == "index", let expected, !expected.components(separatedBy: "\n")[2].isEmpty {
+        if name == "log", let expected, !expected.components(separatedBy: "\n")[2].isEmpty {
             return .failed
         }
         return try disk.put(name: name, expected: expected, value: value)

@@ -55,14 +55,17 @@ internal data class NewCard(
 
 internal data class TaskDetails(val note: KnowledgeNote, val body: String, val locked: Boolean)
 internal data class ProjectResult(
-    val board: Backlog?, val task: TaskDetails?, val error: String, val confirmed: Boolean
+    val board: Backlog?, val task: TaskDetails?, val error: String, val confirmed: Boolean,
+    /** The notes have to be read first. */
+    val pending: Boolean = false
 )
 
 /** Called only on the vault worker. Resolve the selected UUID again after every command or edit. */
 internal fun BoardController.loadProject(
     store: WorkingBrowser, name: String, taskId: String?, command: WorkflowCommand? = null
 ): ProjectResult {
-    val result = show(name, command)
+    val result = if (command == null) glance(name) else show(name, command)
+    if (result.pending) return ProjectResult(null, null, "", confirmed = false, pending = true)
     val confirmed = result.confirmed
     val snapshot = result.board ?: if (command != null) show(name, null).board else null
     val createdId = (command as? CreateTask)?.noteId ?: (command as? CreateProject)?.noteId ?: (command as? CreateNote)?.noteId
@@ -80,13 +83,14 @@ internal fun BoardController.loadProject(
     if (note?.isCard != true) {
         return ProjectResult(snapshot, null, "Задача больше не входит в бэклог.", confirmed)
     }
-    val board = if (snapshot.project == note.project) snapshot else show(note.project, null).board
+    // Opening accepts an edit from outside, so the lists come after it.
+    val doc = runCatching { store.open(note.path) }.getOrNull()
+    val board = glance(note.project).board
     val fresh = board?.note(taskId)
-    if (fresh == null || fresh.version != note.version) {
+    if (fresh?.isCard != true || fresh.project != note.project) {
         return ProjectResult(board, null, "Карточка изменилась. Откройте её заново.", confirmed)
     }
-    val doc = runCatching { store.open(note.path) }.getOrNull()
-    if (doc == null || doc.version != note.version || doc.conflict) {
+    if (doc == null || doc.version != fresh.version || doc.conflict) {
         return ProjectResult(board, null, "Проверьте файл в заметках · ${note.path}", confirmed)
     }
     val preview = when {
@@ -94,5 +98,5 @@ internal fun BoardController.loadProject(
         doc.body.length <= 2048 -> doc.body
         else -> doc.body.take(if (doc.body[2048].isLowSurrogate()) 2047 else 2048) + "…"
     }
-    return ProjectResult(board, TaskDetails(note, preview, doc.initial != doc.body || doc.source), error, confirmed)
+    return ProjectResult(board, TaskDetails(fresh, preview, doc.initial != doc.body || doc.source), error, confirmed)
 }

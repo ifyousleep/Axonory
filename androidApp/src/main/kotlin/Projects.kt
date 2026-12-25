@@ -152,6 +152,7 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder) {
                 color = if (form == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
             when {
                 form != null -> CreationForm(editor, form, compact, ::close)
+                board == null && editor.session.reading != null -> ReadingNotice(editor)
                 project == null -> if (editor.session.loose) {
                     if (board == null) Button({ editor.navigator.openLoose() }, Modifier.padding(20.dp), enabled = !editor.busy) {
                         Text("Повторить чтение")

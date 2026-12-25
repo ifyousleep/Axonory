@@ -157,7 +157,7 @@ final class FormController: ObservableObject {
                 guard free, (try? own.open(path)) != nil else { throw error }
             }
             let place = Place(route: .folder(Exact(Paths.shared.parent(path: path))), pick: .note(Exact(path)))
-            return try? Navigator.read(own, controller, place, rescan: true)
+            return try? Navigator.read(own, controller, place, look: .glance)
         }, failed: { self.refuse(self.writer.message) }) { [self] in
             self.form = nil
             if let moving { notes.marks[Exact(path)] = notes.marks[Exact(moving.address.path)] }

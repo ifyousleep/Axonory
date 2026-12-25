@@ -12,7 +12,7 @@ class TrashTest {
     private fun vault(disk: WorkingTest.Disk) = WorkingVault(disk).also { assertEquals(Status.OK, it.initialize(null).status) }
     private fun WorkingVault.add(path: String, text: String) = create(path, text).document!!.version!!
     private fun WorkingVault.items() = Workspace(this.store).trash().items!!
-    private fun WorkingVault.texts() = buildMap { assertEquals(Status.OK, scan { v, text -> put(v.address.path, text) }.status) }
+    private fun WorkingVault.texts() = buildMap { assertEquals(Status.OK, scan { put(it.path, listOfNotNull(it.properties.takeIf { p -> p.isNotEmpty() }, it.lead).joinToString(" ")) }.status) }
     private fun card(type: String, project: String) = "---\ntype: $type\nproject: $project\nstatus: open\n---\n"
 
     @Test fun deletedNoteComesBackWithIdentityAndHistory() = both.forEach { visible ->
@@ -34,7 +34,7 @@ class TrashTest {
         assertNotEquals(old.revision, back.version!!.revision)
         assertEquals("one", again.previous(back.version!!).text)
         assertTrue(again.items().isEmpty())
-        if (visible) assertEquals(setOf("index", "/a.md", "${old.noteId}.0"), disk.files.keys)
+        if (visible) assertEquals(setOf("index", "log", "/a.md", "${old.noteId}.0"), disk.files.keys)
     }
 
     @Test fun repeatedCommandsSucceedOnceAndStaleOnesAreRefused() = both.forEach { visible ->
@@ -95,8 +95,8 @@ class TrashTest {
         vault.delete(old)
         val item = vault.items().single().version
         repeat(2) { assertEquals(Status.OK, vault.purge(item).status) }
-        assertEquals(setOf("index"), disk.files.keys)
-        assertFalse("Тайна" in disk.files["index"]!!)
+        assertEquals(setOf("index", "log"), disk.files.keys)
+        assertFalse(disk.files.values.any { "Тайна" in it })
         val again = WorkingVault(disk)
         assertTrue(again.items().isEmpty())
         assertEquals(Status.CONFLICT, again.restore(item).status)
@@ -124,7 +124,7 @@ class TrashTest {
                 val items = again.items()
                 assertTrue(items.none { it.damaged }, "step $stop")
                 assertEquals(if (gone && items.isEmpty()) 0 else 1, live.size + items.size, "step $stop")
-                val left = disk.files.filterKeys { it != "index" && !it.endsWith(".0") }
+                val left = disk.files.filterKeys { it !in setOf("index", "log") && !it.endsWith(".0") }
                 assertEquals(live.size + items.size, left.size, "step $stop")
                 assertTrue(left.values.all { it == "two" })
                 assertEquals(Status.OK, again.create("later.md", "").status, "step $stop")
@@ -210,7 +210,7 @@ class TrashTest {
         assertTrue(out.isEmpty())
         old.add("c.md", "").let { old.read("c.md").document!!.checkpoint("draft") }
         assertEquals(listOf(1, 1, 1, 0), old.contents()!!.let { listOf(it.notes, it.drafts, it.trashed, it.attachments) })
-        private.files["index"] = "damaged"
+        private.files["log"] = "damaged"
         assertNull(old.contents())
     }
 

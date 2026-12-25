@@ -30,7 +30,6 @@ import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.files.Demo
 import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.texts.FileRow
-import com.ifyou.axonory.texts.fileRows
 import com.ifyou.axonory.vault.Paths
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -40,7 +39,7 @@ internal val inset = Modifier.padding(horizontal = 20.dp)
 internal fun LazyListScope.notes(editor: Editor, focus: FocusRequester) {
     val enabled = !editor.busy
     val folder = editor.session.folder
-    val rows = fileRows(editor.session.files)
+    val rows = editor.session.rows
     item(key = "/") {
         if (editor.session.storage is Demo) Button({ editor.vaults.openExample() }, inset, enabled) {
             Text("Создать пример задач")

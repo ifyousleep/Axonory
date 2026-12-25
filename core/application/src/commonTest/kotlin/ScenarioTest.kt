@@ -21,11 +21,27 @@ class MemoryStore : NoteStore {
         KnowledgeNote(version(id, path), fields.mapValues { Property.Scalar(it.value) }, false, emptyList(),
             preview.takeIf { fields["type"] == "note" && fields["status"] == "inbox" }, lead).also { notes[id] = it })
 
-    override fun scan(visit: (KnowledgeNote) -> Unit): Scan {
+    override fun recall(visit: (KnowledgeNote) -> Unit) = refuse("") == null && scan(null, visit).status == Status.OK
+    override fun scan(watch: ((Int, Int) -> Boolean)?, visit: (KnowledgeNote) -> Unit): Scan {
         refuse("")?.let { return Scan(it) }
+        scans++
         notes.values.forEach(visit)
+        seen = notes.toMap()
         return Scan(Status.OK)
     }
+
+    var scans = 0
+    private var seen: Map<String, KnowledgeNote>? = null
+    override fun update(visit: (KnowledgeNote) -> Unit, gone: (String) -> Unit): Scan {
+        val last = seen ?: return Scan(Status.CONFLICT)
+        refuse("")?.let { return Scan(it) }
+        notes.values.filter { last[it.version.noteId] !== it }.forEach(visit)
+        (last.keys - notes.keys).forEach(gone)
+        seen = notes.toMap()
+        return Scan(Status.OK)
+    }
+
+    override fun holds(version: Version) = notes[version.noteId]?.version == version
 
     override fun create(noteId: String, path: String, content: NewNote): Written {
         refuse(path)?.let { return Written(it) }
