@@ -1,0 +1,47 @@
+import SwiftUI
+import VaultCore
+
+/// The same choices in the sidebar and in the File menu.
+struct Vaults: View {
+    let editor: Editor
+
+    private func row(_ title: String, _ key: String, _ selection: Selection) -> some View {
+        let open = editor.session.vault == key
+        return Toggle(title, isOn: Binding(get: { open }, set: { _ in editor.vaults.select(selection) }))
+    }
+
+    var body: some View {
+        ForEach(editor.vaults.ids, id: \.self) { id in row(title(id), id, .working(id)) }
+        Divider()
+        Menu("Для испытаний") {
+            row("Демо", Place.demo, .demo)
+            Button("Создать пример задач") { editor.vaults.select(.sample) }
+            Button("Импортировать копию папки…") { editor.vaults.choose() }
+        }
+    }
+
+    /// Two folders may have the same name.
+    private func title(_ id: String) -> String {
+        let name = editor.vaults.name(id)
+        guard let link = editor.vaults.links[id], editor.vaults.ids.contains(where: { $0 != id && editor.vaults.name($0) == name }) else { return name }
+        return "\(name) — \(link.shown)"
+    }
+}
+
+/// The ways to a vault in a folder of the user, in the sidebar and in the File menu.
+struct VaultCommands: View {
+    let editor: Editor
+    var shortcuts = false
+
+    var body: some View {
+        Button("Новое хранилище…") { editor.vaults.create() }
+        Button("Открыть хранилище…") { editor.vaults.open() }
+            .keyboardShortcut(shortcuts ? KeyboardShortcut("o") : nil)
+        if editor.session.working, editor.session.location == nil {
+            Button("Сохранить копию в папке…") { editor.vaults.create(copy: true) }.disabled(!editor.writer.clean)
+        }
+        if let url = editor.session.location {
+            Button("Показать в Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+        }
+    }
+}

@@ -27,7 +27,7 @@ val apps = listOf(
 val bypass = Regex("\\b(own|store|browser)[?!]?\\.vault\\b")
 // A second queue would break the order of the only writer.
 val queues = Regex("\\bExecutors\\.|\\bDispatchQueue\\(label")
-val writers = setOf("androidApp/src/main/kotlin/MainActivity.kt", "macosApp/Writer.swift")
+val writers = setOf("androidApp/src/main/kotlin/MainActivity.kt", "macosApp/ui/Writer.swift")
 
 val checkBoundaries = tasks.register("checkBoundaries") {
     group = "verification"
