@@ -23,7 +23,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       - name: Boundaries, Detekt, core on JVM, Android tests, lint, and release APK
         run: ./gradlew --parallel --continue checkBoundaries :detekt :shared:jvmTest :androidApp:testDebugUnitTest :androidApp:lintDebug :androidApp:assembleRelease
       - uses: actions/upload-artifact@v4
@@ -41,7 +41,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       - name: Core tests on Apple Silicon
         run: ./gradlew --parallel :shared:macosArm64Test
       - name: Validate SwiftPM manifest and localization tables
