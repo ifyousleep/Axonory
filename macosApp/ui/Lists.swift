@@ -1,13 +1,5 @@
 import VaultCore
 
-/// The text behind a task card. Properties wait while the file has something unresolved.
-struct Details {
-    enum Obstacle { case draft, conflict }
-    let id: String
-    let text: String
-    let obstacle: Obstacle?
-}
-
 /// The rows of a board, made when the window asks for them first. Kotlin copies a list with every access,
 /// and the window looks at its rows with every key.
 final class Lists {

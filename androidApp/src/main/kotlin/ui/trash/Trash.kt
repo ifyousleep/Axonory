@@ -1,6 +1,5 @@
 package com.ifyou.axonory.ui.trash
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.rememberScrollState
@@ -18,11 +17,11 @@ import com.ifyou.axonory.texts.displayTitle
 import com.ifyou.axonory.texts.kind
 import com.ifyou.axonory.texts.summary
 import com.ifyou.axonory.trash.*
+import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.common.InboxBar
 import com.ifyou.axonory.ui.common.Notice
 import com.ifyou.axonory.ui.common.end
 import com.ifyou.axonory.ui.common.inset
-import com.ifyou.axonory.workflow.Trashed
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -67,9 +66,11 @@ private fun Target(title: String, hint: String?, selected: Boolean, choose: () -
 
 /** Null items mean that the trash could not be read. */
 @Composable
-internal fun TrashScreen(state: TrashState, items: List<Trashed>?, message: String, enabled: Boolean, send: (TrashIntent) -> Unit) {
-    BackHandler { send(TrashIntent.Close) }
-    state.purging?.let { item ->
+internal fun TrashScreen(editor: Editor) {
+    val items = editor.session.trash?.items
+    val enabled = !editor.busy
+    val send = editor.trash::send
+    editor.trash.state.purging?.let { item ->
         AlertDialog(onDismissRequest = { send(TrashIntent.Keep) },
             title = { Text("Удалить «${item.displayTitle}» навсегда?") },
             text = { Text("Текст и его предыдущая версия будут стёрты. Вернуть их будет нельзя.") },
@@ -80,9 +81,9 @@ internal fun TrashScreen(state: TrashState, items: List<Trashed>?, message: Stri
     }
     val dates = remember { DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.forLanguageTag("ru")) }
     Column(Modifier.fillMaxSize()) {
-        InboxBar("Корзина", enabled, back = { send(TrashIntent.Close) })
-        if (message.isNotEmpty()) Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) { Notice(message) }
-        if (items == null) Button({ send(TrashIntent.Open) }, inset.padding(vertical = 8.dp), enabled) { Text("Повторить чтение") }
+        InboxBar("Корзина", enabled, back = editor.navigator::back)
+        if (editor.message.isNotEmpty()) Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) { Notice(editor.message) }
+        if (items == null) Button(editor.navigator::again, inset.padding(vertical = 8.dp), enabled) { Text("Повторить чтение") }
         else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item { Notice(if (items.isEmpty()) "Корзина пуста." else "Файлы лежат здесь, пока вы не удалите их навсегда.") }
             items(items, key = { it.version.noteId }) { item ->

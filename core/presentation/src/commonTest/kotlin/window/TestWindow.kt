@@ -1,0 +1,147 @@
+package com.ifyou.axonory.window
+
+import com.arkivanov.mvikotlin.core.utils.isAssertOnMainThreadEnabled
+import com.ifyou.axonory.knowledge.*
+import com.ifyou.axonory.notes.*
+import com.ifyou.axonory.presentation.*
+import com.ifyou.axonory.storage.*
+import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.views.*
+import com.ifyou.axonory.workflow.*
+import kotlin.test.*
+import kotlin.uuid.Uuid
+
+/** The files of a private vault in memory. */
+internal class Disk(override val identity: String = Uuid.random().toString()) : WorkingFiles {
+    override val visible = false
+    val files = mutableMapOf<String, String>()
+    var full = false
+    override fun mkdir(path: String) = Status.OK
+    override fun digest(text: String) = text.hashCode().toString()
+    override fun fetch(name: String) = FileValue(files[name])
+    override fun put(name: String, expected: String?, value: String?) = when {
+        files[name] != expected -> Status.CONFLICT
+        full -> Status.ACCESS
+        else -> Status.OK.also { if (value == null) files.remove(name) else files[name] = value }
+    }
+}
+
+/** A vault cannot make a folder by itself, so it begins with one. */
+private object Forest : ImportSource {
+    override fun legacy(path: String) = FileValue(null)
+    override fun childrenAt(folder: String) = if (folder.isEmpty()) listOf(Item("Лес", true)) else emptyList()
+    override fun load(path: String, binary: Boolean) = error(path)
+}
+
+internal class Shelf(val disk: Disk) : Browser {
+    val vault = WorkingVault(disk)
+    override val key get() = disk.identity
+    override val label = "vault"
+    override val notes: Notes get() = vault
+    override val portable = true
+}
+
+/** The writer of a window, run by hand. It keeps the text of the open note as an app does. */
+internal class TestDesk : Desk {
+    // A test has no main thread of its own.
+    init { isAssertOnMainThreadEnabled = false }
+
+    override var busy = false
+        private set
+    override var document: Document? = null
+        private set
+    var draft = ""
+    override val locked get() = document?.let { it.conflict || draft != it.body } == true
+    override var message = ""
+    val failures = mutableListOf<Attempt>()
+    private var waiting: (() -> Unit)? = null
+    private var idle: Idle? = null
+
+    override fun text() = draft
+    override fun show(page: Page?, kept: Boolean) {
+        document = page?.document
+        draft = document?.initial.orEmpty()
+    }
+    override fun refresh(page: Page) = show(page, true)
+
+    override fun step(attempt: Attempt, work: () -> Then, failed: () -> Unit) {
+        check(!busy)
+        busy = true
+        message = ""
+        waiting = {
+            val then = if (document?.checkpoint(draft) == false) Then(IllegalStateException("draft")) {} else work()
+            busy = false
+            if (then.cause != null) {
+                failures += attempt
+                failed()
+            } else then.show()
+        }
+    }
+    override fun beside(attempt: Attempt, work: () -> Then, failed: () -> Unit) = step(attempt, work, failed)
+    override fun aside(work: () -> Then) = work().show()
+    override fun next(step: () -> Unit) { if (!busy) step() }
+    override fun whenIdle(work: Idle?) { idle = work }
+    override fun post(change: () -> Unit) = change()
+
+    fun settle() {
+        while (true) {
+            waiting?.also { waiting = null }?.invoke() ?: run {
+                val work = idle ?: return
+                work.prepare()
+                val then = work.read(object : Go { override fun on() = true }) ?: return
+                idle = null
+                then.show()
+            }
+        }
+    }
+}
+
+internal class TestWindow(columns: Boolean, private val shelf: Shelf = Shelf(Disk())) {
+    val disk = shelf.disk
+    val vault = shelf.vault
+    val desk = TestDesk()
+    val store = WindowStore(desk, columns)
+    val labels = mutableListOf<WindowLabel>()
+    val state get() = store.state
+    val place get() = state.place
+    val board get() = state.board!!
+
+    init {
+        store.watch({}, { labels += it })
+        if (disk.files.isEmpty()) assertEquals(Status.OK, vault.initialize(Forest).status)
+    }
+
+    fun enter(place: Place = Place(Route.Inbox), others: List<Place> = emptyList(), atNotes: Set<String> = emptySet()) = send(WindowIntent.Enter(object : Door {
+        override fun open() = Found(Arrival(shelf, BoardController(vault.store), place, others, atNotes, whole = false, greeting = null))
+        override fun leaving() = Unit
+        override fun entered(arrival: Arrival?, lists: BoardResult?) = Unit
+        override fun failed() = Unit
+    }))
+
+    fun send(intent: WindowIntent) {
+        store.accept(intent)
+        desk.settle()
+    }
+    fun go(route: Route, pick: Pick? = null, source: Boolean = false, from: Place? = null) = send(WindowIntent.Go(Place(route, pick, source, from), null))
+    fun back() = send(WindowIntent.Back)
+    fun run(command: WorkflowCommand, to: Place? = null) {
+        store.steps.run(command, to)
+        desk.settle()
+    }
+
+    /** Another start of the app. Only the files and the place are left. */
+    fun restart(columns: Boolean = state.columns) = TestWindow(columns, Shelf(disk)).also { it.enter(place!!, state.last.values.toList(), state.atNotes) }
+
+    fun note(path: String, text: String): Version = vault.create(path, text).document!!.version!!.also { fresh() }
+    fun project(name: String) = note("$name.md", "---\ntype: project\nproject: $name\n---\n")
+    fun task(title: String, project: String) = note("$title.md", "---\ntype: task\ntitle: $title\nproject: $project\nstatus: open\n---\n# $title\nтекст $title")
+    fun thought(text: String) = note("$text.md", "---\ntype: note\nstatus: inbox\n---\n$text")
+    private fun fresh() { if (state.vault != null) desk.settle() }
+
+    /** Another program changes the file behind the note. */
+    fun outside(version: Version, change: (String) -> String?) {
+        val name = version.noteId + ".md"
+        val next = change(disk.files.getValue(name))
+        if (next == null) disk.files.remove(name) else disk.files[name] = next
+    }
+}

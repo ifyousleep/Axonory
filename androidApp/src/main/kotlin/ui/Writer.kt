@@ -5,19 +5,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.TextFieldValue
 import com.ifyou.axonory.files.Refusal
-import com.ifyou.axonory.files.VaultError
 import com.ifyou.axonory.notes.Document
 import com.ifyou.axonory.notes.Outcome
 import com.ifyou.axonory.texts.text
-import com.ifyou.axonory.ui.common.end
 import com.ifyou.axonory.ui.notes.NoteStatus
 import com.ifyou.axonory.ui.notes.Phase
 import com.ifyou.axonory.ui.notes.withText
+import com.ifyou.axonory.window.Unread
 import java.util.concurrent.Executor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 private class DraftError : Exception()
+
+/** Prepared on the main thread, read on the worker. Once go is false the reading returns null as soon as it can and starts
+ * again later. What it returns in the end is run on the main thread. */
+internal typealias Idling = () -> (go: () -> Boolean) -> (() -> Unit)?
 
 /** What a system picker has asked for while the writer was busy. The order is that of their start. */
 internal enum class Request { IMPORT, FOLDER, EXPORT }
@@ -43,8 +46,8 @@ internal class Writer(private val scope: CoroutineScope, private val worker: Exe
     @Volatile private var revision = 0
     /** The session a running save leads to. Used on the worker only. */
     private var successor: Document? = null
-    /** Reading that nobody waits for. It returns null when it had to make way. */
-    private var idle: ((go: () -> Boolean) -> (() -> Unit)?)? = null
+    /** Reading that nobody waits for. */
+    private var idle: Idling? = null
     private var idling = false
     /** Somebody waits for the worker. */
     @Volatile private var wanted = false
@@ -89,7 +92,7 @@ internal class Writer(private val scope: CoroutineScope, private val worker: Exe
                 if (doc != null) status = if (result.exceptionOrNull() is DraftError) status.rejected(leaving = true)
                     else status.checkpointed(doc, value)
                 result.fold(apply) {
-                    val problem = (it as? VaultError)?.result?.problem
+                    val problem = (it as? Unread)?.result?.problem
                     message = when {
                         it is DraftError -> "" // the editor explains it together with the choices
                         it is Refusal -> it.message.orEmpty()
@@ -104,9 +107,8 @@ internal class Writer(private val scope: CoroutineScope, private val worker: Exe
         }
     }
 
-    /** The work runs whenever the worker is free. Once go is false it returns as soon as it can and starts again later.
-     * What it returns in the end is run on the main thread. A newer work replaces it, null only stops it. */
-    fun whenIdle(work: ((go: () -> Boolean) -> (() -> Unit)?)?) {
+    /** The work runs whenever the worker is free. A newer work replaces it, null only stops it. */
+    fun whenIdle(work: Idling?) {
         idle = work
         wanted = true
         rest()
@@ -117,8 +119,9 @@ internal class Writer(private val scope: CoroutineScope, private val worker: Exe
         if (busy || idling) return
         idling = true
         wanted = false
+        val read = work()
         worker.execute {
-            val end = runCatching { work { !wanted } }.getOrDefault {}
+            val end = runCatching { read { !wanted } }.getOrDefault {}
             scope.launch {
                 idling = false
                 if (end != null && !busy && idle === work) {
@@ -128,6 +131,12 @@ internal class Writer(private val scope: CoroutineScope, private val worker: Exe
                 rest()
             }
         }
+    }
+
+    /** Reads something that no step waits for. */
+    fun aside(work: () -> () -> Unit) = worker.execute {
+        val end = work()
+        show(end)
     }
 
     /** From the worker to the window. */

@@ -1,0 +1,195 @@
+package com.ifyou.axonory.window
+
+import com.ifyou.axonory.knowledge.*
+import com.ifyou.axonory.presentation.Attempt
+import com.ifyou.axonory.workflow.*
+import kotlin.test.*
+
+class WindowStoreTest {
+    private val garden = Route.Project("Сад")
+    private fun window(columns: Boolean = false) = TestWindow(columns).apply {
+        project("Сад")
+        enter()
+    }
+
+    @Test fun cardFileAndBack() {
+        val window = window()
+        val task = window.task("Полив", "Сад")
+        window.go(garden, Pick.Card(task.noteId))
+        assertEquals("текст Полив", window.state.details!!.text.substringAfter('\n'))
+        assertNull(window.desk.document)
+        window.send(WindowIntent.Flip)
+        assertEquals("Полив.md", window.desk.document?.id?.path)
+        assertTrue(window.place!!.source)
+        window.back()
+        assertNull(window.desk.document)
+        assertEquals(Place(garden, Pick.Card(task.noteId)), window.place)
+        window.back()
+        window.back()
+        assertEquals(Place(Route.Projects), window.place)
+        window.back()
+        assertEquals(Place(Route.Inbox), window.place)
+    }
+
+    @Test fun cardOpenedFromItsFileReturnsThere() {
+        val window = window()
+        val task = window.task("Полив", "Сад")
+        window.go(Route.Folder(""), Pick.Note("Полив.md"))
+        window.go(garden, Pick.Card(task.noteId), from = window.place)
+        assertNull(window.desk.document)
+        assertNotNull(window.state.details)
+        window.back()
+        assertEquals("Полив.md", window.desk.document?.id?.path)
+        assertEquals(Place(Route.Folder(""), Pick.Note("Полив.md")), window.place)
+    }
+
+    @Test fun fileOpensInsideTheListThatHasIt() {
+        val window = window()
+        val note = window.note("Лес/Тропа.md", "---\nproject: Сад\n---\nтропа")
+        window.go(Route.Notes("Сад"))
+        window.send(WindowIntent.Open("Лес/Тропа.md"))
+        assertEquals(Place(Route.Notes("Сад"), Pick.Card(note.noteId), source = true), window.place)
+        window.back()
+        assertEquals(note.noteId, window.state.origin)
+        assertEquals(setOf("Сад"), window.state.atNotes)
+        window.go(Route.Inbox)
+        window.send(WindowIntent.Open("Лес/Тропа.md"))
+        assertEquals(Place(Route.Folder("Лес"), Pick.Note("Лес/Тропа.md")), window.place)
+        window.back()
+        assertEquals("Тропа.md", window.state.origin)
+        window.back()
+        assertEquals("Лес", window.state.origin)
+    }
+
+    /** The lists of a project were read together. */
+    @Test fun anotherListOfTheSameProjectComesAtOnce() {
+        val window = window()
+        window.go(garden)
+        window.store.accept(WindowIntent.Go(Place(Route.Notes("Сад")), null))
+        assertFalse(window.desk.busy)
+        assertEquals(Place(Route.Notes("Сад")), window.place)
+        // The same list again is read again.
+        window.store.accept(WindowIntent.Go(Place(Route.Notes("Сад")), null))
+        assertTrue(window.desk.busy)
+        window.desk.settle()
+        assertEquals(setOf("Сад"), window.state.atNotes)
+    }
+
+    @Test fun placeSurvivesARestart() {
+        for (columns in listOf(false, true)) {
+            val window = window(columns)
+            val task = window.task("Полив", "Сад")
+            window.note("Лес/Тропа.md", "тропа")
+            window.go(Route.Folder("Лес"), Pick.Note("Лес/Тропа.md"))
+            assertEquals("Лес/Тропа.md", window.restart().desk.document?.id?.path)
+            window.go(garden, Pick.Card(task.noteId), source = true)
+            window.desk.draft = "не сохранено"
+            window.go(Route.Inbox)
+            window.go(garden, Pick.Card(task.noteId), source = true)
+            val next = window.restart()
+            assertEquals(window.place, next.place)
+            assertEquals("не сохранено", next.desk.draft)
+            assertEquals("Лес", next.state.folder)
+        }
+    }
+
+    @Test fun placeThatIsGoneIsLeftOut() {
+        val window = window(columns = true)
+        val task = window.task("Полив", "Сад")
+        fun after(place: Place) = TestWindow(true, Shelf(window.disk)).also { it.enter(place) }.place
+        assertEquals(Place(garden, Pick.Card(task.noteId)), after(Place(garden, Pick.Card(task.noteId))))
+        assertEquals(Place(garden), after(Place(garden, Pick.Card("нет"))))
+        assertEquals(Place(Route.Inbox), after(Place(Route.Project("нет"))))
+        assertEquals(Place(Route.Folder("")), after(Place(Route.Folder("нет"), Pick.Note("нет/а.md"))))
+    }
+
+    @Test fun commandMovesTheWindowOnlyWhenItIsConfirmed() {
+        val window = window(columns = true)
+        val target = window.project("Дом")
+        val (first, second) = listOf("Полив", "Сорняки").map { window.task(it, "Сад") }
+        window.go(garden, Pick.Card(first.noteId))
+        val away = Place(garden, Pick.Card(second.noteId))
+        window.disk.full = true
+        window.run(AssignProject(first, target), away)
+        assertEquals(first.noteId, window.place?.card)
+        assertIs<WindowLabel.Refused>(window.labels.last())
+        window.disk.full = false
+        window.run(AssignProject(first, target), away)
+        assertEquals(away, window.place)
+        assertNotNull(window.state.details)
+        assertEquals("Дом", window.board.note(first.noteId)?.project)
+        window.run(ChangeStatus(second, TaskStatus.DONE))
+        assertEquals(TaskStatus.DONE, window.state.task?.status)
+    }
+
+    @Test fun unwrittenDraftKeepsThePlace() {
+        val window = window()
+        window.note("а.md", "текст")
+        window.go(Route.Folder(""), Pick.Note("а.md"))
+        window.desk.draft = "мой"
+        window.disk.full = true
+        window.back()
+        assertEquals(listOf(Attempt.OPEN_FOLDER), window.desk.failures)
+        assertEquals("мой", window.desk.draft)
+        window.send(WindowIntent.Discard)
+        assertNull(window.desk.document)
+        assertEquals(Place(Route.Folder("")), window.place)
+    }
+
+    @Test fun editFromOutsideReachesTheOpenCard() {
+        for (columns in listOf(false, true)) {
+            val window = window(columns)
+            val task = window.task("Полив", "Сад")
+            window.go(garden, Pick.Card(task.noteId))
+            window.outside(task) { it.replace("текст Полив", "чужой текст").replace("title: Полив", "title: Другое") }
+            window.send(WindowIntent.Look(returned = true))
+            // The vault asks to look at the file, the window says which one.
+            assertNull(window.state.board)
+            assertEquals("Полив.md", window.state.failure?.problem?.path)
+            window.send(WindowIntent.Open("Полив.md"))
+            assertTrue(window.desk.document!!.conflict)
+            val around = window.store.around(window.desk.document!!)
+            val outcome = window.desk.document!!.acceptDisk()
+            around.read()
+            window.send(WindowIntent.Written(outcome, around))
+            assertNull(window.state.failure)
+            assertEquals("Другое", window.board.note(task.noteId)?.title)
+        }
+    }
+
+    @Test fun textThatNamesAnotherProjectTakesTheWindowAlong() {
+        val window = window(columns = true)
+        val note = window.note("Гвозди.md", "---\nproject: Ящик\n---\nгвозди")
+        window.go(Route.Notes("Ящик"), Pick.Card(note.noteId))
+        val source = window.vault.readSource("Гвозди.md").document!!
+        val around = window.store.around(source)
+        val outcome = source.save("---\nproject: Сад\n---\nгвозди")
+        around.read()
+        window.send(WindowIntent.Written(outcome, around))
+        assertEquals(Route.Notes("Сад"), window.place?.route)
+        assertEquals("Сад", window.state.listed?.project)
+    }
+
+    @Test fun moreThanOneStepIsNotTaken() {
+        val window = window()
+        window.store.accept(WindowIntent.Go(Place(garden), null))
+        window.store.accept(WindowIntent.Back)
+        window.store.accept(WindowIntent.Go(Place(Route.Loose), null))
+        window.desk.settle()
+        assertEquals(Place(garden), window.place)
+    }
+
+    @Test fun leavingForgetsEverything() {
+        val window = window()
+        window.go(garden)
+        window.send(WindowIntent.Leave)
+        assertEquals(WindowState(columns = false).copy(files = window.state.files, branches = window.state.branches), window.state)
+        window.go(Route.Inbox)
+        assertNull(window.place)
+    }
+
+    @Test fun demoShowsOnlyItsFiles() {
+        assertNull(WindowState().start(Area.INBOX))
+        assertEquals(Place(Route.Folder("")), WindowState().start(Area.FILES))
+    }
+}

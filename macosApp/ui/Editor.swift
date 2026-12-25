@@ -12,18 +12,16 @@ final class Editor {
     let forms: FormController
     let trash: TrashHeld
     let vaults: VaultController
-    let checker: Checker
 
     init() {
         session = Session(writer)
         notes = NoteController(session)
-        navigator = Navigator(session, notes)
-        projects = ProjectController(session, navigator)
-        inbox = InboxController(session, navigator, projects)
-        forms = FormController(session, notes, navigator, projects, inbox)
-        checker = Checker(session, navigator)
-        trash = TrashHeld(TrashWay(session, notes, navigator, inbox))
-        vaults = VaultController(session, notes, navigator, inbox, forms)
+        navigator = Navigator(session)
+        projects = ProjectController(session)
+        inbox = InboxController(session)
+        forms = FormController(session, notes, projects, inbox)
+        trash = TrashHeld(session)
+        vaults = VaultController(session, notes, inbox, forms)
         vaults.select(.restore)
     }
 

@@ -1,0 +1,150 @@
+package com.ifyou.axonory.window
+
+import com.ifyou.axonory.knowledge.KnowledgeNote
+import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.views.*
+import com.ifyou.axonory.workflow.TrashList
+
+/** A column that should receive the keyboard once the window shows the new state. */
+enum class Column { SIDEBAR, LIST, DETAIL }
+
+/** How many notes are read before the lists can be shown. */
+data class Reading(val done: Int = 0, val total: Int = 0, val stopped: Boolean = false)
+
+/** The files of the open folder. Null items mean that it could not be read, so it is not shown as empty. */
+class Listing(val items: List<Item>?)
+
+/** Child folders of every folder that has them. */
+class Tree(val children: Map<String, List<String>>)
+
+/** The text behind a task card. Properties wait while the file has something unresolved. */
+class Details(val id: String, val text: String, val obstacle: Hindrance?)
+enum class Hindrance { DRAFT, CONFLICT }
+
+/** The last command of a card was not confirmed. The refusal is known only sometimes. */
+class Blame(val id: String, val refusal: Problem?)
+
+/** A task or note that has just left the list, and its new project. Bare: the file had no properties before. */
+class Relocated(val id: String, val project: String, val task: Boolean, val bare: Boolean)
+
+/** What the parts of the window share: the open vault, the place in it and what was read for it. */
+data class WindowState(
+    val vault: Browser? = null,
+    /** Null for the demo, which has neither projects nor an Inbox. */
+    val scenarios: BoardController? = null,
+    val place: Place? = null,
+    /** Where the next start returns to. An edit from outside may take the place away for a while. */
+    val chosen: Place? = null,
+    /** The last place in every part of the window. */
+    val last: Map<Area, Place> = emptyMap(),
+    /** Null until the lists are read, and when they cannot be. */
+    val board: Backlog? = null,
+    /** The project that the lists were read for. */
+    val scope: String? = null,
+    /** Why there are no lists. */
+    val failure: BoardResult? = null,
+    /** Why the vault refused the last command, when it is known. */
+    val refusal: Problem? = null,
+    val files: Listing = Listing(emptyList()),
+    val branches: Tree = Tree(emptyMap()),
+    val expanded: Set<String> = emptySet(),
+    /** The folders are in the sidebar only while the user works with files. */
+    val browsing: Boolean = false,
+    val details: Details? = null,
+    /** Null until the trash is opened. */
+    val trash: TrashList? = null,
+    /** Set while the notes are read for the first time. There are no lists until all of them are. */
+    val reading: Reading? = null,
+    val moved: Relocated? = null,
+    /** The thought that has just been written down. */
+    val captured: String? = null,
+    /** Projects that were left at their notes and open there again. */
+    val atNotes: Set<String> = emptySet(),
+    /** Only the notes with this tag are listed. */
+    val tag: String? = null,
+    val trouble: Blame? = null,
+    val wanted: Column? = null,
+    /** The row that the window has come back from: a note by its UUID, a file by its name. */
+    val origin: String? = null,
+    /** The file that the user asked to see in its folder. */
+    val revealed: String? = null,
+    /** The lists stay in sight next to the open row. Otherwise a row takes the whole window. */
+    val columns: Boolean = true
+) {
+    val working get() = scenarios != null
+    val folder get() = ((place?.route ?: Route.Inbox) as? Route.Folder ?: last[Area.FILES]?.route as? Route.Folder)?.path.orEmpty()
+    /** The board, if it is about the project in the window. A name that is gone would show the lists of another project. */
+    val listed get() = place?.project.let { name -> board?.takeIf { name == null || it.project == name } }
+    /** The selected task. */
+    val task: KnowledgeNote? get() = if (place?.route is Route.Project) place.card?.let { board?.note(it) } else null
+
+    /** Projects with a single valid description. Only they take notes and tasks. */
+    val receivers get() = board?.destinations.orEmpty().mapNotNull { it.project }
+    fun receiving(project: String): Version? = board?.destinations?.find { it.project == project }?.version
+    /** The core offers the project and takes the note. */
+    fun assignable(id: String, project: String) = board?.note(id)
+        ?.let { (it.type == "task" || it.assignable) && it.project != project && receiving(project) != null } == true
+
+    /** The row has both a card and the text of its file. */
+    val flips get() = working && place?.let {
+        it.card != null && it.route != Route.Trash && !it.opensText && (!it.source || settled(it).pick != null)
+    } == true
+
+    /** Where a project opens. */
+    fun home(project: String): Route = if (project in atNotes) Route.Notes(project) else Route.Project(project)
+
+    /** Where a part of the window opens: at its last place, if the lists are in sight. */
+    fun start(area: Area): Place? = when {
+        !working && area != Area.FILES -> null
+        !columns -> Place(when (area) {
+            Area.INBOX -> Route.Inbox
+            Area.PROJECTS -> Route.Projects
+            Area.FILES -> Route.Folder(folder)
+        })
+        else -> last[area] ?: when (area) {
+            Area.INBOX -> Route.Inbox
+            Area.PROJECTS -> board?.projects?.firstOrNull()?.let { Route.Project(it) } ?: Route.Loose.takeIf { board?.loose?.isEmpty() == false }
+            Area.FILES -> Route.Folder("")
+        }?.let { Place(it) }
+    }
+}
+
+/** The descriptions of the project on the board. There should be one. */
+internal val Backlog.about get() = projectNotes.filter { it.project == project }
+
+/** The rows of a list in their order. With a tag only those that it leaves in sight. */
+internal fun Backlog.rows(route: Route, tag: String?): List<String> = when (route) {
+    Route.Inbox -> inbox.map { it.expected.noteId }
+    Route.Loose -> loose.map { it.version.noteId }
+    is Route.Notes -> (if (tag != null && tag in tags) filed(tag).flatMap { it.notes } else about + filed(null).flatMap { it.notes })
+        .map { it.version.noteId }
+    else -> (openTasks + doneTasks).map { it.change.expected.noteId }
+}
+
+internal fun WindowState.rows(route: Route): List<String> =
+    if (route == Route.Trash) trash?.items.orEmpty().map { it.version.noteId } else board?.rows(route, tag).orEmpty()
+
+/** A project or card may be gone after a command or an edit from outside. */
+internal fun WindowState.settled(place: Place): Place {
+    val board = board ?: return place
+    val route = place.route
+    val gone = place.project?.let { it !in board.projects } ?: when (route) {
+        Route.Loose -> board.loose.isEmpty() && columns
+        Route.Problems -> board.unread.isEmpty() && board.invalid.isEmpty()
+        else -> false
+    }
+    if (gone) return Place(if (columns || route == Route.Problems) Route.Inbox else Route.Projects)
+    val id = place.card ?: return place
+    // The tag hides rows, it does not make them gone.
+    val here = if (route == Route.Trash) rows(route) else board.rows(route, null)
+    return if (id in here) place else place.list
+}
+
+/** The place without a row that is about to leave the list. With columns its neighbour is next. */
+internal fun WindowState.without(place: Place): Place {
+    val id = place.card
+    val rows = if (columns) rows(place.route) else emptyList()
+    val index = rows.indexOf(id).takeIf { it >= 0 } ?: rows.size
+    val next = rows.getOrNull(index + 1) ?: rows.getOrNull(index - 1)
+    return Place(place.route, next?.let { Pick.Card(it) }, from = place.from.takeIf { place.route == Route.Trash })
+}

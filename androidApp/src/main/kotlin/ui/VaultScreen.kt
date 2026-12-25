@@ -14,10 +14,11 @@ import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
+import com.ifyou.axonory.ui.forms.CreationScreen
+import com.ifyou.axonory.ui.forms.PathScreen
 import com.ifyou.axonory.ui.inbox.CaptureScreen
 import com.ifyou.axonory.ui.inbox.ReviewScreen
 import com.ifyou.axonory.ui.notes.NoteEditor
-import com.ifyou.axonory.ui.notes.PathScreen
 import com.ifyou.axonory.ui.projects.ProjectQuestion
 import com.ifyou.axonory.ui.projects.ProjectScreen
 import com.ifyou.axonory.ui.trash.RemovalDialog
@@ -28,6 +29,7 @@ import com.ifyou.axonory.ui.vault.NewVaultScreen
 import com.ifyou.axonory.ui.vault.VaultActions
 import com.ifyou.axonory.ui.vault.VaultHome
 import com.ifyou.axonory.ui.vault.VaultLossDialog
+import com.ifyou.axonory.window.Route
 
 @Composable
 internal fun VaultScreen(editor: Editor) {
@@ -59,18 +61,11 @@ internal fun VaultScreen(editor: Editor) {
         open = { folderPicker.launch(DOCUMENTS) }, import = { picker.launch(null) }, export = { exportPicker.launch(null) }
     )
     editor.trash.state.removing?.let { RemovalDialog(it, enabled, editor.trash::send) }
-    editor.projects.asking?.let { ProjectQuestion(editor.projects, it) }
+    editor.projects.asking?.let { ProjectQuestion(editor, it) }
     editor.vaults.loss?.let { VaultLossDialog(editor.vaults, it) { actions.create(true) } }
-    val managed = editor.session.own != null
-    val target = backTarget(editor.session.section, managed, editor.session.folder.path, doc != null)
-    BackHandler(target != BackTarget.Exit || editor.busy) {
-        when {
-            !enabled -> Unit
-            doc != null -> editor.navigator.closeNote()
-            target is BackTarget.Folder -> editor.navigator.browse(target.path)
-            target == BackTarget.Inbox -> editor.navigator.navigate(Section.INBOX)
-        }
-    }
+    val place = editor.session.place
+    // The forms and the review ask before they go and have handlers of their own.
+    BackHandler(place?.back(editor.session.own != null) != null || editor.busy) { if (enabled) editor.navigator.back() }
     val lists = key(editor.session.own?.identity) { rememberSaveableStateHolder() }
     val back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     var pressed by remember { mutableStateOf(false) }
@@ -88,25 +83,22 @@ internal fun VaultScreen(editor: Editor) {
         if (!enabled && !editor.notes.saving) LinearProgressIndicator(Modifier.fillMaxWidth())
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val thought = editor.inbox.thought
-            val form = editor.notes.pathForm
-            val entry = editor.inbox.review
-            val project = editor.session.project.name != null || editor.projects.creation != null || editor.session.project.loose
+            val form = editor.forms.form
+            val entry = editor.inbox.entry
             // The keyboard must not switch the layout, so the height is that of the window.
             val tall = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } >= 480.dp
-            val panes = tall && maxWidth >= 840.dp && editor.session.section == Section.FILES && entry == null && !project
+            val panes = tall && maxWidth >= 840.dp && place?.route is Route.Folder
             val name = newVault
-            val bin = editor.trash.state.trash
             when {
                 name != null -> NewVaultScreen(name, copying, editor.busy, { newVault = it }, { newVault = null }) {
                     placePicker.launch(DOCUMENTS)
                 }
-                bin != null -> TrashScreen(editor.trash.state, bin.items, editor.message, enabled, editor.trash::send)
                 thought != null -> CaptureScreen(editor, thought)
-                form != null -> PathScreen(editor, form)
-                editor.projects.creation != null -> ProjectScreen(editor, lists)
+                form != null -> if (form.plain) PathScreen(editor, form) else CreationScreen(editor, form)
+                place?.route == Route.Trash -> TrashScreen(editor)
                 doc != null && !panes -> NoteEditor(editor, doc)
                 entry != null -> ReviewScreen(editor, entry)
-                project -> ProjectScreen(editor, lists)
+                place?.project != null || place?.route == Route.Loose -> ProjectScreen(editor, lists)
                 else -> VaultHome(editor, lists, panes, actions)
             }
         }

@@ -211,10 +211,10 @@ final class Flag {
     }
 
     /// A step beside the open note. Typing stays possible.
-    func capture<T>(_ work: @escaping () throws -> T, apply: @escaping (T) -> Void) {
+    func capture<T>(_ work: @escaping () throws -> T, failed: @escaping () -> Void = {}, apply: @escaping (T) -> Void) {
         guard !busy else { return }
         capturing = true
-        perform(work, apply: apply)
+        perform(work, failed: failed, apply: apply)
     }
 
     /// Reads something that no step waits for.

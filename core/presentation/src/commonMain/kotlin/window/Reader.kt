@@ -1,0 +1,120 @@
+package com.ifyou.axonory.window
+
+import com.ifyou.axonory.knowledge.*
+import com.ifyou.axonory.notes.*
+import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.views.*
+import com.ifyou.axonory.workflow.TrashList
+
+/** Why the window does not show the row that was asked for. */
+enum class Miss {
+    PROJECT, TASK, ENTRY,
+    /** The card has changed while it was opened. */
+    CHANGED,
+    /** The file of the card must be sorted out first. */
+    FILE,
+    NOTE
+}
+
+/** Everything one step reads away from the main thread. The window changes only after all of it succeeded. */
+internal data class Screen(
+    val place: Place, val files: Listing = Listing(emptyList()),
+    /** Read with a folder only. The sidebar shows no tree before one is opened. */
+    val branches: Tree? = null,
+    val page: Page? = null, val result: BoardResult? = null, val details: Details? = null, val trash: TrashList? = null,
+    val miss: Miss? = null, val path: String? = null
+)
+
+/** How the lists are read for a place: not at all, as they were confirmed last, or with every file. */
+internal enum class Look { NONE, GLANCE, FILES }
+
+internal val KnowledgeNote.isCard get() = type == "task" && project != null && status != null
+internal val Document.unsettled get() = conflict || initial != body
+
+/** The files of a vault as the window needs them. Known and scope are those of the window when the step began. */
+internal class Reader(
+    private val notes: Notes, private val scenarios: BoardController?, private val columns: Boolean,
+    private val known: Backlog? = null, private val scope: String? = null
+) {
+    fun glance(project: String?) = scenarios?.glance(project ?: scope)
+
+    fun page(path: String, whole: Boolean = false): Page {
+        val document = checkNotNull((if (whole) notes.readSource(path) else notes.read(path)).checked().document)
+        return Page(document, document.describe())
+    }
+
+    fun files(folder: String) = Listing(notes.list(folder).checked().items)
+
+    /** A lenient reading, used after a restart, settles for the folder or the list. Whole opens files with their header.
+     * Leaving a note never fails because of its folder, the draft is written already. */
+    fun read(next: Place, look: Look, lenient: Boolean = false, whole: Boolean = false, leaving: Boolean = false): Screen {
+        val place = next.whole
+        fun open(path: String) = if (lenient) runCatching { page(path, whole) }.getOrNull() else page(path, whole)
+        val result = when (look) {
+            Look.NONE -> null
+            Look.GLANCE -> glance(place.project)
+            Look.FILES -> scenarios?.show(place.project ?: scope, null)
+        }
+        if (place.route is Route.Folder) {
+            val files = try { files(place.route.path) } catch (e: Exception) {
+                if (leaving && place.pick == null) Listing(null)
+                else if (!lenient || place.route.path.isEmpty()) throw e
+                else return read(Place(Route.Folder("")), look)
+            }
+            val page = (place.pick as? Pick.Note)?.let { open(it.path) }
+            return Screen(if (page == null && place.pick is Pick.Note) place.copy(pick = null) else place, files,
+                if (columns) tree() else null, page, result)
+        }
+        val screen = Screen(place.copy(source = false), result = result, trash = if (place.route == Route.Trash) scenarios?.trash() else null)
+        val board = if (result == null) known else result.board
+        val id = place.card
+        if (id == null || board == null || place.route == Route.Trash) return if (place.opensText) screen.copy(place = place.list) else screen
+        val note = board.note(id) ?: return screen // the list tells that it is gone
+        val page = if (place.source) open(note.path) else null
+        return when {
+            page != null -> screen.copy(place = place, page = page)
+            place.opensText -> screen.copy(place = place.list, miss = Miss.NOTE)
+            place.project != null && note.isCard -> card(screen, note)
+            else -> screen
+        }
+    }
+
+    /** The place after a command, which has brought the lists along. */
+    fun again(result: BoardResult, place: Place, whole: Boolean = false) = runCatching {
+        Reader(notes, scenarios, columns, result.board, scope).read(place, Look.NONE, lenient = true, whole = whole)
+    }.getOrNull()?.let { if (it.result == null) it.copy(result = result) else it }
+
+    /** Opening accepts an edit from outside, so the lists come after it. */
+    private fun card(screen: Screen, note: KnowledgeNote): Screen {
+        val document = runCatching { notes.read(note.path).checked().document }.getOrNull()
+        val moved = document?.version != null && document.version != note.version
+        val result = if (moved) glance(note.project) else screen.result
+        val fresh = if (moved) result?.board?.note(note.version.noteId) else note
+        val next = screen.copy(result = result)
+        fun miss(miss: Miss) = next.copy(place = next.place.list, miss = miss, path = note.path)
+        return when {
+            fresh?.isCard != true || fresh.project != note.project -> miss(Miss.CHANGED)
+            columns && document == null -> next
+            document == null || !columns && (document.conflict || document.version != fresh.version) -> miss(Miss.FILE)
+            else -> next.copy(details = Details(note.version.noteId, preview(document, note), when {
+                document.conflict -> Hindrance.CONFLICT
+                document.source || document.hasDraft || document.unsettled -> Hindrance.DRAFT
+                else -> null
+            }))
+        }
+    }
+
+    /** A column has a title of its own above the text and room for more of it. */
+    private fun preview(document: Document, note: KnowledgeNote): String {
+        if (document.source) return ""
+        val body = document.body
+        if (!columns) return body.cut(2048)
+        val titled = body.lineSequence().first().trim() == "# " + note.title.orEmpty()
+        return (if (titled) body.substringAfter('\n', "") else body).trim().cut(4000)
+    }
+
+    private fun String.cut(limit: Int) =
+        if (length <= limit) this else take(if (this[limit].isLowSurrogate()) limit - 1 else limit) + "…"
+
+    private fun tree() = Tree(checkNotNull(notes.folders()).groupBy { Paths.parent(it) })
+}

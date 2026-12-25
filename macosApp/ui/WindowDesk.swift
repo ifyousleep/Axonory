@@ -1,0 +1,156 @@
+import Foundation
+import VaultCore
+
+/// A vault of this Mac as the shared stores see it.
+final class OpenVault: VaultCore.Browser {
+    let key: String
+    let browser: Browser
+    let notes: VaultCore.Notes
+
+    init(_ key: String, _ browser: Browser) {
+        (self.key, self.browser) = (key, browser)
+        notes = (browser as? WorkingBrowser)?.notes ?? PlainNotes(browser)
+    }
+
+    var label: String { browser.label }
+    var portable: Bool { (browser as? WorkingBrowser)?.folder != nil }
+}
+
+/// The demo has only files to read.
+private final class PlainNotes: VaultCore.Notes {
+    private let browser: Browser
+    init(_ browser: Browser) { self.browser = browser }
+
+    let identity = Place.demo
+    private func result(_ document: VaultCore.Document? = nil, _ items: [Item]? = nil) -> VaultResult {
+        VaultResult(status: document == nil && items == nil ? .failed : .ok, document: document, items: items ?? [], skipped: [], problem: nil, renamed: [])
+    }
+    func list(folder: String) -> VaultResult { result(nil, try? browser.list(folder)) }
+    func folders() -> [String]? { try? browser.folders() }
+    func read(path: String) -> VaultResult { result(try? browser.open(path)) }
+    func readSource(path: String) -> VaultResult { result() }
+    func create(path: String, text: String) -> VaultResult { result() }
+    func rename(version: Version, path: String) -> VaultResult { result() }
+}
+
+private final class Going: Go {
+    private let goes: () -> Bool
+    init(_ goes: @escaping () -> Bool) { self.goes = goes }
+    func on() -> Bool { goes() }
+}
+
+/// The writer and the text of the open note as the shared stores see them.
+final class WindowDesk: Desk {
+    private let writer: Writer
+    weak var notes: NoteController?
+    /// Tests switch it off, because the queue would be faster than they are.
+    var idles = true
+    /// What the platform itself has to say about the step that has just failed. Belongs to the vault queue.
+    var trouble: Error?
+
+    init(_ writer: Writer) { self.writer = writer }
+
+    var busy: Bool { writer.busy }
+    var document: VaultCore.Document? { writer.doc }
+    var locked: Bool { writer.locked }
+    var message: String {
+        get { writer.message }
+        set { writer.message = newValue }
+    }
+
+    func text() -> String {
+        PlainText.finish()
+        return writer.draft
+    }
+
+    func show(page: VaultCore.Page?, kept: Bool) { notes?.show(page?.document, page?.document.notice?.text ?? "") }
+
+    func refresh(page: VaultCore.Page) {
+        let fresh = page.document
+        if fresh.missing, fresh.hasDraft || !writer.draft.isEmpty { writer.adopt(fresh, writing: true) }
+        else if fresh.initial.utf8.elementsEqual(writer.draft.utf8) { writer.adopt(fresh, writing: false) }
+        else { show(page: page, kept: true) }
+    }
+
+    private func checked(_ work: () -> Then) throws -> Then {
+        trouble = nil
+        let then = work()
+        guard let cause = then.cause else { return then }
+        if let trouble { throw trouble }
+        if let unread = cause as? Unread { _ = try unread.result.checked() }
+        throw CocoaError(.fileReadUnknown)
+    }
+
+    func step(attempt: Attempt, work: @escaping () -> Then, failed: @escaping () -> Void) {
+        writer.transition({ try self.checked(work) }, failed: failed) { $0.show() }
+    }
+    func beside(attempt: Attempt, work: @escaping () -> Then, failed: @escaping () -> Void) {
+        writer.capture({ try self.checked(work) }, failed: failed) { $0.show() }
+    }
+    func aside(work: @escaping () -> Then) {
+        writer.read({ () -> Then? in
+            let then = work()
+            return then.cause == nil ? then : nil
+        }) { $0.show() }
+    }
+    func next(step: @escaping () -> Void) { writer.navigate(step) }
+    func whenIdle(work: Idle?) {
+        guard let work else { return writer.whenIdle(nil) }
+        guard idles else { return }
+        writer.whenIdle {
+            work.prepare()
+            return { go in work.read(go: Going(go)).map { then in { then.show() } } }
+        }
+    }
+    func post(change: @escaping () -> Void) { DispatchQueue.main.async(execute: change) }
+}
+
+// Swift keeps names byte by byte and stores the place between the starts of the app.
+
+extension Route {
+    init(_ route: any VaultCore.Route) {
+        switch route {
+        case is RouteProblems: self = .problems
+        case is RouteTrash: self = .trash
+        case let project as RouteProject: self = .project(Exact(project.name))
+        case let notes as RouteNotes: self = .notes(Exact(notes.name))
+        case is RouteLoose: self = .loose
+        case let folder as RouteFolder: self = .folder(Exact(folder.path))
+        default: self = .inbox
+        }
+    }
+
+    var core: any VaultCore.Route {
+        switch self {
+        case .inbox: RouteInbox.shared
+        case .problems: RouteProblems.shared
+        case .trash: RouteTrash.shared
+        case .project(let name): RouteProject(name: name.text)
+        case .notes(let name): RouteNotes(name: name.text)
+        case .loose: RouteLoose.shared
+        case .folder(let path): RouteFolder(path: path.text)
+        }
+    }
+}
+
+extension Place {
+    init(_ place: VaultCore.Place) {
+        let pick: Pick? = switch place.pick {
+        case let note as PickNote: .note(Exact(note.path))
+        case let card as PickCard: .card(card.id)
+        case let folder as PickFolder: .folder(Exact(folder.path))
+        default: nil
+        }
+        self.init(route: Route(place.route), pick: pick, source: place.source)
+    }
+
+    var core: VaultCore.Place {
+        let row: (any VaultCore.Pick)? = switch pick {
+        case .note(let path): PickNote(path: path.text)
+        case .card(let id): PickCard(id: id)
+        case .folder(let path): PickFolder(path: path.text)
+        case nil: nil
+        }
+        return VaultCore.Place(route: route.core, pick: row, source: source, from: nil)
+    }
+}

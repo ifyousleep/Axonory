@@ -1,39 +1,66 @@
 import Foundation
 import VaultCore
 
-/// One form for a new task, project or note and for moving a note.
-/// It keeps its vault, version and key: the window may show something else by now, and a retry must not make a twin.
+/// The shared form with names that Swift does not mix up.
 struct Form: Identifiable {
     enum Kind { case task, project, note, move(Version) }
-    let kind: Kind
-    let vault: String
-    let id = UUID().uuidString.lowercased()
-    var title = ""
-    var project: Exact?
-    var priority: Priority?
-    var folder = Exact("")
+    private var form: VaultCore.Form
+    init(_ form: VaultCore.Form) { self.form = form }
+    var core: VaultCore.Form { form }
+
+    private mutating func set(title: String? = nil, project: String?, priority: Priority?, folder: String? = nil, custom: String?) {
+        form = VaultCore.Form(kind: form.kind, vault: form.vault, id: form.id, title: title ?? form.title, project: project,
+                              priority: priority, folder: folder ?? form.folder, custom: custom, assign: form.assign, path: form.path)
+    }
+
+    var id: String { form.id }
+    var vault: String { form.vault }
+    var title: String {
+        get { form.title }
+        set { set(title: newValue, project: form.project, priority: form.priority, custom: form.custom) }
+    }
+    var project: Exact? {
+        get { form.project.map(Exact.init) }
+        set { set(project: newValue?.text, priority: form.priority, custom: form.custom) }
+    }
+    var priority: Priority? {
+        get { form.priority }
+        set { set(project: form.project, priority: newValue, custom: form.custom) }
+    }
+    var folder: Exact {
+        get { Exact(form.folder) }
+        set { set(project: form.project, priority: form.priority, folder: newValue.text, custom: form.custom) }
+    }
     /// The file name typed by the user. Until then it follows the title.
-    var custom: String?
+    var custom: String? {
+        get { form.custom }
+        set { set(project: form.project, priority: form.priority, custom: newValue) }
+    }
 
-    var label: String { CardRules.shared.label(title: title) }
-    var task: Bool { if case .task = kind { true } else { false } }
-    var isProject: Bool { if case .project = kind { true } else { false } }
-    var isMove: Bool { if case .move = kind { true } else { false } }
+    var kind: Kind {
+        switch form.kind {
+        case let move as FormKindMove: .move(move.version)
+        case is FormKindTask: .task
+        case is FormKindProject: .project
+        default: .note
+        }
+    }
+    var task: Bool { form.kind is FormKindTask }
+    var isProject: Bool { form.kind is FormKindProject }
+    var isMove: Bool { form.kind is FormKindMove }
     /// The note that goes to the new project right after its creation.
-    var assign: String?
-
-    var name: String {
-        custom ?? CardRules.shared.suggestedName(title: title, project: task ? project?.text : nil)
-    }
-
-    var path: String {
-        var file = name.trimmingCharacters(in: .whitespaces)
-        if !file.isEmpty, !file.lowercased().hasSuffix(".md") { file += ".md" }
-        return file.isEmpty ? "" : Paths.shared.child(folder: folder.text, name: file)
-    }
+    var assign: String? { form.assign }
+    var name: String { form.name }
+    var path: String { form.target }
 }
 
-/// Every folder of the vault, for the forms.
-func allFolders(_ store: Browser) -> [Exact] {
-    [Exact("")] + ((try? store.folders()) ?? []).sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map(Exact.init)
+extension Form.Kind {
+    var core: any FormKind {
+        switch self {
+        case .task: FormKindTask.shared
+        case .project: FormKindProject.shared
+        case .note: FormKindNote.shared
+        case .move(let version): FormKindMove(version: version)
+        }
+    }
 }

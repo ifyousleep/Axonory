@@ -36,7 +36,7 @@ private val Problem.words get() = when (reason) {
     Reason.STOPPED -> "чтение остановлено"
 }
 
-private const val UNTITLED = "Без названия"
+const val UNTITLED = "Без названия"
 
 /** The title for every list, card and question. The technical name of a file never stands in for it. */
 val KnowledgeNote.displayTitle get() = heading ?: UNTITLED

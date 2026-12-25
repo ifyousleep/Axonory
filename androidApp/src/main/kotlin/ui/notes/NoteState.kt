@@ -2,10 +2,8 @@ package com.ifyou.axonory.ui.notes
 
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
-import com.ifyou.axonory.forms.CardRules
 import com.ifyou.axonory.notes.*
 import com.ifyou.axonory.texts.message
-import com.ifyou.axonory.texts.text
 import com.ifyou.axonory.vault.*
 
 /** What the status line may claim about the text on the screen. */
@@ -81,38 +79,6 @@ internal fun TextFieldValue.withText(next: String): TextFieldValue {
     if (!same) return TextFieldValue(next)
     return TextFieldValue(next, TextRange((selection.start + shift).coerceAtLeast(0),
         (selection.end + shift).coerceAtLeast(0)))
-}
-
-/** The names that only a folder of the user refuses are left to the vault, which knows its own kind. */
-private fun pathProblem(vaultId: String, path: String) =
-    CardRules.pathFlaw(vaultId, path, strict = false, portable = false, board = null, moving = null)?.text
-
-/** One form for a new note and for moving the open one. The core checks the folder and collisions. */
-internal data class PathForm(
-    val initial: String, val moving: Boolean, val input: TextFieldValue, val error: String? = null,
-    /** Where the note lies now. */
-    val current: String? = null
-) {
-    val path get() = input.text.trim()
-    val changed get() = input.text != initial
-    fun problem(vaultId: String) = error ?: pathProblem(vaultId, path)
-    fun ready(vaultId: String) = path.isNotEmpty() && path != current && pathProblem(vaultId, path) == null
-
-    companion object {
-        private fun form(path: String, moving: Boolean) = PathForm(path, moving,
-            TextFieldValue(path, TextRange(path.length - path.substringAfterLast('/').length, path.length - 3)))
-
-        /** The name may be only a proposal. Nothing is renamed until the user agrees. */
-        fun move(id: DocumentId, name: String = id.name) =
-            form(Paths.child(id.folder, name), true).copy(current = id.path)
-
-        fun create(folder: String, files: List<Item>): PathForm {
-            val taken = files.map { it.name.lowercase() }.toSet()
-            val name = generateSequence(1) { it + 1 }.map { if (it == 1) "Новая заметка.md" else "Новая заметка $it.md" }
-                .first { it.lowercase() !in taken }
-            return form(Paths.child(folder, name), false)
-        }
-    }
 }
 
 /** From the nearest folder up to the root. */

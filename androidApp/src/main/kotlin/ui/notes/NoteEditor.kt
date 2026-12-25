@@ -40,6 +40,7 @@ import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.common.Symbol
 import com.ifyou.axonory.ui.common.aboveBar
 import com.ifyou.axonory.ui.common.inset
+import com.ifyou.axonory.window.Route
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 
@@ -92,7 +93,7 @@ internal fun NoteEditor(editor: Editor, doc: Document, beside: Boolean = false) 
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().heightIn(min = if (compact) 48.dp else 56.dp).padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                IconButton(editor.navigator::closeNote, enabled = enabled) {
+                IconButton(editor.navigator::back, enabled = enabled) {
                     // Next to its list the note is put away, there is nowhere to go back to.
                     if (beside) Icon(painterResource(R.drawable.close), "Закрыть заметку") else Icon(painterResource(R.drawable.back), "Назад")
                 }
@@ -152,11 +153,11 @@ private fun Menu(editor: Editor, doc: Document, enabled: Boolean) {
                 open = false
                 action()
             }, enabled = active)
-            if (editor.notes.hasCard) entry("Открыть карточку задачи", enabled, editor.projects::openCard)
+            if (editor.notes.card != null) entry("Открыть карточку задачи", enabled, editor.navigator::openCard)
             entry(if (doc.source) "Скрыть свойства" else "Править свойства", action = editor.notes::toggleSource)
-            entry("Переименовать или перенести", action = editor.notes::moveNote)
-            if (editor.notes.assignable && editor.session.own != null) entry("Проект…") { editor.projects.askProject(doc.version) }
-            if (editor.session.inside) entry("Показать в файлах", enabled) { editor.navigator.reveal(doc.id.path) }
+            entry("Переименовать или перенести", action = editor.forms::move)
+            if (editor.notes.assignable && editor.session.own != null) entry("Проект…") { doc.version?.let(editor.projects::askProject) }
+            if (editor.session.place?.route !is Route.Folder) entry("Показать в файлах", enabled) { editor.navigator.reveal(doc.id.path) }
             entry("Удалить…") { doc.version?.let { editor.trash.send(TrashIntent.Ask(it)) } }
             if (!clean) Text("Свойства, проект, имя, перенос и удаление доступны после сохранения.",
                 Modifier.widthIn(max = 260.dp).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -211,14 +212,14 @@ private fun TroublePanel(editor: Editor, status: NoteStatus, trouble: Trouble, h
                 Trouble.DRAFT -> {
                     primary("Повторить запись черновика", editor.notes::retryDraft)
                     copy()
-                    if (managed) secondary("Сохранить мой текст отдельно", editor.navigator::saveCopy)
+                    if (managed) secondary("Сохранить мой текст отдельно", editor.notes::saveCopy)
                     if (status.leaving) secondary("Закрыть без записи…") { ask(Loss.DISCARD) }
                 }
                 Trouble.CONFLICT -> if (status.own) {
-                    primary("Сохранить мой текст отдельно", editor.navigator::saveCopy)
+                    primary("Сохранить мой текст отдельно", editor.notes::saveCopy)
                     secondary(if (status.missing) "Удалить черновик и запись…" else "Взять версию с диска…") { ask(Loss.DISK) }
                 } else if (status.missing) primary("Убрать запись…") { ask(Loss.DISK) }
-                else primary("Принять версию с диска", editor.navigator::acceptDisk)
+                else primary("Принять версию с диска", editor.notes::acceptDisk)
                 Trouble.SAVE -> {
                     primary("Повторить сохранение", editor.notes::save)
                     copy()
@@ -250,7 +251,7 @@ private fun LossDialog(loss: Loss, editor: Editor, status: NoteStatus, close: ()
         }) },
         confirmButton = { TextButton({
             close()
-            if (disk) editor.navigator.acceptDisk() else editor.navigator.discard()
+            if (disk) editor.notes.acceptDisk() else editor.navigator.discard()
         }) { Text(when {
             !disk -> "Закрыть"
             status.missing -> "Убрать"

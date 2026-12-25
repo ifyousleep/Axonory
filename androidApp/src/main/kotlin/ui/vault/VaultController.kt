@@ -5,36 +5,33 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
-import com.ifyou.axonory.files.Browser
 import com.ifyou.axonory.files.FolderLink
 import com.ifyou.axonory.files.Source
 import com.ifyou.axonory.files.VaultLoss
 import com.ifyou.axonory.files.Vaults
 import com.ifyou.axonory.files.WorkingBrowser
-import com.ifyou.axonory.texts.*
-import com.ifyou.axonory.ui.Checker
-import com.ifyou.axonory.ui.Place
-import com.ifyou.axonory.ui.Request
-import com.ifyou.axonory.ui.Section
-import com.ifyou.axonory.ui.Session
-import com.ifyou.axonory.ui.inbox.InboxController
-import com.ifyou.axonory.ui.inbox.ReviewEntry
-import com.ifyou.axonory.ui.joined
-import com.ifyou.axonory.ui.notes.NoteController
-import com.ifyou.axonory.ui.notes.OpenNote
-import com.ifyou.axonory.ui.projects.ProjectController
-import com.ifyou.axonory.ui.projects.ProjectResult
-import com.ifyou.axonory.ui.projects.loadProject
+import com.ifyou.axonory.files.checked
+import com.ifyou.axonory.texts.summary
 import com.ifyou.axonory.trash.TrashIntent
+import com.ifyou.axonory.ui.Request
+import com.ifyou.axonory.ui.Saved
+import com.ifyou.axonory.ui.Session
+import com.ifyou.axonory.ui.forms.FormController
+import com.ifyou.axonory.ui.inbox.InboxController
+import com.ifyou.axonory.ui.joined
+import com.ifyou.axonory.ui.notes.Mark
+import com.ifyou.axonory.ui.notes.NoteController
+import com.ifyou.axonory.ui.projects.ProjectController
 import com.ifyou.axonory.ui.trash.TrashHeld
-import com.ifyou.axonory.vault.Item
-import com.ifyou.axonory.views.*
+import com.ifyou.axonory.views.BoardController
+import com.ifyou.axonory.views.BoardResult
+import com.ifyou.axonory.window.*
 
 /** The choice of a vault and the place that a new process returns to. */
 internal class VaultController(
     private val session: Session, private val notes: NoteController, private val inbox: InboxController,
-    private val projects: ProjectController, private val trash: TrashHeld, private val checker: Checker, private val device: Vaults, start: Place?
+    private val projects: ProjectController, private val forms: FormController, private val trash: TrashHeld,
+    private val device: Vaults, start: Saved?
 ) {
     private val writer = session.writer
     val busy get() = writer.busy
@@ -48,7 +45,7 @@ internal class VaultController(
     var loss by mutableStateOf<VaultLoss?>(null)
 
     // Stays the answer until a vault is open. The process may end again before that.
-    private var start: Place? = start
+    private var start: Saved? = start
 
     /** An example of notes in a new private vault. */
     fun openExample() = enter(OPENING) { device.fill(Source.Example) }
@@ -77,94 +74,58 @@ internal class VaultController(
         enter(ENTERING, found = true) { device.openIn(tree) }
     }
 
-    private fun enter(error: String, found: Boolean = false, before: Place? = null, find: () -> Vaults.Entered?) {
+    private fun enter(error: String, found: Boolean = false, before: Saved? = null, find: () -> Vaults.Entered?) {
+        session.desk.entering = error
+        session.send(WindowIntent.Enter(Way(found, before, find)))
+    }
+
+    /** The way into the chosen vault. Before is the place that the last process was in. */
+    private inner class Way(private val found: Boolean, private val before: Saved?, private val find: () -> Vaults.Entered?) : Door {
         // The list of vaults is worth showing even when the chosen one does not open.
-        var known: Vaults.Known? = null
-        fun list() = known?.let {
-            ids = it.ids
-            links = it.links
-        }
-        writer.perform(error, {
+        private var known: Vaults.Known? = null
+        private var report = ""
+        private var back: Saved? = null
+
+        override fun open(): Found {
             known = device.known()
-            val entered = find() ?: return@perform null
+            val entered = find() ?: return Found(null)
             val next = entered.browser
-            val items = next.list("")
+            next.notes.list("").checked()
             known = device.known()
-            val nextController = (next as? WorkingBrowser)?.let { BoardController(it.store) }
-            val initial = nextController?.glance(null)
             device.remember(next)
-            val place = before?.takeIf { it.vault == (next as? WorkingBrowser)?.identity }
-            OpenedVault(next, items, entered.report, nextController, initial, place?.let { visit(it, next, nextController) })
-        }, failed = { list() }) { opened ->
+            report = entered.report
+            val working = next as? WorkingBrowser
+            back = before?.takeIf { it.vault == next.key }
+            val place = back?.place ?: Place(if (working == null) Route.Folder("") else Route.Inbox)
+            return Found(Arrival(next, working?.let { BoardController(it.store) }, place,
+                listOfNotNull(back?.let { Place(Route.Folder(it.folder)) }), back?.atNotes.orEmpty(), back?.whole == true,
+                working?.location?.path?.takeIf { found }?.let { "Хранилище открыто: $it." }))
+        }
+
+        override fun leaving() {
+            forget()
+            notes.restore(back?.let { Mark(null, null, TextRange(it.start, it.end), it.anchor) })
+        }
+
+        override fun entered(arrival: Arrival?, lists: BoardResult?) {
             start = null
             list()
-            if (opened != null) {
-                forget()
-                session.enter(opened.browser, opened.controller)
-                notes.showFolder("", opened.files)
-                val initial = opened.initial
-                if (initial != null) session.turn(Section.INBOX)
-                session.lists.show(initial?.board, initial?.board?.project)
-                session.lists.blame(initial?.problem?.path)
-                val path = (opened.browser as? WorkingBrowser)?.location?.path
-                val arrived = "Хранилище открыто: $path.".takeIf { found && initial != null }
-                writer.message = joined(opened.report, initial?.message.orEmpty(),
-                    arrived?.let { text -> initial?.board?.let { "$text ${it.summary}" } ?: text }.orEmpty())
-                opened.visit?.let(::restore)
-                if (initial != null) checker.follow(initial.pending, arrived)
+            val opened = arrival?.greeting?.let { text -> lists?.board?.let { "$text ${it.summary}" } ?: text }
+            if (arrival != null) writer.message = joined(report, writer.message, opened.orEmpty())
+        }
+
+        override fun failed() = list()
+
+        private fun list() {
+            known?.let {
+                ids = it.ids
+                links = it.links
             }
         }
     }
 
-    private data class OpenedVault(
-        val browser: Browser, val files: List<Item>, val report: String,
-        val controller: BoardController?, val initial: BoardResult?, val visit: Visit?
-    )
-
-    private class Visit(val place: Place, val files: List<Item>?, val project: ProjectResult?, val note: OpenNote?)
-
-    /** Called on the worker. A screen that is gone by now is left out. */
-    private fun visit(place: Place, store: Browser, controller: BoardController?): Visit {
-        val working = store as? WorkingBrowser
-        return Visit(place, runCatching { store.list(place.folder) }.getOrNull(),
-            if (place.project == null || working == null) null
-            else controller?.loadProject(working, place.project, place.task),
-            place.note?.let { path ->
-                runCatching {
-                    notes.reopened(store, path, place.source)
-                }.getOrNull()
-            })
-    }
-
-    private fun restore(visit: Visit) {
-        val place = visit.place
-        if (session.workflow != null) session.turn(place.section)
-        if (visit.files != null) session.folder.open(place.folder, visit.files)
-        session.project.enter(place.atNotes)
-        if (place.loose && session.workflow != null) session.project.openLoose()
-        val project = visit.project
-        if (project?.board != null && project.board.project == place.project) {
-            session.lists.show(project.board, place.project)
-            if (project.task == null) session.project.open(place.project)
-            else session.project.openCard(project.task, place.taskFromNote)
-            writer.message = project.error
-        }
-        val row = place.review?.let { id -> session.lists.board?.inbox?.find { it.expected.noteId == id } }
-        if (row != null) session.sorting.open(ReviewEntry(row, session.lists.board?.project))
-        // Without its card or entry the file would lead back to the wrong place.
-        val note = visit.note?.takeIf { (place.task == null || session.project.task != null) && (place.review == null || row != null) }
-        if (note != null) {
-            val text = note.doc.initial
-            notes.show(note, value = TextFieldValue(text,
-                TextRange(place.start.coerceIn(0, text.length), place.end.coerceIn(0, text.length))))
-            notes.anchor = place.anchor.coerceIn(0, text.length)
-        }
-    }
-
-    val place get() = start ?: Place(session.own?.identity, session.section, session.folder.path, session.project.name,
-        session.project.task?.note?.version?.noteId, session.project.cardFromNote, session.sorting.review?.row?.expected?.noteId, writer.document?.id?.path,
-        writer.document?.source == true, writer.draft.selection.start, writer.draft.selection.end, notes.anchor,
-        session.project.loose, session.project.atNotes)
+    val place get() = start ?: Saved(session.storage?.key, session.state.chosen, session.folder, session.atNotes,
+        notes.document?.source == true, notes.mark?.selection?.start ?: 0, notes.mark?.selection?.end ?: 0, notes.mark?.anchor ?: 0)
 
     fun export(tree: Uri) {
         if (writer.busy) return writer.later(Request.EXPORT) { export(tree) }
@@ -200,20 +161,15 @@ internal class VaultController(
 
     /** Nothing that was begun in one vault may go on in the next. */
     private fun forget() {
-        projects.reset()
-        inbox.thought = null
-        notes.pathForm = null
-        trash.send(TrashIntent.Forget)
-        checker.forget()
+        forms.forget()
+        inbox.forget()
+        projects.keep()
+        trash.send(TrashIntent.Keep)
     }
 
     private fun leave() {
         forget()
-        session.enter(null, null)
-        notes.showFolder("", emptyList())
-        session.lists.show(null, null)
-        session.lists.blame(null)
-        session.turn(Section.INBOX)
+        session.send(WindowIntent.Leave)
     }
 
     init {
