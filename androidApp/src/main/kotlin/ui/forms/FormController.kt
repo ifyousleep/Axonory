@@ -84,8 +84,6 @@ internal class FormController(private val session: Session, projects: ProjectCon
     /** Opens what an unconfirmed attempt has made after all. */
     fun open(note: KnowledgeNote) = held.send(FormIntent.Open(note))
     fun close() = held.send(FormIntent.Close)
-    /** Another vault has folders of its own. */
-    fun forget() = held.send(FormIntent.Forget)
 
     private fun tell(label: FormLabel) {
         when (label) {

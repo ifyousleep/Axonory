@@ -7,6 +7,7 @@ import com.ifyou.axonory.vault.Paths
 /** Steps to another place. What does not choose a place belongs to one of the parts. */
 internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Seen, WindowLabel>() {
     val now get() = state
+    private val guests = mutableListOf<() -> Unit>()
     val commands = WindowCommands(this)
     val note = OpenNote(this)
     private val checks = Checks(this)
@@ -35,6 +36,14 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
         WindowIntent.Leave -> entrance.leave()
         is WindowIntent.Written -> note.written(intent.outcome, intent.around)
     }
+
+    /** Another vault comes, or none. What was begun in this one ends here for every store, whatever the platform does. */
+    fun part() {
+        header = false
+        checks.forget()
+        guests.forEach { it() }
+    }
+    fun whenParted(forget: () -> Unit) { guests += forget }
 
     fun see(seen: Seen) = dispatch(seen)
     fun tell(label: WindowLabel) = publish(label)
@@ -188,4 +197,12 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
         desk.show(null, false)
         reload()
     }
+}
+
+/** The steps of a function that works in the vault of the window. Its questions and forms do not outlive that vault. */
+internal abstract class VaultSteps<Intent : Any, State : Any, Message : Any, Label : Any>(
+    protected val window: WindowSteps
+) : Steps<Intent, State, Message, Label>() {
+    init { window.whenParted { forget() } }
+    protected abstract fun forget()
 }

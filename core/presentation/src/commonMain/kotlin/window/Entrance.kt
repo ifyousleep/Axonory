@@ -12,7 +12,7 @@ internal class Entrance(private val window: WindowSteps, private val checks: Che
             if (found == null) return@run door.entered(null, null)
             val (arrival, screen) = found
             door.leaving()
-            checks.forget()
+            window.part()
             window.see(Seen.Entered(arrival))
             window.show(screen, kept = true)
             if (window.now.reading != null) checks.greeting = arrival.greeting
@@ -21,7 +21,7 @@ internal class Entrance(private val window: WindowSteps, private val checks: Che
     }
 
     fun leave() {
-        checks.forget()
+        window.part()
         window.desk.show(null, false)
         window.see(Seen.Left)
     }

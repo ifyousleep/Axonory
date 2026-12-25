@@ -21,7 +21,7 @@ final class Editor {
         inbox = InboxController(session)
         forms = FormController(session, notes, projects, inbox)
         trash = TrashHeld(session)
-        vaults = VaultController(session, notes, inbox, forms)
+        vaults = VaultController(session, notes, inbox)
         vaults.select(.restore)
     }
 

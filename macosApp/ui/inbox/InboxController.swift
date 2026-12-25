@@ -100,9 +100,10 @@ typealias InboxHeld = Held<any InboxIntent, InboxState, any InboxLabel>
         composed(false)
     }
 
-    /// Another vault has an Inbox of its own. A thought typed after the choice of the vault stays in the panel.
-    func enter(leaving left: String) {
-        held.send(InboxIntentEnter(left: left))
+    /// Another vault was chosen. A thought typed after that stays in the panel.
+    func giveUp() { held.send(InboxIntentGiveUp.shared) }
+    /// The shared store has taken the old thought away.
+    func entered() {
         if !composing { composed(false) }
     }
 

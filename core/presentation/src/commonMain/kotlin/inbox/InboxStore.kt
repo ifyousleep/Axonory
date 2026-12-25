@@ -57,8 +57,8 @@ sealed interface InboxIntent {
     /** Null forgets the fields. */
     class Edit(val id: String, val review: Review?) : InboxIntent
     class File(val id: String) : InboxIntent
-    /** Another vault has an Inbox of its own. A thought typed after the choice of the vault stays. */
-    class Enter(val left: String) : InboxIntent
+    /** The user has chosen another vault and gives up the present text. What is typed until the vault opens stays. */
+    data object GiveUp : InboxIntent
 }
 
 sealed interface InboxLabel {
@@ -122,8 +122,10 @@ private sealed interface Noted {
     class Entered(val thought: Thought) : Noted
 }
 
-private class InboxSteps(private val window: WindowSteps) : Steps<InboxIntent, InboxState, Noted, InboxLabel>() {
+private class InboxSteps(window: WindowSteps) : VaultSteps<InboxIntent, InboxState, Noted, InboxLabel>(window) {
     private val desk = window.desk
+    /** The text that the user has given up for another vault. */
+    private var given: String? = null
     private val thought get() = state.thought
     private fun think(next: Thought) = dispatch(Noted.Thinks(next))
 
@@ -136,10 +138,14 @@ private class InboxSteps(private val window: WindowSteps) : Steps<InboxIntent, I
         InboxIntent.Drop -> think(Thought())
         is InboxIntent.Edit -> dispatch(Noted.Reviewed(intent.id, intent.review))
         is InboxIntent.File -> file(intent.id)
-        is InboxIntent.Enter -> {
-            val text = thought.text.takeUnless { it == intent.left }.orEmpty()
-            dispatch(Noted.Entered(Thought(thought.open && text.isNotEmpty(), text)))
-        }
+        InboxIntent.GiveUp -> given = thought.text
+    }
+
+    /** Another vault has an Inbox of its own. */
+    override fun forget() {
+        val text = thought.text.takeUnless { given == null || it == given }.orEmpty()
+        given = null
+        dispatch(Noted.Entered(Thought(thought.open && text.isNotEmpty(), text)))
     }
 
     /** Leaves the window alone: the open note keeps its text, cursor and undo history. */

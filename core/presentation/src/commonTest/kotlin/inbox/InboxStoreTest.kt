@@ -146,11 +146,19 @@ class InboxStoreTest {
     @Test fun anotherVaultKeepsOnlyWhatWasTypedLater() {
         open()
         send(InboxIntent.Compose(true))
-        send(InboxIntent.Type("мысль"))
+        send(InboxIntent.Type("мысл"))
         send(InboxIntent.Edit("a", Review()))
-        send(InboxIntent.Enter(left = "мысл"))
+        send(InboxIntent.GiveUp)
+        send(InboxIntent.Type("мысль"))
+        window.enter()
         assertEquals(InboxState(Thought(true, "мысль")), state)
-        send(InboxIntent.Enter(left = "мысль"))
+        send(InboxIntent.GiveUp)
+        window.enter()
+        assertEquals(InboxState(), state)
+        // Nobody was asked, so nothing may reach the next vault.
+        send(InboxIntent.Compose(true))
+        send(InboxIntent.Type("мысль"))
+        window.enter()
         assertEquals(InboxState(), state)
     }
 }

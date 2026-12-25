@@ -58,9 +58,6 @@ typealias FormHeld = Held<any FormIntent, FormState, any FormLabel>
         }
     }
 
-    /// Another vault has folders of its own.
-    func enter() { held.send(FormIntentForget.shared) }
-
     func propose(_ kind: Form.Kind, title: String = "", assign: String? = nil) {
         held.send(FormIntentPropose(kind: kind.core, title: title, assign: assign, custom: nil))
     }
