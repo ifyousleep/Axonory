@@ -26,7 +26,8 @@ sealed interface TrashIntent {
     class Aim(val target: Version?) : TrashIntent
     data object Delete : TrashIntent
     class AskPurge(val item: Trashed) : TrashIntent
-    class Purge(val item: Trashed) : TrashIntent
+    /** Erases the note of the open question. Without the question nothing is erased. */
+    data object Purge : TrashIntent
     class Restore(val item: Trashed) : TrashIntent
     /** Closes both questions. */
     data object Keep : TrashIntent
@@ -52,7 +53,7 @@ private class TrashSteps(private val window: WindowSteps) : Steps<TrashIntent, T
         is TrashIntent.Aim -> state.removing?.let { dispatch(Question(it.copy(target = intent.target))) } ?: Unit
         TrashIntent.Delete -> state.removing?.let { change(Attempt.DELETE, Delete(it.version, it.target), it) } ?: Unit
         is TrashIntent.AskPurge -> dispatch(Question(purging = intent.item))
-        is TrashIntent.Purge -> change(Attempt.CHANGE_TRASH, Purge(intent.item.version))
+        TrashIntent.Purge -> state.purging?.let { change(Attempt.CHANGE_TRASH, Purge(it.version)) } ?: Unit
         is TrashIntent.Restore -> change(Attempt.CHANGE_TRASH, Restore(intent.item.version))
         TrashIntent.Keep -> dispatch(Question())
     }
@@ -76,6 +77,6 @@ private class TrashSteps(private val window: WindowSteps) : Steps<TrashIntent, T
     private fun change(attempt: Attempt, command: Removal, removing: Removing? = null) {
         if (window.desk.busy) return
         dispatch(Question())
-        window.remove(attempt, command, removing)
+        window.commands.remove(attempt, command, removing)
     }
 }

@@ -1,0 +1,89 @@
+package com.ifyou.axonory.window
+
+import com.ifyou.axonory.presentation.*
+import com.ifyou.axonory.trash.*
+import com.ifyou.axonory.views.*
+import com.ifyou.axonory.workflow.*
+
+/** Commands of the core and where the window goes after them. The stores of all functions run them here. */
+internal class WindowCommands(private val window: WindowSteps) {
+    /** Runs one command. The window moves to the next place only when the core has confirmed it.
+     * Proof finds what an unconfirmed command has done after all. An open text stays although its row leaves the list. */
+    fun run(
+        change: WorkflowCommand, to: Place? = null, attempt: Attempt = Attempt.CHANGE, stays: Boolean = false,
+        proof: (Backlog) -> Boolean = { false }, failed: () -> Unit = {}, done: (refused: BoardResult?) -> Unit = {}
+    ) {
+        val place = window.now.place ?: return
+        val scenarios = window.now.scenarios ?: return
+        val reader = window.reader() ?: return
+        val next = to ?: place
+        val whole = window.desk.document?.source == true && next == place
+        val scope = window.now.scope
+        window.desk.run(attempt, {
+            val first = scenarios.show(next.project ?: scope, change)
+            val result = if (first.board == null) scenarios.glance(place.project ?: scope) else first
+            val rejected = !first.confirmed && result.board?.let(proof) != true
+            // The command is over by now. Trouble with the lists must not look like its failure.
+            Triple(result, rejected, reader.again(result, if (rejected) place else next, whole))
+        }, failed) { (result, rejected, screen) ->
+            if (rejected && window.desk.document != null) window.see(Seen.Accepted(result)) // the open note stays as it is, together with its cursor
+            else if (screen != null) window.show(screen, kept = window.desk.document != null && next == place, stays = stays)
+            else {
+                window.see(Seen.Accepted(result))
+                window.tell(WindowLabel.Unread)
+            }
+            if (rejected) window.tell(WindowLabel.Refused(change, result))
+            done(result.takeIf { rejected })
+        }
+    }
+
+    /** Something was written while the window stayed where it is. */
+    fun beside(result: BoardResult, files: Listing?) {
+        window.see(Seen.Accepted(result))
+        if (files != null && window.now.place?.route is Route.Folder) window.see(Seen.Listed(files))
+        window.see(Seen.Settled(window.desk.document != null))
+    }
+
+    /** A note leaves the lists or comes back. */
+    fun remove(attempt: Attempt, command: Removal, removing: Removing?) {
+        val place = window.now.place ?: return
+        val scenarios = window.now.scenarios ?: return
+        if (window.desk.busy) return
+        val reader = window.reader() ?: return
+        val next = if (removing != null) after(removing, place) else after(command, place)
+        val scope = window.now.scope
+        window.see(Seen.Blamed(null))
+        window.quiet()
+        window.desk.run(attempt, {
+            val removed = scenarios.remove(next.project ?: scope, command)
+            removed to reader.again(removed.result, if (removed.done) next else place)
+        }) { (removed, screen) ->
+            if (!removed.done && window.desk.document != null) window.see(Seen.Accepted(removed.result))
+            else if (screen != null) window.show(screen)
+            else {
+                window.desk.show(null, false)
+                window.see(Seen.Accepted(removed.result))
+                window.see(Seen.Placed(place.copy(pick = null, source = false)))
+            }
+            if (removed.done) window.focus(Column.LIST)
+            window.tell(WindowLabel.Gone(removed, command))
+        }
+    }
+
+    private fun after(removing: Removing, place: Place): Place {
+        val impact = removing.impact
+        return when {
+            impact != null && place.project == impact.project -> if (!window.now.columns) Place(Route.Projects) else
+                Place(Route.Project(impact.targets.find { it.version == removing.target }?.project ?: impact.project))
+            place.card == removing.version.noteId -> place.from?.takeIf { place.route != Route.Trash }?.list ?: window.now.without(place)
+            place.pick == Pick.Note(removing.version.address.path) -> place.list
+            else -> place
+        }
+    }
+
+    private fun after(command: Removal, place: Place): Place {
+        val id = (command as? Restore)?.expected?.noteId ?: (command as? Purge)?.expected?.noteId
+        // A row may be restored from its menu while another one is selected.
+        return if (id != null && place.card == id) window.now.without(place) else place
+    }
+}

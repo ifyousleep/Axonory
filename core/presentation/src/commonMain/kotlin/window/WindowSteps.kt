@@ -1,0 +1,191 @@
+package com.ifyou.axonory.window
+
+import com.ifyou.axonory.notes.Document
+import com.ifyou.axonory.presentation.*
+import com.ifyou.axonory.vault.Paths
+
+/** Steps to another place. What does not choose a place belongs to one of the parts. */
+internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Seen, WindowLabel>() {
+    val now get() = state
+    val commands = WindowCommands(this)
+    val note = OpenNote(this)
+    private val checks = Checks(this)
+    private val entrance = Entrance(this, checks)
+
+    override fun executeIntent(intent: WindowIntent) = when (intent) {
+        is WindowIntent.Go -> go(intent.place, intent.focus)
+        WindowIntent.Back -> back()
+        is WindowIntent.Turn -> state.start(intent.area)?.let { go(it, Column.LIST) } ?: Unit
+        is WindowIntent.Open -> open(intent.path)
+        WindowIntent.Flip -> state.place?.takeIf { state.flips && !desk.busy }?.let { go(it.copy(source = !it.source), Column.DETAIL) } ?: Unit
+        is WindowIntent.Reveal -> reveal(intent.path)
+        WindowIntent.CloseFiles -> if (state.place?.route !is Route.Folder) see(Seen.Hidden)
+            else go(state.last[Area.PROJECTS] ?: Place(Route.Inbox), Column.LIST) { see(Seen.Hidden) }
+        WindowIntent.Reload -> reload()
+        WindowIntent.Discard -> discard()
+        is WindowIntent.Expand -> see(Seen.Expanded(intent.folder, intent.open))
+        is WindowIntent.Filter -> see(Seen.Tagged(intent.tag))
+        is WindowIntent.Focus -> focus(intent.column)
+        WindowIntent.Quiet -> quiet()
+        WindowIntent.Returned -> see(Seen.Returned)
+        is WindowIntent.Look -> checks.look(intent.returned)
+        WindowIntent.Stop -> checks.stop()
+        WindowIntent.Resume -> checks.resume()
+        is WindowIntent.Enter -> entrance.enter(intent.door)
+        WindowIntent.Leave -> entrance.leave()
+        is WindowIntent.Written -> note.written(intent.outcome, intent.around)
+    }
+
+    fun see(seen: Seen) = dispatch(seen)
+    fun tell(label: WindowLabel) = publish(label)
+    fun focus(column: Column?) = see(Seen.Wanted(column))
+    fun quiet() = see(Seen.Quiet)
+
+    fun reader() = state.vault?.let { Reader(it.notes, state.scenarios, state.columns, state.board, state.scope) }
+
+    /** The file that a card was opened from was shown with its header. */
+    private var header = false
+
+    fun go(place: Place, focus: Column? = null, revealed: String? = null, then: () -> Unit = {}) = desk.next {
+        val next = place.whole
+        val here = state.place
+        val reader = reader() ?: return@next
+        val open = desk.document
+        if (next == here && (state.columns || open != null)) {
+            focus?.let { focus(it) }
+            return@next then()
+        }
+        val returns = here?.from == next
+        if (next.from == here && here != null) header = open?.source == true
+        val whole = returns && header
+        if (!state.columns) quiet()
+        val origin = if (next.source || next.pick is Pick.Note) null else revealed ?: origin(here, next, open)
+        fun shown(screen: Screen) {
+            show(screen, origin = origin, revealed = revealed, kept = returns)
+            focus?.let { focus(it) }
+            then()
+        }
+        if (ready(next)) {
+            desk.message = ""
+            return@next shown(Screen(next))
+        }
+        // Entering a list shows it at once and then looks for edits from outside. Moving inside it does not.
+        val look = if (next.route is Route.Folder || state.columns && here?.route == next.route) Look.NONE else Look.GLANCE
+        val leaving = !state.columns && open != null
+        desk.run(attempt(next), { reader.read(next, look, whole = whole, leaving = leaving) }) { shown(it) }
+    }
+
+    /** The lists behind a row are still there when nothing was open above them, and so are both lists of a project.
+     * The same list is read again. */
+    private fun ready(next: Place): Boolean {
+        val here = state.place ?: return false
+        val project = next.project
+        if (state.columns || next == here || desk.document != null || state.board == null || project != null && state.board?.project != project) return false
+        return when (next.route) {
+            Route.Inbox -> here.route == Route.Inbox && !next.source
+            Route.Projects, is Route.Project, is Route.Notes, Route.Loose -> next.pick == null &&
+                (here.back(true) == next || here.pick == null && project != null && here.project == project)
+            else -> false
+        }
+    }
+
+    private fun origin(here: Place?, next: Place, open: Document?): String? {
+        if (next.route !is Route.Folder) return open?.version?.noteId
+        val folder = (here?.route as? Route.Folder)?.path
+        return open?.id?.name ?: folder?.takeIf { it.isNotEmpty() && Paths.parent(it) == next.route.path }?.substringAfterLast('/')
+    }
+
+    fun attempt(next: Place) = when {
+        next.pick is Pick.Note -> Attempt.OPEN_NOTE
+        next.opensText && next.source -> Attempt.OPEN_NOTE
+        next.source -> Attempt.OPEN_FILE
+        next.route is Route.Folder -> Attempt.OPEN_FOLDER
+        next.route == Route.Trash -> Attempt.READ_TRASH
+        next.route is Route.Project && next.pick != null -> Attempt.OPEN_CARD
+        next.project != null -> Attempt.OPEN_PROJECT
+        next.route == Route.Loose -> Attempt.OPEN_LOOSE
+        else -> Attempt.READ_LISTS
+    }
+
+    private fun back() {
+        if (!desk.busy) state.place?.back(state.working)?.let { go(it) }
+    }
+
+    private fun open(path: String) {
+        if (path == desk.document?.id?.path) return
+        val place = state.place
+        val id = if (place?.project != null || place?.route == Route.Loose)
+            state.board?.let { board -> board.rows(if (place.opensText) place.route else Route.Notes(place.project!!), null).find { board.note(it)?.path == path } }
+        else null
+        go(when {
+            id == null || place == null -> Place(Route.Folder(Paths.parent(path)), Pick.Note(path))
+            place.opensText -> Place(place.route, Pick.Card(id))
+            else -> Place(Route.Notes(place.project!!), Pick.Card(id))
+        })
+    }
+
+    private fun reveal(path: String) {
+        val folder = Route.Folder(Paths.parent(path))
+        if (state.columns) go(Place(folder, Pick.Note(path)), Column.DETAIL) else go(Place(folder), revealed = path.substringAfterLast('/'))
+    }
+
+    /** Again looks for edits from outside, which a check has just done. */
+    fun show(screen: Screen, again: Boolean = true, origin: String? = null, revealed: String? = null, kept: Boolean = false, stays: Boolean = false) {
+        see(Seen.Shown(screen, origin, revealed, stays))
+        val place = state.place
+        val page = screen.page.takeIf { place?.pick != null }
+        desk.show(page, kept)
+        val result = screen.result
+        if (result != null) publish(WindowLabel.Read(result, page != null))
+        val miss = screen.miss ?: when {
+            result?.board == null || place == null -> null
+            screen.place.project != null && place.project == null -> Miss.PROJECT
+            screen.place.card == null || place.card != null -> null
+            screen.place.route == Route.Inbox -> Miss.ENTRY
+            else -> Miss.TASK
+        }
+        if (miss != null) publish(WindowLabel.Missed(miss, screen.path))
+        // Lists that cannot be read have just been tried with every file. Another look would fail and lead here again.
+        if (result != null && (again && result.board != null || result.pending)) checks.look()
+    }
+
+    /** Unsaved text comes back from its draft and may turn out to be in conflict. */
+    private fun reload() {
+        val reader = reader() ?: return
+        val place = state.place ?: return
+        if (desk.busy) return
+        val text = desk.text()
+        // The open note is read separately.
+        val lists = place.copy(source = false, pick = place.pick.takeUnless { it is Pick.Note || place.opensText })
+        see(Seen.Blamed(null))
+        val document = desk.document
+        val own = desk.locked
+        // The first reading shows its progress instead.
+        val look = if (state.columns && state.reading == null) Look.FILES else Look.GLANCE
+        if (state.reading?.stopped == true) see(Seen.Progress(state.reading?.copy(stopped = false)))
+        desk.run(Attempt.READ_LISTS, {
+            val screen = reader.read(lists, look)
+            fun again() = document?.let { runCatching { reader.page(it.id.path, it.source) }.getOrNull() }
+            val fresh = again()
+            // The file is gone, and only this session still knows its header. A draft that differs keeps both.
+            val alone = document != null && fresh != null && fresh.document.missing && !fresh.document.hasDraft && !document.missing
+            screen to if (alone && document.checkpoint(text + "\n")) again() else fresh
+        }) { (screen, fresh) ->
+            see(Seen.Took(screen))
+            if (place.source && !own && state.settled(place).pick == null) desk.show(null, false)
+            see(Seen.Placed(state.held(place, desk.document != null)))
+            screen.result?.let { publish(WindowLabel.Read(it, desk.document != null)) }
+            if (state.reading != null || !state.columns) checks.look()
+            if (fresh != null && desk.document != null) desk.refresh(fresh)
+        }
+    }
+
+    private fun discard() {
+        if (desk.busy) return
+        val place = state.place
+        // Behind the text there is a card, unless the row is a note.
+        if (place != null) see(Seen.Placed(if (!place.source || place.opensText) place.list else place.copy(source = false)))
+        desk.show(null, false)
+        reload()
+    }
+}

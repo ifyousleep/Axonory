@@ -1095,7 +1095,10 @@ precondition(editor.session.place?.route == .project(Exact("Дом")) && editor.
 // Purging takes one entry and leaves the rest.
 editor.navigator.go(.trash); rest(editor)
 precondition(editor.session.trash?.count == 2)
-editor.trash.send(TrashIntentPurge(item: editor.session.trash![0])); rest(editor)
+editor.trash.send(TrashIntentPurge.shared); rest(editor)
+precondition(editor.session.trash?.count == 2) // nobody was asked
+editor.trash.send(TrashIntentAskPurge(item: editor.session.trash![0])); rest(editor)
+editor.trash.send(TrashIntentPurge.shared); rest(editor)
 precondition(editor.session.trash?.count == 1 && visible().count == 3)
 
 // A vault in a folder is only disconnected. Its draft waits on this Mac.

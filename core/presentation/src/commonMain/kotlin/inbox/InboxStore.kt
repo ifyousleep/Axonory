@@ -161,7 +161,7 @@ private class InboxSteps(private val window: WindowSteps) : Steps<InboxIntent, I
             val files = (place.route as? Route.Folder)?.let { runCatching { reader.files(it.path) }.getOrNull() }
             Triple(first.captured, if (first.board == null) reader.glance(place.project)!! else first, files)
         }) { (captured, result, files) ->
-            window.beside(result, files)
+            window.commands.beside(result, files)
             if (!captured) return@safely refuse(result)
             // Only the text that was sent goes away.
             think(if (thought.text == command.text) Thought() else thought.copy(unsent = null))
@@ -191,7 +191,7 @@ private class InboxSteps(private val window: WindowSteps) : Steps<InboxIntent, I
         val project = sorting.review(id).project!!
         window.see(Seen.Blamed(null))
         window.quiet()
-        window.run(command, now.without(place)) { refused ->
+        window.commands.run(command, now.without(place)) { refused ->
             if (refused == null) {
                 dispatch(Noted.Reviewed(id, null, receiver = project))
                 window.see(Seen.Told(Relocated(id, project, task, bare = false)))

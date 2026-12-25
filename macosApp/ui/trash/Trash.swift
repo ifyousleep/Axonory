@@ -64,7 +64,7 @@ struct Farewells: ViewModifier {
             .alert("Удалить «\(editor.trash.state.purging?.displayTitle ?? "")» навсегда?",
                    isPresented: Binding(get: { editor.trash.state.purging != nil }, set: { if !$0 { editor.trash.send(TrashIntentKeep.shared) } }),
                    presenting: editor.trash.state.purging) { item in
-                Button("Удалить навсегда", role: .destructive) { editor.trash.send(TrashIntentPurge(item: item)) }
+                Button("Удалить навсегда", role: .destructive) { editor.trash.send(TrashIntentPurge.shared) }
                 Button("Отмена", role: .cancel) {}
             } message: { _ in Text("Текст и его предыдущая версия будут стёрты. Вернуть их будет нельзя.") }
     }

@@ -74,7 +74,7 @@ internal fun TrashScreen(editor: Editor) {
         AlertDialog(onDismissRequest = { send(TrashIntent.Keep) },
             title = { Text("Удалить «${item.displayTitle}» навсегда?") },
             text = { Text("Текст и его предыдущая версия будут стёрты. Вернуть их будет нельзя.") },
-            confirmButton = { TextButton({ send(TrashIntent.Purge(item)) }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+            confirmButton = { TextButton({ send(TrashIntent.Purge) }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
                 Text("Удалить навсегда")
             } },
             dismissButton = { TextButton({ send(TrashIntent.Keep) }) { Text("Отмена") } })

@@ -1,0 +1,89 @@
+package com.ifyou.axonory.window
+
+import com.ifyou.axonory.views.BoardResult
+
+/** What a step has learned. Only the reducer below turns it into a new state. */
+internal sealed interface Seen {
+    class Entered(val arrival: Arrival) : Seen
+    data object Left : Seen
+    /** A step has succeeded. Origin is the row that the window comes back from. */
+    class Shown(val screen: Screen, val origin: String? = null, val revealed: String? = null, val stays: Boolean = false) : Seen
+    /** Read again, the window stays where it is. */
+    class Took(val screen: Screen) : Seen
+    class Placed(val place: Place) : Seen
+    /** The files have changed while nobody was waiting. */
+    class Settled(val open: Boolean) : Seen
+    class Accepted(val result: BoardResult) : Seen
+    class Listed(val files: Listing) : Seen
+    class Progress(val reading: Reading?) : Seen
+    class Expanded(val folder: String, val open: Boolean) : Seen
+    data object Hidden : Seen
+    class Tagged(val tag: String?) : Seen
+    class Wanted(val column: Column?) : Seen
+    class Told(val moved: Relocated?) : Seen
+    class Captured(val id: String) : Seen
+    data object Quiet : Seen
+    class Blamed(val blame: Blame?) : Seen
+    class Preferred(val project: String, val notes: Boolean) : Seen
+    data object Returned : Seen
+}
+
+internal fun WindowState.reduce(seen: Seen): WindowState = when (seen) {
+    is Seen.Entered -> WindowState(seen.arrival.vault, seen.arrival.board, columns = columns, atNotes = seen.arrival.atNotes,
+        last = seen.arrival.others.associateBy { it.route.area })
+    Seen.Left -> WindowState(columns = columns)
+    is Seen.Shown -> shown(seen.screen, seen.stays).copy(origin = seen.origin, revealed = seen.revealed)
+    is Seen.Took -> took(seen.screen)
+    is Seen.Placed -> placed(seen.place)
+    is Seen.Settled -> place?.let { copy(place = held(it, seen.open)) } ?: this
+    is Seen.Accepted -> accepted(seen.result)
+    is Seen.Listed -> copy(files = seen.files)
+    is Seen.Progress -> copy(reading = seen.reading)
+    is Seen.Expanded -> copy(expanded = if (seen.open) expanded + seen.folder else expanded - seen.folder)
+    Seen.Hidden -> copy(browsing = false)
+    is Seen.Tagged -> copy(tag = seen.tag)
+    is Seen.Wanted -> copy(wanted = seen.column)
+    is Seen.Told -> copy(moved = seen.moved)
+    is Seen.Captured -> copy(captured = seen.id)
+    Seen.Quiet -> copy(moved = null, captured = null)
+    is Seen.Blamed -> copy(trouble = seen.blame)
+    is Seen.Preferred -> copy(atNotes = if (seen.notes) atNotes + seen.project else atNotes - seen.project)
+    Seen.Returned -> copy(origin = null)
+}
+
+private fun WindowState.accepted(result: BoardResult) = copy(
+    board = result.board, refusal = result.refusal, failure = result.takeIf { it.board == null && !it.pending },
+    reading = if (result.pending) reading ?: Reading() else null,
+    scope = if (columns) null else result.board?.project ?: scope
+)
+
+private fun WindowState.took(screen: Screen) = (screen.result?.let { accepted(it) } ?: this)
+    .copy(details = screen.details, trash = screen.trash, branches = screen.branches ?: branches, files = screen.files)
+
+private fun WindowState.shown(screen: Screen, stays: Boolean): WindowState {
+    val turned = screen.place.route != place?.route
+    val next = copy(moved = moved.takeUnless { turned }, tag = tag.takeUnless { turned },
+        trouble = trouble.takeIf { screen.place == place }).took(screen)
+    // Unsaved text stays in sight even when its file has left the list.
+    val to = if (screen.place.source && (screen.page?.document?.unsettled == true || stays && screen.page != null)) screen.place else next.settled(screen.place)
+    // A new note may lack the tag, and its row has to be in sight.
+    val hidden = next.tag?.let { tag -> to.card?.let { next.board?.note(it) }?.let { tag !in it.tags } } == true
+    return next.placed(to).visited(to.route).let { if (hidden) it.copy(tag = null) else it }
+}
+
+private fun WindowState.placed(to: Place) = copy(place = to, chosen = to,
+    last = if (to.route in listOf(Route.Problems, Route.Trash, Route.Loose)) last else last + (to.route.area to to))
+
+/** How a list was left decides how it opens again. */
+private fun WindowState.visited(route: Route) = when (route) {
+    is Route.Notes -> copy(atNotes = atNotes + route.name)
+    is Route.Project -> copy(atNotes = atNotes - route.name)
+    is Route.Folder -> copy(browsing = true, expanded = expanded + above(route.path))
+    else -> this
+}
+
+/** An open source keeps its row while it is in the window. */
+internal fun WindowState.held(place: Place, open: Boolean): Place {
+    val next = settled(place)
+    return if (place.source && open && next.pick == null) place else next
+}
