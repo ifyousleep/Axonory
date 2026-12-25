@@ -35,6 +35,8 @@ struct Middle: View {
             Group {
                 if let failure = editor.session.failure, !editor.session.showsFiles {
                     unavailable(failure)
+                } else if let reading = editor.session.reading, !editor.session.showsFiles, editor.session.place?.route != .trash {
+                    ReadingView(reading: reading, checker: editor.checker)
                 } else {
                     List(selection: pick) { rows }
                         // A row inserted at the top keeps the default height, so it must be the real one.
@@ -73,7 +75,7 @@ struct Middle: View {
                         } primaryAction: { _ = enter($0.first) }
                         .overlay {
                             if editor.session.place?.route == .inbox, editor.session.board?.blank == true { start }
-                            else if editor.session.place?.route == .inbox, editor.session.board?.inbox.isEmpty == true { filed }
+                            else if editor.session.place?.route == .inbox, editor.session.board != nil, editor.session.lists.inbox.isEmpty { filed }
                             else if let text = empty { ContentUnavailableView(text.0, systemImage: text.1) }
                         }
                 }
@@ -176,33 +178,31 @@ struct Middle: View {
     @ViewBuilder private var rows: some View {
         switch editor.session.place?.route {
         case .inbox:
-            ForEach(editor.session.board?.inbox ?? [], id: \.expected.noteId) { row in
+            ForEach(editor.session.lists.inbox, id: \.expected.noteId) { row in
                 ThoughtRow(row: row).tag(Pick.card(row.expected.noteId))
             }
         case .project:
-            if let board = editor.session.listed {
+            if editor.session.listed != nil {
                 // Only the groups with tasks: an empty one would leave its gap above the next.
-                ForEach([("Открытые", board.openTasks), ("Готово", board.doneTasks)].filter { !$0.1.isEmpty }, id: \.0) {
-                    tasks($0.0, $0.1, board)
-                }
+                ForEach(editor.session.lists.tasks.filter { !$0.notes.isEmpty }, id: \.title) { tasks($0.title, $0.notes) }
             }
         case .notes:
             if let board = editor.session.listed { notes(board) }
         case .loose:
             Section {
-                ForEach(TextsKt.looseRows(notes: editor.session.board?.loose ?? []), id: \.note.version.noteId) { line($0) }
+                ForEach(editor.session.lists.loose, id: \.note.version.noteId) { line($0) }
             } footer: {
                 Text("Перетащите заметку на проект или выберите его в её меню. Файл останется на месте.").font(.callout).foregroundStyle(.secondary)
                     .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
             }
         case .problems:
-            ForEach(editor.session.board?.problems ?? [], id: \.self) {
+            ForEach(editor.session.lists.problems, id: \.self) {
                 Text(verbatim: $0).textSelection(.enabled).padding(.vertical, 5)
             }
         case .trash:
             ForEach(editor.session.trash ?? [], id: \.version.noteId) { TrashRow(item: $0).tag(Pick.card($0.version.noteId)) }
         case .folder(let folder):
-            ForEach(TextsKt.fileRows(items: editor.session.files), id: \.item.key) { line in
+            ForEach(editor.session.fileRows, id: \.item.key) { line in
                 let item = line.item
                 let path = Exact(Paths.shared.child(folder: folder.text, name: item.name))
                 let row = FileLine(title: line.title, detail: line.detail, symbol: item.directory ? "folder" : "doc.text", folder: item.directory, draft: draft(item, path))
@@ -234,15 +234,15 @@ struct Middle: View {
     /// The description first, then the notes by folder. A single folder needs no name.
     @ViewBuilder private func notes(_ board: Backlog) -> some View {
         let tag = editor.session.tag.flatMap { board.tags.contains($0) ? $0 : nil }
-        let groups = board.filed(tag: tag)
+        let groups = editor.session.lists.notes(tag)
         if tag == nil {
             ForEach(Session.about(board), id: \.version.noteId) {
                 line(NoteRow(note: $0, title: "Описание проекта", detail: $0.path), "doc")
             }
         }
         ForEach(groups, id: \.folder) { group in
-            Section("\(groups.count == 1 ? "Заметки" : TextsKt.folderTitle(folder: group.folder)) · \(group.notes.count)") {
-                ForEach(TextsKt.noteRows(notes: group.notes), id: \.note.version.noteId) { line($0) }
+            Section("\(groups.count == 1 ? "Заметки" : TextsKt.folderTitle(folder: group.folder)) · \(group.rows.count)") {
+                ForEach(group.rows, id: \.note.version.noteId) { line($0) }
             }
         }
         if groups.isEmpty {
@@ -253,15 +253,30 @@ struct Middle: View {
         }
     }
 
-    private func tasks(_ title: String, _ rows: [TaskRow], _ board: Backlog) -> some View {
-        let notes = rows.compactMap { board.note(id: $0.change.expected.noteId) }
-        let titles = Dictionary(grouping: (board.openTasks + board.doneTasks)
-            .compactMap { board.note(id: $0.change.expected.noteId)?.displayTitle }.map(Exact.init), by: { $0 })
-        return Section("\(title) · \(notes.count)") {
+    private func tasks(_ title: String, _ notes: [KnowledgeNote]) -> some View {
+        Section("\(title) · \(notes.count)") {
             ForEach(notes, id: \.version.noteId) { note in
-                TaskLine(note: note, twin: titles[Exact(note.displayTitle)]?.count ?? 0 > 1, editor: editor).tag(Pick.card(note.version.noteId))
+                TaskLine(note: note, twin: editor.session.lists.twins.contains(Exact(note.displayTitle)), editor: editor).tag(Pick.card(note.version.noteId))
             }
         }
+    }
+}
+
+/// The lists come only as a whole. Until then the files, a new thought and the other vaults are at hand.
+private struct ReadingView: View {
+    let reading: Reading
+    let checker: Checker
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text(TextsKt.readingText(done: Int32(reading.done), total: Int32(reading.total), stopped: reading.stopped))
+                .foregroundStyle(.secondary).multilineTextAlignment(.center).monospacedDigit()
+            if reading.total > 0 { ProgressView(value: Double(reading.done), total: Double(reading.total)) }
+            else if !reading.stopped { ProgressView().controlSize(.small) }
+            if reading.stopped { Button("Продолжить", action: checker.resume).buttonStyle(.borderedProminent) }
+            else { Button("Остановить", action: checker.stop) }
+        }
+        .frame(maxWidth: 260).padding(20).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

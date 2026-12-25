@@ -9,8 +9,7 @@ import kotlin.test.*
 import kotlin.uuid.Uuid
 
 class WorkingTest {
-    internal class Disk(override val visible: Boolean = false) : WorkingFiles {
-        override val identity = Uuid.random().toString()
+    internal class Disk(override val visible: Boolean = false, override val identity: String = Uuid.random().toString()) : WorkingFiles {
         override fun mkdir(path: String) = Status.OK
         val files = mutableMapOf<String, String>()
         var fail: (String) -> Boolean = { false }
@@ -90,7 +89,7 @@ class WorkingTest {
     }
 
     @Test fun interruptedAfterReplace() {
-        disk.fail = { it == "index" && disk.files["$id.md"] == prefix + "!" }
+        disk.fail = { it == "log" && disk.files["$id.md"] == prefix + "!" }
         assertFalse(doc.save(doc.body + "!").success)
         assertNotNull(disk.files["$id.draft"])
         disk.fail = { false }
@@ -111,7 +110,7 @@ class WorkingTest {
         val snapshot = disk.files.toMap()
         assertEquals(Status.CONFLICT, vault.read("a.md").status)
         assertEquals(snapshot, disk.files)
-        disk.files["index"] = "SBV2"
+        disk.files["log"] = "SBV3"
         assertEquals(Status.FAILED, vault.list("").status)
     }
 
@@ -127,7 +126,7 @@ class WorkingTest {
     }
 
     @Test fun createRecoversOneId() {
-        disk.fail = { it == "index" && disk.files.keys.count { key -> key.endsWith(".md") } == 2 }
+        disk.fail = { it == "log" && disk.files.keys.count { key -> key.endsWith(".md") } == 2 }
         assertFalse(vault.create("b.md", "data").status == Status.OK)
         disk.fail = { false }
         val reopened = WorkingVault(disk)
@@ -137,7 +136,7 @@ class WorkingTest {
     }
 
     @Test fun sameSessionRetryAfterPublication() {
-        disk.fail = { it == "index" && disk.files["$id.md"] == prefix + "!" }
+        disk.fail = { it == "log" && disk.files["$id.md"] == prefix + "!" }
         val edit = doc.body + "!"
         assertFalse(doc.save(edit).success)
         disk.fail = { false }
@@ -236,7 +235,7 @@ class WorkingTest {
     }
 
     @Test fun typingContinuesAfterUnconfirmedSave() {
-        disk.fail = { it == "index" && disk.files["$id.md"] == prefix + "!" }
+        disk.fail = { it == "log" && disk.files["$id.md"] == prefix + "!" }
         val edit = doc.body + "!"
         assertFalse(doc.save(edit).success)
         assertFalse(doc.checkpoint(edit + "?"))
@@ -253,7 +252,7 @@ class WorkingTest {
     }
 
     @Test fun revertingAfterUnconfirmedSaveIsClean() {
-        disk.fail = { it == "index" && disk.files["$id.md"] == prefix + "!" }
+        disk.fail = { it == "log" && disk.files["$id.md"] == prefix + "!" }
         val edit = doc.body + "!"
         assertFalse(doc.save(edit).success)
         disk.fail = { false }
@@ -289,7 +288,7 @@ class WorkingTest {
     }
 
     @Test fun blockedVaultIsNotReportedAsAnExternalEdit() {
-        disk.fail = { it == "index" && disk.files["$id.md"] == prefix + "!" }
+        disk.fail = { it == "log" && disk.files["$id.md"] == prefix + "!" }
         assertFalse(doc.save(doc.body + "!").success)
         disk.files["$id.md"] = "external"
         assertEquals(Status.CONFLICT, doc.save(doc.body + "!").status)

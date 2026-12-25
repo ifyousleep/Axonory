@@ -103,7 +103,9 @@ enum class BoardReply {
     /** Not confirmed, yet a note with the key of the thought exists. */
     TAKEN,
     /** Neither the command nor the lists can be trusted, there is no board. */
-    UNREAD
+    UNREAD,
+    /** The notes have not been read yet, or not all of them. A check goes on with it. */
+    PENDING
 }
 
 class BoardResult(
@@ -115,12 +117,14 @@ class BoardResult(
     val refusal: Problem? = null
 ) {
     val confirmed get() = reply == BoardReply.DONE
+    val pending get() = reply == BoardReply.PENDING
 }
 
 /** The board is read again after every attempt, so it is current even after a refusal. */
 class Removed(val done: Boolean, val outcome: RemovalOutcome, val result: BoardResult)
 
-/** One instance per open vault. Re-entering the board always scans committed files. */
+/** One instance per open vault. Show without a command looks for edits from outside in all files, as does check.
+ * Everything else knows only what the app itself has changed, which hardly takes longer in a large vault. */
 class BoardController(private val store: NoteStore) {
     private val workspace = Workspace(store)
 
@@ -132,8 +136,31 @@ class BoardController(private val store: NoteStore) {
 
     fun remove(project: String?, command: Removal): Removed {
         val result = workspace.execute(command)
-        return Removed(result.status == Status.OK, result.outcome, show(project, null))
+        return Removed(result.status == Status.OK, result.outcome, glance(project))
     }
+
+    /** The lists without a look at the files, so a check has to follow for edits from outside.
+     * Pending when the notes were never read on this device. */
+    fun glance(project: String?): BoardResult = if (workspace.unread()) BoardResult(null, BoardReply.PENDING, Status.OK)
+        else read(project, workspace.refresh())
+
+    /** Reads what has changed outside, or everything that was never read. Null when the lists stay as they are.
+     * Pending when watch has stopped it. */
+    fun check(project: String?, watch: (done: Int, total: Int) -> Boolean): BoardResult? {
+        val before = if (workspace.unread()) null else workspace.index
+        val skipped = workspace.skipped
+        val status = workspace.rebuild(watch)
+        val index = workspace.index
+        return when {
+            workspace.stopped -> BoardResult(null, BoardReply.PENDING, status)
+            status == Status.OK && before != null && index!!.same(before) && workspace.skipped == skipped -> null
+            else -> read(project, status)
+        }
+    }
+
+    private fun read(project: String?, status: Status) =
+        if (status != Status.OK) BoardResult(null, BoardReply.UNREAD, status, workspace.problem)
+        else BoardResult(Backlog(checkNotNull(workspace.index), project, workspace.skipped), BoardReply.DONE, status)
 
     fun show(project: String?, change: WorkflowCommand?): BoardResult {
         val status = when (change) {
@@ -150,14 +177,16 @@ class BoardController(private val store: NoteStore) {
         }
         val inboxCommand = change is Capture || change is Triage
         val refusal = workspace.problem.takeIf { status != Status.OK && inboxCommand }
-        val refreshed = status != Status.OK && inboxCommand && workspace.rebuild() == Status.OK
+        // A first reading takes long, and here nobody could stop it.
+        val refreshed = status != Status.OK && inboxCommand && !workspace.unread() && workspace.rebuild() == Status.OK
         if (status != Status.OK && !refreshed) {
             return BoardResult(null, BoardReply.UNREAD, status, workspace.problem?.takeIf { change == null })
         }
-        val index = checkNotNull(workspace.index)
-        val board = Backlog(index, project, workspace.skipped)
         val captured = change is Capture && status == Status.OK
         if (captured && pending == change) pending = null
+        // The command is confirmed, but its file could not be read again.
+        val index = workspace.index ?: return BoardResult(null, BoardReply.DONE, status, workspace.problem, captured)
+        val board = Backlog(index, project, workspace.skipped)
         val reply = when {
             !refreshed -> BoardReply.DONE
             change is Capture && index.get(change.noteId) != null -> BoardReply.TAKEN

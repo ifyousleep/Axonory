@@ -1,6 +1,7 @@
 package com.ifyou.axonory.files
 
 import android.content.ContentResolver
+import android.database.Cursor
 import android.net.Uri
 import android.provider.DocumentsContract as DC
 import android.provider.DocumentsContract.Document as D
@@ -81,9 +82,12 @@ internal data class Stamp(val modified: Long, val size: Long)
 /** The few operations of a document provider that the app relies on. A key is the path of a document. */
 internal interface Docs {
     fun children(parent: String): List<Node>
+    fun find(key: String): Node
     fun read(key: String): ByteArray
     /** Never overwrites. Null data makes a directory. The provider may choose another name, so check the result. */
     fun create(parent: String, name: String, data: ByteArray?): Node
+    /** In place, so a stop may leave a part of the data. The document must exist. */
+    fun write(key: String, data: ByteArray)
     fun rename(key: String, name: String): Node
     fun delete(key: String)
 }
@@ -111,7 +115,7 @@ internal class Saf(private val resolver: ContentResolver, val tree: Uri) : Docs 
                 val key = cursor.getString(1)
                 require(Paths.validName(name) && key == "$parent/$name")
                 rows += Node(name, key, cursor.getString(2) == D.MIME_TYPE_DIR, cursor.getInt(3),
-                    if (cursor.isNull(4) || cursor.isNull(5)) null else Stamp(cursor.getLong(4), cursor.getLong(5)))
+                    cursor.stamp(4))
             }
             check(!cursor.extras.getBoolean(DC.EXTRA_LOADING) && !cursor.extras.containsKey(DC.EXTRA_ERROR))
         }
@@ -119,23 +123,27 @@ internal class Saf(private val resolver: ContentResolver, val tree: Uri) : Docs 
         return rows
     }
 
+    private fun Cursor.stamp(column: Int) =
+        if (isNull(column) || isNull(column + 1)) null else Stamp(getLong(column), getLong(column + 1))
+
     override fun read(key: String): ByteArray = checkNotNull(resolver.openInputStream(uri(key))).use { input ->
         val output = java.io.ByteArrayOutputStream()
         val buffer = ByteArray(8192)
         while (true) {
             val n = input.read(buffer)
             if (n < 0) break
-            check(output.size() + n <= 4 * 1024 * 1024)
+            // Only the registry of a large vault may be longer than a note.
+            check(output.size() + n <= if ("/${VaultFolder.SERVICE}/" in key) VaultFolder.REGISTRY_LIMIT else 4 * 1024 * 1024)
             output.write(buffer, 0, n)
         }
         output.toByteArray()
     }
 
-    fun describe(key: String): Node {
-        val columns = arrayOf(D.COLUMN_DISPLAY_NAME, D.COLUMN_MIME_TYPE, D.COLUMN_FLAGS)
+    override fun find(key: String): Node {
+        val columns = arrayOf(D.COLUMN_DISPLAY_NAME, D.COLUMN_MIME_TYPE, D.COLUMN_FLAGS, D.COLUMN_LAST_MODIFIED, D.COLUMN_SIZE)
         return checkNotNull(resolver.query(uri(key), columns, null, null, null)).use {
             check(it.moveToFirst())
-            Node(it.getString(0), key, it.getString(1) == D.MIME_TYPE_DIR, it.getInt(2))
+            Node(it.getString(0), key, it.getString(1) == D.MIME_TYPE_DIR, it.getInt(2), it.stamp(3))
         }
     }
 
@@ -148,20 +156,24 @@ internal class Saf(private val resolver: ContentResolver, val tree: Uri) : Docs 
         // The provider never overwrites. It replaces characters that FAT forbids, so trust the returned document.
         val document = checkNotNull(DC.createDocument(resolver, uri(parent), mime, name))
         val key = DC.getDocumentId(document)
-        val node = describe(key)
+        val node = find(key)
         check(document == uri(key) && Paths.validName(node.name) && key == "$parent/${node.name}" &&
             node.directory == (data == null))
         if (data != null) {
             check(node.flags and D.FLAG_SUPPORTS_WRITE != 0 && read(key).isEmpty())
-            val descriptor = checkNotNull(resolver.openFileDescriptor(document, "rw"))
-            android.os.ParcelFileDescriptor.AutoCloseOutputStream(descriptor).use {
-                check(it.channel.size() == 0L)
-                it.write(data)
-                descriptor.fileDescriptor.sync()
-            }
-            check(read(key).contentEquals(data))
+            write(key, data)
         }
         return node
+    }
+
+    override fun write(key: String, data: ByteArray) {
+        val descriptor = checkNotNull(resolver.openFileDescriptor(uri(key), "rw"))
+        android.os.ParcelFileDescriptor.AutoCloseOutputStream(descriptor).use {
+            it.channel.truncate(0)
+            it.write(data)
+            descriptor.fileDescriptor.sync()
+        }
+        check(read(key).contentEquals(data))
     }
 
     override fun rename(key: String, name: String): Node {
@@ -174,7 +186,7 @@ internal class Saf(private val resolver: ContentResolver, val tree: Uri) : Docs 
             if (nodes.any { it.key == key }) throw e
             (nodes.find { it.name == name } ?: throw e).key
         }
-        return describe(renamed).also { check(it.key == "$parent/${it.name}") }
+        return find(renamed).also { check(it.key == "$parent/${it.name}") }
     }
 
     override fun delete(key: String) = check(DC.deleteDocument(resolver, uri(key)))
@@ -221,7 +233,7 @@ class Tree(resolver: ContentResolver, val tree: Uri, private val drafts: File) :
         if (path in created) return Status.CONFLICT
         val parent = checkNotNull(created[Paths.parent(path)])
         val name = path.substringAfterLast('/')
-        if (docs.describe(parent).flags and D.FLAG_DIR_SUPPORTS_CREATE == 0) return Status.ACCESS
+        if (docs.find(parent).flags and D.FLAG_DIR_SUPPORTS_CREATE == 0) return Status.ACCESS
         val node = docs.create(parent, name, data?.let {
             if (binary) Base64.getDecoder().decode(it) else it.encodeToByteArray(throwOnInvalidSequence = true)
         })

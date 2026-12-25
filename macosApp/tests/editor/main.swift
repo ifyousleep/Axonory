@@ -22,7 +22,7 @@ func spin(_ done: () -> Bool) {
 func rest(_ editor: Editor) {
     spin { !editor.busy && editor.writer.keeping != .writing }
     RunLoop.main.run(until: Date().addingTimeInterval(0.02))
-    spin { !editor.busy }
+    spin { editor.writer.resting }
 }
 func start() -> Editor { let editor = Editor(); rest(editor); return editor }
 func note(_ path: String) -> Pick { .note(Exact(path)) }
@@ -32,7 +32,7 @@ func type(_ text: String, _ editor: Editor) { editor.notes.edit(text, session: e
 func stored(_ text: String, _ vault: String) throws -> URL {
     let root = app.appendingPathComponent("Working/" + vault)
     return try disk.contentsOfDirectory(at: root, includingPropertiesForKeys: nil).first {
-        $0.lastPathComponent != "index" && (try? String(contentsOf: $0, encoding: .utf8))?.contains(text) == true
+        !VaultFolder.shared.registry(name: $0.lastPathComponent) && $0.lastPathComponent != VaultFolder.shared.COPY && (try? String(contentsOf: $0, encoding: .utf8))?.contains(text) == true
     }!
 }
 
@@ -112,7 +112,8 @@ precondition(ids == 4)
 // An edit in another program is simply there. With unsaved text it is a conflict.
 try Data("из другого редактора".utf8).write(to: mine.appendingPathComponent("Заметка.md"))
 editor.inbox.thought = "вторая"
-editor.inbox.capture(); rest(editor) // reads every note again behind the open one
+editor.inbox.capture(); rest(editor)
+editor.checker.start(returned: true); rest(editor) // reads the changed note again behind the open one
 type("моя правка", editor)
 precondition(editor.writer.doc?.conflict == true && editor.writer.draft == "моя правка" && editor.writer.keeping == .written)
 editor.notes.settle(keepMine: false, session: editor.notes.opened); rest(editor)
@@ -331,9 +332,11 @@ editor.inbox.capture(); rest(editor)
 precondition(editor.inbox.thought.isEmpty && !editor.inbox.composing && editor.inbox.refusal == nil)
 precondition(editor.session.board?.inbox.filter { $0.text == "вторая" }.count == 1)
 
-// A note changed outside stops the capture and is named.
+// A note changed outside is found on the way back to the app. It stops the capture and is named.
 let beta = try stored("бета и новая правка", first), kept = try Data(contentsOf: beta)
 try Data("чужая".utf8).write(to: beta)
+editor.checker.start(returned: true); rest(editor)
+precondition(editor.session.failure?.path == "b.md" && editor.session.board == nil)
 editor.inbox.thought = "третья"
 editor.inbox.capture(); rest(editor)
 precondition(editor.inbox.thought == "третья" && editor.inbox.refusal?.path == "b.md" && editor.session.failure?.path == "b.md")
@@ -1239,5 +1242,44 @@ type("недописанное", editor)
 let resting = editor.session.place
 editor = start()
 precondition(editor.session.place == resting && editor.writer.draft == "недописанное" && editor.session.home(lake) == .notes(lake))
+
+// Many notes that this Mac has never read. The reading can be stopped, and nothing incomplete is shown.
+let many = home.appendingPathComponent("many")
+try disk.createDirectory(at: many.appendingPathComponent("Склад"), withIntermediateDirectories: true)
+for i in 0..<600 { try Data("---\ntype: task\nproject: Склад\nstatus: open\n---\n# Задача \(i)\n".utf8).write(to: many.appendingPathComponent("Склад/\(i).md")) }
+let look = editor.session.look
+editor.session.look = {} // the queue would be faster than this test
+editor.vaults.select(.folder(many)); rest(editor)
+precondition(editor.session.reading?.stopped == false)
+editor.checker.stop()
+precondition(editor.session.reading?.stopped == true && editor.session.board == nil && editor.session.failure == nil)
+editor.session.look = look
+editor.navigator.go(.folder(Exact(""))); rest(editor)
+precondition(editor.session.files.map(\.name) == ["Склад"] && editor.session.reading?.stopped == true)
+editor.inbox.thought = "не ждёт"
+editor.inbox.capture(); rest(editor)
+precondition(editor.inbox.thought.isEmpty && editor.session.board == nil && editor.session.failure == nil)
+editor.navigator.go(.inbox); rest(editor)
+precondition(editor.session.reading?.stopped == true && editor.session.board == nil)
+// A step in the middle of the reading is carried out first.
+editor.checker.resume()
+editor.navigator.go(.folder(Exact(""))); rest(editor)
+precondition(editor.session.reading == nil && editor.session.place?.route == .folder(Exact("")))
+precondition(editor.session.board?.taskCount == 600 && editor.session.lists.inbox.map(\.text) == ["не ждёт"])
+// The next start shows the lists before it looks at the files.
+editor = Editor()
+spin { editor.session.store != nil }
+precondition(editor.session.board?.taskCount == 600 && editor.session.reading == nil)
+rest(editor)
+// Lists that cannot be read leave the window at rest. Otherwise one failed look would lead to the next.
+editor.navigator.go(.inbox); rest(editor)
+precondition(editor.writer.doc == nil)
+let hole = try stored("# Задача 7\n", editor.session.own!.identity), spare = home.appendingPathComponent("aside.md")
+try disk.moveItem(at: hole, to: spare)
+editor.checker.start(returned: true); rest(editor)
+precondition(editor.session.board == nil && editor.session.failure?.path == "Склад/7.md" && editor.session.reading == nil)
+try disk.moveItem(at: spare, to: hole)
+editor.checker.start(returned: true); rest(editor)
+precondition(editor.session.board?.taskCount == 600 && editor.session.failure == nil)
 
 print("Editor OK")

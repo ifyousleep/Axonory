@@ -19,7 +19,7 @@ import com.ifyou.axonory.views.*
 /** The choice of a vault and the place that a new process returns to. */
 internal class VaultController(
     private val session: Session, private val notes: NoteController, private val inbox: InboxController,
-    private val projects: ProjectController, private val trash: TrashController, private val device: Vaults, start: Place?
+    private val projects: ProjectController, private val trash: TrashController, private val checker: Checker, private val device: Vaults, start: Place?
 ) {
     private val writer = session.writer
 
@@ -69,7 +69,7 @@ internal class VaultController(
             val items = next.list("")
             known = device.known()
             val nextController = (next as? WorkingBrowser)?.let { BoardController(it.store) }
-            val initial = nextController?.show(null, null)
+            val initial = nextController?.glance(null)
             device.remember(next)
             val place = before?.takeIf { it.vault == (next as? WorkingBrowser)?.identity }
             OpenedVault(next, items, entered.report, nextController, initial, place?.let { visit(it, next, nextController) })
@@ -80,6 +80,7 @@ internal class VaultController(
                 projects.reset()
                 inbox.thought = null
                 trash.forget()
+                checker.forget()
                 session.enter(opened.browser, opened.controller)
                 notes.showFolder("", opened.files)
                 val initial = opened.initial
@@ -88,9 +89,12 @@ internal class VaultController(
                 session.lastProject = session.board?.project
                 session.problem = initial?.problem?.path
                 val path = (opened.browser as? WorkingBrowser)?.location?.path
+                val arrived = "Хранилище открыто: $path.".takeIf { found && initial != null }
                 writer.message = joined(opened.report, initial?.message.orEmpty(),
-                    initial?.board?.takeIf { found }?.let { "Хранилище открыто: $path. ${it.summary}" }.orEmpty())
+                    arrived?.let { text -> initial?.board?.let { "$text ${it.summary}" } ?: text }.orEmpty())
                 opened.visit?.let(::restore)
+                if (initial?.pending == true) session.arrived = arrived
+                if (initial != null) checker.follow(initial.pending)
             }
         }
     }
@@ -185,6 +189,7 @@ internal class VaultController(
     private fun leave() {
         projects.reset()
         inbox.thought = null
+        checker.forget()
         session.enter(null, null)
         session.lastProject = null
         session.problem = null

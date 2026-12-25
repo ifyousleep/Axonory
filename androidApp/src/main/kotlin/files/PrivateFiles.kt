@@ -9,6 +9,7 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.attribute.BasicFileAttributes
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.UUID
@@ -42,7 +43,7 @@ private const val ERASED = ".deleted"
 internal fun privateVaults(roots: File): List<String> {
     val (erased, rest) = roots.listFiles().orEmpty().partition { it.name.endsWith(ERASED) }
     erased.forEach { it.deleteRecursively() }
-    return rest.filter { Paths.validName(it.name) && it.resolve("index").isFile }.map { it.name }.sorted()
+    return rest.filter { Paths.validName(it.name) && it.resolve(VaultFolder.INDEX).isFile }.map { it.name }.sorted()
 }
 
 /** A vault disappears at once or not at all, never by halves. */
@@ -53,7 +54,7 @@ internal fun eraseVault(roots: File, id: String) {
     gone.deleteRecursively()
 }
 
-class PrivateFiles(private val root: File) : WorkingFiles {
+class PrivateFiles(private val root: File) : WorkingFiles, StampedFiles {
     override val identity = root.name
     override val visible = false
     init {
@@ -73,6 +74,27 @@ class PrivateFiles(private val root: File) : WorkingFiles {
 
     override fun fetch(name: String) = FileValue(get(name))
 
+    override fun stamps(names: List<String>) = buildMap {
+        val settled = System.currentTimeMillis() - 3000
+        for (name in names) runCatching {
+            val file = Files.readAttributes(file(name).toPath(), BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+            val changed = file.lastModifiedTime()
+            if (file.isRegularFile && changed.toMillis() < settled) put(name, "${changed.toInstant()}:${file.size()}")
+        }
+    }
+
+    override fun drafts() = checkNotNull(root.list()).filter { it.endsWith(".draft") }
+
+    private val copy get() = root.resolve(VaultFolder.COPY)
+    override fun recall() = copy.takeIf { it.isFile }?.readText()
+    override fun remember(data: String) {
+        val next = File.createTempFile("stage", ".tmp", root)
+        try {
+            next.writeText(data)
+            Files.move(next.toPath(), copy.toPath(), ATOMIC_MOVE)
+        } finally { next.delete() }
+    }
+
     private fun get(name: String): String? {
         val path = file(name).toPath()
         if (Files.notExists(path, NOFOLLOW_LINKS)) return null
@@ -85,13 +107,14 @@ class PrivateFiles(private val root: File) : WorkingFiles {
     override fun put(name: String, expected: String?, value: String?): Status {
         val path = file(name).toPath()
         if (value == null) {
-            require(name != "index" && expected != null)
+            require(!VaultFolder.registry(name) && expected != null)
             if (get(name) != expected) return Status.CONFLICT
             Files.delete(path)
         } else {
             val bytes = if (name.endsWith(".bin")) Base64.getDecoder().decode(value)
                 else value.encodeToByteArray(throwOnInvalidSequence = true)
-            require(bytes.size <= if (name.endsWith(".draft")) 16 * 1024 * 1024 else 4194304)
+            require(bytes.size <= if (name.endsWith(".draft")) 16 * 1024 * 1024
+                else if (VaultFolder.registry(name)) VaultFolder.REGISTRY_LIMIT else 4194304)
             val temp = File.createTempFile("stage", ".tmp", root)
             try {
                 temp.outputStream().use { it.write(bytes); it.fd.sync() }

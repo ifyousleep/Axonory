@@ -35,7 +35,7 @@ final class VaultController: ObservableObject {
             let controller = (next.browser as? WorkingBrowser)?.scenarios()
             let start = Place(route: controller == nil ? .folder(Exact("")) : .inbox)
             let place = Place.load(next.key, from: .standard) ?? start
-            return (next, controller, try Navigator.read(next.browser, controller, place, rescan: true, lenient: true))
+            return (next, controller, try Navigator.read(next.browser, controller, place, look: .glance, lenient: true))
         }, failed: { [self] in
             know(known)
             if case .restore = selection, writer.message.isEmpty || links[VaultFiles.last ?? ""] == nil {
@@ -49,8 +49,10 @@ final class VaultController: ObservableObject {
             navigator.show(screen)
             session.wanted = .list
             if !next.report.isEmpty { writer.message = next.report }
-            if case .open = selection, let board = session.board, let folder = session.location, writer.message.isEmpty {
-                writer.message = "Хранилище открыто: " + (folder.path as NSString).abbreviatingWithTildeInPath + ". " + board.summary
+            if case .open = selection, let folder = session.location, writer.message.isEmpty {
+                let arrived = "Хранилище открыто: " + (folder.path as NSString).abbreviatingWithTildeInPath + "."
+                if session.reading != nil { session.arrived = arrived }
+                writer.message = session.board.map { arrived + " " + $0.summary } ?? arrived
                 writer.announce(writer.message)
             }
         }

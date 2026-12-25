@@ -34,8 +34,8 @@ final class TrashController: ObservableObject {
     /// The question names what a deletion touches, so the lists are read first.
     func ask(_ version: Version?) {
         guard let version, let controller = session.controller, let place = session.place, !writer.busy else { return }
-        writer.transition({ controller.show(project: place.project, change: nil) }) { [self] result in
-            guard let board = result.board else { return writer.message = result.message }
+        writer.transition({ controller.glance(project: place.project) }) { [self] result in
+            guard let board = result.board else { return writer.message = result.pending ? TextsKt.STILL_READING : result.message }
             session.accept(result)
             guard let note = board.note(id: version.noteId), note.version == version else {
                 writer.message = "Файл изменился. Выберите его заново."
@@ -84,7 +84,7 @@ final class TrashController: ObservableObject {
             let removed = controller.remove(project: next.project, command: command)
             // The command is over by now. Trouble with the lists must not look like its failure.
             var screen = try? Navigator.read(store, controller, removed.done ? next : place, board: removed.result.board,
-                                             rescan: false, lenient: true)
+                                             look: .none, lenient: true)
             screen?.result = removed.result
             return (removed, screen)
         }) { [self] removed, screen in

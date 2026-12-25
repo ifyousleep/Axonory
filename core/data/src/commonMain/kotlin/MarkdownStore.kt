@@ -9,8 +9,10 @@ import com.ifyou.axonory.workflow.*
 internal class MarkdownStore(private val vault: WorkingVault) : NoteStore {
     override val identity get() = vault.identity
 
-    override fun scan(visit: (KnowledgeNote) -> Unit) =
-        vault.scan { version, source -> visit(describe(version, source)) }.scan()
+    override fun scan(watch: ((Int, Int) -> Boolean)?, visit: (KnowledgeNote) -> Unit) = vault.scan(watch, visit).scan()
+    override fun recall(visit: (KnowledgeNote) -> Unit) = vault.recall(visit)
+    override fun update(visit: (KnowledgeNote) -> Unit, gone: (String) -> Unit) = vault.update(visit, gone).scan()
+    override fun holds(version: Version) = vault.holds(version)
 
     override fun create(noteId: String, path: String, content: NewNote): Written {
         val text = markdown(content)
@@ -50,9 +52,7 @@ internal class MarkdownStore(private val vault: WorkingVault) : NoteStore {
     override fun restore(version: Version) = vault.restore(version).let { it.written(it.session?.registered) }
     override fun purge(version: Version) = vault.purge(version).written()
 
-    override fun trash(visit: (Version, Long, KnowledgeNote?) -> Unit) = vault.trash { version, removed, text ->
-        visit(version, removed, text?.let { describe(version, it) })
-    }.scan()
+    override fun trash(visit: (Version, Long, KnowledgeNote?) -> Unit) = vault.trash(visit).scan()
 
     private fun VaultResult.scan() = Scan(status, problem, skipped)
     private fun VaultResult.written(text: String? = null): Written {

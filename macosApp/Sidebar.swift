@@ -55,8 +55,9 @@ struct Sidebar: View {
             if case .project(let name) = next { editor.navigator.go(editor.session.home(name)) } else if let next { editor.navigator.go(next) }
         })) {
             if editor.session.working {
-                Label("Inbox", systemImage: "tray").badge(editor.session.board?.inbox.count ?? 0).tag(Route.inbox)
-                if let problems = editor.session.board?.problems, !problems.isEmpty {
+                Label("Inbox", systemImage: "tray").badge(editor.session.lists.inbox.count).tag(Route.inbox)
+                let problems = editor.session.lists.problems
+                if !problems.isEmpty {
                     Label("Проблемы хранилища", systemImage: "exclamationmark.triangle")
                         .badge(problems.count).tag(Route.problems)
                 }
@@ -92,7 +93,7 @@ struct Sidebar: View {
 
     @ViewBuilder private var projects: some View {
         if let board = editor.session.board {
-            let names = board.projects.map(Exact.init)
+            let names = editor.session.lists.projects
             ForEach(names.filter { board.hasDescription(name: $0.text) }, id: \.self) { name in
                 ProjectRow(editor: editor, name: name, accepts: editor.projects.receivers.contains(name)).tag(Route.project(name))
                     .contextMenu {
@@ -108,13 +109,14 @@ struct Sidebar: View {
                     .listItemTint(Color.secondary).tag(Route.project(name))
                     .accessibilityHint("Без описания").help("Без описания")
             }
-            if !board.loose.isEmpty {
+            let loose = editor.session.lists.loose.count
+            if loose > 0 {
                 Label("Без проекта", systemImage: "doc.text").foregroundStyle(.secondary)
-                    .listItemTint(Color.secondary).badge(board.loose.count).tag(Route.loose)
+                    .listItemTint(Color.secondary).badge(loose).tag(Route.loose)
             }
             if names.isEmpty { Text("Нет проектов").foregroundStyle(.secondary) }
         } else {
-            Text("Не прочитаны").foregroundStyle(.secondary)
+            Text(editor.session.reading == nil ? "Не прочитаны" : "Читаются…").foregroundStyle(.secondary)
         }
     }
 

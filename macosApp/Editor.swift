@@ -12,6 +12,7 @@ final class Editor: ObservableObject {
     let forms: FormController
     let trash: TrashController
     let vaults: VaultController
+    let checker: Checker
     private var relays = [AnyCancellable]()
 
     init() {
@@ -21,6 +22,7 @@ final class Editor: ObservableObject {
         projects = ProjectController(session, navigator)
         inbox = InboxController(session, navigator, projects)
         forms = FormController(session, notes, navigator, projects, inbox)
+        checker = Checker(session, navigator)
         trash = TrashController(session, notes, navigator, projects, inbox)
         vaults = VaultController(session, notes, navigator, inbox, forms)
         relays = [writer.objectWillChange, session.objectWillChange, notes.objectWillChange, navigator.objectWillChange,

@@ -14,7 +14,7 @@ final class ProjectController: ObservableObject {
         session.board?.destinations.first { $0.project.map(Exact.init) == project }?.version
     }
 
-    var receivers: [Exact] { (session.board?.destinations ?? []).compactMap { $0.project.map(Exact.init) } }
+    var receivers: [Exact] { session.lists.receivers }
 
     /// The note whose project can be chosen: the open file or the row of a list.
     func assignable(_ id: String?) -> KnowledgeNote? {

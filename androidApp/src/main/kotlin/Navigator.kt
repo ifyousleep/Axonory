@@ -54,8 +54,7 @@ internal class Navigator(
         if (writer.busy) return
         session.quiet()
         writer.perform("Ошибка чтения задач", {
-            // Notes always reloads the folder on entry, including after failed commands.
-            current.show(project, change)
+            if (change == null) current.glance(project) else current.show(project, change)
         }) {
             notes.close()
             session.problem = it.problem?.path
@@ -68,6 +67,7 @@ internal class Navigator(
             session.board = it.board
             session.lastProject = it.board?.project ?: project
             writer.message = joined(notice, it.message)
+            session.follow(it.pending)
         }
     }
 
@@ -75,7 +75,7 @@ internal class Navigator(
     fun openLoose(discard: Boolean = false, notice: String = "") {
         val current = session.workflow ?: return
         session.quiet()
-        writer.perform("Список не прочитан. Повторите.", { current.show(session.lastProject, null) }, keep = !discard) {
+        writer.perform("Список не прочитан. Повторите.", { current.glance(session.lastProject) }, keep = !discard) {
             session.origin = writer.document?.version?.noteId
             notes.close()
             projects.reset()
@@ -84,6 +84,7 @@ internal class Navigator(
             session.board = it.board
             session.problem = it.problem?.path
             writer.message = joined(notice, it.message)
+            session.follow(it.pending)
         }
     }
 

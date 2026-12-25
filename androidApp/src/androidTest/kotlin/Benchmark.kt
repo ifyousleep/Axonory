@@ -1,0 +1,95 @@
+package com.ifyou.axonory
+
+import android.app.Activity
+import android.app.Instrumentation
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.os.Debug
+import android.os.Environment
+import android.provider.DocumentsContract
+import android.util.Log
+import android.view.accessibility.AccessibilityNodeInfo
+import com.ifyou.axonory.contract.LargeVault
+import com.ifyou.axonory.contract.VaultBenchmark
+import com.ifyou.axonory.files.Folders
+import java.io.File
+import java.security.MessageDigest
+import java.util.Base64
+import java.util.UUID
+
+/** Measures the core behind the document provider, see bench.sh. Needs no test library.
+ * The folder is made here, chosen in the system picker and removed by the script. */
+class Benchmark : Instrumentation() {
+    private lateinit var options: Bundle
+
+    override fun onCreate(arguments: Bundle) {
+        options = arguments
+        start()
+    }
+
+    override fun onStart() {
+        val result = Bundle()
+        val done = runCatching { measure() }
+        result.putString("stream", done.getOrElse { Log.getStackTraceString(it) } + "\n")
+        finish(if (done.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, result)
+    }
+
+    private fun measure(): String {
+        val size = options.getString("notes", "1000").toInt()
+        val rounds = options.getString("rounds", "3").toInt()
+        val name = "AxonoryBench-${System.currentTimeMillis()}" // the system remembers owners of removed files by path
+        val home = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS).resolve(name)
+        val drafts = targetContext.cacheDir.canonicalFile.resolve("bench")
+        drafts.deleteRecursively()
+        check(home.mkdirs() && drafts.mkdirs())
+        val resolver = targetContext.contentResolver
+        val tree = Uri.parse("content://com.android.externalstorage.documents/tree/primary%3ADocuments%2F$name")
+        askFor(tree)
+        for (attempt in 1..100) {
+            if (runCatching { Folders.keep(resolver, tree) }.isSuccess) break
+            check(attempt < 100) { "no access to $tree" }
+            press()
+            Thread.sleep(200)
+        }
+        try {
+            val folders = Folders.at(resolver, tree, drafts)
+            val root = home.resolve("Большое")
+            val large = LargeVault(size)
+            check(root.resolve(".axonory").mkdirs())
+            for (folder in large.directories) check(root.resolve(folder).mkdirs())
+            for ((file, text) in large.files(UUID.randomUUID().toString(), ::sha)) {
+                val target = root.resolve(if (file.startsWith('/')) file.drop(1) else ".axonory/$file")
+                target.writeBytes(if (file.endsWith(".bin")) Base64.getDecoder().decode(text) else text.encodeToByteArray())
+            }
+            Thread.sleep(3500) // files that have just been written are always read again
+            val report = VaultBenchmark(rounds) { folders.open("primary:Documents/$name/Большое").vault }.run()
+            val memory = Debug.MemoryInfo().also(Debug::getMemoryInfo)
+            return "notes: $size, rounds: $rounds. Median and p95, ms\n$report\nPSS at the end: ${memory.totalPss / 1024} MiB, " +
+                "peak: ${File("/proc/self/status").readLines().first { it.startsWith("VmHWM") }}"
+        } finally {
+            Folders.release(resolver, tree)
+            drafts.deleteRecursively()
+        }
+    }
+
+    /** The way of the user: the system picker, opened at the folder. */
+    private fun askFor(tree: Uri) {
+        val activity = startActivitySync(Intent(targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val place = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+        runOnMainSync {
+            @Suppress("DEPRECATION")
+            activity.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).putExtra(DocumentsContract.EXTRA_INITIAL_URI, place), 99)
+        }
+    }
+
+    /** First "Use this folder", then "Allow". Both are the main button of their window. */
+    private fun press() {
+        val window = uiAutomation.rootInActiveWindow ?: return
+        if ("documentsui" !in window.packageName.toString()) return
+        window.findAccessibilityNodeInfosByViewId("android:id/button1").firstOrNull { it.isEnabled }
+            ?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+    }
+
+    private fun sha(text: String) = MessageDigest.getInstance("SHA-256").digest(text.encodeToByteArray()).toHexString()
+}

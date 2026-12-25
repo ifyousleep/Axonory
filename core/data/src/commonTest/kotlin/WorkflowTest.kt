@@ -164,7 +164,7 @@ class WorkflowTest {
     @Test fun interruptedCreateAndReplay() {
         val file = "${create.noteId}.md"
         for (after in listOf(false, true)) {
-            disk.fail = { if (after) it == "index" && file in disk.files else it == file }
+            disk.fail = { if (after) it == "log" && file in disk.files else it == file }
             assertEquals(Status.ACCESS, ws.execute(create).status)
             assertNull(ws.index)
             disk.fail = { false }
@@ -183,7 +183,7 @@ class WorkflowTest {
         val file = "${v.noteId}.md"
         val original = disk.files.getValue(file)
         for (after in listOf(false, true)) {
-            disk.fail = { if (after) it == "index" && disk.files[file] != original else it == file }
+            disk.fail = { if (after) it == "log" && disk.files[file] != original else it == file }
             assertEquals(Status.ACCESS, ws.execute(ChangePriority(v, Priority.HIGH)).status)
             assertNull(ws.index)
             disk.fail = { false }
@@ -201,7 +201,7 @@ class WorkflowTest {
         val file = "${v.noteId}.md"
         for (after in listOf(false, true)) {
             assertEquals(Status.OK, ws.rebuild())
-            disk.fail = { if (after) it == "index" && disk.files[file] != text else it == file }
+            disk.fail = { if (after) it == "log" && disk.files[file] != text else it == file }
             assertEquals(Status.ACCESS, ws.execute(AssignProject(v, b)).status)
             disk.fail = { false }
             assertEquals(Status.OK, ws.rebuild())

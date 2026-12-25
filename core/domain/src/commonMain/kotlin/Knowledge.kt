@@ -105,8 +105,13 @@ class KnowledgeIndex internal constructor(private val notes: Map<String, Knowled
         }.sortedBy { it.path }.map { it.version })
     }
 
+    /** The version alone does not tell: a note with a draft keeps it although its file has another text by now. */
     @HiddenFromObjC
-    fun updated(note: KnowledgeNote) = KnowledgeIndex(notes + (note.version.noteId to note))
+    fun same(other: KnowledgeIndex) = notes == other.notes
+
+    @HiddenFromObjC
+    fun updated(changed: List<KnowledgeNote>, gone: Set<String>) = if (changed.isEmpty() && gone.isEmpty()) this
+        else KnowledgeIndex(notes - gone + changed.associateBy { it.version.noteId })
 }
 
 @HiddenFromObjC

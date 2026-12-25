@@ -11,10 +11,12 @@ enum class Reason {
     PATH_TAKEN, FILE_EXISTS, BAD_NAME, LONG_NAME, NOT_PORTABLE, CASE_COLLISION, TOO_DEEP,
     NOT_A_FILE, BAD_TEXT, BAD_ATTACHMENT, NOT_COPIED, NOT_EXPORTED, NOT_ERASED,
     /** The note exists under another path. */
-    RENAMED
+    RENAMED,
+    /** The user did not want to wait for the end of a long reading. */
+    STOPPED
 }
 
-class Problem(val path: String, val reason: Reason, val target: String? = null) {
+data class Problem(val path: String, val reason: Reason, val target: String? = null) {
     /** For logs and tests only. */
     override fun toString() = "$path · $reason"
 }

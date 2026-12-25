@@ -160,7 +160,7 @@ class KnowledgeTest {
     @Test fun failedWriteNeverPublishes() {
         for (after in listOf(false, true)) {
             val original = disk.files[filename]
-            disk.fail = { if (after) it == "index" && disk.files[filename] != original else it == filename }
+            disk.fail = { if (after) it == "log" && disk.files[filename] != original else it == filename }
             val result = workspace.execute(command)
             assertEquals(Status.ACCESS, result.status)
             assertNull(result.event)

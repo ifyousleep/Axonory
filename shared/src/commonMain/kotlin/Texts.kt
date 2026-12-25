@@ -32,6 +32,7 @@ val Problem.text get() = "$path · " + when (reason) {
     Reason.NOT_EXPORTED -> "не записан в папку экспорта"
     Reason.NOT_ERASED -> "файл не читается. Если доступ к папке есть, удалите его сами и повторите"
     Reason.RENAMED -> "сохранён как $target"
+    Reason.STOPPED -> "чтение остановлено"
 }
 
 private const val UNTITLED = "Без названия"
@@ -143,9 +144,18 @@ private val SaveReply.text get() = when (this) {
 
 val Outcome.message get() = reply.text + if (draftLeft) " Не удалось удалить черновик." else ""
 
+const val STILL_READING = "Заметки ещё читаются. Повторите, когда появятся списки."
+
+/** What is shown in place of the lists while a vault is read for the first time. */
+fun readingText(done: Int, total: Int, stopped: Boolean) = when {
+    stopped -> "Чтение остановлено" + (if (total > 0) " · $done из $total." else ".") + " Списки появятся, когда будут прочитаны все заметки."
+    total > 0 -> "Читаю заметки · $done из $total"
+    else -> "Читаю заметки…"
+}
+
 /** Empty after a confirmed command. */
 val BoardResult.message get() = when (reply) {
-    BoardReply.DONE -> ""
+    BoardReply.DONE, BoardReply.PENDING -> ""
     BoardReply.REFUSED -> refusal?.let { "Не подтверждено: ${it.text}. Список перечитан." } ?: "Нет подтверждения ($status). Список перечитан. Проверьте поля, ревизию и черновик."
     BoardReply.TAKEN ->
         "Нет подтверждения ($status). UUID уже занят. Проверьте Inbox и файлы. Другой текст создаст новую запись."
