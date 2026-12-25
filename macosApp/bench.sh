@@ -1,0 +1,13 @@
+#!/bin/bash
+# Times the core on synthetic vaults: macosApp/bench.sh [rounds] [notes...]. BUILD=Debug measures a debug framework.
+set -eu
+cd "$(dirname "$0")/.."
+rounds=${1:-3}; shift || true
+kind=${BUILD:-Release}
+./gradlew -q ":core:contract:link${kind}FrameworkMacosArm64"
+mkdir -p macosApp/build
+lower=$(tr '[:upper:]' '[:lower:]' <<< "$kind")
+xcrun swiftc -O -target arm64-apple-macos14.0 -F "core/contract/build/bin/macosArm64/${lower}Framework" -framework VaultCore \
+    macosApp/files/{DemoFile,LocalVault,PrivateFiles,FolderFiles}.swift macosApp/Place.swift macosApp/tests/bench/main.swift -o macosApp/build/Bench
+if [[ "$rounds" == 0 ]]; then exit; fi
+for notes in "${@:-1000}"; do macosApp/build/Bench "$notes" "$rounds"; done
