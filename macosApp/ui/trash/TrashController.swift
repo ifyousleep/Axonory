@@ -9,6 +9,7 @@ import VaultCore
     private let projects: ProjectController
     private let inbox: InboxController
     private let writer: Writer
+    var busy: Bool { writer.busy }
 
     /// The questions that wait for an answer.
     var removing: Removing?
@@ -80,8 +81,8 @@ import VaultCore
 
     private func remove(_ command: Removal, to next: Place, done: @escaping () -> Void = {}) {
         guard let store = session.store, let controller = session.controller, let place = session.place else { return }
-        session.trouble = nil
-        session.moved = nil
+        session.clearTrouble()
+        session.clearMoved()
         writer.transition({ () -> (Removed, Screen?) in
             let removed = controller.remove(project: next.project, command: command)
             // The command is over by now. Trouble with the lists must not look like its failure.
@@ -96,12 +97,12 @@ import VaultCore
                 navigator.show(screen)
             } else {
                 notes.show(nil)
-                session.place?.pick = nil
+                session.unpick()
                 session.accept(removed.result)
             }
             if removed.done {
                 done()
-                session.wanted = .list
+                session.focus(.list)
             }
             writer.message = removed.message
             writer.announce(writer.message)

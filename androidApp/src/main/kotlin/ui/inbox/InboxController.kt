@@ -15,26 +15,28 @@ internal class InboxController(private val session: Session, private val notes: 
     private val writer = session.writer
 
     var thought by mutableStateOf<Thought?>(null)
-    var review by session::review
+    var review
+        get() = session.sorting.review
+        set(value) = session.sorting.open(value)
 
     fun startThought() {
         if (writer.busy || writer.document != null || session.workflow == null) return
-        session.quiet()
+        session.sorting.quiet()
         thought = Thought()
     }
 
     fun finishNotice(id: String, open: Boolean) {
-        if (id != session.capturedId) return
-        session.quiet()
+        if (id != session.sorting.capturedId) return
+        session.sorting.quiet()
         if (!open || writer.busy || writer.document != null || thought != null) return
-        val row = session.board?.inbox?.find { it.expected.noteId == id } ?: return
-        session.section = Section.INBOX
-        session.review = ReviewEntry(row, session.board?.project)
+        val row = session.lists.board?.inbox?.find { it.expected.noteId == id } ?: return
+        session.turn(Section.INBOX)
+        review = ReviewEntry(row, session.lists.board?.project)
     }
 
     fun reviewEntry(row: InboxRow) {
-        session.quiet()
-        session.review = ReviewEntry(row, session.board?.project)
+        session.sorting.quiet()
+        review = ReviewEntry(row, session.lists.board?.project)
         writer.message = ""
     }
 
@@ -51,25 +53,25 @@ internal class InboxController(private val session: Session, private val notes: 
         val store = session.own ?: return
         val command = form.command(store.identity)
         val attempt = form.copy(pending = command, attempts = form.attempts + 1)
-        val project = session.lastProject
-        val path = session.folder
+        val project = session.lists.project
+        val path = session.folder.path
         val refreshFiles = session.section == Section.FILES
         writer.perform("Запись не подтверждена", {
             val result = current.show(project, command)
             val listing = if (refreshFiles) runCatching { store.list(path) }.getOrNull() else null
             result to listing
         }, failed = {
-            session.board = null
+            session.lists.show(null)
             thought = attempt.copy(failure = writer.message)
         }) { (result, listing) ->
             if (refreshFiles) {
-                session.list(listing)
+                session.folder.list(listing)
                 if (listing == null) writer.message = "Не удалось обновить папку. Откройте «Файлы» ещё раз."
             }
-            session.board = result.board
+            session.lists.show(result.board)
             if (form.confirmed(command, result.captured)) {
                 thought = null
-                session.capturedId = command.noteId
+                session.sorting.captured(command.noteId)
             } else {
                 thought = attempt.copy(failure = result.message.ifBlank { "Запись не подтверждена" })
             }
@@ -79,18 +81,18 @@ internal class InboxController(private val session: Session, private val notes: 
     fun checkInbox() {
         val current = session.workflow ?: return
         val form = thought ?: return
-        val project = session.lastProject
+        val project = session.lists.project
         writer.perform("Не удалось проверить Inbox", { current.glance(project) }, failed = {
             thought = form.copy(failure = writer.message)
         }) { result ->
-            session.board = result.board
+            session.lists.show(result.board)
             thought = if (result.board != null) form.copy(checking = true)
                 else form.copy(failure = if (result.pending) STILL_READING else result.message)
         }
     }
 
     fun openEntry() {
-        val row = session.review?.row ?: return
+        val row = session.sorting.review?.row ?: return
         val store = session.storage ?: return
         writer.perform("Не удалось открыть запись", { notes.read(store, store.open(row.expected.address.path)) }) { notes.show(it) }
     }
@@ -98,13 +100,13 @@ internal class InboxController(private val session: Session, private val notes: 
     fun returnFromEntry(discard: Boolean = false) {
         if (writer.document == null) return
         val current = session.workflow ?: return
-        val project = session.review?.projectName
+        val project = session.sorting.review?.projectName
         writer.perform("Не удалось обновить Inbox", { current.glance(project) }, keep = !discard) { result ->
             notes.close()
-            session.board = result.board
+            session.lists.show(result.board)
             writer.message = result.message
-            session.review = session.review?.refreshed(result.board)
-            val id = session.review?.row?.expected?.noteId
+            session.sorting.refresh(result.board)
+            val id = session.sorting.review?.row?.expected?.noteId
             if (result.board?.inbox?.none { it.expected.noteId == id } == true)
                 writer.message = "Запись больше не в Inbox. Проверьте файл."
             session.follow(result.pending)

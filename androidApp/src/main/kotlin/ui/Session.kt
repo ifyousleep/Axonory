@@ -5,19 +5,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ifyou.axonory.files.Browser
 import com.ifyou.axonory.files.WorkingBrowser
-import com.ifyou.axonory.texts.FileRow
-import com.ifyou.axonory.texts.fileRows
-import com.ifyou.axonory.ui.inbox.Filed
-import com.ifyou.axonory.ui.inbox.ReviewEntry
-import com.ifyou.axonory.ui.projects.TaskDetails
-import com.ifyou.axonory.vault.Item
-import com.ifyou.axonory.views.Backlog
+import com.ifyou.axonory.ui.inbox.Sorting
+import com.ifyou.axonory.ui.notes.OpenFolder
+import com.ifyou.axonory.ui.projects.OpenProject
 import com.ifyou.axonory.views.BoardController
 
 internal fun joined(vararg parts: String) = parts.filter { it.isNotBlank() }.joinToString("\n")
 
 /** What the parts of the window share: the open vault, the place in it and the lists read from it.
- * The screens only read it, the controllers change it. */
+ * Every part changes its own state only. The controllers ask it to, the screens only read. */
 internal class Session(val writer: Writer) {
     var storage by mutableStateOf<Browser?>(null)
         private set
@@ -27,75 +23,38 @@ internal class Session(val writer: Writer) {
     @Volatile var workflow: BoardController? = null
         private set
 
-    // Where the user is.
-
     var section by mutableStateOf(Section.INBOX)
-    var folder by mutableStateOf("")
+        private set
     /** The row that gets the focus back after returning to the list. */
     var origin by mutableStateOf<String?>(null)
+        private set
 
-    var projectName by mutableStateOf<String?>(null)
-    var task by mutableStateOf<TaskDetails?>(null)
-    /** The card was opened from its file in the notes and returns there. */
-    var cardFromNote = false
+    val lists = Lists()
+    val folder = OpenFolder()
+    val project = OpenProject()
+    val sorting = Sorting()
 
-    /** The list of notes without a project is open. */
-    var loose by mutableStateOf(false)
-    /** Projects that were left at their notes and open there again. The others open at the backlog. */
-    var atNotes by mutableStateOf(emptySet<String>())
     /** An open file belongs to the list it came from, everything else shows its folder. */
-    val inside get() = review != null || task != null || projectName != null || loose
-    /** The file that the user asked to see in its folder. */
-    var revealed by mutableStateOf<String?>(null)
-
-    /** The entry of the Inbox that is being sorted out. */
-    var review by mutableStateOf<ReviewEntry?>(null)
-    /** The thought that has just been written down, until the notice about it is gone. */
-    var capturedId by mutableStateOf<String?>(null)
-    /** What an entry of the Inbox has just become, until the notice about it is gone. */
-    var filed by mutableStateOf<Filed?>(null)
-    fun quiet() {
-        capturedId = null
-        filed = null
-    }
-    /** The project that the lists were read for. */
-    @Volatile var lastProject: String? = null
-
-    // What was read last.
-
-    var files by mutableStateOf(emptyList<Item>())
-        private set
-    var rows by mutableStateOf(emptyList<FileRow>())
-        private set
-    /** False when the folder could not be read, so that it is not shown as empty. */
-    var listed by mutableStateOf(true)
-
-    var board by mutableStateOf<Backlog?>(null)
-    /** The note that keeps the lists from loading. */
-    var problem by mutableStateOf<String?>(null)
-
-    /** Set while the notes are read for the first time. There are no lists until all of them are. */
-    var reading by mutableStateOf<Reading?>(null)
-    /** What was opened, until its notes are counted. */
-    var arrived: String? = null
-
-    fun list(items: List<Item>?) {
-        files = items.orEmpty()
-        rows = fileRows(files)
-        listed = items != null
-    }
+    val inside get() = sorting.review != null || project.task != null || project.name != null || project.loose
 
     /** Called after every look at the lists, see Checker. */
     var follow: (pending: Boolean) -> Unit = {}
+
+    fun turn(to: Section) {
+        section = to
+    }
+
+    fun returnTo(row: String?) {
+        origin = row
+    }
 
     /** Another vault, or none. Its place starts empty. */
     fun enter(next: Browser?, scenarios: BoardController?) {
         storage = next
         workflow = scenarios
-        review = null
-        loose = false
-        atNotes = emptySet()
-        revealed = null
-        quiet()
+        sorting.open(null)
+        sorting.quiet()
+        project.enter()
+        folder.reveal(null)
     }
 }

@@ -58,11 +58,11 @@ internal fun VaultScreen(editor: Editor) {
         },
         open = { folderPicker.launch(DOCUMENTS) }, import = { picker.launch(null) }, export = { exportPicker.launch(null) }
     )
-    editor.trash.removing?.let { RemovalDialog(editor, it) }
-    editor.projects.asking?.let { ProjectQuestion(editor, it) }
-    editor.vaults.loss?.let { VaultLossDialog(editor, it) { actions.create(true) } }
+    editor.trash.removing?.let { RemovalDialog(editor.trash, it) }
+    editor.projects.asking?.let { ProjectQuestion(editor.projects, it) }
+    editor.vaults.loss?.let { VaultLossDialog(editor.vaults, it) { actions.create(true) } }
     val managed = editor.session.own != null
-    val target = backTarget(editor.session.section, managed, editor.session.folder, doc != null)
+    val target = backTarget(editor.session.section, managed, editor.session.folder.path, doc != null)
     BackHandler(target != BackTarget.Exit || editor.busy) {
         when {
             !enabled -> Unit
@@ -90,7 +90,7 @@ internal fun VaultScreen(editor: Editor) {
             val thought = editor.inbox.thought
             val form = editor.notes.pathForm
             val entry = editor.inbox.review
-            val project = editor.session.projectName != null || editor.projects.creation != null || editor.session.loose
+            val project = editor.session.project.name != null || editor.projects.creation != null || editor.session.project.loose
             // The keyboard must not switch the layout, so the height is that of the window.
             val tall = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } >= 480.dp
             val panes = tall && maxWidth >= 840.dp && editor.session.section == Section.FILES && entry == null && !project
@@ -100,7 +100,7 @@ internal fun VaultScreen(editor: Editor) {
                 name != null -> NewVaultScreen(name, copying, editor.busy, { newVault = it }, { newVault = null }) {
                     placePicker.launch(DOCUMENTS)
                 }
-                bin != null -> TrashScreen(editor, bin)
+                bin != null -> TrashScreen(editor.trash, bin)
                 thought != null -> CaptureScreen(editor, thought)
                 form != null -> PathScreen(editor, form)
                 editor.projects.creation != null -> ProjectScreen(editor, lists)

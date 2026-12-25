@@ -80,33 +80,26 @@ enum Look { case none, glance, files }
 
     /// Again looks for edits from outside, which a check has just done.
     func show(_ screen: Screen, again: Bool = true) {
-        if screen.place.route != session.place?.route { (session.moved, session.tag) = (nil, nil) }
-        if screen.place != session.place { session.trouble = nil }
-        session.details = screen.details
-        session.trash = screen.trash
-        if let result = screen.result { session.accept(result) }
-        if let branches = screen.branches { session.branches = branches }
-        session.files = screen.files
+        if screen.place.route != session.place?.route {
+            session.clearMoved()
+            session.filter(nil)
+        }
+        if screen.place != session.place { session.clearTrouble() }
+        session.take(screen)
         // Unsaved text stays in sight even when its file has left the list.
         let loose = screen.doc.map { $0.conflict || !same($0.initial, $0.body) } ?? false
-        session.place = screen.place.source && loose ? screen.place : session.settled(screen.place)
+        let place = screen.place.source && loose ? screen.place : session.settled(screen.place)
+        session.move(to: place)
+        session.visited(place.route)
         // A new note may lack the tag, and its row has to be in sight.
-        if let tag = session.tag, case .card(let id) = session.place?.pick, let note = session.board?.note(id: id), !note.tags.contains(tag) {
-            session.tag = nil
+        if let tag = session.tag, case .card(let id) = place.pick, let note = session.board?.note(id: id), !note.tags.contains(tag) {
+            session.filter(nil)
         }
-        let doc = session.place?.pick == nil ? nil : screen.doc
+        let doc = place.pick == nil ? nil : screen.doc
         notes.show(doc, doc?.notice?.text ?? "")
         if let result = screen.result, screen.doc == nil, result.board != nil { writer.message = result.message }
         // Lists that cannot be read have just been tried with every file. Another look would fail and lead here again.
         if let result = screen.result, again && result.board != nil || result.pending { session.look() }
-        switch session.place?.route {
-        case .notes(let name): session.atNotes.insert(name)
-        case .project(let name): session.atNotes.remove(name)
-        case .folder: session.browsing = true
-        default: break
-        }
-        if case .folder(let folder) = screen.place.route { session.expanded.formUnion(ancestors(folder.text).map(Exact.init)) }
-        session.remember()
     }
 
     func go(_ route: Route, _ pick: Pick? = nil, focus: Column? = nil) {
@@ -120,7 +113,7 @@ enum Look { case none, glance, files }
         writer.navigate { [self] in
             guard let store = session.store else { return }
             guard next != session.place else {
-                if let focus { session.wanted = focus }
+                if let focus { session.focus(focus) }
                 return then()
             }
             let controller = session.controller, board = session.board
@@ -128,7 +121,7 @@ enum Look { case none, glance, files }
             let look = session.place?.route != route && Session.section(route) != 3 ? Look.glance : .none
             writer.transition({ try Self.read(store, controller, next, board: board, look: look) }) {
                 self.show($0)
-                if let focus { self.session.wanted = focus }
+                if let focus { self.session.focus(focus) }
                 then()
             }
         }
@@ -157,9 +150,9 @@ enum Look { case none, glance, files }
 
     /// The folders leave the sidebar. The window goes back to the projects if it shows one of them.
     func closeFiles() {
-        guard session.showsFiles else { return session.browsing = false }
+        guard session.showsFiles else { return session.hideFiles() }
         let next = session.last[2] ?? Place(route: .inbox)
-        go(next, focus: .list) { self.session.browsing = false }
+        go(next, focus: .list) { self.session.hideFiles() }
     }
 
     /// Opens the file behind a card.
@@ -181,11 +174,11 @@ enum Look { case none, glance, files }
         if case .note = place.pick { lists.pick = nil }
         if place.opensText { lists.pick = nil }
         lists.source = false
-        session.trouble = nil
+        session.clearTrouble()
         let controller = session.controller, doc = writer.doc, own = !writer.clean, text = writer.draft
         // The first reading shows its progress instead.
         let look = session.reading == nil ? Look.files : .glance
-        if session.reading?.stopped == true { session.reading?.stopped = false }
+        if session.reading?.stopped == true { session.pause(false) }
         writer.transition({ () -> (Screen, VaultCore.Document?) in
             let screen = try Self.read(store, controller, lists, look: look)
             guard let doc else { return (screen, nil) }
@@ -197,14 +190,9 @@ enum Look { case none, glance, files }
                   doc.checkpoint(value: text + "\n") else { return (screen, fresh) }
             return (screen, again())
         }) { [self] screen, fresh in
-            if let result = screen.result { session.accept(result) }
-            session.files = screen.files
-            session.details = screen.details
-            session.trash = screen.trash
-            if let branches = screen.branches { session.branches = branches }
+            session.take(screen)
             if place.source, !own, session.settled(place).pick == nil { notes.show(nil) }
-            session.place = session.held(place)
-            session.remember()
+            session.move(to: session.held(place))
             if session.reading != nil { session.look() }
             guard let fresh, writer.doc != nil else { return }
             if fresh.missing, fresh.hasDraft || !writer.draft.isEmpty {
@@ -220,14 +208,13 @@ enum Look { case none, glance, files }
     /// The files behind the lists have changed while nobody was waiting. An open text is left alone.
     func adopt(_ result: BoardResult) {
         session.accept(result)
-        if let arrived = session.arrived, let board = result.board {
-            writer.message = arrived + " " + board.summary
+        if let opened = session.takeArrived(), let board = result.board {
+            writer.message = opened + " " + board.summary
             writer.announce(writer.message)
         }
-        session.arrived = nil
         guard let store = session.store, let place = session.place else { return }
+        guard writer.doc == nil else { return session.settle() }
         let next = session.held(place)
-        guard writer.doc == nil else { return session.place = next }
         let controller = session.controller, message = writer.message
         // The card and the folder of the window may have changed, too.
         writer.transition({ try Self.read(store, controller, next, look: .glance, lenient: true) }) { [self] in
@@ -239,18 +226,24 @@ enum Look { case none, glance, files }
     /// Gives up the text after the last written draft.
     func discard() {
         guard !writer.busy else { return }
-        if session.place?.source == true, session.place?.opensText != true { session.place?.source = false } else {
-            session.place?.pick = nil
-            session.place?.source = false
+        if var next = session.place {
+            // Behind the text there is a card, unless the row is a note.
+            if !next.source || next.opensText { next.pick = nil }
+            next.source = false
+            session.move(to: next)
         }
         notes.show(nil)
-        session.remember()
         reload()
     }
 
-    func expand(_ folder: Exact, _ open: Bool) {
-        if open { session.expanded.insert(folder) } else { session.expanded.remove(folder) }
-    }
+    // What the views ask for without a step to another place.
+
+    func expand(_ folder: Exact, _ open: Bool) { session.expand(folder, open) }
+    func filter(_ tag: String?) { session.filter(tag) }
+    func focus(_ column: Column) { session.focus(column) }
+    /// The window has given the keyboard to the column.
+    func focused() { session.focus(nil) }
+    func hideMoved() { session.clearMoved() }
 
     /// Runs one command. The window moves to the next place only when the core has confirmed it.
     func run(_ change: WorkflowCommand, to next: Place? = nil, done: @escaping (_ rejected: Bool) -> Void = { _ in },

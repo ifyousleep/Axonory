@@ -36,6 +36,7 @@ internal class VaultController(
     private val projects: ProjectController, private val trash: TrashController, private val checker: Checker, private val device: Vaults, start: Place?
 ) {
     private val writer = session.writer
+    val busy get() = writer.busy
 
     /** Private vaults by UUID. */
     var ids by mutableStateOf(emptyList<String>())
@@ -101,17 +102,15 @@ internal class VaultController(
                 session.enter(opened.browser, opened.controller)
                 notes.showFolder("", opened.files)
                 val initial = opened.initial
-                if (initial != null) session.section = Section.INBOX
-                session.board = initial?.board
-                session.lastProject = session.board?.project
-                session.problem = initial?.problem?.path
+                if (initial != null) session.turn(Section.INBOX)
+                session.lists.show(initial?.board, initial?.board?.project)
+                session.lists.blame(initial?.problem?.path)
                 val path = (opened.browser as? WorkingBrowser)?.location?.path
                 val arrived = "Хранилище открыто: $path.".takeIf { found && initial != null }
                 writer.message = joined(opened.report, initial?.message.orEmpty(),
                     arrived?.let { text -> initial?.board?.let { "$text ${it.summary}" } ?: text }.orEmpty())
                 opened.visit?.let(::restore)
-                if (initial?.pending == true) session.arrived = arrived
-                if (initial != null) checker.follow(initial.pending)
+                if (initial != null) checker.follow(initial.pending, arrived)
             }
         }
     }
@@ -138,26 +137,21 @@ internal class VaultController(
 
     private fun restore(visit: Visit) {
         val place = visit.place
-        if (session.workflow != null) session.section = place.section
-        if (visit.files != null) {
-            session.folder = place.folder
-            session.list(visit.files)
-        }
-        session.atNotes = place.atNotes
-        session.loose = place.loose && session.workflow != null
+        if (session.workflow != null) session.turn(place.section)
+        if (visit.files != null) session.folder.open(place.folder, visit.files)
+        session.project.enter(place.atNotes)
+        if (place.loose && session.workflow != null) session.project.openLoose()
         val project = visit.project
         if (project?.board != null && project.board.project == place.project) {
-            session.board = project.board
-            session.projectName = place.project
-            session.lastProject = session.projectName
-            session.task = project.task
-            session.cardFromNote = place.taskFromNote && session.task != null
+            session.lists.show(project.board, place.project)
+            if (project.task == null) session.project.open(place.project)
+            else session.project.openCard(project.task, place.taskFromNote)
             writer.message = project.error
         }
-        val row = place.review?.let { id -> session.board?.inbox?.find { it.expected.noteId == id } }
-        if (row != null) session.review = ReviewEntry(row, session.board?.project)
+        val row = place.review?.let { id -> session.lists.board?.inbox?.find { it.expected.noteId == id } }
+        if (row != null) session.sorting.open(ReviewEntry(row, session.lists.board?.project))
         // Without its card or entry the file would lead back to the wrong place.
-        val note = visit.note?.takeIf { (place.task == null || session.task != null) && (place.review == null || row != null) }
+        val note = visit.note?.takeIf { (place.task == null || session.project.task != null) && (place.review == null || row != null) }
         if (note != null) {
             val text = note.doc.initial
             notes.show(note, value = TextFieldValue(text,
@@ -166,10 +160,10 @@ internal class VaultController(
         }
     }
 
-    val place get() = start ?: Place(session.own?.identity, session.section, session.folder, session.projectName,
-        session.task?.note?.version?.noteId, session.cardFromNote, session.review?.row?.expected?.noteId, writer.document?.id?.path,
+    val place get() = start ?: Place(session.own?.identity, session.section, session.folder.path, session.project.name,
+        session.project.task?.note?.version?.noteId, session.project.cardFromNote, session.sorting.review?.row?.expected?.noteId, writer.document?.id?.path,
         writer.document?.source == true, writer.draft.selection.start, writer.draft.selection.end, notes.anchor,
-        session.loose, session.atNotes)
+        session.project.loose, session.project.atNotes)
 
     fun export(tree: Uri) {
         if (writer.busy) return writer.later(Request.EXPORT) { export(tree) }
@@ -215,10 +209,10 @@ internal class VaultController(
     private fun leave() {
         forget()
         session.enter(null, null)
-        session.lastProject = null
-        session.problem = null
         notes.showFolder("", emptyList())
-        session.section = Section.INBOX
+        session.lists.show(null, null)
+        session.lists.blame(null)
+        session.turn(Section.INBOX)
     }
 
     init {

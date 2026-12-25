@@ -122,9 +122,9 @@ private fun PageTitle(value: String) {
 @Composable
 internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder) {
     val form = editor.projects.creation
-    val task = editor.session.task
-    val board = editor.session.board
-    val project = editor.session.projectName
+    val task = editor.session.project.task
+    val board = editor.session.lists.board
+    val project = editor.session.project.name
     var confirm by rememberSaveable { mutableStateOf(false) }
     fun close() {
         if (editor.busy) return
@@ -166,8 +166,8 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder) {
                 color = if (form == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
             when {
                 form != null -> CreationForm(editor, form, compact, ::close)
-                board == null && editor.session.reading != null -> ReadingNotice(editor)
-                project == null -> if (editor.session.loose) {
+                board == null && editor.checker.reading != null -> ReadingNotice(editor.checker)
+                project == null -> if (editor.session.project.loose) {
                     if (board == null) Button({ editor.navigator.openLoose() }, Modifier.padding(20.dp), enabled = !editor.busy) {
                         Text("Повторить чтение")
                     } else lists.SaveableStateProvider("loose") { LoosePage(editor, board) }
@@ -177,10 +177,10 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder) {
                         Text("Повторить чтение")
                     }
                 task != null -> lists.SaveableStateProvider("task/" + task.note.version.noteId) {
-                    TaskCard(editor, task, board)
+                    TaskCard(editor.projects, task, board)
                 }
-                project in editor.session.atNotes -> lists.SaveableStateProvider("notes/$project") { NotesPage(editor, board, project) }
-                else -> lists.SaveableStateProvider("project/$project") { BacklogPage(editor, board, project) }
+                project in editor.session.project.atNotes -> lists.SaveableStateProvider("notes/$project") { NotesPage(editor, board, project) }
+                else -> lists.SaveableStateProvider("project/$project") { BacklogPage(editor.projects, board, project) }
             }
         }
     }
@@ -188,19 +188,19 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder) {
 
 /** The name of the project and the choice between its two lists. The choice stays in sight. */
 @OptIn(ExperimentalMaterial3Api::class)
-private fun LazyListScope.projectHead(editor: Editor, board: Backlog, project: String, notes: Boolean) {
+private fun LazyListScope.projectHead(projects: ProjectController, board: Backlog, project: String, notes: Boolean) {
     item(key = "/title") { PageTitle(project) }
     stickyHeader(key = "/tabs") {
         SecondaryTabRow(if (notes) 1 else 0, containerColor = MaterialTheme.colorScheme.surface) {
-            Tab(!notes, { editor.session.atNotes -= project }, text = { Text("Бэклог · ${board.openTasks.size}") })
-            Tab(notes, { editor.session.atNotes += project }, text = { Text("Заметки · ${board.filedCount}") })
+            Tab(!notes, { projects.prefer(project, notes = false) }, text = { Text("Бэклог · ${board.openTasks.size}") })
+            Tab(notes, { projects.prefer(project, notes = true) }, text = { Text("Заметки · ${board.filedCount}") })
         }
     }
     if (board.destination == null) item(key = "/hint") {
         Column(Modifier.padding(top = 8.dp)) {
             Notice(board.destinationHint.orEmpty())
-            if (!board.hasDescription(project)) TextButton({ editor.projects.beginCreation(NewCard(title = project)) },
-                Modifier.padding(horizontal = 8.dp), enabled = !editor.busy) { Text("Создать описание") }
+            if (!board.hasDescription(project)) TextButton({ projects.beginCreation(NewCard(title = project)) },
+                Modifier.padding(horizontal = 8.dp), enabled = !projects.busy) { Text("Создать описание") }
         }
     }
 }
@@ -241,7 +241,7 @@ private fun NotesPage(editor: Editor, board: Backlog, project: String) {
     }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 104.dp)) {
-            projectHead(editor, board, project, notes = true)
+            projectHead(editor.projects, board, project, notes = true)
             if (board.tags.isNotEmpty()) item(key = "/tags") {
                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 4.dp).selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -300,13 +300,13 @@ private fun LoosePage(editor: Editor, board: Backlog) {
 
 /** Asked over the open note or over the list without projects. */
 @Composable
-internal fun ProjectQuestion(editor: Editor, form: ProjectController.Asking) {
+internal fun ProjectQuestion(projects: ProjectController, form: ProjectController.Asking) {
     Picker("Проект для «${form.note.displayTitle}»", form.choices, form.choices.find { it.name == form.note.project }, { it.name },
-        { editor.projects.asking = null }, form.note.assignHint, editor.projects::assignToNew, editor.projects::assign)
+        { projects.asking = null }, form.note.assignHint, projects::assignToNew, projects::assign)
 }
 
 @Composable
-private fun BacklogPage(editor: Editor, board: Backlog, project: String) {
+private fun BacklogPage(projects: ProjectController, board: Backlog, project: String) {
     val duplicate = remember(board) {
         (board.openTasks + board.doneTasks).mapNotNull { board.note(it.change.expected.noteId)?.displayTitle }
             .groupingBy { it }.eachCount().filterValues { it > 1 }.keys
@@ -315,7 +315,7 @@ private fun BacklogPage(editor: Editor, board: Backlog, project: String) {
         // In large letters the priority goes under the title.
         val large = LocalDensity.current.fontScale > 1.3f
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = if (board.destination == null) 24.dp else 104.dp)) {
-            projectHead(editor, board, project, notes = false)
+            projectHead(projects, board, project, notes = false)
             fun group(title: String, rows: List<TaskRow>) {
                 item { Heading("$title · " + rows.size) }
                 items(rows, key = { it.change.expected.noteId }) { row ->
@@ -326,8 +326,8 @@ private fun BacklogPage(editor: Editor, board: Backlog, project: String) {
                         Text(note.priority?.token ?: "—", Modifier.semantics { contentDescription = note.priority.spoken },
                             color = accent(note.priority), style = MaterialTheme.typography.labelLarge)
                     }
-                    Row(Modifier.fillMaxWidth().clickable(enabled = !editor.busy, onClickLabel = "Открыть задачу", role = Role.Button) {
-                        editor.projects.open(project, id)
+                    Row(Modifier.fillMaxWidth().clickable(enabled = !projects.busy, onClickLabel = "Открыть задачу", role = Role.Button) {
+                        projects.open(project, id)
                     }.heightIn(min = 64.dp).padding(horizontal = 20.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                         verticalAlignment = Alignment.CenterVertically) {
@@ -349,8 +349,8 @@ private fun BacklogPage(editor: Editor, board: Backlog, project: String) {
             end()
         }
         val destination = board.destination
-        if (destination != null && !editor.busy) AddButton("Задача") {
-            editor.projects.beginCreation(NewCard(ProjectChoice(project, destination)))
+        if (destination != null && !projects.busy) AddButton("Задача") {
+            projects.beginCreation(NewCard(ProjectChoice(project, destination)))
         }
     }
 }
@@ -400,16 +400,16 @@ private fun PropertyRow(icon: Int, label: String, value: String, enabled: Boolea
 private enum class Field { STATUS, PRIORITY, PROJECT }
 
 @Composable
-private fun TaskCard(editor: Editor, details: TaskDetails, board: Backlog) {
+private fun TaskCard(projects: ProjectController, details: TaskDetails, board: Backlog) {
     val note = details.note
     val status = requireNotNull(note.status)
     val version = note.version
     val project = requireNotNull(note.project)
-    val enabled = !editor.busy && !details.locked
+    val enabled = !projects.busy && !details.locked
     val color = MaterialTheme.colorScheme.primary
     var field by remember(version) { mutableStateOf<Field?>(null) }
     val choices = remember(board) { board.choices() }
-    fun apply(change: WorkflowCommand, name: String = project) = editor.projects.open(name, version.noteId, change)
+    fun apply(change: WorkflowCommand, name: String = project) = projects.open(name, version.noteId, change)
     val dismiss = { field = null }
     when (field) {
         Field.STATUS -> Picker("Статус", TaskStatus.entries, status, { it.caption }, dismiss) {
@@ -434,7 +434,7 @@ private fun TaskCard(editor: Editor, details: TaskDetails, board: Backlog) {
             Heading("Текст карточки")
             if (details.body.isNotEmpty()) Text(details.body, Modifier.padding(horizontal = 20.dp),
                 maxLines = 12, overflow = TextOverflow.Ellipsis)
-            TextButton(editor.projects::openTaskFile, Modifier.padding(horizontal = 8.dp), enabled = !editor.busy) {
+            TextButton(projects::openTaskFile, Modifier.padding(horizontal = 8.dp), enabled = !projects.busy) {
                 Text("Открыть в редакторе")
             }
             Notice(note.path)
@@ -452,12 +452,12 @@ private fun TaskCard(editor: Editor, details: TaskDetails, board: Backlog) {
 @Composable
 private fun CreationForm(editor: Editor, form: NewCard, compact: Boolean, close: () -> Unit) {
     val vault = (editor.session.storage as WorkingBrowser).identity
-    val created = form.created(editor.session.board)
-    val pathError = if (created != null) null else form.pathError(vault, editor.session.board)
-    val titleError = if (created != null) null else form.titleError(editor.session.board)
+    val created = form.created(editor.session.lists.board)
+    val pathError = if (created != null) null else form.pathError(vault, editor.session.lists.board)
+    val titleError = if (created != null) null else form.titleError(editor.session.lists.board)
     val command = if (created == null && pathError == null && titleError == null) form.command(vault) else null
     val enabled = !editor.busy && created == null
-    val choices = remember(editor.session.board) { editor.session.board?.choices().orEmpty() }
+    val choices = remember(editor.session.lists.board) { editor.session.lists.board?.choices().orEmpty() }
     var choose by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     if (choose) Picker("Проект", choices, form.project, { it.name }, { choose = false }) {

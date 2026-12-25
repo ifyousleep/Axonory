@@ -21,6 +21,7 @@ import com.ifyou.axonory.workflow.*
 /** Projects and the cards of their tasks. */
 internal class ProjectController(private val session: Session, private val notes: NoteController) {
     private val writer = session.writer
+    val busy get() = writer.busy
 
     var creation by mutableStateOf<NewCard?>(null)
 
@@ -36,7 +37,7 @@ internal class ProjectController(private val session: Session, private val notes
 
     fun beginCreation(form: NewCard) {
         if (writer.busy) return
-        session.quiet()
+        session.sorting.quiet()
         writer.message = ""
         creation = form
     }
@@ -47,9 +48,9 @@ internal class ProjectController(private val session: Session, private val notes
     ) {
         val current = session.workflow ?: return
         val store = session.own ?: return
-        val previous = session.projectName
+        val previous = session.project.name
         val waiting = assign ?: creation?.assign?.takeIf { command is CreateProject }
-        session.quiet()
+        session.sorting.quiet()
         writer.perform("Не удалось обновить проект. Проверьте файлы и повторите чтение.", {
             val loaded = current.loadProject(store, name, taskId, command)
             // A new project was asked for by a note that wants to be in it.
@@ -64,16 +65,16 @@ internal class ProjectController(private val session: Session, private val notes
         }, keep = !discard) { (result, read) ->
             // A refused form stays above the note it was opened from.
             if (creation == null || result.confirmed) {
-                session.origin = writer.document?.version?.noteId
+                session.returnTo(writer.document?.version?.noteId)
                 notes.close()
             }
-            session.board = result.board
-            session.task = result.task
+            session.lists.show(result.board)
+            session.project.show(result.task)
             writer.message = joined(notice, result.error)
             session.follow(result.pending)
             if (creation != null && !result.confirmed) return@perform
             creation = null
-            session.projectName = when {
+            session.project.open(when {
                 result.task != null -> result.task.note.project
                 result.board == null -> previous ?: name
                 result.board.project == name -> name
@@ -81,16 +82,15 @@ internal class ProjectController(private val session: Session, private val notes
                     if (writer.message.isEmpty()) writer.message = "Проект больше не доступен."
                     null
                 }
-            }
-            session.lastProject = session.projectName ?: session.board?.project
-            session.loose = false
-            if (read != null || waiting != null) session.atNotes += name
+            })
+            session.lists.show(result.board, session.project.name ?: result.board?.project)
+            if (read != null || waiting != null) session.project.prefer(name, notes = true)
             read?.onFailure { writer.message = "Заметка не открылась. Проверьте её в списке." }
-                ?.onSuccess { if (session.projectName != null) notes.show(it) }
-            if (session.projectName != null && !session.cardFromNote) session.section = Section.PROJECTS
-            if (session.task == null && session.cardFromNote) {
-                session.cardFromNote = false
-                session.section = Section.PROJECTS
+                ?.onSuccess { if (session.project.name != null) notes.show(it) }
+            if (session.project.name != null && !session.project.cardFromNote) session.turn(Section.PROJECTS)
+            if (session.project.task == null && session.project.cardFromNote) {
+                session.project.forgetNote()
+                session.turn(Section.PROJECTS)
             }
         }
     }
@@ -100,7 +100,7 @@ internal class ProjectController(private val session: Session, private val notes
         val note = notes.card ?: return
         val current = session.workflow ?: return
         val store = session.own ?: return
-        if (session.review != null || session.task != null) return
+        if (session.sorting.review != null || session.project.task != null) return
         val place = Left(writer.draft, notes.anchor, writer.document?.source == true)
         writer.perform("Карточка не открылась.", {
             current.loadProject(store, requireNotNull(note.project), note.version.noteId)
@@ -111,22 +111,18 @@ internal class ProjectController(private val session: Session, private val notes
                 return@perform
             }
             notes.close()
-            session.loose = false
             left = place
-            session.board = result.board
-            session.task = details
-            session.projectName = details.note.project
-            session.lastProject = session.projectName
-            session.cardFromNote = true
+            session.lists.show(result.board, details.note.project)
+            session.project.openCard(details, fromNote = true)
         }
     }
 
     fun returnToNote() {
-        val path = session.task?.note?.path ?: return
+        val path = session.project.task?.note?.path ?: return
         val store = session.storage ?: return
         fun leaveCard() {
             reset()
-            session.board = null
+            session.lists.show(null)
         }
         val place = left
         writer.perform("Файл задачи не открылся. Проверьте его в списке.", { notes.reopened(store, path, place?.source == true) },
@@ -137,8 +133,8 @@ internal class ProjectController(private val session: Session, private val notes
     }
 
     fun openTaskFile() {
-        if (session.cardFromNote) return returnToNote()
-        val note = session.task?.note ?: return
+        if (session.project.cardFromNote) return returnToNote()
+        val note = session.project.task?.note ?: return
         val store = session.storage ?: return
         writer.perform("Карточка изменилась. Откройте её заново.", {
             notes.read(store, store.open(note.path).also { check(it.version == note.version) })
@@ -153,8 +149,8 @@ internal class ProjectController(private val session: Session, private val notes
     fun askProject(version: Version?) {
         val current = session.workflow ?: return
         if (version == null) return
-        val scope = session.projectName ?: session.lastProject
-        session.quiet()
+        val scope = session.project.name ?: session.lists.project
+        session.sorting.quiet()
         writer.perform("Не удалось прочитать проекты.", { current.glance(scope) }) { result ->
             val board = result.board
             val note = board?.note(version.noteId)
@@ -178,11 +174,11 @@ internal class ProjectController(private val session: Session, private val notes
         val note = asking?.note ?: return
         val current = session.workflow ?: return
         val store = session.own ?: return
-        val scope = session.projectName ?: session.lastProject
+        val scope = session.project.name ?: session.lists.project
         val doc = writer.document
         val text = writer.draft
         val top = notes.anchor
-        val folder = session.folder
+        val folder = session.folder.path
         asking = null
         writer.perform("Проект не подтверждён. Проверьте файл перед повтором.", {
             val (given, board) = current.give(scope, note.version, target.name, target.description)
@@ -190,7 +186,7 @@ internal class ProjectController(private val session: Session, private val notes
                 runCatching { store.list(folder) }.getOrNull()
         }) { (outcome, items) ->
             val (done, board, next) = outcome
-            if (session.section == Section.FILES) session.list(items) else session.board = board
+            if (session.section == Section.FILES) session.folder.list(items) else session.lists.show(board)
             if (next != null) notes.show(next, text, top)
             writer.message = if (done) assignedText(target.name) else NOT_ASSIGNED
         }
@@ -199,16 +195,16 @@ internal class ProjectController(private val session: Session, private val notes
     fun assignToNew() {
         val form = asking ?: return
         asking = null
-        session.board = form.board
+        session.lists.show(form.board)
         beginCreation(NewCard(assign = form.note.version))
     }
 
+    /** Which of its two lists a project opens at. */
+    fun prefer(name: String, notes: Boolean) = session.project.prefer(name, notes)
+
     fun reset() {
-        session.task = null
-        session.projectName = null
-        session.loose = false
+        session.project.close()
         creation = null
         asking = null
-        session.cardFromNote = false
     }
 }

@@ -22,7 +22,7 @@ typealias Around = (files: [Item]?, result: BoardResult?)
         if next?.source != true { aside = nil }
         writer.show(next, text)
         opened += 1
-        if typing, session.wanted == nil { session.wanted = .detail } // the new text view takes over the keyboard
+        if typing, session.wanted == nil { session.focus(.detail) } // the new text view takes over the keyboard
     }
 
     /// A text view that is on its way out still reports, so it names its session.
@@ -53,7 +53,7 @@ typealias Around = (files: [Item]?, result: BoardResult?)
             self.aside = doc.source ? nil : self.marks[key]
             if !doc.source { self.marks[key] = nil }
             if let target { self.show(target, target.notice?.text ?? "") }
-            self.session.wanted = .detail
+            self.session.focus(.detail)
         }
     }
 
@@ -70,7 +70,7 @@ typealias Around = (files: [Item]?, result: BoardResult?)
     }
 
     private func refresh(_ around: Around) {
-        if let items = around.files { session.files = items }
+        if let items = around.files { session.list(items) }
         if let result = around.result { session.accept(result) }
     }
 
@@ -87,16 +87,15 @@ typealias Around = (files: [Item]?, result: BoardResult?)
                 if let here, !board.projects.contains(where: { Exact($0) == here }) {
                     if let route = home(note) { next.route = route }
                 } else if let project, project != here, here != nil || next.route == .loose, note.type != "project", note.inboxPreview == nil {
-                    session.moved = (id, project, note.type == "task", false)
+                    session.left(id, for: project, task: note.type == "task", bare: false)
                 }
             }
         } else {
             (next.pick, next.source) = (nil, false)
         }
-        if next.route != session.place?.route { session.tag = nil }
-        if case .notes(let name) = next.route { session.atNotes.insert(name) }
-        session.place = next
-        session.remember()
+        if next.route != session.place?.route { session.filter(nil) }
+        if case .notes = next.route { session.visited(next.route) }
+        session.move(to: next)
     }
 
     /// The list a note belongs to by its text. None when the text cannot be understood.

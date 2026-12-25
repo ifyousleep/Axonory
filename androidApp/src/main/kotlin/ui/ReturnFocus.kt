@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.first
 internal fun ReturnFocus(editor: Editor, list: LazyListState, focus: FocusRequester) =
     ReturnFocus(editor, list, focus, { name -> "/$name" }) { name ->
         // The title and the folder come before the files.
-        editor.session.files.indexOfFirst { it.name == name }.takeIf { it >= 0 }?.plus(2)
+        editor.session.folder.files.indexOfFirst { it.name == name }.takeIf { it >= 0 }?.plus(2)
     }
 
 /** The place counts everything in the list, not only its rows. */
@@ -36,7 +36,7 @@ internal fun ReturnFocus(
             input.requestInputMode(InputMode.Keyboard)
         }
         val keys = input.inputMode == InputMode.Keyboard
-        if (keys || name == editor.session.revealed) {
+        if (keys || name == editor.session.folder.revealed) {
             // A row outside the screen does not exist yet.
             val visible = snapshotFlow { list.layoutInfo.visibleItemsInfo }.first { it.isNotEmpty() }
             if (visible.none { it.key == key(name) }) list.scrollToItem(row)

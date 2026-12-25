@@ -10,14 +10,14 @@ import com.ifyou.axonory.ui.common.inset
 
 /** The lists come only as a whole. Until then the files, a new thought and the other vaults are at hand. */
 @Composable
-internal fun ReadingNotice(editor: Editor) {
-    val reading = editor.session.reading ?: return
+internal fun ReadingNotice(checker: Checker) {
+    val reading = checker.reading ?: return
     Column(inset.padding(vertical = 8.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(readingText(reading.done, reading.total, reading.stopped), color = MaterialTheme.colorScheme.onSurfaceVariant)
         val part = if (reading.total > 0) reading.done.toFloat() / reading.total else 0f
         if (reading.total > 0 || reading.stopped) LinearProgressIndicator({ part }, Modifier.fillMaxWidth())
         else LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (reading.stopped) Button({ editor.checker.resume() }) { Text("Продолжить") }
-        else OutlinedButton({ editor.checker.stop() }) { Text("Остановить") }
+        if (reading.stopped) Button({ checker.resume() }) { Text("Продолжить") }
+        else OutlinedButton({ checker.stop() }) { Text("Остановить") }
     }
 }

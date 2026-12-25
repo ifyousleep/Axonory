@@ -37,8 +37,8 @@ import com.ifyou.axonory.vault.Paths
 
 internal fun LazyListScope.notes(editor: Editor, focus: FocusRequester) {
     val enabled = !editor.busy
-    val folder = editor.session.folder
-    val rows = editor.session.rows
+    val folder = editor.session.folder.path
+    val rows = editor.session.folder.rows
     item(key = "/") {
         if (editor.session.storage is Demo) Button({ editor.vaults.openExample() }, inset, enabled) {
             Text("Создать пример задач")
@@ -54,10 +54,10 @@ internal fun LazyListScope.notes(editor: Editor, focus: FocusRequester) {
             HorizontalDivider()
         }
         when {
-            !editor.session.listed -> Button({ editor.navigator.browse(folder) }, inset.padding(vertical = 8.dp), enabled) {
+            !editor.session.folder.listed -> Button({ editor.navigator.browse(folder) }, inset.padding(vertical = 8.dp), enabled) {
                 Text("Повторить чтение")
             }
-            editor.session.files.isEmpty() -> Notice("В этой папке пока нет заметок." +
+            editor.session.folder.files.isEmpty() -> Notice("В этой папке пока нет заметок." +
                 if (editor.session.own != null) " Создайте первую кнопкой «Заметка»." else "")
         }
     }
@@ -69,8 +69,8 @@ internal fun LazyListScope.notes(editor: Editor, focus: FocusRequester) {
 @Composable
 private fun FileLine(editor: Editor, row: FileRow, enabled: Boolean, modifier: Modifier) {
     val file = row.item
-    val open = editor.notes.document?.id?.path == Paths.child(editor.session.folder, file.name)
-    val shown = editor.session.revealed == file.name
+    val open = editor.notes.document?.id?.path == Paths.child(editor.session.folder.path, file.name)
+    val shown = editor.session.folder.revealed == file.name
     // The listing is older than the text in the editor next to it.
     val draft = if (open) editor.notes.status.own else file.hasDraft
     ListItem(onClick = { editor.navigator.open(file) }, enabled = enabled,

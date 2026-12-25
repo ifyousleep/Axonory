@@ -24,13 +24,13 @@ struct VaultLoss {
 
 /// Vaults to disconnect or delete, for the menus.
 struct VaultRemoval: View {
-    let editor: Editor
+    let vaults: VaultController
 
     var body: some View {
         Menu("Убрать хранилище") {
-            ForEach(editor.vaults.ids, id: \.self) { id in
-                Button((editor.vaults.links[id] == nil ? "Удалить" : "Отключить") + " «\(editor.vaults.name(id))»…") { editor.vaults.askRemoval(id) }
+            ForEach(vaults.ids, id: \.self) { id in
+                Button((vaults.links[id] == nil ? "Удалить" : "Отключить") + " «\(vaults.name(id))»…") { vaults.askRemoval(id) }
             }
-        }.disabled(editor.vaults.ids.isEmpty || editor.busy)
+        }.disabled(vaults.ids.isEmpty || vaults.busy)
     }
 }

@@ -57,7 +57,7 @@ private struct NewItems: View {
         VaultCommands(editor: editor, shortcuts: true).disabled(editor.busy || editor.covered)
         Button("Экспортировать в пустую папку…") { editor.vaults.choose(export: true) }
             .disabled(!editor.session.working || !editor.writer.clean || editor.busy || editor.covered)
-        VaultRemoval(editor: editor).disabled(editor.covered)
+        VaultRemoval(vaults: editor.vaults).disabled(editor.covered)
     }
 }
 

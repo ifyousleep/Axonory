@@ -58,7 +58,7 @@ internal fun LazyListScope.inboxRows(rows: List<InboxRow>, enabled: Boolean, ope
 
 @Composable
 internal fun CaptureNotice(editor: Editor) {
-    val id = editor.session.capturedId ?: return
+    val id = editor.session.sorting.capturedId ?: return
     val host = remember { SnackbarHostState() }
     LaunchedEffect(id) {
         val result = host.showSnackbar("Добавлено в Inbox", "Открыть", duration = SnackbarDuration.Short)
@@ -69,7 +69,7 @@ internal fun CaptureNotice(editor: Editor) {
 
 @Composable
 internal fun FiledNotice(editor: Editor) {
-    val filed = editor.session.filed ?: return
+    val filed = editor.session.sorting.filed ?: return
     val host = remember { SnackbarHostState() }
     LaunchedEffect(filed) {
         val result = host.showSnackbar(filedText(filed.task, filed.project), "Открыть", duration = SnackbarDuration.Long)
@@ -96,7 +96,7 @@ internal fun CaptureScreen(editor: Editor, form: Thought) {
         Column(Modifier.fillMaxSize()) {
             InboxBar("Проверить Inbox", enabled, back = ::close)
             LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-                val rows = editor.session.board?.inbox.orEmpty()
+                val rows = editor.session.lists.board?.inbox.orEmpty()
                 if (rows.isEmpty()) item { Text("В Inbox нет записей", Modifier.padding(20.dp)) }
                 inboxRows(rows, false)
                 end()
@@ -175,7 +175,7 @@ internal fun CaptureScreen(editor: Editor, form: Thought) {
 @Composable
 internal fun ReviewScreen(editor: Editor, entry: ReviewEntry) {
     val enabled = !editor.busy
-    val board = editor.session.board
+    val board = editor.session.lists.board
     var confirm by rememberSaveable { mutableStateOf(false) }
     var choose by remember { mutableStateOf(false) }
     fun close() {

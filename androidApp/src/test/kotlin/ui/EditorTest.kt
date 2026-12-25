@@ -85,7 +85,7 @@ class EditorTest {
     private fun type(text: String, at: Int = text.length) = did { notes.edit(notes.opened, TextFieldValue(text, TextRange(at))) }
     private val id get() = (editor.session.storage as WorkingBrowser).identity
     private fun file(noteId: String) = home.resolve("Working/$id/$noteId.md")
-    private fun names() = editor.session.files.map { it.name }
+    private fun names() = editor.session.folder.files.map { it.name }
 
     private fun openPlan() {
         did { navigator.navigate(Section.FILES) }
@@ -106,7 +106,7 @@ class EditorTest {
 
     @Test fun exampleOpensInInboxAndIsRememberedAsTheLastVault() {
         assertEquals(Section.INBOX, editor.session.section)
-        assertEquals("Лес", editor.session.board?.project)
+        assertEquals("Лес", editor.session.lists.board?.project)
         assertEquals(listOf(id), editor.vaults.ids)
         val first = id
         restart()
@@ -156,14 +156,14 @@ class EditorTest {
         threads.work()
         threads.show()
         assertEquals(large, id)
-        assertNotNull(editor.session.reading)
-        assertNull(editor.session.board)
+        assertNotNull(editor.checker.reading)
+        assertNull(editor.session.lists.board)
         editor.checker.stop()
         threads.settle()
-        assertTrue(editor.session.reading!!.stopped)
+        assertTrue(editor.checker.reading!!.stopped)
         did { navigator.navigate(Section.PROJECTS) }
-        assertTrue(editor.session.reading!!.stopped)
-        assertNull(editor.session.board)
+        assertTrue(editor.checker.reading!!.stopped)
+        assertNull(editor.session.lists.board)
         assertEquals("", editor.message)
 
         // The files are at hand, and a thought is written down at once.
@@ -174,25 +174,25 @@ class EditorTest {
         did { inbox.capture() }
         assertNull(editor.inbox.thought)
         did { navigator.navigate(Section.INBOX) }
-        assertNull(editor.session.board)
+        assertNull(editor.session.lists.board)
 
         // A step in the middle of the reading is carried out first.
         editor.checker.resume()
         editor.navigator.navigate(Section.FILES)
         threads.settle()
         assertEquals(Section.FILES, editor.session.section)
-        assertNull(editor.session.reading)
+        assertNull(editor.checker.reading)
         did { navigator.navigate(Section.INBOX) }
-        assertEquals(1, editor.session.board!!.inbox.count { it.text == "не ждёт" })
-        assertEquals(601, editor.session.board!!.let { it.taskCount + it.noteCount + it.projectNotes.size })
+        assertEquals(1, editor.session.lists.board!!.inbox.count { it.text == "не ждёт" })
+        assertEquals(601, editor.session.lists.board!!.let { it.taskCount + it.noteCount + it.projectNotes.size })
 
         // The next start shows the lists before it looks at the files.
         editor = Editor(threads.scope, threads, vaults, null)
         threads.work()
         threads.show()
-        assertNotNull(editor.session.board)
+        assertNotNull(editor.session.lists.board)
         threads.settle()
-        assertNull(editor.session.reading)
+        assertNull(editor.checker.reading)
     }
 
     /** The worker belongs to the process, and the next window has to wait for whatever is on it. */
@@ -202,7 +202,7 @@ class EditorTest {
         editor.vaults.open(large)
         threads.work()
         threads.show()
-        assertNotNull(editor.session.reading)
+        assertNotNull(editor.checker.reading)
         editor.checker.forget()
         threads.settle()
         assertFalse(known())
@@ -216,12 +216,12 @@ class EditorTest {
         val large = largeVault()
         did { vaults.open(large) }
         did { navigator.navigate(Section.PROJECTS) }
-        val name = editor.session.board!!.projects.first()
+        val name = editor.session.lists.board!!.projects.first()
         did { projects.open(name) }
-        val task = editor.session.board!!.openTasks.first().change.expected
+        val task = editor.session.lists.board!!.openTasks.first().change.expected
         assertTrue(file(task.noteId).delete())
         did { checker.start(returned = true) }
-        assertNull(editor.session.board)
+        assertNull(editor.session.lists.board)
         assertTrue(editor.message.isNotEmpty())
     }
 
@@ -249,7 +249,7 @@ class EditorTest {
         editor.notes.anchor = 3
         restart()
         assertEquals(Section.FILES, editor.session.section)
-        assertEquals("Лес", editor.session.folder)
+        assertEquals("Лес", editor.session.folder.path)
         assertEquals("Мой длинный текст", editor.notes.draft.text)
         assertEquals(TextRange(4), editor.notes.draft.selection)
         assertEquals(3, editor.notes.anchor)
@@ -266,21 +266,21 @@ class EditorTest {
     @Test fun placeInsideACardSurvivesTheEndOfTheProcess() {
         did { navigator.navigate(Section.PROJECTS) }
         did { projects.open("Сад") }
-        did { projects.open("Сад", session.board!!.openTasks.single().change.expected.noteId) }
+        did { projects.open("Сад", session.lists.board!!.openTasks.single().change.expected.noteId) }
         did { projects.openTaskFile() }
         assertEquals("Сад/План.md", editor.notes.document?.id?.path)
         restart()
         assertEquals("Сад/План.md", editor.notes.document?.id?.path)
-        assertEquals("Собрать яблоки", editor.session.task?.note?.title)
+        assertEquals("Собрать яблоки", editor.session.project.task?.note?.title)
         did { navigator.closeNote() }
         assertNull(editor.notes.document)
-        assertEquals("Собрать яблоки", editor.session.task?.note?.title)
-        assertEquals("Сад", editor.session.projectName)
+        assertEquals("Собрать яблоки", editor.session.project.task?.note?.title)
+        assertEquals("Сад", editor.session.project.name)
         did { navigator.projectBack() }
-        assertNull(editor.session.task)
-        assertEquals("Сад", editor.session.projectName)
+        assertNull(editor.session.project.task)
+        assertEquals("Сад", editor.session.project.name)
         did { navigator.projectBack() }
-        assertNull(editor.session.projectName)
+        assertNull(editor.session.project.name)
         assertEquals(Section.PROJECTS, editor.session.section)
     }
 
@@ -289,7 +289,7 @@ class EditorTest {
         did { navigator.closeNote() }
         assertNull(editor.notes.document)
         assertEquals("План.md", editor.session.origin)
-        assertEquals("Лес", editor.session.folder)
+        assertEquals("Лес", editor.session.folder.path)
         did { navigator.browse("") }
         assertEquals("Лес", editor.session.origin)
         editor.navigator.returned()
@@ -349,7 +349,7 @@ class EditorTest {
         editor.notes.pathForm = editor.notes.pathForm!!.copy(input = TextFieldValue("Лес/Новая.md"))
         did { notes.submitPath() }
         assertEquals("Лес/Новая.md", editor.notes.document?.id?.path)
-        assertEquals("Лес", editor.session.folder)
+        assertEquals("Лес", editor.session.folder.path)
         assertTrue("Новая.md" in names())
         assertEquals(TextRange(6), editor.notes.draft.selection)
         assertEquals(2, editor.notes.anchor)
@@ -403,7 +403,7 @@ class EditorTest {
         assertTrue(editor.notes.status.missing)
         did { navigator.acceptDisk() }
         assertNull(editor.notes.document)
-        assertEquals("Лес", editor.session.folder)
+        assertEquals("Лес", editor.session.folder.path)
         assertFalse("План.md" in names())
         assertTrue(editor.message.isNotEmpty())
     }
@@ -411,7 +411,7 @@ class EditorTest {
     @Test fun removedFileLeadsBackToWhereItWasOpened() {
         did { navigator.navigate(Section.PROJECTS) }
         did { projects.open("Лес") }
-        did { projects.open("Лес", session.board!!.openTasks.first().change.expected.noteId) }
+        did { projects.open("Лес", session.lists.board!!.openTasks.first().change.expected.noteId) }
         did { projects.openTaskFile() }
         assertTrue(file(editor.notes.document!!.version!!.noteId).delete())
         type("Мой текст")
@@ -419,9 +419,9 @@ class EditorTest {
         assertTrue(editor.notes.status.missing)
         did { navigator.acceptDisk() }
         assertNull(editor.notes.document)
-        assertNull(editor.session.task)
-        assertEquals("Лес", editor.session.projectName)
-        assertEquals(1, editor.session.board!!.openTasks.size)
+        assertNull(editor.session.project.task)
+        assertEquals("Лес", editor.session.project.name)
+        assertEquals(1, editor.session.lists.board!!.openTasks.size)
         assertTrue(editor.message.isNotEmpty())
 
         did { navigator.projectBack() }
@@ -435,7 +435,7 @@ class EditorTest {
         assertNull(editor.notes.document)
         assertNull(editor.inbox.review)
         assertEquals(Section.INBOX, editor.session.section)
-        assertTrue(editor.session.board!!.inbox.isEmpty())
+        assertTrue(editor.session.lists.board!!.inbox.isEmpty())
     }
 
     private fun capture(text: String): String {
@@ -443,17 +443,17 @@ class EditorTest {
         editor.inbox.thought = editor.inbox.thought!!.copy(input = TextFieldValue(text))
         did { inbox.capture() }
         assertNull(editor.inbox.thought)
-        return requireNotNull(editor.session.capturedId)
+        return requireNotNull(editor.session.sorting.capturedId)
     }
 
     @Test fun thoughtBecomesATaskOfAProject() {
         did { projects.open("Река", command = NewCard(title = "Река").command(id)) }
-        assertEquals("Река", editor.session.projectName)
+        assertEquals("Река", editor.session.project.name)
         did { navigator.projectBack() }
         did { navigator.navigate(Section.INBOX) }
         val note = capture("Купить лодку")
         editor.inbox.finishNotice(note, open = true)
-        assertNull(editor.session.capturedId)
+        assertNull(editor.session.sorting.capturedId)
         assertEquals(note, editor.inbox.review?.row?.expected?.noteId)
 
         did { inbox.openEntry() }
@@ -468,18 +468,18 @@ class EditorTest {
 
         editor.inbox.review = editor.inbox.review!!.copy(title = "Лодка", projectName = "Река", priority = Priority.HIGH)
         did { navigator.backlog("Река") }
-        did { navigator.backlog("Река", editor.inbox.review!!.command(editor.session.board)) }
+        did { navigator.backlog("Река", editor.inbox.review!!.command(editor.session.lists.board)) }
         assertNull(editor.inbox.review)
-        assertTrue(editor.session.board!!.inbox.isEmpty())
-        assertEquals("Лодка", editor.session.board!!.note(note)?.title)
-        assertEquals("Река — Лодка.md", editor.session.board!!.note(note)?.path)
+        assertTrue(editor.session.lists.board!!.inbox.isEmpty())
+        assertEquals("Лодка", editor.session.lists.board!!.note(note)?.title)
+        assertEquals("Река — Лодка.md", editor.session.lists.board!!.note(note)?.path)
     }
 
     @Test fun oldTechnicalNameIsReplacedOnlyWhenTheUserAgrees() {
         val note = capture("# Купить лодку\nи вёсла")
         val name = "Inbox-$note.md"
         did { navigator.navigate(Section.FILES) }
-        assertEquals("Купить лодку", editor.session.files.single { it.name == name }.heading)
+        assertEquals("Купить лодку", editor.session.folder.files.single { it.name == name }.heading)
         did { notes.open(name) }
         assertEquals("Купить лодку", editor.notes.title)
         did { notes.moveNote() }
@@ -524,8 +524,8 @@ class EditorTest {
         assertNotNull(form.failure)
         did { inbox.capture() }
         assertNull(editor.inbox.thought)
-        assertEquals(form.pending!!.noteId, editor.session.capturedId)
-        assertEquals(1, editor.session.board!!.inbox.size)
+        assertEquals(form.pending!!.noteId, editor.session.sorting.capturedId)
+        assertEquals(1, editor.session.lists.board!!.inbox.size)
     }
 
     @Test fun cardOpenedFromItsFileReturnsToTheSamePlace() {
@@ -535,12 +535,12 @@ class EditorTest {
         editor.notes.anchor = 4
         did { projects.openCard() }
         assertNull(editor.notes.document)
-        assertEquals("Посадить кедр", editor.session.task?.note?.title)
-        did { projects.open("Лес", editor.session.task!!.note.version.noteId, ChangePriority(editor.session.task!!.note.version, Priority.LOW)) }
-        assertEquals(Priority.LOW, editor.session.task?.note?.priority)
+        assertEquals("Посадить кедр", editor.session.project.task?.note?.title)
+        did { projects.open("Лес", editor.session.project.task!!.note.version.noteId, ChangePriority(editor.session.project.task!!.note.version, Priority.LOW)) }
+        assertEquals(Priority.LOW, editor.session.project.task?.note?.priority)
         did { navigator.projectBack() }
-        assertNull(editor.session.task)
-        assertNull(editor.session.projectName)
+        assertNull(editor.session.project.task)
+        assertNull(editor.session.project.name)
         assertEquals("Лес/План.md", editor.notes.document?.id?.path)
         assertEquals(TextRange(5), editor.notes.draft.selection)
         assertEquals(4, editor.notes.anchor)
@@ -552,7 +552,7 @@ class EditorTest {
         editor.projects.beginCreation(NewCard(title = "Река"))
         did { projects.open("Река", command = editor.projects.creation!!.command(id)) }
         assertNull(editor.projects.creation)
-        val river = editor.session.board!!.choices().single()
+        val river = editor.session.lists.board!!.choices().single()
         editor.projects.beginCreation(NewCard(river, "Мост", Priority.LOW, customPath = "Лес/План.md"))
         did { projects.open("Река", command = editor.projects.creation!!.command(id)) }
         assertNotNull(editor.projects.creation)
@@ -561,12 +561,12 @@ class EditorTest {
         did { projects.open("Река", command = editor.projects.creation!!.command(id)) }
         assertNull(editor.projects.creation)
         assertEquals("", editor.message)
-        assertEquals(1, editor.session.board!!.openTasks.size)
+        assertEquals(1, editor.session.lists.board!!.openTasks.size)
     }
 
     private fun project(name: String): ProjectChoice {
         did { projects.open(name, command = NewCard(title = name).command(id)) }
-        return editor.session.board!!.choices().single { it.name == name }
+        return editor.session.lists.board!!.choices().single { it.name == name }
     }
     /** A file with nothing but text, as another program leaves it. */
     private fun plainNote(path: String, text: String): Version {
@@ -579,11 +579,11 @@ class EditorTest {
         did { notes.save() }
         return requireNotNull(editor.notes.document?.version).also { did { navigator.closeNote() } }
     }
-    private fun filed() = editor.session.board!!.filed(null).flatMap { it.notes }.map { it.path }
+    private fun filed() = editor.session.lists.board!!.filed(null).flatMap { it.notes }.map { it.path }
 
     @Test fun noteOfAProjectOpensForWritingAndReturnsToItsList() {
         val river = project("Река")
-        assertFalse("Река" in editor.session.atNotes)
+        assertFalse("Река" in editor.session.project.atNotes)
         editor.projects.beginCreation(NewCard(river, "Мост", note = true))
         assertEquals("Мост.md", editor.projects.creation!!.path)
         did { projects.open("Река", command = editor.projects.creation!!.command(id)) }
@@ -597,18 +597,18 @@ class EditorTest {
         did { notes.save() }
         did { navigator.closeNote() }
         assertNull(editor.notes.document)
-        assertEquals("Река", editor.session.projectName)
-        assertTrue("Река" in editor.session.atNotes)
+        assertEquals("Река", editor.session.project.name)
+        assertTrue("Река" in editor.session.project.atNotes)
         assertEquals(listOf("Мост.md"), filed())
-        assertTrue(editor.session.board!!.openTasks.isEmpty())
+        assertTrue(editor.session.lists.board!!.openTasks.isEmpty())
 
         did { notes.open("Мост.md") }
         remove(editor.notes.document!!.version)
         assertNull(editor.notes.document)
-        assertEquals("Река", editor.session.projectName)
+        assertEquals("Река", editor.session.project.name)
         assertTrue(filed().isEmpty())
         did { navigator.projectBack() }
-        assertNull(editor.session.projectName)
+        assertNull(editor.session.project.name)
         assertEquals(Section.PROJECTS, editor.session.section)
     }
 
@@ -617,12 +617,12 @@ class EditorTest {
         val lake = project("Озеро")
         val note = plainNote("Лес/Тропа.md", "Тропа вдоль берега")
         did { navigator.openLoose() }
-        assertEquals(listOf(note), editor.session.board!!.loose.map { it.version })
+        assertEquals(listOf(note), editor.session.lists.board!!.loose.map { it.version })
         did { projects.askProject(note) }
         assertTrue(editor.projects.asking!!.note.bare)
         did { projects.assign(river) }
-        assertTrue(editor.session.loose)
-        assertTrue(editor.session.board!!.loose.isEmpty())
+        assertTrue(editor.session.project.loose)
+        assertTrue(editor.session.lists.board!!.loose.isEmpty())
         assertEquals("Теперь в проекте «Река»", editor.message)
         assertEquals("---\nproject: 'Река'\n---\nТропа вдоль берега", file(note.noteId).readText())
 
@@ -639,7 +639,7 @@ class EditorTest {
         did { notes.save() }
         assertEquals("---\nproject: 'Озеро'\n---\nТропа вдоль озера", file(note.noteId).readText())
         did { navigator.closeNote() }
-        assertEquals("Река", editor.session.projectName)
+        assertEquals("Река", editor.session.project.name)
         assertTrue(filed().isEmpty())
         did { projects.open("Озеро") }
         assertEquals(listOf("Лес/Тропа.md"), filed())
@@ -661,8 +661,8 @@ class EditorTest {
         did { projects.open("Личное", command = editor.projects.creation!!.command(id)) }
         assertNull(editor.projects.creation)
         assertNull(editor.notes.document)
-        assertEquals("Личное", editor.session.projectName)
-        assertTrue("Личное" in editor.session.atNotes)
+        assertEquals("Личное", editor.session.project.name)
+        assertTrue("Личное" in editor.session.project.atNotes)
         assertEquals(listOf("Хлеб.md"), filed())
         assertEquals("Теперь в проекте «Личное»", editor.message)
     }
@@ -720,15 +720,15 @@ class EditorTest {
 
     @Test fun cardsLeadToTheirFiles() {
         did { projects.open("Лес") }
-        did { projects.open("Лес", session.board!!.openTasks.first().change.expected.noteId) }
-        val path = editor.session.task!!.note.path
+        did { projects.open("Лес", session.lists.board!!.openTasks.first().change.expected.noteId) }
+        val path = editor.session.project.task!!.note.path
         did { navigator.reveal(path) }
-        assertNull(editor.session.task)
-        assertNull(editor.session.projectName)
-        assertEquals(Section.FILES to "Лес", editor.session.section to editor.session.folder)
-        assertEquals(path, "Лес/" + editor.session.revealed)
+        assertNull(editor.session.project.task)
+        assertNull(editor.session.project.name)
+        assertEquals(Section.FILES to "Лес", editor.session.section to editor.session.folder.path)
+        assertEquals(path, "Лес/" + editor.session.folder.revealed)
         did { navigator.browse("") }
-        assertNull(editor.session.revealed)
+        assertNull(editor.session.folder.revealed)
     }
 
     @Test fun sortedThoughtTellsWhereItWent() {
@@ -740,13 +740,13 @@ class EditorTest {
             editor.inbox.finishNotice(note, open = true)
             editor.inbox.review = editor.inbox.review!!.copy(title = "Лодка $kind", projectName = "Река", kind = kind)
             did { navigator.backlog("Река") }
-            did { navigator.backlog("Река", editor.inbox.review!!.command(editor.session.board)) }
-            val filed = requireNotNull(editor.session.filed)
+            did { navigator.backlog("Река", editor.inbox.review!!.command(editor.session.lists.board)) }
+            val filed = requireNotNull(editor.session.sorting.filed)
             assertEquals("Река" to (kind == Classification.TASK), filed.project to filed.task)
             did { navigator.finishFiled(filed, open = true) }
-            assertNull(editor.session.filed)
-            assertEquals("Река", editor.session.projectName)
-            assertEquals(kind == Classification.TASK, editor.session.task?.note?.title == "Лодка $kind")
+            assertNull(editor.session.sorting.filed)
+            assertEquals("Река", editor.session.project.name)
+            assertEquals(kind == Classification.TASK, editor.session.project.task?.note?.title == "Лодка $kind")
             assertEquals(kind == Classification.NOTE, editor.notes.document?.id?.path == "Лодка $kind.md")
             if (editor.notes.document != null) did { navigator.closeNote() } else did { navigator.projectBack() }
             did { navigator.projectBack() }
@@ -756,15 +756,15 @@ class EditorTest {
 
     @Test fun trashOpenedFromProjectsRefreshesThem() {
         did { projects.open("Сад") }
-        did { projects.open("Сад", session.board!!.openTasks.single().change.expected.noteId) }
-        remove(editor.session.task!!.note.version)
+        did { projects.open("Сад", session.lists.board!!.openTasks.single().change.expected.noteId) }
+        remove(editor.session.project.task!!.note.version)
         did { navigator.projectBack() }
-        assertFalse("Сад" in editor.session.board!!.projects)
+        assertFalse("Сад" in editor.session.lists.board!!.projects)
         did { trash.open() }
         did { trash.restore(trash.bin!!.items!!.single()) }
         editor.trash.close()
         assertEquals(Section.PROJECTS, editor.session.section)
-        assertTrue("Сад" in editor.session.board!!.projects)
+        assertTrue("Сад" in editor.session.lists.board!!.projects)
     }
 
     private fun remove(version: Version?) {
@@ -781,7 +781,7 @@ class EditorTest {
         remove(editor.notes.document!!.version)
         assertNull(editor.notes.document)
         assertEquals(Section.FILES, editor.session.section)
-        assertEquals("Лес", editor.session.folder)
+        assertEquals("Лес", editor.session.folder.path)
         assertFalse("План.md" in names())
         did { trash.open() }
         did { trash.restore(trash.bin!!.items!!.single()) }
@@ -799,17 +799,17 @@ class EditorTest {
     @Test fun deletedCardReturnsToWhereItWasOpened() {
         did { navigator.navigate(Section.PROJECTS) }
         did { projects.open("Лес") }
-        did { projects.open("Лес", session.board!!.openTasks.first().change.expected.noteId) }
-        remove(editor.session.task!!.note.version)
-        assertNull(editor.session.task)
-        assertEquals("Лес", editor.session.projectName)
-        assertEquals(1, editor.session.board!!.openTasks.size)
+        did { projects.open("Лес", session.lists.board!!.openTasks.first().change.expected.noteId) }
+        remove(editor.session.project.task!!.note.version)
+        assertNull(editor.session.project.task)
+        assertEquals("Лес", editor.session.project.name)
+        assertEquals(1, editor.session.lists.board!!.openTasks.size)
 
-        val row = capture("Мысль").let { note -> editor.session.board!!.inbox.single { it.expected.noteId == note } }
+        val row = capture("Мысль").let { note -> editor.session.lists.board!!.inbox.single { it.expected.noteId == note } }
         editor.inbox.reviewEntry(row)
         remove(row.expected)
         assertNull(editor.inbox.review)
-        assertTrue(editor.session.board!!.inbox.isEmpty())
+        assertTrue(editor.session.lists.board!!.inbox.isEmpty())
     }
 
     @Test fun changedNoteIsNotDeletedByAnOldQuestion() {

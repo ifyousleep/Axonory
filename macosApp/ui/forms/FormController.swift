@@ -106,7 +106,7 @@ import VaultCore
         guard !writer.busy, form.vault == session.vault, let own = session.own, ready(form),
               let destination = Paths.shared.document(vault: own.identity, path: form.path) else { return }
         refused = nil
-        session.moved = nil
+        session.clearMoved()
         switch form.kind {
         case .task:
             guard let name = form.project, let project = projects.receiving(name), let priority = form.priority else { return }
@@ -132,7 +132,7 @@ import VaultCore
                     ?? "Создание не подтверждено. Проверьте имя, папку и список файлов перед повтором.")
             } else {
                 self.form = nil
-                session.wanted = next.opensText ? .detail : .list
+                session.focus(next.opensText ? .detail : .list)
                 writer.announce("Создано")
                 if let id = form.assign { assign(id, to: Exact(form.label)) }
             }
@@ -163,13 +163,13 @@ import VaultCore
             self.form = nil
             if let moving { notes.marks[Exact(path)] = notes.marks[Exact(moving.address.path)] }
             guard let screen = $0 else {
-                session.place?.pick = nil
+                session.unpick()
                 notes.show(nil, "Готово. Не удалось обновить список, перечитайте хранилище.")
                 return
             }
             navigator.show(screen)
             writer.message = "Готово"
-            session.wanted = .detail
+            session.focus(.detail)
         }
     }
 

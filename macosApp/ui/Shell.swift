@@ -58,7 +58,7 @@ struct Shell: View {
                         .focused($column, equals: .sidebar)
                         .onKeyPress(keys: [.tab]) { press in
                             guard press.modifiers.isEmpty else { return .ignored }
-                            editor.session.wanted = .list
+                            editor.navigator.focus(.list)
                             return .handled
                         }
                         .navigationSplitViewColumnWidth(min: 200, ideal: 232, max: 300)
@@ -88,7 +88,7 @@ struct Shell: View {
         }
         .onChange(of: editor.session.wanted, initial: true) { _, next in
             guard let next else { return }
-            editor.session.wanted = nil
+            editor.navigator.focused()
             let unread = next == .list && editor.session.failure != nil && !editor.session.showsFiles
             focus(unread ? .sidebar : next)
         }

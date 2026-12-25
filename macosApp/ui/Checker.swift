@@ -21,7 +21,7 @@ final class Checker {
     init(_ session: Session, _ navigator: Navigator) {
         (self.session, self.navigator, writer) = (session, navigator, session.writer)
         session.look = { [weak self] in self?.start() }
-        session.left = { [weak self] in self?.forget() }
+        session.entered = { [weak self] in self?.forget() }
     }
 
     /// Another vault has notes of its own.
@@ -45,11 +45,11 @@ final class Checker {
 
     func stop() {
         writer.whenIdle(nil)
-        session.reading?.stopped = true
+        session.pause(true)
     }
 
     func resume() {
-        session.reading?.stopped = false
+        session.pause(false)
         start()
     }
 
@@ -59,7 +59,7 @@ final class Checker {
         let found = controller.check(project: project) { done, total in
             DispatchQueue.main.async {
                 guard session.controller === controller, session.reading?.stopped == false else { return }
-                session.reading = Reading(done: done.intValue, total: total.intValue)
+                session.progress(Reading(done: done.intValue, total: total.intValue))
             }
             return KotlinBoolean(bool: go())
         } ?? (owed.up ? controller.glance(project: project) : nil)
@@ -70,7 +70,7 @@ final class Checker {
             took = end.timeIntervalSince(begun)
             ended = end
             owed.up = false
-            session.reading = nil
+            session.progress(nil)
             if let found { navigator.adopt(found) }
         }
     }
