@@ -25,7 +25,7 @@ class FolderTest {
         assertEquals("text", disk.files["/a.md"])
         assertTrue(doc.save("text 2").success)
         assertEquals("text 2", disk.files["/a.md"])
-        assertEquals(setOf("index", "/a.md", "$id.0"), disk.files.keys)
+        assertEquals(setOf("index", "log", "/a.md", "$id.0"), disk.files.keys)
         assertEquals("text", disk.files["$id.0"])
     }
 
@@ -37,7 +37,7 @@ class FolderTest {
         board.show("Сад", board.capture("мысль"))
         val saved = doc.save("saved").document
         assertTrue(saved.checkpoint("only a draft"))
-        fun ids(from: WorkingVault) = buildMap { from.scan { version, text -> put(version, text) } }
+        fun ids(from: WorkingVault) = buildMap { from.scan { put(it.version, it) } }
         val before = ids(vault)
         val again = reinstall()
         assertEquals(before, ids(again))
@@ -51,8 +51,8 @@ class FolderTest {
     @Test fun identityComesOnlyFromAFolderRegistry() {
         val private = WorkingTest.Disk()
         WorkingVault(private).initialize(null)
-        for (index in listOf(null, "", "a\nb", "a\nSBV2\tb\n", private.files["index"])) assertNull(VaultFolder.identity(index))
-        disk.files["index"] = disk.files["index"]!!.replace("a.md", "b.md")
+        for (index in listOf(null, "", "a\nb", "a\nSBV3\tfolder\tb\t1", private.files["index"])) assertNull(VaultFolder.identity(index))
+        disk.files["log"] = disk.files["log"]!!.replace("a.md", "b.md")
         assertEquals(Status.FAILED, WorkingVault(disk).list("").status)
         assertEquals("text", disk.files["/a.md"])
     }
@@ -87,7 +87,7 @@ class FolderTest {
     @Test fun outsideEditNeverLosesADraft() {
         assertTrue(doc.checkpoint("mine"))
         disk.files["/a.md"] = "outside"
-        vault.scan { _, text -> assertEquals("outside", text) }
+        vault.scan { assertEquals("outside", it.lead) }
         val open = vault.read("a.md").document!!
         assertTrue(open.conflict)
         assertEquals("mine", open.initial)
@@ -99,7 +99,7 @@ class FolderTest {
 
     @Test fun openSessionTurnsIntoAConflictAfterAScan() {
         disk.files["/a.md"] = "outside"
-        vault.scan { _, _ -> }
+        vault.scan { }
         assertTrue(doc.checkpoint(doc.body) && !doc.conflict)
         assertTrue(doc.checkpoint("mine"))
         assertTrue(doc.conflict)
@@ -160,7 +160,7 @@ class FolderTest {
                 copy.fail = { false }
                 val again = WorkingVault(copy)
                 val texts = mutableMapOf<String, String>()
-                val result = again.scan { version, text -> texts[version.address.path] = text }
+                val result = again.scan { texts[it.path] = it.lead!! }
                 assertEquals(Status.OK, result.status, "step $stop")
                 assertTrue(result.skipped.isEmpty(), "step $stop")
                 assertEquals(texts, copy.files.filterKeys { it.startsWith("/") }.mapKeys { it.key.drop(1) }, "step $stop")
@@ -185,7 +185,7 @@ class FolderTest {
             assertEquals("text", copy.files["/b.md"])
             copy.files[path] = "outside"
             val texts = mutableListOf<String>()
-            WorkingVault(copy).scan { _, text -> texts += text }
+            WorkingVault(copy).scan { texts += it.lead!! }
             assertContains(copy.files.values, "outside")
             assertEquals(if (path == "/a.md") "outside" else "text", texts.single())
         }
@@ -208,7 +208,7 @@ class FolderTest {
         disk.fail = { true }
         val again = WorkingVault(disk)
         val texts = mutableListOf<String>()
-        assertEquals(Status.OK, again.scan { version, text -> assertEquals(doc.version, version); texts += text }.status)
+        assertEquals(Status.OK, again.scan { assertEquals(doc.version, it.version); texts += it.lead!! }.status)
         assertEquals(listOf("outside"), texts)
         assertEquals("outside", again.read("a.md").document!!.body)
         assertEquals(before, disk.files)

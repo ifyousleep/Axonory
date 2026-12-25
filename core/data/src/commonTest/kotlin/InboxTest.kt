@@ -58,7 +58,7 @@ class InboxTest {
             .replace("'old'", "'Чай: ''🍵'''")
         assertEquals(expected, disk.files["${v.noteId}.md"])
         assertEquals(raw, vault.previous(saved).text)
-        for ((key, bytes) in before) if (key != "index" && key != "${v.noteId}.md") assertEquals(bytes, disk.files[key])
+        for ((key, bytes) in before) if (key != "log" && key != "${v.noteId}.md") assertEquals(bytes, disk.files[key])
     }
 
     @Test fun invalidInputAndCollision() {
@@ -99,7 +99,7 @@ class InboxTest {
 
     @Test fun interruptedCaptureAndTriage() {
         for (after in listOf(false, true)) {
-            disk.fail = { if (after) it == "index" && file in disk.files else it == file }
+            disk.fail = { if (after) it == "log" && file in disk.files else it == file }
             assertEquals(Status.ACCESS, ws.execute(capture).status)
             assertNull(ws.index)
             disk.fail = { false }
@@ -108,7 +108,7 @@ class InboxTest {
         val version = restart().board().inbox.single().expected
         assertEquals(Status.CONFLICT, ws.execute(capture).status)
         for (after in listOf(false, true)) {
-            disk.fail = { if (after) it == "index" && disk.files[file] != source else it == file }
+            disk.fail = { if (after) it == "log" && disk.files[file] != source else it == file }
             assertEquals(Status.ACCESS, ws.execute(task(version)).status)
             assertNull(ws.index)
             disk.fail = { false }
@@ -126,7 +126,7 @@ class InboxTest {
         val command = ui.capture(body)
         var failOnce = true
         disk.fail = {
-            val stop = failOnce && it == "index" && "${command.noteId}.md" in disk.files
+            val stop = failOnce && it == "log" && "${command.noteId}.md" in disk.files
             if (stop) failOnce = false
             stop
         }

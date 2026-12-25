@@ -84,8 +84,8 @@ class PrivateFilesTest {
         assertEquals("два", vault.restore(control.trash().items!!.single().version).checked().document!!.body)
         vault.delete(vault.read("a.md").document!!.version!!).checked()
         vault.purge(control.trash().items!!.single().version).checked()
-        assertEquals(listOf("index"), root.list()!!.toList())
-        assertThrows(IllegalArgumentException::class.java) { PrivateFiles(root).put("index", "", null) }
+        assertEquals(listOf("index", "log"), root.list()!!.sorted() - "notes.cache")
+        for (name in listOf("index", "log")) assertThrows(IllegalArgumentException::class.java) { PrivateFiles(root).put(name, "", null) }
     }
 
     @Test fun erasedVaultLeavesTheOthersAlone() {
@@ -114,7 +114,7 @@ class PrivateFilesTest {
         val id = old.version!!.noteId
         val interrupted = object : WorkingFiles by disk {
             override fun put(name: String, expected: String?, value: String?): Status {
-                if (name == "index" && expected!!.lines()[2].isNotEmpty()) return Status.FAILED
+                if (name == "log" && expected!!.lines()[2].isNotEmpty()) return Status.FAILED
                 return disk.put(name, expected, value)
             }
         }

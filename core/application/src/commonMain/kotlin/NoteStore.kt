@@ -35,7 +35,17 @@ class Scan(val status: Status, val problem: Problem? = null, val skipped: List<P
  * Swift only hands a store over to the scenarios, so it does not see the steps. */
 interface NoteStore {
     val identity: String
-    @HiddenFromObjC fun scan(visit: (KnowledgeNote) -> Unit): Scan
+    /** Every note, with the edits that other programs have made. Watch hears how many notes are looked through and how many
+     * there are. When it answers false, the scan stops with Reason.STOPPED and the next one goes on from there. */
+    @HiddenFromObjC fun scan(watch: ((done: Int, total: Int) -> Boolean)? = null, visit: (KnowledgeNote) -> Unit): Scan
+    /** Every note as it was confirmed last, without a look for edits from outside. False when some of them are not known
+     * without a scan. Whatever was visited by then does not count. */
+    @HiddenFromObjC fun recall(visit: (KnowledgeNote) -> Unit): Boolean
+    /** Only what this store itself has changed since the last scan, recall or update, and the ids of the notes that left it.
+     * Costs as much as the change, not as the vault. Any other status than OK means that a scan is needed. */
+    @HiddenFromObjC fun update(visit: (KnowledgeNote) -> Unit, gone: (String) -> Unit): Scan
+    /** The note is still this revision, also in its file. */
+    @HiddenFromObjC fun holds(version: Version): Boolean
     /** A taken id or path is a conflict, also after an attempt that was never confirmed.
      * A store with folders refuses a path in a missing one. */
     @HiddenFromObjC fun create(noteId: String, path: String, content: NewNote): Written

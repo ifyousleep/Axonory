@@ -12,6 +12,6 @@ kotlin {
         }
     }
     compilerOptions { optIn.add("kotlin.experimental.ExperimentalObjCRefinement") }
-    sourceSets.commonMain.dependencies { api(project(":core:application")) }
-    sourceSets.macosMain.dependencies { api(project(":shared")) }
+    // The invented vaults and the measurements also need the files behind a store.
+    sourceSets.commonMain.dependencies { api(project(":shared")) }
 }

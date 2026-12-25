@@ -5,10 +5,10 @@ import com.ifyou.axonory.vault.*
 
 private val wiki = Regex("""\[\[([^\[\]\r\n]+)]]""")
 
-/** Without links a long text costs no more than its beginning. */
-internal fun describe(version: Version, source: String, linked: Boolean = true): KnowledgeNote {
+/** Raise the format of NoteCache when the same text gets another description. */
+internal fun describe(version: Version, source: String): KnowledgeNote {
     val header = parseHeader(source)
-    val links = if (!linked) emptyList() else wiki.findAll(source, header?.body ?: 0).map {
+    val links = wiki.findAll(source, header?.body ?: 0).map {
         val raw = it.groupValues[1]
         WikiLink(raw.substringBefore('|').substringBefore('#').trim(), raw.substringAfter('|', "").ifEmpty { null })
     }.toList()

@@ -50,7 +50,7 @@ enum VaultFiles {
             try? fs.removeItem(at: roots.appendingPathComponent(name))
         }
         return try fs.contentsOfDirectory(atPath: roots.path).filter {
-            UUID(uuidString: $0) != nil && fs.fileExists(atPath: roots.appendingPathComponent($0 + "/index").path)
+            UUID(uuidString: $0) != nil && fs.fileExists(atPath: roots.appendingPathComponent($0 + "/" + VaultFolder.shared.INDEX).path)
         }.sorted()
     }
 
@@ -139,6 +139,8 @@ enum VaultFiles {
             var links = FolderLink.all()
             links[loss.id] = nil
             FolderLink.store(links)
+            // It has the words of the notes and can be made again. Drafts exist nowhere else.
+            try? FileManager.default.removeItem(at: folderDrafts().appendingPathComponent(loss.id).appendingPathComponent(VaultFolder.shared.COPY))
         }
         return try ids()
     }

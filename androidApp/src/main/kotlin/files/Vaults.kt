@@ -159,7 +159,8 @@ internal class Vaults(
     /** A vault in a folder is only forgotten. Its files are never touched, its drafts wait on the device. */
     fun remove(id: String, link: FolderLink?): Known {
         val last = prefs.getString("working", null) == id
-        if (link == null) eraseVault(roots, id)
+        // The copy has the words of the notes and can be made again. Drafts exist nowhere else.
+        if (link == null) eraseVault(roots, id) else folderDrafts.resolve(id).resolve(VaultFolder.COPY).delete()
         write {
             remove("folder.$id")
             if (last) remove("working")

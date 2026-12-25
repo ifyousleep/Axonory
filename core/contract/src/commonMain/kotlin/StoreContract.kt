@@ -16,12 +16,26 @@ object StoreContract {
             same(Status.OK, status, step)
             return checkNotNull(note) { "$step: no note" }
         }
+        // Follows the store by its updates alone. Every scan has to find the same.
+        var followed: MutableMap<String, KnowledgeNote>? = null
         fun all(): Map<String, KnowledgeNote> {
+            val known = followed
+            if (known != null) {
+                same(Status.OK, store.update({ known[it.version.noteId] = it }, { known.remove(it) }).status, "update")
+            } else {
+                val recalled = mutableMapOf<String, KnowledgeNote>()
+                if (store.recall { recalled[it.version.noteId] = it }) followed = recalled
+            }
             val found = mutableMapOf<String, KnowledgeNote>()
             val scan = store.scan { check(found.put(it.version.noteId, it) == null) { "a note was visited twice" } }
             same(Status.OK, scan.status, "scan")
             same(0, scan.skipped.size, "skipped notes")
-            return found
+            followed?.let { same(found.toMap(), it.toMap(), "notes known without a scan") }
+            for (note in found.values) check(store.holds(note.version)) { "holds ${note.path}" }
+            val stopped = store.scan({ _, _ -> false }) {}
+            check(stopped.status == Status.OK || stopped.problem?.reason == Reason.STOPPED) { "a stopped scan: ${stopped.problem}" }
+            followed = found
+            return found.toMap()
         }
         fun bin(): List<Version> {
             val found = mutableListOf<Version>()
@@ -32,6 +46,7 @@ object StoreContract {
         fun restart(step: String) {
             val before = all().mapValues { it.value.version }
             store = open()
+            followed = null
             same(before, all().mapValues { it.value.version }, "$step after a restart")
         }
 
