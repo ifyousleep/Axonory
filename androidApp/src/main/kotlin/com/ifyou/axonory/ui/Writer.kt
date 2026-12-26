@@ -14,12 +14,20 @@ import com.ifyou.axonory.ui.notes.NoteStatus
 import com.ifyou.axonory.ui.notes.Phase
 import com.ifyou.axonory.ui.notes.withText
 import com.ifyou.axonory.window.Unread
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 private class DraftError : Exception()
+
+// A dependency can cancel independently of the writer. Report the failed command to
+// the active window and propagate cancellation on the worker after scheduling cleanup.
+private inline fun <T> attempt(work: () -> T): Result<T> = try {
+    Result.success(work())
+} catch (failure: Exception) {
+    Result.failure(failure)
+}
 
 /** Prepared on the main thread, read on the worker. Once go is false the reading returns null as soon as it can and starts
  * again later. What it returns in the end is run on the main thread. */
@@ -34,7 +42,7 @@ internal enum class Request { IMPORT, FOLDER, EXPORT }
 internal class Writer(
     private val uiScope: CoroutineScope,
     private val workerDispatcher: CoroutineDispatcher,
-    private val workerScope: CoroutineScope = CoroutineScope(SupervisorJob() + workerDispatcher),
+    private val workerScope: CoroutineScope,
 ) {
     var document by mutableStateOf<Document?>(null)
         private set
@@ -89,7 +97,7 @@ internal class Writer(
         revision++
         wanted = true
         workerScope.launch(workerDispatcher) {
-            val result = runCatching {
+            val result = attempt {
                 writes.begin()
                 if (doc != null && !writes.checkpoint(doc, value, duringWrite = false)) throw DraftError()
                 work()
@@ -112,6 +120,7 @@ internal class Writer(
                 for (request in Request.entries) if (!busy) requests.remove(request)?.invoke()
                 rest()
             }
+            (result.exceptionOrNull() as? CancellationException)?.let { throw it }
         }
     }
 
@@ -129,7 +138,8 @@ internal class Writer(
         wanted = false
         val read = work()
         workerScope.launch(workerDispatcher) {
-            val end = runCatching { read { !wanted } }.getOrDefault {}
+            val result = attempt { read { !wanted } }
+            val end = result.getOrDefault {}
             uiScope.launch {
                 idling = false
                 if (end != null && !busy && idle === work) {
@@ -138,6 +148,7 @@ internal class Writer(
                 }
                 rest()
             }
+            (result.exceptionOrNull() as? CancellationException)?.let { throw it }
         }
     }
 

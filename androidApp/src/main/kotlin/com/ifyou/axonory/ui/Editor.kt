@@ -9,7 +9,6 @@ import com.ifyou.axonory.ui.trash.trashOf
 import com.ifyou.axonory.ui.vault.VaultController
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
 
 /** Everything behind the window, put together. Files are touched by the writer's worker dispatcher only. */
 internal class Editor(
@@ -17,7 +16,7 @@ internal class Editor(
     workerDispatcher: CoroutineDispatcher,
     vaults: Vaults,
     start: WindowSnapshot?,
-    workerScope: CoroutineScope = CoroutineScope(SupervisorJob() + workerDispatcher),
+    workerScope: CoroutineScope,
 ) {
     private val writer = Writer(uiScope, workerDispatcher, workerScope)
     val busy get() = writer.busy
