@@ -93,6 +93,12 @@ internal class Scanner(private val files: RowFiles, private val ledger: Ledger, 
         shown = Shown(index, skipped)
     }.isSuccess
 
+    /** Notes that wait with a draft. Their texts are not read. */
+    fun drafts(): Set<String>? = runCatching {
+        val drafted = readings.drafts()
+        ledger.current().entries.filter { it.kind == "md" && drafted(it) }.mapTo(HashSet()) { it.id }
+    }.getOrNull()
+
     /** The registry tells what has changed since then, so nothing else is looked at. */
     fun update(visit: (KnowledgeNote) -> Unit, gone: (String) -> Unit): VaultResult = attempt {
         val last = shown ?: throw Rejected(Status.CONFLICT)

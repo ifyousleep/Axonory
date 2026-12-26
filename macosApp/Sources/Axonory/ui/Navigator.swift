@@ -34,6 +34,9 @@ final class Navigator {
     /// Opens a file that needs attention among the others of its folder.
     func open(_ problem: ProblemRow) { session.send(WindowIntentReveal(path: problem.path)) }
 
+    /// The unsaved text of a note, in its own list when it has one.
+    func open(text note: KnowledgeNote) { session.send(WindowIntentGo(place: session.state.text(note: note), focus: .detail)) }
+
     func reload() { session.send(WindowIntentReload.shared) }
     func discard() { session.send(WindowIntentDiscard.shared) }
 

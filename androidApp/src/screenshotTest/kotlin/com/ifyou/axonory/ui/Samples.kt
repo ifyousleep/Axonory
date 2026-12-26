@@ -97,6 +97,7 @@ internal class SampleDocument(private val note: KnowledgeNote, override val body
     override fun describe() = note
     override fun checkpoint(value: String) = true
     override fun save(value: String): Outcome = error("A picture is not saved")
+    override fun discard(): Outcome = error("A picture is not saved")
     override fun acceptDisk(): Outcome = error("A picture is not saved")
     override fun saveCopy(value: String): Outcome = error("A picture is not saved")
 }

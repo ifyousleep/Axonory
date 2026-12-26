@@ -13,7 +13,7 @@ Axonory shares domain rules, workflow orchestration, storage, and MVIKotlin scre
 ## Decision
 
 1. **Coroutines-free shared `:core:presentation` with thin platform schedulers.**
-   `:core:presentation` and `:feature:inbox` remain pure Kotlin Multiplatform without `kotlinx.coroutines`; MVIKotlin powers the stores inside presentation. Both platforms keep thin native `Writer` schedulers and controllers over shared stores (`WindowStore`, `InboxStore`, `CardStore`, `FormStore`, `TrashStore`), preserving identical sequencing guarantees tested by `WriterContract`.
+   `:core:presentation` and `:feature:inbox` remain pure Kotlin Multiplatform without `kotlinx.coroutines`; MVIKotlin powers the stores inside presentation. Both platforms keep thin native `Writer` schedulers and controllers over shared stores (`WindowStore`, `InboxStore`, `CardStore`, `FormStore`, `TrashStore`, `DraftStore`), preserving identical sequencing guarantees tested by `WriterContract`.
 
 2. **Metro DI graph and injected coroutine scopes on Android.**
    `AppGraph` owns and provides `@AppCoroutineScope`, `@VaultPrefsScope`, `@WriterDispatcher`, `@WriterScope`, `AppStringResolver` (`ResourceAppStrings`), `VaultPreferences`, `AppearancePreferences`, `Vaults`, and `Editor.Factory` (`@AssistedInject`). Preference classes no longer construct hidden `CoroutineScope`s internally.

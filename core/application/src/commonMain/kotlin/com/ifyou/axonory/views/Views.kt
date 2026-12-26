@@ -333,6 +333,9 @@ class BoardController(private val store: NoteStore) {
 
     fun trash(): TrashList = workspace.trash()
 
+    /** Notes with unsaved text, by their ids. Null when it cannot be told. */
+    fun drafts(): Set<String>? = store.drafts()
+
     fun thoughtDraft(): ThoughtDraft? {
         val draft = store.thoughtDraft() ?: return null
         if (draft.noteId != null) {

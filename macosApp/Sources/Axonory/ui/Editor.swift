@@ -12,6 +12,7 @@ final class Editor {
     let inbox: InboxController
     let forms: FormController
     let trash: TrashHeld
+    let drafts: DraftsHeld
     let vaults: VaultController
 
     init() {
@@ -22,6 +23,7 @@ final class Editor {
         inbox = InboxController(session)
         forms = FormController(session, notes, projects, inbox)
         trash = TrashHeld(session)
+        drafts = DraftsHeld(session)
         vaults = VaultController(session, notes, inbox)
         vaults.select(.restore)
     }
@@ -32,11 +34,20 @@ final class Editor {
     func close() {
         forms.end()
         trash.close()
+        drafts.close()
         projects.end()
         inbox.end()
         session.close()
     }
 
     /// A question is open, so the commands of the window behind it must wait.
-    var asking: Bool { forms.form != nil || trash.state.removing != nil || trash.state.purging != nil || vaults.loss != nil }
+    var asking: Bool {
+        forms.form != nil || trash.state.removing != nil || trash.state.purging != nil || vaults.loss != nil || discarding != nil
+    }
+
+    /// Notes with unsaved text. The open one is asked itself, because the lists know only what the last step has seen.
+    var drafted: Set<String> {
+        guard let open = writer.doc?.version?.noteId else { return session.drafts }
+        return writer.clean ? session.drafts.subtracting([open]) : session.drafts.union([open])
+    }
 }

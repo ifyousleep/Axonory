@@ -247,11 +247,9 @@
 "Remove Note Entry?" = "Удалить запись заметки?";
 "Required" = "Обязательно";
 "Save the draft or resolve the conflict first before moving the note." = "Сначала сохраните черновик или разрешите конфликт перед перемещением заметки.";
-"Save your edits in the file before changing task properties." = "Сначала сохраните правки в файле перед изменением свойств задачи.";
 "Select project" = "Выберите проект";
 "Sending…" = "Отправка…";
 "Service folder %@ is corrupted or created by another version. Files were not modified and can still be read with any editor." = "Служебная папка %@ повреждена или создана другой версией. Файлы не изменены и читаются любым редактором.";
-"Showing values from disk. If a draft exists, save it first." = "Показаны значения с диска. Если есть черновик, сначала сохраните его.";
 "Shown" = "Показано";
 "Status: %@" = "Статус: %@";
 "Stay" = "Остаться";
@@ -318,3 +316,13 @@
 "View" = "Вид";
 "This is a copy of an already connected vault: %@. The copy was not opened or modified." = "Это копия уже подключённого хранилища: %@. Копия не открыта и не изменена.";
 "A different vault is now at %@. Reopen the intended folder." = "В папке %@ теперь другое хранилище. Откройте нужную папку снова.";
+"Continue Editing" = "Продолжить";
+"Discard Changes" = "Отменить правку";
+"Discard Changes?" = "Отменить правку?";
+"Discard Changes…" = "Отменить правку…";
+"Notes: %d" = "Заметок: %d";
+"Opens the unsaved text" = "Открывает несохранённый текст";
+"Save or discard them to change the status, priority, or project of this task." = "Сохраните или отмените правку, чтобы менять статус, приоритет и проект задачи.";
+"Save or discard them to triage this entry." = "Сохраните или отмените правку, чтобы разобрать запись.";
+"The unsaved text of “%@” will be lost. The last saved version stays as it is." = "Несохранённый текст «%@» пропадёт. Последняя сохранённая версия останется как есть.";
+"Showing values from disk. If a draft exists, save or discard it first." = "Показаны значения с диска. Если есть черновик, сначала сохраните или отмените его.";

@@ -98,6 +98,7 @@ struct TaskLine: View {
     let note: KnowledgeNote
     /// Another task here has the same title, so the path tells them apart.
     let twin: Bool
+    let draft: Bool
     let editor: Editor
 
     private var selected: Bool { editor.session.place?.pick == .card(note.version.noteId) }
@@ -122,6 +123,7 @@ struct TaskLine: View {
                     .lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: 4)
+            if draft { DraftMark(chosen: selected) }
             if let priority = note.priority {
                 Text(priority.token).font(.caption.weight(.semibold))
                     .foregroundStyle(
@@ -150,8 +152,10 @@ struct TaskLine: View {
         .draggable(TaskDrag(vault: editor.session.vault ?? "", id: note.version.noteId))
         .accessibilityElement(children: .ignore).accessibilityAddTraits(.isStaticText)
         .accessibilityLabel(
-            [note.displayTitle, twin ? note.path : nil, note.status?.caption, note.priority.map { localized("%@ priority", $0.caption) }]
-                .compactMap { $0 }.joined(separator: ", ")
+            [
+                note.displayTitle, draft ? localized("Unsaved Changes") : nil, twin ? note.path : nil, note.status?.caption,
+                note.priority.map { localized("%@ priority", $0.caption) },
+            ].compactMap { $0 }.joined(separator: ", ")
         )
         .accessibilityActions {
             ForEach(TaskStatus.all.filter { $0 != note.status }, id: \.token) { status in
@@ -368,11 +372,9 @@ struct TaskCard: View {
                 }
                 propertyPills.disabled(locked || editor.busy)
                 if details?.obstacle == .draft {
-                    Notice(
-                        title: localized("Unsaved Changes"), text: localized("Save your edits in the file before changing task properties.")
-                    ) {
-                        Button("Open Source", action: editor.navigator.flip)
-                    }
+                    DraftNotice(
+                        note: note, text: localized("Save or discard them to change the status, priority, or project of this task."),
+                        editor: editor)
                 } else if details?.obstacle == .conflict {
                     Notice(
                         title: localized("File Modified Outside App"),

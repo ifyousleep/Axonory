@@ -133,6 +133,19 @@ internal class NoteController(private val session: Session) {
     fun acceptDisk() = settle(copy = false)
     fun saveCopy() = settle(copy = true)
 
+    /** The saved text again, at the same place. */
+    fun discard() {
+        val around = session.window.around(writer.document ?: return)
+        writer.discard({ outcome ->
+            around.read()
+            Page(outcome.document, outcome.document.describe())
+        }) { outcome, page ->
+            if (outcome.success) show(page, kept = true)
+            session.send(WindowIntent.Written(outcome, around))
+            writer.message = if (outcome.success || outcome.document.conflict) "" else outcome.message
+        }
+    }
+
     /** A note that is gone by then leads back to where it was opened. */
     private fun settle(copy: Boolean) {
         val around = session.window.around(writer.document ?: return)

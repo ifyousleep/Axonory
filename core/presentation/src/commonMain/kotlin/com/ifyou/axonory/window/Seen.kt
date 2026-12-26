@@ -21,6 +21,9 @@ internal sealed interface Seen {
 
     class Accepted(val result: BoardResult) : Seen
 
+    /** Null when it could not be told, then nothing changes. */
+    class Drafted(val drafts: Set<String>?) : Seen
+
     class Listed(val files: Listing) : Seen
 
     class Progress(val reading: Reading?) : Seen

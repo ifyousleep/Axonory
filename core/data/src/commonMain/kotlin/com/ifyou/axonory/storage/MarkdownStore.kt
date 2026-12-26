@@ -95,6 +95,8 @@ internal class MarkdownStore(
 
     override fun trash(visit: (Version, Long, KnowledgeNote?) -> Unit) = trash.list(visit).scan()
 
+    override fun drafts() = scanner.drafts()
+
     override fun thoughtDraft(): ThoughtDraft? = revisions.thoughtDraft()
 
     override fun keepThoughtDraft(draft: ThoughtDraft?): Boolean = revisions.keepThoughtDraft(draft)

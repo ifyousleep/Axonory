@@ -40,17 +40,16 @@ import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.BlockRow
 import com.ifyou.axonory.designsystem.IconPlate
 import com.ifyou.axonory.designsystem.Space
-import com.ifyou.axonory.designsystem.attention
 import com.ifyou.axonory.designsystem.path
 import com.ifyou.axonory.texts.FileRow
 import com.ifyou.axonory.ui.Returning
 import com.ifyou.axonory.ui.common.AppIcon
 import com.ifyou.axonory.ui.common.EmptyState
 import com.ifyou.axonory.ui.common.RowText
-import com.ifyou.axonory.ui.common.StatusPill
 import com.ifyou.axonory.ui.common.container
 import com.ifyou.axonory.ui.common.inset
 import com.ifyou.axonory.ui.common.tint
+import com.ifyou.axonory.ui.drafts.DraftBadge
 import com.ifyou.axonory.vault.Item
 import com.ifyou.axonory.vault.Paths
 
@@ -155,13 +154,7 @@ private fun FileLine(
             row.detail?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (draft) {
-                StatusPill(
-                    text = stringResource(R.string.notes_draft_badge),
-                    containerColor = MaterialTheme.attention.container,
-                    contentColor = MaterialTheme.attention.onContainer,
-                )
-            }
+            if (draft) DraftBadge()
         }
         AppIcon(R.drawable.next, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }

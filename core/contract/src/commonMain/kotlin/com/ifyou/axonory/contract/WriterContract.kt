@@ -40,6 +40,9 @@ interface WriterBench {
     /** The choice in a conflict: a copy with the text of the user, or the file as it is. */
     fun settle(mine: Boolean)
 
+    /** Back to the saved text. */
+    fun discard()
+
     /** The queue does everything that it was given. The main thread has not heard of it yet. */
     fun work()
 
@@ -300,6 +303,59 @@ object WriterContract {
             bench.save()
             rest()
             same("дальше", file(), "the next save")
+        },
+        "discarded text" to {
+            bench.type("правка")
+            rest()
+            bench.discard()
+            bench.type("поздно")
+            rest()
+            // A busy window may refuse a text, but it never brings the discarded one back.
+            check(desk.text() == "альфа" || desk.text() == "поздно") { "the text: ${desk.text()}" }
+            if (desk.text() == "альфа") same(null, draft(), "the draft")
+            same("альфа", file(), "the file")
+            check(!desk.busy && desk.document?.conflict == false) { "a free writer" }
+            bench.type("дальше")
+            bench.save()
+            rest()
+            same(listOf("дальше", null), listOf(file(), draft()), "the next save")
+        },
+        "discarded text that was never written" to {
+            files.refuses = { it.endsWith(".draft") }
+            bench.type("правка")
+            rest()
+            check(bench.stuck) { "the user has to know" }
+            bench.discard()
+            rest()
+            same(listOf("альфа", "альфа", null), listOf(desk.text(), file(), draft()), "text, file and draft")
+            check(!bench.stuck && !desk.locked) { "nothing is left to write" }
+        },
+        "a draft that cannot be discarded" to {
+            bench.type("правка")
+            rest()
+            files.refuses = { it.endsWith(".draft") }
+            bench.discard()
+            rest()
+            same(listOf("правка", "правка", "альфа"), listOf(desk.text(), draft(), file()), "text, draft and file")
+            files.refuses = { false }
+            bench.discard()
+            rest()
+            same(listOf("альфа", null), listOf(desk.text(), draft()), "text and draft")
+        },
+        "an edit from outside before the text is discarded" to {
+            bench.type("моё")
+            rest()
+            outside("чужое")
+            bench.discard()
+            rest()
+            conflict("моё", "чужое")
+        },
+        "the process ends while the text is discarded" to {
+            bench.type("правка")
+            bench.discard()
+            bench.quit()
+            same("альфа", file(), "the file")
+            same(null, draft(), "the draft")
         },
         "another edit from outside while the choice waits" to {
             disputed()
@@ -649,7 +705,7 @@ object WriterContract {
                 }
             }
             for (i in 1..40) {
-                when (random.nextInt(16)) {
+                when (random.nextInt(17)) {
                     in 0..2 -> if (desk.document != null) {
                         val text = "моё $i"
                         bench.type(text)
@@ -724,6 +780,12 @@ object WriterContract {
                         } else {
                             "full"
                         }
+                    }
+
+                    14 -> if (desk.document?.id?.path == NOTE && desk.document?.conflict == false && !desk.busy) {
+                        mine = null
+                        bench.discard()
+                        log += "discard"
                     }
 
                     else -> {

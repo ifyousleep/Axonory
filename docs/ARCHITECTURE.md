@@ -17,7 +17,7 @@ androidApp, macosApp ──► :shared ──► :core:data ──────�
 | `:core:application` | Commands, `Workspace`, `BoardController`, `Backlog`, `CardRules`, ports `NoteStore`, `Notes`, `Document`, `@RunsCommands` guard | `:core:domain` |
 | `:feature:editor` | `EditorState` transitions and `EditorWrites` revision tracking | `:core:application` |
 | `:feature:inbox` | `InboxStore`: capture state, intents, labels, receiver selection and triage validation. Reaches the window only through the `FeatureWindow` port | `:core:presentation` |
-| `:core:presentation` | The window and its unidirectional stores (`WindowStore`, `CardStore`, `FormStore`, `TrashStore`) and the `FeatureWindow` port for features. MVIKotlin stays encapsulated inside this module | `:core:application` |
+| `:core:presentation` | The window and its unidirectional stores (`WindowStore`, `CardStore`, `FormStore`, `TrashStore`, `DraftStore`) and the `FeatureWindow` port for features. MVIKotlin stays encapsulated inside this module | `:core:application` |
 | `:core:data` | `WorkingVault`, SBV registry, Markdown/YAML frontmatter parser and patcher, SB1/SB2 draft recovery, import/export, sample vault generator | `:core:application`, `:core:domain` |
 | `:shared` | Aggregates core layers and features, exports `VaultCore.framework` for Swift, holds localized string mappings | core and feature modules |
 | `:core:contract` | Test-only contracts (`StoreContract`, `WriterContract`, `MemoryStore`, `VaultBenchmark`) | `:core:application`, `:shared` |
@@ -66,6 +66,7 @@ Screen ──► Controller ──► Intent ──► Steps ──► Queue (dr
 | `CardStore` | Task status, priority, project assignment, and project picker prompt |
 | `FormStore` | Creating tasks, projects, notes, and moving/renaming files |
 | `TrashStore` | Deletion confirmation prompts, soft-delete, restore, and purge |
+| `DraftStore` | Saving or discarding the unsaved text behind a card, with a confirmation prompt |
 
 ### Key Guarantees
 

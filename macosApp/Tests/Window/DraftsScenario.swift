@@ -76,6 +76,15 @@ import VaultCore
     rest(editor)
     precondition(editor.writer.clean && editor.writer.keeping == .settled && !editor.writer.stored)
 
+    // An edit is given up in the editor, too, together with its draft.
+    type("бета 4", editor)
+    editor.notes.discarding = true
+    precondition(editor.asking && editor.discarding != nil)
+    editor.discardDraft()
+    rest(editor)
+    precondition(!editor.asking && editor.writer.draft == "бета 3" && editor.writer.clean && !editor.writer.stored)
+    precondition(editor.writer.doc?.hasDraft == false)
+
     // Reading again finds a change made outside and never hides the conflict.
     editor.navigator.go(folder(""), note("c.md"))
     rest(editor)

@@ -393,6 +393,7 @@ class WriterTest {
             override fun type(text: String) = notes.edit(notes.opened, TextFieldValue(text, TextRange(text.length)))
             override fun save() = notes.save()
             override fun settle(mine: Boolean) = if (mine) notes.saveCopy() else notes.acceptDisk()
+            override fun discard() = notes.discard()
             override fun work() = threads.work()
             override fun show() = threads.show()
 

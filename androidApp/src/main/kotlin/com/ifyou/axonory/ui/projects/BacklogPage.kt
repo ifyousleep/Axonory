@@ -41,11 +41,12 @@ import com.ifyou.axonory.ui.common.icon
 import com.ifyou.axonory.ui.common.inset
 import com.ifyou.axonory.ui.common.spokenRes
 import com.ifyou.axonory.ui.common.tint
+import com.ifyou.axonory.ui.drafts.DraftBadge
 import com.ifyou.axonory.views.Backlog
 import com.ifyou.axonory.views.TaskRow
 
 @Composable
-internal fun BacklogPage(board: Backlog, project: String, enabled: Boolean, actions: ProjectActions) {
+internal fun BacklogPage(board: Backlog, project: String, enabled: Boolean, actions: ProjectActions, drafts: Set<String> = emptySet()) {
     val duplicate = remember(board) {
         (board.openTasks + board.doneTasks).map { it.note.displayTitle }
             .groupingBy { it }.eachCount().filterValues { it > 1 }.keys
@@ -86,6 +87,7 @@ internal fun BacklogPage(board: Backlog, project: String, enabled: Boolean, acti
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (status == TaskStatus.BLOCKED) status.tint else quiet,
                             )
+                            if (note.version.noteId in drafts) DraftBadge()
                             if (large) PriorityBadge(note.priority, prioritySpoken)
                         }
                         if (!large) PriorityBadge(note.priority, prioritySpoken)

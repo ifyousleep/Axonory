@@ -37,6 +37,7 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder, project: 
     val navigator = editor.navigator
     val enabled = !LocalVisualBusy.current
     val back = editor.returning
+    val drafts = editor.drafted
     val actions = remember(editor) {
         ProjectActions(
             prefer = navigator::prefer,
@@ -77,7 +78,7 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder, project: 
             Lasting(current) { state, live ->
                 val interactive = enabled && live
                 if (project == null) {
-                    lists.SaveableStateProvider("loose") { LoosePage(state.board, interactive, back, actions) }
+                    lists.SaveableStateProvider("loose") { LoosePage(state.board, interactive, back, actions, drafts) }
                 } else {
                     AnimatedContent(
                         targetState = state.showNotes,
@@ -86,11 +87,11 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder, project: 
                     ) { notes ->
                         if (notes) {
                             lists.SaveableStateProvider("notes/$project") {
-                                NotesPage(state.board, project, interactive, back, actions)
+                                NotesPage(state.board, project, interactive, back, actions, drafts)
                             }
                         } else {
                             lists.SaveableStateProvider("project/$project") {
-                                BacklogPage(state.board, project, interactive, actions)
+                                BacklogPage(state.board, project, interactive, actions, drafts)
                             }
                         }
                     }

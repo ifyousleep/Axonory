@@ -59,7 +59,6 @@ import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.Lasting
 import com.ifyou.axonory.ui.LocalVisualBusy
 import com.ifyou.axonory.ui.Unread
-import com.ifyou.axonory.ui.common.Banner
 import com.ifyou.axonory.ui.common.BottomAction
 import com.ifyou.axonory.ui.common.CardMenu
 import com.ifyou.axonory.ui.common.MessageBanner
@@ -70,7 +69,11 @@ import com.ifyou.axonory.ui.common.container
 import com.ifyou.axonory.ui.common.content
 import com.ifyou.axonory.ui.common.icon
 import com.ifyou.axonory.ui.common.tint
+import com.ifyou.axonory.ui.drafts.DraftActions
+import com.ifyou.axonory.ui.drafts.DraftPanel
+import com.ifyou.axonory.ui.drafts.draftActions
 import com.ifyou.axonory.window.Details
+import com.ifyou.axonory.window.Hindrance
 
 @Composable
 internal fun TaskCardScreen(editor: Editor, projectName: String, noteId: String) {
@@ -113,6 +116,7 @@ internal fun TaskCardScreen(editor: Editor, projectName: String, noteId: String)
                     actions = remember(editor) {
                         TaskActions(editor.projects::set, editor.projects::set, editor.projects::assign, navigator::openFile)
                     },
+                    draft = remember(editor, keptTask) { editor.draftActions(keptTask.note) },
                 )
             }
         } else {
@@ -141,6 +145,7 @@ internal fun TaskCard(
     pending: PendingCard?,
     enabled: Boolean,
     actions: TaskActions,
+    draft: DraftActions = DraftActions(),
 ) {
     val note = task.note
     val locked = details?.obstacle != null
@@ -191,7 +196,15 @@ internal fun TaskCard(
             verticalArrangement = Arrangement.spacedBy(Space.l),
         ) {
             Text(note.displayTitle, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-            if (locked) Banner(stringResource(R.string.task_draft_locked))
+            if (locked) {
+                val conflict = details.obstacle == Hindrance.CONFLICT
+                DraftPanel(
+                    stringResource(if (conflict) R.string.task_conflict_locked else R.string.task_draft_locked),
+                    conflict,
+                    enabled,
+                    draft,
+                )
+            }
 
             // Each chip opens a choice, so it is a button and not a filter.
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {

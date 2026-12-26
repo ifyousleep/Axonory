@@ -35,6 +35,8 @@ internal data class Screen(
     val trash: TrashList? = null,
     val miss: Miss? = null,
     val path: String? = null,
+    /** Notes with unsaved text. Null when they were not looked for or could not be told. */
+    val drafts: Set<String>? = null,
 )
 
 /** How the lists are read for a place: not at all, as they were confirmed last, or with every file. */
@@ -51,6 +53,7 @@ internal class Reader(
     private val scope: String? = null,
 ) {
     fun glance(project: String?) = scenarios?.glance(project ?: scope)
+    fun drafts() = scenarios?.drafts()
 
     fun page(path: String, whole: Boolean = false): Page {
         val document = checkNotNull((if (whole) notes.readSource(path) else notes.read(path)).checked().document)
@@ -69,7 +72,7 @@ internal class Reader(
             } else if (!lenient || route.path.isEmpty()) {
                 throw e
             } else {
-                return read(Place(Route.Folder("")), look)
+                return look(Place(Route.Folder("")), look)
             }
         }
         val openNote = (place.pick as? Pick.Note)?.let {
@@ -82,6 +85,19 @@ internal class Reader(
     /** A lenient reading, used after a restart, settles for the folder or the list. Whole opens files with their header.
      * Leaving a note never fails because of its folder, the draft is written already. */
     fun read(
+        next: Place,
+        look: Look,
+        lenient: Boolean = false,
+        whole: Boolean = false,
+        leaving: Boolean = false,
+        keepDetails: Details? = null,
+    ): Screen {
+        val screen = look(next, look, lenient, whole, leaving, keepDetails)
+        // Opening a note removes a draft that says the same as its file, so they are counted after it.
+        return screen.copy(drafts = drafts())
+    }
+
+    private fun look(
         next: Place,
         look: Look,
         lenient: Boolean = false,
@@ -154,7 +170,7 @@ internal class Reader(
         return when {
             fresh?.isCard != true || fresh.project != note.project -> miss(Miss.CHANGED)
             columns && document == null -> next
-            document == null || (!columns && (document.conflict || document.version != fresh.version)) -> miss(Miss.FILE)
+            document == null || (!columns && document.version != fresh.version) -> miss(Miss.FILE)
             else -> next.copy(details = Details(note.version.noteId, preview(document, note), hindrance(document)))
         }
     }

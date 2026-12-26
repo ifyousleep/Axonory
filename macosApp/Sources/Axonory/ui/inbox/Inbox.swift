@@ -4,15 +4,23 @@ import VaultCore
 /// The first line speaks for the thought, the rest follows in a quieter voice.
 struct ThoughtRow: View {
     let row: InboxRow
+    let draft: Bool
+    let chosen: Bool
 
     var body: some View {
         let lines = row.text.components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: lines.first ?? localized("Empty")).role(.row).lineLimit(lines.count > 1 ? 1 : 2)
-            if lines.count > 1 {
-                Text(verbatim: lines.dropFirst().joined(separator: " ")).font(.callout)
-                    .foregroundStyle(.secondary).lineLimit(1)
+        HStack(spacing: Space.s) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: lines.first ?? localized("Empty")).role(.row).lineLimit(lines.count > 1 ? 1 : 2)
+                if lines.count > 1 {
+                    Text(verbatim: lines.dropFirst().joined(separator: " ")).font(.callout)
+                        .foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            if draft {
+                Spacer(minLength: 4)
+                DraftMark(chosen: chosen)
             }
         }
         .frame(maxHeight: 34)  // two lines at most: all rows are equally high
@@ -27,6 +35,7 @@ struct ReviewCard: View {
     var column: FocusState<Column?>.Binding
 
     private var id: String { row.expected.noteId }
+    private var unsaved: Bool { editor.drafted.contains(id) }
     private var review: Binding<Review> {
         Binding(get: { editor.inbox.review(id) }, set: { editor.inbox.reviews[id] = $0 })
     }
@@ -41,6 +50,9 @@ struct ReviewCard: View {
                     Notice(title: localized("Entry Not Triaged"), text: trouble.text, tone: .danger) {
                         Button("Open Source", action: editor.navigator.flip)
                     }
+                }
+                if unsaved, let note = editor.session.board?.note(id: id) {
+                    DraftNotice(note: note, text: localized("Save or discard them to triage this entry."), editor: editor)
                 }
                 VStack(alignment: .leading, spacing: Space.s) {
                     Text(verbatim: row.text).role(.reading).textSelection(.enabled)
@@ -76,11 +88,11 @@ struct ReviewCard: View {
         Text("The entry will leave Inbox. Its text will be preserved.").role(.caption).foregroundStyle(.secondary)
     }
 
-    private func submit() { editor.inbox.triage(id) }
+    private func submit() { if !unsaved { editor.inbox.triage(id) } }
 
     private func button(_ task: Bool) -> some View {
         Button(task ? localized("Create Task") : localized("Create Note")) { submit() }
-            .buttonStyle(.borderedProminent).disabled(editor.busy || editor.inbox.command(for: id) == nil)
+            .buttonStyle(.borderedProminent).disabled(editor.busy || unsaved || editor.inbox.command(for: id) == nil)
     }
 
     private func form(_ task: Bool) -> some View {
@@ -172,7 +184,8 @@ struct ReviewMenu: View {
             Divider()
         }.disabled(id == nil)
         Button("Triage") { if let id { editor.inbox.triage(id) } }
-            .disabled(editor.busy || editor.writer.locked || id.flatMap(editor.inbox.command) == nil)
+            .disabled(
+                editor.busy || editor.writer.locked || id.map(editor.drafted.contains) == true || id.flatMap(editor.inbox.command) == nil)
         Button("Show in Files") { if let id { editor.navigator.reveal(id) } }
             .keyboardShortcut(key("j", [.command, .shift])).disabled(id == nil)
     }

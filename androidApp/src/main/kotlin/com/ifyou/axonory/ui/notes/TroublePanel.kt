@@ -155,7 +155,7 @@ internal fun TroublePanel(
 }
 
 /** A dialog in front of an action that destroys text. */
-internal enum class Loss { DISK, DISCARD }
+internal enum class Loss { DISK, DISCARD, EDIT }
 
 /** A text that could not be written may be lost. A conflict only waits for a choice. */
 internal val Trouble.tone get() = if (this == Trouble.CONFLICT) Tone.ATTENTION else Tone.DANGER

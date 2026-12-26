@@ -47,16 +47,19 @@ struct Detail: View {
                     if editor.session.working {
                         ToolbarItem(placement: .primaryAction) {
                             Menu("Actions", systemImage: "ellipsis") {
-                                Button(
-                                    doc.source ? localized("Hide Properties") : localized("Edit Properties"),
-                                    action: editor.notes.toggleSource)
-                                Button("Rename or Move…") { editor.forms.move() }
-                                if let id = doc.version?.noteId, !editor.session.showsFiles {
-                                    Button("Show in Files") { editor.navigator.reveal(id) }
-                                }
+                                Group {
+                                    Button(
+                                        doc.source ? localized("Hide Properties") : localized("Edit Properties"),
+                                        action: editor.notes.toggleSource)
+                                    Button("Rename or Move…") { editor.forms.move() }
+                                    if let id = doc.version?.noteId, !editor.session.showsFiles {
+                                        Button("Show in Files") { editor.navigator.reveal(id) }
+                                    }
+                                }.disabled(!editor.session.settledNote)
                                 Divider()
-                                Button("Delete…") { editor.trash.ask(doc.version) }
-                            }.menuIndicator(.hidden).disabled(!editor.session.settledNote)
+                                Button("Discard Changes…") { editor.notes.discarding = true }.disabled(editor.writer.clean || doc.conflict)
+                                Button("Delete…") { editor.trash.ask(doc.version) }.disabled(!editor.session.settledNote)
+                            }.menuIndicator(.hidden).disabled(editor.busy)
                         }
                     }
                 }

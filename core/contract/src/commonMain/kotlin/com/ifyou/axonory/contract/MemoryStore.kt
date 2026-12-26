@@ -143,6 +143,10 @@ class MemoryStore : NoteStore {
         return Scan(Status.OK)
     }
 
+    /** Notes in memory have no editor of their own, so a test names those with unsaved text. */
+    val drafted = mutableSetOf<String>()
+    override fun drafts(): Set<String> = drafted.filterTo(mutableSetOf()) { it in notes }
+
     override fun thoughtDraft(): ThoughtDraft? {
         val draft = thought ?: return null
         val noteId = draft.noteId

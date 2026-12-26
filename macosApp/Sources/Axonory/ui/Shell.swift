@@ -107,6 +107,7 @@ struct Shell: View {
         }
         .sheet(item: editor.forms.bind(\.form)) { CreateSheet(editor: editor, shown: $0) }
         .modifier(DeletionDialogs(editor: editor))
+        .modifier(DiscardDialog(editor: editor))
         .alert("Vault Info", isPresented: $details) {
             Button("Copy ID") {
                 NSPasteboard.general.clearContents()

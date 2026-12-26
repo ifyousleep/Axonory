@@ -113,6 +113,9 @@ interface NoteStore {
     /** The newest deletion first, with its time. A damaged note comes as null. */
     @HiddenFromObjC fun trash(visit: (Version, Long, KnowledgeNote?) -> Unit): Scan
 
+    /** The ids of the notes with a text that was typed but not saved. Null when it cannot be told. */
+    @HiddenFromObjC fun drafts(): Set<String>?
+
     /** Unsent capture text kept in device-private storage for this vault. */
     @HiddenFromObjC fun thoughtDraft(): ThoughtDraft?
 

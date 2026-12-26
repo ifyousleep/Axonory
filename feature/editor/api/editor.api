@@ -61,6 +61,7 @@ public final class com/ifyou/axonory/editor/EditorWrites {
 	public fun <init> ()V
 	public final fun begin ()V
 	public final fun checkpoint (Lcom/ifyou/axonory/notes/Document;Ljava/lang/String;Z)Z
+	public final fun discard (Lcom/ifyou/axonory/notes/Document;)Lcom/ifyou/axonory/notes/Outcome;
 	public final fun resolve (Lcom/ifyou/axonory/notes/Document;Ljava/lang/String;Z)Lcom/ifyou/axonory/notes/Outcome;
 	public final fun save (Lcom/ifyou/axonory/notes/Document;Ljava/lang/String;)Lcom/ifyou/axonory/notes/Outcome;
 	public final fun target (Lcom/ifyou/axonory/notes/Document;Z)Lcom/ifyou/axonory/notes/Document;

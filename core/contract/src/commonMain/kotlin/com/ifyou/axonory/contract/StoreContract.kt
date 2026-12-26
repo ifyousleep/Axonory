@@ -171,6 +171,8 @@ object StoreContract {
         )
         restart("another project")
 
+        same(emptySet<String>(), store.drafts(), "notes with unsaved text")
+
         // An unsent thought draft survives restarts without appearing among notes or in the trash.
         same(null, store.thoughtDraft(), "no initial thought draft")
         val beforeDraft = all().keys

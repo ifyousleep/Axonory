@@ -77,6 +77,7 @@ import com.ifyou.axonory.ui.ScreenKey
 import com.ifyou.axonory.ui.common.StatusPill
 import com.ifyou.axonory.ui.common.Tone
 import com.ifyou.axonory.ui.common.container
+import com.ifyou.axonory.ui.drafts.DiscardDialog
 import com.ifyou.axonory.ui.notes.NoteStatus
 import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.window.Route
@@ -164,7 +165,17 @@ internal fun NoteEditor(
     val manager = LocalFocusManager.current
     val root = remember { FocusRequester() }
     var loss by rememberSaveable(note.session) { mutableStateOf<Loss?>(null) }
-    loss?.let { LossDialog(it, status, { loss = null }) { if (it == Loss.DISK) notes.acceptDisk() else actions.discard() } }
+    loss?.let {
+        val close = { loss = null }
+        if (it == Loss.EDIT) {
+            DiscardDialog(note.title, enabled, close) {
+                close()
+                notes.discard()
+            }
+        } else {
+            LossDialog(it, status, close) { if (it == Loss.DISK) notes.acceptDisk() else actions.discard() }
+        }
+    }
     LaunchedEffect(note.session) { root.requestFocus() }
     LaunchedEffect(trouble, status.leaving) {
         if (status.leaving || trouble == Trouble.CONFLICT || trouble == Trouble.SAVE) root.requestFocus()
@@ -241,7 +252,7 @@ internal fun NoteEditor(
                     }
                 }
                 if (!large || compact) save()
-                if (doc.version != null) NoteMenu(notes, doc, enabled, actions)
+                if (doc.version != null) NoteMenu(notes, doc, enabled, actions) { loss = Loss.EDIT }
             }
             if (compact && trouble != null) {
                 Row(Modifier.padding(start = Space.l), verticalAlignment = Alignment.CenterVertically) {

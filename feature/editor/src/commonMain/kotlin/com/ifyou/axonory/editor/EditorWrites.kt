@@ -31,9 +31,17 @@ public class EditorWrites {
         return result
     }
 
+    /** Back to the saved text. */
+    public fun discard(document: Document): Outcome {
+        val result = document.discard()
+        successor = result.document
+        resolved = result.success
+        return result
+    }
+
     public fun target(document: Document, duringWrite: Boolean): Document = if (duringWrite) successor ?: document else document
 
-    /** Never restore a discarded draft after a successful conflict decision. */
+    /** Never restore a draft that a successful decision has just discarded. */
     public fun checkpoint(document: Document, text: String, duringWrite: Boolean): Boolean {
         if (duringWrite && resolved) return true
         return target(document, duringWrite).checkpoint(text)

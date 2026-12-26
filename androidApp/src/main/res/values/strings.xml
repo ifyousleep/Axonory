@@ -83,6 +83,17 @@
     <!-- Notes & Editor -->
     <string name="notes_folder_cd">Folder</string>
     <string name="notes_draft_badge">Draft</string>
+    <string name="unsaved_cd">Has unsaved changes</string>
+    <string name="unsaved_one">Unsaved changes in “%1$s”</string>
+    <string name="unsaved_many">Unsaved changes in notes: %1$d</string>
+    <string name="unsaved_title">Unsaved changes</string>
+    <string name="unsaved_open_cd">Open</string>
+    <string name="unsaved_continue">Continue editing</string>
+    <string name="unsaved_discard">Discard changes</string>
+    <string name="unsaved_discard_ellipsis">Discard changes…</string>
+    <string name="unsaved_discard_title">Discard changes?</string>
+    <string name="unsaved_discard_body">The unsaved text of “%1$s” will be lost. The last saved version stays as it is.</string>
+    <string name="unsaved_keep">Keep</string>
     <string name="notes_up">Up</string>
     <string name="notes_empty_folder">No notes in this folder yet.</string>
     <string name="notes_empty_folder_add"> Create one using “Note”.</string>
@@ -97,7 +108,7 @@
     <string name="editor_rename_or_move">Rename or move</string>
     <string name="editor_project_ellipsis">Project…</string>
     <string name="editor_delete_ellipsis">Delete…</string>
-    <string name="editor_clean_required_hint">Properties, project, rename, move, and delete are available after saving.</string>
+    <string name="editor_clean_required_hint">Properties, project, name, move, and delete are available once changes are saved or discarded.</string>
     <string name="editor_placeholder">Start writing</string>
     <string name="editor_phase_saved">Saved</string>
     <string name="editor_phase_changed">Unsaved changes</string>
@@ -156,6 +167,7 @@
     <string name="inbox_review_title">Triage</string>
     <string name="inbox_delete_entry">Delete entry…</string>
     <string name="inbox_review_leave_body">Entered fields will be discarded. The entry stays in Inbox.</string>
+    <string name="inbox_draft_locked">This entry has unsaved changes. Save or discard them to file it.</string>
     <string name="inbox_make_task">Create task</string>
     <string name="inbox_make_note">Create note</string>
     <string name="inbox_kind_task">Task</string>
@@ -212,7 +224,8 @@
     <string name="task_priority_label">Priority</string>
     <string name="task_priority_unset">Not set</string>
     <string name="task_project_label">Project</string>
-    <string name="task_draft_locked">Draft present. Save changes in the editor before changing properties.</string>
+    <string name="task_draft_locked">This task has unsaved changes. Save or discard them to change its status, priority, or project.</string>
+    <string name="task_conflict_locked">The file was changed on disk, and this task has unsaved changes. Choose a version in the editor.</string>
     <string name="task_body_heading">Card text</string>
     <string name="task_saving">Saving…</string>
     <string name="task_reopen">Reopen</string>
