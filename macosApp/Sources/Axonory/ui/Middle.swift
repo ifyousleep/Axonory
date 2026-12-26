@@ -92,6 +92,8 @@ struct Middle: View {
                 }
             }
         }
+        // The sidebar may be hidden, this column never is.
+        .safeAreaInset(edge: .bottom, spacing: 0) { UnsavedNotes(editor: editor) }
         .toolbar {
             ToolbarItemGroup {
                 if editor.session.working {
@@ -197,21 +199,24 @@ struct Middle: View {
         let working = editor.session.working
         let open = editor.writer.doc.map { Exact($0.id.path) }
         let twins = editor.session.lists.twins
+        let drafts = editor.drafted
+        let chosen: String? = if case .card(let id) = editor.session.place?.pick { id } else { nil }
         switch editor.session.place?.route {
         case .inbox:
             ForEach(editor.session.lists.inbox, id: \.expected.noteId) { row in
-                ThoughtRow(row: row).tag(Pick.card(row.expected.noteId))
+                ThoughtRow(row: row, draft: drafts.contains(row.expected.noteId), chosen: chosen == row.expected.noteId).tag(
+                    Pick.card(row.expected.noteId))
             }
         case .project:
             if editor.session.listed != nil {
                 // Only the groups with tasks: an empty one would leave its gap above the next.
-                ForEach(editor.session.lists.tasks.filter { !$0.notes.isEmpty }, id: \.title) { tasks($0.title, $0.notes, twins) }
+                ForEach(editor.session.lists.tasks.filter { !$0.notes.isEmpty }, id: \.title) { tasks($0.title, $0.notes, twins, drafts) }
             }
         case .notes:
-            if let board = editor.session.listed { notes(board, unsaved, vault) }
+            if let board = editor.session.listed { notes(board, drafts, vault) }
         case .loose:
             Section {
-                ForEach(editor.session.lists.loose, id: \.note.version.noteId) { line($0, unsaved, vault) }
+                ForEach(editor.session.lists.loose, id: \.note.version.noteId) { line($0, drafts, vault) }
             } footer: {
                 Text("Drag a note onto a project or choose one from its menu. The file stays in place.").role(.caption).foregroundStyle(
                     .secondary
@@ -250,27 +255,27 @@ struct Middle: View {
         }
     }
 
-    /// A row outside the folders. Only the open note is known to have a draft.
-    private func line(_ row: NoteRow, _ unsaved: VaultCore.Document?, _ vault: String, _ symbol: String = "doc.text") -> some View {
+    /// A row outside the folders.
+    private func line(_ row: NoteRow, _ drafts: Set<String>, _ vault: String, _ symbol: String = "doc.text") -> some View {
         let id = row.note.version.noteId
-        return NoteLine(row: row, draft: unsaved?.version?.noteId == id, symbol: symbol)
+        return NoteLine(row: row, draft: drafts.contains(id), symbol: symbol)
             .contentShape(Rectangle())
             .draggable(NoteDrag(vault: vault, path: Exact(row.note.path), id: id))
             .tag(Pick.card(id))
     }
 
     /// The description first, then the notes by folder. A single folder needs no name.
-    @ViewBuilder private func notes(_ board: Backlog, _ unsaved: VaultCore.Document?, _ vault: String) -> some View {
+    @ViewBuilder private func notes(_ board: Backlog, _ drafts: Set<String>, _ vault: String) -> some View {
         let tag = editor.session.tag.flatMap { board.tags.contains($0) ? $0 : nil }
         let groups = editor.session.lists.notes(tag)
         if tag == nil {
             ForEach(Session.about(board), id: \.version.noteId) {
-                line(NoteRow(note: $0, title: localized("Project Description"), detail: $0.path), unsaved, vault, "doc")
+                line(NoteRow(note: $0, title: localized("Project Description"), detail: $0.path), drafts, vault, "doc")
             }
         }
         ForEach(groups, id: \.folder) { group in
             Section("\(groups.count == 1 ? localized("Notes") : TextsKt.folderTitle(folder: group.folder)) · \(group.rows.count)") {
-                ForEach(group.rows, id: \.note.version.noteId) { line($0, unsaved, vault) }
+                ForEach(group.rows, id: \.note.version.noteId) { line($0, drafts, vault) }
             }
         }
         if groups.isEmpty {
@@ -281,10 +286,12 @@ struct Middle: View {
         }
     }
 
-    private func tasks(_ title: String, _ notes: [KnowledgeNote], _ twins: Set<Exact>) -> some View {
+    private func tasks(_ title: String, _ notes: [KnowledgeNote], _ twins: Set<Exact>, _ drafts: Set<String>) -> some View {
         Section("\(title) · \(notes.count)") {
             ForEach(notes, id: \.version.noteId) { note in
-                TaskLine(note: note, twin: twins.contains(Exact(note.displayTitle)), editor: editor).tag(Pick.card(note.version.noteId))
+                TaskLine(
+                    note: note, twin: twins.contains(Exact(note.displayTitle)), draft: drafts.contains(note.version.noteId), editor: editor
+                ).tag(Pick.card(note.version.noteId))
             }
         }
     }
@@ -352,7 +359,7 @@ struct FileLine: View {
                 }
             }
             Spacer(minLength: 4)
-            if draft { Text("Draft").role(.caption).foregroundStyle(chosen ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.attention)) }
+            if draft { DraftMark(chosen: chosen) }
         }
         .padding(.vertical, Space.row).accessibilityElement(children: .combine)
         .accessibilityHint(folder ? localized("Folder") : "")

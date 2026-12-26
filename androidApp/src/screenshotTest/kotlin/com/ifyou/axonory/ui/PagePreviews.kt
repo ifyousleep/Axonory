@@ -32,6 +32,7 @@ import com.ifyou.axonory.ui.common.ScreenTopBar
 import com.ifyou.axonory.ui.common.StatusPill
 import com.ifyou.axonory.ui.common.Tone
 import com.ifyou.axonory.ui.common.inset
+import com.ifyou.axonory.ui.drafts.UnsavedNotice
 import com.ifyou.axonory.ui.forms.CreationPage
 import com.ifyou.axonory.ui.forms.FormActions
 import com.ifyou.axonory.ui.forms.PathPage
@@ -64,6 +65,7 @@ import com.ifyou.axonory.ui.vault.Welcome
 import com.ifyou.axonory.ui.vault.WelcomeActions
 import com.ifyou.axonory.vault.Item
 import com.ifyou.axonory.window.Details
+import com.ifyou.axonory.window.Hindrance
 import com.ifyou.axonory.window.Page
 import com.ifyou.axonory.workflow.Trashed
 import kotlinx.coroutines.Dispatchers
@@ -179,6 +181,60 @@ fun TaskCardPreview() = PreviewPage {
         enabled = true,
         TaskActions(),
     )
+}
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun UnsavedBacklogPreview() = PreviewPage {
+    Column {
+        UnsavedNotice(listOf(Samples.plan), enabled = true) {}
+        BacklogPage(Samples.forest, "Forest", enabled = true, ProjectActions(), drafts = setOf(Samples.plan.version.noteId))
+    }
+}
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun UnsavedInboxPreview() = PreviewPage {
+    val row = Samples.forest.inbox.first()
+    Column {
+        UnsavedNotice(listOf(Samples.plan, Samples.note("Reading.md")), enabled = true) {}
+        InboxPage(Samples.forest, null, enabled = true, AreaActions(), drafts = setOf(row.expected.noteId))
+    }
+}
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun UnsavedTaskPreview() = PreviewPage {
+    TaskCard(
+        requireNotNull(Samples.plan.projectTask),
+        Samples.projects,
+        Details(Samples.plan.version.noteId, Samples.text, Hindrance.DRAFT),
+        pending = null,
+        enabled = true,
+        TaskActions(),
+    )
+}
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun UnsavedReviewPreview() = PreviewPage {
+    val review = Review(project = "Garden", title = "Call the nursery")
+    val state = ReviewState(
+        Samples.forest.inbox.first(),
+        review,
+        Samples.projects,
+        name = "Call the nursery",
+        flaw = null,
+        filled = true,
+        complete = true,
+        message = "",
+        unsaved = true,
+    )
+    ReviewPage(state, enabled = true, ReviewActions()) {}
 }
 
 @PreviewTest

@@ -5,6 +5,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import com.ifyou.axonory.TestAppStrings
 import com.ifyou.axonory.android.storage.PrivateFiles
 import com.ifyou.axonory.contract.LargeVault
+import com.ifyou.axonory.drafts.DraftIntent
 import com.ifyou.axonory.files.Demo
 import com.ifyou.axonory.files.VaultPreferences
 import com.ifyou.axonory.files.Vaults
@@ -12,6 +13,7 @@ import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.forms.Form
 import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.inbox.Review
+import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.knowledge.projects
 import com.ifyou.axonory.sample.Sample
@@ -22,6 +24,7 @@ import com.ifyou.axonory.ui.notes.Phase
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.window.Area
+import com.ifyou.axonory.window.Hindrance
 import com.ifyou.axonory.window.Place
 import com.ifyou.axonory.window.Route
 import com.ifyou.axonory.window.area
@@ -552,6 +555,98 @@ class EditorTest {
         assertEquals(TextRange(5), editor.notes.draft.selection)
         assertEquals(4, editor.notes.anchor)
         assertEquals(Area.FILES, editor.session.area)
+    }
+
+    /** The draft of a task as its card shows it. */
+    private fun draftBehindTheCard(text: String): KnowledgeNote {
+        openPlan()
+        type(text)
+        did { navigator.openCard() }
+        assertEquals(Hindrance.DRAFT, editor.session.details?.obstacle)
+        return editor.session.board!!.note(editor.session.task!!.version.noteId)!!
+    }
+
+    @Test fun unsavedTextIsKnownAfterTheEndOfTheProcess() {
+        val note = draftBehindTheCard("Мой текст")
+        did { navigator.back() }
+        did { navigator.back() }
+        restart()
+        assertNull(editor.notes.document)
+        assertEquals(setOf(note.version.noteId), editor.session.drafts)
+        assertEquals(listOf("Лес/План.md"), editor.session.unsaved.map { it.path })
+        did { navigator.openText(session.unsaved.single()) }
+        assertEquals("Мой текст", editor.notes.draft.text)
+        did { notes.save() }
+        assertTrue(editor.session.unsaved.isEmpty())
+    }
+
+    @Test fun cardSavesOrGivesUpItsUnsavedText() {
+        val note = draftBehindTheCard("Мой текст")
+        val disk = file(note.version.noteId)
+        val before = disk.readText()
+        did { drafts.send(DraftIntent.Ask(note)) }
+        assertEquals(note.version, editor.drafts.state.discarding?.version)
+        did { drafts.send(DraftIntent.Keep) }
+        assertEquals(Hindrance.DRAFT, editor.session.details?.obstacle)
+        did { drafts.send(DraftIntent.Ask(note)) }
+        did { drafts.send(DraftIntent.Discard) }
+        assertNull(editor.session.details?.obstacle)
+        assertEquals(before, disk.readText())
+        did { projects.set(session.task!!, Priority.LOW) }
+        assertEquals(Priority.LOW, editor.session.task?.priority)
+
+        did { navigator.openFile() }
+        type("Другой текст")
+        did { navigator.openCard() }
+        did { drafts.send(DraftIntent.Save(session.board!!.note(note.version.noteId)!!)) }
+        assertNull(editor.session.details?.obstacle)
+        assertEquals("Другой текст", editor.session.details?.text)
+        assertTrue(disk.readText().endsWith("Другой текст"))
+        assertTrue(editor.session.drafts.isEmpty())
+    }
+
+    /** The list may stand beside the text, and typing is not a step of the window. */
+    @Test fun rowOfTheOpenNoteFollowsItsText() {
+        openPlan()
+        val id = editor.notes.document!!.version!!.noteId
+        val body = editor.notes.draft.text
+        type("Мой текст")
+        assertEquals(setOf(id), editor.drafted)
+        did { navigator.back() }
+        did { navigator.open("Лес/План.md") }
+        assertEquals(setOf(id), editor.drafted)
+        type(body)
+        assertTrue(editor.drafted.isEmpty())
+    }
+
+    @Test fun foreignEditOpensTheTextInsteadOfGivingItUp() {
+        val note = draftBehindTheCard("Мой текст")
+        val disk = file(note.version.noteId)
+        disk.writeText(disk.readText().substringBefore("# Посадить") + "Чужая правка")
+        did { drafts.send(DraftIntent.Ask(note)) }
+        did { drafts.send(DraftIntent.Discard) }
+        assertTrue(editor.notes.status.conflict)
+        assertEquals("Мой текст", editor.notes.draft.text)
+        assertTrue(disk.readText().endsWith("Чужая правка"))
+    }
+
+    @Test fun editorGivesUpItsTextTogetherWithTheDraft() {
+        openPlan()
+        val body = editor.notes.draft.text
+        type("Мой текст")
+        did { notes.discard() }
+        assertEquals(body, editor.notes.draft.text)
+        assertEquals(NoteStatus.empty(), editor.notes.status)
+        assertTrue(editor.session.drafts.isEmpty())
+        assertFalse(home.resolve("Working/$id").listFiles()!!.any { it.name.endsWith(".draft") })
+
+        // The text that a foreign edit made the only copy stays.
+        type("Снова мой")
+        val disk = file(editor.notes.document!!.version!!.noteId)
+        disk.writeText(disk.readText().substringBefore("# Посадить") + "Чужая правка")
+        did { notes.discard() }
+        assertEquals("Снова мой", editor.notes.draft.text)
+        assertTrue(editor.notes.status.conflict)
     }
 
     @Test fun creationFormStaysUntilTheCardIsConfirmed() {

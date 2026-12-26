@@ -82,6 +82,7 @@ final class com.ifyou.axonory.editor/EditorWrites { // com.ifyou.axonory.editor/
 
     final fun begin() // com.ifyou.axonory.editor/EditorWrites.begin|begin(){}[0]
     final fun checkpoint(com.ifyou.axonory.notes/Document, kotlin/String, kotlin/Boolean): kotlin/Boolean // com.ifyou.axonory.editor/EditorWrites.checkpoint|checkpoint(com.ifyou.axonory.notes.Document;kotlin.String;kotlin.Boolean){}[0]
+    final fun discard(com.ifyou.axonory.notes/Document): com.ifyou.axonory.notes/Outcome // com.ifyou.axonory.editor/EditorWrites.discard|discard(com.ifyou.axonory.notes.Document){}[0]
     final fun resolve(com.ifyou.axonory.notes/Document, kotlin/String, kotlin/Boolean): com.ifyou.axonory.notes/Outcome // com.ifyou.axonory.editor/EditorWrites.resolve|resolve(com.ifyou.axonory.notes.Document;kotlin.String;kotlin.Boolean){}[0]
     final fun save(com.ifyou.axonory.notes/Document, kotlin/String): com.ifyou.axonory.notes/Outcome // com.ifyou.axonory.editor/EditorWrites.save|save(com.ifyou.axonory.notes.Document;kotlin.String){}[0]
     final fun target(com.ifyou.axonory.notes/Document, kotlin/Boolean): com.ifyou.axonory.notes/Document // com.ifyou.axonory.editor/EditorWrites.target|target(com.ifyou.axonory.notes.Document;kotlin.Boolean){}[0]

@@ -207,10 +207,11 @@ internal fun PageTitle(value: String, count: Int? = null) {
 
 /** What a row says: its name and a quiet line below. */
 @Composable
-internal fun RowScope.RowText(title: String, caption: String?, lines: Int = Int.MAX_VALUE) {
+internal fun RowScope.RowText(title: String, caption: String?, lines: Int = Int.MAX_VALUE, badge: @Composable () -> Unit = {}) {
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium, maxLines = lines, overflow = TextOverflow.Ellipsis)
         if (caption != null) Text(caption, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        badge()
     }
 }
 

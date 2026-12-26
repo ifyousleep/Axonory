@@ -78,6 +78,11 @@ class StoredDocument private constructor(
         return Outcome(StoredDocument(store, target, saved, saved.body, null), reply, true, draftLeft = !store.persist(id, null))
     }
 
+    override fun discard(): Outcome {
+        if (!store.persist(id, null)) return Outcome(this, SaveReply.NOT_DISCARDED, false)
+        return Outcome(StoredDocument(store, id, note, note.body, null), SaveReply.DISCARDED, true)
+    }
+
     override fun acceptDisk() = Outcome(this, SaveReply.UNSUPPORTED, false)
     override fun saveCopy(value: String): Outcome {
         checkpoint(value)

@@ -39,6 +39,9 @@ import VaultCore
     private(set) var details: Details?
     /// Nil until the trash is opened, and when it cannot be read.
     private(set) var trash: [Trashed]?
+    /// Notes with unsaved text by their ids, as of the last step, and those of them that the lists know.
+    private(set) var drafts = Set<String>()
+    private(set) var unsaved = [KnowledgeNote]()
     /// The task or note that has just left this list, and its new project.
     private(set) var moved: (id: String, project: Exact, task: Bool, bare: Bool)?
     /// Projects that were left at their notes and open there again.
@@ -82,6 +85,8 @@ import VaultCore
             branches = Dictionary(uniqueKeysWithValues: next.branches.children.map { (Exact($0), $1.map(Exact.init)) })
         }
         set(\.expanded, Set(next.expanded.map(Exact.init)))
+        if next.board !== board || next.drafts != drafts { unsaved = next.unsaved }
+        set(\.drafts, next.drafts)
         if next.board !== board {
             board = next.board
             lists = Lists(board)
@@ -105,7 +110,7 @@ import VaultCore
     }
 
     private func reason(_ blame: Blame) -> String {
-        guard place?.route == .inbox else { return localized("Showing values from disk. If a draft exists, save it first.") }
+        guard place?.route == .inbox else { return localized("Showing values from disk. If a draft exists, save or discard it first.") }
         return blame.refusal.map { $0.text + localized(". Entry remains in Inbox.") }
             ?? localized(
                 "Check the title and project. If the entry has a draft, save it in source view. If it changed, the newer version is shown here."

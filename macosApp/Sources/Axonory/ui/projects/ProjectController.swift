@@ -51,10 +51,10 @@ final class ProjectController {
         return session.board?.note(id: id)
     }
 
-    /// Known only for the selected task. The core refuses the others.
+    /// A conflict is known only for the selected task. The core refuses the others.
     func locks(_ note: KnowledgeNote) -> Bool {
         session.details?.id == note.version.noteId && session.details?.obstacle != nil
-            || writer.locked && writer.doc?.version?.noteId == note.version.noteId
+            || (writer.doc?.version?.noteId == note.version.noteId ? writer.locked : session.drafts.contains(note.version.noteId))
     }
 
     func set(_ note: KnowledgeNote, status: TaskStatus) { store.accept(intent: CardIntentStatus(note: note, status: status)) }

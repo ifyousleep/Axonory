@@ -12,6 +12,8 @@ import VaultCore
     @ObservationIgnored var marks = [Exact: Mark]()
     /// The place in the text while the whole file is shown.
     @ObservationIgnored private var aside: Mark?
+    /// The question before the unsaved text of the open note is given up.
+    var discarding = false
 
     init(_ session: Session) {
         (self.session, writer) = (session, session.writer)
@@ -23,6 +25,7 @@ import VaultCore
         if next?.source != true { aside = nil }
         writer.show(next, text)
         opened += 1
+        discarding = false
         if typing, session.wanted == nil { session.focus(.detail) }  // the new text view takes over the keyboard
     }
 
@@ -78,6 +81,15 @@ import VaultCore
                 marks[Exact(result.document.id.path)] = marks[Exact(doc.id.path)]
                 show(result.removed ? nil : result.document, result.message)
             }
+            session.send(WindowIntentWritten(outcome: result, around: around))
+        }
+    }
+
+    /// The saved text again, at the same place.
+    func discard() {
+        guard let doc = writer.doc else { return }
+        writer.discard(around: around(doc)) { [self] result, around in
+            if result.success { show(result.document, result.message) }
             session.send(WindowIntentWritten(outcome: result, around: around))
         }
     }

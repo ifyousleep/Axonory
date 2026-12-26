@@ -61,6 +61,9 @@ import com.ifyou.axonory.ui.common.CardMenu
 import com.ifyou.axonory.ui.common.ConfirmLeave
 import com.ifyou.axonory.ui.common.Options
 import com.ifyou.axonory.ui.common.ScreenTopBar
+import com.ifyou.axonory.ui.drafts.DraftActions
+import com.ifyou.axonory.ui.drafts.DraftPanel
+import com.ifyou.axonory.ui.drafts.draftActions
 import com.ifyou.axonory.ui.projects.receivers
 import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.views.InboxRow
@@ -80,6 +83,7 @@ internal fun ReviewScreen(editor: Editor, id: String) {
         filled = editor.inbox.filled(id),
         complete = sorting.command(id) != null,
         message = editor.message,
+        unsaved = id in editor.drafted,
     )
     val actions = remember(editor, id) {
         ReviewActions(
@@ -91,9 +95,11 @@ internal fun ReviewScreen(editor: Editor, id: String) {
             delete = { version -> if (!editor.busy) editor.trash.send(TrashIntent.Ask(version)) },
         )
     }
+    val note = board?.note(id)
+    val draft = remember(editor, note) { note?.let(editor::draftActions) ?: DraftActions() }
     val visualBusy = LocalVisualBusy.current
     Lasting(current.takeIf { editor.inbox.entry == id }) { state, live ->
-        ReviewPage(state, live && !visualBusy, actions, writable = live && !editor.busy) {
+        ReviewPage(state, live && !visualBusy, actions, writable = live && !editor.busy, draft = draft) {
             // A retry waits until the running command has ended.
             if (editor.session.reading != null || !editor.busy) Unread(editor.session.reading, !visualBusy, editor.navigator)
         }
@@ -115,6 +121,8 @@ internal class ReviewState(
     /** The entry can be filed as it stands. */
     val complete: Boolean,
     val message: String,
+    /** Its text waits in the editor, and nothing can be made of it until then. */
+    val unsaved: Boolean = false,
 )
 
 /** What the review of an entry asks for. */
@@ -135,6 +143,7 @@ internal fun ReviewPage(
     enabled: Boolean,
     actions: ReviewActions,
     writable: Boolean = enabled,
+    draft: DraftActions = DraftActions(),
     unread: @Composable () -> Unit,
 ) {
     val row = state.row
@@ -166,7 +175,7 @@ internal fun ReviewPage(
         }
     }
     val task = review.kind == Classification.TASK
-    val ready = enabled && state.complete
+    val ready = enabled && state.complete && !state.unsaved
     val submit: @Composable (Modifier) -> Unit = { modifier ->
         Button(actions.file, modifier, enabled = ready) {
             Text(stringResource(if (task) R.string.inbox_make_task else R.string.inbox_make_note))
@@ -178,9 +187,12 @@ internal fun ReviewPage(
             if (!compact) {
                 ScreenTopBar(stringResource(R.string.inbox_review_title), enabled, actions = {
                     if (row != null) {
-                        CardMenu(stringResource(R.string.inbox_delete_entry), enabled, { actions.reveal(row.expected.address.path) }) {
-                            actions.delete(row.expected)
-                        }
+                        CardMenu(
+                            stringResource(R.string.inbox_delete_entry),
+                            enabled,
+                            { actions.reveal(row.expected.address.path) },
+                            removable = !state.unsaved,
+                        ) { actions.delete(row.expected) }
                     }
                 }, back = ::close)
             }
@@ -194,6 +206,7 @@ internal fun ReviewPage(
                     unread()
                     return@Column
                 }
+                if (state.unsaved) DraftPanel(stringResource(R.string.inbox_draft_locked), conflict = false, enabled, draft)
                 Panel {
                     Text(row.text, style = MaterialTheme.typography.reading)
                     TextButton(actions.openFile, enabled = enabled, contentPadding = PaddingValues(horizontal = Space.s)) {

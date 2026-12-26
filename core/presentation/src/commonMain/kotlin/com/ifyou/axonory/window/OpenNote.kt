@@ -15,7 +15,11 @@ class Around internal constructor(private val reader: Reader, private val docume
     internal var result: BoardResult? = null
         private set
 
+    internal var drafts: Set<String>? = null
+        private set
+
     fun read() {
+        drafts = reader.drafts()
         result = reader.glance(project)
         // The text may have taken the last note of a project away. Then the lists of its new project are needed.
         val board = result?.board
@@ -32,6 +36,7 @@ internal class OpenNote(private val window: WindowSteps) {
 
     fun written(outcome: Outcome, around: Around) {
         around.result?.let { window.see(Seen.Accepted(it)) }
+        window.see(Seen.Drafted(around.drafts))
         if (window.now.place?.route is Route.Folder) around.files?.let { window.see(Seen.Listed(it)) }
         if (outcome.success) follow(outcome.document.takeUnless { outcome.removed }) // a conflict may have opened a copy
     }
@@ -66,11 +71,11 @@ internal class OpenNote(private val window: WindowSteps) {
         (next.route as? Route.Notes)?.let { window.see(Seen.Preferred(it.name, notes = true)) }
         window.see(Seen.Placed(next))
     }
+}
 
-    /** The list a note belongs to by its text. Null when the text cannot be understood. */
-    private fun home(note: KnowledgeNote): Route? {
-        if (note.inboxPreview != null) return Route.Inbox
-        val project = note.project ?: return if (note.plain) Route.Loose else null
-        return if (note.kind == NoteKind.TASK) Route.Project(project) else Route.Notes(project)
-    }
+/** The list a note belongs to by its text. Null when the text cannot be understood. */
+internal fun home(note: KnowledgeNote): Route? {
+    if (note.inboxPreview != null) return Route.Inbox
+    val project = note.project ?: return if (note.plain) Route.Loose else null
+    return if (note.kind == NoteKind.TASK) Route.Project(project) else Route.Notes(project)
 }

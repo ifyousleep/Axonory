@@ -247,11 +247,9 @@
 "Remove Note Entry?" = "Remove Note Entry?";
 "Required" = "Required";
 "Save the draft or resolve the conflict first before moving the note." = "Save the draft or resolve the conflict first before moving the note.";
-"Save your edits in the file before changing task properties." = "Save your edits in the file before changing task properties.";
 "Select project" = "Select project";
 "Sending…" = "Sending…";
 "Service folder %@ is corrupted or created by another version. Files were not modified and can still be read with any editor." = "Service folder %@ is corrupted or created by another version. Files were not modified and can still be read with any editor.";
-"Showing values from disk. If a draft exists, save it first." = "Showing values from disk. If a draft exists, save it first.";
 "Shown" = "Shown";
 "Status: %@" = "Status: %@";
 "Stay" = "Stay";
@@ -318,3 +316,13 @@
 "View" = "View";
 "This is a copy of an already connected vault: %@. The copy was not opened or modified." = "This is a copy of an already connected vault: %@. The copy was not opened or modified.";
 "A different vault is now at %@. Reopen the intended folder." = "A different vault is now at %@. Reopen the intended folder.";
+"Continue Editing" = "Continue Editing";
+"Discard Changes" = "Discard Changes";
+"Discard Changes?" = "Discard Changes?";
+"Discard Changes…" = "Discard Changes…";
+"Notes: %d" = "Notes: %d";
+"Opens the unsaved text" = "Opens the unsaved text";
+"Save or discard them to change the status, priority, or project of this task." = "Save or discard them to change the status, priority, or project of this task.";
+"Save or discard them to triage this entry." = "Save or discard them to triage this entry.";
+"The unsaved text of “%@” will be lost. The last saved version stays as it is." = "The unsaved text of “%@” will be lost. The last saved version stays as it is.";
+"Showing values from disk. If a draft exists, save or discard it first." = "Showing values from disk. If a draft exists, save or discard it first.";

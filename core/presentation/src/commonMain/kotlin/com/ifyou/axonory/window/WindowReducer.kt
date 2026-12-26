@@ -10,6 +10,7 @@ internal fun WindowState.reduce(seen: Seen): WindowState = when (seen) {
     is Seen.Placed -> placed(seen.place)
     is Seen.Settled -> place?.let { copy(place = held(it, seen.open)) } ?: this
     is Seen.Accepted -> accepted(seen.result)
+    is Seen.Drafted -> copy(drafts = seen.drafts ?: drafts)
     is Seen.Listed -> copy(files = seen.files)
     is Seen.Progress -> copy(reading = seen.reading)
     is Seen.Expanded -> copy(expanded = if (seen.open) expanded + seen.folder else expanded - seen.folder)
@@ -33,7 +34,13 @@ private fun WindowState.accepted(result: BoardResult) = copy(
 )
 
 private fun WindowState.took(screen: Screen) = (screen.result?.let { accepted(it) } ?: this)
-    .copy(details = screen.details, trash = screen.trash, branches = screen.branches ?: branches, files = screen.files)
+    .copy(
+        details = screen.details,
+        trash = screen.trash,
+        branches = screen.branches ?: branches,
+        files = screen.files,
+        drafts = screen.drafts ?: drafts,
+    )
 
 private fun WindowState.shown(screen: Screen, stays: Boolean): WindowState {
     val turned = screen.place.route != place?.route

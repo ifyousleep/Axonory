@@ -68,7 +68,7 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for module responsibilities, 
 | `core/application` | Use-case commands, `Workspace`, `BoardController`, `Backlog`, `NoteStore`/`Notes`/`Document` ports |
 | `feature/editor` | Editor state transitions and serial writes against the document port |
 | `feature/inbox` | `InboxStore`: capture, review, project selection and filing validation |
-| `core/presentation` | Shared MVIKotlin screen stores (`WindowStore`, `CardStore`, `FormStore`, `TrashStore`) and the window port for features |
+| `core/presentation` | Shared MVIKotlin screen stores (`WindowStore`, `CardStore`, `FormStore`, `TrashStore`, `DraftStore`) and the window port for features |
 | `core/data` | `WorkingVault`, SBV registry, Markdown/YAML frontmatter parser, draft recovery, import/export |
 | `core/contract` | Shared test contracts (`StoreContract`, `WriterContract`, `MemoryStore`, benchmarks) |
 | `shared` | Aggregator module exporting `VaultCore.framework` for macOS and localized `TextBundle` (`EN` / `RU`) |

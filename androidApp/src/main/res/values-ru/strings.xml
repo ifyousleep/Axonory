@@ -83,6 +83,17 @@
     <!-- Notes & Editor -->
     <string name="notes_folder_cd">Папка</string>
     <string name="notes_draft_badge">Черновик</string>
+    <string name="unsaved_cd">Есть несохранённая правка</string>
+    <string name="unsaved_one">Несохранённая правка в «%1$s»</string>
+    <string name="unsaved_many">Заметки с несохранённой правкой: %1$d</string>
+    <string name="unsaved_title">Несохранённые правки</string>
+    <string name="unsaved_open_cd">Открыть</string>
+    <string name="unsaved_continue">Продолжить</string>
+    <string name="unsaved_discard">Отменить правку</string>
+    <string name="unsaved_discard_ellipsis">Отменить правку…</string>
+    <string name="unsaved_discard_title">Отменить правку?</string>
+    <string name="unsaved_discard_body">Несохранённый текст «%1$s» пропадёт. Последняя сохранённая версия останется как есть.</string>
+    <string name="unsaved_keep">Оставить</string>
     <string name="notes_up">Вверх</string>
     <string name="notes_empty_folder">В этой папке пока нет заметок.</string>
     <string name="notes_empty_folder_add"> Создайте первую кнопкой «Заметка».</string>
@@ -97,7 +108,7 @@
     <string name="editor_rename_or_move">Переименовать или перенести</string>
     <string name="editor_project_ellipsis">Проект…</string>
     <string name="editor_delete_ellipsis">Удалить…</string>
-    <string name="editor_clean_required_hint">Свойства, проект, имя, перенос и удаление доступны после сохранения.</string>
+    <string name="editor_clean_required_hint">Свойства, проект, имя, перенос и удаление доступны, когда правка сохранена или отменена.</string>
     <string name="editor_placeholder">Начните писать</string>
     <string name="editor_phase_saved">Сохранено</string>
     <string name="editor_phase_changed">Есть изменения</string>
@@ -156,6 +167,7 @@
     <string name="inbox_review_title">Разобрать</string>
     <string name="inbox_delete_entry">Удалить запись…</string>
     <string name="inbox_review_leave_body">Введённые данные исчезнут. Запись останется в Inbox.</string>
+    <string name="inbox_draft_locked">У записи есть несохранённая правка. Сохраните или отмените её, чтобы разобрать запись.</string>
     <string name="inbox_make_task">Сделать задачей</string>
     <string name="inbox_make_note">Сделать заметкой</string>
     <string name="inbox_kind_task">Задача</string>
@@ -212,7 +224,8 @@
     <string name="task_priority_label">Приоритет</string>
     <string name="task_priority_unset">Не задан</string>
     <string name="task_project_label">Проект</string>
-    <string name="task_draft_locked">Есть черновик. Сохраните изменения в редакторе перед сменой свойств.</string>
+    <string name="task_draft_locked">У задачи есть несохранённая правка. Сохраните или отмените её, чтобы менять статус, приоритет и проект.</string>
+    <string name="task_conflict_locked">Файл изменён на диске, а у задачи есть несохранённая правка. Выберите версию в редакторе.</string>
     <string name="task_body_heading">Текст карточки</string>
     <string name="task_saving">Сохранение…</string>
     <string name="task_reopen">Вернуть в открытые</string>

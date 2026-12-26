@@ -203,6 +203,38 @@ class ScreenTest {
         rule.onNodeWithText("Reopen").assertIsDisplayed()
     }
 
+    @Test fun unsavedTextIsMarkedAndGivenUpFromTheCard() {
+        openProject()
+        tap("Plant cedar")
+        rule.runOnIdle { editor.navigator.openFile() }
+        settle()
+        val field = rule.onNode(hasSetTextAction())
+        field.performTextClearance()
+        field.performTextInput("half a thought")
+        settle()
+        rule.runOnIdle { editor.navigator.back() }
+        settle()
+        rule.onNodeWithText("Close task").assertIsNotEnabled()
+        rule.onNodeWithText("Continue editing").assertIsEnabled()
+        rule.runOnIdle { editor.navigator.back() }
+        settle()
+        val row = rule.onNode(hasText("Plant cedar") and hasClickAction())
+        assertTrue("Has unsaved changes" in row.fetchSemanticsNode().config[SemanticsProperties.ContentDescription])
+        rule.runOnIdle { editor.navigator.back() }
+        settle()
+        rule.onNodeWithText("Unsaved changes in “Plant cedar”").assertIsDisplayed()
+
+        tap("Forest")
+        tap("Plant cedar")
+        tap("Discard changes…")
+        tap("Keep")
+        rule.onNodeWithText("Close task").assertIsNotEnabled()
+        tap("Discard changes…")
+        tap("Discard changes")
+        rule.onNodeWithText("Discard changes…").assertDoesNotExist()
+        rule.onNodeWithText("Close task").assertIsEnabled()
+    }
+
     @Test fun largeLettersPutThePriorityUnderTheTitle() {
         openProject()
         fun place(text: String) = rule.onNodeWithText(text, useUnmergedTree = true).getUnclippedBoundsInRoot()

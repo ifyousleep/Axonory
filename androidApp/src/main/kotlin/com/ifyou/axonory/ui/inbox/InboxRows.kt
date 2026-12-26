@@ -21,6 +21,7 @@ import com.ifyou.axonory.designsystem.BlockRow
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.path
 import com.ifyou.axonory.ui.common.inset
+import com.ifyou.axonory.ui.drafts.DraftBadge
 import com.ifyou.axonory.views.InboxRow
 
 internal class InboxRows(val items: List<Item>) {
@@ -43,6 +44,7 @@ internal fun LazyListScope.inboxRows(
     enabled: Boolean,
     emptyLabel: String,
     triageLabel: String,
+    drafts: Set<String> = emptySet(),
     open: ((InboxRow) -> Unit)? = null,
 ) {
     val items = inbox.items
@@ -77,6 +79,7 @@ internal fun LazyListScope.inboxRows(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                if (row.expected.noteId in drafts) DraftBadge()
             }
         }
     }

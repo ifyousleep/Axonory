@@ -77,10 +77,41 @@ import VaultCore
     editor.projects.toggle(editor.projects.task!)
     rest(editor)
     precondition(editor.session.trouble?.id == water && editor.projects.task?.status == .open && (try! bytes()) == expected)
+
+    // The next start knows about it without opening anything, and the way to the text is short.
+    editor = start()
+    precondition(editor.writer.doc == nil && editor.session.unsaved.map(\.path).contains("Дом/Полить.md") && editor.drafted.contains(water))
+    editor.navigator.open(text: editor.projects.task!)
+    rest(editor)
+    precondition(editor.writer.draft.hasSuffix("черновик") && editor.session.place?.route == .project(yard))
+    editor.navigator.flip()
+    rest(editor)
+
+    // The card gives the text up only after a question, and then its properties are free again.
+    editor.drafts.ask(editor.projects.task!)
+    precondition(editor.discarding == "Полить" && editor.asking)
+    editor.keepDraft()
+    precondition(editor.discarding == nil && editor.session.details?.obstacle == .draft)
+    editor.drafts.ask(editor.projects.task!)
+    editor.discardDraft()
+    rest(editor)
+    precondition(editor.discarding == nil && editor.session.details?.obstacle == nil && !editor.drafted.contains(water))
+    precondition((try! bytes()) == expected && !editor.projects.locks(editor.projects.task!))
+
+    // It saves the text as well as the editor does.
     editor.navigator.reveal(water)
     rest(editor)
-    precondition(editor.writer.draft.hasSuffix("черновик"))
-    type(editor.writer.doc!.body, editor)
+    type(editor.writer.draft + "дописано", editor)
+    precondition(editor.drafted.contains(water))
+    editor.navigator.go(.project(yard), .card(water))
+    rest(editor)
+    editor.drafts.save(editor.projects.task!)
+    rest(editor)
+    expected += "дописано"
+    precondition(
+        (try! bytes()) == expected && editor.session.details?.obstacle == nil && editor.session.details?.text.contains("дописано") == true)
+    try step("status: open", "status: done") { editor.projects.toggle($0) }
+    try step("status: done", "status: open") { editor.projects.toggle($0) }
 
     // A version that is already old is refused, and the card shows the current one.
     editor.navigator.go(.project(yard), .card(water))

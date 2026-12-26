@@ -55,10 +55,18 @@ import com.ifyou.axonory.ui.common.RowText
 import com.ifyou.axonory.ui.common.icon
 import com.ifyou.axonory.ui.common.inset
 import com.ifyou.axonory.ui.common.tint
+import com.ifyou.axonory.ui.drafts.DraftBadge
 import com.ifyou.axonory.views.Backlog
 
 @Composable
-internal fun NotesPage(board: Backlog, project: String, enabled: Boolean, back: Returning, actions: ProjectActions) {
+internal fun NotesPage(
+    board: Backlog,
+    project: String,
+    enabled: Boolean,
+    back: Returning,
+    actions: ProjectActions,
+    drafts: Set<String> = emptySet(),
+) {
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
     val tag = chosen.takeIf { it in board.tags }
     val groups = remember(board, tag) { board.filed(tag).map { it.folder to noteRows(it.notes) } }
@@ -115,6 +123,7 @@ internal fun NotesPage(board: Backlog, project: String, enabled: Boolean, back: 
                         actions.openNote,
                         returned(row),
                         R.drawable.projects,
+                        draft = row.note.version.noteId in drafts,
                     )
                 }
             }
@@ -126,7 +135,7 @@ internal fun NotesPage(board: Backlog, project: String, enabled: Boolean, back: 
                     }
                 }
                 itemsIndexed(rows, key = { _, row -> row.note.version.noteId }, contentType = { _, _ -> "note" }) { index, row ->
-                    NoteLine(row, index, rows.size, enabled, actions.openNote, returned(row))
+                    NoteLine(row, index, rows.size, enabled, actions.openNote, returned(row), draft = row.note.version.noteId in drafts)
                 }
             }
             if (groups.isEmpty()) {
@@ -153,7 +162,7 @@ internal fun NotesPage(board: Backlog, project: String, enabled: Boolean, back: 
 }
 
 @Composable
-internal fun LoosePage(board: Backlog, enabled: Boolean, back: Returning, actions: ProjectActions) {
+internal fun LoosePage(board: Backlog, enabled: Boolean, back: Returning, actions: ProjectActions, drafts: Set<String> = emptySet()) {
     val rows = remember(board) { looseRows(board.loose) }
     val list = rememberLazyListState()
     val focus = remember { FocusRequester() }
@@ -170,7 +179,7 @@ internal fun LoosePage(board: Backlog, enabled: Boolean, back: Returning, action
         }
         itemsIndexed(rows, key = { _, row -> row.note.version.noteId }, contentType = { _, _ -> "note" }) { index, row ->
             val returned = if (row.note.version.noteId == back.origin) Modifier.focusRequester(focus) else Modifier
-            NoteLine(row, index, rows.size, enabled, actions.openNote, returned) {
+            NoteLine(row, index, rows.size, enabled, actions.openNote, returned, draft = row.note.version.noteId in drafts) {
                 if (row.note.assignable) {
                     IconButton({ actions.askProject(row.note.version) }, enabled = enabled) {
                         Icon(painterResource(R.drawable.projects), stringResource(R.string.projects_assign_cd, row.title))
@@ -191,6 +200,7 @@ private fun NoteLine(
     open: (String) -> Unit,
     modifier: Modifier = Modifier,
     icon: Int = R.drawable.file,
+    draft: Boolean = false,
     action: (@Composable () -> Unit)? = null,
 ) {
     BlockRow(
@@ -201,7 +211,7 @@ private fun NoteLine(
         enabled,
     ) {
         AppIcon(icon, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        RowText(row.title, row.detail, lines = 3)
+        RowText(row.title, row.detail, lines = 3) { if (draft) DraftBadge() }
         if (action != null) action() else AppIcon(R.drawable.next, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

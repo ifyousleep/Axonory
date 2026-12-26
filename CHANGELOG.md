@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Notes with unsaved changes are marked in every list and pointed out after a restart. A task card or an Inbox entry offers to continue, save or discard them, and the editor can discard them too.
 - Android: fixed a crash when a task moves to another project.
 - Android: a page is opaque and follows the finger during the predictive back gesture, and keeps its content until it has left the screen.
 - Android: typing in a long note highlights only the changed line.

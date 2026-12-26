@@ -82,6 +82,10 @@ internal class Session(val writer: Writer) {
 
     val trash by part { it.trash }
 
+    /** Notes with unsaved text by their ids, and those of them that the lists know. */
+    val drafts by part { it.drafts }
+    val unsaved by part { it.unsaved }
+
     /** The thought that has just been written down, until the notice about it is gone. */
     val captured by part { it.captured }
 

@@ -188,6 +188,64 @@ class WorkingTest {
         assertEquals("b.md", repeated.problem?.path)
     }
 
+    @Test fun discardedDraftLeavesTheSavedRevision() {
+        assertTrue(doc.checkpoint("mine"))
+        assertEquals(setOf(id), vault.store.drafts())
+        val open = WorkingVault(disk).read("a.md").document!!
+        val saved = open.discard()
+        assertEquals(SaveReply.DISCARDED, saved.reply)
+        assertTrue(saved.success)
+        assertEquals(doc.body, saved.document.initial)
+        assertEquals(doc.version, saved.document.version)
+        assertFalse(saved.document.hasDraft)
+        assertEquals(prefix, disk.files["$id.md"])
+        assertNull(disk.files["$id.draft"])
+        assertEquals(emptySet(), vault.store.drafts())
+        assertTrue(saved.document.save("next").success)
+    }
+
+    @Test fun discardNeverSettlesAConflict() {
+        for (external in listOf("external", null)) {
+            val doc = vault.read("a.md").document!!
+            assertTrue(doc.checkpoint("mine"))
+            if (external == null) disk.files.remove("$id.md") else disk.files["$id.md"] = external
+            // Once from a session that does not know of the edit yet, once from one that does.
+            for (open in listOf(doc, vault.read("a.md").document!!)) {
+                val refused = open.discard()
+                assertEquals(SaveReply.CONFLICT, refused.reply)
+                assertFalse(refused.success)
+                assertTrue(open.conflict)
+                assertEquals(external == null, open.missing)
+                assertEquals("mine", vault.read("a.md").document!!.initial)
+            }
+            disk.files["$id.md"] = prefix
+            disk.files.remove("$id.draft")
+        }
+    }
+
+    @Test fun discardThatCannotBeWrittenKeepsTheDraft() {
+        assertTrue(doc.checkpoint("mine"))
+        disk.fail = { it.endsWith(".draft") }
+        assertEquals(SaveReply.NOT_DISCARDED, doc.discard().reply)
+        disk.fail = { false }
+        assertEquals("mine", vault.read("a.md").document!!.initial)
+        assertTrue(doc.discard().success)
+        assertNull(disk.files["$id.draft"])
+    }
+
+    /** The save was published although it was never confirmed, so its text is the saved one. */
+    @Test fun discardAfterAnUnconfirmedSave() {
+        disk.fail = { it == "log" && disk.files["$id.md"] == prefix + "!" }
+        assertFalse(doc.save(doc.body + "!").success)
+        disk.fail = { false }
+        val result = doc.discard()
+        assertEquals(prefix + "!", disk.files["$id.md"])
+        assertTrue(result.success)
+        assertEquals(doc.body, result.document.initial)
+        assertTrue(result.document.body.endsWith("!"))
+        assertNull(disk.files["$id.draft"])
+    }
+
     @Test fun conflictKeepsDraftUntilOneVersionIsChosen() {
         assertTrue(doc.checkpoint("mine"))
         disk.files["$id.md"] = "external"

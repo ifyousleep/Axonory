@@ -55,6 +55,7 @@ import com.ifyou.axonory.ui.common.AppIcon
 import com.ifyou.axonory.ui.common.CreateFab
 import com.ifyou.axonory.ui.common.MessageBanner
 import com.ifyou.axonory.ui.common.tint
+import com.ifyou.axonory.ui.drafts.UnsavedNotice
 import com.ifyou.axonory.ui.inbox.InboxNotices
 import com.ifyou.axonory.window.Area
 
@@ -105,7 +106,10 @@ internal fun VaultHome(
                 }
             }
             // Outside the list, so that a scrolled list cannot hide it.
-            if (alone) MessageBanner(editor.message)
+            if (alone) {
+                MessageBanner(editor.message)
+                UnsavedNotice(editor.session.unsaved, enabled, editor.navigator::openText)
+            }
             // The bar below already stands above the system one.
             val below = if (bar) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)) else Modifier
             Box(Modifier.weight(1f).then(below)) {

@@ -30,6 +30,7 @@ internal fun <T> Picker(
     dismiss: () -> Unit,
     hint: String? = null,
     create: (() -> Unit)? = null,
+    detail: ((T) -> String)? = null,
     choose: (T) -> Unit,
 ) {
     ModalBottomSheet(
@@ -50,6 +51,7 @@ internal fun <T> Picker(
                     },
                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                     modifier = Modifier.semantics { this.selected = option == selected },
+                    supportingContent = detail?.let { { Text(it(option)) } },
                     trailingContent = { if (option == selected) AppIcon(R.drawable.check, tint = MaterialTheme.colorScheme.primary) },
                 ) { Text(label(option)) }
             }

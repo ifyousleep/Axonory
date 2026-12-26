@@ -1,10 +1,13 @@
 package com.ifyou.axonory.ui
 
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import com.ifyou.axonory.AppStringResolver
 import com.ifyou.axonory.di.WriterDispatcher
 import com.ifyou.axonory.di.WriterScope
 import com.ifyou.axonory.files.Vaults
+import com.ifyou.axonory.ui.drafts.draftsOf
 import com.ifyou.axonory.ui.forms.FormController
 import com.ifyou.axonory.ui.inbox.InboxController
 import com.ifyou.axonory.ui.notes.NoteController
@@ -48,6 +51,17 @@ internal class Editor(
     val projects = ProjectController(session)
     val forms = FormController(session, projects, inbox)
     val trash = trashOf(session)
+    val drafts = draftsOf(session)
+
+    /** Notes with unsaved text. The open one is asked itself, because the lists know only what the last step has seen. */
+    val drafted by derivedStateOf {
+        val open = notes.document?.version?.noteId
+        when {
+            open == null -> session.drafts
+            notes.status.own -> session.drafts + open
+            else -> session.drafts - open
+        }
+    }
     val vaults = VaultController(session, notes, vaults, start)
 
     /** The row of a list that gets the focus back. An open note keeps it. */
@@ -57,6 +71,7 @@ internal class Editor(
     fun close() {
         forms.end()
         trash.close()
+        drafts.close()
         projects.end()
         inbox.end()
         session.close()

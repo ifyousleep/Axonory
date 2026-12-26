@@ -24,7 +24,7 @@ import com.ifyou.axonory.designsystem.path
 import com.ifyou.axonory.notes.Document
 
 @Composable
-internal fun NoteMenu(notes: NoteController, doc: Document, enabled: Boolean, actions: NoteActions) {
+internal fun NoteMenu(notes: NoteController, doc: Document, enabled: Boolean, actions: NoteActions, discard: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     val clean = enabled && notes.status.phase == Phase.SAVED && notes.status.trouble == null
     Box {
@@ -37,6 +37,9 @@ internal fun NoteMenu(notes: NoteController, doc: Document, enabled: Boolean, ac
                 open = false
                 action()
             }, enabled = active)
+            if (notes.status.phase != Phase.SAVED && !notes.status.conflict) {
+                entry(stringResource(R.string.unsaved_discard_ellipsis), enabled, discard)
+            }
             if (notes.card != null) entry(stringResource(R.string.editor_open_task_card), enabled, actions.openCard)
             entry(
                 stringResource(if (doc.source) R.string.editor_hide_properties else R.string.editor_edit_properties),

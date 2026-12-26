@@ -480,6 +480,28 @@ private final class Counter: Sendable {
         )
     }
 
+    /// Back to the saved text. It is given up even when it could not be written as a draft.
+    func discard<T>(around: @escaping () -> T, applied: @escaping (Outcome, T) -> Void) {
+        guard !busy else { return }
+        PlainText.finish()
+        guard let doc else { return }
+        _ = strokes.next()
+        perform(
+            { () -> (Outcome, T) in
+                let result = self.worker.writes.discard(document: doc)
+                return (result, around())
+            },
+            apply: { result, lists in
+                applied(result, lists)
+                if !result.success {
+                    self.message = result.document.conflict ? "" : result.message
+                    self.keep(doc)  // the text stays, and writing it again shows a conflict that was found on the way
+                }
+                self.announce(result.message)
+            }
+        )
+    }
+
     /// One of the two ways out of a conflict. The choice itself decides about the draft.
     func settle<T>(keepMine: Bool, around: @escaping () -> T, applied: @escaping (Outcome, T) -> Void) {
         guard !busy else { return }

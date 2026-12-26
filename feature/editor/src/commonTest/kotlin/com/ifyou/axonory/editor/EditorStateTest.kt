@@ -24,6 +24,7 @@ class EditorStateTest {
         override fun describe() = null
         override fun checkpoint(value: String) = error("no I/O in state transitions")
         override fun save(value: String) = error("no I/O in state transitions")
+        override fun discard() = error("no I/O in state transitions")
         override fun acceptDisk() = error("no I/O in state transitions")
         override fun saveCopy(value: String) = error("no I/O in state transitions")
     }
@@ -37,6 +38,7 @@ class EditorStateTest {
         val original = object : Document by doc {
             override fun save(value: String) = Outcome(next, SaveReply.SAVED, true)
             override fun acceptDisk() = Outcome(next, SaveReply.ADOPTED, true)
+            override fun discard() = Outcome(next, SaveReply.DISCARDED, true)
             override fun saveCopy(value: String) = Outcome(next, SaveReply.NOT_COPIED, false)
         }
         writes.save(original, "saved")
@@ -49,6 +51,9 @@ class EditorStateTest {
         writes.checkpoint(original, "discarded", duringWrite = true)
         writes.begin()
         writes.checkpoint(next, "fresh", duringWrite = false)
+        writes.begin()
+        writes.discard(original)
+        writes.checkpoint(original, "given up", duringWrite = true)
         assertEquals(listOf("late", "retry", "fresh"), drafts)
     }
 

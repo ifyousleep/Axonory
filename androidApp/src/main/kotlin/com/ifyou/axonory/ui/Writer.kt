@@ -293,6 +293,19 @@ internal class Writer(
         }
     }
 
+    /** Back to the saved text. It is given up even when it could not be written as a draft. */
+    fun <T> discard(work: (Outcome) -> T, settled: (Outcome, T) -> Unit) {
+        val doc = document ?: return
+        perform(strings.couldNotCompleteAction, {
+            val result = writes.discard(doc)
+            result to work(result)
+        }, keep = false, failed = { keep(doc) }) { (outcome, next) ->
+            settled(outcome, next)
+            // The text stays, and writing it again shows a conflict that was found on the way.
+            if (!outcome.success) keep(doc)
+        }
+    }
+
     /** One of the choices in a conflict. The text is not written before it, the choice itself decides about the draft. */
     fun <T> settle(work: (Outcome) -> T, copy: Boolean, settled: (Outcome, T) -> Unit) {
         val doc = document ?: return

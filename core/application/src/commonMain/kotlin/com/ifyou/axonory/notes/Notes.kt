@@ -45,6 +45,9 @@ interface Document {
     /** Drop the draft and register the bytes that are on disk now. */
     fun acceptDisk(): Outcome
 
+    /** Give up the unsaved text for the saved one. Refused in a conflict, where the draft may hold the only copy of a text. */
+    fun discard(): Outcome
+
     /** Keep the edited text as a sibling note. Works even when this session can no longer write its draft. */
     fun saveCopy(value: String): Outcome
 }
@@ -70,6 +73,10 @@ enum class SaveReply {
     ADOPTED,
     NOT_ADOPTED,
     REMOVED,
+
+    /** The unsaved text is gone, the file was not touched. */
+    DISCARDED,
+    NOT_DISCARDED,
 
     /** The text became a note of its own. The name tells what happened to the original. */
     COPIED,

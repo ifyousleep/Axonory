@@ -115,6 +115,23 @@ internal class WorkingDocument(
 
     private fun adopt() = state.binding.let { it.revisions.adopt(it.version, it.data) }
 
+    /** The draft also remembers the text it was made from. So it only goes when that text is still in the file. */
+    override fun discard(): Outcome {
+        if (conflict) return Outcome(this, SaveReply.CONFLICT, false)
+        // The registry does not know the version when an unconfirmed save was finished after all.
+        val disk = disk() ?: (if (advance()) disk() else null) ?: return Outcome(this, SaveReply.NOT_DISCARDED, false)
+        val now = state
+        if (disk.text?.let(now.note::matches) != true) {
+            state = now.copy(conflict = true, missing = disk.text == null)
+            return Outcome(this, SaveReply.CONFLICT, false)
+        }
+        if (!store(now.note.body)) return Outcome(this, SaveReply.NOT_DISCARDED, false)
+        val (binding, note) = state
+        return Outcome(WorkingDocument(binding, note, note.body, null, false), SaveReply.DISCARDED, true)
+    }
+
+    private fun disk() = state.binding.let { it.revisions.disk(it.version) }
+
     override fun saveCopy(value: String): Outcome {
         val kept = checkpoint(value)
         val copy = state.let { it.binding.revisions.createCopy(id, it.note.render(value)) }

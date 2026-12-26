@@ -23,6 +23,7 @@ import VaultCore
     var stuck: Bool { writer.stuck }
     func type(text: String) { notes.edit(text, session: notes.opened) }
     func save() { notes.save() }
+    func discard() { notes.discard() }
     func settle(mine: Bool) { notes.settle(keepMine: mine, session: notes.opened) }
     func work() {
         queue.resume()

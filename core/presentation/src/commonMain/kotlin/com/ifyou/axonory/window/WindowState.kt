@@ -3,6 +3,7 @@ package com.ifyou.axonory.window
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.knowledge.NoteKind
 import com.ifyou.axonory.vault.Item
+import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.vault.Problem
 import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.views.Backlog
@@ -76,6 +77,8 @@ data class WindowState(
     /** Only the notes with this tag are listed. */
     val tag: String? = null,
     val trouble: Blame? = null,
+    /** Notes with unsaved text, by their ids, as of the last step. The editor knows more about the open one. */
+    val drafts: Set<String> = emptySet(),
     val wanted: Column? = null,
     /** The row that the window has come back from: a note by its UUID, a file by its name. */
     val origin: String? = null,
@@ -97,6 +100,13 @@ data class WindowState(
 
     /** The selected task. */
     val task: KnowledgeNote? get() = if (place?.route is Route.Project) place.card?.let { board?.note(it) } else null
+
+    /** The notes with unsaved text that the lists know, in the order of their paths. */
+    val unsaved: List<KnowledgeNote> get() = drafts.mapNotNull { board?.note(it) }.sortedBy { it.path }
+
+    /** The text of the note with a way back to its own list, or to its folder when no list has it. */
+    fun text(note: KnowledgeNote): Place = home(note)?.let { Place(it, Pick.Card(note.version.noteId), source = true) }
+        ?: Place(Route.Folder(Paths.parent(note.path)), Pick.Note(note.path))
 
     /** The core offers the project and takes the note. */
     fun assignable(id: String, project: String) = board?.note(id)

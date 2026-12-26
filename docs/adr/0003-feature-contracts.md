@@ -12,6 +12,7 @@ Keep reusable decisions in small KMP modules. Separate a feature when it can be 
 | Inbox | `InboxStore`, `InboxIntent`, `InboxState`, `InboxLabel` | `:feature:inbox` owns its store, validates a `Triage` against `WindowState` and sends capture and filing through `FeatureWindow`. |
 | Projects and tasks | `CardStore`, `FormStore` | Edit cards through application commands. A form asks for the project of the last record through a function and knows no feature. |
 | Editor and knowledge | `EditorState`, `EditorWrites`, `Document` | `:feature:editor` tracks drafts and successor revisions. Knowledge types and validation stay in domain. Native adapters own selection, focus and IME. |
+| Unsaved text | `DraftStore`, `WindowState.drafts` | Save or discard a draft from its card under the rules of the editor. A conflict opens the text. |
 | Trash | `TrashStore` | Confirm a particular removal, restore or purge through the active window. |
 | Navigation | `WindowStore`, `Place`, `WindowState` | Project the current route onto native navigation. A card opened from a file returns to that file. Android previews the last in-memory text without opening a second document. |
 

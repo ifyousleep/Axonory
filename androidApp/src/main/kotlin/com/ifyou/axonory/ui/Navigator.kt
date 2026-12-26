@@ -1,6 +1,7 @@
 package com.ifyou.axonory.ui
 
 import androidx.compose.runtime.Stable
+import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.ui.notes.NoteController
 import com.ifyou.axonory.vault.Item
 import com.ifyou.axonory.vault.Paths
@@ -52,6 +53,9 @@ internal class Navigator(private val session: Session, private val notes: NoteCo
 
     /** The text behind the open card or entry. */
     fun openFile() = if (session.place?.from != null) back() else session.send(WindowIntent.Flip)
+
+    /** The unsaved text of a note. */
+    fun openText(note: KnowledgeNote) = go(session.state.text(note))
 
     fun openEntry(id: String) = go(Place(Route.Inbox, Pick.Card(id)))
     fun openTrash() = go(Place(Route.Trash, from = session.place))
