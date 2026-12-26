@@ -1,5 +1,6 @@
 package com.ifyou.axonory.ui
 
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,8 +54,17 @@ internal class Writer(
 ) {
     var document by mutableStateOf<Document?>(null)
         private set
-    var draft by mutableStateOf(TextFieldValue())
+
+    /** Single source of truth for the open note's text, selection, and IME composition. */
+    var draftState by mutableStateOf(TextFieldState())
         private set
+
+    /** Snapshot projection of [draftState] for callers and tests reading [TextFieldValue]. */
+    val draft: TextFieldValue
+        get() = TextFieldValue(draftState.text.toString(), draftState.selection)
+
+    private var lastTypedText: String = ""
+
     var status by mutableStateOf(NoteStatus.empty())
         private set
     var message by mutableStateOf("")
@@ -81,13 +91,15 @@ internal class Writer(
 
     fun open(doc: Document, value: TextFieldValue) {
         document = doc
-        draft = value
+        draftState = TextFieldState(initialText = value.text, initialSelection = value.selection)
+        lastTypedText = value.text
         status = NoteStatus.opened(doc)
     }
 
     fun close() {
         document = null
-        draft = TextFieldValue()
+        draftState = TextFieldState()
+        lastTypedText = ""
         status = NoteStatus.empty()
     }
 
@@ -100,7 +112,7 @@ internal class Writer(
     fun <T> perform(error: String, work: () -> T, failed: () -> Unit = {}, keep: Boolean = true, apply: (T) -> Unit) {
         if (busy) return
         val doc = document.takeIf { keep }
-        val value = draft.text
+        val value = draftState.text.toString()
         busy = true
         message = ""
         revision++
@@ -186,14 +198,33 @@ internal class Writer(
         uiScope.launch { change() }
     }
 
+    /** One-way notification after [draftState] is mutated directly by the text field. */
+    fun onTextEdited() {
+        val doc = document ?: return
+        val current = draftState.text.toString()
+        if (current == lastTypedText) return
+        if (busy && !saving) return
+        lastTypedText = current
+        message = ""
+        status = status.typed()
+        keep(doc)
+    }
+
     fun type(value: TextFieldValue) {
         val doc = document ?: return
-        if (value.text == draft.text) {
-            draft = value
+        val currentText = draftState.text.toString()
+        if (value.text == currentText) {
+            if (draftState.selection != value.selection) {
+                draftState.edit { selection = value.selection }
+            }
             return
         }
         if (busy && !saving) return
-        draft = value
+        draftState.edit {
+            replace(0, length, value.text)
+            selection = value.selection
+        }
+        lastTypedText = value.text
         message = ""
         status = status.typed()
         keep(doc)
@@ -208,7 +239,7 @@ internal class Writer(
      * and a later check would find nothing new to tell the window. */
     fun <T> save(next: (Outcome) -> T, done: (Outcome, T) -> Unit) {
         val doc = document ?: return
-        val value = draft.text
+        val value = draftState.text.toString()
         if (busy || doc.conflict || value == doc.body) return
         saving = true
         status = status.saving()
@@ -216,11 +247,19 @@ internal class Writer(
             val outcome = writes.save(doc, value)
             outcome to next(outcome)
         }, keep = false, failed = { keep(doc) }) { (outcome, result) ->
-            val latest = draft.text == value
+            val current = draftState.text.toString()
+            val latest = current == value
             status = status.finished(outcome, latest)
             if (outcome.success) {
                 document = outcome.document
-                if (latest) draft = draft.withText(outcome.document.initial)
+                if (latest && current != outcome.document.initial) {
+                    val adjusted = TextFieldValue(value, draftState.selection).withText(outcome.document.initial)
+                    draftState.edit {
+                        replace(0, length, adjusted.text)
+                        selection = adjusted.selection
+                    }
+                    lastTypedText = adjusted.text
+                }
             }
             done(outcome, result)
             // A recovered save may leave nothing to write except the draft that is no longer needed.
@@ -231,7 +270,7 @@ internal class Writer(
     /** One of the choices in a conflict. The text is not written before it, the choice itself decides about the draft. */
     fun <T> settle(work: (Outcome) -> T, copy: Boolean, settled: (Outcome, T) -> Unit) {
         val doc = document ?: return
-        val value = draft.text
+        val value = draftState.text.toString()
         perform(strings.couldNotCompleteAction, {
             val result = writes.resolve(doc, value, keepMine = copy)
             result to work(result)
@@ -242,7 +281,7 @@ internal class Writer(
     }
 
     private fun keep(opened: Document) {
-        val value = draft.text
+        val value = draftState.text.toString()
         val version = ++revision
         val waiting = saving
         wanted = true

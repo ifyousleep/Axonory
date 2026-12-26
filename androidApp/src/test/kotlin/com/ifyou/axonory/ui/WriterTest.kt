@@ -286,6 +286,58 @@ class WriterTest {
         assertTrue(drafts.isEmpty())
     }
 
+    @Test fun rapidDirectEditsCheckpointFinalTextWithoutLoss() {
+        writer.draftState.edit {
+            replace(0, length, "")
+            append("a")
+        }
+        writer.draftState.edit { append("b") }
+        writer.draftState.edit { append("c") }
+        writer.onTextEdited()
+        threads.settle()
+        assertEquals("abc", writer.draftState.text.toString())
+        assertEquals("abc", stored())
+        assertEquals(Phase.DRAFT, writer.status.phase)
+    }
+
+    @Test fun immediateSaveReadsDirectDraftStateBeforeAsyncNotification() {
+        writer.draftState.edit {
+            replace(0, length, "Sync save")
+        }
+        // Save runs synchronously before onTextEdited() or snapshotFlow notifies Writer.
+        writer.save({ it.document }) { outcome, _ -> assertTrue(outcome.success) }
+        threads.settle()
+        assertEquals("Sync save", store.open(path).body)
+        assertEquals("Sync save", writer.draftState.text.toString())
+    }
+
+    @Test fun directEditDuringSavePreservesNewTextAndCheckpointsIt() {
+        writer.draftState.edit { replace(0, length, "First") }
+        writer.save({ it.document }) { outcome, _ -> assertTrue(outcome.success) }
+        assertTrue(writer.busy && writer.saving)
+        writer.draftState.edit { append(" + more") }
+        threads.settle()
+        assertEquals("First", store.open(path).body)
+        assertEquals("First + more", writer.draftState.text.toString())
+        assertEquals("First + more", stored())
+        assertEquals(Phase.DRAFT, writer.status.phase)
+    }
+
+    @Test fun saveWithIdenticalTextDoesNotRewriteDraftStateSelection() {
+        val stateBefore = writer.draftState
+        stateBefore.edit {
+            replace(0, length, "Keep cursor")
+            selection = TextRange(4)
+        }
+        writer.onTextEdited()
+        writer.save({ it.document }) { outcome, _ -> assertTrue(outcome.success) }
+        threads.settle()
+        assertSame(stateBefore, writer.draftState)
+        assertEquals("Keep cursor", writer.draftState.text.toString())
+        assertEquals(TextRange(4), writer.draftState.selection)
+        assertEquals("Keep cursor", store.open(path).body)
+    }
+
     /** The same promises as on macOS, whatever comes between the worker and the main thread. */
     @Test fun writerKeepsTheContract() = WriterContract.verify {
         val threads = Threads()

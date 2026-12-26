@@ -31,6 +31,7 @@ import com.ifyou.axonory.designsystem.AxonoryTheme
 import com.ifyou.axonory.files.Demo
 import com.ifyou.axonory.files.Vaults
 import com.ifyou.axonory.files.WorkingBrowser
+import com.ifyou.axonory.files.open
 import com.ifyou.axonory.window.Area
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -188,5 +189,21 @@ class ScreenTest {
         rule.runOnIdle { editor.navigator.back() }
         settle()
         rule.onNodeWithText("Forest").assertIsDisplayed()
+    }
+
+    @Test fun rapidEditorTypingPersistsFullTextOnImmediateSave() {
+        openExample()
+        (editor.session.storage as WorkingBrowser).vault.create("Fast.md", "")
+        rule.runOnIdle { editor.navigator.open("Fast.md") }
+        settle()
+        val field = rule.onNode(hasSetTextAction())
+        field.performTextInput("Alpha ")
+        field.performTextInput("Beta ")
+        field.performTextInput("Gamma")
+        // Press Save immediately without settling intermediate draft checkpoints.
+        rule.onNode(hasText("Save") and hasClickAction()).performClick()
+        settle()
+        val saved = (editor.session.storage as WorkingBrowser).open("Fast.md").body
+        assertEquals("Alpha Beta Gamma", saved)
     }
 }

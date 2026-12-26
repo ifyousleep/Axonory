@@ -37,6 +37,7 @@ internal class Mark(private val key: String?, private val text: String?, val sel
 internal class NoteController(private val session: Session) {
     private val writer = session.writer
     val document get() = writer.document
+    val textState get() = writer.draftState
     val draft get() = writer.draft
     val status get() = writer.status
     val saving get() = writer.saving
@@ -99,6 +100,10 @@ internal class NoteController(private val session: Session) {
     }
 
     /** A field that is on its way out still reports, so it names its session. */
+    fun onTextEdited(field: Int) {
+        if (field == opened) writer.onTextEdited()
+    }
+
     fun edit(field: Int, value: TextFieldValue) {
         if (field == opened) writer.type(value)
     }
