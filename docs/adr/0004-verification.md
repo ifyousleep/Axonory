@@ -28,7 +28,9 @@ The previews of the stateless pages are compared with pictures in the repository
 
 - The previews and their sample data live in `androidApp/src/screenshotTest`, outside the app. Samples do not depend on the clock, the disk or the language of the machine.
 - One dp is one pixel, which keeps all pictures under 2 MB.
-- Only the macOS job compares them. Letters are drawn differently on other systems, and a tolerance wide enough for that would hide real changes.
+- The build fixes the language, country and time zone of the renderer. In a language with a decimal comma it misreads `strokeWidth="1.8"` and draws the lines of vector icons too thin.
+- There is no tolerance. That difference was up to 0.35% of the pixels, while an arrow that points the wrong way changes only 0.12%.
+- Only the macOS job compares them, because they are recorded on macOS. Other systems have not been tried.
 - The vault menu and the bottom sheets have no pictures. Behavior is covered by the screen tests on Robolectric.
 
 ## Swift boundary

@@ -54,4 +54,6 @@ jobs:
         if: failure()
         with:
           name: mac-reports
-          path: "**/build/reports"
+          path: |
+            **/build/reports
+            androidApp/build/intermediates/debug/testDebugScreenshotTestDefaultTestSuite/results
