@@ -9,21 +9,21 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.*
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import androidx.window.core.layout.WindowSizeClass
 import com.ifyou.axonory.R
 import com.ifyou.axonory.files.AppearancePreferences
 import com.ifyou.axonory.files.DOCUMENTS_TREE_URI
@@ -44,15 +44,29 @@ import com.ifyou.axonory.window.Route
 import kotlinx.serialization.Serializable
 
 @Serializable
-private sealed interface ScreenKey : NavKey {
+internal sealed interface ScreenKey : NavKey {
     @Serializable data object Home : ScreenKey
-    @Serializable data object Project : ScreenKey
+    @Serializable data class Project(val projectName: String?) : ScreenKey
     @Serializable data class Review(val entryId: String) : ScreenKey
-    @Serializable data object NoteEditor : ScreenKey
+    @Serializable data class NoteEditor(val path: String, val sessionId: Int) : ScreenKey
     @Serializable data object Trash : ScreenKey
-    @Serializable data object Form : ScreenKey
+    @Serializable data class Form(val kind: String) : ScreenKey
     @Serializable data object Capture : ScreenKey
     @Serializable data object NewVault : ScreenKey
+}
+
+internal fun buildBackStack(
+    projectOpen: Boolean,
+    projectName: String?,
+    panes: Boolean,
+    active: ScreenKey,
+): List<ScreenKey> = buildList {
+    add(ScreenKey.Home)
+    val isChildScreen = active !is ScreenKey.Home && active !is ScreenKey.Project
+    if (projectOpen && !panes && isChildScreen) {
+        add(ScreenKey.Project(projectName))
+    }
+    if (active != ScreenKey.Home) add(active)
 }
 
 @Composable
@@ -93,6 +107,9 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
     val lists = key(editor.session.own?.identity) { rememberSaveableStateHolder() }
     val back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     var pressed by remember { mutableStateOf(false) }
+    val windowSizeClass = currentWindowAdaptiveInfo().windowSizeClass
+    val tall = windowSizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
+    val wide = windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
     // Each screen decides what stands above the system bar at the bottom. The keyboard shortens all of them.
     // Otherwise a text field takes the first Back to drop its selection or focus. Escape never leaves the app.
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
@@ -105,66 +122,69 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
         true
     }) {
         if (!enabled && !editor.notes.saving) LinearProgressIndicator(Modifier.fillMaxWidth())
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val thought = editor.inbox.thought
-            val form = editor.forms.form
-            val entry = editor.inbox.entry
-            // The keyboard must not switch the layout, so the height is that of the window.
-            val tall = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } >= 480.dp
-            val panes = tall && maxWidth >= 840.dp && place?.route is Route.Folder
-            val name = newVault
-            val active: ScreenKey = when {
-                name != null -> ScreenKey.NewVault
-                thought != null -> ScreenKey.Capture
-                form != null -> ScreenKey.Form
-                place?.route == Route.Trash -> ScreenKey.Trash
-                doc != null -> ScreenKey.NoteEditor
-                entry != null -> ScreenKey.Review(entry)
-                place?.project != null || place?.route == Route.Loose -> ScreenKey.Project
-                else -> ScreenKey.Home
-            }
-            val backStack = remember(active) {
-                if (active == ScreenKey.Home) listOf(ScreenKey.Home) else listOf(ScreenKey.Home, active)
-            }
-            val twoPaneStrategy = rememberTwoPaneSceneStrategy<ScreenKey>(enabled = panes)
-            val navState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
-            // The forms and the review ask before they go and have handlers of their own.
-            NavigationBackHandler(
-                state = navState,
-                isBackEnabled = active == ScreenKey.Home && (place?.back(editor.session.own != null) != null || editor.busy),
-                onBackCompleted = { if (enabled) editor.navigator.back() },
-            )
-            NavDisplay(
-                backStack = backStack,
-                onBack = { if (enabled) editor.navigator.back() },
-                sceneStrategies = remember(twoPaneStrategy) { listOf(twoPaneStrategy) },
-                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(150)) },
-                popTransitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(150)) },
-                entryProvider = entryProvider {
-                    entry<ScreenKey.Home>(metadata = TwoPaneScene.listPane()) {
-                        VaultHome(editor, lists, actions, appearance)
-                    }
-                    entry<ScreenKey.Project> { ProjectScreen(editor, lists) }
-                    entry<ScreenKey.Review> { key -> ReviewScreen(editor, key.entryId) }
-                    entry<ScreenKey.NoteEditor>(metadata = TwoPaneScene.detailPane()) {
-                        doc?.let { NoteEditor(editor, it, beside = panes) }
-                    }
-                    entry<ScreenKey.Trash> { TrashScreen(editor) }
-                    entry<ScreenKey.Form> {
-                        form?.let { if (it.plain) PathScreen(editor, it) else CreationScreen(editor, it) }
-                    }
-                    entry<ScreenKey.Capture> {
-                        thought?.let { CaptureScreen(editor, it) }
-                    }
-                    entry<ScreenKey.NewVault> {
-                        name?.let { current ->
-                            NewVaultScreen(current, copying, editor.busy, { newVault = it }, { newVault = null }) {
-                                placePicker.launch(DOCUMENTS_TREE_URI)
-                            }
+        val thought = editor.inbox.thought
+        val form = editor.forms.form
+        val entry = editor.inbox.entry
+        val panes = tall && wide && place?.route is Route.Folder
+        val projectOpen = place?.project != null || place?.route == Route.Loose
+        val name = newVault
+        val active: ScreenKey = when {
+            name != null -> ScreenKey.NewVault
+            thought != null -> ScreenKey.Capture
+            form != null -> ScreenKey.Form(form.kind::class.simpleName.orEmpty())
+            place?.route == Route.Trash -> ScreenKey.Trash
+            doc != null -> ScreenKey.NoteEditor(doc.id.path, editor.notes.opened)
+            entry != null -> ScreenKey.Review(entry)
+            projectOpen -> ScreenKey.Project(place?.project)
+            else -> ScreenKey.Home
+        }
+        val backStack = remember(projectOpen, place?.project, panes, active) {
+            buildBackStack(projectOpen, place?.project, panes, active)
+        }
+        val twoPaneStrategy = rememberTwoPaneSceneStrategy<ScreenKey>(enabled = panes)
+        val navState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
+        // The forms and the review ask before they go and have handlers of their own.
+        NavigationBackHandler(
+            state = navState,
+            isBackEnabled = active == ScreenKey.Home && (place?.back(editor.session.own != null) != null || editor.busy),
+            onBackCompleted = { if (enabled) editor.navigator.back() },
+        )
+        NavDisplay(
+            backStack = backStack,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            onBack = { if (enabled) editor.navigator.back() },
+            entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
+            sceneStrategies = remember(twoPaneStrategy) { listOf(twoPaneStrategy) },
+            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(150)) },
+            popTransitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(150)) },
+            entryProvider = entryProvider {
+                entry<ScreenKey.Home>(metadata = TwoPaneScene.listPane()) {
+                    VaultHome(editor, lists, actions, appearance)
+                }
+                entry<ScreenKey.Project> {
+                    ProjectScreen(editor, lists)
+                }
+                entry<ScreenKey.Review> { key ->
+                    ReviewScreen(editor, key.entryId)
+                }
+                entry<ScreenKey.NoteEditor>(metadata = TwoPaneScene.detailPane()) {
+                    doc?.let { NoteEditor(editor, it, beside = panes) }
+                }
+                entry<ScreenKey.Trash> { TrashScreen(editor) }
+                entry<ScreenKey.Form> {
+                    form?.let { if (it.plain) PathScreen(editor, it) else CreationScreen(editor, it) }
+                }
+                entry<ScreenKey.Capture> {
+                    thought?.let { CaptureScreen(editor, it) }
+                }
+                entry<ScreenKey.NewVault> {
+                    name?.let { current ->
+                        NewVaultScreen(current, copying, editor.busy, { newVault = it }, { newVault = null }) {
+                            placePicker.launch(DOCUMENTS_TREE_URI)
                         }
                     }
-                },
-            )
-        }
+                }
+            },
+        )
     }
 }

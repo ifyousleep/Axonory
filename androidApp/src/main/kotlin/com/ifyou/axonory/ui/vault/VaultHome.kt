@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -17,6 +18,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.window.core.layout.WindowSizeClass
 import com.ifyou.axonory.R
 import com.ifyou.axonory.files.AppearancePreferences
 import com.ifyou.axonory.files.Demo
@@ -68,10 +70,10 @@ internal fun VaultHome(
         VaultChoices(editor, actions, appearance) { menu = false }
     }
     val managed = store is WorkingBrowser
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val rail = maxWidth >= 600.dp
-        val bar = managed && !rail
-        Row {
+    val rail = currentWindowAdaptiveInfo().windowSizeClass
+        .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
+    val bar = managed && !rail
+    Row(Modifier.fillMaxSize()) {
             if (managed && rail) NavigationRail(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom),
@@ -153,7 +155,6 @@ internal fun VaultHome(
                 }
             }
         }
-    }
 }
 
 @Composable

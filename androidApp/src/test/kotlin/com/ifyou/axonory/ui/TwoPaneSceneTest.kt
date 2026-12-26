@@ -15,4 +15,38 @@ class TwoPaneSceneTest {
         assertEquals(scene(detail).hashCode(), scene(detail).hashCode())
         assertNotEquals(scene(detail), scene(NavEntry("other") {}))
     }
+
+    @Test fun backStackPreservesProjectLayerBeneathEditorAndForms() {
+        assertEquals(
+            listOf(ScreenKey.Home),
+            buildBackStack(projectOpen = false, projectName = null, panes = false, active = ScreenKey.Home),
+        )
+        assertEquals(
+            listOf(ScreenKey.Home, ScreenKey.Project("Forest"), ScreenKey.NoteEditor("Forest/Plan.md", 3)),
+            buildBackStack(
+                projectOpen = true,
+                projectName = "Forest",
+                panes = false,
+                active = ScreenKey.NoteEditor("Forest/Plan.md", 3),
+            ),
+        )
+        assertEquals(
+            listOf(ScreenKey.Home, ScreenKey.NoteEditor("Forest/Plan.md", 3)),
+            buildBackStack(
+                projectOpen = false,
+                projectName = null,
+                panes = true,
+                active = ScreenKey.NoteEditor("Forest/Plan.md", 3),
+            ),
+        )
+        assertEquals(
+            listOf(ScreenKey.Home, ScreenKey.Project("Forest")),
+            buildBackStack(
+                projectOpen = true,
+                projectName = "Forest",
+                panes = false,
+                active = ScreenKey.Project("Forest"),
+            ),
+        )
+    }
 }
