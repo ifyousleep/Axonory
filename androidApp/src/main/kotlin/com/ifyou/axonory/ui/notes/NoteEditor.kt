@@ -603,31 +603,12 @@ private fun TextArea(editor: Editor, writable: Boolean, modifier: Modifier, bott
             val focus = remember { FocusRequester() }
             val typing = remember { editor.notes.typing }
             val layout = remember { mutableStateOf<TextLayoutResult?>(null) }
-            val textFieldState = remember {
-                TextFieldState(
-                    initialText = editor.notes.draft.text,
-                    initialSelection = editor.notes.draft.selection,
-                )
-            }
-            // Push user edits from TextFieldState to the shared note controller.
+            val textFieldState = editor.notes.textState
+            // One-way observation: BasicTextField owns mutations directly in Writer.draftState
+            // so fast typing and IME composition are never rewritten or lost.
             LaunchedEffect(textFieldState) {
-                snapshotFlow { textFieldState.text.toString() to textFieldState.selection }.collect { (text, selection) ->
-                    val current = editor.notes.draft
-                    if (text != current.text || selection != current.selection) {
-                        if (live() || text != current.text) {
-                            editor.notes.edit(session, TextFieldValue(text, selection))
-                        }
-                    }
-                }
-            }
-            // Pull external updates (toolbar actions, save/conflict resolution, scroll anchor) into TextFieldState.
-            LaunchedEffect(editor.notes.draft) {
-                val external = editor.notes.draft
-                if (textFieldState.text.toString() != external.text || textFieldState.selection != external.selection) {
-                    textFieldState.edit {
-                        if (toString() != external.text) replace(0, length, external.text)
-                        selection = external.selection
-                    }
+                snapshotFlow { textFieldState.text.toString() }.drop(1).collect {
+                    editor.notes.onTextEdited(session)
                 }
             }
             LaunchedEffect(Unit) {
