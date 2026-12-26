@@ -21,6 +21,7 @@ import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.views.BoardResult
 import com.ifyou.axonory.window.Column
+import com.ifyou.axonory.window.Leaving
 import com.ifyou.axonory.window.Look
 import com.ifyou.axonory.window.Page
 import com.ifyou.axonory.window.Pick
@@ -379,6 +380,7 @@ private class FormSteps(
         next: Place,
         document: Document?,
         whole: Boolean,
+        leaving: Leaving?,
     ): End {
         val free = notes.read(path).document == null
         val result = if (moving == null) notes.create(path, text) else notes.rename(moving, path)
@@ -391,6 +393,7 @@ private class FormSteps(
             val changedOutside = current != null && (current.document.conflict || current.document.version != moving)
             return if (changedOutside) End(changed = current) else End(problem = result)
         }
+        leaving?.save()
         return End(runCatching { reader.read(next, Look.GLANCE, whole = whole) }.getOrNull())
     }
 
@@ -400,6 +403,7 @@ private class FormSteps(
         val reader = window.reader() ?: return
         val place = now.place ?: return
         val document = desk.document.takeIf { moving != null && it?.version == moving }
+        val leaving = if (moving == null) Leaving(window) else null
         val whole = document?.source == true
         val path = form.target
         val text = if (form.label.isEmpty()) "" else "# ${form.label}\n"
@@ -410,7 +414,7 @@ private class FormSteps(
             Place(Route.Folder(Paths.parent(path)), Pick.Note(path))
         }
         desk.run(if (moving == null) Attempt.CREATE else Attempt.RENAME, {
-            executeWrite(notes, reader, path, text, moving, next, document, whole)
+            executeWrite(notes, reader, path, text, moving, next, document, whole, leaving)
         }, failed = { refuse() }) { end ->
             if (end.problem != null) return@run refuse(file = end.problem)
             dispatch(Filled.Shown(null))

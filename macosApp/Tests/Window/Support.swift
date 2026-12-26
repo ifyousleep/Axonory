@@ -34,6 +34,11 @@ func folder(_ path: String) -> Route { .folder(Exact(path)) }
     editor.notes.edit(text, session: editor.notes.opened)
     rest(editor)
 }
+/// What the end of the process or a refused write leaves behind. The editor itself saves its text on the way out.
+@MainActor func leaveDraft(_ path: String, _ change: (String) -> String) throws {
+    let open = try core.read(path: path).checked().document!
+    precondition(open.checkpoint(value: change(open.body)))
+}
 /// The stored copy of a note, found by its text.
 @MainActor func stored(_ text: String, _ vault: String) throws -> URL {
     let root = app.appendingPathComponent("Working/" + vault)

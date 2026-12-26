@@ -67,12 +67,14 @@ import VaultCore
     rest(editor)
     precondition(editor.session.place?.pick == .card(water) && editor.session.moved?.id == alone)
 
+    @MainActor func draft(_ addition: String) throws {
+        try leaveDraft("Дом/Полить.md") { $0 + addition }
+        editor.navigator.reload()
+        rest(editor)
+    }
+
     // A draft holds the properties of its task and nothing else.
-    editor.navigator.reveal(water)
-    rest(editor)
-    type(editor.writer.draft + "черновик", editor)
-    editor.navigator.go(.project(yard), .card(water))
-    rest(editor)
+    try draft("черновик")
     precondition(editor.session.details?.obstacle == .draft)
     editor.projects.toggle(editor.projects.task!)
     rest(editor)
@@ -81,11 +83,6 @@ import VaultCore
     // The next start knows about it without opening anything, and the way to the text is short.
     editor = start()
     precondition(editor.writer.doc == nil && editor.session.unsaved.map(\.path).contains("Дом/Полить.md") && editor.drafted.contains(water))
-    editor.navigator.open(text: editor.projects.task!)
-    rest(editor)
-    precondition(editor.writer.draft.hasSuffix("черновик") && editor.session.place?.route == .project(yard))
-    editor.navigator.flip()
-    rest(editor)
 
     // The card gives the text up only after a question, and then its properties are free again.
     editor.drafts.ask(editor.projects.task!)
@@ -98,13 +95,22 @@ import VaultCore
     precondition(editor.discarding == nil && editor.session.details?.obstacle == nil && !editor.drafted.contains(water))
     precondition((try! bytes()) == expected && !editor.projects.locks(editor.projects.task!))
 
-    // It saves the text as well as the editor does.
-    editor.navigator.reveal(water)
+    // Its text is one step away, and the way back saves it.
+    try draft("черновик")
+    editor.navigator.open(text: editor.projects.task!)
     rest(editor)
-    type(editor.writer.draft + "дописано", editor)
+    precondition(editor.writer.draft.hasSuffix("черновик") && editor.session.place?.route == .project(yard))
+    type(editor.writer.draft + " и ещё ", editor)
     precondition(editor.drafted.contains(water))
-    editor.navigator.go(.project(yard), .card(water))
+    editor.navigator.flip()
     rest(editor)
+    expected += "черновик и ещё "
+    precondition(editor.writer.doc == nil && editor.session.details?.obstacle == nil && !editor.drafted.contains(water))
+    precondition((try! bytes()) == expected && !editor.projects.locks(editor.projects.task!))
+
+    // The card saves the text as well as the editor does.
+    try draft("дописано")
+    precondition(editor.session.details?.obstacle == .draft)
     editor.drafts.save(editor.projects.task!)
     rest(editor)
     expected += "дописано"

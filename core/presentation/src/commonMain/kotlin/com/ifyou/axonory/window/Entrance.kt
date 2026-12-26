@@ -12,7 +12,10 @@ internal class Services(val vault: Browser, val scenarios: BoardController?, var
 internal class Entrance(private val window: WindowSteps, private val checks: Checks) {
     fun enter(door: Door) {
         val columns = window.now.columns
+        val leaving = Leaving(window)
         window.desk.run(Attempt.ENTER, {
+            // A copy of the vault should have the text, too.
+            leaving.save()
             door.open().arrival?.let {
                 val scenarios = it.store?.let(::BoardController)
                 val services = Services(it.vault, scenarios, scenarios?.thoughtDraft()?.text)
@@ -23,10 +26,12 @@ internal class Entrance(private val window: WindowSteps, private val checks: Che
                 )
             }
         }, {
+            leaving.stay()
             window.stayed()
             door.failed()
         }) { found ->
             if (found == null) {
+                leaving.stay()
                 window.stayed()
                 return@run door.entered(null, null)
             }

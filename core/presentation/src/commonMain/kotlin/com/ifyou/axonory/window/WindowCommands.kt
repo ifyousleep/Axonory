@@ -32,6 +32,8 @@ internal class WindowCommands(private val window: WindowSteps) {
         val next = to ?: place
         val whole = window.desk.document?.source == true && next == place
         val scope = window.now.scope
+        // Something new takes the place of the open text. An edit of the text itself waits for its own step.
+        val leaving = if (attempt == Attempt.CREATE && next != place) Leaving(window) else null
         val currentDetails = window.now.details.takeIf { preservesCard(change) && it?.obstacle == null }
         window.desk.run(attempt, {
             val first = scenarios.show(next.project ?: scope, change)
@@ -39,8 +41,14 @@ internal class WindowCommands(private val window: WindowSteps) {
             val rejected = !first.confirmed && result.board?.let(proof) != true
             // The command is over by now. Trouble with the lists must not look like its failure.
             val keep = currentDetails.takeIf { !rejected && first.confirmed }
-            Triple(result, rejected, reader.again(result, if (rejected) place else next, whole, keepDetails = keep))
-        }, failed) { (result, rejected, screen) ->
+            // The command knows the versions of the lists, so the text is saved after it.
+            val lists = if (leaving == null || rejected) result else leaving.save(result) { scenarios.glance(next.project ?: scope) }
+            Triple(lists, rejected, reader.again(lists, if (rejected) place else next, whole, keepDetails = keep))
+        }, {
+            leaving?.stay()
+            failed()
+        }) { (result, rejected, screen) ->
+            if (screen == null) leaving?.stay()
             applyRunResult(change, result, rejected, screen, next == place, stays, done)
         }
     }

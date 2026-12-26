@@ -20,15 +20,19 @@ import VaultCore
     rest(editor)
     precondition(editor.session.place?.pick == note("a.md") && editor.writer.doc?.id.path == "a.md")
 
-    // A draft survives navigation and a restart, together with the place.
-    type("альфа и черновик", editor)
+    // The text is saved on the way to another note, and nothing is left to do for it.
+    type("альфа и", editor)
     precondition(editor.writer.keeping == .written && editor.writer.stored)
     editor.navigator.go(folder("Дом/Глубже"), note("Дом/Глубже/d.md"))
     rest(editor)
     precondition(editor.session.expanded.contains(Exact("Дом")) && editor.writer.doc?.id.path == "Дом/Глубже/d.md")
     editor.navigator.go(folder(""), note("a.md"))
     rest(editor)
-    precondition(editor.writer.draft == "альфа и черновик")
+    precondition(editor.writer.draft == "альфа и" && editor.writer.clean && !editor.writer.stored && editor.drafted.isEmpty)
+
+    // A draft survives a restart, together with the place.
+    type("альфа и черновик", editor)
+    precondition(editor.writer.keeping == .written && editor.writer.stored)
     editor = start()
     precondition(editor.session.vault == first && editor.session.place == Place(route: folder(""), pick: note("a.md")))
     precondition(editor.writer.draft == "альфа и черновик")

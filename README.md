@@ -24,7 +24,7 @@ Axonory is a second brain that keeps your notes, projects and tasks in plain Mar
 - **One task = one Markdown card:** Project backlogs are computed views over task cards rather than duplicated lists.
 - **Native UI per platform:** Jetpack Compose + Material 3 on Android, SwiftUI + AppKit/TextKit on macOS — no Electron or WebView wrappers.
 - **Local-first and private:** Works completely offline without an account or cloud subscription. End-to-end encrypted self-hosted sync is designed in [`docs/SYNC_DESIGN.md`](docs/SYNC_DESIGN.md).
-- **Safe editing and conflict handling:** Drafts are checkpointed before navigation or mutations, external edits trigger explicit conflict resolution, and deletions go to a per-vault trash.
+- **Safe editing and conflict handling:** Drafts are checkpointed before navigation or mutations, leaving the editor saves its text, external edits trigger explicit conflict resolution, and deletions go to a per-vault trash.
 
 ## Tech Stack
 

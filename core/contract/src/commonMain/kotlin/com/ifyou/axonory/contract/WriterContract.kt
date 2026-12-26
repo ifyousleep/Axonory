@@ -204,19 +204,18 @@ object WriterContract {
             same("сохранить", file(), "the file")
             same("теперь записано", draft(), "the draft")
         },
-        "typing during a save and switching notes keeps the draft" to {
+        "typing during a save and switching notes saves the newest text" to {
             bench.type("сохранить")
             bench.save()
             bench.type("перед переключением")
+            rest()
+            same(listOf("сохранить", "перед переключением"), listOf(file(), draft()), "file and draft")
             open(OTHER)
             rest()
-            same("сохранить", file(), "the file")
-            same("перед переключением", draft(), "the draft")
+            same(listOf("перед переключением", null), listOf(file(), draft()), "file and draft that were left")
             open(NOTE)
             rest()
             same("перед переключением", desk.text(), "the text")
-            same("сохранить", file(), "the file")
-            same("перед переключением", draft(), "the draft")
             check(desk.document?.conflict == false) { "no conflict with the own save" }
         },
         "the process ends during a save" to {
@@ -425,17 +424,54 @@ object WriterContract {
             bench.type("моё")
             open(OTHER)
             rest()
-            same(listOf("бета", "моё"), listOf(desk.text(), draft()), "the text and the draft that was left")
+            same(listOf("бета", "моё", null), listOf(desk.text(), file(), draft()), "the text, and file and draft that were left")
+            agree()
+            open(NOTE)
+            rest()
+            same(listOf("моё", false), listOf(desk.text(), desk.locked), "the text that came back")
+        },
+        "another note when the file behind has changed" to {
+            bench.type("моё")
+            outside("чужое")
+            open(OTHER)
+            rest()
+            same(listOf("бета", "чужое", "моё"), listOf(desk.text(), file(), draft()), "the text, and file and draft that were left")
+            open(NOTE)
+            rest()
+            conflict("моё", "чужое")
+        },
+        "another note when the file behind cannot be written" to {
+            bench.type("моё")
+            files.refuses = { it == name(NOTE) }
+            open(OTHER)
+            rest()
+            same(listOf("бета", "альфа", "моё"), listOf(desk.text(), file(), draft()), "the text, and file and draft that were left")
+            files.refuses = { false }
             open(NOTE)
             rest()
             same("моё", desk.text(), "the text that came back")
+            open(OTHER)
+            rest()
+            same(listOf("моё", null), listOf(file(), draft()), "file and draft after the next try")
+        },
+        "a way that leads nowhere" to {
+            bench.type("моё")
+            open("нет.md")
+            rest()
+            same(listOf("моё", "моё", null), listOf(desk.text(), file(), draft()), "text, file and draft")
+            check(!desk.locked && !desk.busy && desk.message.isNotEmpty()) { "a reason, and nothing left to save" }
+            agree()
+            bench.type("моё дальше")
+            bench.save()
+            rest()
+            same(listOf("моё дальше", null), listOf(file(), draft()), "file and draft of the next save")
         },
         "another vault with unsaved text behind" to {
             bench.type("моё")
             val before = files
             enter(Files("00000000-0000-4000-8000-00000000000b", visible = true))
             rest()
-            same("моё", draft(files = before), "the draft in the last vault")
+            same(listOf("моё", null), listOf(before.names[name(NOTE)], draft(files = before)), "file and draft in the last vault")
             same(null, draft(), "a draft in the new vault")
             check(window.state.vault?.key == files.identity) { "the new vault is open" }
         },

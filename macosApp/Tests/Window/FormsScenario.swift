@@ -79,7 +79,7 @@ import VaultCore
     editor.navigator.go(.folder(Exact("")), .note(Exact("Двор второй.md")))
     rest(editor)
 
-    // A form over a changed note: a refusal keeps the editor as it is, a new note keeps the draft.
+    // A form over a changed note: a refusal keeps the editor as it is, a new note takes its place and leaves it saved.
     type("правка под листом", editor)
     let under = editor.notes.opened
     editor.forms.propose(.note)
@@ -104,8 +104,7 @@ import VaultCore
     precondition(editor.forms.form == nil && editor.writer.doc?.id.path == "Под листом.md")
     editor.navigator.go(.folder(Exact("")), .note(Exact("Двор второй.md")))
     rest(editor)
-    precondition(editor.writer.draft == "правка под листом")
-    type(editor.writer.doc!.body, editor)
+    precondition(editor.writer.draft == "правка под листом" && editor.writer.clean && !editor.writer.stored)
     editor.notes.toggleSource()
     rest(editor)
     type(editor.writer.draft.replacingOccurrences(of: "type: project", with: "type: note"), editor)

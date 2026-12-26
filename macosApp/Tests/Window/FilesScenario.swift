@@ -41,10 +41,9 @@ import VaultCore
     precondition(editor.writer.draft == "текст задачи и правка" && editor.writer.message.isEmpty)
     editor.navigator.flip()
     rest(editor)
-    precondition(editor.writer.doc == nil && editor.session.details?.obstacle == .draft && editor.projects.locks(editor.projects.task!))
+    // A restored text is saved on the way to the card, too, and its properties are free.
+    precondition(editor.writer.doc == nil && editor.session.details?.obstacle == nil && !editor.projects.locks(editor.projects.task!))
     editor.navigator.flip()
-    rest(editor)
-    editor.notes.save()
     rest(editor)
     precondition(editor.session.place?.source == true && editor.session.place?.pick == .card(viewed) && editor.writer.clean)
     precondition(try! text("Дом/Вид.md") == "---\ntype: task\nproject: Двор\nstatus: open\n---\nтекст задачи и правка")

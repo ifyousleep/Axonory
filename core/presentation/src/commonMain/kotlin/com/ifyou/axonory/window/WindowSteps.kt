@@ -111,9 +111,13 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
     private fun readAndShow(reader: Reader, next: Place, here: Place?, open: Document?, returns: Boolean, shown: (Screen) -> Unit) {
         // Entering a list shows it at once and then looks for edits from outside. Moving inside it does not.
         val look = if (next.route is Route.Folder || (state.columns && here?.route == next.route)) Look.NONE else Look.GLANCE
+        val whole = returns && header
+        val alone = !state.columns && open != null
+        val leaving = Leaving(this)
         desk.run(attempt(next), {
-            reader.read(next, look, whole = returns && header, leaving = !state.columns && open != null)
-        }, done = shown)
+            val saved = leaving.save()
+            reader.read(leaving.follow(next), if (saved) Look.GLANCE else look, whole = whole, leaving = alone)
+        }, leaving::stay, shown)
     }
 
     fun go(place: Place, focus: Column? = null, revealed: String? = null, then: () -> Unit = {}) = desk.next {
