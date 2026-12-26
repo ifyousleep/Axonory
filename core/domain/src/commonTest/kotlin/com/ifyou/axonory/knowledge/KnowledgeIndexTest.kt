@@ -1,0 +1,192 @@
+package com.ifyou.axonory.knowledge
+
+import com.ifyou.axonory.vault.Paths
+import com.ifyou.axonory.vault.Version
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+class KnowledgeIndexTest {
+    private fun note(
+        id: String,
+        path: String,
+        props: Map<String, Property> = emptyMap(),
+        invalidHeader: Boolean = false,
+        links: List<WikiLink> = emptyList(),
+        inboxPreview: String? = null,
+        lead: String? = null,
+    ) = KnowledgeNote(
+        version = Version(requireNotNull(Paths.document("vault", path)), id, "rev-1"),
+        properties = props,
+        invalidHeader = invalidHeader,
+        links = links,
+        inboxPreview = inboxPreview,
+        lead = lead,
+    )
+
+    @Test fun knowledgeNotePropertiesFlagsAndIssues() {
+        val bare = note("1", "Notes/Bare.md")
+        assertTrue(bare.bare)
+        assertTrue(bare.plain)
+        assertTrue(bare.assignable)
+        assertFalse(bare.oddProject)
+        assertEquals(emptyList(), bare.tags)
+        assertEquals(Property.Missing, bare.property("missing"))
+        assertNull(bare.issue)
+
+        val broken = note("2", "Broken.md", props = mapOf("title" to Property.Scalar("X")), invalidHeader = true)
+        assertEquals(Property.Invalid, broken.property("title"))
+        assertFalse(broken.bare)
+        assertFalse(broken.plain)
+        assertTrue(broken.oddProject)
+        assertFalse(broken.assignable)
+        assertEquals(Issue.HEADER, broken.issue)
+
+        val oddCase = note("3", "Odd.md", props = mapOf("Project" to Property.Scalar("Home")))
+        assertTrue(oddCase.oddProject)
+        assertFalse(oddCase.assignable)
+
+        val nonScalarProject = note("4", "Seq.md", props = mapOf("project" to Property.Sequence(listOf("A"))))
+        assertTrue(nonScalarProject.oddProject)
+        assertFalse(nonScalarProject.assignable)
+
+        val mapping = Property.Mapping(mapOf("k" to Property.Scalar("v")))
+        val taggedScalar = note(
+            "5",
+            "Task.md",
+            props = mapOf(
+                "type" to Property.Scalar("task"),
+                "priority" to Property.Scalar("high"),
+                "tags" to Property.Scalar("solo"),
+                "meta" to mapping,
+            ),
+        )
+        assertEquals(listOf("solo"), taggedScalar.tags)
+        assertEquals(Priority.HIGH, taggedScalar.priority)
+        assertEquals(Issue.PROJECT, taggedScalar.issue)
+        assertEquals(mapping, taggedScalar.property("meta"))
+
+        val taggedSeq = note(
+            "6",
+            "Project.md",
+            props = mapOf(
+                "type" to Property.Scalar("project"),
+                "project" to Property.Scalar("Alpha"),
+                "tags" to Property.Sequence(listOf("one", "two")),
+            ),
+        )
+        assertEquals(NoteKind.PROJECT, taggedSeq.kind)
+        assertEquals(listOf("one", "two"), taggedSeq.tags)
+        assertNull(taggedSeq.issue)
+
+        val inbox = note("7", "Inbox-note.md", inboxPreview = "preview text")
+        assertFalse(inbox.plain)
+        assertFalse(inbox.assignable)
+    }
+
+    @Test fun indexQueriesResolvesLinksComparesAndUpdates() {
+        val p1 = note(
+            "p1",
+            "Projects/Alpha.md",
+            props = mapOf("type" to Property.Scalar("project"), "project" to Property.Scalar("Alpha")),
+        )
+        val tLow = note(
+            "t1",
+            "Tasks/Z.md",
+            props = mapOf(
+                "type" to Property.Scalar("task"),
+                "project" to Property.Scalar("Alpha"),
+                "status" to Property.Scalar("open"),
+                "priority" to Property.Scalar("P3"),
+            ),
+        )
+        val tHigh = note(
+            "t2",
+            "Tasks/A.md",
+            props = mapOf(
+                "type" to Property.Scalar("task"),
+                "project" to Property.Scalar("Alpha"),
+                "status" to Property.Scalar("in-progress"),
+                "priority" to Property.Scalar("P1"),
+            ),
+        )
+        val tNone = note(
+            "t3",
+            "Tasks/B.md",
+            props = mapOf(
+                "type" to Property.Scalar("task"),
+                "project" to Property.Scalar("Beta"),
+                "status" to Property.Scalar("done"),
+            ),
+        )
+        val dup1 = note("d1", "Dir1/Cafe\u0301.md")
+        val dup2 = note("d2", "Dir2/Cafe\u0301.md")
+
+        val index = knowledgeIndex(listOf(tLow, tNone, p1, tHigh, dup1, dup2))
+        assertEquals(tHigh, index.get("t2"))
+        assertNull(index.get("missing"))
+
+        assertEquals(listOf("t2", "t1", "d1", "d2", "p1", "t3"), index.query().map { it.version.noteId })
+        assertEquals(
+            listOf("t2"),
+            index.query(NoteQuery(project = "Alpha", type = "task", status = TaskStatus.ACTIVE, priority = Priority.HIGH))
+                .map { it.version.noteId },
+        )
+        assertEquals(listOf(p1), index.projects("alpha"))
+        assertEquals(listOf(tHigh, tLow), index.cards("Alpha"))
+
+        val found = index.resolve(WikiLink("/Tasks/A.MD", "alias"))
+        assertEquals(Resolution.FOUND, found.resolution)
+        assertEquals(listOf(tHigh.version), found.candidates)
+
+        val foundByName = index.resolve(WikiLink("Alpha", null))
+        assertEquals(Resolution.FOUND, foundByName.resolution)
+        assertEquals(listOf(p1.version), foundByName.candidates)
+
+        val missing = index.resolve(WikiLink("NoSuchNote", null))
+        assertEquals(Resolution.MISSING, missing.resolution)
+
+        val ambiguous = index.resolve(WikiLink("Caf\u00e9", null))
+        assertEquals(Resolution.AMBIGUOUS, ambiguous.resolution)
+        assertEquals(listOf(dup1.version, dup2.version), ambiguous.candidates)
+
+        assertSame(index, index.updated(emptyList(), emptySet()))
+        val copy = knowledgeIndex(listOf(tLow, tNone, p1, tHigh, dup1, dup2))
+        assertTrue(index.same(copy))
+
+        val trimmed = index.updated(emptyList(), setOf("d2"))
+        assertFalse(index.same(trimmed))
+        assertEquals(Resolution.FOUND, trimmed.resolve(WikiLink("Caf\u00e9", null)).resolution)
+    }
+
+    @Test fun labelFlawCoversAllValidationBranches() {
+        assertNull(labelFlaw("Valid Title"))
+        assertEquals(TitleFlaw.BLANK, labelFlaw("   "))
+        assertEquals(TitleFlaw.LONG, labelFlaw("a".repeat(1025)))
+        assertEquals(TitleFlaw.SEVERAL_LINES, labelFlaw("line1\nline2"))
+        assertEquals(TitleFlaw.SEVERAL_LINES, labelFlaw("line1\u2028line2"))
+        assertEquals(TitleFlaw.BAD_SYMBOL, labelFlaw("\uFEFFbad"))
+        assertEquals(TitleFlaw.BAD_SYMBOL, labelFlaw("\uD83C"))
+        assertEquals(TitleFlaw.SEPARATOR, labelFlaw("a/b", project = true))
+        assertEquals(TitleFlaw.SEPARATOR, labelFlaw("a\\b", project = true))
+        assertEquals(TitleFlaw.BAD_NAME, labelFlaw("..", project = true))
+        assertNull(labelFlaw("Project Name", project = true))
+    }
+
+    @Test fun projectKeyEqualityAndFileNamesEdgeCases() {
+        val k1 = projectKey("Cafe\u0301")
+        val k2 = projectKey("caf\u00e9")
+        assertEquals(k1, k2)
+        assertEquals(k1.hashCode(), k2.hashCode())
+        assertNotEquals<Any>(k1, "café")
+
+        assertNull(FileNames.readable(".md"))
+        assertNull(FileNames.readable("   .md"))
+        assertEquals("Notes", FileNames.readable("Notes"))
+        assertEquals("Notes", FileNames.readable("Notes.MD"))
+    }
+}
