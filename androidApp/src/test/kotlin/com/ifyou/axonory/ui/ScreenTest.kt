@@ -61,7 +61,7 @@ class ScreenTest {
     private fun openProject() {
         openExample()
         tap("Projects")
-        tap("Лес")
+        tap("Forest")
     }
 
     @Test fun firstLaunchOffersOnlyWhatWorks() {
@@ -69,7 +69,7 @@ class ScreenTest {
         rule.onNodeWithText("Open existing").assertIsEnabled()
         rule.onNodeWithText("Soon").assertDoesNotExist()
         openExample()
-        rule.onNodeWithText("Спросить соседей про саженцы").assertIsDisplayed()
+        rule.onNodeWithText("Ask neighbors about saplings").assertIsDisplayed()
         rule.onNodeWithContentDescription("Write").assertIsDisplayed()
     }
 
@@ -85,7 +85,7 @@ class ScreenTest {
 
     @Test fun taskIsOneTargetAndClosesFromItsCard() {
         openProject()
-        val row = rule.onNode(hasText("Посадить кедр") and hasClickAction())
+        val row = rule.onNode(hasText("Plant cedar") and hasClickAction())
         assertEquals(listOf("high priority"), row.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription))
         assertEquals("Open task", row.fetchSemanticsNode().config.getOrNull(SemanticsActions.OnClick)?.label)
         row.performClick()
@@ -97,15 +97,15 @@ class ScreenTest {
     @Test fun largeLettersPutThePriorityUnderTheTitle() {
         openProject()
         fun place(text: String) = rule.onNodeWithText(text, useUnmergedTree = true).getUnclippedBoundsInRoot()
-        assertTrue(place("P1").left > place("Посадить кедр").right)
+        assertTrue(place("P1").left > place("Plant cedar").right)
         scale = 2f
         rule.waitForIdle()
-        assertTrue(place("P1").top >= place("Посадить кедр").bottom)
+        assertTrue(place("P1").top >= place("Plant cedar").bottom)
     }
 
     @Test fun problemOpensItsFile() {
         openExample()
-        (editor.session.storage as WorkingBrowser).vault.create("Спор.md", "---\ntype: task\nproject: Лес\nstatus: куда-то\n---\nТекст")
+        (editor.session.storage as WorkingBrowser).vault.create("Спор.md", "---\ntype: task\nproject: Forest\nstatus: куда-то\n---\nТекст")
         rule.runOnIdle { editor.navigator.turn(Area.INBOX) }
         settle()
         rule.onNode(hasScrollAction()).performScrollToNode(hasText("Status not recognized", substring = true))
@@ -117,7 +117,7 @@ class ScreenTest {
 
     @Test fun taskCardShowsPendingImmediatelyAndAcceptsRapidPriorityChange() {
         openProject()
-        rule.onNode(hasText("Посадить кедр") and hasClickAction()).performClick()
+        rule.onNode(hasText("Plant cedar") and hasClickAction()).performClick()
         settle()
         // Tap Close without settling the worker yet: pending UI must appear immediately.
         rule.onNode(hasText("Close task") and hasClickAction()).performClick()

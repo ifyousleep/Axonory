@@ -6,6 +6,12 @@ pluginManagement {
         gradlePluginPortal()
     }
 }
+if (!JavaVersion.current().isCompatibleWith(JavaVersion.VERSION_21)) {
+    throw GradleException(
+        "Axonory requires JDK 21 or newer to run Gradle (current: Java ${JavaVersion.current()}). " +
+            "Set JAVA_HOME to JDK 21+ or Android Studio's bundled JBR."
+    )
+}
 dependencyResolutionManagement {
     repositories {
         google()

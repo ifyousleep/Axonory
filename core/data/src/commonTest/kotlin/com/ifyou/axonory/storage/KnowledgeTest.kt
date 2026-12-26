@@ -236,7 +236,7 @@ class KnowledgeTest {
 
     @Test fun exampleHasNothingToRepair() {
         val example = WorkingVault(WorkingTest.Disk()).also { assertEquals(Status.OK, it.initialize(Example).status) }
-        val board = assertNotNull(BoardController(example.store).show("Лес", null).board)
+        val board = assertNotNull(BoardController(example.store).show("Forest", null).board)
         assertTrue(board.projects.all(board::hasDescription) && board.invalid.isEmpty() && board.loose.isEmpty())
         assertEquals(1, board.inbox.size)
         assertNotNull(board.destination)

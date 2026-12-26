@@ -14,7 +14,7 @@ Axonory is a local-first, native second brain for **Android** and **macOS** that
 ## Tech Stack
 
 - **Shared Core:** Kotlin `2.5.0` Multiplatform (JVM + macOS ARM64), MVIKotlin `4.4.0` (encapsulated in `:core:presentation`), localized `TextBundle` (`EN` / `RU`)
-- **Android:** Jetpack Compose (BOM `2026.12.00`) + Material 3 (`1.5.0`), **Metro `1.6.1`** DI, **Jetpack Navigation 3 (`1.2.2`)** + custom `TwoPaneSceneStrategy`, **Predictive Back (`androidx.navigationevent:1.2.0`)**, **DataStore Preferences (`1.3.0`)** with zero `runBlocking`, **Coroutines (`1.11.0`)**, **Lifecycle `2.11.1`** (`ProcessLifecycleOwner`), **kotlinx.serialization (`1.13.0`)**
+- **Android:** Jetpack Compose (BOM `2026.12.00`) + Material 3 (`1.5.0`), **Metro `1.6.1`** DI, **Jetpack Navigation 3 (`1.2.2`)** + custom `TwoPaneSceneStrategy`, **Predictive Back (`androidx.navigationevent:1.2.0`)**, **DataStore Preferences (`1.3.0`)** (reactive `AppearancePreferences` via `StateFlow` and worker-serialized `VaultPreferences`), **Coroutines (`1.11.0`)**, **Lifecycle `2.11.1`** (`ProcessLifecycleOwner`), **kotlinx.serialization (`1.13.0`)**
 - **macOS:** **Swift 6** strict concurrency (`-swift-version 6`), SwiftUI / AppKit, SwiftPM (`macosApp/Package.swift`), `OSAllocatedUnfairLock`, `VaultCore.framework`
 - **Build & Quality:** Gradle Configuration Cache, `build-logic` convention plugins (`axonory.kmp.library`), Version Catalog (`gradle/libs.versions.toml`), Detekt `2.x`, `.editorconfig`, automated `checkBoundaries` task, Dependabot, GitHub Actions CI/Release (JDK 21)
 - **Localization:** English default with Russian across KMP core (`AxonoryTexts`), Android (`values-ru/strings.xml`), and macOS (`Resources/ru.lproj/Localizable.strings`)
@@ -112,7 +112,7 @@ See the [architecture decisions](docs/adr/0001-editor-and-boundaries.md), [contr
 1. **Stage 1 (Done):** Standard `com/ifyou/axonory` package directories, Gradle Version Catalog, SwiftPM manifest, Apache-2.0 & English open-source hygiene.
 2. **Stage 2 (Done):** Metro DI, Coroutines, Navigation 3, DataStore, `ProcessLifecycleOwner`, `LocalClipboard`, `@Serializable` snapshots, macOS lock cleanup, and EN/RU localization.
 3. **Stage 3 (Done):** 5-tier Material 3 design system, redesigned Android & macOS screens, Markdown syntax highlighting & formatting toolbar.
-4. **Stage 3.5 (Done):** `build-logic` convention plugins, Gradle Configuration Cache, Detekt 2.x, zero-`runBlocking` DataStore, Appearance Settings (theme, Material You, editor font size), Predictive Back (`androidx.navigationevent`), Navigation 3 `TwoPaneSceneStrategy`, Swift 6 strict concurrency, KMP + macOS `Localizable.strings` wiring, JDK 21 CI/Release workflows, Dependabot, `SECURITY.md`.
+4. **Stage 3.5 (Done):** `build-logic` convention plugins, Gradle Configuration Cache, Detekt 2.x, DataStore-backed `VaultPreferences` and `AppearancePreferences`, Appearance Settings (theme, Material You, editor font size), Predictive Back (`androidx.navigationevent`), Navigation 3 `TwoPaneSceneStrategy`, Swift 6 strict concurrency, KMP + macOS `Localizable.strings` wiring, JDK 21 CI/Release workflows, Dependabot, `SECURITY.md`.
 5. **Stage 4 (Planned):** End-to-end encrypted self-hosted sync server (Ktor + SQLite, Docker Compose), SKIE (once Kotlin 2.5.0 compiler support is released), and AI command integration.
 
 ## Security & Contributing
