@@ -43,7 +43,13 @@ import com.ifyou.axonory.ui.common.ScreenTopBar
 
 /** A file without properties: a new note or another path for the open one. */
 @Composable
-internal fun PathPage(state: FormState, enabled: Boolean, type: (TextFieldValue) -> Unit, actions: FormActions) {
+internal fun PathPage(
+    state: FormState,
+    enabled: Boolean,
+    type: (TextFieldValue) -> Unit,
+    actions: FormActions,
+    writable: Boolean = enabled,
+) {
     val form = state.form
     val filling = state.filling
     val refused = state.refused
@@ -52,12 +58,12 @@ internal fun PathPage(state: FormState, enabled: Boolean, type: (TextFieldValue)
     val proposed = rememberSaveable(form.id) { form.name }
     var confirm by rememberSaveable { mutableStateOf(false) }
     fun close() {
-        if (!enabled) return
+        if (!writable) return
         if (form.name != proposed) confirm = true else actions.close()
     }
     NavigationBackHandler(
         state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
-        isBackEnabled = form.name != proposed || !enabled,
+        isBackEnabled = form.name != proposed || !writable,
         onBackCompleted = ::close,
     )
     if (confirm) ConfirmLeave(stringResource(R.string.form_path_leave_body), { confirm = false }, actions.close)
@@ -75,8 +81,11 @@ internal fun PathPage(state: FormState, enabled: Boolean, type: (TextFieldValue)
             verticalArrangement = Arrangement.spacedBy(Space.l),
         ) {
             OutlinedTextField(
-                state.path, type,
-                Modifier.fillMaxWidth().focusRequester(focus), readOnly = !enabled, label = {
+                state.path,
+                type,
+                Modifier.fillMaxWidth().focusRequester(focus),
+                readOnly = !writable,
+                label = {
                     Text(stringResource(R.string.form_path_label))
                 },
                 isError = problem != null, singleLine = true,

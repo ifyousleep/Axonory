@@ -60,6 +60,7 @@ internal fun CreationPage(
     receivers: List<String>,
     busy: Boolean,
     actions: FormActions,
+    writable: Boolean = !busy,
 ) {
     val form = state.form
     val filling = state.filling
@@ -68,12 +69,12 @@ internal fun CreationPage(
     val note = form.kind == FormKind.Note
     var confirm by rememberSaveable { mutableStateOf(false) }
     fun close() {
-        if (busy) return
+        if (!writable) return
         if (form.title.isNotEmpty() || form.custom != null) confirm = true else actions.close()
     }
     NavigationBackHandler(
         state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
-        isBackEnabled = form.title.isNotEmpty() || form.custom != null || busy,
+        isBackEnabled = form.title.isNotEmpty() || form.custom != null || !writable,
         onBackCompleted = ::close,
     )
     if (confirm) {
@@ -163,7 +164,7 @@ internal fun CreationPage(
                     if (refused.isNotEmpty()) Text(refused, color = MaterialTheme.colorScheme.error)
                 }
                 if (task || note) {
-                    OutlinedButton({ choose = true }, Modifier.fillMaxWidth(), enabled && receivers.isNotEmpty()) {
+                    OutlinedButton({ if (writable) choose = true }, Modifier.fillMaxWidth(), enabled && receivers.isNotEmpty()) {
                         Text(
                             stringResource(R.string.inbox_project_prefix, form.project ?: stringResource(R.string.inbox_select_project)),
                             Modifier.weight(1f),
@@ -178,12 +179,17 @@ internal fun CreationPage(
                     }
                 }
                 OutlinedTextField(
-                    form.title, { text -> actions.edit { it.copy(title = text) } }, Modifier.fillMaxWidth(),
-                    enabled = enabled, singleLine = true,
+                    form.title,
+                    { text -> actions.edit { it.copy(title = text) } },
+                    Modifier.fillMaxWidth(),
+                    enabled = enabled,
+                    readOnly = !writable,
+                    singleLine = true,
                     shape = MaterialTheme.shapes.medium,
                     keyboardOptions = proseKeyboard,
                     label = { Text(stringResource(if (task || note) R.string.inbox_title_label else R.string.vault_name_label)) },
-                    isError = flaws.title != null, supportingText = flaws.title?.let { { Text(it.text) } },
+                    isError = flaws.title != null,
+                    supportingText = flaws.title?.let { { Text(it.text) } },
                 )
                 if (task) {
                     Text(
@@ -196,12 +202,17 @@ internal fun CreationPage(
                     }
                 }
                 OutlinedTextField(
-                    form.name, { text -> actions.edit { it.copy(custom = text) } }, Modifier.fillMaxWidth(),
-                    enabled = enabled, singleLine = true,
+                    form.name,
+                    { text -> actions.edit { it.copy(custom = text) } },
+                    Modifier.fillMaxWidth(),
+                    enabled = enabled,
+                    readOnly = !writable,
+                    singleLine = true,
                     shape = MaterialTheme.shapes.medium,
                     keyboardOptions = pathKeyboard,
                     label = { Text(stringResource(R.string.form_path_label)) },
-                    isError = flaws.file != null, supportingText = flaws.file?.let { { Text(it.text) } },
+                    isError = flaws.file != null,
+                    supportingText = flaws.file?.let { { Text(it.text) } },
                 )
                 if (compact) submit(Modifier)
                 Notice(

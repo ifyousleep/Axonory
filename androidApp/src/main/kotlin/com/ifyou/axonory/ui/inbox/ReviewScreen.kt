@@ -93,7 +93,7 @@ internal fun ReviewScreen(editor: Editor, id: String) {
     }
     val visualBusy = LocalVisualBusy.current
     Lasting(current.takeIf { editor.inbox.entry == id }) { state, live ->
-        ReviewPage(state, live && !visualBusy, actions) {
+        ReviewPage(state, live && !visualBusy, actions, writable = live && !editor.busy) {
             // A retry waits until the running command has ended.
             if (editor.session.reading != null || !editor.busy) Unread(editor.session.reading, !visualBusy, editor.navigator)
         }
@@ -130,19 +130,25 @@ internal class ReviewActions(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ReviewPage(state: ReviewState, enabled: Boolean, actions: ReviewActions, unread: @Composable () -> Unit) {
+internal fun ReviewPage(
+    state: ReviewState,
+    enabled: Boolean,
+    actions: ReviewActions,
+    writable: Boolean = enabled,
+    unread: @Composable () -> Unit,
+) {
     val row = state.row
     val review = state.review
     val edit = actions.edit
     var confirm by rememberSaveable { mutableStateOf(false) }
     var choose by remember { mutableStateOf(false) }
     fun close() {
-        if (!enabled) return
+        if (!writable) return
         if (state.filled) confirm = true else actions.leave()
     }
     NavigationBackHandler(
         state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
-        isBackEnabled = state.filled || !enabled,
+        isBackEnabled = state.filled || !writable,
         onBackCompleted = ::close,
     )
     if (confirm) {
@@ -204,7 +210,7 @@ internal fun ReviewPage(state: ReviewState, enabled: Boolean, actions: ReviewAct
                 val receivers = state.receivers
                 Box {
                     OutlinedButton({
-                        choose = true
+                        if (writable) choose = true
                     }, Modifier.fillMaxWidth(), enabled = enabled && receivers.isNotEmpty(), shape = MaterialTheme.shapes.medium) {
                         Text(
                             stringResource(R.string.inbox_project_prefix, review.project ?: stringResource(R.string.inbox_select_project)),
@@ -233,6 +239,7 @@ internal fun ReviewPage(state: ReviewState, enabled: Boolean, actions: ReviewAct
                     { text -> edit { it.copy(title = text) } },
                     Modifier.fillMaxWidth(),
                     enabled = enabled,
+                    readOnly = !writable,
                     keyboardOptions = proseKeyboard,
                     label = { Text(stringResource(R.string.inbox_title_label)) },
                     singleLine = true,
@@ -251,11 +258,17 @@ internal fun ReviewPage(state: ReviewState, enabled: Boolean, actions: ReviewAct
                 if (review.title.isNotBlank() || review.name != null) {
                     val flaw = state.flaw
                     OutlinedTextField(
-                        state.name, { text -> edit { it.copy(name = text.ifEmpty { null }) } },
-                        Modifier.fillMaxWidth(), enabled = enabled, label = { Text(stringResource(R.string.inbox_filename_label)) },
-                        singleLine = true, shape = MaterialTheme.shapes.medium,
+                        state.name,
+                        { text -> edit { it.copy(name = text.ifEmpty { null }) } },
+                        Modifier.fillMaxWidth(),
+                        enabled = enabled,
+                        readOnly = !writable,
+                        label = { Text(stringResource(R.string.inbox_filename_label)) },
+                        singleLine = true,
+                        shape = MaterialTheme.shapes.medium,
                         keyboardOptions = pathKeyboard,
-                        isError = flaw != null, supportingText = flaw?.let { { Text(it) } },
+                        isError = flaw != null,
+                        supportingText = flaw?.let { { Text(it) } },
                     )
                 }
                 if (compact) submit(Modifier.fillMaxWidth().heightIn(min = 48.dp))

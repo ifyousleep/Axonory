@@ -588,4 +588,53 @@ class ScreenTest {
         assertNull(editor.session.place?.project)
         rule.onNodeWithText("Garden").assertIsDisplayed()
     }
+
+    @Test fun thoughtInputLocksImmediatelyWhileCaptureIsWriting() {
+        openExample()
+        rule.onNodeWithContentDescription("Write").performClick()
+        rule.onNodeWithContentDescription("Thought").performTextInput("initial thought")
+        // Click Add to Inbox WITHOUT settling the worker (well before 180ms visual busy delay).
+        rule.onNode(hasText("Add to Inbox") and hasClickAction()).performClick()
+        rule.waitForIdle()
+        assertTrue(editor.busy)
+        val isEditable = rule.onNodeWithContentDescription("Thought")
+            .fetchSemanticsNode().config.getOrNull(SemanticsProperties.IsEditable)
+        assertEquals(false, isEditable)
+        rule.runOnIdle { editor.inbox.type("initial thought extra words") }
+        assertEquals("initial thought", editor.inbox.input.text.toString())
+        settle()
+        assertNull(editor.inbox.thought)
+        rule.onNodeWithText("initial thought").assertIsDisplayed()
+        rule.onNodeWithText("extra words", substring = true).assertDoesNotExist()
+    }
+
+    @Test fun formAndReviewInputsLockImmediatelyWhileSubmitting() {
+        openExample()
+        val id = editor.session.board!!.inbox.first().expected.noteId
+        rule.runOnIdle { editor.navigator.openEntry(id) }
+        settle()
+        rule.onNode(hasText("Project ·", substring = true)).performClick()
+        rule.onNodeWithText("Garden").performClick()
+        rule.onNodeWithText("Title").performTextInput("Saplings")
+        // Click Create task WITHOUT settling the worker.
+        rule.onNode(hasText("Create task") and hasClickAction()).performClick()
+        rule.waitForIdle()
+        assertTrue(editor.busy)
+        val reviewEditable = rule.onNodeWithText("Title")
+            .fetchSemanticsNode().config.getOrNull(SemanticsProperties.IsEditable)
+        assertEquals(false, reviewEditable)
+        settle()
+
+        // New project form locks immediately while submitting.
+        rule.runOnIdle { editor.forms.propose(FormKind.Project) }
+        settle()
+        rule.onNodeWithText("Name").performTextInput("Orchard")
+        rule.onNode(hasText("Create project") and hasClickAction()).performClick()
+        rule.waitForIdle()
+        assertTrue(editor.busy)
+        val formEditable = rule.onNodeWithText("Name")
+            .fetchSemanticsNode().config.getOrNull(SemanticsProperties.IsEditable)
+        assertEquals(false, formEditable)
+        settle()
+    }
 }

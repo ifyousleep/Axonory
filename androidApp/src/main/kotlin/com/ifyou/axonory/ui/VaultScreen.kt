@@ -198,7 +198,7 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
     val tall = windowSizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
     val wide = windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
     BusyProvider(editor) {
-        editor.trash.state.removing?.let { RemovalDialog(it, !LocalVisualBusy.current, editor.trash::send) }
+        editor.trash.state.removing?.let { RemovalDialog(it, !editor.busy, editor.trash::send) }
         editor.projects.asking?.let { asking ->
             ProjectQuestion(
                 asking,
@@ -312,7 +312,7 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
                                 { newVaultState.value = it },
                                 { newVaultState.value = null },
                             ) {
-                                placePicker.launch(DOCUMENTS_TREE_URI)
+                                if (!editor.busy) placePicker.launch(DOCUMENTS_TREE_URI)
                             }
                         }
                     }
