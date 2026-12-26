@@ -1,6 +1,8 @@
 package com.ifyou.axonory.knowledge
 
-import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.vault.Paths
+import com.ifyou.axonory.vault.Version
+import com.ifyou.axonory.vault.nfc
 import kotlin.native.HiddenFromObjC
 
 /** These break a line of YAML or disappear from it. */

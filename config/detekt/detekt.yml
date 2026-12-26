@@ -39,7 +39,7 @@ exceptions:
   SwallowedException:
     active: false
   InstanceOfCheckForException:
-    active: false
+    active: true
 
 naming:
   active: false
@@ -57,7 +57,7 @@ potential-bugs:
 style:
   active: true
   ForbiddenComment:
-    active: false
+    active: true
   MagicNumber:
     active: false
   MaxLineLength:
@@ -93,14 +93,14 @@ style:
   TrailingWhitespace:
     active: true
   OptionalAbstractKeyword:
-    active: false
+    active: true
   UnusedParameter:
-    active: false
+    active: true
   FunctionOnlyReturningConstant:
     active: false
   UnnecessaryInnerClass:
-    active: false
+    active: true
   MayBeConstant:
-    active: false
+    active: true
   StringShouldBeRawString:
     active: true

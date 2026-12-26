@@ -1,6 +1,7 @@
 package com.ifyou.axonory.knowledge
 
-import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.vault.Version
+import com.ifyou.axonory.vault.nfc
 import kotlin.native.HiddenFromObjC
 
 public sealed class Property {
