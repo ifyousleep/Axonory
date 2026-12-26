@@ -53,6 +53,8 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for module responsibilities, 
 | `core/data` | `WorkingVault`, SBV registry, Markdown/YAML frontmatter parser, draft recovery, import/export |
 | `core/contract` | Shared test contracts (`StoreContract`, `WriterContract`, `MemoryStore`, benchmarks) |
 | `shared` | Aggregator module exporting `VaultCore.framework` for macOS and localized `TextBundle` (`EN` / `RU`) |
+| `android:designsystem` | Compose theme, typography, shapes and insets |
+| `android:storage` | Private and demo file adapters |
 | `androidApp` | Native Android app (Kotlin, Jetpack Compose, Material 3, Metro DI, Nav3, Predictive Back) |
 | `macosApp` | Native macOS app (Swift 6, SwiftUI, AppKit, SwiftPM manifest `Package.swift`, bundler `build.sh`) |
 | `config/detekt` | Detekt 2.x static analysis configuration |
@@ -100,6 +102,10 @@ You can also open `macosApp/Package.swift` in Xcode after linking the debug `Vau
 ./gradlew :shared:linkDebugFrameworkMacosArm64
 open macosApp/Package.swift
 ```
+
+## Engineering and releases
+
+See the [architecture decisions](docs/adr/0001-editor-and-boundaries.md), [contributor workflow](CONTRIBUTING.md) and [changelog](CHANGELOG.md). Tagged builds run both platform checks before packaging and publish SHA-256 checksums. The APK is unsigned and requires signing before installation. The macOS archive is ad-hoc signed without notarization.
 
 ## Roadmap
 

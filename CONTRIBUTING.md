@@ -42,6 +42,10 @@ Axonory enforces module and layer boundaries via the Gradle task `checkBoundarie
 
 ## Running Checks Before a PR
 
+Run `./scripts/check.sh` for the local verification suite with JDK 21 or the Android Studio JBR. It runs JVM coverage, Android checks and unsigned release packaging on all hosts. On Apple Silicon it also checks the domain ABI, Kotlin/Native tests, localization tables and both Swift test suites. See [ADR 0001](docs/adr/0001-editor-and-boundaries.md) before changing save or conflict handling.
+
+For a faster debug build, use the commands below.
+
 ```sh
 # Gradle boundaries, Detekt, KMP tests (JVM + macOS arm64), Android tests, lint, and debug build
 ./gradlew --parallel checkBoundaries :detekt :shared:allTests :androidApp:testDebugUnitTest :androidApp:lintDebug :androidApp:assembleDebug

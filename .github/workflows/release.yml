@@ -7,10 +7,14 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  verify:
+    uses: ./.github/workflows/check.yml
+
   build-android:
+    needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -24,10 +28,12 @@ jobs:
         run: ./gradlew :androidApp:assembleRelease
       - uses: actions/upload-artifact@v7
         with:
+          if-no-files-found: error
           name: axonory-android-unsigned
           path: androidApp/build/outputs/apk/release/*.apk
 
   build-macos:
+    needs: verify
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
@@ -44,20 +50,30 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent Axonory.app Axonory-macOS-arm64.zip
       - uses: actions/upload-artifact@v7
         with:
+          if-no-files-found: error
           name: axonory-macos-arm64
           path: macosApp/build/Axonory-macOS-arm64.zip
 
   publish-release:
+    permissions:
+      contents: write
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [build-android, build-macos]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v8
         with:
+          pattern: axonory-*
           path: artifacts
+          merge-multiple: true
+      - name: Record release checksums
+        working-directory: artifacts
+        run: sha256sum -- *.apk *.zip > SHA256SUMS
       - uses: softprops/action-gh-release@v3
         with:
           files: |
-            artifacts/axonory-android-unsigned/*.apk
-            artifacts/axonory-macos-arm64/*.zip
+            artifacts/*.apk
+            artifacts/*.zip
+            artifacts/SHA256SUMS
+          fail_on_unmatched_files: true
           generate_release_notes: true
