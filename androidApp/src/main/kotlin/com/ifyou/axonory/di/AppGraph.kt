@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import com.ifyou.axonory.AppStringResolver
 import com.ifyou.axonory.ResourceAppStrings
 import com.ifyou.axonory.files.AppearancePreferences
+import com.ifyou.axonory.files.DataStoreVaultPreferences
+import com.ifyou.axonory.files.VaultPreferences
 import com.ifyou.axonory.files.Vaults
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.DependencyGraph
@@ -30,6 +32,12 @@ annotation class WriterDispatcher
 @Qualifier
 annotation class WriterScope
 
+@Qualifier
+annotation class AppCoroutineScope
+
+@Qualifier
+annotation class VaultPrefsScope
+
 @Inject
 @ContributesBinding(AppScope::class)
 @SingleIn(AppScope::class)
@@ -50,11 +58,37 @@ internal interface AppGraph : ViewModelGraph {
 
     @Provides
     @SingleIn(AppScope::class)
-    fun provideVaults(appContext: Context, strings: AppStringResolver): Vaults = Vaults.create(appContext, strings)
+    @AppCoroutineScope
+    fun provideAppCoroutineScope(): CoroutineScope =
+        CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Provides
     @SingleIn(AppScope::class)
-    fun provideAppearancePreferences(appContext: Context): AppearancePreferences = AppearancePreferences(appContext)
+    @VaultPrefsScope
+    fun provideVaultPrefsScope(): CoroutineScope =
+        CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideVaultPreferences(
+        appContext: Context,
+        @VaultPrefsScope scope: CoroutineScope,
+    ): VaultPreferences = DataStoreVaultPreferences(appContext, scope)
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideVaults(
+        appContext: Context,
+        prefs: VaultPreferences,
+        strings: AppStringResolver,
+    ): Vaults = Vaults.create(appContext, prefs, strings)
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideAppearancePreferences(
+        appContext: Context,
+        @AppCoroutineScope scope: CoroutineScope,
+    ): AppearancePreferences = AppearancePreferences(appContext, scope)
 
     @Provides
     @SingleIn(AppScope::class)

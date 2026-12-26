@@ -8,8 +8,6 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -33,12 +31,13 @@ internal data class AppearanceSettings(
 /** Reactive DataStore-backed appearance settings for theme, Material You dynamic colors, and editor font size. */
 internal class AppearancePreferences(
     private val dataStore: DataStore<Preferences>,
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val scope: CoroutineScope,
 ) {
-    constructor(context: Context) : this(
+    constructor(context: Context, scope: CoroutineScope) : this(
         dataStore = PreferenceDataStoreFactory.create(
             produceFile = { context.noBackupFilesDir.resolve("appearance.preferences_pb") },
         ),
+        scope = scope,
     )
 
     val settings: StateFlow<AppearanceSettings> = dataStore.data

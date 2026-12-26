@@ -77,8 +77,8 @@ internal class Vaults(
         demo: (drafts: File) -> Browser,
     ) : this(prefs, home, resolver, example, SafFolderAccess(resolver, strings), strings, demo)
     companion object {
-        fun create(context: Context, strings: AppStringResolver): Vaults = Vaults(
-            prefs = DataStoreVaultPreferences(context),
+        fun create(context: Context, prefs: VaultPreferences, strings: AppStringResolver): Vaults = Vaults(
+            prefs = prefs,
             home = context.noBackupFilesDir,
             resolver = { context.contentResolver },
             strings = strings,
