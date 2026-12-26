@@ -1,0 +1,205 @@
+package com.ifyou.axonory.ui.projects
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import com.ifyou.axonory.R
+import com.ifyou.axonory.designsystem.BlockRow
+import com.ifyou.axonory.designsystem.Space
+import com.ifyou.axonory.designsystem.end
+import com.ifyou.axonory.designsystem.path
+import com.ifyou.axonory.forms.FormKind
+import com.ifyou.axonory.knowledge.projects
+import com.ifyou.axonory.texts.NoteRow
+import com.ifyou.axonory.texts.folderTitle
+import com.ifyou.axonory.texts.looseRows
+import com.ifyou.axonory.texts.noteRows
+import com.ifyou.axonory.ui.ReturnFocus
+import com.ifyou.axonory.ui.Returning
+import com.ifyou.axonory.ui.common.AppIcon
+import com.ifyou.axonory.ui.common.BEHIND_FAB
+import com.ifyou.axonory.ui.common.CreateFab
+import com.ifyou.axonory.ui.common.EmptyState
+import com.ifyou.axonory.ui.common.Heading
+import com.ifyou.axonory.ui.common.Notice
+import com.ifyou.axonory.ui.common.PageTitle
+import com.ifyou.axonory.ui.common.RowText
+import com.ifyou.axonory.ui.common.icon
+import com.ifyou.axonory.ui.common.inset
+import com.ifyou.axonory.ui.common.tint
+import com.ifyou.axonory.views.Backlog
+
+@Composable
+internal fun NotesPage(board: Backlog, project: String, enabled: Boolean, back: Returning, actions: ProjectActions) {
+    var chosen by rememberSaveable { mutableStateOf<String?>(null) }
+    val tag = chosen.takeIf { it in board.tags }
+    val groups = remember(board, tag) { board.filed(tag).map { it.folder to noteRows(it.notes) } }
+    val about = remember(board) { noteRows(board.projectNotes.filter { it.project == project }) }
+    val described = tag == null && about.isNotEmpty()
+    val headed = groups.size > 1 || described
+    val list = rememberLazyListState()
+    val focus = remember { FocusRequester() }
+    fun returned(row: NoteRow) = if (row.note.version.noteId == back.origin) Modifier.focusRequester(focus) else Modifier
+    ReturnFocus(back, list, focus, { it }) { id ->
+        val order = buildList<String?> {
+            repeat(2 + listOf(board.destination == null, board.tags.isNotEmpty(), described).count { it }) { add(null) }
+            if (described) about.forEach { add(it.note.version.noteId) }
+            for ((_, rows) in groups) {
+                if (headed) add(null)
+                rows.forEach { add(it.note.version.noteId) }
+            }
+        }
+        order.indexOf(id).takeIf { it >= 0 }
+    }
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            list,
+            contentPadding = PaddingValues(bottom = BEHIND_FAB),
+            verticalArrangement = Arrangement.spacedBy(Space.joint),
+        ) {
+            projectHead(board, project, notes = true, enabled, actions)
+            if (board.tags.isNotEmpty()) {
+                item(key = "/tags") {
+                    Row(
+                        Modifier
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = Space.l)
+                            .padding(top = Space.s)
+                            .selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(Space.s),
+                    ) {
+                        FilterChip(tag == null, { chosen = null }, { Text(stringResource(R.string.projects_tag_all)) })
+                        board.tags.forEach { name ->
+                            FilterChip(tag == name, { chosen = if (tag == name) null else name }, { Text("#$name") })
+                        }
+                    }
+                }
+            }
+            if (described) {
+                item(key = "/about") { Heading(stringResource(R.string.projects_description_heading)) }
+                itemsIndexed(about, key = { _, row -> row.note.version.noteId }) { index, row ->
+                    NoteLine(
+                        NoteRow(row.note, row.title, row.note.path),
+                        index,
+                        about.size,
+                        enabled,
+                        actions.openNote,
+                        returned(row),
+                        R.drawable.projects,
+                    )
+                }
+            }
+            for ((folder, rows) in groups) {
+                if (headed) {
+                    item(key = "/folder/$folder") {
+                        val groupTitle = if (groups.size > 1) folderTitle(folder) else stringResource(R.string.projects_notes_heading)
+                        Heading("$groupTitle · ${rows.size}")
+                    }
+                }
+                itemsIndexed(rows, key = { _, row -> row.note.version.noteId }) { index, row ->
+                    NoteLine(row, index, rows.size, enabled, actions.openNote, returned(row))
+                }
+            }
+            if (groups.isEmpty()) {
+                item(key = "/empty") {
+                    EmptyState(
+                        R.drawable.file,
+                        stringResource(R.string.projects_no_notes),
+                        subtitle = if (board.destination != null) {
+                            stringResource(R.string.projects_no_notes_add).trim()
+                        } else {
+                            null
+                        },
+                    )
+                }
+            }
+            end()
+        }
+        if (board.destination != null && enabled) {
+            CreateFab(stringResource(R.string.notes_add_label)) { actions.propose(FormKind.Note, "") }
+        }
+    }
+}
+
+@Composable
+internal fun LoosePage(board: Backlog, enabled: Boolean, back: Returning, actions: ProjectActions) {
+    val rows = remember(board) { looseRows(board.loose) }
+    val list = rememberLazyListState()
+    val focus = remember { FocusRequester() }
+    ReturnFocus(back, list, focus, { it }) { id -> rows.indexOfFirst { it.note.version.noteId == id }.takeIf { it >= 0 }?.plus(1) }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        list,
+        contentPadding = PaddingValues(bottom = Space.xl),
+        verticalArrangement = Arrangement.spacedBy(Space.joint),
+    ) {
+        item {
+            PageTitle(stringResource(R.string.projects_loose_title))
+            Notice(stringResource(if (rows.isEmpty()) R.string.projects_loose_empty else R.string.projects_loose_hint))
+        }
+        itemsIndexed(rows, key = { _, row -> row.note.version.noteId }) { index, row ->
+            val returned = if (row.note.version.noteId == back.origin) Modifier.focusRequester(focus) else Modifier
+            NoteLine(row, index, rows.size, enabled, actions.openNote, returned) {
+                if (row.note.assignable) {
+                    IconButton({ actions.askProject(row.note.version) }, enabled = enabled) {
+                        Icon(painterResource(R.drawable.projects), stringResource(R.string.projects_assign_cd, row.title))
+                    }
+                }
+            }
+        }
+        end()
+    }
+}
+
+@Composable
+private fun NoteLine(
+    row: NoteRow,
+    index: Int,
+    count: Int,
+    enabled: Boolean,
+    open: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    icon: Int = R.drawable.file,
+    action: (@Composable () -> Unit)? = null,
+) {
+    BlockRow(
+        index,
+        count,
+        inset.then(modifier),
+        { open(row.note.path) },
+        enabled,
+    ) {
+        AppIcon(icon, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        RowText(row.title, row.detail, lines = 3)
+        if (action != null) action() else AppIcon(R.drawable.next, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}

@@ -173,7 +173,7 @@ class EditorTest {
         did { navigator.turn(Area.FILES) }
         assertTrue(names().isNotEmpty())
         did { inbox.startThought() }
-        editor.inbox.type(TextFieldValue("не ждёт"))
+        editor.inbox.type("не ждёт")
         did { inbox.capture() }
         assertNull(editor.inbox.thought)
         did { navigator.turn(Area.INBOX) }
@@ -448,7 +448,7 @@ class EditorTest {
 
     private fun capture(text: String): String {
         did { inbox.startThought() }
-        editor.inbox.type(TextFieldValue(text))
+        editor.inbox.type(text)
         did { inbox.capture() }
         assertNull(editor.inbox.thought)
         return requireNotNull(editor.session.captured)
@@ -520,7 +520,7 @@ class EditorTest {
 
     @Test fun failedCaptureKeepsTheTextAndRepeatsTheSameNote() {
         did { inbox.startThought() }
-        editor.inbox.type(TextFieldValue("Мысль"))
+        editor.inbox.type("Мысль")
         val root = home.resolve("Working/$id")
         assertTrue(root.setWritable(false))
         did { inbox.capture() }

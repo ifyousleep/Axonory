@@ -9,7 +9,11 @@ kotlin {
         }
     }
     compilerOptions {
-        optIn.addAll("kotlin.experimental.ExperimentalObjCRefinement", "com.ifyou.axonory.workflow.RunsCommands")
+        optIn.addAll(
+            "kotlin.experimental.ExperimentalObjCRefinement",
+            "com.ifyou.axonory.presentation.FeatureModule",
+            "com.ifyou.axonory.workflow.RunsCommands",
+        )
     }
     sourceSets {
         commonMain {

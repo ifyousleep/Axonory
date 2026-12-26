@@ -51,12 +51,12 @@ import androidx.window.core.layout.WindowSizeClass
 import com.ifyou.axonory.R
 import com.ifyou.axonory.files.AppearancePreferences
 import com.ifyou.axonory.files.DOCUMENTS_TREE_URI
-import com.ifyou.axonory.ui.forms.CreationScreen
-import com.ifyou.axonory.ui.forms.PathScreen
+import com.ifyou.axonory.forms.FormKind
+import com.ifyou.axonory.ui.forms.FormScreen
 import com.ifyou.axonory.ui.inbox.CaptureScreen
 import com.ifyou.axonory.ui.inbox.ReviewScreen
 import com.ifyou.axonory.ui.notes.FilePreview
-import com.ifyou.axonory.ui.notes.NoteEditor
+import com.ifyou.axonory.ui.notes.NoteScreen
 import com.ifyou.axonory.ui.projects.ProjectQuestion
 import com.ifyou.axonory.ui.projects.ProjectScreen
 import com.ifyou.axonory.ui.projects.TaskCardScreen
@@ -132,7 +132,14 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
         export = { exportPicker.launch(null) },
     )
     editor.trash.state.removing?.let { RemovalDialog(it, enabled, editor.trash::send) }
-    editor.projects.asking?.let { ProjectQuestion(editor, it) }
+    editor.projects.asking?.let { asking ->
+        ProjectQuestion(
+            asking,
+            editor.projects::keep,
+            create = { id -> editor.forms.propose(FormKind.Project, assign = id) },
+            assign = editor.projects::assign,
+        )
+    }
     editor.vaults.loss?.let { VaultLossDialog(editor.vaults, it) { actions.create(true) } }
     val place = editor.session.place
     val lists = key(editor.session.own?.identity) { rememberSaveableStateHolder() }
@@ -221,20 +228,16 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
                 entry<ScreenKey.NoteEditor>(metadata = TwoPaneScene.detailPane()) { key ->
                     if (key == sourceFile && taskCardId != null) {
                         FilePreview(key.path, editor.notes.preview(taskCardId))
-                    } else if (doc != null && key.path == doc.id.path && key.sessionId == editor.notes.opened) {
-                        NoteEditor(editor, doc, beside = panes)
+                    } else {
+                        NoteScreen(editor, key, beside = panes)
                     }
                 }
                 entry<ScreenKey.Trash> { TrashScreen(editor) }
-                entry<ScreenKey.Form> {
-                    form?.let { if (it.plain) PathScreen(editor, it) else CreationScreen(editor, it) }
-                }
-                entry<ScreenKey.Capture> {
-                    thought?.let { CaptureScreen(editor, it) }
-                }
+                entry<ScreenKey.Form> { FormScreen(editor) }
+                entry<ScreenKey.Capture> { CaptureScreen(editor) }
                 entry<ScreenKey.NewVault> {
-                    name?.let { current ->
-                        NewVaultScreen(current, copying, editor.busy, { newVault = it }, { newVault = null }) {
+                    Lasting(newVault) { current, live ->
+                        NewVaultScreen(current, copying, editor.busy || !live, { newVault = it }, { newVault = null }) {
                             placePicker.launch(DOCUMENTS_TREE_URI)
                         }
                     }

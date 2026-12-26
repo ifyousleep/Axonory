@@ -132,8 +132,7 @@ class WriterTest {
         writer.whenIdle {
             { _ ->
                 {
-                    events.add("old")
-                    Unit
+                    events += "old"
                 }
             }
         }
@@ -142,8 +141,7 @@ class WriterTest {
         writer.whenIdle {
             { _ ->
                 {
-                    events.add("new")
-                    Unit
+                    events += "new"
                 }
             }
         }

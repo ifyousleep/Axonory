@@ -1,5 +1,6 @@
 package com.ifyou.axonory.trash
 
+import com.ifyou.axonory.contract.TestWindow
 import com.ifyou.axonory.knowledge.TaskStatus
 import com.ifyou.axonory.presentation.Attempt
 import com.ifyou.axonory.vault.Version
@@ -7,9 +8,9 @@ import com.ifyou.axonory.views.BoardController
 import com.ifyou.axonory.window.Pick
 import com.ifyou.axonory.window.Place
 import com.ifyou.axonory.window.Route
-import com.ifyou.axonory.window.TestWindow
 import com.ifyou.axonory.window.WindowLabel
 import com.ifyou.axonory.window.rows
+import com.ifyou.axonory.window.run
 import com.ifyou.axonory.workflow.ChangeStatus
 import com.ifyou.axonory.workflow.Delete
 import com.ifyou.axonory.workflow.Purge

@@ -1,5 +1,7 @@
 package com.ifyou.axonory.window
 
+import com.ifyou.axonory.contract.Shelf
+import com.ifyou.axonory.contract.TestWindow
 import com.ifyou.axonory.knowledge.TaskStatus
 import com.ifyou.axonory.presentation.Attempt
 import com.ifyou.axonory.workflow.AssignProject

@@ -1,10 +1,10 @@
 package com.ifyou.axonory.window
 
-import com.ifyou.axonory.inbox.InboxContext
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.knowledge.NoteKind
 import com.ifyou.axonory.vault.Item
 import com.ifyou.axonory.vault.Problem
+import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.views.Backlog
 import com.ifyou.axonory.views.BoardResult
 import com.ifyou.axonory.workflow.TrashList
@@ -51,9 +51,9 @@ data class WindowState(
     /** The last place in every part of the window. */
     val last: Map<Area, Place> = emptyMap(),
     /** Null until the lists are read, and when they cannot be. */
-    override val board: Backlog? = null,
+    val board: Backlog? = null,
     /** The project that the lists were read for. */
-    override val scope: String? = null,
+    val scope: String? = null,
     /** Why there are no lists. */
     val failure: BoardResult? = null,
     /** Why the vault refused the last command, when it is known. */
@@ -83,8 +83,12 @@ data class WindowState(
     val revealed: String? = null,
     /** The lists stay in sight next to the open row. Otherwise a row takes the whole window. */
     val columns: Boolean = true,
-) : InboxContext {
-    override val portable get() = vault?.portable == true
+) {
+    val portable get() = vault?.portable == true
+
+    /** Projects with a single valid description. Only they take notes and tasks. */
+    val receivers: List<String> get() = board?.destinations.orEmpty().mapNotNull { it.project }
+    fun receiving(project: String): Version? = board?.destinations?.find { it.project == project }?.version
     val working get() = vault?.working == true
     val folder get() = ((place?.route ?: Route.Inbox) as? Route.Folder ?: last[Area.FILES]?.route as? Route.Folder)?.path.orEmpty()
 

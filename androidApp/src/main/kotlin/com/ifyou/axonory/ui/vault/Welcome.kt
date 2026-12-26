@@ -8,26 +8,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -36,32 +31,25 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.compose.NavigationBackHandler
-import androidx.navigationevent.compose.rememberNavigationEventState
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.BlockRow
 import com.ifyou.axonory.designsystem.IconPlate
 import com.ifyou.axonory.designsystem.Panel
 import com.ifyou.axonory.designsystem.Space
-import com.ifyou.axonory.designsystem.aboveBar
 import com.ifyou.axonory.designsystem.end
-import com.ifyou.axonory.forms.FormKind
-import com.ifyou.axonory.ui.Editor
+import com.ifyou.axonory.files.FolderLink
 import com.ifyou.axonory.ui.common.AppIcon
 import com.ifyou.axonory.ui.common.Banner
+import com.ifyou.axonory.ui.common.PreviewPage
 import com.ifyou.axonory.ui.common.RowText
-import com.ifyou.axonory.ui.common.ScreenTopBar
+import com.ifyou.axonory.ui.common.ThemePreviews
 import com.ifyou.axonory.ui.common.icon
-import com.ifyou.axonory.ui.common.inset
-import com.ifyou.axonory.vault.FolderNames
+import com.ifyou.axonory.ui.projects.projects
 
 /** The first launch, and every launch that finds no vault to open. */
 @Composable
-internal fun Welcome(editor: Editor, actions: VaultActions) {
+internal fun Welcome(message: String, links: Map<String, FolderLink>, ids: List<String>, actions: WelcomeActions) {
     Box(Modifier.fillMaxSize(), Alignment.TopCenter) {
         LazyColumn(
             Modifier.widthIn(max = 580.dp),
@@ -95,9 +83,9 @@ internal fun Welcome(editor: Editor, actions: VaultActions) {
                     )
                 }
             }
-            if (editor.message.isNotEmpty()) {
+            if (message.isNotEmpty()) {
                 item {
-                    Banner(editor.message)
+                    Banner(message)
                 }
             }
             item {
@@ -108,10 +96,10 @@ internal fun Welcome(editor: Editor, actions: VaultActions) {
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Button({ actions.create(false) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Button(actions.create, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.welcome_create_new))
                     }
-                    FilledTonalButton(actions.open, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    FilledTonalButton(actions.openFolder, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.welcome_open_existing))
                     }
                     Text(
@@ -129,11 +117,11 @@ internal fun Welcome(editor: Editor, actions: VaultActions) {
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    FilledTonalButton(editor.vaults::openExample, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    FilledTonalButton(actions.sample, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.welcome_create_sample))
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                        OutlinedButton({ editor.vaults.open(null) }, Modifier.weight(1f)) {
+                        OutlinedButton({ actions.open(null) }, Modifier.weight(1f)) {
                             Text(stringResource(R.string.welcome_try_editor))
                         }
                         TextButton(actions.import, Modifier.weight(1f)) {
@@ -142,7 +130,7 @@ internal fun Welcome(editor: Editor, actions: VaultActions) {
                     }
                 }
             }
-            if (editor.vaults.links.isNotEmpty() || editor.vaults.ids.isNotEmpty()) {
+            if (links.isNotEmpty() || ids.isNotEmpty()) {
                 item {
                     Text(
                         stringResource(R.string.welcome_existing_heading),
@@ -152,20 +140,32 @@ internal fun Welcome(editor: Editor, actions: VaultActions) {
                     )
                 }
             }
-            items(editor.vaults.links.entries.toList(), key = { it.key }) { (id, link) ->
+            items(links.entries.toList(), key = { it.key }) { (id, link) ->
                 Known(link.name, link.displayPath(stringResource(R.string.internal_storage_prefix)), true, {
-                    editor.vaults.askRemoval(id)
-                }) { editor.vaults.open(id) }
+                    actions.remove(id)
+                }) { actions.open(id) }
             }
-            items(editor.vaults.ids, key = { it }) { id ->
+            items(ids, key = { it }) { id ->
                 Known(stringResource(R.string.vault_name, id.take(8)), stringResource(R.string.vault_private_location), false, {
-                    editor.vaults.askRemoval(id)
-                }) { editor.vaults.open(id) }
+                    actions.remove(id)
+                }) { actions.open(id) }
             }
             end()
         }
     }
 }
+
+/** What the first launch offers. */
+@Immutable
+internal class WelcomeActions(
+    val create: () -> Unit = {},
+    val openFolder: () -> Unit = {},
+    val import: () -> Unit = {},
+    val sample: () -> Unit = {},
+    /** Null opens the demo. */
+    val open: (id: String?) -> Unit = {},
+    val remove: (id: String) -> Unit = {},
+)
 
 @Composable
 private fun Known(title: String, place: String, linked: Boolean, remove: () -> Unit, action: () -> Unit) {
@@ -184,75 +184,6 @@ private fun CardHeader(icon: Int, text: String, accent: Boolean) {
     }
 }
 
-/** The name comes first: the system picker can only choose the place. */
+@ThemePreviews
 @Composable
-internal fun NewVaultScreen(name: String, copy: Boolean, busy: Boolean, change: (String) -> Unit, close: () -> Unit, choose: () -> Unit) {
-    val backState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
-    NavigationBackHandler(state = backState, onBackCompleted = close)
-    val value = name.trim()
-    val problem = when {
-        name.isEmpty() -> null
-        value.isEmpty() -> stringResource(R.string.vault_name_empty)
-        !FolderNames.valid(value) || value.encodeToByteArray().size > 120 -> stringResource(R.string.vault_name_invalid)
-        else -> null
-    }
-    val ready = value.isNotEmpty() && problem == null && !busy
-    Column(Modifier.fillMaxSize().aboveBar()) {
-        ScreenTopBar(
-            stringResource(if (copy) R.string.vault_new_copy_title else R.string.vault_new_title),
-            enabled = true,
-            close = true,
-            back = close,
-        )
-        Column(
-            Modifier.widthIn(max = 580.dp).verticalScroll(rememberScrollState()).padding(Space.l),
-            Arrangement.spacedBy(Space.l),
-        ) {
-            OutlinedTextField(
-                name, change, Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.vault_name_label)) },
-                singleLine = true,
-                shape = MaterialTheme.shapes.medium,
-                isError = problem != null,
-                supportingText = { problem?.let { Text(it) } },
-                keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
-                keyboardActions = KeyboardActions { if (ready) choose() },
-            )
-            val folderSuffix = if (value.isEmpty() || problem != null) "" else " \"$value\""
-            Panel {
-                Text(stringResource(R.string.vault_pick_place_hint, folderSuffix), style = MaterialTheme.typography.bodyMedium)
-                if (copy) {
-                    Text(
-                        stringResource(R.string.vault_copy_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            Button(choose, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = ready) {
-                Text(stringResource(R.string.vault_choose_place))
-            }
-        }
-    }
-}
-
-/** An empty vault offers the first step instead of an empty list. */
-@Composable
-internal fun FirstStep(editor: Editor) {
-    Panel(inset.padding(vertical = Space.s), spacing = Arrangement.spacedBy(Space.m)) {
-        Text(stringResource(R.string.first_step_title), style = MaterialTheme.typography.titleLarge)
-        editor.session.own?.location?.let {
-            Text(
-                stringResource(R.string.first_step_folder, it.displayPath(stringResource(R.string.internal_storage_prefix))),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Button({ editor.forms.propose(FormKind.Project) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !editor.busy) {
-            Text(stringResource(R.string.first_step_create_project))
-        }
-        FilledTonalButton({ editor.inbox.startThought() }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !editor.busy) {
-            Text(stringResource(R.string.first_step_capture))
-        }
-    }
-}
+private fun WelcomePreview() = PreviewPage { Welcome("", emptyMap(), listOf("7b1f4c52-3f0e"), WelcomeActions()) }

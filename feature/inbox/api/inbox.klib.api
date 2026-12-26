@@ -6,19 +6,6 @@
 // - Show declarations: true
 
 // Library unique name: <Axonory.feature:inbox>
-abstract interface com.ifyou.axonory.inbox/InboxContext { // com.ifyou.axonory.inbox/InboxContext|null[0]
-    abstract val board // com.ifyou.axonory.inbox/InboxContext.board|{}board[0]
-        abstract fun <get-board>(): com.ifyou.axonory.views/Backlog? // com.ifyou.axonory.inbox/InboxContext.board.<get-board>|<get-board>(){}[0]
-    abstract val portable // com.ifyou.axonory.inbox/InboxContext.portable|{}portable[0]
-        abstract fun <get-portable>(): kotlin/Boolean // com.ifyou.axonory.inbox/InboxContext.portable.<get-portable>|<get-portable>(){}[0]
-    abstract val scope // com.ifyou.axonory.inbox/InboxContext.scope|{}scope[0]
-        abstract fun <get-scope>(): kotlin/String? // com.ifyou.axonory.inbox/InboxContext.scope.<get-scope>|<get-scope>(){}[0]
-    open val receivers // com.ifyou.axonory.inbox/InboxContext.receivers|{}receivers[0]
-        open fun <get-receivers>(): kotlin.collections/List<kotlin/String> // com.ifyou.axonory.inbox/InboxContext.receivers.<get-receivers>|<get-receivers>(){}[0]
-
-    open fun receiving(kotlin/String): com.ifyou.axonory.vault/Version? // com.ifyou.axonory.inbox/InboxContext.receiving|receiving(kotlin.String){}[0]
-}
-
 sealed interface com.ifyou.axonory.inbox/InboxIntent { // com.ifyou.axonory.inbox/InboxIntent|null[0]
     final class Compose : com.ifyou.axonory.inbox/InboxIntent { // com.ifyou.axonory.inbox/InboxIntent.Compose|null[0]
         constructor <init>(kotlin/Boolean) // com.ifyou.axonory.inbox/InboxIntent.Compose.<init>|<init>(kotlin.Boolean){}[0]
@@ -133,6 +120,12 @@ final class com.ifyou.axonory.inbox/InboxState { // com.ifyou.axonory.inbox/Inbo
     final fun toString(): kotlin/String // com.ifyou.axonory.inbox/InboxState.toString|toString(){}[0]
 }
 
+final class com.ifyou.axonory.inbox/InboxStore : com.ifyou.axonory.presentation/Feature<com.ifyou.axonory.inbox/InboxIntent, com.ifyou.axonory.inbox/InboxState, com.ifyou.axonory.inbox/InboxLabel> { // com.ifyou.axonory.inbox/InboxStore|null[0]
+    constructor <init>(com.ifyou.axonory.window/WindowStore) // com.ifyou.axonory.inbox/InboxStore.<init>|<init>(com.ifyou.axonory.window.WindowStore){}[0]
+
+    final fun close() // com.ifyou.axonory.inbox/InboxStore.close|close(){}[0]
+}
+
 final class com.ifyou.axonory.inbox/Review { // com.ifyou.axonory.inbox/Review|null[0]
     constructor <init>(com.ifyou.axonory.workflow/Classification = ..., kotlin/String? = ..., kotlin/String = ..., com.ifyou.axonory.knowledge/Priority? = ..., kotlin/String? = ...) // com.ifyou.axonory.inbox/Review.<init>|<init>(com.ifyou.axonory.workflow.Classification;kotlin.String?;kotlin.String;com.ifyou.axonory.knowledge.Priority?;kotlin.String?){}[0]
 
@@ -159,7 +152,7 @@ final class com.ifyou.axonory.inbox/Review { // com.ifyou.axonory.inbox/Review|n
 }
 
 final class com.ifyou.axonory.inbox/Sorting { // com.ifyou.axonory.inbox/Sorting|null[0]
-    constructor <init>(com.ifyou.axonory.inbox/InboxContext, com.ifyou.axonory.inbox/InboxState) // com.ifyou.axonory.inbox/Sorting.<init>|<init>(com.ifyou.axonory.inbox.InboxContext;com.ifyou.axonory.inbox.InboxState){}[0]
+    constructor <init>(com.ifyou.axonory.window/WindowState, com.ifyou.axonory.inbox/InboxState) // com.ifyou.axonory.inbox/Sorting.<init>|<init>(com.ifyou.axonory.window.WindowState;com.ifyou.axonory.inbox.InboxState){}[0]
 
     final fun command(kotlin/String): com.ifyou.axonory.workflow/Triage? // com.ifyou.axonory.inbox/Sorting.command|command(kotlin.String){}[0]
     final fun flaw(com.ifyou.axonory.views/InboxRow): com.ifyou.axonory.forms/PathFlaw? // com.ifyou.axonory.inbox/Sorting.flaw|flaw(com.ifyou.axonory.views.InboxRow){}[0]

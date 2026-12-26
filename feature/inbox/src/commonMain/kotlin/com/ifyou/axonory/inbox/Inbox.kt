@@ -4,23 +4,11 @@ import com.ifyou.axonory.forms.CardRules
 import com.ifyou.axonory.forms.PathFlaw
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.vault.Paths
-import com.ifyou.axonory.vault.Version
-import com.ifyou.axonory.views.Backlog
 import com.ifyou.axonory.views.BoardResult
 import com.ifyou.axonory.views.InboxRow
+import com.ifyou.axonory.window.WindowState
 import com.ifyou.axonory.workflow.Classification
 import com.ifyou.axonory.workflow.Triage
-
-/** The snapshot needed to validate a filing decision. */
-public interface InboxContext {
-    public val board: Backlog?
-    public val scope: String?
-    public val portable: Boolean
-
-    /** Projects with a single valid description. Only they take notes and tasks. */
-    public val receivers: List<String> get() = board?.destinations.orEmpty().mapNotNull { it.project }
-    public fun receiving(project: String): Version? = board?.destinations?.find { it.project == project }?.version
-}
 
 /** An unconfirmed capture. The text stays in the form. */
 public class Unsent(
@@ -96,7 +84,7 @@ public sealed interface InboxLabel {
 }
 
 /** The rows of the Inbox with what the user has chosen for them. */
-public class Sorting(private val window: InboxContext, private val inbox: InboxState) {
+public class Sorting(private val window: WindowState, private val inbox: InboxState) {
     public fun review(id: String): Review {
         val known = window.receivers
         val likely = inbox.receiver?.takeIf { it in known } ?: window.scope?.takeIf { it in known } ?: known.singleOrNull()

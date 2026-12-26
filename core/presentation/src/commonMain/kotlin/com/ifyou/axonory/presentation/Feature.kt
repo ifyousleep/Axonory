@@ -6,6 +6,7 @@ import com.arkivanov.mvikotlin.core.store.Executor
 import com.arkivanov.mvikotlin.core.store.Reducer
 import com.arkivanov.mvikotlin.core.store.Store
 import com.arkivanov.mvikotlin.main.store.DefaultStoreFactory
+import kotlin.native.HiddenFromObjC
 
 /** What a watcher gets back. Once it has stopped, neither states nor labels come and nothing holds the watcher. */
 class Watch internal constructor(private vararg val parts: Disposable) {
@@ -15,6 +16,10 @@ class Watch internal constructor(private vararg val parts: Disposable) {
 /** One function of the window. A screen reads the state and sends intents, only the reducer changes the state.
  * A label happens once and is not kept. Everything here belongs to the main thread. */
 abstract class Feature<Intent : Any, State : Any, Label : Any> internal constructor(private val store: Store<Intent, State, Label>) {
+    /** For the store of a feature module. See engine(). */
+    @FeatureModule
+    protected constructor(engine: Engine<Intent, State, Label>) : this(engine.store)
+
     val state: State get() = store.state
     fun accept(intent: Intent) = store.accept(intent)
 
@@ -25,6 +30,11 @@ abstract class Feature<Intent : Any, State : Any, Label : Any> internal construc
     /** Its window is gone. Every watcher is let go, and a step that is still on its way changes nothing here. */
     open fun close() = store.dispose()
 }
+
+/** A store that is ready to run, without the types of its library. */
+@FeatureModule
+@HiddenFromObjC
+class Engine<Intent : Any, State : Any, Label : Any> internal constructor(internal val store: Store<Intent, State, Label>)
 
 /** Carries out intents. What it has learned goes to the reducer as a message. */
 internal abstract class Steps<Intent : Any, State : Any, Message : Any, Label : Any> : Executor<Intent, Nothing, State, Message, Label> {

@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -39,6 +40,7 @@ import com.ifyou.axonory.files.Demo
 import com.ifyou.axonory.files.Vaults
 import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.files.open
+import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.window.Area
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -94,8 +96,7 @@ class ScreenTest {
     }
 
     /** Edges of letters are rounded differently after a shift. */
-    private fun alike(a: Color, b: Color) =
-        maxOf(abs(a.red - b.red), abs(a.green - b.green), abs(a.blue - b.blue)) < 0.02f
+    private fun alike(a: Color, b: Color) = maxOf(abs(a.red - b.red), abs(a.green - b.green), abs(a.blue - b.blue)) < 0.02f
 
     /** A slow Back gesture that is still held. */
     private fun swipe() {
@@ -260,7 +261,8 @@ class ScreenTest {
 
     /** The list of projects lies under the page and must not be seen through it. */
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @Test fun predictiveBackFromProjectMovesAnOpaquePage() {
+    @Test
+    fun predictiveBackFromProjectMovesAnOpaquePage() {
         openProject()
         fun tab() = rule.onNodeWithText("Backlog · 2", useUnmergedTree = true).fetchSemanticsNode().positionInRoot.x
         val still = rule.onNode(isRoot()).captureToImage().toPixelMap()
@@ -271,7 +273,12 @@ class ScreenTest {
         val shift = (tab() - before).roundToInt()
         assertTrue("the page follows the finger", shift in 1 until moved.width)
         for (y in 0 until moved.height) {
-            for (x in shift + 1 until moved.width) assertTrue("something shows through at ($x, $y)", alike(still[x - shift, y], moved[x, y]))
+            for (x in shift + 1 until moved.width) {
+                assertTrue(
+                    "something shows through at ($x, $y)",
+                    alike(still[x - shift, y], moved[x, y]),
+                )
+            }
         }
         rule.runOnIdle { back.dispatchOnBackCancelled() }
         settle()
@@ -282,20 +289,95 @@ class ScreenTest {
     @Test fun projectKeepsItsRowsWhileItGoesAway() {
         openProject()
         swipe()
-        rule.mainClock.autoAdvance = false
-        rule.runOnUiThread { back.onBackPressed() }
-        repeat(4) {
-            rule.runOnUiThread { threads.settle() }
-            rule.mainClock.advanceTimeByFrame()
+        whileLeaving({ back.onBackPressed() }) {
             rule.onNodeWithText("Retry").assertDoesNotExist()
             rule.onNodeWithText("Plant cedar").assertExists()
         }
-        rule.mainClock.autoAdvance = true
-        settle()
         assertEquals(Area.PROJECTS, editor.session.area)
         assertNull(editor.session.place?.project)
         rule.onNodeWithText("Plant cedar").assertDoesNotExist()
         rule.onNodeWithText("Garden").assertIsDisplayed()
+    }
+
+    /** Runs the first frames in which one page replaces another and looks at both. */
+    private fun whileLeaving(leave: () -> Unit, look: () -> Unit) {
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { leave() }
+        repeat(4) {
+            rule.runOnUiThread { threads.settle() }
+            rule.mainClock.advanceTimeByFrame()
+            look()
+        }
+        rule.mainClock.autoAdvance = true
+        settle()
+    }
+
+    @Test fun noteKeepsItsTitleAndTextWhileItGoesAway() {
+        openExample()
+        (editor.session.storage as WorkingBrowser).vault.create("Fast.md", "Alpha")
+        rule.runOnIdle { editor.navigator.open("Fast.md") }
+        settle()
+        rule.onNode(hasSetTextAction()).assertTextContains("Alpha")
+        val field = SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText)
+        whileLeaving({ editor.navigator.back() }) { rule.onNode(field).assertTextContains("Alpha") }
+        rule.onNode(field).assertDoesNotExist()
+    }
+
+    /** Opens a page, leaves it and looks for the same words in every frame of the way out. */
+    private fun staysWhole(words: String, open: () -> Unit, leave: () -> Unit) {
+        rule.runOnIdle(open)
+        settle()
+        rule.onNodeWithText(words).assertExists()
+        whileLeaving(leave) {
+            rule.onNodeWithText("Retry").assertDoesNotExist()
+            rule.onNodeWithText(words).assertExists()
+        }
+        rule.onNodeWithText(words).assertDoesNotExist()
+    }
+
+    @Test fun formStaysWholeWhileItGoesAway() {
+        openProject()
+        staysWhole("Create task", { editor.forms.propose(FormKind.Task) }, { editor.forms.close() })
+    }
+
+    @Test fun projectAndCardStayWholeWhileTheyGoAway() {
+        openProject()
+        val cedar = editor.session.board!!.openTasks.first { it.note.title == "Plant cedar" }.note
+        staysWhole("Close task", { editor.navigator.openTask("Forest", cedar.version.noteId) }, { editor.navigator.back() })
+        staysWhole("Water maple", {}, { editor.navigator.back() })
+    }
+
+    @Test fun thoughtAndReviewStayWholeWhileTheyGoAway() {
+        openExample()
+        staysWhole(
+            "Купить лейку",
+            {
+                editor.inbox.startThought()
+                editor.inbox.type("Купить лейку")
+            },
+            { editor.inbox.drop() },
+        )
+        val row = editor.session.board!!.inbox.first()
+        staysWhole("Triage", { editor.navigator.openEntry(row.expected.noteId) }, { editor.inbox.leave(row.expected.noteId) })
+    }
+
+    @Test fun filedEntryStaysWholeWhileItGoesAway() {
+        openExample()
+        val id = editor.session.board!!.inbox.first().expected.noteId
+        rule.runOnIdle { editor.navigator.openEntry(id) }
+        settle()
+        rule.runOnIdle { editor.inbox.edit(id) { it.copy(project = "Garden", title = "Саженцы") } }
+        settle()
+        whileLeaving({ editor.inbox.file(id) }) {
+            rule.onNodeWithText("Retry").assertDoesNotExist()
+            rule.onNodeWithText("They promised to share cherry cuttings.", substring = true).assertExists()
+        }
+        assertTrue(editor.session.board!!.inbox.none { it.expected.noteId == id })
+    }
+
+    @Test fun trashStaysWholeWhileItGoesAway() {
+        openExample()
+        staysWhole("Trash is empty.", { editor.navigator.openTrash() }, { editor.navigator.back() })
     }
 
     @Test fun rapidEditorTypingPersistsFullTextOnImmediateSave() {

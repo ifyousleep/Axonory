@@ -6,6 +6,7 @@ kotlin {
     jvm()
     macosArm64()
     compilerOptions {
+        allWarningsAsErrors.set(true)
         optIn.add("kotlin.experimental.ExperimentalObjCRefinement")
     }
     sourceSets.commonTest.dependencies {

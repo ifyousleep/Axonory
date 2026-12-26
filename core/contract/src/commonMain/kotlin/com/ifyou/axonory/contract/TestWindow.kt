@@ -1,12 +1,10 @@
-package com.ifyou.axonory.window
+package com.ifyou.axonory.contract
 
 import com.arkivanov.mvikotlin.core.utils.isAssertOnMainThreadEnabled
 import com.ifyou.axonory.notes.Document
 import com.ifyou.axonory.notes.Notes
 import com.ifyou.axonory.presentation.Attempt
 import com.ifyou.axonory.presentation.Then
-import com.ifyou.axonory.presentation.run
-import com.ifyou.axonory.presentation.store
 import com.ifyou.axonory.storage.FileValue
 import com.ifyou.axonory.storage.ImportSource
 import com.ifyou.axonory.storage.WorkingFiles
@@ -15,12 +13,26 @@ import com.ifyou.axonory.vault.Item
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.views.BoardResult
-import com.ifyou.axonory.workflow.WorkflowCommand
-import kotlin.test.assertEquals
+import com.ifyou.axonory.window.Arrival
+import com.ifyou.axonory.window.Browser
+import com.ifyou.axonory.window.Desk
+import com.ifyou.axonory.window.Door
+import com.ifyou.axonory.window.Found
+import com.ifyou.axonory.window.Go
+import com.ifyou.axonory.window.Idle
+import com.ifyou.axonory.window.Page
+import com.ifyou.axonory.window.Pick
+import com.ifyou.axonory.window.Place
+import com.ifyou.axonory.window.Route
+import com.ifyou.axonory.window.WindowIntent
+import com.ifyou.axonory.window.WindowLabel
+import com.ifyou.axonory.window.WindowStore
+import kotlin.native.HiddenFromObjC
 import kotlin.uuid.Uuid
 
 /** The files of a private vault in memory. */
-internal class Disk(override val identity: String = Uuid.random().toString()) : WorkingFiles {
+@HiddenFromObjC
+class Disk(override val identity: String = Uuid.random().toString()) : WorkingFiles {
     override val visible = false
     val files = mutableMapOf<String, String>()
     var full = false
@@ -35,13 +47,15 @@ internal class Disk(override val identity: String = Uuid.random().toString()) : 
 }
 
 /** A vault cannot make a folder by itself, so it begins with one. */
-internal object Forest : ImportSource {
+@HiddenFromObjC
+object Forest : ImportSource {
     override fun legacy(path: String) = FileValue(null)
     override fun childrenAt(folder: String) = if (folder.isEmpty()) listOf(Item("Лес", true)) else emptyList()
     override fun load(path: String, binary: Boolean) = error(path)
 }
 
-internal class Shelf(val disk: Disk) : Browser {
+@HiddenFromObjC
+class Shelf(val disk: Disk) : Browser {
     val vault = WorkingVault(disk)
     override val key get() = disk.identity
     override val label = "vault"
@@ -50,7 +64,8 @@ internal class Shelf(val disk: Disk) : Browser {
 }
 
 /** The writer of a window, run by hand. It keeps the text of the open note as an app does. */
-internal class TestDesk : Desk {
+@HiddenFromObjC
+class TestDesk : Desk {
     // A test has no main thread of its own.
     init {
         isAssertOnMainThreadEnabled = false
@@ -122,7 +137,8 @@ internal class TestDesk : Desk {
     }
 }
 
-internal class TestWindow(columns: Boolean, private val shelf: Shelf = Shelf(Disk())) {
+@HiddenFromObjC
+class TestWindow(columns: Boolean, private val shelf: Shelf = Shelf(Disk())) {
     val disk = shelf.disk
     val vault = shelf.vault
     val desk = TestDesk()
@@ -134,7 +150,7 @@ internal class TestWindow(columns: Boolean, private val shelf: Shelf = Shelf(Dis
 
     init {
         store.watch({}, { labels += it })
-        if (disk.files.isEmpty()) assertEquals(Status.OK, vault.initialize(Forest).status)
+        if (disk.files.isEmpty()) check(vault.initialize(Forest).status == Status.OK)
     }
 
     fun enter(
@@ -158,10 +174,6 @@ internal class TestWindow(columns: Boolean, private val shelf: Shelf = Shelf(Dis
     fun go(route: Route, pick: Pick? = null, source: Boolean = false, from: Place? = null) =
         send(WindowIntent.Go(Place(route, pick, source, from), null))
     fun back() = send(WindowIntent.Back)
-    fun run(command: WorkflowCommand, to: Place? = null) {
-        store.steps.commands.run(command, to)
-        desk.settle()
-    }
 
     /** Another start of the app. Only the files and the place are left. */
     fun restart(columns: Boolean = state.columns) =

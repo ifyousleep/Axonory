@@ -9,4 +9,5 @@ android {
 
 kotlin {
     explicitApi()
+    compilerOptions { allWarningsAsErrors.set(true) }
 }

@@ -1,13 +1,12 @@
 package com.ifyou.axonory.forms
 
 import com.ifyou.axonory.cards.CardStore
-import com.ifyou.axonory.inbox.store.InboxStore
+import com.ifyou.axonory.contract.TestWindow
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.knowledge.TitleFlaw
 import com.ifyou.axonory.window.Pick
 import com.ifyou.axonory.window.Place
 import com.ifyou.axonory.window.Route
-import com.ifyou.axonory.window.TestWindow
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -20,6 +19,7 @@ class FormStoreTest {
     private lateinit var window: TestWindow
     private lateinit var forms: FormStore
     private val labels = mutableListOf<FormLabel>()
+    private var recent: String? = null
     private val form get() = forms.state.form!!
     private val ready get() = Filling(window.state, form).ready
 
@@ -30,7 +30,7 @@ class FormStoreTest {
             fill()
             enter()
         }
-        forms = FormStore(window.store, CardStore(window.store), InboxStore(window.store), "Без названия")
+        forms = FormStore(window.store, CardStore(window.store), { recent }, "Без названия")
         forms.watch({}, { labels += it })
     }
     private fun send(intent: FormIntent) {
@@ -57,6 +57,21 @@ class FormStoreTest {
             assertEquals("Полить / грядку", window.board.note(id)?.title)
             assertEquals(Place(Route.Project("Сад"), Pick.Card(id).takeIf { columns }), window.place)
         }
+    }
+
+    @Test fun taskGoesWhereTheLastRecordWent() {
+        open()
+        propose(FormKind.Task)
+        assertNull(form.project)
+        recent = "Дом"
+        propose(FormKind.Task)
+        assertEquals("Дом", form.project)
+        recent = "Нет такого"
+        propose(FormKind.Task)
+        assertNull(form.project)
+        recent = "Дом"
+        propose(FormKind.Note)
+        assertNull(form.project)
     }
 
     @Test fun refusalKeepsTheFormAndItsKey() {

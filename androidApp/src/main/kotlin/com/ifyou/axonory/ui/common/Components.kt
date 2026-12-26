@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -124,6 +126,15 @@ internal fun Banner(text: String, modifier: Modifier = Modifier, tone: Tone = To
             Icon(painterResource(R.drawable.warning), contentDescription = null, modifier = Modifier.size(20.dp))
             Text(text, style = MaterialTheme.typography.bodyMedium)
         }
+    }
+}
+
+/** What the window has to say, above a page. A long text scrolls and does not push the page away. */
+@Composable
+internal fun MessageBanner(message: String) {
+    if (message.isEmpty()) return
+    Box(Modifier.fillMaxWidth().heightIn(max = 112.dp).verticalScroll(rememberScrollState())) {
+        Banner(message, inset.padding(vertical = Space.s))
     }
 }
 

@@ -1,0 +1,45 @@
+package com.ifyou.axonory.ui.forms
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.text.input.TextFieldValue
+import com.ifyou.axonory.designsystem.path
+import com.ifyou.axonory.forms.Filling
+import com.ifyou.axonory.forms.Form
+import com.ifyou.axonory.knowledge.KnowledgeNote
+import com.ifyou.axonory.ui.Editor
+import com.ifyou.axonory.ui.Lasting
+import com.ifyou.axonory.ui.projects.receivers
+
+@Composable
+internal fun FormScreen(editor: Editor) {
+    val forms = editor.forms
+    Lasting(forms.form?.let { FormState(it, forms.path, forms.filling(it), forms.refused) }) { state, live ->
+        val form = state.form
+        val actions = remember(editor, form.id) {
+            FormActions({ change -> forms.edit(form, change) }, forms::submit, forms::open, forms::close)
+        }
+        val busy = editor.busy || !live
+        if (form.plain) {
+            PathPage(state, !busy, { forms.type(form, it) }, actions)
+        } else {
+            val board = editor.session.board
+            CreationPage(state, remember(board) { board?.receivers.orEmpty() }, busy, actions)
+        }
+    }
+}
+
+/** A form as it stands: what is filled in, what is wrong with it and why it was refused. */
+@Immutable
+internal class FormState(val form: Form, val path: TextFieldValue, val filling: Filling, val refused: String?)
+
+/** What a form asks for. */
+@Immutable
+internal class FormActions(
+    val edit: ((Form) -> Form) -> Unit = {},
+    val submit: () -> Unit = {},
+    /** Opens what an unconfirmed attempt has made after all. */
+    val open: (KnowledgeNote) -> Unit = {},
+    val close: () -> Unit = {},
+)
