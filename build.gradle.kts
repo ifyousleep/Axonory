@@ -116,7 +116,7 @@ abstract class CheckBoundariesTask : DefaultTask() {
 
         val androidDisk = Regex(
             "\\b(WorkingVault|WorkingFiles|PrivateFiles|FolderFiles|AndroidViewModel|ContentResolver|contentResolver|" +
-                "DocumentsContract|SharedPreferences|getSharedPreferences|java\\.io|java\\.nio|com\\.ifyou\\.axonory\\.(storage|sample))\\b"
+                "DocumentsContract|SharedPreferences|getSharedPreferences|java\\.io|java\\.nio|com\\.ifyou\\.axonory\\.(storage|sample|android\\.storage))\\b"
         )
         val macosDisk = Regex(
             "\\b(WorkingVault|WorkingFiles|PrivateFiles|FolderFiles|FileManager|FileHandle|LocalVault|contentsOf(File)?|write\\(to)\\b"

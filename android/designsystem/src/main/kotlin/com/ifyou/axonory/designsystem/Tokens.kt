@@ -1,4 +1,4 @@
-package com.ifyou.axonory.ui.common
+package com.ifyou.axonory.designsystem
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography

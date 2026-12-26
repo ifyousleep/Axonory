@@ -1,4 +1,4 @@
-package com.ifyou.axonory.files
+package com.ifyou.axonory.android.storage
 
 import android.content.Context
 import com.ifyou.axonory.storage.*
@@ -10,7 +10,7 @@ import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
-fun demoRoot(context: Context): File {
+public fun demoRoot(context: Context): File {
     val root = File(context.filesDir, "Demo")
     if (!root.exists()) seedDemoDirectory(context, root)
     check(Files.isDirectory(root.toPath(), NOFOLLOW_LINKS))
@@ -31,20 +31,20 @@ private fun seedDemoDirectory(context: Context, root: File) {
     }
 }
 
-class DemoFile(private val file: File, val checkpoint: File = file.resolveSibling(file.name + ".draft")) : NoteFile {
-    fun read(): String {
+public class DemoFile(private val file: File, public val checkpoint: File = file.resolveSibling(file.name + ".draft")) : NoteFile {
+    public fun read(): String {
         check(Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS))
         return file.readBytes().decodeToString(throwOnInvalidSequence = true)
     }
 
-    fun diskText(): String? = try {
+    public fun diskText(): String? = try {
         if (file.exists()) read() else null
     } catch (_: CharacterCodingException) {
         // Never decode with replacement characters or overwrite a non-UTF-8 original.
         null
     }
 
-    fun open(): EditingSession {
+    public fun open(): EditingSession {
         val data = try {
             if (checkpoint.exists()) DemoFile(checkpoint).read() else null
         } catch (_: CharacterCodingException) {
@@ -61,7 +61,7 @@ class DemoFile(private val file: File, val checkpoint: File = file.resolveSiblin
         return session
     }
 
-    fun persist(data: String?) {
+    public fun persist(data: String?) {
         val path = checkpoint.toPath()
         check(Files.notExists(path, NOFOLLOW_LINKS) || Files.isRegularFile(path, NOFOLLOW_LINKS))
         if (data == null) Files.deleteIfExists(path)
@@ -81,14 +81,14 @@ class DemoFile(private val file: File, val checkpoint: File = file.resolveSiblin
         }
     }
 
-    fun conflictCopy(text: String): File {
+    public fun conflictCopy(text: String): File {
         val id = java.util.UUID.randomUUID().toString().take(8)
         val copy = file.resolveSibling("${file.nameWithoutExtension} (conflict $id).md")
         stage(text) { Files.move(it, copy.toPath()) }
         return copy
     }
 
-    override fun replace(base: Note, text: String): SaveResult = try {
+    public override fun replace(base: Note, text: String): SaveResult = try {
         stage(text) { temp ->
             if (diskText()?.let(base::matches) != true) {
                 SaveResult.CONFLICT

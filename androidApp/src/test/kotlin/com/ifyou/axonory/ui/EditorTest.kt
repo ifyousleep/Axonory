@@ -5,7 +5,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import com.ifyou.axonory.TestAppStrings
 import com.ifyou.axonory.contract.LargeVault
 import com.ifyou.axonory.files.Demo
-import com.ifyou.axonory.files.PrivateFiles
+import com.ifyou.axonory.android.storage.PrivateFiles
 import com.ifyou.axonory.files.VaultPreferences
 import com.ifyou.axonory.files.Vaults
 import com.ifyou.axonory.files.WorkingBrowser

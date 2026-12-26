@@ -20,8 +20,8 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ifyou.axonory.files.ThemeMode
 import com.ifyou.axonory.ui.VaultScreen
-import com.ifyou.axonory.ui.common.AxonoryTheme
-import com.ifyou.axonory.ui.common.LocalEditorFontSize
+import com.ifyou.axonory.designsystem.AxonoryTheme
+import com.ifyou.axonory.designsystem.LocalEditorFontSize
 import dev.zacsweers.metrox.viewmodel.LocalMetroViewModelFactory
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 

@@ -1,5 +1,6 @@
 package com.ifyou.axonory.ui.common
 
+import com.ifyou.axonory.designsystem.*
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
