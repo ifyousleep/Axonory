@@ -10,6 +10,7 @@ let frameworkPath = URL(fileURLWithPath: #filePath)
 
 let package = Package(
     name: "Axonory",
+    defaultLocalization: "en",
     platforms: [.macOS(.v14)],
     products: [
         .executable(name: "Axonory", targets: ["Axonory"]),
@@ -22,11 +23,11 @@ let package = Package(
                 "tests",
                 "build",
                 "icon",
-                "Resources",
                 "Info.plist",
                 "build.sh",
                 "bench.sh",
             ],
+            resources: [.process("Resources")],
             swiftSettings: [
                 .unsafeFlags([
                     "-F", frameworkPath,
@@ -38,6 +39,13 @@ let package = Package(
                     "-framework", "VaultCore",
                 ]),
             ]
+        ),
+        .testTarget(
+            name: "AxonoryTests",
+            dependencies: ["Axonory"],
+            path: "tests/package",
+            swiftSettings: [.unsafeFlags(["-F", frameworkPath])],
+            linkerSettings: [.unsafeFlags(["-F", frameworkPath, "-framework", "VaultCore"])]
         ),
     ]
 )

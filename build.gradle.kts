@@ -17,6 +17,7 @@ import java.io.File
 plugins {
     alias(libs.plugins.kotlin.multiplatform) apply false
     alias(libs.plugins.android.application) apply false
+    alias(libs.plugins.android.library) apply false
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.kotlin.serialization) apply false
     alias(libs.plugins.metro) apply false
@@ -37,11 +38,19 @@ detekt {
             "core/data/src/commonMain",
             "shared/src/commonMain",
             "androidApp/src/main/kotlin",
+            "android/designsystem/src/main/kotlin",
+            "android/storage/src/main/kotlin",
         )
     )
 }
 
 // Modules keep the direction of the layers, checkBoundaries keeps their edges and those of both apps clean. See docs/ARCHITECTURE.md.
+val adapterDependencies = mapOf(
+    ":androidApp" to setOf(":shared", ":android:storage", ":android:designsystem"),
+    ":android:storage" to setOf(":core:data"),
+    ":android:designsystem" to emptySet(),
+)
+
 val layers = mapOf(
     ":core:domain" to emptySet(),
     ":core:application" to setOf(":core:domain"),
@@ -57,7 +66,6 @@ abstract class CheckBoundariesTask : DefaultTask() {
     @get:Input abstract val rootPath: Property<String>
     @get:Input abstract val allowedLayers: MapProperty<String, Set<String>>
     @get:Input abstract val declaredDependencies: MapProperty<String, Set<String>>
-    @get:Input abstract val androidMainDependencies: SetProperty<String>
     @get:Input abstract val appSourcesMissing: SetProperty<String>
     @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val coreSources: ConfigurableFileCollection
     @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val androidScreenSources: ConfigurableFileCollection
@@ -94,10 +102,6 @@ abstract class CheckBoundariesTask : DefaultTask() {
             // Two such files make one JVM class, which breaks the Android build.
             val name = file.useLines { it.first() }.removePrefix("package ") + "." + file.name
             classes.put(name, modulePath)?.let { problems += "$name exists in $it and $modulePath" }
-        }
-
-        for (extra in androidMainDependencies.get() - ":shared") {
-            problems += ":androidApp must not depend on $extra"
         }
 
         for (missing in appSourcesMissing.get()) {
@@ -144,6 +148,7 @@ val androidScreens = fileTree("androidApp/src/main/kotlin") {
     exclude("**/files/**", "tests/**", "build/**", "Package.swift")
 }
 val macosScreens = fileTree("macosApp") {
+    exclude(".build/**", ".swiftpm/**")
     include("**/*.kt", "**/*.swift")
     exclude("**/files/**", "tests/**", "build/**", "Package.swift")
 }
@@ -152,10 +157,18 @@ val checkBoundaries = tasks.register<CheckBoundariesTask>("checkBoundaries") {
     group = "verification"
     description = "Fails when a layer of the core or a screen reaches for something that belongs to another layer."
     rootPath.set(rootDir.absolutePath)
-    allowedLayers.set(layers)
+    allowedLayers.set(layers + adapterDependencies)
     declaredDependencies.set(
         provider {
-            layers.keys.associateWith { path ->
+            val adapters = adapterDependencies.keys.associateWith { path ->
+                project(path).configurations
+                    .filter { it.name in setOf("api", "implementation", "compileOnly", "runtimeOnly") }
+                    .flatMap { it.dependencies }
+                    .filterIsInstance<ProjectDependency>()
+                    .map { it.path }
+                    .toSet()
+            }
+            adapters + layers.keys.associateWith { path ->
                 project(path).configurations
                     .filter { it.name.matches(Regex(".*Main(Api|Implementation|CompileOnly|RuntimeOnly)")) }
                     .flatMap { it.dependencies }
@@ -163,16 +176,6 @@ val checkBoundaries = tasks.register<CheckBoundariesTask>("checkBoundaries") {
                     .filter { it != "org.jetbrains.kotlin:kotlin-stdlib" }
                     .toSet()
             }
-        }
-    )
-    androidMainDependencies.set(
-        provider {
-            project(":androidApp").configurations
-                .filter { it.name in setOf("implementation", "api") }
-                .flatMap { it.dependencies }
-                .filterIsInstance<ProjectDependency>()
-                .map { it.path }
-                .toSet()
         }
     )
     appSourcesMissing.set(
@@ -186,7 +189,7 @@ val checkBoundaries = tasks.register<CheckBoundariesTask>("checkBoundaries") {
     for (path in layers.keys) {
         coreSources.from(project(path).fileTree("src") { include("*Main/**/*.kt") })
     }
-    androidScreenSources.from(androidScreens)
+    androidScreenSources.from(androidScreens, fileTree("android/designsystem/src/main/kotlin") { include("**/*.kt") })
     macosScreenSources.from(macosScreens)
 }
 

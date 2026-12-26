@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /** Full 5-tier Material 3 tonal palette for Axonory light and dark modes (WCAG AA contrast verified by ThemeTest). */
-internal fun axonoryColors(dark: Boolean): ColorScheme = if (dark) ColorScheme(
+public fun axonoryColors(dark: Boolean): ColorScheme = if (dark) ColorScheme(
     primary = Color(0xFFAFC5FF),
     onPrimary = Color(0xFF0A235E),
     primaryContainer = Color(0xFF253A70),
@@ -117,7 +117,7 @@ internal fun axonoryColors(dark: Boolean): ColorScheme = if (dark) ColorScheme(
 )
 
 private val defaultType = Typography()
-internal val AxonoryTypography = defaultType.copy(
+public val AxonoryTypography = defaultType.copy(
     headlineLarge = defaultType.headlineLarge.copy(fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp),
     headlineMedium = defaultType.headlineMedium.copy(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp),
     headlineSmall = defaultType.headlineSmall.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Medium),
@@ -132,7 +132,7 @@ internal val AxonoryTypography = defaultType.copy(
     labelSmall = defaultType.labelSmall.copy(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp),
 )
 
-internal val AxonoryShapes = Shapes(
+public val AxonoryShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp),
     small = RoundedCornerShape(10.dp),
     medium = RoundedCornerShape(14.dp),
@@ -140,10 +140,10 @@ internal val AxonoryShapes = Shapes(
     extraLarge = RoundedCornerShape(28.dp),
 )
 
-internal val LocalEditorFontSize = compositionLocalOf { 17.sp }
+public val LocalEditorFontSize = compositionLocalOf { 17.sp }
 
 @Composable
-internal fun AxonoryTheme(
+public fun AxonoryTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
@@ -164,7 +164,7 @@ internal fun AxonoryTheme(
 
 /** The window reaches under the system bar at the bottom. What must stay in reach stands above it. */
 @Composable
-internal fun Modifier.aboveBar() = windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+public fun Modifier.aboveBar() = windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
 
 /** The end of a list that runs under the system bar. */
-internal fun LazyListScope.end() = item(key = "/end") { Spacer(Modifier.aboveBar()) }
+public fun LazyListScope.end() = item(key = "/end") { Spacer(Modifier.aboveBar()) }

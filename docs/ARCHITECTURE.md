@@ -78,7 +78,7 @@ Screen ──► Controller ──► Intent ──► Steps ──► Queue (dr
 The Gradle `checkBoundaries` task (Configuration-Cache-safe `CheckBoundariesTask`, wired into `check` and `macosApp/build.sh`) enforces:
 
 1. Exact allowed module dependencies across `:core:*` and `:shared`.
-2. `:androidApp` main dependencies point only to `:shared`.
+2. `:androidApp` may depend on `:shared`, `:android:designsystem` (Compose theme and insets) and `:android:storage` (private and demo file adapters).
 3. Zero platform imports in core modules (except Unicode normalization in `:core:domain`).
 4. No duplicate Kotlin class/file names across modules within the same package.
 5. No user-facing string literals in `:core:domain`, `:core:application`, or `:core:presentation`.
@@ -90,3 +90,9 @@ The Gradle `checkBoundaries` task (Configuration-Cache-safe `CheckBoundariesTask
 
 - `StoreContract` runs identical scenarios across the in-memory store, SBV registry tests, and real Android/macOS file adapters.
 - `WriterContract` verifies both platform `Writer` queues paired with `WindowStore` across named edge cases and randomized sequences (typing, saving, external edits, conflicts, disk errors, restarts).
+
+## Platform adapters
+
+The Android app composes the platform modules. The design system has no project dependencies. The storage library implements the demo and private file ports using `:core:data`. Android SAF permissions, folder selection and preferences stay in the application module. Components with app-specific resources remain there as well.
+
+The macOS SwiftPM executable includes the localization tables. Run `./gradlew :shared:linkDebugFrameworkMacosArm64` followed by `swift test --package-path macosApp` for the navigation suite. Use `macosApp/build.sh test` to package the application with demo resources and run the isolated file and editor contracts.

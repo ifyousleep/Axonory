@@ -26,7 +26,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - run: python3 scripts/format.py
       - name: Boundaries, Detekt, core on JVM, Android tests, lint, and release APK
-        run: ./gradlew --parallel --continue -Pcoverage coreCoverage checkBoundaries :detekt :shared:jvmTest :androidApp:testDebugUnitTest :androidApp:lintDebug :androidApp:assembleRelease
+        run: ./gradlew --parallel --continue -Pcoverage coreCoverage checkBoundaries :detekt :shared:jvmTest :androidApp:testDebugUnitTest :android:designsystem:lintDebug :android:storage:lintDebug :androidApp:lintDebug :androidApp:assembleRelease
       - uses: actions/upload-artifact@v7
         with:
           name: core-coverage
@@ -57,3 +57,5 @@ jobs:
           plutil -lint Resources/en.lproj/Localizable.strings Resources/ru.lproj/Localizable.strings
       - name: macOS app (Swift 6) and contract tests
         run: macosApp/build.sh test
+      - name: Swift Testing navigation checks
+        run: swift test --package-path macosApp
