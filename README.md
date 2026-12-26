@@ -14,7 +14,7 @@ Axonory is a local-first, native second brain for **Android** and **macOS** that
 ## Tech Stack
 
 - **Shared Core:** Kotlin `2.5.0` Multiplatform (JVM + macOS ARM64), MVIKotlin `4.4.0` (encapsulated in `:core:presentation`), localized `TextBundle` (`EN` / `RU`)
-- **Android:** Jetpack Compose + Material 3 (`1.5.0`), **Metro `1.6.1`** DI, **Jetpack Navigation 3 (`1.0.0`)** + custom `TwoPaneSceneStrategy`, **Predictive Back (`androidx.navigationevent:1.2.0`)**, **DataStore Preferences (`1.3.0`)** with zero `runBlocking`, **Coroutines (`1.11.0`)**, **Lifecycle `2.11.1`** (`ProcessLifecycleOwner`), **kotlinx.serialization (`1.13.0`)**
+- **Android:** Jetpack Compose (BOM `2026.12.00`) + Material 3 (`1.5.0`), **Metro `1.6.1`** DI, **Jetpack Navigation 3 (`1.2.2`)** + custom `TwoPaneSceneStrategy`, **Predictive Back (`androidx.navigationevent:1.2.0`)**, **DataStore Preferences (`1.3.0`)** with zero `runBlocking`, **Coroutines (`1.11.0`)**, **Lifecycle `2.11.1`** (`ProcessLifecycleOwner`), **kotlinx.serialization (`1.13.0`)**
 - **macOS:** **Swift 6** strict concurrency (`-swift-version 6`), SwiftUI / AppKit, SwiftPM (`macosApp/Package.swift`), `OSAllocatedUnfairLock`, `VaultCore.framework`
 - **Build & Quality:** Gradle Configuration Cache, `build-logic` convention plugins (`axonory.kmp.library`), Version Catalog (`gradle/libs.versions.toml`), Detekt `2.x`, `.editorconfig`, automated `checkBoundaries` task, Dependabot, GitHub Actions CI/Release (JDK 21)
 - **Localization:** English default with Russian across KMP core (`AxonoryTexts`), Android (`values-ru/strings.xml`), and macOS (`Resources/ru.lproj/Localizable.strings`)
@@ -62,7 +62,7 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for module responsibilities, 
 ## Prerequisites
 
 - **JDK 21** (or Android Studio's bundled JBR) — required by Metro `1.6.1`
-- **Android SDK** with Platform 37 (`ANDROID_HOME` or `sdk.dir` in `local.properties`)
+- **Android SDK** with Platform 37.1 (`ANDROID_HOME` or `sdk.dir` in `local.properties`)
 - **macOS (Apple Silicon)** with Xcode (Swift 6, targeting macOS 14+) for Kotlin/Native and `macosApp`
 
 ## Build & Test

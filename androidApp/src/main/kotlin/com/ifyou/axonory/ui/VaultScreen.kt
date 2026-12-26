@@ -137,7 +137,7 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
             NavDisplay(
                 backStack = backStack,
                 onBack = { if (enabled) editor.navigator.back() },
-                sceneStrategy = twoPaneStrategy,
+                sceneStrategies = remember(twoPaneStrategy) { listOf(twoPaneStrategy) },
                 transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(150)) },
                 popTransitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(150)) },
                 entryProvider = entryProvider {
