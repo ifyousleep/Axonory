@@ -36,8 +36,8 @@ internal object NoteCache {
         require(from.text() == FORMAT && from.text() == vault)
         buildMap {
             while (from.more) {
-                val id = from.text()!!
-                val hash = from.text()!!
+                val id = from.requiredText()
+                val hash = from.requiredText()
                 val stamp = from.text()
                 put(id, Known(hash, stamp, from.note(vault, id)))
             }
@@ -111,19 +111,20 @@ internal object NoteCache {
             val size = number()
             return data.substring(pos, pos + size).also { pos += size }
         }
+        fun requiredText() = requireNotNull(text())
         private fun property(): Property = when (data[pos++]) {
             '!' -> Property.Invalid
-            's' -> Property.Scalar(text()!!)
-            'q' -> Property.Sequence(List(number()) { text()!! })
+            's' -> Property.Scalar(requiredText())
+            'q' -> Property.Sequence(List(number()) { requiredText() })
             'm' -> Property.Mapping(properties())
             else -> error("unknown property")
         }
-        private fun properties() = buildMap { repeat(number()) { put(text()!!, property()) } }
+        private fun properties() = buildMap { repeat(number()) { put(requiredText(), property()) } }
         fun note(vault: String, id: String): KnowledgeNote {
-            val path = Paths.document(vault, text()!!)!!
+            val path = requireNotNull(Paths.document(vault, requiredText()))
             val invalid = data[pos++] == '!'
             val properties = properties()
-            val links = List(number()) { WikiLink(text()!!, text()) }
+            val links = List(number()) { WikiLink(requiredText(), text()) }
             return KnowledgeNote(Version(path, id, ""), properties, invalid, links, text(), text())
         }
     }

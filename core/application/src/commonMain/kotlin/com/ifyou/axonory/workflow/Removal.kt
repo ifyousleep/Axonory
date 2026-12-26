@@ -3,7 +3,6 @@ package com.ifyou.axonory.workflow
 import com.ifyou.axonory.knowledge.FileNames
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.knowledge.NoteKind
-import com.ifyou.axonory.knowledge.cards
 import com.ifyou.axonory.vault.Problem
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.vault.Version

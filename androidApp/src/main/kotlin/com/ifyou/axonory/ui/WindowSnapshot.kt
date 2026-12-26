@@ -5,7 +5,6 @@ import com.ifyou.axonory.window.Pick
 import com.ifyou.axonory.window.Place
 import com.ifyou.axonory.window.Route
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 private val snapshotJson = Json { ignoreUnknownKeys = true }

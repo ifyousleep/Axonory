@@ -105,7 +105,7 @@ class PartingTest {
         begin()
         window.send(
             WindowIntent.Enter(object : Door {
-                override fun open(): Found = throw IllegalStateException("gone")
+                override fun open(): Found = error("gone")
                 override fun leaving() = fail("The vault has not changed")
                 override fun entered(arrival: Arrival?, lists: com.ifyou.axonory.views.BoardResult?) = Unit
                 override fun failed() = Unit

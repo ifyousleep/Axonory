@@ -27,7 +27,7 @@ class MemoryStore : NoteStore {
     private var thought: ThoughtDraft? = null
     private var clock = 0L
 
-    private fun version(id: String, path: String) = Version(Paths.document(identity, path)!!, id, (++clock).toString())
+    private fun version(id: String, path: String) = Version(checkNotNull(Paths.document(identity, path)), id, (++clock).toString())
     private fun taken(path: String) = notes.values.any { nfc(it.path).lowercase() == nfc(path).lowercase() }
     private fun put(id: String, path: String, fields: Map<String, String>, preview: String?, lead: String? = preview?.let(::leadLine)) =
         Written(

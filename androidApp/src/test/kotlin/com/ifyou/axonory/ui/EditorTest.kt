@@ -28,7 +28,6 @@ import com.ifyou.axonory.window.Hindrance
 import com.ifyou.axonory.window.Place
 import com.ifyou.axonory.window.Route
 import com.ifyou.axonory.window.WindowIntent
-import com.ifyou.axonory.window.area
 import com.ifyou.axonory.workflow.Classification
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

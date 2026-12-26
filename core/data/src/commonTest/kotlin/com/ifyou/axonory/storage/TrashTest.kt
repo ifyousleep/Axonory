@@ -1,8 +1,6 @@
 package com.ifyou.axonory.storage
 
 import com.ifyou.axonory.knowledge.NoteKind
-import com.ifyou.axonory.knowledge.cards
-import com.ifyou.axonory.knowledge.projects
 import com.ifyou.axonory.notes.VaultResult
 import com.ifyou.axonory.vault.Reason
 import com.ifyou.axonory.vault.Status
@@ -20,7 +18,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.test.fail
 
 class TrashTest {
     private val both = listOf(false, true)

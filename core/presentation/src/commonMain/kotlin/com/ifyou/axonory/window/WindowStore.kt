@@ -10,7 +10,6 @@ import com.ifyou.axonory.views.BoardResult
 import com.ifyou.axonory.views.Removed
 import com.ifyou.axonory.workflow.Removal
 import com.ifyou.axonory.workflow.WorkflowCommand
-import com.ifyou.axonory.workflow.Written
 
 sealed interface WindowIntent {
     /** The same place again only moves the keyboard. */

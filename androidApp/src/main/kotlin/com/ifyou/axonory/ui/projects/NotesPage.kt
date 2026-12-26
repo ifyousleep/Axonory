@@ -5,10 +5,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -35,9 +33,7 @@ import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.BlockRow
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.end
-import com.ifyou.axonory.designsystem.path
 import com.ifyou.axonory.forms.FormKind
-import com.ifyou.axonory.knowledge.projects
 import com.ifyou.axonory.texts.NoteRow
 import com.ifyou.axonory.texts.folderTitle
 import com.ifyou.axonory.texts.looseRows

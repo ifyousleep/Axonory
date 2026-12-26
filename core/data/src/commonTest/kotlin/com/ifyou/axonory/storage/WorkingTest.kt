@@ -10,7 +10,6 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.test.fail
 import kotlin.uuid.Uuid
 
 class WorkingTest {
@@ -50,7 +49,7 @@ class WorkingTest {
             current = result.document
             assertEquals(id, current.version!!.noteId)
             assertEquals(prefix + it, disk.files["$id.md"])
-            assertEquals(1, disk.files.keys.count { it.endsWith(".md") })
+            assertEquals(1, disk.files.keys.count { path -> path.endsWith(".md") })
         }
         assertFalse(doc.save("stale").success)
         assertEquals(Status.CONFLICT, vault.rename(doc.version!!, "b.md").status)

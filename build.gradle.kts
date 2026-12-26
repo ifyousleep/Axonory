@@ -5,31 +5,23 @@ plugins {
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.kotlin.serialization) apply false
     alias(libs.plugins.metro) apply false
-    alias(libs.plugins.detekt)
+    id("axonory.detekt")
     id("axonory.boundaries")
     id("axonory.coverage")
     id("axonory.spotless")
 }
 
 detekt {
-    buildUponDefaultConfig = true
-    parallel = true
-    config.setFrom(files("config/detekt/detekt.yml"))
     source.setFrom(
-        files(
-            "core/domain/src/commonMain",
-            "core/domain/src/jvmMain",
-            "core/domain/src/macosArm64Main",
-            "core/application/src/commonMain",
-            "core/presentation/src/commonMain",
-            "core/data/src/commonMain",
-            "feature/editor/src/commonMain",
-            "feature/inbox/src/commonMain",
-            "shared/src/commonMain",
-            "androidApp/src/main/kotlin",
-            "android/designsystem/src/main/kotlin",
-            "android/storage/src/main/kotlin",
-            "build-logic/src/main/kotlin",
-        ),
+        fileTree(rootDir) {
+            include("**/src/macos*/**/*.kt", "**/src/native*/**/*.kt", "build-logic/src/**/*.kt", "build-logic/src/**/*.kts")
+            exclude("**/build/**")
+        },
     )
+}
+
+// A leaf without the convention must fail verification, even if other modules registered their tasks.
+tasks.register("detektTyped") {
+    group = "verification"
+    dependsOn(subprojects.filter { it.childProjects.isEmpty() }.map { "${it.path}:detektCompilation" })
 }

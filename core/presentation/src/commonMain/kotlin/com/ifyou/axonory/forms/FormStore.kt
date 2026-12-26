@@ -7,7 +7,6 @@ import com.ifyou.axonory.knowledge.NoteKind
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.knowledge.TitleFlaw
 import com.ifyou.axonory.knowledge.cards
-import com.ifyou.axonory.knowledge.projects
 import com.ifyou.axonory.notes.Document
 import com.ifyou.axonory.notes.Notes
 import com.ifyou.axonory.notes.VaultResult
@@ -30,19 +29,15 @@ import com.ifyou.axonory.window.Reader
 import com.ifyou.axonory.window.Route
 import com.ifyou.axonory.window.Screen
 import com.ifyou.axonory.window.Seen
-import com.ifyou.axonory.window.Unread
 import com.ifyou.axonory.window.VaultSteps
 import com.ifyou.axonory.window.WindowLabel
 import com.ifyou.axonory.window.WindowState
 import com.ifyou.axonory.window.WindowSteps
 import com.ifyou.axonory.window.WindowStore
-import com.ifyou.axonory.window.about
-import com.ifyou.axonory.window.without
 import com.ifyou.axonory.workflow.CreateNote
 import com.ifyou.axonory.workflow.CreateProject
 import com.ifyou.axonory.workflow.CreateTask
 import com.ifyou.axonory.workflow.WorkflowCommand
-import com.ifyou.axonory.workflow.Written
 import kotlin.uuid.Uuid
 
 sealed interface FormKind {
@@ -312,7 +307,7 @@ private class FormSteps(
         when (form.kind) {
             FormKind.Task -> finish(
                 form,
-                CreateTask(destination, project!!.second, form.label, form.priority!!, form.id),
+                CreateTask(destination, checkNotNull(project).second, form.label, checkNotNull(form.priority), form.id),
                 Place(Route.Project(project.first), card.takeIf { now.columns }),
             )
 

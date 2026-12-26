@@ -24,7 +24,7 @@ internal class Scanner(private val files: RowFiles, private val ledger: Ledger, 
             if (row.kind == "md") {
                 val reading = read[row.id] ?: throw Rejected(Status.FAILED, Problem(row.path, Reason.FILE_UNREADABLE))
                 if (reading.hash != row.hash) throw Rejected(Status.CONFLICT, files.problem(row, reading.hash == null))
-                visit(reading.note!!.at(row, files.identity))
+                visit(checkNotNull(reading.note).at(row, files.identity))
             }
         }
         shown = Shown(index)
@@ -53,7 +53,7 @@ internal class Scanner(private val files: RowFiles, private val ledger: Ledger, 
             } else {
                 row.copy(hash = reading.hash, revision = uuid())
             }
-            next.also { found.add(it to reading.note!!) }
+            next.also { found.add(it to checkNotNull(reading.note)) }
         }
         // A folder that cannot be written stays readable. The old revisions then refuse every change.
         val changed = rows.indices.any { rows[it] !== index.entries[it] }
@@ -75,7 +75,7 @@ internal class Scanner(private val files: RowFiles, private val ledger: Ledger, 
         val found = rows.mapNotNull { row ->
             val reading = read[row.id]
             when {
-                reading != null && reading.hash == row.hash -> reading.note!!.at(row, files.identity)
+                reading != null && reading.hash == row.hash -> checkNotNull(reading.note).at(row, files.identity)
 
                 !files.visible -> return false
 
@@ -84,7 +84,7 @@ internal class Scanner(private val files: RowFiles, private val ledger: Ledger, 
 
                 reading.hash == null -> null.also { skipped[row.id] = files.problem(row, true) }
 
-                files.get(row.draft) != null -> reading.note!!.at(row, files.identity)
+                files.get(row.draft) != null -> checkNotNull(reading.note).at(row, files.identity)
 
                 else -> return false
             }
@@ -109,7 +109,7 @@ internal class Scanner(private val files: RowFiles, private val ledger: Ledger, 
         val read = readings.survey(changed, own = true)
         // Somebody else has been here, too. Only a scan can tell the rest.
         for (row in changed) ensure(read[row.id]?.hash == row.hash)
-        for (row in changed) visit(read.getValue(row.id).note!!.at(row, files.identity))
+        for (row in changed) visit(checkNotNull(read.getValue(row.id).note).at(row, files.identity))
         left.forEach(gone)
         val skipped = if (last.skipped.isEmpty()) last.skipped else last.skipped - left - changed.mapTo(HashSet()) { it.id }
         if (changed.isNotEmpty() || left.isNotEmpty()) {

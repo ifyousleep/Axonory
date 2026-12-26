@@ -4,7 +4,6 @@ import com.ifyou.axonory.notes.Document
 import com.ifyou.axonory.presentation.Attempt
 import com.ifyou.axonory.presentation.Steps
 import com.ifyou.axonory.presentation.run
-import com.ifyou.axonory.presentation.store
 import com.ifyou.axonory.vault.Paths
 import kotlin.concurrent.Volatile
 
@@ -191,7 +190,7 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
         val place = state.place
         val id = if (place?.project != null || place?.route == Route.Loose) {
             state.board?.let { board ->
-                board.rows(if (place.opensText) place.route else Route.Notes(place.project!!), null).find {
+                board.rows(if (place.opensText) place.route else Route.Notes(checkNotNull(place.project)), null).find {
                     board.note(it)?.path ==
                         path
                 }
@@ -203,7 +202,7 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
             when {
                 id == null || place == null -> Place(Route.Folder(Paths.parent(path)), Pick.Note(path))
                 place.opensText -> Place(place.route, Pick.Card(id))
-                else -> Place(Route.Notes(place.project!!), Pick.Card(id))
+                else -> Place(Route.Notes(checkNotNull(place.project)), Pick.Card(id))
             },
         )
     }

@@ -5,7 +5,6 @@ import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.knowledge.validLabel
 import com.ifyou.axonory.knowledge.validProject
 import com.ifyou.axonory.vault.Problem
-import com.ifyou.axonory.vault.Reason
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.vault.Version
 import kotlin.native.HiddenFromObjC

@@ -92,12 +92,12 @@ internal class Index(val entries: List<Entry>, val pending: Entry? = null) {
     fun find(version: Version): Entry {
         val row = entries.singleOrNull { it.id == version.noteId && it.kind == "md" }
         ensure(row != null && row.revision == version.revision && row.path == version.address.path)
-        return row!!
+        return checkNotNull(row)
     }
     fun trashed(version: Version): Entry {
         val row = entries.singleOrNull { it.id == version.noteId && it.kind == DELETED }
         ensure(row != null && row.revision == version.revision)
-        return row!!
+        return checkNotNull(row)
     }
 }
 

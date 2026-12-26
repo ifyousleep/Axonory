@@ -38,7 +38,7 @@ internal class Ledger(private val files: RowFiles) {
             require(row.path.isNotEmpty() && Paths.validFolder(row.path) && row.path.count { it == '/' } < 64)
             val note = row.kind == "md" || row.kind == DELETED
             require(row.kind == "dir" || note == row.path.endsWith(".md", true))
-            if (note) require(Paths.document(files.identity, row.path) != null)
+            if (note) requireNotNull(Paths.document(files.identity, row.path))
         }
         row.sound = true
     }

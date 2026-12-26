@@ -93,7 +93,7 @@ Run `./scripts/check.sh` before submitting a change. CI runs the same checks in 
 ### Android & Shared Core
 
 ```sh
-./gradlew --parallel checkBoundaries :detekt :shared:allTests :androidApp:testDebugUnitTest :androidApp:lintDebug :androidApp:assembleDebug
+./gradlew --parallel checkBoundaries :detekt :detektTyped :shared:allTests :androidApp:testDebugUnitTest :androidApp:lintDebug :androidApp:assembleDebug
 ```
 
 For a shrunk unsigned release APK:

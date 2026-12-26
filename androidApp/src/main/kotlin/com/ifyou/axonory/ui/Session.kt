@@ -12,7 +12,6 @@ import com.ifyou.axonory.texts.summary
 import com.ifyou.axonory.window.Area
 import com.ifyou.axonory.window.Miss
 import com.ifyou.axonory.window.Route
-import com.ifyou.axonory.window.Unread
 import com.ifyou.axonory.window.WindowIntent
 import com.ifyou.axonory.window.WindowLabel
 import com.ifyou.axonory.window.WindowState

@@ -6,7 +6,6 @@ import com.ifyou.axonory.presentation.Attempt
 import com.ifyou.axonory.presentation.Then
 import com.ifyou.axonory.storage.FileValue
 import com.ifyou.axonory.storage.ImportSource
-import com.ifyou.axonory.storage.Note
 import com.ifyou.axonory.storage.WorkingFiles
 import com.ifyou.axonory.storage.WorkingVault
 import com.ifyou.axonory.vault.Item
@@ -680,7 +679,7 @@ object WriterContract {
         fun open(path: String) = window.accept(WindowIntent.Go(Place(Route.Folder(""), Pick.Note(path)), null))
 
         private fun rows() = files.copy().list("").items.filter { !it.directory }.map { it.name }
-        private fun id(path: String) = files.copy().read(path).document!!.version!!.noteId
+        private fun id(path: String) = checkNotNull(files.copy().read(path).document?.version).noteId
         fun name(path: String) = if (visible) "/$path" else id(path) + ".md"
         fun outside(text: String, path: String = NOTE) {
             files.names[name(path)] = text
@@ -688,7 +687,8 @@ object WriterContract {
 
         /** The committed file, whatever the app knows about it. */
         fun file(path: String = NOTE) = files.names[name(path)]
-        fun draft(path: String = NOTE, files: Files = this.files) = files.copy().read(path).document!!.takeIf { it.hasDraft }?.initial
+        fun draft(path: String = NOTE, files: Files = this.files) =
+            checkNotNull(files.copy().read(path).document).takeIf { it.hasDraft }?.initial
 
         /** Every text of the vault: notes and drafts. */
         fun texts() = rows().flatMap { listOf(file(it), draft(it)) }.filterNotNull()

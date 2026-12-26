@@ -1,0 +1,7 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>AbstractClassCanBeConcreteClass:Feature.kt:Feature$Feature</ID>
+  </CurrentIssues>
+</SmellBaseline>

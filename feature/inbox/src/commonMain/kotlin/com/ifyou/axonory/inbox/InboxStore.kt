@@ -168,7 +168,7 @@ private class InboxSteps(private val window: FeatureWindow) : FeatureSteps<Inbox
         val canFile = !window.busy && !window.locked && place.route == Route.Inbox && place.card == id
         if (!canFile) return
         val task = command.kind == Classification.TASK
-        val project = sorting.review(id).project!!
+        val project = checkNotNull(sorting.review(id).project)
         window.blame(null)
         window.quiet()
         window.run(command, to = window.after(place)) { refused ->

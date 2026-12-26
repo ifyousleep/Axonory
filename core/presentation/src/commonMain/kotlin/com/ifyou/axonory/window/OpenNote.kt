@@ -3,7 +3,6 @@ package com.ifyou.axonory.window
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.knowledge.NoteKind
 import com.ifyou.axonory.notes.Document
-import com.ifyou.axonory.notes.Notes
 import com.ifyou.axonory.notes.Outcome
 import com.ifyou.axonory.views.BoardResult
 
@@ -64,7 +63,7 @@ internal class OpenNote(private val window: WindowSteps) {
             if (here != null && here !in board.projects) {
                 home(note)?.let { next = next.copy(route = it) }
             } else if (window.now.columns && note.relocatedFrom(here, next.route)) {
-                window.see(Seen.Told(Relocated(id, note.project!!, note.kind == NoteKind.TASK, bare = false)))
+                window.see(Seen.Told(Relocated(id, checkNotNull(note.project), note.kind == NoteKind.TASK, bare = false)))
             }
         }
         if (next.route != place.route) window.see(Seen.Tagged(null))

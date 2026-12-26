@@ -52,6 +52,7 @@ class Workspace(private val store: NoteStore) {
         return result.status
     }
 
+    private val currentIndex get() = checkNotNull(index)
     private var begun = false
 
     /** Nobody has read the notes yet, and there is nothing to recall them from. Only a scan helps, which may take long. */
@@ -68,7 +69,7 @@ class Workspace(private val store: NoteStore) {
     /** The index with everything that the store itself has changed, by any way. Edits from outside are met by the store:
      * it compares every note that a command touches, and the next scan shows the others. */
     fun refresh(): Status {
-        val snapshot = index ?: if (begun || unread()) return rebuild() else index!!
+        val snapshot = index ?: if (begun || unread()) return rebuild() else currentIndex
         val changed = mutableListOf<KnowledgeNote>()
         val gone = mutableSetOf<String>()
         val result = store.update({ changed += it }, { gone += it })
@@ -84,7 +85,7 @@ class Workspace(private val store: NoteStore) {
         val status = refresh()
         if (status != Status.OK) return status
         val known = (project == null || (resolve(project) != null && store.holds(project))) &&
-            (note == null || index!!.get(note.noteId)?.version == note)
+            (note == null || currentIndex.get(note.noteId)?.version == note)
         return if (known) status else rebuild()
     }
 
@@ -94,7 +95,7 @@ class Workspace(private val store: NoteStore) {
         if (!validProject(name)) return WriteResult(Status.FAILED)
         val status = rebuild()
         if (status != Status.OK) return WriteResult(status)
-        if (index!!.projects(name).isNotEmpty()) return WriteResult(Status.CONFLICT)
+        if (currentIndex.projects(name).isNotEmpty()) return WriteResult(Status.CONFLICT)
         return create(command.destination, command.noteId, NewNote.Project(name))
     }
 
@@ -138,7 +139,7 @@ class Workspace(private val store: NoteStore) {
         val status = prepare(command.project, command.expected)
         if (status != Status.OK) return WriteResult(status)
         val project = resolve(command.project) ?: return WriteResult(Status.CONFLICT)
-        val note = index!!.get(command.expected.noteId)
+        val note = currentIndex.get(command.expected.noteId)
         if (note?.version != command.expected) return WriteResult(Status.CONFLICT)
         if (!note.canTriage()) return WriteResult(Status.FAILED)
 
@@ -179,14 +180,14 @@ class Workspace(private val store: NoteStore) {
             val status = rebuild()
             if (status != Status.OK) return RemovalResult(status, RemovalOutcome.CardsUnread)
             // A project that is gone was deleted by this very command, or the vault will refuse.
-            val listed = index!!.get(command.expected.noteId) ?: return@let null
+            val listed = currentIndex.get(command.expected.noteId) ?: return@let null
             val project = listed.takeIf { it.version == command.expected && it.kind == NoteKind.PROJECT }
             val destination = resolve(target)
             val name = project?.project
             if (name == null || destination == null || destination == name) {
                 return RemovalResult(Status.CONFLICT, RemovalOutcome.ProjectChanged)
             }
-            val cards = index!!.cards(name)
+            val cards = currentIndex.cards(name)
             for ((done, card) in cards.withIndex()) {
                 val result = replace(card, mapOf(NoteField.PROJECT to destination))
                 if (result.status != Status.OK) {
@@ -229,7 +230,7 @@ class Workspace(private val store: NoteStore) {
             rebuild()
         }
         if (status != Status.OK) return RemovalResult(status, RemovalOutcome.NamesUnread)
-        if (project != null && index!!.projects(project).isNotEmpty()) {
+        if (project != null && currentIndex.projects(project).isNotEmpty()) {
             return RemovalResult(Status.CONFLICT, RemovalOutcome.ProjectExists(project))
         }
         val result = store.restore(command.expected)
@@ -247,7 +248,7 @@ class Workspace(private val store: NoteStore) {
         return RemovalResult(Status.OK, RemovalOutcome.Restored(path, path != command.expected.address.path))
     }
 
-    private fun resolve(version: Version) = index!!.projectName(version)
+    private fun resolve(version: Version) = currentIndex.projectName(version)
 
     private fun create(id: DocumentId, noteId: String, content: NewNote): WriteResult {
         if (id.vault != store.identity) return WriteResult(Status.CONFLICT)

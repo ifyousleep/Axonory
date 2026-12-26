@@ -4,7 +4,6 @@ import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.knowledge.NoteKind
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.knowledge.TaskStatus
-import com.ifyou.axonory.knowledge.projects
 import com.ifyou.axonory.presentation.Attempt
 import com.ifyou.axonory.presentation.Feature
 import com.ifyou.axonory.presentation.run
@@ -23,7 +22,6 @@ import com.ifyou.axonory.window.VaultSteps
 import com.ifyou.axonory.window.WindowState
 import com.ifyou.axonory.window.WindowSteps
 import com.ifyou.axonory.window.WindowStore
-import com.ifyou.axonory.window.above
 import com.ifyou.axonory.window.without
 import com.ifyou.axonory.workflow.AssignProject
 import com.ifyou.axonory.workflow.ChangePriority
@@ -290,7 +288,7 @@ internal class CardSteps(window: WindowSteps) : VaultSteps<CardIntent, CardState
         val project = window.now.place?.project
         if (desk.busy || !window.now.working) return
         window.quiet()
-        desk.run(Attempt.READ_LISTS, { reader.glance(project)!! }) { result ->
+        desk.run(Attempt.READ_LISTS, { checkNotNull(reader.glance(project)) }) { result ->
             window.see(Seen.Accepted(result))
             val board = result.board
             val note = board?.note(version.noteId)

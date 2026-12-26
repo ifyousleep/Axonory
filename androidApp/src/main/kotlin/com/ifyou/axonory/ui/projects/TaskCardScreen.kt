@@ -50,10 +50,7 @@ import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.knowledge.ProjectTask
 import com.ifyou.axonory.knowledge.TaskStatus
-import com.ifyou.axonory.knowledge.projects
 import com.ifyou.axonory.texts.displayTitle
-import com.ifyou.axonory.texts.message
-import com.ifyou.axonory.texts.text
 import com.ifyou.axonory.trash.TrashIntent
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.Lasting
@@ -65,7 +62,6 @@ import com.ifyou.axonory.ui.common.MessageBanner
 import com.ifyou.axonory.ui.common.Picker
 import com.ifyou.axonory.ui.common.ScreenTopBar
 import com.ifyou.axonory.ui.common.captionRes
-import com.ifyou.axonory.ui.common.container
 import com.ifyou.axonory.ui.common.content
 import com.ifyou.axonory.ui.common.icon
 import com.ifyou.axonory.ui.common.tint

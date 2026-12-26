@@ -23,7 +23,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -54,7 +53,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -76,9 +74,7 @@ import com.ifyou.axonory.ui.LocalVisualBusy
 import com.ifyou.axonory.ui.ScreenKey
 import com.ifyou.axonory.ui.common.StatusPill
 import com.ifyou.axonory.ui.common.Tone
-import com.ifyou.axonory.ui.common.container
 import com.ifyou.axonory.ui.drafts.DiscardDialog
-import com.ifyou.axonory.ui.notes.NoteStatus
 import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.window.Route
 

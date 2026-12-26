@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.text.input.TextFieldValue
-import com.ifyou.axonory.designsystem.path
 import com.ifyou.axonory.forms.Filling
 import com.ifyou.axonory.forms.Form
 import com.ifyou.axonory.knowledge.KnowledgeNote

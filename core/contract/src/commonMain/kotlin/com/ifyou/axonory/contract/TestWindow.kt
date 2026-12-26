@@ -168,7 +168,7 @@ class TestWindow(columns: Boolean, private val shelf: Shelf = Shelf(Disk())) {
     val labels = mutableListOf<WindowLabel>()
     val state get() = store.state
     val place get() = state.place
-    val board get() = state.board!!
+    val board get() = checkNotNull(state.board)
 
     init {
         store.watch({}, { labels += it })
@@ -199,9 +199,9 @@ class TestWindow(columns: Boolean, private val shelf: Shelf = Shelf(Disk())) {
 
     /** Another start of the app. Only the files and the place are left. */
     fun restart(columns: Boolean = state.columns) =
-        TestWindow(columns, Shelf(disk)).also { it.enter(place!!, state.last.values.toList(), state.atNotes) }
+        TestWindow(columns, Shelf(disk)).also { it.enter(checkNotNull(place), state.last.values.toList(), state.atNotes) }
 
-    fun note(path: String, text: String): Version = vault.create(path, text).document!!.version!!.also { fresh() }
+    fun note(path: String, text: String): Version = checkNotNull(vault.create(path, text).document?.version).also { fresh() }
     fun project(name: String) = note("$name.md", "---\ntype: project\nproject: $name\n---\n")
     fun task(title: String, project: String) =
         note("$title.md", "---\ntype: task\ntitle: $title\nproject: $project\nstatus: open\n---\n# $title\nтекст $title")

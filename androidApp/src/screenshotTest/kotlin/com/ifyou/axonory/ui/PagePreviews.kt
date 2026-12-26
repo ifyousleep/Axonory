@@ -68,6 +68,7 @@ import com.ifyou.axonory.window.Details
 import com.ifyou.axonory.window.Hindrance
 import com.ifyou.axonory.window.Page
 import com.ifyou.axonory.workflow.Trashed
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
 
@@ -252,12 +253,15 @@ fun NewFilePreview() = PreviewPage { PathPage(Samples.form(FormKind.Note, "Soil"
 @PreviewTest
 @ThemePreviews
 @Composable
-fun NotePreview() = PreviewPage {
+fun NotePreview() = NotePreviewContent()
+
+@Composable
+private fun NotePreviewContent(dispatcher: CoroutineDispatcher = Dispatchers.Unconfined) = PreviewPage {
     val scope = rememberCoroutineScope()
     val strings = ResourceAppStrings(LocalContext.current)
     val notes = remember {
         val document = SampleDocument(Samples.plan, Samples.text)
-        NoteController(Session(Writer(scope, Dispatchers.Unconfined, scope, strings)))
+        NoteController(Session(Writer(scope, dispatcher, scope, strings)))
             .apply { show(Page(document, Samples.plan), kept = false) }
     }
     val note = OpenNote(requireNotNull(notes.document), notes.opened, notes.title, notes.status, notes.textState, message = "")
