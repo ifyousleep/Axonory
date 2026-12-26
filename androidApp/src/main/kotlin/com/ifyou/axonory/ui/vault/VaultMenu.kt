@@ -55,7 +55,7 @@ internal fun VaultMenu(editor: Editor, actions: VaultActions, appearance: Appear
     }
     LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = Space.xl)) {
         editor.session.own?.let { working ->
-            item {
+            item(key = "/open", contentType = "section") {
                 OpenVault(
                     working.label,
                     // A vault in a folder of the user is a copy already.
@@ -66,12 +66,12 @@ internal fun VaultMenu(editor: Editor, actions: VaultActions, appearance: Appear
                 )
             }
         }
-        item { Heading(stringResource(R.string.vault_heading_vaults)) }
+        item(key = "/heading", contentType = "heading") { Heading(stringResource(R.string.vault_heading_vaults)) }
         val open = editor.session.own?.identity
         known(editor.vaults.links, editor.vaults.ids, open, { id -> if (id == open) close() else then { editor.vaults.open(id) }() }) {
             then { editor.vaults.askRemoval(it) }()
         }
-        item {
+        item(key = "/more", contentType = "section") {
             val demo = editor.session.storage is Demo
             MoreVaults(
                 linked = editor.session.own?.location != null,
@@ -84,7 +84,7 @@ internal fun VaultMenu(editor: Editor, actions: VaultActions, appearance: Appear
             )
         }
         if (appearance != null) {
-            item {
+            item(key = "/appearance", contentType = "appearance") {
                 HorizontalDivider(Modifier.padding(vertical = Space.xs), color = MaterialTheme.colorScheme.outlineVariant)
                 AppearanceSection(appearance)
             }
@@ -140,12 +140,12 @@ private fun LazyListScope.known(
     choose: (String) -> Unit,
     remove: (String) -> Unit,
 ) {
-    items(links.entries.toList(), key = { "folder ${it.key}" }) { (id, link) ->
+    items(links.entries.toList(), key = { "folder ${it.key}" }, contentType = { "vault" }) { (id, link) ->
         Choice(R.drawable.folder, link.name, link.displayPath(stringResource(R.string.internal_storage_prefix)), open == id, {
             remove(id)
         }, true) { choose(id) }
     }
-    items(ids, key = { it }) { id ->
+    items(ids, key = { it }, contentType = { "vault" }) { id ->
         Choice(
             R.drawable.layers,
             stringResource(R.string.vault_name, id.take(8)),

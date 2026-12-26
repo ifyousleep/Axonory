@@ -73,6 +73,7 @@ internal fun CreationPage(
     }
     NavigationBackHandler(
         state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
+        isBackEnabled = form.title.isNotEmpty() || form.custom != null || busy,
         onBackCompleted = ::close,
     )
     if (confirm) {

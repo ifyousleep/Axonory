@@ -453,4 +453,139 @@ class ScreenTest {
         val saved = (editor.session.storage as WorkingBrowser).open("Fast.md").body
         assertEquals("пример. lowercase\n`val x`", saved)
     }
+
+    @Test fun predictiveBackWorksOnCleanCaptureReviewFormAndNewVault() {
+        openExample()
+        // Clean Capture reveals Inbox underneath and dismisses on commit.
+        rule.onNodeWithContentDescription("Write").performClick()
+        rule.waitForIdle()
+        swipe()
+        rule.onNodeWithText("Ask neighbors about saplings").assertExists()
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertNull(editor.inbox.thought)
+        rule.onNodeWithText("Ask neighbors about saplings").assertIsDisplayed()
+
+        // Clean Review reveals Inbox underneath and dismisses on commit.
+        val id = editor.session.board!!.inbox.first().expected.noteId
+        rule.runOnIdle { editor.navigator.openEntry(id) }
+        settle()
+        swipe()
+        rule.onNodeWithText("Ask neighbors about saplings").assertExists()
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertNull(editor.inbox.entry)
+
+        // Clean Form reveals Projects underneath and dismisses on commit.
+        tap("Projects")
+        rule.runOnIdle { editor.forms.propose(FormKind.Project) }
+        settle()
+        swipe()
+        rule.onNodeWithText("Garden").assertExists()
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertNull(editor.forms.form)
+
+        // Clean NewVault reveals VaultHome underneath and dismisses on commit.
+        tap("Inbox")
+        rule.onNodeWithContentDescription("Choose vault").performClick()
+        rule.waitForIdle()
+        tap("Create new")
+        swipe()
+        rule.onNodeWithText("Ask neighbors about saplings").assertExists()
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        rule.onNodeWithText("Choose place").assertDoesNotExist()
+    }
+
+    @Test fun dirtyCaptureReviewAndFormStillConfirmOnBack() {
+        openExample()
+        // Dirty Capture confirms leave.
+        rule.onNodeWithContentDescription("Write").performClick()
+        rule.onNodeWithContentDescription("Thought").performTextInput("Unsaved thought")
+        rule.runOnIdle { back.onBackPressed() }
+        rule.waitForIdle()
+        rule.onNodeWithText("Stay").assertIsDisplayed()
+        tap("Close")
+        settle()
+        assertNull(editor.inbox.thought)
+
+        // Dirty Review confirms leave.
+        val id = editor.session.board!!.inbox.first().expected.noteId
+        rule.runOnIdle { editor.navigator.openEntry(id) }
+        settle()
+        rule.onNodeWithText("Title").performTextInput("Saplings")
+        rule.runOnIdle { back.onBackPressed() }
+        rule.waitForIdle()
+        rule.onNodeWithText("Stay").assertIsDisplayed()
+        tap("Close")
+        settle()
+        assertNull(editor.inbox.entry)
+
+        // Dirty Form confirms leave.
+        rule.runOnIdle { editor.forms.propose(FormKind.Project) }
+        settle()
+        rule.onNodeWithText("Name").performTextInput("Orchard")
+        rule.runOnIdle { back.onBackPressed() }
+        rule.waitForIdle()
+        rule.onNodeWithText("Stay").assertIsDisplayed()
+        tap("Close")
+        settle()
+        assertNull(editor.forms.form)
+    }
+
+    @Test fun predictiveBackFromProjectContinuesForwardWithoutBounceBack() {
+        openProject()
+        fun tabX() = rule.onNodeWithText("Backlog · 2", useUnmergedTree = true).fetchSemanticsNode().positionInRoot.x
+        swipe()
+        val beforeRelease = tabX()
+        assertTrue("the page follows the finger", beforeRelease > 0f)
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { back.onBackPressed() }
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+        val afterRelease = tabX()
+        assertTrue("released page continues exiting ($afterRelease >= $beforeRelease)", afterRelease >= beforeRelease)
+        rule.mainClock.autoAdvance = true
+        settle()
+        assertNull(editor.session.place?.project)
+    }
+
+    @Test fun predictiveBackFromNoteEditorContinuesForwardWithoutBounceBack() {
+        openExample()
+        (editor.session.storage as WorkingBrowser).vault.create("Slide.md", "# Slide\nBody text")
+        rule.runOnIdle { editor.navigator.open("Slide.md") }
+        settle()
+        val field = SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText)
+        rule.onNode(field).assertTextContains("Body text", substring = true)
+        fun titleX() = rule.onNode(field).fetchSemanticsNode().positionInRoot.x
+        swipe()
+        val beforeRelease = titleX()
+        assertTrue("the note follows the finger", beforeRelease > 0f)
+        rule.mainClock.autoAdvance = false
+        // Commit back WITHOUT settling the background worker yet.
+        rule.runOnUiThread { back.onBackPressed() }
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+        val afterRelease = titleX()
+        assertTrue("released note continues exiting ($afterRelease >= $beforeRelease)", afterRelease >= beforeRelease)
+        rule.mainClock.autoAdvance = true
+        settle()
+        assertNull(editor.notes.document)
+    }
+
+    @Test fun projectNotesTabStaysOnNotesWhileLeaving() {
+        openProject()
+        tap("Notes · 0")
+        rule.onNodeWithText("Forest.md").assertIsDisplayed()
+        swipe()
+        whileLeaving({ back.onBackPressed() }) {
+            rule.onNodeWithText("Retry").assertDoesNotExist()
+            rule.onNodeWithText("Forest.md").assertExists()
+            rule.onNodeWithText("Plant cedar").assertDoesNotExist()
+        }
+        assertEquals(Area.PROJECTS, editor.session.area)
+        assertNull(editor.session.place?.project)
+        rule.onNodeWithText("Garden").assertIsDisplayed()
+    }
 }

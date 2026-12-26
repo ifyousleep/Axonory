@@ -3,34 +3,36 @@ package com.ifyou.axonory.ui
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -75,31 +77,88 @@ internal fun buildBackStack(
     active: ScreenKey,
     taskCardId: String? = null,
     sourceFile: ScreenKey.NoteEditor? = null,
+    reviewEntryId: String? = null,
+    openNote: ScreenKey.NoteEditor? = null,
 ): List<ScreenKey> = buildList {
     add(ScreenKey.Home)
-    val isBelowProject = active !is ScreenKey.Home && active !is ScreenKey.Project
+    if (active == ScreenKey.Home) return@buildList
+    addProjectLayers(projectOpen, projectName, panes, active, taskCardId, sourceFile)
+    if (reviewEntryId != null && active !is ScreenKey.Review) {
+        add(ScreenKey.Review(reviewEntryId))
+    }
+    if (openNote != null && !panes && active !is ScreenKey.NoteEditor) {
+        add(openNote)
+    }
+    add(active)
+}
+
+private fun MutableList<ScreenKey>.addProjectLayers(
+    projectOpen: Boolean,
+    projectName: String?,
+    panes: Boolean,
+    active: ScreenKey,
+    taskCardId: String?,
+    sourceFile: ScreenKey.NoteEditor?,
+) {
+    val isBelowProject = active !is ScreenKey.Project
     if (sourceFile != null && isBelowProject) {
         add(sourceFile)
     } else if (projectOpen && !panes && isBelowProject) {
         add(ScreenKey.Project(projectName))
     }
-    val isBelowTaskCard = isBelowProject && active !is ScreenKey.TaskCard
     val hasTaskCard = projectOpen && projectName != null && taskCardId != null
+    val isBelowTaskCard = isBelowProject && active !is ScreenKey.TaskCard
     if (hasTaskCard && !panes && isBelowTaskCard) {
         add(ScreenKey.TaskCard(projectName, taskCardId))
     }
-    if (active != ScreenKey.Home) add(active)
+}
+
+private fun FormKind.keyName() = when (this) {
+    FormKind.Task -> "task"
+    FormKind.Project -> "project"
+    FormKind.Note -> "note"
+    is FormKind.Move -> "move"
 }
 
 private const val PAGE_LEAVES_MS = 250
+private val EnterEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
+private val ExitEasing = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
 
 /** Two pages overlap while one replaces the other, so neither may be seen through. */
 private fun opaquePage() = NavEntryDecorator<ScreenKey> { entry -> Surface(Modifier.fillMaxSize()) { entry.Content() } }
 
 @Composable
+private fun HomeBackHandler(editor: Editor, isHome: Boolean) {
+    val navState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
+    val hasBack = isHome && (editor.session.place?.back(editor.session.own != null) != null || editor.busy)
+    NavigationBackHandler(
+        state = navState,
+        isBackEnabled = hasBack,
+        onBackCompleted = { if (!editor.busy) editor.navigator.back() },
+    )
+}
+
+@Composable
+private fun NoteOrPreview(editor: Editor, key: ScreenKey.NoteEditor, isSourcePreview: Boolean, cardId: String?, beside: Boolean) {
+    val lastCard = remember { arrayOfNulls<String>(1) }
+    val doc = editor.notes.document
+    val activeDoc = doc?.takeIf { it.id.path == key.path && editor.notes.opened == key.sessionId }
+    if (activeDoc != null) {
+        lastCard[0] = null
+    } else if (isSourcePreview && cardId != null) {
+        lastCard[0] = cardId
+    }
+    val previewId = lastCard[0]
+    if (activeDoc == null && previewId != null) {
+        FilePreview(key.path, editor.notes.preview(previewId))
+    } else {
+        NoteScreen(editor, key, beside = beside)
+    }
+}
+
+@Composable
 internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = null) {
     val doc = editor.notes.document
-    val enabled = !editor.busy
     val canceledMessage = stringResource(R.string.selection_canceled)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) {
         if (it != null) editor.vaults.importFrom(it) else editor.showMessage(canceledMessage)
@@ -107,38 +166,30 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
     val exportPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) {
         if (it != null) editor.vaults.export(it)
     }
-    var newVault by rememberSaveable { mutableStateOf<String?>(null) }
-    var copying by rememberSaveable { mutableStateOf(false) }
+    val newVaultState = rememberSaveable { mutableStateOf<String?>(null) }
+    val copyingState = rememberSaveable { mutableStateOf(false) }
     val placePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) {
-        val name = newVault
+        val name = newVaultState.value
         if (it != null && name != null) {
-            newVault = null
-            editor.vaults.createIn(it, name.trim(), copying)
+            newVaultState.value = null
+            editor.vaults.createIn(it, name.trim(), copyingState.value)
         } // Without a place the name stays in the form.
     }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) {
         if (it != null) editor.vaults.openIn(it)
     }
     val defaultVault = stringResource(R.string.vault_default_name)
-    val actions = VaultActions(
-        create = { copy ->
-            copying = copy
-            newVault = defaultVault
-        },
-        open = { folderPicker.launch(DOCUMENTS_TREE_URI) },
-        import = { picker.launch(null) },
-        export = { exportPicker.launch(null) },
-    )
-    editor.trash.state.removing?.let { RemovalDialog(it, enabled, editor.trash::send) }
-    editor.projects.asking?.let { asking ->
-        ProjectQuestion(
-            asking,
-            editor.projects::keep,
-            create = { id -> editor.forms.propose(FormKind.Project, assign = id) },
-            assign = editor.projects::assign,
+    val actions = remember(editor, defaultVault, picker, exportPicker, folderPicker, newVaultState, copyingState) {
+        VaultActions(
+            create = { copy ->
+                copyingState.value = copy
+                newVaultState.value = defaultVault
+            },
+            open = { folderPicker.launch(DOCUMENTS_TREE_URI) },
+            import = { picker.launch(null) },
+            export = { exportPicker.launch(null) },
         )
     }
-    editor.vaults.loss?.let { VaultLossDialog(editor.vaults, it) { actions.create(true) } }
     val place = editor.session.place
     val lists = key(editor.session.own?.identity) { rememberSaveableStateHolder() }
     val back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
@@ -146,101 +197,171 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
     val windowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass
     val tall = windowSizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
     val wide = windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
-    // Each screen decides what stands above the system bar at the bottom. The keyboard shortens all of them.
-    // Otherwise a text field takes the first Back to drop its selection or focus. Escape never leaves the app.
-    Column(
-        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
-            .imePadding().onPreviewKeyEvent {
-                if (it.key != Key.Back && (it.key != Key.Escape || back?.hasEnabledCallbacks() != true)) return@onPreviewKeyEvent false
-                // A release alone belongs to a menu or dialog that has just closed.
-                val released = pressed && it.type == KeyEventType.KeyUp && !it.nativeKeyEvent.isCanceled
-                pressed = it.type == KeyEventType.KeyDown
-                if (released) back?.onBackPressed()
-                true
-            },
-    ) {
-        if (!enabled && !editor.notes.saving) LinearProgressIndicator(Modifier.fillMaxWidth())
-        val thought = editor.inbox.thought
-        val form = editor.forms.form
-        val entry = editor.inbox.entry
-        val panes = tall && wide && place?.route is Route.Folder
-        val projectOpen = place?.project != null || place?.route == Route.Loose
-        val projectName = place?.project
-        val taskCardId = if (projectName != null && !place.opensText) place.card else null
-        val name = newVault
-        val active: ScreenKey = when {
-            name != null -> ScreenKey.NewVault
-            thought != null -> ScreenKey.Capture
-            form != null -> ScreenKey.Form(form.kind::class.simpleName.orEmpty())
-            place?.route == Route.Trash -> ScreenKey.Trash
-            doc != null -> ScreenKey.NoteEditor(doc.id.path, editor.notes.opened)
-            entry != null -> ScreenKey.Review(entry)
-            projectOpen && projectName != null && taskCardId != null -> ScreenKey.TaskCard(projectName, taskCardId)
-            projectOpen -> ScreenKey.Project(projectName)
-            else -> ScreenKey.Home
+    BusyProvider(editor) {
+        editor.trash.state.removing?.let { RemovalDialog(it, !LocalVisualBusy.current, editor.trash::send) }
+        editor.projects.asking?.let { asking ->
+            ProjectQuestion(
+                asking,
+                editor.projects::keep,
+                create = { id -> editor.forms.propose(FormKind.Project, assign = id) },
+                assign = editor.projects::assign,
+            )
         }
-        // Place.back returns directly to the file when its task card was opened from Files.
-        val origin = place?.from
-        val sourceFile = if (taskCardId != null && origin?.route is Route.Folder) {
-            (origin.pick as? Pick.Note)?.let { ScreenKey.NoteEditor(it.path, editor.notes.opened) }
-        } else {
-            null
-        }
-        val backStack = remember(projectOpen, projectName, taskCardId, panes, active, sourceFile) {
-            buildBackStack(projectOpen, projectName, panes, active, taskCardId, sourceFile)
-        }
-        val twoPaneStrategy = rememberTwoPaneSceneStrategy<ScreenKey>(enabled = panes)
-        val navState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
-        // The forms and the review ask before they go and have handlers of their own.
-        NavigationBackHandler(
-            state = navState,
-            isBackEnabled = active == ScreenKey.Home && (place?.back(editor.session.own != null) != null || editor.busy),
-            onBackCompleted = { if (enabled) editor.navigator.back() },
-        )
-        NavDisplay(
-            backStack = backStack,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            onBack = { if (enabled) editor.navigator.back() },
-            entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), remember { opaquePage() }),
-            sceneStrategies = remember(twoPaneStrategy) { listOf(twoPaneStrategy) },
-            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(150)) },
-            popTransitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(150)) },
-            // The page leaves with the finger and uncovers the one below, which stays still.
-            predictivePopTransitionSpec = { edge ->
-                val side = if (edge == NavigationEvent.EDGE_RIGHT) -1 else 1
-                EnterTransition.None togetherWith slideOutHorizontally(tween(PAGE_LEAVES_MS, easing = LinearEasing)) { it * side }
-            },
-            entryProvider = entryProvider {
-                entry<ScreenKey.Home>(metadata = TwoPaneScene.listPane()) {
-                    VaultHome(editor, lists, actions, appearance)
-                }
-                entry<ScreenKey.Project> { key ->
-                    ProjectScreen(editor, lists, key.projectName)
-                }
-                entry<ScreenKey.TaskCard> { key ->
-                    TaskCardScreen(editor, key.projectName, key.noteId)
-                }
-                entry<ScreenKey.Review> { key ->
-                    ReviewScreen(editor, key.entryId)
-                }
-                entry<ScreenKey.NoteEditor>(metadata = TwoPaneScene.detailPane()) { key ->
-                    if (key == sourceFile && taskCardId != null) {
-                        FilePreview(key.path, editor.notes.preview(taskCardId))
-                    } else {
-                        NoteScreen(editor, key, beside = panes)
+        editor.vaults.loss?.let { VaultLossDialog(editor.vaults, it) { actions.create(true) } }
+        // Each screen decides what stands above the system bar at the bottom. The keyboard shortens all of them.
+        // Otherwise a text field takes the first Back to drop its selection or focus. Escape never leaves the app.
+        Box(
+            Modifier.fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
+                .imePadding().onPreviewKeyEvent {
+                    if (it.key != Key.Back && (it.key != Key.Escape || back?.hasEnabledCallbacks() != true)) {
+                        return@onPreviewKeyEvent false
                     }
-                }
-                entry<ScreenKey.Trash> { TrashScreen(editor) }
-                entry<ScreenKey.Form> { FormScreen(editor) }
-                entry<ScreenKey.Capture> { CaptureScreen(editor) }
-                entry<ScreenKey.NewVault> {
-                    Lasting(newVault) { current, live ->
-                        NewVaultScreen(current, copying, editor.busy || !live, { newVault = it }, { newVault = null }) {
-                            placePicker.launch(DOCUMENTS_TREE_URI)
+                    // A release alone belongs to a menu or dialog that has just closed.
+                    val released = pressed && it.type == KeyEventType.KeyUp && !it.nativeKeyEvent.isCanceled
+                    pressed = it.type == KeyEventType.KeyDown
+                    if (released) back?.onBackPressed()
+                    true
+                },
+        ) {
+            val thought = editor.inbox.thought
+            val form = editor.forms.form
+            val entry = editor.inbox.entry
+            val panes = tall && wide && place?.route is Route.Folder
+            val projectOpen = place?.project != null || place?.route == Route.Loose
+            val projectName = place?.project
+            val taskCardId = if (projectName != null && !place.opensText) place.card else null
+            val name = newVaultState.value
+            val openNote = doc?.let { ScreenKey.NoteEditor(it.id.path, editor.notes.opened) }
+            val active: ScreenKey = when {
+                name != null -> ScreenKey.NewVault
+                thought != null -> ScreenKey.Capture
+                form != null -> ScreenKey.Form(form.kind.keyName())
+                place?.route == Route.Trash -> ScreenKey.Trash
+                openNote != null -> openNote
+                entry != null -> ScreenKey.Review(entry)
+                projectOpen && projectName != null && taskCardId != null -> ScreenKey.TaskCard(projectName, taskCardId)
+                projectOpen -> ScreenKey.Project(projectName)
+                else -> ScreenKey.Home
+            }
+            // Place.back returns directly to the file when its task card was opened from Files.
+            val origin = place?.from
+            val sourceFile = if (taskCardId != null && origin?.route is Route.Folder) {
+                (origin.pick as? Pick.Note)?.let { ScreenKey.NoteEditor(it.path, editor.notes.opened + 1) }
+            } else {
+                null
+            }
+            val rawBackStack = remember(projectOpen, projectName, taskCardId, panes, active, sourceFile, entry, openNote) {
+                buildBackStack(
+                    projectOpen,
+                    projectName,
+                    panes,
+                    active,
+                    taskCardId,
+                    sourceFile,
+                    reviewEntryId = entry,
+                    openNote = openNote,
+                )
+            }
+            var pendingPopFrom by remember { mutableStateOf<List<ScreenKey>?>(null) }
+            val optimisticPop = pendingPopFrom != null && pendingPopFrom == rawBackStack && editor.busy
+            SideEffect {
+                if (pendingPopFrom != null && !optimisticPop) pendingPopFrom = null
+            }
+            val backStack = remember(rawBackStack, optimisticPop) {
+                if (optimisticPop) rawBackStack.dropLast(1) else rawBackStack
+            }
+            val twoPaneStrategy = rememberTwoPaneSceneStrategy<ScreenKey>(enabled = panes)
+            val saveableDecorator = rememberSaveableStateHolderNavEntryDecorator<ScreenKey>()
+            val entryDecorators = remember(saveableDecorator) { listOf(saveableDecorator, opaquePage()) }
+            val panesState = rememberUpdatedState(panes)
+            val sourceFileState = rememberUpdatedState(sourceFile)
+            val taskCardIdState = rememberUpdatedState(taskCardId)
+            val entryProvider = remember(editor, lists, actions, appearance, newVaultState, copyingState, placePicker) {
+                entryProvider<ScreenKey> {
+                    entry<ScreenKey.Home>(metadata = TwoPaneScene.listPane()) {
+                        VaultHome(editor, lists, actions, appearance, beside = panesState.value)
+                    }
+                    entry<ScreenKey.Project> { key ->
+                        ProjectScreen(editor, lists, key.projectName)
+                    }
+                    entry<ScreenKey.TaskCard> { key ->
+                        TaskCardScreen(editor, key.projectName, key.noteId)
+                    }
+                    entry<ScreenKey.Review> { key ->
+                        ReviewScreen(editor, key.entryId)
+                    }
+                    entry<ScreenKey.NoteEditor>(metadata = TwoPaneScene.detailPane()) { key ->
+                        NoteOrPreview(
+                            editor,
+                            key,
+                            isSourcePreview = key == sourceFileState.value,
+                            cardId = taskCardIdState.value,
+                            beside = panesState.value,
+                        )
+                    }
+                    entry<ScreenKey.Trash> { TrashScreen(editor) }
+                    entry<ScreenKey.Form> { FormScreen(editor) }
+                    entry<ScreenKey.Capture> { CaptureScreen(editor) }
+                    entry<ScreenKey.NewVault> {
+                        Lasting(newVaultState.value) { current, live ->
+                            NewVaultScreen(
+                                current,
+                                copyingState.value,
+                                LocalVisualBusy.current || !live,
+                                { newVaultState.value = it },
+                                { newVaultState.value = null },
+                            ) {
+                                placePicker.launch(DOCUMENTS_TREE_URI)
+                            }
                         }
                     }
                 }
-            },
-        )
+            }
+            // The forms and the review ask before they go and have handlers of their own.
+            HomeBackHandler(editor, isHome = active == ScreenKey.Home)
+            NavDisplay(
+                backStack = backStack,
+                modifier = Modifier.fillMaxSize(),
+                onBack = {
+                    when (val top = backStack.lastOrNull()) {
+                        ScreenKey.NewVault -> newVaultState.value = null
+
+                        ScreenKey.Capture -> if (!editor.busy) editor.inbox.drop()
+
+                        is ScreenKey.Form -> if (!editor.busy) editor.forms.close()
+
+                        is ScreenKey.Review -> if (!editor.busy) editor.inbox.leave(top.entryId)
+
+                        else -> if (!editor.busy) {
+                            pendingPopFrom = rawBackStack
+                            editor.navigator.back()
+                        }
+                    }
+                },
+                entryDecorators = entryDecorators,
+                sceneStrategies = remember(twoPaneStrategy) { listOf(twoPaneStrategy) },
+                transitionSpec = {
+                    slideInHorizontally(tween(280, easing = EnterEasing)) { it / 5 } +
+                        fadeIn(tween(200, easing = LinearOutSlowInEasing)) togetherWith
+                        slideOutHorizontally(tween(250, easing = EnterEasing)) { -it / 10 } +
+                        fadeOut(tween(150, easing = ExitEasing))
+                },
+                popTransitionSpec = {
+                    slideInHorizontally(tween(250, easing = EnterEasing)) { -it / 10 } +
+                        fadeIn(tween(200, easing = LinearOutSlowInEasing)) togetherWith
+                        slideOutHorizontally(tween(220, easing = ExitEasing)) { it / 5 } +
+                        fadeOut(tween(150, easing = ExitEasing))
+                },
+                // The page leaves with the finger and uncovers the one below, which shifts gently into place.
+                predictivePopTransitionSpec = { edge ->
+                    val side = if (edge == NavigationEvent.EDGE_RIGHT) -1 else 1
+                    slideInHorizontally(tween(PAGE_LEAVES_MS, easing = LinearEasing)) { -it * side / 10 } togetherWith
+                        slideOutHorizontally(tween(PAGE_LEAVES_MS, easing = LinearEasing)) { it * side }
+                },
+                entryProvider = entryProvider,
+            )
+            BusyIndicatorOverlay(Modifier.align(Alignment.TopCenter))
+        }
     }
 }

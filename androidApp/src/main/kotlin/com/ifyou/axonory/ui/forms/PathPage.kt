@@ -57,6 +57,7 @@ internal fun PathPage(state: FormState, enabled: Boolean, type: (TextFieldValue)
     }
     NavigationBackHandler(
         state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
+        isBackEnabled = form.name != proposed || !enabled,
         onBackCompleted = ::close,
     )
     if (confirm) ConfirmLeave(stringResource(R.string.form_path_leave_body), { confirm = false }, actions.close)

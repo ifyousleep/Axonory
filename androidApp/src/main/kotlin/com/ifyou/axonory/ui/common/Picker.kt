@@ -38,9 +38,11 @@ internal fun <T> Picker(
         sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)),
     ) {
         LazyColumn(contentPadding = PaddingValues(bottom = Space.l)) {
-            item { Heading(title) }
-            if (options.isEmpty() && create == null) item { Notice(stringResource(R.string.picker_empty)) }
-            items(options) { option ->
+            item(key = "/title", contentType = "heading") { Heading(title) }
+            if (options.isEmpty() && create == null) {
+                item(key = "/empty", contentType = "empty") { Notice(stringResource(R.string.picker_empty)) }
+            }
+            items(options, contentType = { "option" }) { option ->
                 ListItem(
                     onClick = {
                         if (option != selected) choose(option)
@@ -52,7 +54,7 @@ internal fun <T> Picker(
                 ) { Text(label(option)) }
             }
             if (create != null) {
-                item {
+                item(key = "/create", contentType = "create") {
                     ListItem(
                         onClick = {
                             create()
@@ -63,7 +65,7 @@ internal fun <T> Picker(
                     ) { Text(stringResource(R.string.picker_new_project)) }
                 }
             }
-            if (hint != null) item { Notice(hint) }
+            if (hint != null) item(key = "/hint", contentType = "hint") { Notice(hint) }
         }
     }
 }

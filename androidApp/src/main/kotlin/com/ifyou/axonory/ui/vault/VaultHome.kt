@@ -1,5 +1,10 @@
 package com.ifyou.axonory.ui.vault
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -45,6 +50,7 @@ import com.ifyou.axonory.files.AppearancePreferences
 import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.ui.Editor
+import com.ifyou.axonory.ui.LocalVisualBusy
 import com.ifyou.axonory.ui.common.AppIcon
 import com.ifyou.axonory.ui.common.CreateFab
 import com.ifyou.axonory.ui.common.MessageBanner
@@ -53,11 +59,17 @@ import com.ifyou.axonory.ui.inbox.InboxNotices
 import com.ifyou.axonory.window.Area
 
 @Composable
-internal fun VaultHome(editor: Editor, lists: SaveableStateHolder, actions: VaultActions, appearance: AppearancePreferences? = null) {
+internal fun VaultHome(
+    editor: Editor,
+    lists: SaveableStateHolder,
+    actions: VaultActions,
+    appearance: AppearancePreferences? = null,
+    beside: Boolean = false,
+) {
     val store = editor.session.storage
-    val enabled = !editor.busy
+    val enabled = !LocalVisualBusy.current
     if (store == null) {
-        if (enabled) {
+        if (editor.vaults.ready || !editor.busy) {
             Welcome(
                 editor.message,
                 editor.vaults.links,
@@ -78,7 +90,7 @@ internal fun VaultHome(editor: Editor, lists: SaveableStateHolder, actions: Vaul
     val bar = managed && !rail
     Row(Modifier.fillMaxSize()) {
         if (managed && rail) AreaRail(area, enabled, editor.navigator::turn)
-        val alone = editor.notes.document == null
+        val alone = !beside || editor.notes.document == null
         Column(Modifier.weight(1f)) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.s),
@@ -97,10 +109,17 @@ internal fun VaultHome(editor: Editor, lists: SaveableStateHolder, actions: Vaul
             // The bar below already stands above the system one.
             val below = if (bar) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)) else Modifier
             Box(Modifier.weight(1f).then(below)) {
-                lists.SaveableStateProvider(area.name + "/" + if (area == Area.FILES) editor.session.folder else "") {
-                    AreaScreen(editor, area)
+                val activeFolder = if (area == Area.FILES) editor.session.folder else ""
+                AnimatedContent(
+                    targetState = area to activeFolder,
+                    transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(100)) },
+                    label = "area",
+                ) { (targetArea, targetFolder) ->
+                    lists.SaveableStateProvider("${targetArea.name}/$targetFolder") {
+                        AreaScreen(editor, targetArea, targetFolder)
+                    }
                 }
-                if (managed && enabled) AreaFab(editor, area)
+                if (managed) AreaFab(editor, area)
                 Box(Modifier.align(Alignment.BottomCenter).aboveBar().padding(bottom = 84.dp)) {
                     InboxNotices(editor.session.captured, editor.session.moved, editor.navigator)
                 }
@@ -125,12 +144,16 @@ private fun BoxScope.AreaFab(editor: Editor, area: Area) = when (area) {
     Area.INBOX -> CreateFab(stringResource(R.string.inbox_write), R.drawable.write, editor.inbox::startThought)
 
     Area.PROJECTS -> if (editor.session.board != null) {
-        CreateFab(stringResource(R.string.projects_add_label)) { editor.forms.propose(FormKind.Project) }
+        CreateFab(stringResource(R.string.projects_add_label)) {
+            if (!editor.busy) editor.forms.propose(FormKind.Project)
+        }
     } else {
         Unit
     }
 
-    Area.FILES -> CreateFab(stringResource(R.string.notes_add_label), action = editor.forms::createNote)
+    Area.FILES -> CreateFab(stringResource(R.string.notes_add_label)) {
+        if (!editor.busy) editor.forms.createNote()
+    }
 }
 
 /** The open vault. It leads to the menu with all of them. */

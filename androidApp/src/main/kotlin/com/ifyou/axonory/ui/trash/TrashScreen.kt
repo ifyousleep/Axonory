@@ -33,6 +33,7 @@ import com.ifyou.axonory.texts.kind
 import com.ifyou.axonory.trash.TrashIntent
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.Lasting
+import com.ifyou.axonory.ui.LocalVisualBusy
 import com.ifyou.axonory.ui.Unread
 import com.ifyou.axonory.ui.common.EmptyState
 import com.ifyou.axonory.ui.common.MessageBanner
@@ -45,15 +46,16 @@ import java.util.Date
 
 @Composable
 internal fun TrashScreen(editor: Editor) {
+    val enabled = !LocalVisualBusy.current
     Column(Modifier.fillMaxSize()) {
-        ScreenTopBar(stringResource(R.string.trash_title), !editor.busy, back = editor.navigator::back)
+        ScreenTopBar(stringResource(R.string.trash_title), enabled, back = editor.navigator::back)
         MessageBanner(editor.message)
         Lasting(editor.session.trash) { trash, live ->
             val items = trash.items
             if (items == null) {
-                Unread(null, !editor.busy, editor.navigator)
+                Unread(null, enabled, editor.navigator)
             } else {
-                TrashList(items, editor.trash.state.purging, live && !editor.busy, editor.trash::send)
+                TrashList(items, editor.trash.state.purging, live && enabled, editor.trash::send)
             }
         }
     }
@@ -87,12 +89,12 @@ internal fun TrashList(items: List<Trashed>, purging: Trashed?, enabled: Boolean
         verticalArrangement = Arrangement.spacedBy(Space.joint),
     ) {
         if (items.isEmpty()) {
-            item {
+            item(key = "/empty", contentType = "empty") {
                 EmptyState(R.drawable.trash, stringResource(R.string.trash_empty))
             }
         } else {
-            item { Notice(stringResource(R.string.trash_hint)) }
-            itemsIndexed(items, key = { _, item -> item.version.noteId }) { index, item ->
+            item(key = "/hint", contentType = "hint") { Notice(stringResource(R.string.trash_hint)) }
+            itemsIndexed(items, key = { _, item -> item.version.noteId }, contentType = { _, _ -> "trash" }) { index, item ->
                 val restoreCd = stringResource(R.string.trash_restore_cd, item.displayTitle)
                 val purgeCd = stringResource(R.string.trash_purge_cd, item.displayTitle)
                 BlockRow(index, items.size, inset) {

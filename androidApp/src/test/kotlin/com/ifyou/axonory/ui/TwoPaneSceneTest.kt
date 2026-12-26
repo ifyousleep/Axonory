@@ -93,4 +93,44 @@ class TwoPaneSceneTest {
             ),
         )
     }
+
+    @Test fun backStackPreservesReviewBeneathNoteEditor() {
+        val note = ScreenKey.NoteEditor("Inbox/entry.md", 4)
+        assertEquals(
+            listOf(ScreenKey.Home, ScreenKey.Review("e1"), note),
+            buildBackStack(
+                projectOpen = false,
+                projectName = null,
+                panes = false,
+                active = note,
+                reviewEntryId = "e1",
+                openNote = note,
+            ),
+        )
+    }
+
+    @Test fun backStackPreservesNoteEditorBeneathForm() {
+        val note = ScreenKey.NoteEditor("Forest/Plan.md", 3)
+        val form = ScreenKey.Form("move")
+        assertEquals(
+            listOf(ScreenKey.Home, ScreenKey.Project("Forest"), note, form),
+            buildBackStack(
+                projectOpen = true,
+                projectName = "Forest",
+                panes = false,
+                active = form,
+                openNote = note,
+            ),
+        )
+        assertEquals(
+            listOf(ScreenKey.Home, form),
+            buildBackStack(
+                projectOpen = false,
+                projectName = null,
+                panes = true,
+                active = form,
+                openNote = note,
+            ),
+        )
+    }
 }
