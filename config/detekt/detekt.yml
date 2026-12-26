@@ -12,7 +12,8 @@ complexity:
     ignoreSingleWhenExpression: true
     ignoreAnnotated: ['Composable']
   LongMethod:
-    active: false
+    active: true
+    ignoreAnnotated: ['Composable']
   LongParameterList:
     active: false
   NestedBlockDepth:
@@ -21,7 +22,7 @@ complexity:
   TooManyFunctions:
     active: false
   LargeClass:
-    active: false
+    active: true
 
 coroutines:
   active: true
@@ -42,7 +43,9 @@ exceptions:
     active: true
 
 naming:
-  active: false
+  active: true
+  FunctionNaming:
+    ignoreAnnotated: ['Composable']
 
 performance:
   active: true
@@ -65,7 +68,8 @@ style:
   ReturnCount:
     active: false
   WildcardImport:
-    active: false
+    active: true
+    excludeImports: []
   NewLineAtEndOfFile:
     active: true
   DestructuringDeclarationWithTooManyEntries:
@@ -83,7 +87,9 @@ style:
   LoopWithTooManyJumpStatements:
     active: false
   BracesOnIfStatements:
-    active: false
+    active: true
+    singleLine: 'consistent'
+    multiLine: 'always'
   BracesOnWhenStatements:
     active: false
   CascadingCallWrapping:
