@@ -607,9 +607,7 @@ private fun TextArea(editor: Editor, writable: Boolean, modifier: Modifier, bott
             // One-way observation: BasicTextField owns mutations directly in Writer.draftState
             // so fast typing and IME composition are never rewritten or lost.
             LaunchedEffect(textFieldState) {
-                snapshotFlow { textFieldState.text.toString() }.drop(1).collect {
-                    editor.notes.onTextEdited(session)
-                }
+                editor.notes.observeEdits(textFieldState)
             }
             LaunchedEffect(Unit) {
                 val first = snapshotFlow { layout.value }.first { it != null }!!

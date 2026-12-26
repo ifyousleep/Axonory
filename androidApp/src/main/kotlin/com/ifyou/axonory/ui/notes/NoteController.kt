@@ -1,5 +1,6 @@
 package com.ifyou.axonory.ui.notes
 
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -99,10 +100,7 @@ internal class NoteController(private val session: Session) {
         opened++
     }
 
-    /** A field that is on its way out still reports, so it names its session. */
-    fun onTextEdited(field: Int) {
-        if (field == opened) writer.onTextEdited()
-    }
+    suspend fun observeEdits(field: TextFieldState) = writer.observeEdits(field)
 
     fun edit(field: Int, value: TextFieldValue) {
         if (field == opened) writer.type(value)

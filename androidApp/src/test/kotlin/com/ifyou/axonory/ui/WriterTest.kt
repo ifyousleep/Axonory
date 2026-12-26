@@ -1,5 +1,6 @@
 package com.ifyou.axonory.ui
 
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import com.ifyou.axonory.TestAppStrings
@@ -22,6 +23,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -309,6 +311,49 @@ class WriterTest {
         threads.settle()
         assertEquals("Sync save", store.open(path).body)
         assertEquals("Sync save", writer.draftState.text.toString())
+    }
+
+    @Test fun revertingAfterImmediateSaveSurvivesProcessDeath() {
+        val previous = writer.draft.text
+        writer.draftState.edit { replace(0, length, "Saved before notification") }
+        writer.save({ }) { outcome, _ -> assertTrue(outcome.success) }
+        threads.settle()
+        writer.draftState.edit { replace(0, length, previous) }
+        writer.onTextEdited()
+        threads.work()
+
+        val reopened = store.open(path)
+        assertEquals("Saved before notification", reopened.body)
+        assertEquals(previous, reopened.initial)
+        assertFalse(reopened.conflict)
+    }
+
+    @Test fun coalescedEditsStillCheckpointTheRevertedText() {
+        val observer = threads.scope.launch { writer.observeEdits(writer.draftState) }
+        threads.show()
+        try {
+            val previous = writer.draft.text
+            writer.draftState.edit { replace(0, length, "Intermediate") }
+            writer.save({ }) { _, _ -> }
+            threads.settle()
+            writer.draftState.edit { replace(0, length, previous) }
+            Snapshot.sendApplyNotifications()
+            threads.settle()
+            assertEquals("Intermediate", store.open(path).body)
+            assertEquals(previous, stored())
+            assertEquals(Phase.DRAFT, writer.status.phase)
+        } finally {
+            observer.cancel()
+            threads.show()
+        }
+    }
+
+    @Test fun delayedNotificationOfSavedTextDoesNotQueueAnotherDraft() {
+        writer.draftState.edit { replace(0, length, "Already saved") }
+        writer.save({ }) { _, _ -> }
+        threads.settle()
+        writer.onTextEdited()
+        assertEquals(Phase.SAVED, writer.status.phase)
     }
 
     @Test fun directEditDuringSavePreservesNewTextAndCheckpointsIt() {
