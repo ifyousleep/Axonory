@@ -88,7 +88,7 @@ internal fun NotesPage(board: Backlog, project: String, enabled: Boolean, back: 
         ) {
             projectHead(board, project, notes = true, enabled, actions)
             if (board.tags.isNotEmpty()) {
-                item(key = "/tags") {
+                item(key = "/tags", contentType = "tags") {
                     Row(
                         Modifier
                             .horizontalScroll(rememberScrollState())
@@ -105,8 +105,8 @@ internal fun NotesPage(board: Backlog, project: String, enabled: Boolean, back: 
                 }
             }
             if (described) {
-                item(key = "/about") { Heading(stringResource(R.string.projects_description_heading)) }
-                itemsIndexed(about, key = { _, row -> row.note.version.noteId }) { index, row ->
+                item(key = "/about", contentType = "heading") { Heading(stringResource(R.string.projects_description_heading)) }
+                itemsIndexed(about, key = { _, row -> row.note.version.noteId }, contentType = { _, _ -> "note" }) { index, row ->
                     NoteLine(
                         NoteRow(row.note, row.title, row.note.path),
                         index,
@@ -120,17 +120,17 @@ internal fun NotesPage(board: Backlog, project: String, enabled: Boolean, back: 
             }
             for ((folder, rows) in groups) {
                 if (headed) {
-                    item(key = "/folder/$folder") {
+                    item(key = "/folder/$folder", contentType = "heading") {
                         val groupTitle = if (groups.size > 1) folderTitle(folder) else stringResource(R.string.projects_notes_heading)
                         Heading("$groupTitle · ${rows.size}")
                     }
                 }
-                itemsIndexed(rows, key = { _, row -> row.note.version.noteId }) { index, row ->
+                itemsIndexed(rows, key = { _, row -> row.note.version.noteId }, contentType = { _, _ -> "note" }) { index, row ->
                     NoteLine(row, index, rows.size, enabled, actions.openNote, returned(row))
                 }
             }
             if (groups.isEmpty()) {
-                item(key = "/empty") {
+                item(key = "/empty", contentType = "empty") {
                     EmptyState(
                         R.drawable.file,
                         stringResource(R.string.projects_no_notes),
@@ -144,8 +144,10 @@ internal fun NotesPage(board: Backlog, project: String, enabled: Boolean, back: 
             }
             end()
         }
-        if (board.destination != null && enabled) {
-            CreateFab(stringResource(R.string.notes_add_label)) { actions.propose(FormKind.Note, "") }
+        if (board.destination != null) {
+            CreateFab(stringResource(R.string.notes_add_label)) {
+                if (enabled) actions.propose(FormKind.Note, "")
+            }
         }
     }
 }
@@ -162,11 +164,11 @@ internal fun LoosePage(board: Backlog, enabled: Boolean, back: Returning, action
         contentPadding = PaddingValues(bottom = Space.xl),
         verticalArrangement = Arrangement.spacedBy(Space.joint),
     ) {
-        item {
+        item(key = "/title", contentType = "title") {
             PageTitle(stringResource(R.string.projects_loose_title))
             Notice(stringResource(if (rows.isEmpty()) R.string.projects_loose_empty else R.string.projects_loose_hint))
         }
-        itemsIndexed(rows, key = { _, row -> row.note.version.noteId }) { index, row ->
+        itemsIndexed(rows, key = { _, row -> row.note.version.noteId }, contentType = { _, _ -> "note" }) { index, row ->
             val returned = if (row.note.version.noteId == back.origin) Modifier.focusRequester(focus) else Modifier
             NoteLine(row, index, rows.size, enabled, actions.openNote, returned) {
                 if (row.note.assignable) {

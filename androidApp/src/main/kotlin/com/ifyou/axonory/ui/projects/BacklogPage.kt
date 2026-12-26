@@ -60,9 +60,9 @@ internal fun BacklogPage(board: Backlog, project: String, enabled: Boolean, acti
             verticalArrangement = Arrangement.spacedBy(Space.joint),
         ) {
             projectHead(board, project, notes = false, enabled, actions)
-            fun group(titleRes: Int, rows: List<TaskRow>) {
-                item { Heading("${stringResource(titleRes)} · ${rows.size}") }
-                itemsIndexed(rows, key = { _, row -> row.note.version.noteId }) { index, row ->
+            fun group(keyPrefix: String, titleRes: Int, rows: List<TaskRow>) {
+                item(key = "/heading/$keyPrefix", contentType = "heading") { Heading("${stringResource(titleRes)} · ${rows.size}") }
+                itemsIndexed(rows, key = { _, row -> row.note.version.noteId }, contentType = { _, _ -> "task" }) { index, row ->
                     val note = row.note
                     val status = row.task.status
                     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
@@ -92,17 +92,19 @@ internal fun BacklogPage(board: Backlog, project: String, enabled: Boolean, acti
                     }
                 }
             }
-            group(R.string.projects_group_open, board.openTasks)
-            group(R.string.projects_group_done, board.doneTasks)
+            group("open", R.string.projects_group_open, board.openTasks)
+            group("done", R.string.projects_group_done, board.doneTasks)
             if (board.openTasks.isEmpty() && board.doneTasks.isEmpty()) {
-                item {
+                item(key = "/empty", contentType = "empty") {
                     EmptyState(R.drawable.projects, stringResource(R.string.projects_no_tasks))
                 }
             }
             end()
         }
-        if (board.destination != null && enabled) {
-            CreateFab(stringResource(R.string.projects_add_task_label)) { actions.propose(FormKind.Task, "") }
+        if (board.destination != null) {
+            CreateFab(stringResource(R.string.projects_add_task_label)) {
+                if (enabled) actions.propose(FormKind.Task, "")
+            }
         }
     }
 }

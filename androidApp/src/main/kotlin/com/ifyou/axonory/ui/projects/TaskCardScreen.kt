@@ -56,6 +56,8 @@ import com.ifyou.axonory.texts.message
 import com.ifyou.axonory.texts.text
 import com.ifyou.axonory.trash.TrashIntent
 import com.ifyou.axonory.ui.Editor
+import com.ifyou.axonory.ui.Lasting
+import com.ifyou.axonory.ui.LocalVisualBusy
 import com.ifyou.axonory.ui.Unread
 import com.ifyou.axonory.ui.common.Banner
 import com.ifyou.axonory.ui.common.BottomAction
@@ -76,38 +78,45 @@ internal fun TaskCardScreen(editor: Editor, projectName: String, noteId: String)
     val task = editor.session.task?.projectTask?.takeIf { it.note.version.noteId == noteId }
         ?: board?.note(noteId)?.projectTask
     val navigator = editor.navigator
+    val enabled = !LocalVisualBusy.current
+    val current = board?.let { b -> task?.let { t -> b to t } }
+    val isActive = editor.session.place?.card == noteId
+    val hasShown = remember(noteId) { BooleanArray(1) }
+    if (current != null) hasShown[0] = true
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(
             projectName,
-            enabled = !editor.busy,
+            enabled = enabled,
             heading = false,
             actions = {
                 if (task != null) {
                     CardMenu(
                         stringResource(R.string.projects_delete_task),
-                        !editor.busy,
+                        enabled,
                         { navigator.reveal(task.note.path) },
                         removable = editor.session.details?.obstacle == null,
-                    ) { editor.trash.send(TrashIntent.Ask(task.note.version)) }
+                    ) { if (!editor.busy) editor.trash.send(TrashIntent.Ask(task.note.version)) }
                 }
             },
             back = navigator::back,
         )
         MessageBanner(editor.message)
         // The entry keeps the state of its card. After a move two cards of one task are on the screen for a moment.
-        if (board != null && task != null) {
-            TaskCard(
-                task,
-                board.receivers,
-                editor.session.details,
-                editor.projects.pending?.takeIf { it.id == noteId },
-                enabled = !editor.busy,
-                actions = remember(editor) {
-                    TaskActions(editor.projects::set, editor.projects::set, editor.projects::assign, navigator::openFile)
-                },
-            )
+        if (current != null || (!isActive && hasShown[0])) {
+            Lasting(current) { (keptBoard, keptTask), live ->
+                TaskCard(
+                    keptTask,
+                    keptBoard.receivers,
+                    editor.session.details,
+                    editor.projects.pending?.takeIf { it.id == noteId },
+                    enabled = enabled && live,
+                    actions = remember(editor) {
+                        TaskActions(editor.projects::set, editor.projects::set, editor.projects::assign, navigator::openFile)
+                    },
+                )
+            }
         } else {
-            Unread(editor.session.reading.takeIf { board == null }, !editor.busy, navigator)
+            Unread(editor.session.reading.takeIf { board == null }, enabled, navigator)
         }
     }
 }

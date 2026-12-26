@@ -21,9 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.compose.NavigationBackHandler
-import androidx.navigationevent.compose.rememberNavigationEventState
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Panel
 import com.ifyou.axonory.designsystem.Space
@@ -35,8 +32,6 @@ import com.ifyou.axonory.vault.FolderNames
 /** The name comes first: the system picker can only choose the place. */
 @Composable
 internal fun NewVaultScreen(name: String, copy: Boolean, busy: Boolean, change: (String) -> Unit, close: () -> Unit, choose: () -> Unit) {
-    val backState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
-    NavigationBackHandler(state = backState, onBackCompleted = close)
     val value = name.trim()
     val problem = when {
         name.isEmpty() -> null

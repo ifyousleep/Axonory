@@ -46,6 +46,8 @@ internal class VaultController(
     var links by mutableStateOf(emptyMap<String, FolderLink>())
         private set
     var loss by mutableStateOf<VaultLoss?>(null)
+    var ready by mutableStateOf(false)
+        private set
 
     // Stays the answer until a vault is open. The process may end again before that.
     private var start: WindowSnapshot? = start
@@ -139,6 +141,7 @@ internal class VaultController(
                 ids = it.ids
                 links = it.links
             }
+            ready = true
         }
     }
 

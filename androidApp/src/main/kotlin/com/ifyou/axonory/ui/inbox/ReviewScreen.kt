@@ -53,6 +53,7 @@ import com.ifyou.axonory.texts.text
 import com.ifyou.axonory.trash.TrashIntent
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.Lasting
+import com.ifyou.axonory.ui.LocalVisualBusy
 import com.ifyou.axonory.ui.Unread
 import com.ifyou.axonory.ui.common.Banner
 import com.ifyou.axonory.ui.common.BottomAction
@@ -83,17 +84,18 @@ internal fun ReviewScreen(editor: Editor, id: String) {
     val actions = remember(editor, id) {
         ReviewActions(
             edit = { change -> editor.inbox.edit(id, change) },
-            file = { editor.inbox.file(id) },
-            leave = { editor.inbox.leave(id) },
-            openFile = editor.navigator::openFile,
-            reveal = editor.navigator::reveal,
-            delete = { editor.trash.send(TrashIntent.Ask(it)) },
+            file = { if (!editor.busy) editor.inbox.file(id) },
+            leave = { if (!editor.busy) editor.inbox.leave(id) },
+            openFile = { if (!editor.busy) editor.navigator.openFile() },
+            reveal = { path -> if (!editor.busy) editor.navigator.reveal(path) },
+            delete = { version -> if (!editor.busy) editor.trash.send(TrashIntent.Ask(version)) },
         )
     }
+    val visualBusy = LocalVisualBusy.current
     Lasting(current.takeIf { editor.inbox.entry == id }) { state, live ->
-        ReviewPage(state, live && !editor.busy, actions) {
+        ReviewPage(state, live && !visualBusy, actions) {
             // A retry waits until the running command has ended.
-            if (editor.session.reading != null || !editor.busy) Unread(editor.session.reading, !editor.busy, editor.navigator)
+            if (editor.session.reading != null || !editor.busy) Unread(editor.session.reading, !visualBusy, editor.navigator)
         }
     }
 }
@@ -140,6 +142,7 @@ internal fun ReviewPage(state: ReviewState, enabled: Boolean, actions: ReviewAct
     }
     NavigationBackHandler(
         state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
+        isBackEnabled = state.filled || !enabled,
         onBackCompleted = ::close,
     )
     if (confirm) {

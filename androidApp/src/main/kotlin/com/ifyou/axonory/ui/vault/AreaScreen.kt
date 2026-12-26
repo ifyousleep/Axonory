@@ -34,6 +34,8 @@ import com.ifyou.axonory.files.FolderLink
 import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.texts.problems
 import com.ifyou.axonory.ui.Editor
+import com.ifyou.axonory.ui.Lasting
+import com.ifyou.axonory.ui.LocalVisualBusy
 import com.ifyou.axonory.ui.ReadingNotice
 import com.ifyou.axonory.ui.ReturnFocus
 import com.ifyou.axonory.ui.common.AppIcon
@@ -47,19 +49,21 @@ import com.ifyou.axonory.ui.common.content
 import com.ifyou.axonory.ui.common.inset
 import com.ifyou.axonory.ui.common.tint
 import com.ifyou.axonory.ui.inbox.inboxRows
+import com.ifyou.axonory.ui.inbox.rememberInboxItems
 import com.ifyou.axonory.ui.notes.BEFORE_FILES
 import com.ifyou.axonory.ui.notes.FolderActions
 import com.ifyou.axonory.ui.notes.FolderState
 import com.ifyou.axonory.ui.notes.files
 import com.ifyou.axonory.ui.projects.projects
+import com.ifyou.axonory.ui.projects.rememberProjectGroups
 import com.ifyou.axonory.ui.titleRes
 import com.ifyou.axonory.views.Backlog
 import com.ifyou.axonory.window.Area
 
 /** The list of the chosen area: the Inbox, the projects or a folder. */
 @Composable
-internal fun AreaScreen(editor: Editor, area: Area) {
-    val enabled = !editor.busy
+internal fun AreaScreen(editor: Editor, area: Area, expectedFolder: String = editor.session.folder) {
+    val enabled = !LocalVisualBusy.current
     val navigator = editor.navigator
     val session = editor.session
     if (area == Area.FILES) {
@@ -74,19 +78,19 @@ internal fun AreaScreen(editor: Editor, area: Area) {
             changed = doc != null && editor.notes.status.own,
             back = editor.returning,
         )
-        return FolderPage(
-            folder,
-            enabled,
-            remember(editor) {
-                FolderActions(navigator::browse, navigator::open, editor.vaults::openExample)
-            },
-        )
+        val actions = remember(editor) {
+            FolderActions(navigator::browse, navigator::open, editor.vaults::openExample)
+        }
+        Lasting(folder.takeIf { it.path == expectedFolder }) { state, live ->
+            FolderPage(state, enabled && live, actions)
+        }
+        return
     }
     val list = rememberLazyListState()
     val board = session.board
     if (board == null) {
         AreaPage(area, null, list) {
-            item {
+            item(key = "/unread", contentType = "unread") {
                 val reading = session.reading
                 if (reading != null) {
                     ReadingNotice(reading, navigator::stop, navigator::resume)
@@ -102,7 +106,7 @@ internal fun AreaScreen(editor: Editor, area: Area) {
                 openProject = navigator::openProject,
                 openLoose = navigator::openLoose,
                 openNote = navigator::open,
-                createProject = { editor.forms.propose(FormKind.Project) },
+                createProject = { if (!editor.busy) editor.forms.propose(FormKind.Project) },
                 capture = editor.inbox::startThought,
             )
         }
@@ -132,22 +136,29 @@ internal fun InboxPage(
     enabled: Boolean,
     actions: AreaActions,
     list: LazyListState = rememberLazyListState(),
-) = AreaPage(Area.INBOX, board.inbox.size, list) {
-    if (board.blank) {
-        item { FirstStep(location, enabled, actions.createProject, actions.capture) }
-    } else if (board.inbox.isEmpty()) {
-        item { EmptyState(R.drawable.inbox, stringResource(R.string.inbox_all_sorted)) }
+) {
+    val items = rememberInboxItems(board.inbox)
+    val emptyLabel = stringResource(R.string.msg_empty_entry)
+    val triageLabel = stringResource(R.string.inbox_triage_action)
+    AreaPage(Area.INBOX, board.inbox.size, list) {
+        if (board.blank) {
+            item(key = "/first", contentType = "first") { FirstStep(location, enabled, actions.createProject, actions.capture) }
+        } else if (board.inbox.isEmpty()) {
+            item(key = "/empty", contentType = "empty") { EmptyState(R.drawable.inbox, stringResource(R.string.inbox_all_sorted)) }
+        }
+        inboxRows(items, enabled, emptyLabel, triageLabel) { actions.openEntry(it.expected.noteId) }
+        problems(board, enabled, actions.openNote)
     }
-    inboxRows(board.inbox, enabled) { actions.openEntry(it.expected.noteId) }
-    problems(board, enabled, actions.openNote)
 }
 
 @Composable
-internal fun ProjectsPage(board: Backlog, enabled: Boolean, actions: AreaActions, list: LazyListState = rememberLazyListState()) =
-    AreaPage(Area.PROJECTS, board.projects.count(board::hasDescription), list) {
-        projects(board, enabled, actions.openProject, actions.openLoose)
+internal fun ProjectsPage(board: Backlog, enabled: Boolean, actions: AreaActions, list: LazyListState = rememberLazyListState()) {
+    val groups = rememberProjectGroups(board)
+    AreaPage(Area.PROJECTS, groups.described.size, list) {
+        projects(board, groups, enabled, actions.openProject, actions.openLoose)
         problems(board, enabled, actions.openNote)
     }
+}
 
 @Composable
 private fun AreaPage(area: Area, count: Int?, list: LazyListState, content: LazyListScope.() -> Unit) = LazyColumn(
@@ -156,7 +167,7 @@ private fun AreaPage(area: Area, count: Int?, list: LazyListState, content: Lazy
     contentPadding = PaddingValues(bottom = BEHIND_FAB),
     verticalArrangement = Arrangement.spacedBy(Space.joint),
 ) {
-    item { PageTitle(stringResource(area.titleRes), count) }
+    item(key = "/title", contentType = "title") { PageTitle(stringResource(area.titleRes), count) }
     content()
     end()
 }
@@ -184,8 +195,14 @@ private fun UnreadArea(problem: String?, enabled: Boolean, again: () -> Unit, op
 
 /** Notes that stand in no list until their files are corrected. */
 private fun LazyListScope.problems(board: Backlog, enabled: Boolean, open: (String) -> Unit) {
-    if (board.problems.isNotEmpty()) item { Heading(stringResource(R.string.vault_problems_heading)) }
-    itemsIndexed(board.problems) { index, row ->
+    if (board.problems.isNotEmpty()) {
+        item(key = "/problems", contentType = "heading") { Heading(stringResource(R.string.vault_problems_heading)) }
+    }
+    itemsIndexed(
+        board.problems,
+        key = { _, row -> row.path },
+        contentType = { _, _ -> "problem" },
+    ) { index, row ->
         BlockRow(
             index,
             board.problems.size,

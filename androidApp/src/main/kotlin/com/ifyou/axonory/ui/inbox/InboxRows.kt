@@ -5,12 +5,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.key
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.key.key
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
@@ -21,16 +20,36 @@ import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.BlockRow
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.path
-import com.ifyou.axonory.texts.text
 import com.ifyou.axonory.ui.common.inset
 import com.ifyou.axonory.views.InboxRow
 
-internal fun LazyListScope.inboxRows(rows: List<InboxRow>, enabled: Boolean, open: ((InboxRow) -> Unit)? = null) {
-    val counts = rows.map { Preview.from(it.text) }.groupingBy { it }.eachCount()
-    itemsIndexed(rows, key = { _, row -> row.expected.noteId }) { i, row ->
-        val rawPreview = Preview.from(row.text)
-        val preview = Preview.from(row.text, stringResource(R.string.msg_empty_entry))
-        val triageLabel = stringResource(R.string.inbox_triage_action)
+internal class InboxRows(val items: List<Item>) {
+    internal class Item(val row: InboxRow, val preview: Preview, val duplicate: Boolean)
+}
+
+@Composable
+internal fun rememberInboxItems(rows: List<InboxRow>): InboxRows = remember(rows) {
+    val previews = rows.map { Preview.from(it.text) }
+    val counts = previews.groupingBy { it }.eachCount()
+    InboxRows(
+        rows.zip(previews) { row, preview ->
+            InboxRows.Item(row, preview, counts.getValue(preview) > 1)
+        },
+    )
+}
+
+internal fun LazyListScope.inboxRows(
+    inbox: InboxRows,
+    enabled: Boolean,
+    emptyLabel: String,
+    triageLabel: String,
+    open: ((InboxRow) -> Unit)? = null,
+) {
+    val items = inbox.items
+    itemsIndexed(items, key = { _, item -> item.row.expected.noteId }, contentType = { _, _ -> "inbox" }) { i, item ->
+        val row = item.row
+        val title = item.preview.first.ifEmpty { emptyLabel }
+        val rest = item.preview.rest
         val target = if (open == null) {
             inset
         } else {
@@ -39,19 +58,19 @@ internal fun LazyListScope.inboxRows(rows: List<InboxRow>, enabled: Boolean, ope
                 onClick(label = triageLabel, action = null)
             }
         }
-        BlockRow(i, rows.size, target, open?.let { { it(row) } }, enabled) {
+        BlockRow(i, items.size, target, open?.let { { it(row) } }, enabled) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                Text(preview.first, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                if (preview.rest.isNotEmpty()) {
+                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                if (rest.isNotEmpty()) {
                     Text(
-                        preview.rest,
+                        rest,
                         style = MaterialTheme.typography.bodyMedium,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (counts.getValue(rawPreview) > 1 || open == null) {
+                if (item.duplicate || open == null) {
                     Text(
                         row.expected.address.path,
                         style = MaterialTheme.typography.path,

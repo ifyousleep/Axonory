@@ -1,5 +1,10 @@
 package com.ifyou.axonory.ui.projects
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -8,38 +13,48 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
 import com.ifyou.axonory.R
-import com.ifyou.axonory.designsystem.path
-import com.ifyou.axonory.designsystem.reading
 import com.ifyou.axonory.forms.FormKind
-import com.ifyou.axonory.knowledge.projects
-import com.ifyou.axonory.texts.message
 import com.ifyou.axonory.trash.TrashIntent
 import com.ifyou.axonory.ui.Editor
+import com.ifyou.axonory.ui.Lasting
+import com.ifyou.axonory.ui.LocalVisualBusy
 import com.ifyou.axonory.ui.Unread
 import com.ifyou.axonory.ui.common.CardMenu
 import com.ifyou.axonory.ui.common.MessageBanner
 import com.ifyou.axonory.ui.common.ScreenTopBar
 import com.ifyou.axonory.vault.Version
+import com.ifyou.axonory.views.Backlog
 import com.ifyou.axonory.window.Route
+
+@Immutable
+private data class ProjectViewState(val board: Backlog, val showNotes: Boolean)
 
 @Composable
 internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder, project: String?) {
     val place = editor.session.place
     val board = editor.session.board
     val navigator = editor.navigator
-    val enabled = !editor.busy
+    val enabled = !LocalVisualBusy.current
     val back = editor.returning
     val actions = remember(editor) {
         ProjectActions(
             prefer = navigator::prefer,
             openTask = navigator::openTask,
             openNote = navigator::open,
-            propose = { kind, title -> editor.forms.propose(kind, title) },
-            askProject = editor.projects::askProject,
+            propose = { kind, title -> if (!editor.busy) editor.forms.propose(kind, title) },
+            askProject = { version -> if (!editor.busy) editor.projects.askProject(version) },
         )
     }
+    val showNotes = if (place?.project == project) {
+        place?.route is Route.Notes
+    } else {
+        project != null && project in editor.session.atNotes
+    }
+    val current = board?.takeIf { project == null || it.project == project }?.let { ProjectViewState(it, showNotes) }
+    val isActive = if (project == null) place?.route == Route.Loose else place?.project == project
+    val hasShown = remember(project) { BooleanArray(1) }
+    if (current != null) hasShown[0] = true
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(
             stringResource(R.string.area_projects),
@@ -52,23 +67,37 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder, project: 
                         stringResource(R.string.projects_delete_project),
                         enabled,
                         { navigator.reveal(description.path) },
-                    ) { editor.trash.send(TrashIntent.Ask(description.version)) }
+                    ) { if (!editor.busy) editor.trash.send(TrashIntent.Ask(description.version)) }
                 }
             },
             back = navigator::back,
         )
         MessageBanner(editor.message)
-        when {
-            board == null || (project != null && board.project != project) ->
-                Unread(editor.session.reading.takeIf { board == null }, enabled, navigator)
-
-            project == null -> lists.SaveableStateProvider("loose") { LoosePage(board, enabled, back, actions) }
-
-            place?.route is Route.Notes -> lists.SaveableStateProvider("notes/$project") {
-                NotesPage(board, project, enabled, back, actions)
+        if (current != null || (!isActive && hasShown[0])) {
+            Lasting(current) { state, live ->
+                val interactive = enabled && live
+                if (project == null) {
+                    lists.SaveableStateProvider("loose") { LoosePage(state.board, interactive, back, actions) }
+                } else {
+                    AnimatedContent(
+                        targetState = state.showNotes,
+                        transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(100)) },
+                        label = "projectTab",
+                    ) { notes ->
+                        if (notes) {
+                            lists.SaveableStateProvider("notes/$project") {
+                                NotesPage(state.board, project, interactive, back, actions)
+                            }
+                        } else {
+                            lists.SaveableStateProvider("project/$project") {
+                                BacklogPage(state.board, project, interactive, actions)
+                            }
+                        }
+                    }
+                }
             }
-
-            else -> lists.SaveableStateProvider("project/$project") { BacklogPage(board, project, enabled, actions) }
+        } else {
+            Unread(editor.session.reading.takeIf { board == null }, enabled, navigator)
         }
     }
 }

@@ -72,6 +72,7 @@ import com.ifyou.axonory.texts.message
 import com.ifyou.axonory.trash.TrashIntent
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.Lasting
+import com.ifyou.axonory.ui.LocalVisualBusy
 import com.ifyou.axonory.ui.ScreenKey
 import com.ifyou.axonory.ui.common.StatusPill
 import com.ifyou.axonory.ui.common.Tone
@@ -99,8 +100,9 @@ internal fun NoteScreen(editor: Editor, key: ScreenKey.NoteEditor, beside: Boole
     val notes = editor.notes
     val note = notes.document?.takeIf { it.id.path == key.path && notes.opened == key.sessionId }
         ?.let { OpenNote(it, notes.opened, notes.title, notes.status, notes.textState, editor.message) }
+    val visualBusy = LocalVisualBusy.current
     Lasting(note) { state, live ->
-        NoteEditor(notes, state, live && !editor.busy, live && (!editor.busy || notes.saving), beside, actions)
+        NoteEditor(notes, state, live && !visualBusy, live && (!editor.busy || notes.saving), beside, actions)
     }
 }
 
@@ -193,7 +195,7 @@ internal fun NoteEditor(
             if (savable) {
                 FilledTonalButton(
                     notes::save,
-                    enabled = enabled,
+                    enabled = enabled && status.phase != Phase.SAVING,
                     contentPadding = PaddingValues(horizontal = Space.m, vertical = Space.xs),
                 ) {
                     Text(stringResource(R.string.action_save), style = MaterialTheme.typography.labelLarge)

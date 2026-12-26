@@ -70,6 +70,7 @@ import com.ifyou.axonory.inbox.Thought
 import com.ifyou.axonory.texts.text
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.Lasting
+import com.ifyou.axonory.ui.LocalVisualBusy
 import com.ifyou.axonory.ui.common.ConfirmLeave
 import com.ifyou.axonory.ui.common.EmptyState
 import com.ifyou.axonory.ui.common.ScreenTopBar
@@ -87,9 +88,16 @@ internal fun CaptureScreen(editor: Editor) = Lasting(editor.inbox.thought) { for
         editor.session.storage?.label.orEmpty(),
         editor.inbox.failure,
         editor.session.board?.inbox.orEmpty(),
-        enabled = live && !editor.busy,
+        enabled = live && !LocalVisualBusy.current,
         actions = remember(editor) {
-            with(editor.inbox) { CaptureActions(::capture, ::check, ::checked, ::drop) }
+            with(editor.inbox) {
+                CaptureActions(
+                    capture = { if (!editor.busy) capture() },
+                    check = { if (!editor.busy) check() },
+                    checked = { if (!editor.busy) checked() },
+                    drop = { if (!editor.busy) drop() },
+                )
+            }
         },
     )
 }
@@ -127,10 +135,14 @@ internal fun CapturePage(
     }
     NavigationBackHandler(
         state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
+        isBackEnabled = form.checking || input.text.isNotEmpty() || !enabled,
         onBackCompleted = ::close,
     )
     if (confirm) ConfirmLeave(stringResource(R.string.inbox_capture_leave_body), { confirm = false }, actions.drop)
     if (form.checking) {
+        val items = rememberInboxItems(rows)
+        val emptyLabel = stringResource(R.string.msg_empty_entry)
+        val triageLabel = stringResource(R.string.inbox_triage_action)
         Column(Modifier.fillMaxSize()) {
             ScreenTopBar(stringResource(R.string.inbox_check_title), enabled, back = ::close)
             LazyColumn(
@@ -138,8 +150,10 @@ internal fun CapturePage(
                 verticalArrangement = Arrangement.spacedBy(Space.joint),
                 contentPadding = PaddingValues(vertical = Space.s),
             ) {
-                if (rows.isEmpty()) item { EmptyState(R.drawable.inbox, stringResource(R.string.inbox_empty)) }
-                inboxRows(rows, false)
+                if (items.items.isEmpty()) {
+                    item(key = "/empty", contentType = "empty") { EmptyState(R.drawable.inbox, stringResource(R.string.inbox_empty)) }
+                }
+                inboxRows(items, false, emptyLabel, triageLabel)
                 end()
             }
         }

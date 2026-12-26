@@ -10,17 +10,24 @@ import com.ifyou.axonory.forms.Form
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.Lasting
+import com.ifyou.axonory.ui.LocalVisualBusy
 import com.ifyou.axonory.ui.projects.receivers
 
 @Composable
 internal fun FormScreen(editor: Editor) {
     val forms = editor.forms
+    val visualBusy = LocalVisualBusy.current
     Lasting(forms.form?.let { FormState(it, forms.path, forms.filling(it), forms.refused) }) { state, live ->
         val form = state.form
         val actions = remember(editor, form.id) {
-            FormActions({ change -> forms.edit(form, change) }, forms::submit, forms::open, forms::close)
+            FormActions(
+                { change -> forms.edit(form, change) },
+                { if (!editor.busy) forms.submit() },
+                { note -> if (!editor.busy) forms.open(note) },
+                { if (!editor.busy) forms.close() },
+            )
         }
-        val busy = editor.busy || !live
+        val busy = visualBusy || !live
         if (form.plain) {
             PathPage(state, !busy, { forms.type(form, it) }, actions)
         } else {

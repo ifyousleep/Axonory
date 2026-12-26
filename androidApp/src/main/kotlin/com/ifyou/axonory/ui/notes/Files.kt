@@ -80,7 +80,7 @@ internal const val BEFORE_FILES = 2
 internal fun LazyListScope.files(state: FolderState, enabled: Boolean, focus: FocusRequester, actions: FolderActions) {
     val folder = state.path
     val rows = state.rows
-    item(key = "/") {
+    item(key = "/", contentType = "header") {
         if (state.demo) {
             FilledTonalButton(actions.sample, inset, enabled) {
                 Text(stringResource(R.string.welcome_create_sample))
@@ -107,7 +107,11 @@ internal fun LazyListScope.files(state: FolderState, enabled: Boolean, focus: Fo
             )
         }
     }
-    itemsIndexed(rows, key = { _, row -> "/" + row.item.name }) { index, row ->
+    itemsIndexed(
+        rows,
+        key = { _, row -> "/" + row.item.name },
+        contentType = { _, row -> if (row.item.directory) "folder" else "file" },
+    ) { index, row ->
         val open = state.open == Paths.child(folder, row.item.name)
         FileLine(
             row,
