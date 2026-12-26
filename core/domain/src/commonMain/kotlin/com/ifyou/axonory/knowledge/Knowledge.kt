@@ -3,25 +3,25 @@ package com.ifyou.axonory.knowledge
 import com.ifyou.axonory.vault.*
 import kotlin.native.HiddenFromObjC
 
-sealed class Property {
-    object Missing : Property()
-    object Invalid : Property()
-    data class Scalar(val value: String) : Property()
-    data class Sequence(val values: List<String>) : Property()
-    data class Mapping(val values: Map<String, Property>) : Property()
+public sealed class Property {
+    public object Missing : Property()
+    public object Invalid : Property()
+    public data class Scalar(val value: String) : Property()
+    public data class Sequence(val values: List<String>) : Property()
+    public data class Mapping(val values: Map<String, Property>) : Property()
 }
 
-enum class NoteKind { PROJECT, TASK, NOTE }
+public enum class NoteKind { PROJECT, TASK, NOTE }
 
-enum class TaskStatus(val token: String) {
+public enum class TaskStatus(public val token: String) {
     OPEN("open"), ACTIVE("in-progress"), BLOCKED("blocked"), DONE("done")
 }
 
-enum class Priority(val token: String) { HIGH("P1"), MEDIUM("P2"), LOW("P3") }
+public enum class Priority(public val token: String) { HIGH("P1"), MEDIUM("P2"), LOW("P3") }
 
-data class WikiLink(val target: String, val alias: String?)
+public data class WikiLink(val target: String, val alias: String?)
 
-data class KnowledgeNote(
+public data class KnowledgeNote(
     val version: Version,
     val properties: Map<String, Property>,
     val invalidHeader: Boolean,
@@ -30,23 +30,23 @@ data class KnowledgeNote(
     /** The first line that says something, see leadLine. */
     val lead: String? = null
 ) {
-    val path get() = version.address.path
-    fun property(key: String) = if (invalidHeader) Property.Invalid else properties[key] ?: Property.Missing
+    public val path: String get() = version.address.path
+    public fun property(key: String): Property = if (invalidHeader) Property.Invalid else properties[key] ?: Property.Missing
     private fun scalar(key: String) = (property(key) as? Property.Scalar)?.value?.takeUnless { it.isBlank() }
-    val type = scalar("type")
+    public val type: String? = scalar("type")
     /** The raw type is retained for custom YAML queries and lossless edits. */
-    val kind = when (type) {
+    public val kind: NoteKind = when (type) {
         "task" -> NoteKind.TASK
         "project" -> NoteKind.PROJECT
         else -> NoteKind.NOTE
     }
-    val title = scalar("title")
-    val project = scalar("project")
-    val status = TaskStatus.entries.find { it.token == scalar("status") }
-    val priority = Priority.entries.find { it.token == scalar("priority") || it.name.lowercase() == scalar("priority") }
+    public val title: String? = scalar("title")
+    public val project: String? = scalar("project")
+    public val status: TaskStatus? = TaskStatus.entries.find { it.token == scalar("status") }
+    public val priority: Priority? = Priority.entries.find { it.token == scalar("priority") || it.name.lowercase() == scalar("priority") }
     /** A malformed priority is reported separately and does not hide the card. */
-    val isCard get() = kind == NoteKind.TASK && project != null && status != null
-    val tags = when (val tags = property("tags")) {
+    public val isCard: Boolean get() = kind == NoteKind.TASK && project != null && status != null
+    public val tags: List<String> = when (val tags = property("tags")) {
         is Property.Sequence -> tags.values
         is Property.Scalar -> listOf(tags.value)
         else -> emptyList()
@@ -54,23 +54,23 @@ data class KnowledgeNote(
 
     /** What to call the note wherever a person sees it. Null when it has no title, no text and only a technical name.
      * It is neither an address nor an identity: several notes may share it. */
-    val heading get() = title ?: project?.takeIf { kind == NoteKind.PROJECT } ?: lead ?: FileNames.readable(version.address.name)
+    public val heading: String? get() = title ?: project?.takeIf { kind == NoteKind.PROJECT } ?: lead ?: FileNames.readable(version.address.name)
 
     /** Neither a thing of its own list nor a file that cannot be understood. An unknown type is a note, too. */
-    val plain get() = kind == NoteKind.NOTE && inboxPreview == null && !invalidHeader
+    public val plain: Boolean get() = kind == NoteKind.NOTE && inboxPreview == null && !invalidHeader
 
     /** The header has a project that is not one line of text, or spells the key in another case.
      * No command replaces it, only the user may. */
-    val oddProject get() = project == null && (invalidHeader || properties.keys.any { it.equals("project", ignoreCase = true) })
+    public val oddProject: Boolean get() = project == null && (invalidHeader || properties.keys.any { it.equals("project", ignoreCase = true) })
 
     /** AssignProject takes it. A task has the same choice in its card. */
-    val assignable get() = plain && !oddProject
+    public val assignable: Boolean get() = plain && !oddProject
 
     /** There are no properties at all, so the first one also brings the header. */
-    val bare get() = !invalidHeader && properties.isEmpty()
+    public val bare: Boolean get() = !invalidHeader && properties.isEmpty()
 
     /** The first property that keeps the note out of the lists or makes them wrong. */
-    val issue: Issue? get() = when {
+    public val issue: Issue? get() = when {
         invalidHeader -> Issue.HEADER
         kind != NoteKind.NOTE && project == null -> Issue.PROJECT
         kind == NoteKind.TASK && status == null -> Issue.STATUS
@@ -79,33 +79,33 @@ data class KnowledgeNote(
     }
 }
 
-enum class Issue { HEADER, PROJECT, STATUS, PRIORITY }
+public enum class Issue { HEADER, PROJECT, STATUS, PRIORITY }
 
-data class NoteQuery(
+public data class NoteQuery(
     val project: String? = null, val type: String? = null,
     val status: TaskStatus? = null, val priority: Priority? = null
 )
 
-enum class Resolution { FOUND, MISSING, AMBIGUOUS }
-data class LinkResult(val candidates: List<Version>) {
-    val resolution = when (candidates.size) {
+public enum class Resolution { FOUND, MISSING, AMBIGUOUS }
+public data class LinkResult(val candidates: List<Version>) {
+    public val resolution: Resolution = when (candidates.size) {
         0 -> Resolution.MISSING
         1 -> Resolution.FOUND
         else -> Resolution.AMBIGUOUS
     }
 }
 
-class KnowledgeIndex internal constructor(private val notes: Map<String, KnowledgeNote>) {
-    fun get(noteId: String) = notes[noteId]
+public class KnowledgeIndex internal constructor(private val notes: Map<String, KnowledgeNote>) {
+    public fun get(noteId: String): KnowledgeNote? = notes[noteId]
 
-    fun query(filter: NoteQuery = NoteQuery()) = notes.values.filter {
+    public fun query(filter: NoteQuery = NoteQuery()): List<KnowledgeNote> = notes.values.filter {
         (filter.project == null || it.project == filter.project) &&
             (filter.type == null || it.type == filter.type) &&
             (filter.status == null || it.status == filter.status) &&
             (filter.priority == null || it.priority == filter.priority)
     }.sortedWith(compareBy({ it.priority?.ordinal ?: Int.MAX_VALUE }, { it.path }))
 
-    fun resolve(link: WikiLink): LinkResult {
+    public fun resolve(link: WikiLink): LinkResult {
         val name = link.target.removePrefix("/")
         val path = if (name.endsWith(".md", true)) name else "$name.md"
         val key = nfc(path).lowercase()
@@ -117,12 +117,12 @@ class KnowledgeIndex internal constructor(private val notes: Map<String, Knowled
 
     /** The version alone does not tell: a note with a draft keeps it although its file has another text by now. */
     @HiddenFromObjC
-    fun same(other: KnowledgeIndex) = notes == other.notes
+    public fun same(other: KnowledgeIndex): Boolean = notes == other.notes
 
     @HiddenFromObjC
-    fun updated(changed: List<KnowledgeNote>, gone: Set<String>) = if (changed.isEmpty() && gone.isEmpty()) this
+    public fun updated(changed: List<KnowledgeNote>, gone: Set<String>): KnowledgeIndex = if (changed.isEmpty() && gone.isEmpty()) this
         else KnowledgeIndex(notes - gone + changed.associateBy { it.version.noteId })
 }
 
 @HiddenFromObjC
-fun knowledgeIndex(notes: List<KnowledgeNote>) = KnowledgeIndex(notes.associateBy { it.version.noteId })
+public fun knowledgeIndex(notes: List<KnowledgeNote>): KnowledgeIndex = KnowledgeIndex(notes.associateBy { it.version.noteId })

@@ -1,0 +1,348 @@
+public final class com/ifyou/axonory/knowledge/FileNames {
+	public static final field INSTANCE Lcom/ifyou/axonory/knowledge/FileNames;
+	public final fun readable (Ljava/lang/String;)Ljava/lang/String;
+	public final fun technical (Ljava/lang/String;)Z
+}
+
+public final class com/ifyou/axonory/knowledge/Issue : java/lang/Enum {
+	public static final field HEADER Lcom/ifyou/axonory/knowledge/Issue;
+	public static final field PRIORITY Lcom/ifyou/axonory/knowledge/Issue;
+	public static final field PROJECT Lcom/ifyou/axonory/knowledge/Issue;
+	public static final field STATUS Lcom/ifyou/axonory/knowledge/Issue;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ifyou/axonory/knowledge/Issue;
+	public static fun values ()[Lcom/ifyou/axonory/knowledge/Issue;
+}
+
+public final class com/ifyou/axonory/knowledge/KnowledgeIndex {
+	public final fun get (Ljava/lang/String;)Lcom/ifyou/axonory/knowledge/KnowledgeNote;
+	public final fun query (Lcom/ifyou/axonory/knowledge/NoteQuery;)Ljava/util/List;
+	public static synthetic fun query$default (Lcom/ifyou/axonory/knowledge/KnowledgeIndex;Lcom/ifyou/axonory/knowledge/NoteQuery;ILjava/lang/Object;)Ljava/util/List;
+	public final fun resolve (Lcom/ifyou/axonory/knowledge/WikiLink;)Lcom/ifyou/axonory/knowledge/LinkResult;
+	public final fun same (Lcom/ifyou/axonory/knowledge/KnowledgeIndex;)Z
+	public final fun updated (Ljava/util/List;Ljava/util/Set;)Lcom/ifyou/axonory/knowledge/KnowledgeIndex;
+}
+
+public final class com/ifyou/axonory/knowledge/KnowledgeKt {
+	public static final fun knowledgeIndex (Ljava/util/List;)Lcom/ifyou/axonory/knowledge/KnowledgeIndex;
+}
+
+public final class com/ifyou/axonory/knowledge/KnowledgeNote {
+	public fun <init> (Lcom/ifyou/axonory/vault/Version;Ljava/util/Map;ZLjava/util/List;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Lcom/ifyou/axonory/vault/Version;Ljava/util/Map;ZLjava/util/List;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lcom/ifyou/axonory/vault/Version;
+	public final fun component2 ()Ljava/util/Map;
+	public final fun component3 ()Z
+	public final fun component4 ()Ljava/util/List;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun copy (Lcom/ifyou/axonory/vault/Version;Ljava/util/Map;ZLjava/util/List;Ljava/lang/String;Ljava/lang/String;)Lcom/ifyou/axonory/knowledge/KnowledgeNote;
+	public static synthetic fun copy$default (Lcom/ifyou/axonory/knowledge/KnowledgeNote;Lcom/ifyou/axonory/vault/Version;Ljava/util/Map;ZLjava/util/List;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/ifyou/axonory/knowledge/KnowledgeNote;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAssignable ()Z
+	public final fun getBare ()Z
+	public final fun getHeading ()Ljava/lang/String;
+	public final fun getInboxPreview ()Ljava/lang/String;
+	public final fun getInvalidHeader ()Z
+	public final fun getIssue ()Lcom/ifyou/axonory/knowledge/Issue;
+	public final fun getKind ()Lcom/ifyou/axonory/knowledge/NoteKind;
+	public final fun getLead ()Ljava/lang/String;
+	public final fun getLinks ()Ljava/util/List;
+	public final fun getOddProject ()Z
+	public final fun getPath ()Ljava/lang/String;
+	public final fun getPlain ()Z
+	public final fun getPriority ()Lcom/ifyou/axonory/knowledge/Priority;
+	public final fun getProject ()Ljava/lang/String;
+	public final fun getProperties ()Ljava/util/Map;
+	public final fun getStatus ()Lcom/ifyou/axonory/knowledge/TaskStatus;
+	public final fun getTags ()Ljava/util/List;
+	public final fun getTitle ()Ljava/lang/String;
+	public final fun getType ()Ljava/lang/String;
+	public final fun getVersion ()Lcom/ifyou/axonory/vault/Version;
+	public fun hashCode ()I
+	public final fun isCard ()Z
+	public final fun property (Ljava/lang/String;)Lcom/ifyou/axonory/knowledge/Property;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ifyou/axonory/knowledge/LinkResult {
+	public fun <init> (Ljava/util/List;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun copy (Ljava/util/List;)Lcom/ifyou/axonory/knowledge/LinkResult;
+	public static synthetic fun copy$default (Lcom/ifyou/axonory/knowledge/LinkResult;Ljava/util/List;ILjava/lang/Object;)Lcom/ifyou/axonory/knowledge/LinkResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCandidates ()Ljava/util/List;
+	public final fun getResolution ()Lcom/ifyou/axonory/knowledge/Resolution;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ifyou/axonory/knowledge/NoteKind : java/lang/Enum {
+	public static final field NOTE Lcom/ifyou/axonory/knowledge/NoteKind;
+	public static final field PROJECT Lcom/ifyou/axonory/knowledge/NoteKind;
+	public static final field TASK Lcom/ifyou/axonory/knowledge/NoteKind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ifyou/axonory/knowledge/NoteKind;
+	public static fun values ()[Lcom/ifyou/axonory/knowledge/NoteKind;
+}
+
+public final class com/ifyou/axonory/knowledge/NoteQuery {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lcom/ifyou/axonory/knowledge/TaskStatus;Lcom/ifyou/axonory/knowledge/Priority;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lcom/ifyou/axonory/knowledge/TaskStatus;Lcom/ifyou/axonory/knowledge/Priority;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Lcom/ifyou/axonory/knowledge/TaskStatus;
+	public final fun component4 ()Lcom/ifyou/axonory/knowledge/Priority;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Lcom/ifyou/axonory/knowledge/TaskStatus;Lcom/ifyou/axonory/knowledge/Priority;)Lcom/ifyou/axonory/knowledge/NoteQuery;
+	public static synthetic fun copy$default (Lcom/ifyou/axonory/knowledge/NoteQuery;Ljava/lang/String;Ljava/lang/String;Lcom/ifyou/axonory/knowledge/TaskStatus;Lcom/ifyou/axonory/knowledge/Priority;ILjava/lang/Object;)Lcom/ifyou/axonory/knowledge/NoteQuery;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPriority ()Lcom/ifyou/axonory/knowledge/Priority;
+	public final fun getProject ()Ljava/lang/String;
+	public final fun getStatus ()Lcom/ifyou/axonory/knowledge/TaskStatus;
+	public final fun getType ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ifyou/axonory/knowledge/Priority : java/lang/Enum {
+	public static final field HIGH Lcom/ifyou/axonory/knowledge/Priority;
+	public static final field LOW Lcom/ifyou/axonory/knowledge/Priority;
+	public static final field MEDIUM Lcom/ifyou/axonory/knowledge/Priority;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getToken ()Ljava/lang/String;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ifyou/axonory/knowledge/Priority;
+	public static fun values ()[Lcom/ifyou/axonory/knowledge/Priority;
+}
+
+public final class com/ifyou/axonory/knowledge/ProjectKey {
+	public static final field Companion Lcom/ifyou/axonory/knowledge/ProjectKey$Companion;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+}
+
+public final class com/ifyou/axonory/knowledge/ProjectKey$Companion {
+}
+
+public final class com/ifyou/axonory/knowledge/ProjectsKt {
+	public static final field UNSUPPORTED Ljava/lang/String;
+	public static final fun cards (Lcom/ifyou/axonory/knowledge/KnowledgeIndex;Ljava/lang/String;)Ljava/util/List;
+	public static final fun labelFlaw (Ljava/lang/String;Z)Lcom/ifyou/axonory/knowledge/TitleFlaw;
+	public static synthetic fun labelFlaw$default (Ljava/lang/String;ZILjava/lang/Object;)Lcom/ifyou/axonory/knowledge/TitleFlaw;
+	public static final fun projectKey (Ljava/lang/String;)Lcom/ifyou/axonory/knowledge/ProjectKey;
+	public static final fun projectName (Lcom/ifyou/axonory/knowledge/KnowledgeIndex;Lcom/ifyou/axonory/vault/Version;)Ljava/lang/String;
+	public static final fun projects (Lcom/ifyou/axonory/knowledge/KnowledgeIndex;Ljava/lang/String;)Ljava/util/List;
+	public static final fun validLabel (Ljava/lang/String;)Z
+	public static final fun validProject (Ljava/lang/String;)Z
+}
+
+public abstract class com/ifyou/axonory/knowledge/Property {
+}
+
+public final class com/ifyou/axonory/knowledge/Property$Invalid : com/ifyou/axonory/knowledge/Property {
+	public static final field INSTANCE Lcom/ifyou/axonory/knowledge/Property$Invalid;
+}
+
+public final class com/ifyou/axonory/knowledge/Property$Mapping : com/ifyou/axonory/knowledge/Property {
+	public fun <init> (Ljava/util/Map;)V
+	public final fun component1 ()Ljava/util/Map;
+	public final fun copy (Ljava/util/Map;)Lcom/ifyou/axonory/knowledge/Property$Mapping;
+	public static synthetic fun copy$default (Lcom/ifyou/axonory/knowledge/Property$Mapping;Ljava/util/Map;ILjava/lang/Object;)Lcom/ifyou/axonory/knowledge/Property$Mapping;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValues ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ifyou/axonory/knowledge/Property$Missing : com/ifyou/axonory/knowledge/Property {
+	public static final field INSTANCE Lcom/ifyou/axonory/knowledge/Property$Missing;
+}
+
+public final class com/ifyou/axonory/knowledge/Property$Scalar : com/ifyou/axonory/knowledge/Property {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/ifyou/axonory/knowledge/Property$Scalar;
+	public static synthetic fun copy$default (Lcom/ifyou/axonory/knowledge/Property$Scalar;Ljava/lang/String;ILjava/lang/Object;)Lcom/ifyou/axonory/knowledge/Property$Scalar;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ifyou/axonory/knowledge/Property$Sequence : com/ifyou/axonory/knowledge/Property {
+	public fun <init> (Ljava/util/List;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun copy (Ljava/util/List;)Lcom/ifyou/axonory/knowledge/Property$Sequence;
+	public static synthetic fun copy$default (Lcom/ifyou/axonory/knowledge/Property$Sequence;Ljava/util/List;ILjava/lang/Object;)Lcom/ifyou/axonory/knowledge/Property$Sequence;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValues ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ifyou/axonory/knowledge/Resolution : java/lang/Enum {
+	public static final field AMBIGUOUS Lcom/ifyou/axonory/knowledge/Resolution;
+	public static final field FOUND Lcom/ifyou/axonory/knowledge/Resolution;
+	public static final field MISSING Lcom/ifyou/axonory/knowledge/Resolution;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ifyou/axonory/knowledge/Resolution;
+	public static fun values ()[Lcom/ifyou/axonory/knowledge/Resolution;
+}
+
+public final class com/ifyou/axonory/knowledge/TaskStatus : java/lang/Enum {
+	public static final field ACTIVE Lcom/ifyou/axonory/knowledge/TaskStatus;
+	public static final field BLOCKED Lcom/ifyou/axonory/knowledge/TaskStatus;
+	public static final field DONE Lcom/ifyou/axonory/knowledge/TaskStatus;
+	public static final field OPEN Lcom/ifyou/axonory/knowledge/TaskStatus;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getToken ()Ljava/lang/String;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ifyou/axonory/knowledge/TaskStatus;
+	public static fun values ()[Lcom/ifyou/axonory/knowledge/TaskStatus;
+}
+
+public final class com/ifyou/axonory/knowledge/TitleFlaw : java/lang/Enum {
+	public static final field BAD_NAME Lcom/ifyou/axonory/knowledge/TitleFlaw;
+	public static final field BAD_SYMBOL Lcom/ifyou/axonory/knowledge/TitleFlaw;
+	public static final field BLANK Lcom/ifyou/axonory/knowledge/TitleFlaw;
+	public static final field LONG Lcom/ifyou/axonory/knowledge/TitleFlaw;
+	public static final field PROJECT_EXISTS Lcom/ifyou/axonory/knowledge/TitleFlaw;
+	public static final field SEPARATOR Lcom/ifyou/axonory/knowledge/TitleFlaw;
+	public static final field SEVERAL_LINES Lcom/ifyou/axonory/knowledge/TitleFlaw;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ifyou/axonory/knowledge/TitleFlaw;
+	public static fun values ()[Lcom/ifyou/axonory/knowledge/TitleFlaw;
+}
+
+public final class com/ifyou/axonory/knowledge/TitlesKt {
+	public static final fun leadLine (Ljava/lang/String;)Ljava/lang/String;
+}
+
+public final class com/ifyou/axonory/knowledge/WikiLink {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lcom/ifyou/axonory/knowledge/WikiLink;
+	public static synthetic fun copy$default (Lcom/ifyou/axonory/knowledge/WikiLink;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/ifyou/axonory/knowledge/WikiLink;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAlias ()Ljava/lang/String;
+	public final fun getTarget ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ifyou/axonory/vault/DocumentId {
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDirectoryKey ()Ljava/lang/String;
+	public final fun getDraftName ()Ljava/lang/String;
+	public final fun getFolder ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getPath ()Ljava/lang/String;
+	public final fun getVault ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ifyou/axonory/vault/FolderNames {
+	public static final field INSTANCE Lcom/ifyou/axonory/vault/FolderNames;
+	public final fun portable (Ljava/lang/String;)Ljava/lang/String;
+	public final fun valid (Ljava/lang/String;)Z
+}
+
+public final class com/ifyou/axonory/vault/Item {
+	public fun <init> (Ljava/lang/String;ZZZLcom/ifyou/axonory/knowledge/KnowledgeNote;)V
+	public synthetic fun <init> (Ljava/lang/String;ZZZLcom/ifyou/axonory/knowledge/KnowledgeNote;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getDirectory ()Z
+	public final fun getHasDraft ()Z
+	public final fun getHeading ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getNote ()Lcom/ifyou/axonory/knowledge/KnowledgeNote;
+	public final fun getUnsupported ()Z
+}
+
+public final class com/ifyou/axonory/vault/Paths {
+	public static final field INSTANCE Lcom/ifyou/axonory/vault/Paths;
+	public final fun child (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+	public final fun directoryKey (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+	public final fun document (Ljava/lang/String;Ljava/lang/String;)Lcom/ifyou/axonory/vault/DocumentId;
+	public final fun fromDraft (Ljava/lang/String;)Ljava/lang/String;
+	public final fun listing (Ljava/util/List;Ljava/util/List;)Ljava/util/List;
+	public final fun parent (Ljava/lang/String;)Ljava/lang/String;
+	public final fun validFolder (Ljava/lang/String;)Z
+	public final fun validName (Ljava/lang/String;)Z
+}
+
+public final class com/ifyou/axonory/vault/Problem {
+	public fun <init> (Ljava/lang/String;Lcom/ifyou/axonory/vault/Reason;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Lcom/ifyou/axonory/vault/Reason;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lcom/ifyou/axonory/vault/Reason;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Lcom/ifyou/axonory/vault/Reason;Ljava/lang/String;)Lcom/ifyou/axonory/vault/Problem;
+	public static synthetic fun copy$default (Lcom/ifyou/axonory/vault/Problem;Ljava/lang/String;Lcom/ifyou/axonory/vault/Reason;Ljava/lang/String;ILjava/lang/Object;)Lcom/ifyou/axonory/vault/Problem;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPath ()Ljava/lang/String;
+	public final fun getReason ()Lcom/ifyou/axonory/vault/Reason;
+	public final fun getTarget ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ifyou/axonory/vault/Reason : java/lang/Enum {
+	public static final field BAD_ATTACHMENT Lcom/ifyou/axonory/vault/Reason;
+	public static final field BAD_NAME Lcom/ifyou/axonory/vault/Reason;
+	public static final field BAD_TEXT Lcom/ifyou/axonory/vault/Reason;
+	public static final field CASE_COLLISION Lcom/ifyou/axonory/vault/Reason;
+	public static final field DRAFT_DIFFERS Lcom/ifyou/axonory/vault/Reason;
+	public static final field FILE_CHANGED Lcom/ifyou/axonory/vault/Reason;
+	public static final field FILE_EXISTS Lcom/ifyou/axonory/vault/Reason;
+	public static final field FILE_MISSING Lcom/ifyou/axonory/vault/Reason;
+	public static final field FILE_UNREADABLE Lcom/ifyou/axonory/vault/Reason;
+	public static final field FOLDER_MISSING Lcom/ifyou/axonory/vault/Reason;
+	public static final field FOLDER_UNREADABLE Lcom/ifyou/axonory/vault/Reason;
+	public static final field HAS_DRAFT Lcom/ifyou/axonory/vault/Reason;
+	public static final field LONG_NAME Lcom/ifyou/axonory/vault/Reason;
+	public static final field NOT_A_FILE Lcom/ifyou/axonory/vault/Reason;
+	public static final field NOT_COPIED Lcom/ifyou/axonory/vault/Reason;
+	public static final field NOT_ERASED Lcom/ifyou/axonory/vault/Reason;
+	public static final field NOT_EXPORTED Lcom/ifyou/axonory/vault/Reason;
+	public static final field NOT_PORTABLE Lcom/ifyou/axonory/vault/Reason;
+	public static final field PATH_TAKEN Lcom/ifyou/axonory/vault/Reason;
+	public static final field RENAMED Lcom/ifyou/axonory/vault/Reason;
+	public static final field STOPPED Lcom/ifyou/axonory/vault/Reason;
+	public static final field TOO_DEEP Lcom/ifyou/axonory/vault/Reason;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ifyou/axonory/vault/Reason;
+	public static fun values ()[Lcom/ifyou/axonory/vault/Reason;
+}
+
+public final class com/ifyou/axonory/vault/Status : java/lang/Enum {
+	public static final field ACCESS Lcom/ifyou/axonory/vault/Status;
+	public static final field CONFLICT Lcom/ifyou/axonory/vault/Status;
+	public static final field FAILED Lcom/ifyou/axonory/vault/Status;
+	public static final field OK Lcom/ifyou/axonory/vault/Status;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ifyou/axonory/vault/Status;
+	public static fun values ()[Lcom/ifyou/axonory/vault/Status;
+}
+
+public final class com/ifyou/axonory/vault/UnicodeKt {
+	public static final fun nfc (Ljava/lang/String;)Ljava/lang/String;
+}
+
+public final class com/ifyou/axonory/vault/Version {
+	public fun <init> (Lcom/ifyou/axonory/vault/DocumentId;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Lcom/ifyou/axonory/vault/DocumentId;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Lcom/ifyou/axonory/vault/DocumentId;Ljava/lang/String;Ljava/lang/String;)Lcom/ifyou/axonory/vault/Version;
+	public static synthetic fun copy$default (Lcom/ifyou/axonory/vault/Version;Lcom/ifyou/axonory/vault/DocumentId;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/ifyou/axonory/vault/Version;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAddress ()Lcom/ifyou/axonory/vault/DocumentId;
+	public final fun getNoteId ()Ljava/lang/String;
+	public final fun getRevision ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
