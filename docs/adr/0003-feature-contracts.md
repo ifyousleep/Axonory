@@ -9,13 +9,25 @@ Keep reusable decisions in small KMP modules. Separate a feature when it can be 
 | Area | Entry and state | Responsibility and dependencies |
 | --- | --- | --- |
 | Vault | Native picker and session, `WindowIntent`, `WindowState` | Select a browser and supply the document and board ports. The session owns the worker and access grants. |
-| Inbox | `InboxIntent`, `InboxState`, `InboxLabel` | `:feature:inbox` takes an `InboxContext` and validates a `Triage`. `InboxStore` dispatches capture and filing through the window. |
-| Projects and tasks | `CardStore`, `FormStore` | Edit cards through application commands. Forms coordinate cards and inbox reviews in presentation. |
+| Inbox | `InboxStore`, `InboxIntent`, `InboxState`, `InboxLabel` | `:feature:inbox` owns its store, validates a `Triage` against `WindowState` and sends capture and filing through `FeatureWindow`. |
+| Projects and tasks | `CardStore`, `FormStore` | Edit cards through application commands. A form asks for the project of the last record through a function and knows no feature. |
 | Editor and knowledge | `EditorState`, `EditorWrites`, `Document` | `:feature:editor` tracks drafts and successor revisions. Knowledge types and validation stay in domain. Native adapters own selection, focus and IME. |
 | Trash | `TrashStore` | Confirm a particular removal, restore or purge through the active window. |
 | Navigation | `WindowStore`, `Place`, `WindowState` | Project the current route onto native navigation. A card opened from a file returns to that file. Android previews the last in-memory text without opening a second document. |
 
-Projects, forms, trash and navigation still share window lifetime and command ordering. Extracting a second coordinator would duplicate these responsibilities. Feature libraries can depend only on application. They cannot open a vault or construct a separate writer. A future multi-window design must share write ownership per vault before allowing two sessions to mutate it.
+Projects, forms, trash and navigation still share window lifetime and command ordering. Extracting a second coordinator would duplicate these responsibilities. They cannot open a vault or construct a separate writer.
+
+## Direction of dependencies
+
+Presentation first implemented the inbox contract and so depended on `:feature:inbox`. A core module that names a feature has to change with every new one, so the direction is reversed:
+
+- `:core:presentation` offers `FeatureWindow`, a port with the state of the window, its writer queue and the command order. It names no feature.
+- `:feature:inbox` depends on `:core:presentation` and builds `InboxStore` on that port. MVIKotlin does not appear in its API or its dependencies.
+- `:feature:editor` needs no window and depends on `:core:application` only.
+- `FeatureModule` is an opt-in marker of level ERROR. Screens cannot use the port, and `checkBoundaries` refuses it in both apps.
+
+A new feature adds a module and a line to the allow-list of `checkBoundaries`. The core stays as it is.
+ A future multi-window design must share write ownership per vault before allowing two sessions to mutate it.
 
 ## Portability
 
