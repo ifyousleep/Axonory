@@ -1,0 +1,125 @@
+import SwiftUI
+import VaultCore
+
+/// Quitting and crashes never lose what was typed.
+@MainActor func closingScenario() throws {
+    let beta = index.appendingPathComponent(editor.writer.doc!.version!.noteId + ".md")
+    // A crash keeps the written draft, also in the middle of a save.
+    try crash("draft", after: 0)
+    editor = start()
+    precondition(editor.writer.draft == "написано до сбоя" && editor.writer.keeping == .restored)
+    for delay in [0, 0.002, 0.005, 0.01, 0.03] {
+        type("до сохранения \(delay)", editor)
+        editor.notes.save()
+        rest(editor)
+        try crash("save", after: delay)
+        editor = start()
+        precondition(editor.writer.draft == "написано до сбоя", editor.writer.draft)
+        precondition(
+            ["написано до сбоя", "до сохранения \(delay)"].contains(String(decoding: try! Data(contentsOf: beta), as: UTF8.self)))
+    }
+
+    // Quitting during a save waits for it and writes what was typed meanwhile. The main queue is not needed.
+    type("перед выходом", editor)
+    editor.notes.save()
+    editor.notes.edit("перед самым выходом", session: editor.notes.opened)
+    precondition(editor.writer.saving && editor.writer.leave())
+    rest(editor)
+    editor = start()
+    precondition(
+        editor.writer.draft == "перед самым выходом" && editor.writer.doc?.body == "перед выходом" && editor.writer.keeping == .restored)
+
+    // Quitting without a written draft is refused, whatever was tried before it.
+    try disk.setAttributes([.posixPermissions: 0o500], ofItemAtPath: index.path)
+    editor.notes.edit("только в окне", session: editor.notes.opened)
+    precondition(!editor.writer.leave() && editor.writer.stuck && editor.writer.draft == "только в окне")
+    editor.notes.retryDraft()
+    rest(editor)
+    editor.notes.settle(keepMine: true, session: editor.notes.opened)
+    rest(editor)
+    precondition(editor.writer.stuck && editor.writer.draft == "только в окне" && editor.writer.unsaved != nil)
+    try disk.setAttributes([.posixPermissions: 0o700], ofItemAtPath: index.path)
+    editor.notes.retryDraft()
+    rest(editor)
+    precondition(editor.writer.keeping == .written && editor.writer.leave())
+    // The text is back, but its old draft cannot be removed: it would return after a restart.
+    try disk.setAttributes([.posixPermissions: 0o500], ofItemAtPath: index.path)
+    editor.notes.edit(editor.writer.doc!.body, session: editor.notes.opened)
+    spin { editor.writer.stuck }
+    precondition(editor.writer.clean && !editor.writer.leave())
+    try disk.setAttributes([.posixPermissions: 0o700], ofItemAtPath: index.path)
+    editor.notes.retryDraft()
+    rest(editor)
+    precondition(!editor.writer.stuck && !editor.writer.stored && editor.writer.leave())
+    // Quitting at once, before the disk has answered, must not miss it either.
+    type("черновик, который не нужен", editor)
+    precondition(editor.writer.stored)
+    try disk.setAttributes([.posixPermissions: 0o500], ofItemAtPath: index.path)
+    editor.notes.edit(editor.writer.doc!.body, session: editor.notes.opened)
+    precondition(editor.writer.clean && !editor.writer.leave())
+    try disk.setAttributes([.posixPermissions: 0o700], ofItemAtPath: index.path)
+    editor.notes.retryDraft()
+    rest(editor)
+    precondition(!editor.writer.stuck && !editor.writer.stored && editor.writer.leave())
+    // A note without edits has nothing to lose, whatever happens to the disk.
+    try disk.setAttributes([.posixPermissions: 0], ofItemAtPath: index.path)
+    editor.navigator.go(folder("Дом"))
+    rest(editor)
+    precondition(!editor.writer.stuck && editor.writer.doc?.id.path == "b.md" && !editor.writer.message.isEmpty)
+    try disk.setAttributes([.posixPermissions: 0o700], ofItemAtPath: index.path)
+
+    // A conflict found by a save hides the properties, which are no longer those of the file.
+    editor.navigator.go(folder(""), note("b.md"))
+    rest(editor)
+    type("до чужой правки", editor)
+    precondition(editor.writer.header != nil)
+    try Data("чужая правка".utf8).write(to: index.appendingPathComponent(editor.writer.doc!.version!.noteId + ".md"))
+    editor.notes.save()
+    rest(editor)
+    precondition(editor.writer.doc?.conflict == true && editor.writer.header == nil)
+    editor.notes.settle(keepMine: false, session: editor.notes.opened)
+    rest(editor)
+    precondition(editor.writer.draft == "чужая правка" && editor.writer.header != nil)
+
+    // Quitting while a conflict is being settled does not bring the draft back.
+    for mine in [true, false] {
+        editor.navigator.go(folder(""), note("b.md"))
+        rest(editor)
+        type("спорный текст \(mine)", editor)
+        try Data("чужое \(mine)".utf8).write(to: index.appendingPathComponent(editor.writer.doc!.version!.noteId + ".md"))
+        editor.navigator.reload()
+        rest(editor)
+        precondition(editor.writer.doc?.conflict == true)
+        editor.notes.settle(keepMine: mine, session: editor.notes.opened)
+        precondition(editor.busy && editor.writer.leave())
+        rest(editor)
+        precondition(!editor.writer.stuck && !editor.writer.stored && editor.writer.draft == (mine ? "спорный текст true" : "чужое false"))
+    }
+    type("дальше", editor)
+    editor.notes.save()
+    rest(editor)
+
+    // A file dropped on a folder is asked about first. A draft keeps it where it is.
+    precondition(!editor.forms.move(Exact("c.md"), to: Exact("")) && editor.forms.move(Exact("b.md"), to: Exact("Дом")))
+    rest(editor)
+    precondition(editor.forms.form?.path == "Дом/b.md" && editor.forms.form?.isMove == true && editor.forms.ready(editor.forms.form!))
+    editor.forms.form = nil
+    editor.navigator.go(folder(""), note("a.md"))
+    rest(editor)
+    type(editor.writer.draft + " не сохранено", editor)
+    editor.navigator.go(folder(""), note("b.md"))
+    rest(editor)
+    precondition(editor.forms.move(Exact("a.md"), to: Exact("Дом")))
+    rest(editor)
+    precondition(editor.forms.form == nil && editor.writer.doc?.id.path == "a.md" && !editor.writer.message.isEmpty)
+
+    // A place written by an older version has no source.
+    let old = try JSONSerialization.jsonObject(with: JSONEncoder().encode(Place(route: .inbox, pick: .card("x")))) as! [String: Any]
+    let older = try JSONSerialization.data(withJSONObject: old.filter { $0.key != "source" })
+    precondition(try! JSONDecoder().decode(Place.self, from: older) == Place(route: .inbox, pick: .card("x")))
+
+    // A missing vault leaves the others to choose from.
+    UserDefaults.standard.set(UUID().uuidString.lowercased(), forKey: "working")
+    editor = start()
+    precondition(editor.session.store == nil && editor.vaults.ids.count == 2 && !editor.writer.message.isEmpty)
+}

@@ -1,0 +1,102 @@
+import SwiftUI
+import VaultCore
+
+/// Commands of a task change one property and leave the rest of the file alone.
+@MainActor func cardsScenario() throws {
+    // Every property command changes its own value and not one byte more.
+    let plain =
+        "---\r\n# комментарий\r\ntype: task\r\ntitle: \"Полить\"\r\nproject: Огород   # куда\r\nstatus: open\r\npriority: P3\r\ntags: [а, б]\r\n---\r\n# Полить\r\n\r\n  Текст 🌱  \r\n"
+    _ = try core.create(path: "Дом/Полить.md", text: plain).checked()
+    _ = try core.create(path: "Дом/Вторая.md", text: "---\ntype: task\nproject: Огород\nstatus: open\n---\nвторая\n").checked()
+    editor.navigator.reload()
+    rest(editor)
+    editor.navigator.go(.project(garden))
+    rest(editor)
+    water = find("Дом/Полить.md").version.noteId
+    func bytes() throws -> String { String(decoding: try Data(contentsOf: index.appendingPathComponent(water + ".md")), as: UTF8.self) }
+    editor.navigator.go(.project(garden), .card(water))
+    rest(editor)
+    precondition(editor.session.details?.text == "Текст 🌱" && editor.session.details?.obstacle == nil)
+    var expected = plain
+    @MainActor func step(_ from: String, _ to: String, _ act: (KnowledgeNote) -> Void) throws {
+        act(editor.session.board!.note(id: water)!)
+        rest(editor)
+        expected = expected.replacingOccurrences(of: from, with: to)
+        precondition(try! bytes().utf8.elementsEqual(expected.utf8), "\(try! bytes().debugDescription)")
+    }
+    try step("status: open", "status: in-progress") { editor.projects.set($0, status: .active) }
+    try step("priority: P3", "priority: P1") { editor.projects.set($0, priority: .high) }
+    try step("status: in-progress", "status: done") { editor.projects.toggle($0) }
+    precondition(editor.session.place?.pick == .card(water) && editor.projects.task?.status == .done && editor.session.trouble == nil)
+    try step("status: done", "status: open") { editor.projects.toggle($0) }
+    try step("status: open", "status: open") { editor.projects.set($0, status: .open) }  // nothing to change, nothing is written
+
+    // A moved task leaves its neighbour selected and tells where it went.
+    let queueOf = (editor.session.board!.openTasks + editor.session.board!.doneTasks).map(\.change.expected.noteId)
+    try step("project: Огород", "project: 'Двор'") { editor.projects.assign($0.version.noteId, to: yard) }
+    precondition(
+        editor.session.place?.route == .project(garden) && editor.session.moved?.id == water && editor.session.moved?.project == yard)
+    let place = queueOf.firstIndex(of: water)!
+    precondition(
+        editor.session.place?.pick == .card(queueOf[place + 1 < queueOf.count ? place + 1 : place - 1]) && editor.session.wanted == .list)
+    editor.navigator.go(.project(yard), .card(water))
+    rest(editor)
+    precondition(editor.session.moved == nil && editor.projects.task?.version.noteId == water)
+    editor.projects.assign(water, to: Exact("Сад"))
+    rest(editor)  // no description, so nothing happens
+    precondition(editor.projects.task?.project == "Двор" && (try! bytes()) == expected)
+
+    // The last task of a project without a description takes the window along.
+    _ = try core.create(path: "Дом/Последняя.md", text: "---\ntype: task\nproject: Чердак\nstatus: open\n---\nодна\n").checked()
+    editor.navigator.reload()
+    rest(editor)
+    let attic = Exact("Чердак")
+    editor.navigator.go(.project(attic))
+    rest(editor)
+    alone = find("Дом/Последняя.md").version.noteId
+    precondition(editor.session.board?.destination == nil && editor.projects.assign(alone, to: yard))
+    precondition(!editor.projects.assign(alone, to: garden))  // one command at a time
+    rest(editor)
+    precondition(editor.session.place == Place(route: .project(yard), pick: .card(alone)) && editor.session.moved == nil)
+    precondition(editor.session.board?.projects.contains("Чердак") == false)
+
+    // A task that is not selected leaves the selection alone.
+    editor.navigator.go(.project(yard), .card(water))
+    rest(editor)
+    editor.projects.assign(alone, to: garden)
+    rest(editor)
+    precondition(editor.session.place?.pick == .card(water) && editor.session.moved?.id == alone)
+
+    // A draft holds the properties of its task and nothing else.
+    editor.navigator.reveal(water)
+    rest(editor)
+    type(editor.writer.draft + "черновик", editor)
+    editor.navigator.go(.project(yard), .card(water))
+    rest(editor)
+    precondition(editor.session.details?.obstacle == .draft)
+    editor.projects.toggle(editor.projects.task!)
+    rest(editor)
+    precondition(editor.session.trouble?.id == water && editor.projects.task?.status == .open && (try! bytes()) == expected)
+    editor.navigator.reveal(water)
+    rest(editor)
+    precondition(editor.writer.draft.hasSuffix("черновик"))
+    type(editor.writer.doc!.body, editor)
+
+    // A version that is already old is refused, and the card shows the current one.
+    editor.navigator.go(.project(yard), .card(water))
+    rest(editor)
+    let shown = editor.projects.task!
+    let other = Stranger(store: core.store)
+    _ = other.look()
+    precondition(other.run(command: ChangePriority(expected: shown.version, target: .low)).board != nil)
+    expected = expected.replacingOccurrences(of: "priority: P1", with: "priority: P3")
+    editor.projects.toggle(shown)
+    rest(editor)
+    precondition(editor.session.trouble?.id == water && editor.projects.task?.priority == .low && editor.projects.task?.status == .open)
+    editor.navigator.go(.inbox)
+    rest(editor)
+    editor.navigator.go(.project(yard), .card(water))
+    rest(editor)
+    precondition(editor.session.trouble == nil)  // the message does not outlive its card
+    try step("status: open", "status: done") { editor.projects.toggle($0) }
+}

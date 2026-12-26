@@ -19,7 +19,7 @@ import VaultCore
     }
 
     func show(_ next: VaultCore.Document?, _ text: String = "") {
-        let typing = next != nil && MainActor.assumeIsolated { PlainText.typing }
+        let typing = next != nil && PlainText.typing
         if next?.source != true { aside = nil }
         writer.show(next, text)
         opened += 1
@@ -34,7 +34,7 @@ import VaultCore
     func retryDraft() { writer.retry() }
 
     func copyText() {
-        MainActor.assumeIsolated { PlainText.finish() }
+        PlainText.finish()
         NSPasteboard.general.clearContents()
         writer.message =
             NSPasteboard.general.setString(writer.draft, forType: .string) ? localized("Text copied") : localized("Could not copy text")
