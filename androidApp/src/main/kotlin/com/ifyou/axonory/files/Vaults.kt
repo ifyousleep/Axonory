@@ -31,12 +31,40 @@ internal class VaultLoss(
     }
 }
 
+/** Abstraction over persisted URI permissions and folder opening for vault storage. */
+internal interface FolderAccess {
+    fun hasPermission(tree: Uri): Boolean
+    fun hasAnyPermission(tree: Uri): Boolean
+    fun keep(tree: Uri)
+    fun release(tree: Uri)
+    fun open(tree: Uri, drafts: File): Folders
+}
+
+private class SafFolderAccess(private val resolver: () -> ContentResolver) : FolderAccess {
+    override fun hasPermission(tree: Uri): Boolean =
+        resolver().persistedUriPermissions.any { it.uri == tree && it.isReadPermission && it.isWritePermission }
+
+    override fun hasAnyPermission(tree: Uri): Boolean =
+        resolver().persistedUriPermissions.any { it.uri == tree }
+
+    override fun keep(tree: Uri) = Folders.keep(resolver(), tree)
+
+    override fun release(tree: Uri) = Folders.release(resolver(), tree)
+
+    override fun open(tree: Uri, drafts: File): Folders = Folders.at(resolver(), tree, drafts)
+}
+
 /** The vaults on this device: private ones, folders of the user and the demo.
  * The only place that makes, opens and removes them. Everything here runs on the writer's worker. */
 internal class Vaults(
     private val prefs: VaultPreferences, private val home: File, private val resolver: () -> ContentResolver,
-    private val example: ImportSource = Example, private val demo: (drafts: File) -> Browser
+    private val example: ImportSource = Example, private val folderAccess: FolderAccess,
+    private val demo: (drafts: File) -> Browser
 ) {
+    constructor(
+        prefs: VaultPreferences, home: File, resolver: () -> ContentResolver,
+        example: ImportSource = Example, demo: (drafts: File) -> Browser
+    ) : this(prefs, home, resolver, example, SafFolderAccess(resolver), demo)
     companion object {
         fun create(context: Context): Vaults = Vaults(
             prefs = DataStoreVaultPreferences(context),
@@ -50,7 +78,7 @@ internal class Vaults(
     class Known(val ids: List<String>, val links: Map<String, FolderLink>)
 
     /** A vault that has just been made or found, with what the user should know about it. */
-    class Entered(val browser: Browser, val report: String = "")
+    class Entered(val browser: Browser, val report: String = "", val remembered: Boolean = false)
 
     private val roots get() = home.canonicalFile.resolve("Working")
     private val folderDrafts get() = home.canonicalFile.resolve("Folders")
@@ -72,9 +100,11 @@ internal class Vaults(
 
     fun remember(browser: Browser) {
         val id = (browser as? WorkingBrowser)?.identity
+        val demo = id == null
+        if (prefs.getString("working") == id && prefs.getBoolean("demo") == demo) return
         write {
             if (id == null) remove("working") else put("working", id)
-            put("demo", id == null)
+            put("demo", demo)
         }
     }
 
@@ -111,7 +141,11 @@ internal class Vaults(
     private fun Folders.Opened.browser() = WorkingBrowser(vault, link)
 
     private fun openFolder(id: String, link: FolderLink): Folders.Opened {
-        val found = Folders.at(resolver(), link.tree.toUri(), folderDrafts).open(link.key)
+        val tree = link.tree.toUri()
+        if (!folderAccess.hasPermission(tree)) {
+            throw Refusal(AppStrings.current.folderNoAccess(link.path))
+        }
+        val found = folderAccess.open(tree, folderDrafts).open(link.key)
         if (found.vault.identity != id) {
             throw Refusal(AppStrings.current.vaultWrongFolder(link.path))
         }
@@ -132,17 +166,24 @@ internal class Vaults(
     }
 
     private fun enter(tree: Uri, action: (Folders) -> Folders.Opened): Entered {
-        val resolver = resolver()
-        val held = resolver.persistedUriPermissions.any { it.uri == tree }
-        Folders.keep(resolver, tree)
+        val held = folderAccess.hasAnyPermission(tree)
+        folderAccess.keep(tree)
         try {
-            val opened = action(Folders.at(resolver, tree, folderDrafts))
-            val before = links()[opened.vault.identity]
-            write { put("folder." + opened.vault.identity, opened.link.encode()) }
+            val opened = action(folderAccess.open(tree, folderDrafts))
+            val browser = opened.browser()
+            // Validate readability before updating persisted links or releasing the previous folder grant.
+            browser.notes.list("").checked()
+            val id = opened.vault.identity
+            val before = links()[id]
+            write {
+                put("folder.$id", opened.link.encode())
+                put("working", id)
+                put("demo", false)
+            }
             if (before != null) release(before)
-            return Entered(opened.browser(), opened.report)
+            return Entered(browser, opened.report, remembered = true)
         } catch (e: Exception) {
-            if (!held) Folders.release(resolver, tree)
+            if (!held) folderAccess.release(tree)
             throw e
         }
     }
@@ -171,19 +212,20 @@ internal class Vaults(
 
     /** A vault in a folder is only forgotten. Its files are never touched, its drafts wait on the device. */
     fun remove(id: String, link: FolderLink?): Known {
-        val last = prefs.getString("working") == id
-        // The copy has the words of the notes and can be made again. Drafts exist nowhere else.
-        if (link == null) eraseVault(roots, id) else folderDrafts.resolve(id).resolve(VaultFolder.COPY).delete()
         write {
             remove("folder.$id")
-            if (last) remove("working")
+            if (get("working") == id) remove("working")
         }
-        if (link != null) release(link)
+        // The copy has the words of the notes and can be made again. Drafts exist nowhere else.
+        if (link == null) eraseVault(roots, id) else {
+            folderDrafts.resolve(id).resolve(VaultFolder.COPY).delete()
+            release(link)
+        }
         return known()
     }
 
     /** Several vaults may lie in one granted folder. */
     private fun release(link: FolderLink) {
-        if (links().values.none { it.tree == link.tree }) Folders.release(resolver(), link.tree.toUri())
+        if (links().values.none { it.tree == link.tree }) folderAccess.release(link.tree.toUri())
     }
 }

@@ -511,7 +511,13 @@ internal class Folders(private val docs: Docs, private val tree: String, private
             throw Refusal(if (inside != null) AppStrings.current.folderVaultInSubfolder(inside.name)
                 else AppStrings.current.folderNoVaultFound)
         }
-        val index = runCatching { FolderStore(docs, key, ::sha).read(VaultFolder.INDEX)?.decodeToString() }.getOrNull()
+        val index = try {
+            FolderStore(docs, key, ::sha).read(VaultFolder.INDEX)?.decodeToString()
+        } catch (_: SecurityException) {
+            throw Refusal(AppStrings.current.folderNoAccess(FolderLink(tree, key).path))
+        } catch (_: Exception) {
+            null
+        }
         val id = VaultFolder.identity(index) ?: throw Refusal(AppStrings.current.folderCorruptedService)
         return Opened(vault(key, id), FolderLink(tree, key))
     }
