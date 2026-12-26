@@ -2,6 +2,7 @@ package com.ifyou.axonory.ui
 
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import com.ifyou.axonory.TestAppStrings
 import com.ifyou.axonory.contract.WriterBench
 import com.ifyou.axonory.contract.WriterContract
 import com.ifyou.axonory.files.PrivateFiles
@@ -50,7 +51,7 @@ class WriterTest {
     @get:Rule val folder = TemporaryFolder()
     private val path = "Лес/План.md"
     private val threads = Threads()
-    private val writer = Writer(threads.scope, threads.workerDispatcher, threads.workerScope)
+    private val writer = Writer(threads.scope, threads.workerDispatcher, threads.workerScope, TestAppStrings)
     private val drafts = mutableListOf<String?>()
     private var refused: (String) -> Boolean = { false }
     private lateinit var store: WorkingBrowser
@@ -247,7 +248,7 @@ class WriterTest {
     /** The same promises as on macOS, whatever comes between the worker and the main thread. */
     @Test fun writerKeepsTheContract() = WriterContract.verify {
         val threads = Threads()
-        val session = Session(Writer(threads.scope, threads.workerDispatcher, threads.workerScope))
+        val session = Session(Writer(threads.scope, threads.workerDispatcher, threads.workerScope, TestAppStrings))
         val notes = NoteController(session)
         object : WriterBench {
             override val window = session.window

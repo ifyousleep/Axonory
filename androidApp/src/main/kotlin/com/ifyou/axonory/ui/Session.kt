@@ -2,7 +2,7 @@ package com.ifyou.axonory.ui
 
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import com.ifyou.axonory.AppStrings
+import com.ifyou.axonory.AppStringResolver
 import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.texts.NOT_ASSIGNED
 import com.ifyou.axonory.texts.fileRows
@@ -14,10 +14,9 @@ import com.ifyou.axonory.workflow.Triage
 
 internal fun joined(vararg parts: String) = parts.filter { it.isNotBlank() }.joinToString("\n")
 
-internal val UNCONFIRMED: String get() = AppStrings.current.unconfirmed
-
 /** What the parts of the window share, as the shared store keeps it. A screen is drawn again only by the parts that it reads. */
 internal class Session(val writer: Writer) {
+    val strings: AppStringResolver get() = writer.strings
     val desk = WindowDesk(writer)
     val window = WindowStore(desk, columns = false)
     private val held = StoreHolder(window) { tell(it) }
@@ -70,7 +69,7 @@ internal class Session(val writer: Writer) {
     private fun tell(label: WindowLabel) {
         when (label) {
             is WindowLabel.Read -> if (label.result.board == null && !label.text) writer.message = label.result.message
-            is WindowLabel.Missed -> writer.message = AppStrings.current.let { s ->
+            is WindowLabel.Missed -> writer.message = strings.let { s ->
                 when (label.miss) {
                     Miss.PROJECT -> s.missProject
                     Miss.TASK -> s.missTask
@@ -82,10 +81,10 @@ internal class Session(val writer: Writer) {
             }
             is WindowLabel.Refused -> writer.message = when {
                 label.change is AssignProject -> NOT_ASSIGNED
-                label.change is Triage || label.result.refusal != null || label.result.board == null -> label.result.message.ifEmpty { UNCONFIRMED }
-                else -> UNCONFIRMED
+                label.change is Triage || label.result.refusal != null || label.result.board == null -> label.result.message.ifEmpty { strings.unconfirmed }
+                else -> strings.unconfirmed
             }
-            WindowLabel.Unread -> writer.message = AppStrings.current.doneUnread
+            WindowLabel.Unread -> writer.message = strings.doneUnread
             is WindowLabel.Gone -> writer.message = label.removed.message
             is WindowLabel.Greeted -> writer.message = "${label.greeting} ${label.board.summary}"
         }

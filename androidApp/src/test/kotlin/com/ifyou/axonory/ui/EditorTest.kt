@@ -2,6 +2,7 @@ package com.ifyou.axonory.ui
 
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import com.ifyou.axonory.TestAppStrings
 import com.ifyou.axonory.contract.LargeVault
 import com.ifyou.axonory.files.Demo
 import com.ifyou.axonory.files.PrivateFiles
@@ -51,7 +52,7 @@ class EditorTest {
         home = folder.newFolder("home").canonicalFile
         val demo = folder.newFolder("demo").also { it.resolve("Демо.md").writeText("Проба") }
         assertTrue(home.resolve("Working").mkdir())
-        vaults = Vaults(prefs, home, { error("no provider") }, Sample) { Demo(demo, it) }
+        vaults = Vaults(prefs, home, { error("no provider") }, Sample, TestAppStrings) { Demo(demo, it) }
         editor = start()
         assertNull(editor.session.storage)
         did { vaults.openExample() }
@@ -59,7 +60,7 @@ class EditorTest {
     }
 
     private fun start(place: WindowSnapshot? = null) =
-        Editor(threads.scope, threads.workerDispatcher, vaults, place, threads.workerScope).also { threads.settle() }
+        Editor(threads.scope, threads.workerDispatcher, vaults, place, threads.workerScope, TestAppStrings).also { threads.settle() }
     /** The process ends. Only the files and the saved place are left. */
     private fun restart() { editor = start(editor.vaults.place) }
     private fun did(action: Editor.() -> Unit) {
@@ -177,7 +178,7 @@ class EditorTest {
         assertEquals(601, editor.session.board!!.let { it.taskCount + it.noteCount + it.projectNotes.size })
 
         // The next start shows the lists before it looks at the files.
-        editor = Editor(threads.scope, threads.workerDispatcher, vaults, null, threads.workerScope)
+        editor = Editor(threads.scope, threads.workerDispatcher, vaults, null, threads.workerScope, TestAppStrings)
         threads.work()
         threads.show()
         assertNotNull(editor.session.board)
@@ -196,7 +197,7 @@ class EditorTest {
         editor.close()
         threads.settle()
         assertFalse(known())
-        editor = Editor(threads.scope, threads.workerDispatcher, vaults, null, threads.workerScope)
+        editor = Editor(threads.scope, threads.workerDispatcher, vaults, null, threads.workerScope, TestAppStrings)
         threads.settle()
         assertTrue(known())
     }
@@ -247,7 +248,7 @@ class EditorTest {
 
         // The process ends again before the vault is open.
         val place = editor.vaults.place
-        editor = Editor(threads.scope, threads.workerDispatcher, vaults, place, threads.workerScope)
+        editor = Editor(threads.scope, threads.workerDispatcher, vaults, place, threads.workerScope, TestAppStrings)
         assertEquals(place, editor.vaults.place)
         threads.settle()
         assertEquals(place, editor.vaults.place)

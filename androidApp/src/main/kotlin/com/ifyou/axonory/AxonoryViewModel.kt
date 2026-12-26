@@ -26,6 +26,7 @@ import kotlinx.coroutines.CoroutineScope
 class AxonoryViewModel internal constructor(
     @Assisted savedStateHandle: SavedStateHandle,
     vaults: Vaults,
+    strings: AppStringResolver,
     internal val appearance: AppearancePreferences,
     @WriterDispatcher workerDispatcher: CoroutineDispatcher,
     @WriterScope workerScope: CoroutineScope,
@@ -36,6 +37,7 @@ class AxonoryViewModel internal constructor(
         vaults = vaults,
         start = WindowSnapshot.from(savedStateHandle["place"]),
         workerScope = workerScope,
+        strings = strings,
     )
 
     init {

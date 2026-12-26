@@ -3,8 +3,8 @@ package com.ifyou.axonory.files
 import android.net.Uri
 import androidx.core.net.toUri
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
-import com.ifyou.axonory.AppStrings
 import com.ifyou.axonory.storage.VaultFolder
+import com.ifyou.axonory.TestAppStrings
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.Threads
 import java.io.File
@@ -108,7 +108,7 @@ private class SyntheticFolderAccess(private val diskRoot: File) : FolderAccess {
         val parentDir = diskRoot.resolve(relativeRoot).also { assertTrue(it.mkdirs()) }
         val tempDrafts = diskRoot.resolve("_seed_drafts_$vaultName").also { assertTrue(it.mkdirs()) }
         val docs = SyntheticDocs(diskRoot) {}
-        val opened = Folders(docs, "seed", relativeRoot, tempDrafts).create(vaultName)
+        val opened = Folders(docs, "seed", relativeRoot, tempDrafts, TestAppStrings).create(vaultName)
         opened.vault.create(noteName, noteText).checked()
         tempDrafts.deleteRecursively()
         val tree = "content://com.android.externalstorage.documents/tree/primary%3A$relativeRoot%2F$vaultName".toUri()
@@ -135,7 +135,7 @@ private class SyntheticFolderAccess(private val diskRoot: File) : FolderAccess {
         val docs = SyntheticDocs(diskRoot) {
             if (tree !in persistedTrees) throw SecurityException("Permission revoked for $tree")
         }
-        return Folders(docs, tree.toString(), root, drafts)
+        return Folders(docs, tree.toString(), root, drafts, TestAppStrings)
     }
 }
 
@@ -187,9 +187,10 @@ class VaultsDurabilityTest {
             home = home,
             resolver = { error("SAF ContentResolver should not be used in synthetic test") },
             folderAccess = folderAccess,
+            strings = TestAppStrings,
             demo = { Demo(demoDir, it) },
         )
-        editor = Editor(threads.scope, threads.workerDispatcher, vaults, null, threads.workerScope)
+        editor = Editor(threads.scope, threads.workerDispatcher, vaults, null, threads.workerScope, TestAppStrings)
         threads.settle()
     }
 
@@ -220,7 +221,7 @@ class VaultsDurabilityTest {
         faultyDataStore.writeFailure = IOException("disk full")
         did { vaults.openIn(treeB) }
 
-        assertEquals(AppStrings.current.vaultEnterFailed, editor.message)
+        assertEquals(TestAppStrings.vaultEnterFailed, editor.message)
         assertEquals(idA, editor.session.own?.identity)
         assertTrue(idA in editor.vaults.links)
         assertFalse(idB in editor.vaults.links)
@@ -262,7 +263,7 @@ class VaultsDurabilityTest {
         faultyDataStore.writeFailure = IOException("cannot persist active vault")
         did { vaults.open(idB) }
 
-        assertEquals(AppStrings.current.vaultOpenFailed, editor.message)
+        assertEquals(TestAppStrings.vaultOpenFailed, editor.message)
         assertEquals(idA, editor.session.own?.identity)
 
         startSession()
@@ -295,7 +296,7 @@ class VaultsDurabilityTest {
         faultyDataStore.writeFailure = IOException("write failed during reconnect")
         did { vaults.openIn(treeA2) }
 
-        assertEquals(AppStrings.current.vaultEnterFailed, editor.message)
+        assertEquals(TestAppStrings.vaultEnterFailed, editor.message)
         assertTrue(treeA1 in folderAccess.persistedTrees)
         assertFalse(treeA2 in folderAccess.persistedTrees)
         assertEquals(treeA1.toString(), editor.vaults.links[idA]?.tree)
@@ -325,7 +326,7 @@ class VaultsDurabilityTest {
         assertNotNull(editor.vaults.loss)
         did { vaults.remove() }
 
-        assertEquals(AppStrings.current.vaultRemoveFailed, editor.message)
+        assertEquals(TestAppStrings.vaultRemoveFailed, editor.message)
         assertEquals(idA, editor.session.own?.identity)
         assertTrue(idA in editor.vaults.links)
         assertTrue(treeA in folderAccess.persistedTrees)
@@ -349,7 +350,7 @@ class VaultsDurabilityTest {
 
         startSession(readFailure = IOException("unreadable preferences"))
         assertNull(editor.session.storage)
-        assertEquals(AppStrings.current.vaultLastOpenFailed, editor.message)
+        assertEquals(TestAppStrings.vaultLastOpenFailed, editor.message)
 
         // After read error clears, persisted vault opens intact without losing anything.
         startSession()
@@ -367,7 +368,7 @@ class VaultsDurabilityTest {
         startSession()
 
         assertNull(editor.session.storage)
-        assertEquals(AppStrings.current.folderNoAccess(linkA.path), editor.message)
+        assertEquals(TestAppStrings.folderNoAccess(linkA.displayPath(TestAppStrings.internalStoragePrefix)), editor.message)
         assertTrue(idA in editor.vaults.links)
         assertTrue(home.resolve("Working").listFiles().orEmpty().isEmpty())
         assertEquals("Content A", noteAFile.readText())
@@ -393,7 +394,7 @@ class VaultsDurabilityTest {
         dataStoreScope?.cancel()
         did { vaults.openIn(treeB) }
 
-        assertEquals(AppStrings.current.vaultEnterFailed, editor.message)
+        assertEquals(TestAppStrings.vaultEnterFailed, editor.message)
         assertEquals(idA, editor.session.own?.identity)
         assertFalse(idB in editor.vaults.links)
         assertTrue(treeA in folderAccess.persistedTrees)
@@ -413,13 +414,13 @@ class VaultsDurabilityTest {
                 return baseDocs.read(key)
             }
         }
-        val folders = Folders(throwingIndexDocs, tree.toString(), "DocsSec/VaultSec", home.resolve("Folders"))
+        val folders = Folders(throwingIndexDocs, tree.toString(), "DocsSec/VaultSec", home.resolve("Folders"), TestAppStrings)
         val link = FolderLink(tree.toString(), "DocsSec/VaultSec")
         try {
             folders.open()
             throw AssertionError("Expected Refusal for SecurityException reading index")
         } catch (e: Refusal) {
-            assertEquals(AppStrings.current.folderNoAccess(link.path), e.message)
+            assertEquals(TestAppStrings.folderNoAccess(link.displayPath(TestAppStrings.internalStoragePrefix)), e.message)
         }
     }
 
@@ -434,7 +435,7 @@ class VaultsDurabilityTest {
         assertNotNull(editor.vaults.loss)
         did { vaults.remove() }
 
-        assertEquals(AppStrings.current.vaultRemoveFailed, editor.message)
+        assertEquals(TestAppStrings.vaultRemoveFailed, editor.message)
         assertEquals(privateId, editor.session.own?.identity)
         assertTrue(vaultDir.isDirectory)
 

@@ -4,7 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.TextFieldValue
-import com.ifyou.axonory.AppStrings
+import com.ifyou.axonory.AppStringResolver
 import com.ifyou.axonory.files.Refusal
 import com.ifyou.axonory.notes.Document
 import com.ifyou.axonory.notes.EditorWrites
@@ -47,6 +47,7 @@ internal class Writer(
     private val uiScope: CoroutineScope,
     private val workerDispatcher: CoroutineDispatcher,
     private val workerScope: CoroutineScope,
+    val strings: AppStringResolver,
 ) {
     var document by mutableStateOf<Document?>(null)
         private set
@@ -198,7 +199,7 @@ internal class Writer(
         if (busy || doc.conflict || value == doc.body) return
         saving = true
         status = status.saving()
-        perform(AppStrings.current.writeFailed, {
+        perform(strings.writeFailed, {
             val outcome = writes.save(doc, value)
             outcome to next(outcome)
         }, keep = false, failed = { keep(doc) }) { (outcome, result) ->
@@ -218,7 +219,7 @@ internal class Writer(
     fun <T> settle(work: (Outcome) -> T, copy: Boolean, settled: (Outcome, T) -> Unit) {
         val doc = document ?: return
         val value = draft.text
-        perform(AppStrings.current.couldNotCompleteAction, {
+        perform(strings.couldNotCompleteAction, {
             val result = writes.resolve(doc, value, keepMine = copy)
             result to work(result)
         }, keep = false, failed = { keep(doc) }) { (outcome, next) ->

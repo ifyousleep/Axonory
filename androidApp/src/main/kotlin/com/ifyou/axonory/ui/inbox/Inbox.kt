@@ -39,10 +39,10 @@ import com.ifyou.axonory.views.InboxRow
 import com.ifyou.axonory.workflow.Classification
 
 internal fun LazyListScope.inboxRows(rows: List<InboxRow>, enabled: Boolean, open: ((InboxRow) -> Unit)? = null) {
-    val previews = rows.map { Preview.from(it.text) }
-    val counts = previews.groupingBy { it }.eachCount()
+    val counts = rows.map { Preview.from(it.text) }.groupingBy { it }.eachCount()
     itemsIndexed(rows, key = { _, row -> row.expected.noteId }) { i, row ->
-        val preview = previews[i]
+        val rawPreview = Preview.from(row.text)
+        val preview = Preview.from(row.text, stringResource(R.string.msg_empty_entry))
         val triageLabel = stringResource(R.string.inbox_triage_action)
         val target = if (open == null) inset else inset.semantics {
             role = Role.Button
@@ -58,7 +58,7 @@ internal fun LazyListScope.inboxRows(rows: List<InboxRow>, enabled: Boolean, ope
                     overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (counts.getValue(preview) > 1 || open == null) Text(
+                if (counts.getValue(rawPreview) > 1 || open == null) Text(
                     row.expected.address.path,
                     style = MaterialTheme.typography.path,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

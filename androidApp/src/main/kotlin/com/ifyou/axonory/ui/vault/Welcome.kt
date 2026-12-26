@@ -21,7 +21,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
-import com.ifyou.axonory.files.privateName
 import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.common.*
@@ -121,10 +120,10 @@ internal fun Welcome(editor: Editor, actions: VaultActions) {
                 )
             }
             items(editor.vaults.links.entries.toList(), key = { it.key }) { (id, link) ->
-                Known(link.name, link.path, true, { editor.vaults.askRemoval(id) }) { editor.vaults.open(id) }
+                Known(link.name, link.displayPath(stringResource(R.string.internal_storage_prefix)), true, { editor.vaults.askRemoval(id) }) { editor.vaults.open(id) }
             }
             items(editor.vaults.ids, key = { it }) { id ->
-                Known(privateName(id), stringResource(R.string.vault_private_location), false, { editor.vaults.askRemoval(id) }) { editor.vaults.open(id) }
+                Known(stringResource(R.string.vault_name, id.take(8)), stringResource(R.string.vault_private_location), false, { editor.vaults.askRemoval(id) }) { editor.vaults.open(id) }
             }
             end()
         }
@@ -202,7 +201,7 @@ internal fun FirstStep(editor: Editor) {
         Text(stringResource(R.string.first_step_title), style = MaterialTheme.typography.titleLarge)
         editor.session.own?.location?.let {
             Text(
-                stringResource(R.string.first_step_folder, it.path),
+                stringResource(R.string.first_step_folder, it.displayPath(stringResource(R.string.internal_storage_prefix))),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

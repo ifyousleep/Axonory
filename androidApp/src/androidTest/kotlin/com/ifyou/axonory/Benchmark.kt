@@ -53,7 +53,7 @@ class Benchmark : Instrumentation() {
             Thread.sleep(200)
         }
         try {
-            val folders = Folders.at(resolver, tree, drafts)
+            val folders = Folders.at(resolver, tree, drafts, ResourceAppStrings(targetContext))
             val root = home.resolve("Большое")
             val large = LargeVault(size)
             check(root.resolve(".axonory").mkdirs())

@@ -1,5 +1,6 @@
 package com.ifyou.axonory.ui
 
+import com.ifyou.axonory.AppStringResolver
 import com.ifyou.axonory.files.Vaults
 import com.ifyou.axonory.ui.forms.FormController
 import com.ifyou.axonory.ui.inbox.InboxController
@@ -17,8 +18,9 @@ internal class Editor(
     vaults: Vaults,
     start: WindowSnapshot?,
     workerScope: CoroutineScope,
+    val strings: AppStringResolver,
 ) {
-    private val writer = Writer(uiScope, workerDispatcher, workerScope)
+    private val writer = Writer(uiScope, workerDispatcher, workerScope, strings)
     val busy get() = writer.busy
     val message: String get() = writer.message
 

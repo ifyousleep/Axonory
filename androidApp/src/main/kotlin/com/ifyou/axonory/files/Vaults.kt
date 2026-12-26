@@ -4,7 +4,7 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import androidx.core.net.toUri
-import com.ifyou.axonory.AppStrings
+import com.ifyou.axonory.AppStringResolver
 import com.ifyou.axonory.notes.*
 import com.ifyou.axonory.sample.Example
 import com.ifyou.axonory.storage.*
@@ -22,14 +22,14 @@ internal sealed interface Source {
 
 /** A vault that leaves the list. Only a private one takes its contents along. */
 internal class VaultLoss(
-    val id: String, val name: String, val link: FolderLink?, val contents: Contents?, val drafts: Int, val open: Boolean
-) {
-    val text get() = when {
-        link != null -> AppStrings.current.vaultLossLinked(link.path, drafts)
-        contents == null -> AppStrings.current.vaultLossUnreadable
-        else -> AppStrings.current.vaultLossPrivate(contents.notes, contents.drafts, contents.attachments, contents.trashed)
-    }
-}
+    val id: String,
+    val name: String,
+    val link: FolderLink?,
+    val contents: Contents?,
+    val drafts: Int,
+    val open: Boolean,
+    val text: String,
+)
 
 /** Abstraction over persisted URI permissions and folder opening for vault storage. */
 internal interface FolderAccess {
@@ -40,7 +40,10 @@ internal interface FolderAccess {
     fun open(tree: Uri, drafts: File): Folders
 }
 
-private class SafFolderAccess(private val resolver: () -> ContentResolver) : FolderAccess {
+private class SafFolderAccess(
+    private val resolver: () -> ContentResolver,
+    private val strings: AppStringResolver,
+) : FolderAccess {
     override fun hasPermission(tree: Uri): Boolean =
         resolver().persistedUriPermissions.any { it.uri == tree && it.isReadPermission && it.isWritePermission }
 
@@ -51,25 +54,34 @@ private class SafFolderAccess(private val resolver: () -> ContentResolver) : Fol
 
     override fun release(tree: Uri) = Folders.release(resolver(), tree)
 
-    override fun open(tree: Uri, drafts: File): Folders = Folders.at(resolver(), tree, drafts)
+    override fun open(tree: Uri, drafts: File): Folders = Folders.at(resolver(), tree, drafts, strings)
 }
 
 /** The vaults on this device: private ones, folders of the user and the demo.
  * The only place that makes, opens and removes them. Everything here runs on the writer's worker. */
 internal class Vaults(
-    private val prefs: VaultPreferences, private val home: File, private val resolver: () -> ContentResolver,
-    private val example: ImportSource = Example, private val folderAccess: FolderAccess,
-    private val demo: (drafts: File) -> Browser
+    private val prefs: VaultPreferences,
+    private val home: File,
+    private val resolver: () -> ContentResolver,
+    private val example: ImportSource = Example,
+    private val folderAccess: FolderAccess,
+    private val strings: AppStringResolver,
+    private val demo: (drafts: File) -> Browser,
 ) {
     constructor(
-        prefs: VaultPreferences, home: File, resolver: () -> ContentResolver,
-        example: ImportSource = Example, demo: (drafts: File) -> Browser
-    ) : this(prefs, home, resolver, example, SafFolderAccess(resolver), demo)
+        prefs: VaultPreferences,
+        home: File,
+        resolver: () -> ContentResolver,
+        example: ImportSource = Example,
+        strings: AppStringResolver,
+        demo: (drafts: File) -> Browser,
+    ) : this(prefs, home, resolver, example, SafFolderAccess(resolver, strings), strings, demo)
     companion object {
-        fun create(context: Context): Vaults = Vaults(
+        fun create(context: Context, strings: AppStringResolver): Vaults = Vaults(
             prefs = DataStoreVaultPreferences(context),
             home = context.noBackupFilesDir,
             resolver = { context.contentResolver },
+            strings = strings,
             demo = { Demo(demoRoot(context), it) },
         )
     }
@@ -112,7 +124,10 @@ internal class Vaults(
     fun open(id: String?): Browser {
         if (id == null) return demo(demoDrafts)
         val link = links()[id]
-        return if (link != null) openFolder(id, link).browser() else WorkingBrowser(WorkingVault(PrivateFiles(root(id))))
+        return if (link != null) openFolder(id, link).browser() else {
+            val vault = WorkingVault(PrivateFiles(root(id)))
+            WorkingBrowser(vault, label = privateName(vault.identity, strings))
+        }
     }
 
     private fun root(id: String): File {
@@ -131,7 +146,8 @@ internal class Vaults(
         check(root.mkdirs())
         try {
             val vault = WorkingVault(PrivateFiles(root))
-            return Entered(WorkingBrowser(vault), vault.initialize(from).checked().report)
+            val browser = WorkingBrowser(vault, label = privateName(vault.identity, strings))
+            return Entered(browser, vault.initialize(from).checked().report)
         } catch (e: Exception) {
             root.deleteRecursively()
             throw e
@@ -143,11 +159,11 @@ internal class Vaults(
     private fun openFolder(id: String, link: FolderLink): Folders.Opened {
         val tree = link.tree.toUri()
         if (!folderAccess.hasPermission(tree)) {
-            throw Refusal(AppStrings.current.folderNoAccess(link.path))
+            throw Refusal(strings.folderNoAccess(link.displayPath(strings.internalStoragePrefix)))
         }
         val found = folderAccess.open(tree, folderDrafts).open(link.key)
         if (found.vault.identity != id) {
-            throw Refusal(AppStrings.current.vaultWrongFolder(link.path))
+            throw Refusal(strings.vaultWrongFolder(link.displayPath(strings.internalStoragePrefix)))
         }
         return found
     }
@@ -160,7 +176,7 @@ internal class Vaults(
         // Two folders with one identity would share drafts and revisions.
         if (known != null && known.key != opened.link.key &&
             runCatching { openFolder(opened.vault.identity, known) }.isSuccess) {
-            throw Refusal(AppStrings.current.vaultCopyAlreadyConnected(known.path))
+            throw Refusal(strings.vaultCopyAlreadyConnected(known.displayPath(strings.internalStoragePrefix)))
         }
         opened
     }
@@ -194,7 +210,7 @@ internal class Vaults(
         check(tree.childrenAt("").isEmpty())
         val report = browser.vault.exportTo(tree).checked().report
         val renamed = tree.renamed
-        val names = if (renamed.isEmpty()) "" else AppStrings.current.vaultExportRenamed(
+        val names = if (renamed.isEmpty()) "" else strings.vaultExportRenamed(
             renamed.size,
             renamed.take(5).joinToString("; "),
             renamed.size > 5,
@@ -207,7 +223,12 @@ internal class Vaults(
         val contents = if (link != null) null
             else runCatching { WorkingVault(PrivateFiles(roots.resolve(id))).contents() }.getOrNull()
         val waiting = folderDrafts.resolve(id).list().orEmpty().count { it.endsWith(".draft") }
-        return VaultLoss(id, link?.name ?: privateName(id), link, contents, waiting, open)
+        val text = when {
+            link != null -> strings.vaultLossLinked(link.displayPath(strings.internalStoragePrefix), waiting)
+            contents == null -> strings.vaultLossUnreadable
+            else -> strings.vaultLossPrivate(contents.notes, contents.drafts, contents.attachments, contents.trashed)
+        }
+        return VaultLoss(id, link?.name ?: privateName(id, strings), link, contents, waiting, open, text)
     }
 
     /** A vault in a folder is only forgotten. Its files are never touched, its drafts wait on the device. */

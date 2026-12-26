@@ -12,7 +12,7 @@ import com.ifyou.axonory.texts.message
 import com.ifyou.axonory.texts.text
 import com.ifyou.axonory.ui.TextFieldHolder
 import com.ifyou.axonory.ui.StoreHolder
-import com.ifyou.axonory.AppStrings
+import com.ifyou.axonory.AppStringResolver
 import com.ifyou.axonory.ui.Session
 import com.ifyou.axonory.ui.inbox.InboxController
 import com.ifyou.axonory.ui.projects.ProjectController
@@ -20,9 +20,9 @@ import com.ifyou.axonory.vault.Item
 import com.ifyou.axonory.vault.Paths
 
 /** The path of a new note that no file of the folder has yet. */
-internal fun freePath(folder: String, files: List<Item>): String {
+internal fun freePath(folder: String, files: List<Item>, strings: AppStringResolver): String {
     val taken = files.map { it.name.lowercase() }.toSet()
-    return Paths.child(folder, generateSequence(1) { it + 1 }.map { AppStrings.current.newNoteFileName(it) }
+    return Paths.child(folder, generateSequence(1) { it + 1 }.map { strings.newNoteFileName(it) }
         .first { it.lowercase() !in taken })
 }
 
@@ -45,17 +45,17 @@ internal class FormController(private val session: Session, projects: ProjectCon
         val refusal = held.state.refused ?: return null
         val form = form ?: return null
         if (form.plain && form.target != refusedPath) return null
-        refusal.made?.let { return AppStrings.current.formAlreadyCreated(it.path) }
-        refusal.file?.problem?.let { return AppStrings.current.formChangePath(it.text) }
-        val lists = refusal.lists ?: return refusal.words.ifEmpty { AppStrings.current.formNotCreated }
-        return if (lists.board == null && !lists.pending || lists.refusal != null) lists.message else AppStrings.current.formNotCreated
+        refusal.made?.let { return session.strings.formAlreadyCreated(it.path) }
+        refusal.file?.problem?.let { return session.strings.formChangePath(it.text) }
+        val lists = refusal.lists ?: return refusal.words.ifEmpty { session.strings.formNotCreated }
+        return if (lists.board == null && !lists.pending || lists.refusal != null) lists.message else session.strings.formNotCreated
     }
 
     fun propose(kind: FormKind, title: String = "", assign: String? = null) =
         held.send(FormIntent.Propose(kind, title, assign, custom = null))
     /** A file in the open folder. It gets its properties, if any, in the editor. */
     fun createNote() {
-        held.send(FormIntent.Propose(FormKind.Note, "", null, custom = freePath(session.folder, session.files)))
+        held.send(FormIntent.Propose(FormKind.Note, "", null, custom = freePath(session.folder, session.files, session.strings)))
         select()
     }
     /** The name may be only a proposal. Nothing is renamed until the user agrees. */
@@ -92,9 +92,9 @@ internal class FormController(private val session: Session, projects: ProjectCon
         when (label) {
             // A draft that cannot be written is resolved in the editor.
             FormLabel.Refused -> if (writer.status.leaving) close() else refusedPath = form?.target
-            FormLabel.Unread -> writer.message = AppStrings.current.doneUnread
+            FormLabel.Unread -> writer.message = session.strings.doneUnread
             // The new text was never on the screen, so nothing may be renamed or typed over it unseen.
-            FormLabel.Changed -> writer.message = AppStrings.current.formNameUnchangedExternal
+            FormLabel.Changed -> writer.message = session.strings.formNameUnchangedExternal
             FormLabel.Unsettled, FormLabel.Created, FormLabel.Written, is FormLabel.Moving -> Unit
         }
     }

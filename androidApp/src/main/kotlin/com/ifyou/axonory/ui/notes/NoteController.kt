@@ -6,7 +6,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
-import com.ifyou.axonory.AppStrings
 import com.ifyou.axonory.files.checked
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.notes.*
@@ -132,7 +131,7 @@ internal class NoteController(private val session: Session) {
         val doc = writer.document ?: return
         val value = writer.draft
         val top = anchor
-        writer.perform(AppStrings.current.couldNotReopenNote, {
+        writer.perform(session.strings.couldNotReopenNote, {
             val result = if (doc.source) store.notes.read(doc.id.path) else store.notes.readSource(doc.id.path)
             requireNotNull(result.checked().document).let { Page(it, it.describe()) }
         }) {
