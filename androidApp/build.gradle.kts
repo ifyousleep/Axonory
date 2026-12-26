@@ -39,6 +39,8 @@ dependencies {
     testImplementation(composeBom)
     androidTestImplementation(composeBom)
     implementation(project(":shared"))
+    implementation(project(":android:designsystem"))
+    implementation(project(":android:storage"))
     testImplementation(project(":core:contract"))
     androidTestImplementation(project(":core:contract"))
     testImplementation(libs.junit)
