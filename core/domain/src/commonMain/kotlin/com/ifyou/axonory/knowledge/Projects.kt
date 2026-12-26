@@ -26,7 +26,17 @@ fun labelFlaw(value: String, project: Boolean = false): TitleFlaw? = when {
 fun validLabel(value: String) = value == value.trim() && labelFlaw(value) == null
 
 @HiddenFromObjC
-fun projectKey(name: String) = nfc(name).lowercase()
+class ProjectKey private constructor(private val normalized: String) {
+    override fun equals(other: Any?) = other is ProjectKey && normalized == other.normalized
+    override fun hashCode() = normalized.hashCode()
+
+    companion object {
+        internal fun of(name: String) = ProjectKey(nfc(name).lowercase())
+    }
+}
+
+@HiddenFromObjC
+fun projectKey(name: String) = ProjectKey.of(name)
 
 /** Descriptions whose keys differ only in case or Unicode form collide. */
 @HiddenFromObjC
@@ -37,7 +47,7 @@ fun KnowledgeIndex.projects(name: String): List<KnowledgeNote> {
 
 /** Tasks and notes that name the project, without its description. */
 @HiddenFromObjC
-fun KnowledgeIndex.cards(project: String) = query(NoteQuery(project)).filter { it.type != "project" }
+fun KnowledgeIndex.cards(project: String) = query(NoteQuery(project)).filter { it.kind != NoteKind.PROJECT }
 
 @HiddenFromObjC
 fun validProject(name: String) = validLabel(name) && Paths.validName(name)

@@ -49,7 +49,7 @@ internal class NoteController(private val session: Session) {
     private var known by mutableStateOf<KnowledgeNote?>(null)
     val title get() = known?.displayTitle ?: fileTitle(document?.id?.name.orEmpty())
     /** The open file is a task that has a card. A row of a project or of the Inbox is one already. */
-    val card get() = known?.takeIf { it.type == "task" && it.project != null && it.status != null && session.place?.route is Route.Folder }
+    val card get() = known?.takeIf { it.isCard && session.place?.route is Route.Folder }
     /** The project of the open note can be chosen. */
     val assignable get() = known?.assignable == true && document?.version != null
 

@@ -54,7 +54,7 @@ struct Middle: View {
                             } else if editor.session.place?.opensText == true, case .card(let id) = picks.first, let note = editor.session.board?.note(id: id) {
                                 NoteItems(note: note, editor: editor)
                                 Divider()
-                                Button(note.type == "project" ? localized("Delete Project…") : localized("Delete…")) { editor.trash.ask(note.version) }
+                                Button(note.kind == .project ? localized("Delete Project…") : localized("Delete…")) { editor.trash.ask(note.version) }
                                     .disabled(editor.busy || editor.projects.locks(note))
                             } else if editor.session.place?.route == .inbox, case .card(let id) = picks.first, let note = editor.session.board?.note(id: id) {
                                 Button("Delete Entry…") { editor.trash.ask(note.version) }.disabled(editor.busy || editor.projects.locks(note))

@@ -28,7 +28,6 @@ internal data class Screen(
 /** How the lists are read for a place: not at all, as they were confirmed last, or with every file. */
 internal enum class Look { NONE, GLANCE, FILES }
 
-internal val KnowledgeNote.isCard get() = type == "task" && project != null && status != null
 internal val Document.unsettled get() = conflict || initial != body
 
 /** The files of a vault as the window needs them. Known and scope are those of the window when the step began. */

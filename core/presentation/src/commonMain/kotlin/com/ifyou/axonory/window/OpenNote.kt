@@ -1,5 +1,6 @@
 package com.ifyou.axonory.window
 
+import com.ifyou.axonory.knowledge.NoteKind
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.notes.*
 import com.ifyou.axonory.views.BoardResult
@@ -35,7 +36,7 @@ internal class OpenNote(private val window: WindowSteps) {
     private fun KnowledgeNote.relocatedFrom(here: String?, nextRoute: Route): Boolean {
         val target = project ?: return false
         val movedProject = target != here && (here != null || nextRoute == Route.Loose)
-        return movedProject && type != "project" && inboxPreview == null
+        return movedProject && kind != NoteKind.PROJECT && inboxPreview == null
     }
 
     /** Keeps the row of a file that has just been written, possibly as a new one. */
@@ -54,7 +55,7 @@ internal class OpenNote(private val window: WindowSteps) {
             val here = next.project
             if (here != null && here !in board.projects) home(note)?.let { next = next.copy(route = it) }
             else if (window.now.columns && note.relocatedFrom(here, next.route)) {
-                window.see(Seen.Told(Relocated(id, note.project!!, note.type == "task", bare = false)))
+                window.see(Seen.Told(Relocated(id, note.project!!, note.kind == NoteKind.TASK, bare = false)))
             }
         }
         if (next.route != place.route) window.see(Seen.Tagged(null))
@@ -66,6 +67,6 @@ internal class OpenNote(private val window: WindowSteps) {
     private fun home(note: KnowledgeNote): Route? {
         if (note.inboxPreview != null) return Route.Inbox
         val project = note.project ?: return if (note.plain) Route.Loose else null
-        return if (note.type == "task") Route.Project(project) else Route.Notes(project)
+        return if (note.kind == NoteKind.TASK) Route.Project(project) else Route.Notes(project)
     }
 }
