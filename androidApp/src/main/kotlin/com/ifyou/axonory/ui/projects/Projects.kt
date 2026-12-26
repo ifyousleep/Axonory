@@ -163,27 +163,19 @@ internal fun LazyListScope.projects(editor: Editor, board: Backlog) {
 }
 
 @Composable
-internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder) {
-    val place = editor.session.place ?: return
+internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder, projectName: String?) {
+    val place = editor.session.place
     val board = editor.session.board
-    val project = place.project
-    val task = editor.session.task?.projectTask
+    val project = projectName ?: place?.project
     val navigator = editor.navigator
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(
-            if (task != null) project.orEmpty() else stringResource(R.string.area_projects),
+            stringResource(R.string.area_projects),
             enabled = !editor.busy,
             heading = false,
             actions = {
                 val description = project?.let { board?.description(it) }
-                if (task != null) {
-                    CardMenu(
-                        stringResource(R.string.projects_delete_task),
-                        !editor.busy,
-                        { navigator.reveal(task.note.path) },
-                        removable = editor.session.details?.obstacle == null,
-                    ) { editor.trash.send(TrashIntent.Ask(task.note.version)) }
-                } else if (description != null) {
+                if (description != null) {
                     CardMenu(
                         stringResource(R.string.projects_delete_project),
                         !editor.busy,
@@ -208,11 +200,51 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder) {
 
             project == null -> lists.SaveableStateProvider("loose") { LoosePage(editor, board) }
 
-            task != null -> lists.SaveableStateProvider("task/" + task.note.version.noteId) { TaskCard(editor, task, board) }
-
-            place.route is Route.Notes -> lists.SaveableStateProvider("notes/$project") { NotesPage(editor, board, project) }
+            place?.route is Route.Notes -> lists.SaveableStateProvider("notes/$project") { NotesPage(editor, board, project) }
 
             else -> lists.SaveableStateProvider("project/$project") { BacklogPage(editor, board, project) }
+        }
+    }
+}
+
+@Composable
+internal fun TaskCardScreen(editor: Editor, lists: SaveableStateHolder, projectName: String, noteId: String) {
+    val board = editor.session.board
+    val task = editor.session.task?.projectTask?.takeIf { it.note.version.noteId == noteId }
+        ?: board?.note(noteId)?.projectTask
+    val navigator = editor.navigator
+    Column(Modifier.fillMaxSize()) {
+        ScreenTopBar(
+            projectName,
+            enabled = !editor.busy,
+            heading = false,
+            actions = {
+                if (task != null) {
+                    CardMenu(
+                        stringResource(R.string.projects_delete_task),
+                        !editor.busy,
+                        { navigator.reveal(task.note.path) },
+                        removable = editor.session.details?.obstacle == null,
+                    ) { editor.trash.send(TrashIntent.Ask(task.note.version)) }
+                }
+            },
+            back = navigator::back,
+        )
+        if (editor.message.isNotEmpty()) {
+            Box(
+                Modifier.fillMaxWidth().heightIn(max = 112.dp).verticalScroll(rememberScrollState()),
+            ) { Banner(editor.message, inset.padding(vertical = Space.s)) }
+        }
+        when {
+            board == null && editor.session.reading != null -> ReadingNotice(editor)
+
+            board != null && task != null -> lists.SaveableStateProvider("task/$noteId") {
+                TaskCard(editor, task, board)
+            }
+
+            else -> Button(navigator::again, Modifier.padding(Space.l), enabled = !editor.busy) {
+                Text(stringResource(R.string.action_retry_read))
+            }
         }
     }
 }

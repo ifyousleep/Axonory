@@ -167,4 +167,26 @@ class ScreenTest {
                 .fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
         )
     }
+
+    @Test fun taskCardBackStackNavigatesCardToBacklogToProjects() {
+        openProject()
+        rule.onNode(hasText("Plant cedar") and hasClickAction()).performClick()
+        settle()
+        rule.onNodeWithText("Close task").assertIsDisplayed()
+        // Open raw file behind the task card, then pop back through TaskCard -> Backlog -> Projects.
+        rule.onNodeWithText("Open in editor").performScrollTo()
+        tap("Open in editor")
+        assertTrue(editor.notes.document != null)
+        rule.runOnIdle { editor.navigator.back() }
+        settle()
+        assertNull(editor.notes.document)
+        rule.onNodeWithText("Close task").assertIsDisplayed()
+        rule.runOnIdle { editor.navigator.back() }
+        settle()
+        rule.onNodeWithText("Plant cedar").assertIsDisplayed()
+        rule.onNodeWithText("Close task").assertDoesNotExist()
+        rule.runOnIdle { editor.navigator.back() }
+        settle()
+        rule.onNodeWithText("Forest").assertIsDisplayed()
+    }
 }
