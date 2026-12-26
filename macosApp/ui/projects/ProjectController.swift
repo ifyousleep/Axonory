@@ -2,6 +2,7 @@ import SwiftUI
 import VaultCore
 
 /// Tasks and the projects that take them. The commands belong to the shared store.
+@MainActor
 final class ProjectController {
     let store: CardStore
     private let session: Session

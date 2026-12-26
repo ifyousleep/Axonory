@@ -19,15 +19,15 @@ func spin(_ done: () -> Bool) {
     }
 }
 /// Waits for the current step, the queued one and the draft.
-func rest(_ editor: Editor) {
+@MainActor func rest(_ editor: Editor) {
     spin { !editor.busy && editor.writer.keeping != .writing }
     RunLoop.main.run(until: Date().addingTimeInterval(0.02))
     spin { editor.writer.resting }
 }
-func start() -> Editor { let editor = Editor(); rest(editor); return editor }
+@MainActor func start() -> Editor { let editor = Editor(); rest(editor); return editor }
 func note(_ path: String) -> Pick { .note(Exact(path)) }
 func folder(_ path: String) -> Route { .folder(Exact(path)) }
-func type(_ text: String, _ editor: Editor) { editor.notes.edit(text, session: editor.notes.opened); rest(editor) }
+@MainActor func type(_ text: String, _ editor: Editor) { editor.notes.edit(text, session: editor.notes.opened); rest(editor) }
 /// The stored copy of a note, found by its text.
 @MainActor func stored(_ text: String, _ vault: String) throws -> URL {
     let root = app.appendingPathComponent("Working/" + vault)

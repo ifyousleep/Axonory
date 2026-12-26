@@ -3,7 +3,7 @@ import VaultCore
 
 /// The writer of this app for the contract that both platforms keep. Its queue stands still until it is told to work,
 /// and the main thread hears of it only in show.
-final class Bench: WriterBench {
+@MainActor final class Bench: @preconcurrency WriterBench {
     private let queue = DispatchQueue(label: "bench")
     private let writer: Writer
     private let session: Session
@@ -16,7 +16,7 @@ final class Bench: WriterBench {
         session = Session(writer)
         notes = NoteController(session)
     }
-    deinit { queue.resume() } // a queue must not go while it stands still
+    isolated deinit { queue.resume() } // a queue must not go while it stands still
 
     var window: WindowStore { session.window }
     var desk: any Desk { session.desk }

@@ -7,6 +7,17 @@ enum Keeping { case settled, writing, written, restored, failed }
 
 private struct DraftError: Error {}
 
+/// Only this queue can touch the Kotlin session, including during synchronous shutdown.
+private final class SerialWrites: @unchecked Sendable {
+    private let queue: DispatchQueue
+    private let storage = EditorWrites()
+    init(_ queue: DispatchQueue) { self.queue = queue }
+    var writes: EditorWrites {
+        dispatchPrecondition(condition: .onQueue(queue))
+        return storage
+    }
+}
+
 /** Only the newest draft waits for the disk. Older ones are replaced before they are written. */
 private final class PendingDraft: @unchecked Sendable {
     typealias Value = (doc: VaultCore.Document, text: String, revision: Int)
@@ -27,7 +38,8 @@ final class Flag: Sendable {
 
 /// The single writer of the window together with the text it must not lose.
 /// Every step runs on one queue, and a step that leaves the open note writes its draft first.
-@Observable final class Writer: @unchecked Sendable {
+@MainActor
+@Observable final class Writer {
     private(set) var doc: VaultCore.Document? {
         get {
             _ = turns
@@ -85,7 +97,7 @@ final class Flag: Sendable {
     @ObservationIgnored private var waiting:(() -> Void)?
     /// What the running step has done to the open note before the window knows it. Belongs to the vault queue.
     /// A settled conflict needs no draft any more.
-    @ObservationIgnored private let writes = EditorWrites()
+    private let worker: SerialWrites
     private let pending = PendingDraft()
 
     /// Reading that nobody waits for. Made on the main thread, run on the queue, and nil when it had to make way.
@@ -110,6 +122,7 @@ final class Flag: Sendable {
     /// Tests run a queue of their own by hand.
     init(_ queue: DispatchQueue = DispatchQueue(label: "vault", qos: .userInitiated)) {
         self.queue = queue
+        worker = SerialWrites(queue)
         quitting = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
                                                object: nil, queue: nil) { [queue, wanted] _ in
             wanted.up = true
@@ -117,7 +130,7 @@ final class Flag: Sendable {
         }
     }
 
-    deinit { quitting.map(NotificationCenter.default.removeObserver) }
+    isolated deinit { quitting.map(NotificationCenter.default.removeObserver) }
 
     func announce(_ text: String) {
         spoken = true
@@ -166,7 +179,7 @@ final class Flag: Sendable {
         nonisolated(unsafe) let onFail = failed
         nonisolated(unsafe) let onApply = apply
         queue.async {
-            self.writes.begin()
+            self.worker.writes.begin()
             nonisolated(unsafe) let result = Result { try run() }
             DispatchQueue.main.async {
                 self.busy = false
@@ -278,7 +291,7 @@ final class Flag: Sendable {
             compare()
         }
         perform({
-            if let old, !self.writes.checkpoint(document: old, text: text, duringWrite: false) { throw DraftError() }
+            if let old, !self.worker.writes.checkpoint(document: old, text: text, duringWrite: false) { throw DraftError() }
             kept = true
             return try work()
         }, failed: { settle(); failed() }) { settle(); apply($0) }
@@ -293,7 +306,7 @@ final class Flag: Sendable {
         let text = draft, late = busy
         wanted.up = true
         let ok = queue.sync { () -> Bool in
-            writes.checkpoint(document: doc, text: text, duringWrite: late)
+            worker.writes.checkpoint(document: doc, text: text, duringWrite: late)
         }
         if !ok { lose() }
         return ok
@@ -344,7 +357,7 @@ final class Flag: Sendable {
         wanted.up = true
         queue.async { [pending] in
             guard let next = pending.take() else { return }
-            let ok = self.writes.checkpoint(document: next.doc, text: next.text, duringWrite: false), stored = next.doc.hasDraft
+            let ok = self.worker.writes.checkpoint(document: next.doc, text: next.text, duringWrite: false), stored = next.doc.hasDraft
             DispatchQueue.main.async {
                 guard self.strokes == next.revision else { return }
                 self.stored = stored
@@ -367,7 +380,7 @@ final class Flag: Sendable {
         saving = true
         state = state.saving()
         perform({ () -> (Outcome, T) in
-            let result = self.writes.save(document: doc, text: text)
+            let result = self.worker.writes.save(document: doc, text: text)
             return (result, around())
         }) { result, lists in
             let typed = !self.draft.utf8.elementsEqual(text.utf8)
@@ -393,7 +406,7 @@ final class Flag: Sendable {
         guard let doc else { return }
         let text = draft
         perform({ () -> (Outcome, T) in
-            let result = self.writes.resolve(document: doc, text: text, keepMine: keepMine)
+            let result = self.worker.writes.resolve(document: doc, text: text, keepMine: keepMine)
             return (result, around())
         }) { result, lists in
             applied(result, lists)

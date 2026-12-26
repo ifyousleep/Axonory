@@ -31,6 +31,7 @@ struct Unsent {
 typealias InboxHeld = StoreHolder<any InboxIntent, InboxState, any InboxLabel>
 
 /// Thoughts: writing them down in the panel and filing them from the Inbox. The panel itself belongs to the platform.
+@MainActor
 @Observable final class InboxController {
     let store: InboxStore
     private let session: Session
@@ -138,7 +139,7 @@ typealias InboxHeld = StoreHolder<any InboxIntent, InboxState, any InboxLabel>
 
     // Kept for every row until it leaves the Inbox.
 
-    struct Reviews {
+    @MainActor struct Reviews {
         fileprivate let held: InboxHeld
         subscript(id: String) -> Review? {
             get { held.state.reviews[id].map(Review.init) }

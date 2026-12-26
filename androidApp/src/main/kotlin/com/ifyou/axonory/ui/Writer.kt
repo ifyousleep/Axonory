@@ -16,7 +16,12 @@ import com.ifyou.axonory.window.Unread
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private class DraftError : Exception()
 
@@ -62,7 +67,7 @@ internal class Writer(
     private val writes = EditorWrites()
     /** Reading that nobody waits for. */
     private var idle: Idling? = null
-    private var idling = false
+    private var reading: Job? = null
     /** Somebody waits for the worker. */
     @Volatile private var wanted = false
     private val requests = sortedMapOf<Request, () -> Unit>()
@@ -127,34 +132,39 @@ internal class Writer(
     fun whenIdle(work: Idling?) {
         idle = work
         wanted = true
+        reading?.cancel()
         rest()
     }
 
+    /** Reads belong to the window. Only writes need to survive its destruction. */
     private fun rest() {
         val work = idle ?: return
-        if (busy || idling) return
-        idling = true
+        if (busy || reading != null || !uiScope.isActive) return
         wanted = false
         val read = work()
-        workerScope.launch(workerDispatcher) {
-            val result = attempt { read { !wanted } }
-            val end = result.getOrDefault {}
-            uiScope.launch {
-                idling = false
+        // Enqueue before returning. Otherwise a command issued in the same UI turn
+        // could overtake the read and leave its prepared state unfinished.
+        uiScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            reading = coroutineContext.job
+            try {
+                val result = withContext(workerDispatcher) { attempt { read { isActive && !wanted } } }
+                val end = result.getOrDefault {}
                 if (end != null && !busy && idle === work) {
                     idle = null
                     end()
                 }
+                (result.exceptionOrNull() as? CancellationException)?.let { throw it }
+            } finally {
+                reading = null
                 rest()
             }
-            (result.exceptionOrNull() as? CancellationException)?.let { throw it }
         }
     }
 
-    /** Reads something that no step waits for. */
-    fun aside(work: () -> () -> Unit) = workerScope.launch(workerDispatcher) {
-        val end = work()
-        show(end)
+    /** Auxiliary reads are cancelled with the UI, including queued results. */
+    fun aside(work: () -> () -> Unit) = uiScope.launch(start = CoroutineStart.UNDISPATCHED) {
+        val end = withContext(workerDispatcher) { work() }
+        end()
     }
 
     /** From the worker to the window. */

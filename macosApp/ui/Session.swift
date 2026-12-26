@@ -3,6 +3,7 @@ import VaultCore
 
 /// What the parts of the window share, as the shared store keeps it. Kotlin copies a list with every access,
 /// so each part is taken over once, when it has changed, and a view is updated only by the parts that it reads.
+@MainActor
 @Observable final class Session {
     let writer: Writer
     let window: WindowStore
