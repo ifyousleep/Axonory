@@ -59,7 +59,7 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for module responsibilities, 
 | `macosApp` | Native macOS app (Swift 6, SwiftUI, AppKit, SwiftPM manifest `Package.swift`, bundler `build.sh`) |
 | `config/detekt` | Detekt 2.x static analysis configuration |
 | `fixtures` | Sample Markdown notes bundled for demo mode |
-| `docs` | Architecture and sync design documentation |
+| `docs` | Architecture, sync design, design system and brand documentation |
 
 ## Prerequisites
 
