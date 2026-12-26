@@ -2,6 +2,7 @@
 
 package com.ifyou.axonory.files
 
+import com.ifyou.axonory.TestAppStrings
 import com.ifyou.axonory.contract.StoreContract
 import com.ifyou.axonory.storage.*
 import com.ifyou.axonory.vault.*
@@ -89,7 +90,7 @@ class FolderFilesTest {
     private val docs by lazy { DiskDocs(base) }
     private var installs = 0
     /** Every installation starts with empty private data. */
-    private fun folders(root: String = "Документы") = Folders(docs, "tree", root, temporary.newFolder("app${installs++}").canonicalFile)
+    private fun folders(root: String = "Документы") = Folders(docs, "tree", root, temporary.newFolder("app${installs++}").canonicalFile, TestAppStrings)
     private fun refusal(action: () -> Unit) = assertThrows(Refusal::class.java) { action() }.message!!
     private fun tree() = base.walk().filter { it.isFile }.associate { it.relativeTo(base).path to it.readText() }
 
@@ -364,7 +365,7 @@ class FolderFilesTest {
                 return bytes
             }
         }
-        val vault = Folders(flakyDocs, "tree", "Документы", temporary.newFolder("flaky").canonicalFile).create("Заметки").vault
+        val vault = Folders(flakyDocs, "tree", "Документы", temporary.newFolder("flaky").canonicalFile, TestAppStrings).create("Заметки").vault
         val doc = vault.create("a.md", "v0").document!!
         docs.before = { op -> if (op == "rename") corruptOnce = true }
         assertFalse(doc.save("v1").success)

@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.Density
+import com.ifyou.axonory.TestAppStrings
 import com.ifyou.axonory.files.Demo
 import com.ifyou.axonory.files.Vaults
 import com.ifyou.axonory.files.WorkingBrowser
@@ -40,7 +41,14 @@ class ScreenTest {
         val home = folder.newFolder("home").canonicalFile
         assertTrue(home.resolve("Working").mkdir())
         val demo = folder.newFolder("demo").also { it.resolve("Демо.md").writeText("Проба") }
-        editor = Editor(threads.scope, threads.workerDispatcher, Vaults(InMemoryVaultPreferences(), home, { error("no provider") }) { Demo(demo, it) }, null, threads.workerScope)
+        editor = Editor(
+            threads.scope,
+            threads.workerDispatcher,
+            Vaults(InMemoryVaultPreferences(), home, { error("no provider") }, strings = TestAppStrings) { Demo(demo, it) },
+            null,
+            threads.workerScope,
+            TestAppStrings,
+        )
         rule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
                 AxonoryTheme { Surface { VaultScreen(editor) } }

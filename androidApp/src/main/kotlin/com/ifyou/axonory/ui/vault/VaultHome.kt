@@ -23,7 +23,6 @@ import com.ifyou.axonory.files.Demo
 import com.ifyou.axonory.files.EditorTextScale
 import com.ifyou.axonory.files.ThemeMode
 import com.ifyou.axonory.files.WorkingBrowser
-import com.ifyou.axonory.files.privateName
 import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.texts.problems
 import com.ifyou.axonory.ui.Editor
@@ -297,10 +296,10 @@ private fun AppearanceSection(appearance: AppearancePreferences) {
 private fun LazyListScope.known(editor: Editor, choose: (String) -> Unit, remove: (String) -> Unit) {
     val open = editor.session.own?.identity
     items(editor.vaults.links.entries.toList(), key = { "folder ${it.key}" }) { (id, link) ->
-        Choice(R.drawable.folder, link.name, link.path, open == id, { remove(id) }, true) { choose(id) }
+        Choice(R.drawable.folder, link.name, link.displayPath(stringResource(R.string.internal_storage_prefix)), open == id, { remove(id) }, true) { choose(id) }
     }
     items(editor.vaults.ids, key = { it }) { id ->
-        Choice(R.drawable.layers, privateName(id), stringResource(R.string.vault_private_location), open == id, { remove(id) }, false) { choose(id) }
+        Choice(R.drawable.layers, stringResource(R.string.vault_name, id.take(8)), stringResource(R.string.vault_private_location), open == id, { remove(id) }, false) { choose(id) }
     }
 }
 

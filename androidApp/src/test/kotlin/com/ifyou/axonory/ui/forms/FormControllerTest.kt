@@ -1,13 +1,14 @@
 package com.ifyou.axonory.ui.forms
 
+import com.ifyou.axonory.TestAppStrings
 import com.ifyou.axonory.vault.Item
 import org.junit.Assert.*
 import org.junit.Test
 
 class FormControllerTest {
     @Test fun newNoteGetsAFreeName() {
-        assertEquals("Лес/New note.md", freePath("Лес", emptyList()))
-        assertEquals("New note 3.md", freePath("", listOf(Item("new note.MD", false), Item("New note 2.md", false))))
+        assertEquals("Лес/New note.md", freePath("Лес", emptyList(), TestAppStrings))
+        assertEquals("New note 3.md", freePath("", listOf(Item("new note.MD", false), Item("New note 2.md", false)), TestAppStrings))
     }
 
     @Test fun nameIsSelectedWithoutItsFolderAndExtension() {

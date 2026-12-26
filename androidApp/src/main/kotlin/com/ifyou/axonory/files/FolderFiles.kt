@@ -3,7 +3,7 @@ package com.ifyou.axonory.files
 import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
-import com.ifyou.axonory.AppStrings
+import com.ifyou.axonory.AppStringResolver
 import com.ifyou.axonory.storage.*
 import com.ifyou.axonory.texts.report
 import com.ifyou.axonory.vault.*
@@ -23,8 +23,9 @@ class Refusal(message: String) : Exception(message)
 /** Where a vault lies. The tree is the granted folder, the key is the vault in it or the same folder. */
 data class FolderLink(val tree: String, val key: String) {
     val name get() = key.substringAfterLast('/').substringAfterLast(':')
-    /** The way to the folder in any file manager. */
-    val path get() = AppStrings.current.internalStoragePrefix + key.substringAfter(':')
+    /** Relative location inside internal storage, suitable for formatting with a localized prefix. */
+    val relativePath: String get() = key.substringAfter(':')
+    fun displayPath(prefix: String): String = prefix + relativePath
     fun encode() = "$tree\n$key"
 
     companion object {
@@ -458,7 +459,13 @@ internal class FolderFiles(private val store: FolderStore, private val drafts: P
 }
 
 /** Creates and opens vaults in granted folders. Called on the vault worker only. */
-internal class Folders(private val docs: Docs, private val tree: String, private val root: String, private val drafts: File) {
+internal class Folders(
+    private val docs: Docs,
+    private val tree: String,
+    private val root: String,
+    private val drafts: File,
+    private val strings: AppStringResolver,
+) {
     class Opened(val vault: WorkingVault, val link: FolderLink, val report: String = "")
 
     private fun sha(bytes: ByteArray) = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).toHexString()
@@ -473,20 +480,20 @@ internal class Folders(private val docs: Docs, private val tree: String, private
 
     /** The vault gets a folder of its own, so the notes never mix with what is already there. */
     fun create(name: String, from: WorkingVault? = null): Opened {
-        if (!FolderNames.valid(name) || name.encodeToByteArray().size > 120) throw Refusal(BAD_NAME)
+        if (!FolderNames.valid(name) || name.encodeToByteArray().size > 120) throw Refusal(strings.folderBadName)
         val here = docs.children(root)
-        if (here.service() != null) throw Refusal(AppStrings.current.folderAlreadyExists)
+        if (here.service() != null) throw Refusal(strings.folderAlreadyExists)
         fun String.key() = Normalizer.normalize(this, Normalizer.Form.NFC).lowercase()
         val own = root.substringAfterLast('/').substringAfterLast(':')
         val taken = here.find { it.name.key() == name.key() }
         val free = taken?.directory == true && docs.children(taken.key).isEmpty()
-        if (taken != null && !free) throw Refusal(AppStrings.current.folderNameTaken(taken.name))
+        if (taken != null && !free) throw Refusal(strings.folderNameTaken(taken.name))
         // An empty folder made for this very vault is the vault, not a place for another folder.
         val made = if (taken != null || here.isEmpty() && own.key() == name.key()) null else docs.create(root, name, null)
         val key = made?.key ?: taken?.key ?: root
         val id = java.util.UUID.randomUUID().toString()
         try {
-            if (made != null && made.name != name) throw Refusal(BAD_NAME)
+            if (made != null && made.name != name) throw Refusal(strings.folderBadName)
             docs.create(key, VaultFolder.SERVICE, null)
             val vault = vault(key, id)
             val report = (if (from == null) vault.initialize(null) else vault.initializeFrom(from)).checked().report
@@ -504,32 +511,30 @@ internal class Folders(private val docs: Docs, private val tree: String, private
         val nodes = try {
             docs.children(key)
         } catch (_: Exception) {
-            throw Refusal(AppStrings.current.folderNoAccess(FolderLink(tree, key).path))
+            throw Refusal(strings.folderNoAccess(FolderLink(tree, key).displayPath(strings.internalStoragePrefix)))
         }
         if (nodes.service()?.directory != true) {
             val inside = nodes.take(64).find { it.directory && runCatching { docs.children(it.key).service() }.getOrNull() != null }
-            throw Refusal(if (inside != null) AppStrings.current.folderVaultInSubfolder(inside.name)
-                else AppStrings.current.folderNoVaultFound)
+            throw Refusal(if (inside != null) strings.folderVaultInSubfolder(inside.name)
+                else strings.folderNoVaultFound)
         }
         val index = try {
             FolderStore(docs, key, ::sha).read(VaultFolder.INDEX)?.decodeToString()
         } catch (_: SecurityException) {
-            throw Refusal(AppStrings.current.folderNoAccess(FolderLink(tree, key).path))
+            throw Refusal(strings.folderNoAccess(FolderLink(tree, key).displayPath(strings.internalStoragePrefix)))
         } catch (_: Exception) {
             null
         }
-        val id = VaultFolder.identity(index) ?: throw Refusal(AppStrings.current.folderCorruptedService)
+        val id = VaultFolder.identity(index) ?: throw Refusal(strings.folderCorruptedService)
         return Opened(vault(key, id), FolderLink(tree, key))
     }
 
     companion object {
-        val BAD_NAME: String get() = AppStrings.current.folderBadName
-
-        fun at(resolver: ContentResolver, tree: Uri, drafts: File) = try {
+        fun at(resolver: ContentResolver, tree: Uri, drafts: File, strings: AppStringResolver) = try {
             Saf(resolver, tree)
         } catch (_: Exception) {
-            throw Refusal(AppStrings.current.folderPickSubfolder)
-        }.let { Folders(it, tree.toString(), it.root, drafts) }
+            throw Refusal(strings.folderPickSubfolder)
+        }.let { Folders(it, tree.toString(), it.root, drafts, strings) }
 
         private const val ACCESS = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         fun keep(resolver: ContentResolver, tree: Uri) = resolver.takePersistableUriPermission(tree, ACCESS)

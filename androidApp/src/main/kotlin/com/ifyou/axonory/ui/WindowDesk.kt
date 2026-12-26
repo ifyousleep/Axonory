@@ -1,6 +1,5 @@
 package com.ifyou.axonory.ui
 
-import com.ifyou.axonory.AppStrings
 import com.ifyou.axonory.presentation.Attempt
 import com.ifyou.axonory.presentation.Then
 import com.ifyou.axonory.ui.notes.Phase
@@ -53,7 +52,7 @@ internal class WindowDesk(private val writer: Writer) : Desk {
     })
     override fun post(change: () -> Unit) = writer.show(change)
 
-    private fun words(attempt: Attempt): String = AppStrings.current.let { s ->
+    private fun words(attempt: Attempt): String = writer.strings.let { s ->
         when (attempt) {
             Attempt.ASK_DELETE -> s.attemptAskDelete
             Attempt.DELETE -> s.attemptDelete
@@ -66,7 +65,7 @@ internal class WindowDesk(private val writer: Writer) : Desk {
             Attempt.OPEN_PROJECT -> s.attemptOpenProject
             Attempt.OPEN_LOOSE -> s.attemptOpenLoose
             Attempt.READ_LISTS -> s.attemptReadLists
-            Attempt.CHANGE -> UNCONFIRMED
+            Attempt.CHANGE -> s.unconfirmed
             Attempt.ASSIGN -> s.attemptAssign
             Attempt.CREATE -> s.attemptCreate
             Attempt.RENAME -> s.attemptRename

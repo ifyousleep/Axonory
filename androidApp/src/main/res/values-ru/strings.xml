@@ -272,4 +272,77 @@
     <string name="appearance_text_compact">Компактный</string>
     <string name="appearance_text_default">Обычный</string>
     <string name="appearance_text_large">Крупный</string>
+
+    <!-- Runtime messages & storage adapters -->
+    <string name="msg_unconfirmed">Изменение не подтверждено. Проверьте свойства и черновик.</string>
+    <string name="msg_entry_not_confirmed">Запись не подтверждена</string>
+    <string name="msg_done_unread">Готово. Не удалось обновить список; повторите чтение.</string>
+    <string name="msg_file_changed_reopen">Файл изменился. Откройте его заново.</string>
+    <string name="msg_write_failed">Ошибка записи.</string>
+    <string name="msg_could_not_complete_action">Не удалось выполнить действие.</string>
+    <string name="msg_empty_entry">Пусто</string>
+    <string name="new_note_filename">Новая заметка.md</string>
+    <string name="new_note_filename_numbered">Новая заметка %1$d.md</string>
+
+    <string name="miss_project">Проект больше недоступен.</string>
+    <string name="miss_task">Задачи больше нет в этом проекте. Возможно, файл изменился вне приложения.</string>
+    <string name="miss_entry">Записи больше нет в Inbox. Проверьте файл.</string>
+    <string name="miss_changed">Карточка изменилась. Откройте её заново.</string>
+    <string name="miss_note">Не удалось открыть заметку. Проверьте её в списке.</string>
+    <string name="miss_file">Проверьте %1$s в разделе «Файлы».</string>
+
+    <string name="attempt_ask_delete">Не удалось проверить последствия удаления.</string>
+    <string name="attempt_delete">Удаление не подтверждено. Проверьте список и корзину.</string>
+    <string name="attempt_read_trash">Не удалось прочитать корзину.</string>
+    <string name="attempt_change_trash">Действие не подтверждено. Откройте корзину заново.</string>
+    <string name="attempt_open_folder">Папка недоступна. Выберите её заново.</string>
+    <string name="attempt_open_note">Не удалось открыть заметку. Проверьте доступ, кодировку UTF-8 и черновик. Лимит имени — 120 байт.</string>
+    <string name="attempt_open_file">Не удалось открыть файл. Проверьте его в списке.</string>
+    <string name="attempt_open_card">Не удалось открыть карточку.</string>
+    <string name="attempt_open_project">Не удалось обновить проект. Проверьте файлы и повторите.</string>
+    <string name="attempt_open_loose">Не удалось прочитать список. Повторите.</string>
+    <string name="attempt_read_lists">Не удалось прочитать списки. Повторите.</string>
+    <string name="attempt_assign">Смена проекта не подтверждена. Проверьте файл перед повтором.</string>
+    <string name="attempt_create">Создание не подтверждено. Проверьте список файлов перед повтором.</string>
+    <string name="attempt_rename">Переименование не подтверждено. Проверьте список файлов перед повтором.</string>
+
+    <string name="form_not_created">Создание не подтверждено. Проверьте имя, папку и список файлов перед повтором.</string>
+    <string name="form_name_unchanged_external">Имя не изменено: файл изменили вне приложения. Проверьте текст и повторите.</string>
+    <string name="form_already_created">Файл уже создан · %1$s. Повторять не нужно — откройте его.</string>
+    <string name="form_change_path">%1$s. Измените путь.</string>
+    <string name="could_not_reopen_note">Не удалось переоткрыть заметку.</string>
+
+    <string name="vault_import_canceled">Импорт отменён. Выберите папку во внутренней памяти с файлами Markdown в UTF-8.</string>
+    <string name="vault_copy_not_created">Копия не создана. Откройте рабочее хранилище и повторите.</string>
+    <string name="vault_export_not_started">Экспорт не запущен. Откройте рабочее хранилище и повторите.</string>
+    <string name="vault_export_failed">Ошибка экспорта. Проверьте доступ и выберите пустую локальную папку.</string>
+    <string name="vault_export_complete">Экспорт завершён</string>
+    <string name="vault_export_warnings">Экспорт завершён с предупреждениями или переименованиями. %1$s</string>
+    <string name="vault_inspect_failed">Не удалось проверить хранилище.</string>
+    <string name="vault_remove_failed">Не удалось удалить хранилище. Повторите.</string>
+    <string name="vault_deleted">Хранилище удалено</string>
+    <string name="vault_disconnected">Хранилище отключено. Файлы остались в «%1$s».</string>
+    <string name="vault_opened">Хранилище открыто: %1$s.</string>
+    <string name="vault_last_open_failed">Не удалось открыть последнее хранилище. Выберите другое.</string>
+    <string name="vault_open_failed">Не удалось открыть хранилище.</string>
+    <string name="vault_enter_failed">Хранилище не открыто. Проверьте доступ к папке и свободное место.</string>
+
+    <string name="folder_bad_name">Недопустимое имя папки. Уберите точку в начале и символы / \\ \" * : &lt; &gt; ? |</string>
+    <string name="folder_already_exists">Здесь уже есть хранилище Axonory. Нажмите «Открыть существующее» или выберите другое место.</string>
+    <string name="folder_no_vault_found">В этой папке нет хранилища Axonory. Для импорта выберите «Импортировать копию папки». Папка не изменена.</string>
+    <string name="folder_corrupted_service">Служебная папка .axonory повреждена или создана другой версией. Ваши файлы не изменены и читаются любым редактором.</string>
+    <string name="folder_pick_subfolder">Нельзя создать хранилище здесь: выберите подпапку во внутренней памяти, например «Документы».</string>
+    <string name="internal_storage_prefix">Внутренняя память/</string>
+    <string name="vault_name">Хранилище · %1$s</string>
+    <string name="folder_name_taken">«%1$s» уже существует здесь. Измените имя или выберите другое место.</string>
+    <string name="folder_no_access">Нет доступа к папке хранилища «%1$s». Нажмите «Открыть существующее» и выберите её снова.</string>
+    <string name="folder_vault_in_subfolder">Хранилище находится во вложенной папке. Выберите «%1$s» напрямую.</string>
+    <string name="vault_loss_linked">Хранилище исчезнет из списка. Файлы останутся без изменений в «%1$s». Чтобы подключить снова, нажмите «Открыть существующее» и выберите ту же папку.</string>
+    <string name="vault_loss_linked_with_drafts">Хранилище исчезнет из списка. Файлы останутся без изменений в «%1$s». Чтобы подключить снова, нажмите «Открыть существующее» и выберите ту же папку. Несохранённые черновики (%2$d) останутся в приложении и появятся вместе с ним.</string>
+    <string name="vault_loss_unreadable">Не удалось прочитать содержимое — неизвестно, что будет удалено. Действие необратимо.</string>
+    <string name="vault_loss_private">Будет удалено: заметок — %1$d, несохранённых черновиков — %2$d, вложений — %3$d, записей в корзине — %4$d. Действие необратимо. Папки, из которых вы импортировали или экспортировали, не изменятся.</string>
+    <string name="vault_wrong_folder">В папке «%1$s» теперь другое хранилище. Нажмите «Открыть существующее» и выберите нужную папку.</string>
+    <string name="vault_copy_already_connected">Это копия уже подключённого хранилища: %1$s. Копия не открыта и не изменена.</string>
+    <string name="vault_export_renamed">Система переименовала записи: %1$d. %2$s</string>
+    <string name="vault_export_renamed_more">Система переименовала записи: %1$d. %2$s; …</string>
 </resources>
