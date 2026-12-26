@@ -1,17 +1,10 @@
 plugins {
-    alias(libs.plugins.android.library)
-    alias(libs.plugins.kotlin.compose)
+    id("axonory.android.library")
+    id("axonory.android.compose")
 }
 
 android {
     namespace = "com.ifyou.axonory.designsystem"
-    compileSdk { version = release(37) { minorApiLevel = 1 } }
-    defaultConfig { minSdk = 26 }
-    buildFeatures { compose = true }
-}
-
-kotlin {
-    explicitApi()
 }
 
 dependencies {

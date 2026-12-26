@@ -1,6 +1,6 @@
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.compose)
+    id("axonory.android.compose")
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.metro)
 }
@@ -28,7 +28,6 @@ android {
         isShrinkResources = true
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
     }
-    buildFeatures { compose = true }
     testOptions.unitTests.isIncludeAndroidResources = true // for the tests of the screens
     sourceSets["main"].assets.directories += "../fixtures"
 }
