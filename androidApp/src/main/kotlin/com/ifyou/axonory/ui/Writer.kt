@@ -7,6 +7,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import com.ifyou.axonory.AppStrings
 import com.ifyou.axonory.files.Refusal
 import com.ifyou.axonory.notes.Document
+import com.ifyou.axonory.notes.EditorWrites
 import com.ifyou.axonory.notes.Outcome
 import com.ifyou.axonory.texts.text
 import com.ifyou.axonory.ui.notes.NoteStatus
@@ -51,7 +52,7 @@ internal class Writer(
     /** A newer number makes a draft that still waits for the worker obsolete. */
     @Volatile private var revision = 0
     /** The session a running save leads to. Used on the worker only. */
-    private var successor: Document? = null
+    private val writes = EditorWrites()
     /** Reading that nobody waits for. */
     private var idle: Idling? = null
     private var idling = false
@@ -89,7 +90,8 @@ internal class Writer(
         wanted = true
         workerScope.launch(workerDispatcher) {
             val result = runCatching {
-                if (doc?.checkpoint(value) == false) throw DraftError()
+                writes.begin()
+                if (doc != null && !writes.checkpoint(doc, value, duringWrite = false)) throw DraftError()
                 work()
             }
             uiScope.launch {
@@ -177,9 +179,7 @@ internal class Writer(
         saving = true
         status = status.copy(phase = Phase.SAVING, failure = null)
         perform(AppStrings.current.writeFailed, {
-            successor = doc
-            val outcome = doc.save(value)
-            successor = outcome.document
+            val outcome = writes.save(doc, value)
             outcome to next(outcome)
         }, keep = false, failed = { keep(doc) }) { (outcome, result) ->
             val latest = draft.text == value
@@ -195,10 +195,13 @@ internal class Writer(
     }
 
     /** One of the choices in a conflict. The text is not written before it, the choice itself decides about the draft. */
-    fun <T> settle(work: (Document, String) -> Pair<Outcome, T>, copy: Boolean, settled: (Outcome, T) -> Unit) {
+    fun <T> settle(work: (Outcome) -> T, copy: Boolean, settled: (Outcome, T) -> Unit) {
         val doc = document ?: return
         val value = draft.text
-        perform(AppStrings.current.couldNotCompleteAction, { work(doc, value) }, keep = false, failed = { keep(doc) }) { (outcome, next) ->
+        perform(AppStrings.current.couldNotCompleteAction, {
+            val result = writes.resolve(doc, value, keepMine = copy)
+            result to work(result)
+        }, keep = false, failed = { keep(doc) }) { (outcome, next) ->
             if (!outcome.removed && !outcome.success) status = status.settled(outcome, value.takeIf { copy })
             settled(outcome, next)
         }
@@ -211,12 +214,12 @@ internal class Writer(
         wanted = true
         workerScope.launch(workerDispatcher) {
             if (version != revision) return@launch
-            val doc = successor.takeIf { waiting } ?: opened
+            val doc = writes.target(opened, waiting)
             fun report(next: () -> NoteStatus) {
                 uiScope.launch { if (revision == version) status = next() }
             }
             report { status.copy(phase = Phase.WRITING) }
-            val success = doc.checkpoint(value)
+            val success = writes.checkpoint(opened, value, waiting)
             report { if (success) status.checkpointed(doc, value) else status.rejected() }
         }
     }

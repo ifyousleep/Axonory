@@ -76,7 +76,7 @@ final class Flag: Sendable {
     @ObservationIgnored private var waiting:(() -> Void)?
     /// What the running step has done to the open note before the window knows it. Belongs to the vault queue.
     /// A settled conflict needs no draft any more.
-    @ObservationIgnored private var outcome:(doc: VaultCore.Document, settled: Bool)?
+    @ObservationIgnored private let writes = EditorWrites()
     private let pending = PendingDraft()
 
     /// Reading that nobody waits for. Made on the main thread, run on the queue, and nil when it had to make way.
@@ -157,7 +157,7 @@ final class Flag: Sendable {
         nonisolated(unsafe) let onFail = failed
         nonisolated(unsafe) let onApply = apply
         queue.async {
-            self.outcome = nil
+            self.writes.begin()
             nonisolated(unsafe) let result = Result { try run() }
             DispatchQueue.main.async {
                 self.busy = false
@@ -269,7 +269,7 @@ final class Flag: Sendable {
             compare()
         }
         perform({
-            guard old?.checkpoint(value: text) != false else { throw DraftError() }
+            if let old, !self.writes.checkpoint(document: old, text: text, duringWrite: false) { throw DraftError() }
             kept = true
             return try work()
         }, failed: { settle(); failed() }) { settle(); apply($0) }
@@ -284,8 +284,7 @@ final class Flag: Sendable {
         let text = draft, late = busy
         wanted.up = true
         let ok = queue.sync { () -> Bool in
-            guard late, let last = outcome else { return doc.checkpoint(value: text) }
-            return last.settled || last.doc.checkpoint(value: text)
+            writes.checkpoint(document: doc, text: text, duringWrite: late)
         }
         if !ok { lose() }
         return ok
@@ -336,7 +335,7 @@ final class Flag: Sendable {
         wanted.up = true
         queue.async { [pending] in
             guard let next = pending.take() else { return }
-            let ok = next.doc.checkpoint(value: next.text), stored = next.doc.hasDraft
+            let ok = self.writes.checkpoint(document: next.doc, text: next.text, duringWrite: false), stored = next.doc.hasDraft
             DispatchQueue.main.async {
                 guard self.strokes == next.revision else { return }
                 self.stored = stored
@@ -358,8 +357,7 @@ final class Flag: Sendable {
         let text = draft
         saving = true
         perform({ () -> (Outcome, T) in
-            let result = doc.save(value: text)
-            self.outcome = (result.document, false)
+            let result = self.writes.save(document: doc, text: text)
             return (result, around())
         }) { result, lists in
             let typed = !self.draft.utf8.elementsEqual(text.utf8)
@@ -388,8 +386,7 @@ final class Flag: Sendable {
         guard let doc else { return }
         let text = draft
         perform({ () -> (Outcome, T) in
-            let result = keepMine ? doc.saveCopy(value: text) : doc.acceptDisk()
-            self.outcome = (result.document, result.success)
+            let result = self.writes.resolve(document: doc, text: text, keepMine: keepMine)
             return (result, around())
         }) { result, lists in
             applied(result, lists)
