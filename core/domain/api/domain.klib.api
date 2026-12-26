@@ -173,12 +173,16 @@ final class com.ifyou.axonory.knowledge/KnowledgeNote { // com.ifyou.axonory.kno
         final fun <get-priority>(): com.ifyou.axonory.knowledge/Priority? // com.ifyou.axonory.knowledge/KnowledgeNote.priority.<get-priority>|<get-priority>(){}[0]
     final val project // com.ifyou.axonory.knowledge/KnowledgeNote.project|{}project[0]
         final fun <get-project>(): kotlin/String? // com.ifyou.axonory.knowledge/KnowledgeNote.project.<get-project>|<get-project>(){}[0]
+    final val projectTask // com.ifyou.axonory.knowledge/KnowledgeNote.projectTask|{}projectTask[0]
+        final fun <get-projectTask>(): com.ifyou.axonory.knowledge/ProjectTask? // com.ifyou.axonory.knowledge/KnowledgeNote.projectTask.<get-projectTask>|<get-projectTask>(){}[0]
     final val properties // com.ifyou.axonory.knowledge/KnowledgeNote.properties|{}properties[0]
         final fun <get-properties>(): kotlin.collections/Map<kotlin/String, com.ifyou.axonory.knowledge/Property> // com.ifyou.axonory.knowledge/KnowledgeNote.properties.<get-properties>|<get-properties>(){}[0]
     final val status // com.ifyou.axonory.knowledge/KnowledgeNote.status|{}status[0]
         final fun <get-status>(): com.ifyou.axonory.knowledge/TaskStatus? // com.ifyou.axonory.knowledge/KnowledgeNote.status.<get-status>|<get-status>(){}[0]
     final val tags // com.ifyou.axonory.knowledge/KnowledgeNote.tags|{}tags[0]
         final fun <get-tags>(): kotlin.collections/List<kotlin/String> // com.ifyou.axonory.knowledge/KnowledgeNote.tags.<get-tags>|<get-tags>(){}[0]
+    final val taskSnapshot // com.ifyou.axonory.knowledge/KnowledgeNote.taskSnapshot|{}taskSnapshot[0]
+        final fun <get-taskSnapshot>(): com.ifyou.axonory.knowledge/TaskSnapshot? // com.ifyou.axonory.knowledge/KnowledgeNote.taskSnapshot.<get-taskSnapshot>|<get-taskSnapshot>(){}[0]
     final val title // com.ifyou.axonory.knowledge/KnowledgeNote.title|{}title[0]
         final fun <get-title>(): kotlin/String? // com.ifyou.axonory.knowledge/KnowledgeNote.title.<get-title>|<get-title>(){}[0]
     final val type // com.ifyou.axonory.knowledge/KnowledgeNote.type|{}type[0]
@@ -241,6 +245,30 @@ final class com.ifyou.axonory.knowledge/ProjectKey { // com.ifyou.axonory.knowle
     final fun hashCode(): kotlin/Int // com.ifyou.axonory.knowledge/ProjectKey.hashCode|hashCode(){}[0]
 
     final object Companion // com.ifyou.axonory.knowledge/ProjectKey.Companion|null[0]
+}
+
+final class com.ifyou.axonory.knowledge/ProjectTask { // com.ifyou.axonory.knowledge/ProjectTask|null[0]
+    final val note // com.ifyou.axonory.knowledge/ProjectTask.note|{}note[0]
+        final fun <get-note>(): com.ifyou.axonory.knowledge/KnowledgeNote // com.ifyou.axonory.knowledge/ProjectTask.note.<get-note>|<get-note>(){}[0]
+    final val project // com.ifyou.axonory.knowledge/ProjectTask.project|{}project[0]
+        final fun <get-project>(): kotlin/String // com.ifyou.axonory.knowledge/ProjectTask.project.<get-project>|<get-project>(){}[0]
+    final val status // com.ifyou.axonory.knowledge/ProjectTask.status|{}status[0]
+        final fun <get-status>(): com.ifyou.axonory.knowledge/TaskStatus // com.ifyou.axonory.knowledge/ProjectTask.status.<get-status>|<get-status>(){}[0]
+    final val task // com.ifyou.axonory.knowledge/ProjectTask.task|{}task[0]
+        final fun <get-task>(): com.ifyou.axonory.knowledge/TaskSnapshot // com.ifyou.axonory.knowledge/ProjectTask.task.<get-task>|<get-task>(){}[0]
+
+    final object Companion // com.ifyou.axonory.knowledge/ProjectTask.Companion|null[0]
+}
+
+final class com.ifyou.axonory.knowledge/TaskSnapshot { // com.ifyou.axonory.knowledge/TaskSnapshot|null[0]
+    final val note // com.ifyou.axonory.knowledge/TaskSnapshot.note|{}note[0]
+        final fun <get-note>(): com.ifyou.axonory.knowledge/KnowledgeNote // com.ifyou.axonory.knowledge/TaskSnapshot.note.<get-note>|<get-note>(){}[0]
+    final val open // com.ifyou.axonory.knowledge/TaskSnapshot.open|{}open[0]
+        final fun <get-open>(): kotlin/Boolean // com.ifyou.axonory.knowledge/TaskSnapshot.open.<get-open>|<get-open>(){}[0]
+    final val status // com.ifyou.axonory.knowledge/TaskSnapshot.status|{}status[0]
+        final fun <get-status>(): com.ifyou.axonory.knowledge/TaskStatus // com.ifyou.axonory.knowledge/TaskSnapshot.status.<get-status>|<get-status>(){}[0]
+
+    final object Companion // com.ifyou.axonory.knowledge/TaskSnapshot.Companion|null[0]
 }
 
 final class com.ifyou.axonory.knowledge/WikiLink { // com.ifyou.axonory.knowledge/WikiLink|null[0]

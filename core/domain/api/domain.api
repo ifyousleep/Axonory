@@ -53,9 +53,11 @@ public final class com/ifyou/axonory/knowledge/KnowledgeNote {
 	public final fun getPlain ()Z
 	public final fun getPriority ()Lcom/ifyou/axonory/knowledge/Priority;
 	public final fun getProject ()Ljava/lang/String;
+	public final fun getProjectTask ()Lcom/ifyou/axonory/knowledge/ProjectTask;
 	public final fun getProperties ()Ljava/util/Map;
 	public final fun getStatus ()Lcom/ifyou/axonory/knowledge/TaskStatus;
 	public final fun getTags ()Ljava/util/List;
+	public final fun getTaskSnapshot ()Lcom/ifyou/axonory/knowledge/TaskSnapshot;
 	public final fun getTitle ()Ljava/lang/String;
 	public final fun getType ()Ljava/lang/String;
 	public final fun getVersion ()Lcom/ifyou/axonory/vault/Version;
@@ -124,6 +126,17 @@ public final class com/ifyou/axonory/knowledge/ProjectKey {
 public final class com/ifyou/axonory/knowledge/ProjectKey$Companion {
 }
 
+public final class com/ifyou/axonory/knowledge/ProjectTask {
+	public static final field Companion Lcom/ifyou/axonory/knowledge/ProjectTask$Companion;
+	public final fun getNote ()Lcom/ifyou/axonory/knowledge/KnowledgeNote;
+	public final fun getProject ()Ljava/lang/String;
+	public final fun getStatus ()Lcom/ifyou/axonory/knowledge/TaskStatus;
+	public final fun getTask ()Lcom/ifyou/axonory/knowledge/TaskSnapshot;
+}
+
+public final class com/ifyou/axonory/knowledge/ProjectTask$Companion {
+}
+
 public final class com/ifyou/axonory/knowledge/ProjectsKt {
 	public static final field UNSUPPORTED Ljava/lang/String;
 	public static final fun cards (Lcom/ifyou/axonory/knowledge/KnowledgeIndex;Ljava/lang/String;)Ljava/util/List;
@@ -187,6 +200,16 @@ public final class com/ifyou/axonory/knowledge/Resolution : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ifyou/axonory/knowledge/Resolution;
 	public static fun values ()[Lcom/ifyou/axonory/knowledge/Resolution;
+}
+
+public final class com/ifyou/axonory/knowledge/TaskSnapshot {
+	public static final field Companion Lcom/ifyou/axonory/knowledge/TaskSnapshot$Companion;
+	public final fun getNote ()Lcom/ifyou/axonory/knowledge/KnowledgeNote;
+	public final fun getOpen ()Z
+	public final fun getStatus ()Lcom/ifyou/axonory/knowledge/TaskStatus;
+}
+
+public final class com/ifyou/axonory/knowledge/TaskSnapshot$Companion {
 }
 
 public final class com/ifyou/axonory/knowledge/TaskStatus : java/lang/Enum {

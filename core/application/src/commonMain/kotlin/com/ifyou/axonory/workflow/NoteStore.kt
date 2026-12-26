@@ -7,12 +7,20 @@ import kotlin.native.HiddenFromObjC
 /** What a new note says. The store decides how it looks in a file. */
 @HiddenFromObjC
 sealed interface NewNote {
-    data class Project(val name: String) : NewNote
-    data class Task(val title: String, val project: String, val priority: Priority) : NewNote
+    data class Project(val name: String) : NewNote {
+        init { require(validProject(name)) }
+    }
+    data class Task(val title: String, val project: String, val priority: Priority) : NewNote {
+        init { require(validLabel(title) && validProject(project)) }
+    }
     /** A note of a project, not a thought that waits for a decision. */
-    data class Filed(val title: String, val project: String) : NewNote
+    data class Filed(val title: String, val project: String) : NewNote {
+        init { require(validLabel(title) && validProject(project)) }
+    }
     /** The text goes to the Inbox as it is. */
-    data class Thought(val text: String) : NewNote
+    data class Thought(val text: String) : NewNote {
+        init { require(text.isNotBlank()) }
+    }
 }
 
 /** Properties that commands may change. */

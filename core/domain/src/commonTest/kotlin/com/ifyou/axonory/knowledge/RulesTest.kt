@@ -80,6 +80,22 @@ class RulesTest {
         assertEquals(Issue.HEADER, repair.copy(invalidHeader = true).issue)
     }
 
+    @Test fun taskProjectionsDistinguishRawMetadataFromAnEditableCard() {
+        val raw = note("a", "a.md", "type" to "recipe", "status" to "done", "project" to "P")
+        assertNull(raw.taskSnapshot)
+        val orphan = note("b", "b.md", "type" to "task", "status" to "done")
+        assertFalse(assertNotNull(orphan.taskSnapshot).open)
+        assertNull(orphan.projectTask)
+        for (status in TaskStatus.entries) {
+            val input = note("c", "c.md", "type" to "task", "project" to "P", "status" to status.token)
+            val card = assertNotNull(input.projectTask)
+            assertSame(input, card.note)
+            assertEquals(status, card.status)
+            assertEquals("P", card.project)
+            assertEquals(status != TaskStatus.DONE, card.task.open)
+        }
+    }
+
     @Test fun projectKeysNormalizeCaseAndUnicodeWithoutChangingNames() {
         assertEquals(projectKey("École"), projectKey("e\u0301cole"))
         assertEquals(1, setOf(projectKey("École"), projectKey("e\u0301cole")).size)
