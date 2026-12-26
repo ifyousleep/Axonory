@@ -28,11 +28,12 @@ internal fun FormScreen(editor: Editor) {
             )
         }
         val busy = visualBusy || !live
+        val writable = live && !editor.busy
         if (form.plain) {
-            PathPage(state, !busy, { forms.type(form, it) }, actions)
+            PathPage(state, !busy, { forms.type(form, it) }, actions, writable = writable)
         } else {
             val board = editor.session.board
-            CreationPage(state, remember(board) { board?.receivers.orEmpty() }, busy, actions)
+            CreationPage(state, remember(board) { board?.receivers.orEmpty() }, busy, actions, writable = writable)
         }
     }
 }

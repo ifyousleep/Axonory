@@ -89,6 +89,7 @@ internal fun CaptureScreen(editor: Editor) = Lasting(editor.inbox.thought) { for
         editor.inbox.failure,
         editor.session.board?.inbox.orEmpty(),
         enabled = live && !LocalVisualBusy.current,
+        writable = live && !editor.busy,
         actions = remember(editor) {
             with(editor.inbox) {
                 CaptureActions(
@@ -122,12 +123,13 @@ internal fun CapturePage(
     rows: List<InboxRow>,
     enabled: Boolean,
     actions: CaptureActions,
+    writable: Boolean = enabled,
 ) {
     var confirm by rememberSaveable { mutableStateOf(false) }
     val ready = enabled && input.text.isNotBlank()
     fun close() {
         when {
-            !enabled -> return
+            !writable -> return
             form.checking -> actions.checked()
             input.text.isNotEmpty() -> confirm = true
             else -> actions.drop()
@@ -135,7 +137,7 @@ internal fun CapturePage(
     }
     NavigationBackHandler(
         state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
-        isBackEnabled = form.checking || input.text.isNotEmpty() || !enabled,
+        isBackEnabled = form.checking || input.text.isNotEmpty() || !writable,
         onBackCompleted = ::close,
     )
     if (confirm) ConfirmLeave(stringResource(R.string.inbox_capture_leave_body), { confirm = false }, actions.drop)
@@ -244,7 +246,7 @@ internal fun CapturePage(
                         input,
                         Modifier.fillMaxWidth().focusRequester(focus)
                             .semantics { contentDescription = thoughtCd },
-                        readOnly = !enabled,
+                        readOnly = !writable,
                         keyboardOptions = proseKeyboard,
                         lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 6),
                         textStyle = MaterialTheme.typography.reading.copy(color = MaterialTheme.colorScheme.onSurface),
