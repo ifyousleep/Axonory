@@ -34,6 +34,13 @@ android {
     sourceSets["main"].assets.directories += "../fixtures"
 }
 
+// The renderer reads numbers of vector icons in the language of the machine: with a decimal comma their lines get thinner.
+tasks.withType<Test>().matching { "ScreenshotTest" in it.name }.configureEach {
+    systemProperty("user.language", "en")
+    systemProperty("user.country", "US")
+    systemProperty("user.timezone", "UTC")
+}
+
 composeCompiler {
     stabilityConfigurationFiles.add(layout.projectDirectory.file("compose-stability.conf"))
 }
