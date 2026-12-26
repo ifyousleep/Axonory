@@ -83,6 +83,7 @@ extension Observable where Self: AnyObject {
     /// What $ gives for a value of the view itself. It is read at once, so that the view follows it.
     @MainActor func bind<Value>(_ path: ReferenceWritableKeyPath<Self, Value>) -> Binding<Value> {
         _ = self[keyPath: path]
+        // Binding takes sendable closures, but SwiftUI calls them on the main actor, where the target lives.
         nonisolated(unsafe) let target = self
         nonisolated(unsafe) let keyPath = path
         return Binding(get: { target[keyPath: keyPath] }, set: { target[keyPath: keyPath] = $0 })
@@ -96,7 +97,7 @@ extension Binding {
         return Binding(
             get: get,
             set: { value in
-                nonisolated(unsafe) let next = value
+                nonisolated(unsafe) let next = value  // it only goes from the main actor to the main actor
                 DispatchQueue.main.async { set(next) }
             })
     }

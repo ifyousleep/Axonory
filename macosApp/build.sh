@@ -27,16 +27,16 @@ compile -parse-as-library "${sources[@]}" -o "$app/Contents/MacOS/Axonory" & job
 if [[ "${1:-}" == test ]]; then
     # Independent programs, so they compile at the same time. They also need the contracts, which the app does not have.
     core=core/contract
-    compile macosApp/Sources/Axonory/files/{DemoFile,LocalVault,PrivateFiles,FolderFiles}.swift macosApp/Sources/Axonory/ui/{Place,Localize}.swift macosApp/tests/main.swift \
-        -o macosApp/build/FileTest & jobs+=($!)
+    compile macosApp/Sources/Axonory/files/{DemoFile,LocalVault,PrivateFiles,FolderFiles}.swift macosApp/Sources/Axonory/ui/{Place,Localize}.swift macosApp/Tests/Files/main.swift \
+        -o macosApp/build/FilesTest & jobs+=($!)
     model=()
     for file in "${sources[@]}"; do [[ "$file" == */Axonory.swift ]] || model+=("$file"); done
     test_id="com.ifyou.axonory.test.$(uuidgen)"
-    plist=macosApp/build/EditorTest.plist
+    plist=macosApp/build/WindowTest.plist
     cp macosApp/Info.plist "$plist"
     plutil -replace CFBundleIdentifier -string "$test_id" "$plist"
     compile -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker "$plist" \
-        "${model[@]}" macosApp/tests/editor/{Bench,main}.swift -o macosApp/build/EditorTest & jobs+=($!)
+        "${model[@]}" macosApp/Tests/Window/*.swift -o macosApp/build/WindowTest & jobs+=($!)
 fi
 for job in "${jobs[@]}"; do wait "$job"; done
 # The hardened runtime needs no key. A signature for other Macs and notarization do.
@@ -54,6 +54,6 @@ if [[ "${1:-}" == test ]]; then
     home=$(mktemp -d "$HOME/Library/Caches/axonory-test.XXXXXX")
     home=$(cd "$home" && pwd -P)
     trap 'chmod -R u+rwx "$home"; rm -rf "$home"; clean' EXIT
-    AXONORY_TEST_SUITE="$test_id.place" CFFIXED_USER_HOME="$home" macosApp/build/FileTest
-    CFFIXED_USER_HOME="$home" macosApp/build/EditorTest
+    AXONORY_TEST_SUITE="$test_id.place" CFFIXED_USER_HOME="$home" macosApp/build/FilesTest
+    CFFIXED_USER_HOME="$home" macosApp/build/WindowTest
 fi

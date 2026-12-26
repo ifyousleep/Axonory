@@ -155,7 +155,7 @@ func fileStamps(_ root: Int32, _ names: [String], path: (String) -> String) -> [
 
 /// Reads files side by side. The pool keeps a long reading from holding every text until its end.
 func fetchTogether(_ names: [String], _ fetch: @escaping (String) throws -> FileValue) -> [String: FileValue] {
-    nonisolated(unsafe) let read = fetch
+    nonisolated(unsafe) let read = fetch  // only reads its own file, and this call ends after the last of them
     let result = OSAllocatedUnfairLock(initialState: [String: FileValue](minimumCapacity: names.count))
     DispatchQueue.concurrentPerform(iterations: names.count) { i in
         autoreleasepool {

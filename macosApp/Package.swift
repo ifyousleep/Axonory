@@ -2,6 +2,9 @@
 import Foundation
 import PackageDescription
 
+// Gradle builds VaultCore.framework outside this package. A binary target would need an XCFramework inside it and
+// would not resolve before the first Gradle build. SwiftPM forbids unsafe flags to dependencies only, and this
+// package is an application that nothing depends on.
 let frameworkPath = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent()
     .deletingLastPathComponent()

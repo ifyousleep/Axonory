@@ -1,0 +1,102 @@
+import SwiftUI
+import VaultCore
+
+@MainActor let disk = FileManager.default
+// Foundation can spell the same temporary directory as either /var or /private/var.
+let home = URL(fileURLWithPath: ProcessInfo.processInfo.environment["CFFIXED_USER_HOME"]!).resolvingSymlinksInPath()
+let support = try! FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+let app = support.appendingPathComponent(Bundle.main.bundleIdentifier!)
+
+/// Stands in for the app itself, which has its own entry point.
+enum Axonory { static let window = "vault" }
+
+func spin(_ done: () -> Bool) {
+    let limit = Date().addingTimeInterval(20)
+    while !done() {
+        precondition(Date() < limit, "Timed out")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.005))
+    }
+}
+/// Waits for the current step, the queued one and the draft.
+@MainActor func rest(_ editor: Editor) {
+    spin { !editor.busy && editor.writer.keeping != .writing }
+    RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+    spin { editor.writer.resting }
+}
+@MainActor func start() -> Editor {
+    let editor = Editor()
+    rest(editor)
+    return editor
+}
+func note(_ path: String) -> Pick { .note(Exact(path)) }
+func folder(_ path: String) -> Route { .folder(Exact(path)) }
+@MainActor func type(_ text: String, _ editor: Editor) {
+    editor.notes.edit(text, session: editor.notes.opened)
+    rest(editor)
+}
+/// The stored copy of a note, found by its text.
+@MainActor func stored(_ text: String, _ vault: String) throws -> URL {
+    let root = app.appendingPathComponent("Working/" + vault)
+    return try disk.contentsOfDirectory(at: root, includingPropertiesForKeys: nil).first {
+        !VaultFolder.shared.registry(name: $0.lastPathComponent) && $0.lastPathComponent != VaultFolder.shared.COPY
+            && (try? String(contentsOf: $0, encoding: .utf8))?.contains(text) == true
+    }!
+}
+
+// What one scenario leaves to the next.
+@MainActor var editor: Editor!
+/// The imported vault and the demo that was added after it.
+@MainActor var first = ""
+@MainActor var second = ""
+/// The private files of the first vault.
+@MainActor var index: URL!
+@MainActor var core: WorkingVault!
+/// A task that several scenarios change.
+@MainActor var water = ""
+/// The last task of its project.
+@MainActor var alone = ""
+@MainActor let garden = Exact("Огород")
+@MainActor let yard = Exact("Двор")
+
+func crash(_ mode: String, after delay: TimeInterval) throws {
+    let child = Process()
+    let pipe = Pipe()
+    child.executableURL = Bundle.main.executableURL
+    child.arguments = [mode]
+    child.standardOutput = pipe
+    try child.run()
+    precondition(String(decoding: pipe.fileHandleForReading.availableData, as: UTF8.self) == "ready\n")
+    Thread.sleep(forTimeInterval: delay)
+    kill(child.processIdentifier, SIGKILL)
+    child.waitUntilExit()
+    precondition(child.terminationReason == .uncaughtSignal)
+}
+
+let source = home.appendingPathComponent("source")
+let files = [
+    "a.md": "альфа", "b.md": "бета", "c.md": "гамма", "Озеро.md": "занято", "Дом/Глубже/d.md": "дельта",
+    "Сад/Спорная.md": "---\ntype: task\nproject: Сад\nstatus: неизвестно\n---\nспорная",
+    "Огород.md": "---\ntype: project\nproject: Огород\n---\n", "Двор.md": "---\ntype: project\nproject: Двор\n---\n",
+    "Сад/Полив.md": "---\ntype: task\nproject: Сад\nstatus: open\n---\nполив",
+]
+
+@MainActor func fill(_ kind: Form.Kind, _ change: (inout Form) -> Void) {
+    editor.forms.propose(kind)
+    spin { editor.forms.form != nil && !editor.busy }
+    var form = editor.forms.form!
+    change(&form)
+    editor.forms.submit(form)
+    rest(editor)
+    precondition(editor.forms.form == nil, editor.forms.refused ?? "")
+}
+
+@MainActor func find(_ path: String) -> KnowledgeNote {
+    (editor.session.board!.openTasks + editor.session.board!.doneTasks).compactMap {
+        editor.session.board!.note(id: $0.change.expected.noteId)
+    }.first { $0.path == path }!
+}
+
+@MainActor func text(_ path: String) throws -> String {  // the committed file, found in the vault by the core
+    let id = (try core.read(path: path).checked().document!.version!).noteId
+    return String(decoding: try Data(contentsOf: index.appendingPathComponent(id + ".md")), as: UTF8.self)
+}

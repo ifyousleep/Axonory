@@ -127,7 +127,7 @@ final class WindowDesk: @preconcurrency Desk {
         }
     }
     nonisolated func post(change: @escaping () -> Void) {
-        nonisolated(unsafe) let run = change
+        nonisolated(unsafe) let run = change  // a Kotlin function, handed over once and called on the main queue
         DispatchQueue.main.async { run() }
     }
 }

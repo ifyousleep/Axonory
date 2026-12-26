@@ -1,0 +1,47 @@
+import SwiftUI
+import VaultCore
+
+// The window model on the real core, as one long session of a user: every scenario goes on where the last one has stopped.
+// build.sh gives this process its own home and bundle ID.
+precondition(support.resolvingSymlinksInPath().path.hasPrefix(home.path + "/"), "Tests must not touch the real home")
+
+// The part of a crash: another process types into the chosen vault until it is killed.
+if let mode = CommandLine.arguments.dropFirst().first {
+    let editor = start()
+    editor.notes.edit("написано до сбоя", session: editor.notes.opened)
+    spin { editor.writer.keeping == .written }
+    if mode == "save" {
+        editor.notes.save()
+        editor.notes.edit("написано до сбоя", session: editor.notes.opened)
+    }
+    FileHandle.standardOutput.write(Data("ready\n".utf8))
+    while true { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }
+}
+
+for (path, text) in files {
+    let url = source.appendingPathComponent(path)
+    try disk.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data(text.utf8).write(to: url)
+}
+
+// The queue keeps the same promises as on Android, whatever comes between it and the main thread.
+try WriterContract.shared.verify { Bench() }
+
+let scenarios: [(name: String, run: @MainActor () throws -> Void)] = [
+    ("FirstLaunch", firstLaunchScenario),
+    ("Drafts", draftsScenario),
+    ("Inbox", inboxScenario),
+    ("Cards", cardsScenario),
+    ("Forms", formsScenario),
+    ("Files", filesScenario),
+    ("Closing", closingScenario),
+    ("TextView", textViewScenario),
+    ("Keyboard", keyboardScenario),
+    ("Removal", removalScenario),
+    ("ProjectNotes", projectNotesScenario),
+    ("LargeVault", largeVaultScenario),
+]
+for scenario in scenarios {
+    try scenario.run()
+    print("Window: \(scenario.name) OK")
+}
