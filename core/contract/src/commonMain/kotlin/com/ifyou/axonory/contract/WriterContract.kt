@@ -1,6 +1,7 @@
 package com.ifyou.axonory.contract
 
 import com.ifyou.axonory.knowledge.KnowledgeNote
+import com.ifyou.axonory.notes.OpenNotice
 import com.ifyou.axonory.presentation.Attempt
 import com.ifyou.axonory.presentation.Then
 import com.ifyou.axonory.storage.FileValue
@@ -145,6 +146,74 @@ object WriterContract {
             bench.type("после записи")
             rest()
             same(listOf("сохранить", "после записи", "после записи"), listOf(file(), draft(), desk.text()), "file, draft and text")
+            check(desk.document?.conflict == false) { "no conflict with the own save" }
+        },
+        "a crash during a save keeps edits typed before disk write" to {
+            bench.type("сохранить")
+            bench.save()
+            bench.type("черновик B")
+            bench.type("черновик C")
+            files.drafts = 0
+            bench.work()
+            same(3, files.drafts, "drafts written")
+            same("сохранить", file(), "the file")
+            same("черновик C", draft(), "the draft")
+            val reopened = checkNotNull(files.copy().read(NOTE).document)
+            same("сохранить", reopened.body, "reopened body")
+            same("черновик C", reopened.initial, "reopened draft")
+            check(reopened.hasDraft && !reopened.conflict && reopened.notice == OpenNotice.DRAFT_RESTORED) {
+                "reopened draft state: hasDraft=${reopened.hasDraft}, conflict=${reopened.conflict}, notice=${reopened.notice}"
+            }
+        },
+        "a crash during a save keeps edits typed after disk write" to {
+            bench.type("сохранить")
+            bench.save()
+            bench.work()
+            files.drafts = 0
+            bench.type("после записи B")
+            bench.type("после записи C")
+            bench.work()
+            same(1, files.drafts, "drafts written")
+            same("сохранить", file(), "the file")
+            same("после записи C", draft(), "the draft")
+            val reopened = checkNotNull(files.copy().read(NOTE).document)
+            same("сохранить", reopened.body, "reopened body")
+            same("после записи C", reopened.initial, "reopened draft")
+            check(reopened.hasDraft && !reopened.conflict && reopened.notice == OpenNotice.DRAFT_RESTORED) {
+                "reopened draft state: hasDraft=${reopened.hasDraft}, conflict=${reopened.conflict}, notice=${reopened.notice}"
+            }
+        },
+        "a draft failure during a save does not claim saved" to {
+            bench.type("сохранить")
+            bench.save()
+            bench.work()
+            files.refuses = { it.endsWith(".draft") }
+            bench.type("не записать")
+            rest()
+            same("сохранить", file(), "the file")
+            same("не записать", desk.text(), "the text")
+            same(null, draft(), "the draft")
+            check(bench.stuck && desk.locked) { "user must see draft failure and lock" }
+            files.refuses = { false }
+            bench.type("теперь записано")
+            rest()
+            check(!bench.stuck) { "draft failure should clear after recovery" }
+            same("сохранить", file(), "the file")
+            same("теперь записано", draft(), "the draft")
+        },
+        "typing during a save and switching notes keeps the draft" to {
+            bench.type("сохранить")
+            bench.save()
+            bench.type("перед переключением")
+            open(OTHER)
+            rest()
+            same("сохранить", file(), "the file")
+            same("перед переключением", draft(), "the draft")
+            open(NOTE)
+            rest()
+            same("перед переключением", desk.text(), "the text")
+            same("сохранить", file(), "the file")
+            same("перед переключением", draft(), "the draft")
             check(desk.document?.conflict == false) { "no conflict with the own save" }
         },
         "the process ends during a save" to {

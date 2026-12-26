@@ -19,6 +19,23 @@ import VaultCore
             ["написано до сбоя", "до сохранения \(delay)"].contains(String(decoding: try! Data(contentsOf: beta), as: UTF8.self)))
     }
 
+    // A crash during a save without running the UI callback keeps the latest draft typed before or after disk write.
+    try crash("save-draft-before", after: 0)
+    editor = start()
+    precondition(
+        editor.writer.doc?.body == "сохранено до сбоя" && editor.writer.draft == "черновик до callback C"
+            && editor.writer.keeping == .restored && editor.writer.doc?.conflict == false, editor.writer.draft)
+    let savedBefore = String(decoding: try Data(contentsOf: beta), as: UTF8.self)
+    precondition(savedBefore == "сохранено до сбоя", savedBefore)
+
+    try crash("save-draft-after", after: 0)
+    editor = start()
+    precondition(
+        editor.writer.doc?.body == "сохранено до сбоя 2" && editor.writer.draft == "после записи C"
+            && editor.writer.keeping == .restored && editor.writer.doc?.conflict == false, editor.writer.draft)
+    let savedAfter = String(decoding: try Data(contentsOf: beta), as: UTF8.self)
+    precondition(savedAfter == "сохранено до сбоя 2", savedAfter)
+
     // Quitting during a save waits for it and writes what was typed meanwhile. The main queue is not needed.
     type("перед выходом", editor)
     editor.notes.save()

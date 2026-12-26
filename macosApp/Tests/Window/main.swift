@@ -12,6 +12,25 @@ if let mode = CommandLine.arguments.dropFirst().first {
         editor.inbox.composing = true
         editor.inbox.thought = "мысль до сбоя"
         rest(editor)
+    } else if mode == "save-draft-before" {
+        editor.notes.edit("сохранено до сбоя", session: editor.notes.opened)
+        spin { editor.writer.keeping == .written }
+        editor.notes.save()
+        editor.notes.edit("черновик до callback B", session: editor.notes.opened)
+        editor.notes.edit("черновик до callback C", session: editor.notes.opened)
+        editor.writer.drain()
+        FileHandle.standardOutput.write(Data("ready\n".utf8))
+        while true { Thread.sleep(forTimeInterval: 1) }
+    } else if mode == "save-draft-after" {
+        editor.notes.edit("сохранено до сбоя 2", session: editor.notes.opened)
+        spin { editor.writer.keeping == .written }
+        editor.notes.save()
+        editor.writer.drain()
+        editor.notes.edit("после записи B", session: editor.notes.opened)
+        editor.notes.edit("после записи C", session: editor.notes.opened)
+        editor.writer.drain()
+        FileHandle.standardOutput.write(Data("ready\n".utf8))
+        while true { Thread.sleep(forTimeInterval: 1) }
     } else {
         editor.notes.edit("написано до сбоя", session: editor.notes.opened)
         spin { editor.writer.keeping == .written }
