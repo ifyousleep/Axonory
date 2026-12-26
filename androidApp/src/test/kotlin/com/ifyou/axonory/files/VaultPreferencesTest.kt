@@ -134,9 +134,15 @@ class VaultPreferencesTest {
             .putBoolean("demo", true)
             .commit()
 
-        val prefs = DataStoreVaultPreferences(context)
-        assertEquals("legacy-id", prefs.getString("working"))
-        assertTrue(prefs.getBoolean("demo"))
+        val scope = newScope()
+        try {
+            val prefs = DataStoreVaultPreferences(context, scope)
+            assertEquals("legacy-id", prefs.getString("working"))
+            assertTrue(prefs.getBoolean("demo"))
+        } finally {
+            scope.cancel()
+            shutdown(scope)
+        }
     }
 
     @Test fun writeFailureDoesNotMutateCacheAndPropagatesError() {

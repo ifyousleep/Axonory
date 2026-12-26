@@ -1,6 +1,8 @@
 package com.ifyou.axonory.ui
 
 import com.ifyou.axonory.AppStringResolver
+import com.ifyou.axonory.di.WriterDispatcher
+import com.ifyou.axonory.di.WriterScope
 import com.ifyou.axonory.files.Vaults
 import com.ifyou.axonory.ui.forms.FormController
 import com.ifyou.axonory.ui.inbox.InboxController
@@ -8,18 +10,27 @@ import com.ifyou.axonory.ui.notes.NoteController
 import com.ifyou.axonory.ui.projects.ProjectController
 import com.ifyou.axonory.ui.trash.trashOf
 import com.ifyou.axonory.ui.vault.VaultController
+import dev.zacsweers.metro.Assisted
+import dev.zacsweers.metro.AssistedFactory
+import dev.zacsweers.metro.AssistedInject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 
 /** Everything behind the window, put together. Files are touched by the writer's worker dispatcher only. */
+@AssistedInject
 internal class Editor(
-    uiScope: CoroutineScope,
-    workerDispatcher: CoroutineDispatcher,
+    @Assisted uiScope: CoroutineScope,
+    @WriterDispatcher workerDispatcher: CoroutineDispatcher,
     vaults: Vaults,
-    start: WindowSnapshot?,
-    workerScope: CoroutineScope,
+    @Assisted start: WindowSnapshot?,
+    @WriterScope workerScope: CoroutineScope,
     val strings: AppStringResolver,
 ) {
+    @AssistedFactory
+    interface Factory {
+        fun create(uiScope: CoroutineScope, start: WindowSnapshot?): Editor
+    }
+
     private val writer = Writer(uiScope, workerDispatcher, workerScope, strings)
     val busy get() = writer.busy
     val message: String get() = writer.message

@@ -11,9 +11,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -37,13 +35,14 @@ internal interface VaultPreferences {
  */
 internal class DataStoreVaultPreferences(
     private val dataStore: DataStore<Preferences>,
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1)),
+    private val scope: CoroutineScope,
 ) : VaultPreferences {
-    constructor(context: Context) : this(
+    constructor(context: Context, scope: CoroutineScope) : this(
         dataStore = PreferenceDataStoreFactory.create(
             migrations = listOf(SharedPreferencesMigration(context, "vault")),
             produceFile = { context.noBackupFilesDir.resolve("vault.preferences_pb") },
         ),
+        scope = scope,
     )
 
     private class LoadAttempt(val latch: CountDownLatch = CountDownLatch(1)) {
