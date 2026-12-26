@@ -36,35 +36,63 @@ object Sample : ImportSource {
     override fun load(path: String, binary: Boolean) = data.getValue(path)
 }
 
-/** The sample as the apps offer it: its projects are described and Inbox has something to sort out. */
-object Example : ImportSource by Sample {
+/** The sample as the apps offer it: English-first, with valid project descriptions and an Inbox entry to triage. */
+object Example : ImportSource {
+    private fun card(project: String, title: String, priority: String, status: String): String {
+        val header = """
+            ---
+            type: task
+            title: "$title"
+            project: $project
+            status: '$status'  # keep
+            priority: $priority
+            tags: [garden, task]
+            custom:
+              status: open
+              label: 🌱
+            ---
+        """.trimIndent().replace("\n", "\r\n")
+        val body = "# $title\n[[Forest/Plan|Link]] and [[Plan]]  "
+        val crlf = "\r\n"
+        return "\uFEFF$header$crlf$body$crlf"
+    }
+
     private val data = mapOf(
-        "Лес.md" to """
+        "Forest/Plan.md" to card("Forest", "Plant cedar", "high", "open"),
+        "Forest/Watering.md" to card("Forest", "Water maple", "low", "in-progress"),
+        "Forest/Seeds.md" to card("Forest", "Buy seeds", "medium", "done"),
+        "Garden/Plan.md" to card("Garden", "Harvest apples", "medium", "open"),
+        "Forest.md" to """
             ---
             type: project
-            project: Лес
+            project: Forest
             ---
-            # Лес
-            Что посадить и полить этой весной.
+            # Forest
+            What to plant and water this spring.
         """.trimIndent() + "\n",
-        "Сад.md" to """
+        "Garden.md" to """
             ---
             type: project
-            project: Сад
+            project: Garden
             ---
-            # Сад
-            Урожай и заготовки.
+            # Garden
+            Harvest and preserves.
         """.trimIndent() + "\n",
         "Inbox-7b1f4c52-3f0e-4d8a-9a57-2c6d1e90b3a4.md" to """
             ---
             type: note
             status: inbox
             ---
-            Спросить соседей про саженцы
-            Обещали поделиться вишней.
+            Ask neighbors about saplings
+            They promised to share cherry cuttings.
         """.trimIndent()
     )
-    override fun childrenAt(folder: String) = Sample.childrenAt(folder) +
-        if (folder.isEmpty()) data.keys.map { Item(it, false) } else emptyList()
-    override fun load(path: String, binary: Boolean) = data[path] ?: Sample.load(path, binary)
+
+    override fun legacy(path: String) = FileValue(null)
+    override fun childrenAt(folder: String) = when (folder) {
+        "" -> listOf(Item("Forest", true), Item("Garden", true)) +
+            data.keys.filter { '/' !in it }.map { Item(it, false) }
+        else -> data.keys.filter { Paths.parent(it) == folder }.map { Item(it.substringAfterLast('/'), false) }
+    }
+    override fun load(path: String, binary: Boolean) = data.getValue(path)
 }

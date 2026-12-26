@@ -1,9 +1,9 @@
 ---
-title: Сад
+title: Garden
 season: spring
 ---
-# Сад на балконе
+# Balcony Garden
 
-Посадить мяту и базилик. 🌱
+Plant mint and basil. 🌱
 
-[Список дел](Inbox.md)
+[Task list](Inbox.md)

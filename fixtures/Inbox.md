@@ -1,11 +1,11 @@
 ---
-title: Входящие
-x-demo: # свойство стороннего редактора
-  labels: [утро, "01"]
+title: Inbox
+x-demo: # third-party editor property
+  labels: [morning, "01"]
 ---
-# Входящие
+# Inbox
 
-Придумать название для [[Garden|сада]].
+Pick a name for [[Garden|the garden]].
 
-- [ ] Выбрать семена
-- [x] Нарисовать план
+- [ ] Choose seeds
+- [x] Sketch the layout

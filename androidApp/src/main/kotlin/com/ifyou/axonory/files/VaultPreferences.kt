@@ -29,9 +29,11 @@ internal interface VaultPreferences {
  * Preferences DataStore implementation with one-time migration from legacy SharedPreferences ("vault").
  *
  * Uses an in-memory cache warmed asynchronously on creation and serialized writes on a dedicated
- * single-threaded IO scope. Read and write errors (including cancellation) are always propagated to
- * callers, initial read failures never turn into an empty first launch, and the cache is updated
- * only after DataStore commits durably to disk.
+ * single-threaded IO scope. Calls block the invoking writer worker thread via a latch until the
+ * initial load or DataStore edit completes durably, so this store must only be called off the main
+ * thread. Read and write errors (including cancellation) are always propagated to callers, initial
+ * read failures never turn into an empty first launch, and the cache is updated only after
+ * DataStore commits durably to disk.
  */
 internal class DataStoreVaultPreferences(
     private val dataStore: DataStore<Preferences>,
