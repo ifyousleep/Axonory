@@ -52,6 +52,7 @@ import com.ifyou.axonory.ui.inbox.ReviewScreen
 import com.ifyou.axonory.ui.notes.NoteEditor
 import com.ifyou.axonory.ui.projects.ProjectQuestion
 import com.ifyou.axonory.ui.projects.ProjectScreen
+import com.ifyou.axonory.ui.projects.TaskCardScreen
 import com.ifyou.axonory.ui.trash.RemovalDialog
 import com.ifyou.axonory.ui.trash.TrashScreen
 import com.ifyou.axonory.ui.vault.NewVaultScreen
@@ -61,11 +62,22 @@ import com.ifyou.axonory.ui.vault.VaultLossDialog
 import com.ifyou.axonory.window.Route
 import kotlinx.serialization.Serializable
 
-internal fun buildBackStack(projectOpen: Boolean, projectName: String?, panes: Boolean, active: ScreenKey): List<ScreenKey> = buildList {
+internal fun buildBackStack(
+    projectOpen: Boolean,
+    projectName: String?,
+    panes: Boolean,
+    active: ScreenKey,
+    taskCardId: String? = null,
+): List<ScreenKey> = buildList {
     add(ScreenKey.Home)
-    val isChildScreen = active !is ScreenKey.Home && active !is ScreenKey.Project
-    if (projectOpen && !panes && isChildScreen) {
+    val isBelowProject = active !is ScreenKey.Home && active !is ScreenKey.Project
+    if (projectOpen && !panes && isBelowProject) {
         add(ScreenKey.Project(projectName))
+    }
+    val isBelowTaskCard = isBelowProject && active !is ScreenKey.TaskCard
+    val hasTaskCard = projectOpen && projectName != null && taskCardId != null
+    if (hasTaskCard && !panes && isBelowTaskCard) {
+        add(ScreenKey.TaskCard(projectName, taskCardId))
     }
     if (active != ScreenKey.Home) add(active)
 }
@@ -132,6 +144,8 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
         val entry = editor.inbox.entry
         val panes = tall && wide && place?.route is Route.Folder
         val projectOpen = place?.project != null || place?.route == Route.Loose
+        val projectName = place?.project
+        val taskCardId = if (projectName != null && !place.opensText) place.card else null
         val name = newVault
         val active: ScreenKey = when {
             name != null -> ScreenKey.NewVault
@@ -140,11 +154,12 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
             place?.route == Route.Trash -> ScreenKey.Trash
             doc != null -> ScreenKey.NoteEditor(doc.id.path, editor.notes.opened)
             entry != null -> ScreenKey.Review(entry)
-            projectOpen -> ScreenKey.Project(place.project)
+            projectOpen && projectName != null && taskCardId != null -> ScreenKey.TaskCard(projectName, taskCardId)
+            projectOpen -> ScreenKey.Project(projectName)
             else -> ScreenKey.Home
         }
-        val backStack = remember(projectOpen, place?.project, panes, active) {
-            buildBackStack(projectOpen, place?.project, panes, active)
+        val backStack = remember(projectOpen, projectName, taskCardId, panes, active) {
+            buildBackStack(projectOpen, projectName, panes, active, taskCardId)
         }
         val twoPaneStrategy = rememberTwoPaneSceneStrategy<ScreenKey>(enabled = panes)
         val navState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
@@ -166,8 +181,11 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
                 entry<ScreenKey.Home>(metadata = TwoPaneScene.listPane()) {
                     VaultHome(editor, lists, actions, appearance)
                 }
-                entry<ScreenKey.Project> {
-                    ProjectScreen(editor, lists)
+                entry<ScreenKey.Project> { key ->
+                    ProjectScreen(editor, lists, key.projectName)
+                }
+                entry<ScreenKey.TaskCard> { key ->
+                    TaskCardScreen(editor, lists, key.projectName, key.noteId)
                 }
                 entry<ScreenKey.Review> { key ->
                     ReviewScreen(editor, key.entryId)

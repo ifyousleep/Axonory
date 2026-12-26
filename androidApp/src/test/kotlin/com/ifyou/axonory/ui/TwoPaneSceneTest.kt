@@ -48,5 +48,40 @@ class TwoPaneSceneTest {
                 active = ScreenKey.Project("Forest"),
             ),
         )
+        assertEquals(
+            listOf(ScreenKey.Home, ScreenKey.Project("Forest"), ScreenKey.TaskCard("Forest", "t1")),
+            buildBackStack(
+                projectOpen = true,
+                projectName = "Forest",
+                panes = false,
+                active = ScreenKey.TaskCard("Forest", "t1"),
+                taskCardId = "t1",
+            ),
+        )
+        assertEquals(
+            listOf(
+                ScreenKey.Home,
+                ScreenKey.Project("Forest"),
+                ScreenKey.TaskCard("Forest", "t1"),
+                ScreenKey.NoteEditor("Forest/Task.md", 1),
+            ),
+            buildBackStack(
+                projectOpen = true,
+                projectName = "Forest",
+                panes = false,
+                active = ScreenKey.NoteEditor("Forest/Task.md", 1),
+                taskCardId = "t1",
+            ),
+        )
+        assertEquals(
+            listOf(ScreenKey.Home, ScreenKey.Project("Forest"), ScreenKey.NoteEditor("Forest/Note.md", 2)),
+            buildBackStack(
+                projectOpen = true,
+                projectName = "Forest",
+                panes = false,
+                active = ScreenKey.NoteEditor("Forest/Note.md", 2),
+                taskCardId = null,
+            ),
+        )
     }
 }

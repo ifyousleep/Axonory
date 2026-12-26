@@ -9,6 +9,8 @@ internal sealed interface ScreenKey : NavKey {
 
     @Serializable data class Project(val projectName: String?) : ScreenKey
 
+    @Serializable data class TaskCard(val projectName: String, val noteId: String) : ScreenKey
+
     @Serializable data class Review(val entryId: String) : ScreenKey
 
     @Serializable data class NoteEditor(val path: String, val sessionId: Int) : ScreenKey
