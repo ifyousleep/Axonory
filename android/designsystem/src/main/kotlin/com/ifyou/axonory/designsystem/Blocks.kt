@@ -1,4 +1,4 @@
-package com.ifyou.axonory.ui.common
+package com.ifyou.axonory.designsystem
 
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.*

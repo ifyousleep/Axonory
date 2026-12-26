@@ -16,7 +16,7 @@ import com.ifyou.axonory.TestAppStrings
 import com.ifyou.axonory.files.Demo
 import com.ifyou.axonory.files.Vaults
 import com.ifyou.axonory.files.WorkingBrowser
-import com.ifyou.axonory.ui.common.AxonoryTheme
+import com.ifyou.axonory.designsystem.AxonoryTheme
 import com.ifyou.axonory.window.Area
 import org.junit.Assert.*
 import org.junit.Before

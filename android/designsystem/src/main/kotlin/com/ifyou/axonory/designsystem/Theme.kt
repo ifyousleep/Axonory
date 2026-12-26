@@ -1,4 +1,4 @@
-package com.ifyou.axonory.ui.common
+package com.ifyou.axonory.designsystem
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -8,11 +8,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -147,7 +149,7 @@ public val AxonoryShapes: Shapes = Shapes(
     extraLarge = RoundedCornerShape(28.dp),
 )
 
-public val LocalEditorFontSize = compositionLocalOf { 17.sp }
+public val LocalEditorFontSize: ProvidableCompositionLocal<TextUnit> = compositionLocalOf { 17.sp }
 
 @Composable
 public fun AxonoryTheme(
@@ -173,7 +175,7 @@ public fun AxonoryTheme(
 
 /** The window reaches under the system bar at the bottom. What must stay in reach stands above it. */
 @Composable
-public fun Modifier.aboveBar() = windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+public fun Modifier.aboveBar(): Modifier = windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
 
 /** The end of a list that runs under the system bar. */
-public fun LazyListScope.end() = item(key = "/end") { Spacer(Modifier.aboveBar()) }
+public fun LazyListScope.end(): Unit = item(key = "/end") { Spacer(Modifier.aboveBar()) }

@@ -2,6 +2,8 @@
 
 package com.ifyou.axonory.files
 
+import com.ifyou.axonory.android.storage.PrivateFiles
+
 import com.ifyou.axonory.contract.StoreContract
 import com.ifyou.axonory.storage.*
 import com.ifyou.axonory.vault.*

@@ -1,5 +1,7 @@
 package com.ifyou.axonory.files
 
+import com.ifyou.axonory.android.storage.PrivateFiles
+
 import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri

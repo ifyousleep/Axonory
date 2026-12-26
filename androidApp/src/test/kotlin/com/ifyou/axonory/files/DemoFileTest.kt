@@ -1,5 +1,7 @@
 package com.ifyou.axonory.files
 
+import com.ifyou.axonory.android.storage.DemoFile
+
 import com.ifyou.axonory.storage.*
 import com.ifyou.axonory.vault.*
 import org.junit.Assert.*

@@ -5,7 +5,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import com.ifyou.axonory.TestAppStrings
 import com.ifyou.axonory.contract.WriterBench
 import com.ifyou.axonory.contract.WriterContract
-import com.ifyou.axonory.files.PrivateFiles
+import com.ifyou.axonory.android.storage.PrivateFiles
 import com.ifyou.axonory.files.Refusal
 import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.files.checked

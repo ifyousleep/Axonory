@@ -19,6 +19,7 @@ import com.ifyou.axonory.texts.kind
 import com.ifyou.axonory.texts.summary
 import com.ifyou.axonory.trash.*
 import com.ifyou.axonory.ui.Editor
+import com.ifyou.axonory.designsystem.*
 import com.ifyou.axonory.ui.common.*
 import java.text.DateFormat
 import java.util.Date

@@ -41,6 +41,7 @@ import com.ifyou.axonory.texts.message
 import com.ifyou.axonory.notes.Document
 import com.ifyou.axonory.trash.TrashIntent
 import com.ifyou.axonory.ui.Editor
+import com.ifyou.axonory.designsystem.*
 import com.ifyou.axonory.ui.common.*
 import com.ifyou.axonory.window.Route
 import kotlinx.coroutines.flow.drop

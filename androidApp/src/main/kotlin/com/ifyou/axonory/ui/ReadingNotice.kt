@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.ifyou.axonory.R
 import com.ifyou.axonory.texts.readingText
+import com.ifyou.axonory.designsystem.*
 import com.ifyou.axonory.ui.common.*
 
 /** The lists come only as a whole. Until then the files, a new thought and the other vaults are at hand. */

@@ -30,6 +30,7 @@ import com.ifyou.axonory.texts.problems
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.ReadingNotice
 import com.ifyou.axonory.ui.ReturnFocus
+import com.ifyou.axonory.designsystem.*
 import com.ifyou.axonory.ui.common.*
 import com.ifyou.axonory.ui.inbox.CaptureNotice
 import com.ifyou.axonory.ui.inbox.FiledNotice

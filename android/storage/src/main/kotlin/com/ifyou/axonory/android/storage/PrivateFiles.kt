@@ -1,4 +1,4 @@
-package com.ifyou.axonory.files
+package com.ifyou.axonory.android.storage
 import com.ifyou.axonory.storage.*
 import com.ifyou.axonory.vault.*
 import java.io.File
@@ -10,17 +10,17 @@ import java.security.MessageDigest
 import java.util.Base64
 import java.util.UUID
 
-class PrivateFiles(private val root: File) : WorkingFiles, StampedFiles {
-    override val identity = root.name
-    override val visible = false
+public class PrivateFiles(private val root: File) : WorkingFiles, StampedFiles {
+    public override val identity: String = root.name
+    public override val visible: Boolean = false
     init {
         require(UUID.fromString(identity).toString() == identity)
         require(root.absoluteFile == root.canonicalFile && Files.isDirectory(root.toPath(), NOFOLLOW_LINKS))
     }
 
-    override fun mkdir(path: String) = Status.OK
+    public override fun mkdir(path: String): Status = Status.OK
 
-    override fun digest(text: String) =
+    public override fun digest(text: String): String =
         MessageDigest.getInstance("SHA-256").digest(text.encodeToByteArray()).toHexString()
 
     private fun file(name: String): File {
@@ -28,9 +28,9 @@ class PrivateFiles(private val root: File) : WorkingFiles, StampedFiles {
         return root.resolve(name)
     }
 
-    override fun fetch(name: String) = FileValue(get(name))
+    public override fun fetch(name: String): FileValue = FileValue(get(name))
 
-    override fun stamps(names: List<String>) = buildMap {
+    public override fun stamps(names: List<String>): Map<String, String> = buildMap {
         val settled = System.currentTimeMillis() - 3000
         for (name in names) {
             val _ = runCatching {
@@ -41,11 +41,11 @@ class PrivateFiles(private val root: File) : WorkingFiles, StampedFiles {
         }
     }
 
-    override fun drafts() = checkNotNull(root.list()).filter { it.endsWith(".draft") }
+    public override fun drafts(): List<String> = checkNotNull(root.list()).filter { it.endsWith(".draft") }
 
     private val copy get() = root.resolve(VaultFolder.COPY)
-    override fun recall() = copy.takeIf { it.isFile }?.readText()
-    override fun remember(data: String) {
+    public override fun recall(): String? = copy.takeIf { it.isFile }?.readText()
+    public override fun remember(data: String) {
         val next = File.createTempFile("stage", ".tmp", root)
         try {
             next.writeText(data)
@@ -62,7 +62,7 @@ class PrivateFiles(private val root: File) : WorkingFiles, StampedFiles {
         else bytes.decodeToString(throwOnInvalidSequence = true)
     }
 
-    override fun put(name: String, expected: String?, value: String?): Status {
+    public override fun put(name: String, expected: String?, value: String?): Status {
         val path = file(name).toPath()
         if (value == null) {
             require(!VaultFolder.registry(name) && expected != null)
