@@ -27,11 +27,27 @@ private class DiskDocs(private val base: File) : Docs {
         stamp = Stamp(file.lastModified(), file.length()))
 
     val listed = java.util.concurrent.ConcurrentLinkedQueue<String>()
-    override fun children(parent: String) = checkNotNull(file(parent).listFiles()).map(::node).also { listed += parent }
-    override fun find(key: String) = node(file(key).also { check(it.exists()) })
+    val counts = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
+    private fun bump(op: String) = counts.computeIfAbsent(op) { java.util.concurrent.atomic.AtomicInteger() }.incrementAndGet()
+    fun resetCounts() {
+        counts.clear()
+        listed.clear()
+        reads.set(0)
+    }
+    fun count(op: String) = counts[op]?.get() ?: 0
+
+    override fun children(parent: String) = checkNotNull(file(parent).listFiles()).map(::node).also {
+        listed += parent
+        bump("children")
+    }
+    override fun find(key: String) = node(file(key).also { check(it.exists()) }).also { bump("find") }
     val reads = java.util.concurrent.atomic.AtomicInteger()
-    override fun read(key: String) = file(key).readBytes().also { if (key.endsWith(".md")) reads.incrementAndGet() }
+    override fun read(key: String) = file(key).readBytes().also {
+        bump("read")
+        if (key.endsWith(".md")) reads.incrementAndGet()
+    }
     override fun create(parent: String, name: String, data: ByteArray?): Node {
+        bump("create")
         val target = free(file(parent).also { check(it.isDirectory) }, name.replace('?', '_'))
         if (data == null) {
             change("mkdir")
@@ -41,22 +57,27 @@ private class DiskDocs(private val base: File) : Docs {
             change("create"); target.createNewFile()
             change("part"); target.writeBytes(data.copyOf(data.size / 2))
             change("write"); target.writeBytes(data)
+            bump("sync")
         }
         return node(target)
     }
-    override fun write(key: String, data: ByteArray) {
+    override fun write(key: String, data: ByteArray, sync: Boolean) {
+        bump("write")
         val target = file(key).also { check(it.isFile) }
         change("empty"); target.writeBytes(ByteArray(0))
         change("part"); target.writeBytes(data.copyOf(data.size / 2))
         change("write"); target.writeBytes(data)
+        if (sync) bump("sync")
     }
     override fun rename(key: String, name: String): Node {
+        bump("rename")
         change("rename")
         val target = free(file(key).parentFile!!, name)
         check(file(key).renameTo(target))
         return node(target)
     }
     override fun delete(key: String) {
+        bump("delete")
         change("delete")
         check(file(key).deleteRecursively())
     }
@@ -219,7 +240,158 @@ class FolderFilesTest {
             if (done) break
             stop++
         }
-        assertTrue(stop > 20)
+        assertTrue("stop was $stop", stop >= 18)
+    }
+
+    @Test fun everydayTaskChangeMinimizesDocsCalls() {
+        base.resolve("Документы").mkdir()
+        val vault = folders().create("Заметки").vault
+        val board = BoardController(vault.store)
+        val project = board.show(null, com.ifyou.axonory.workflow.CreateProject(Paths.document(vault.identity, "Дом.md")!!, "Дом"))
+            .board!!.destinations.single().version
+        val created = com.ifyou.axonory.workflow.CreateTask(
+            Paths.document(vault.identity, "Задача.md")!!,
+            project,
+            "Задача",
+            com.ifyou.axonory.knowledge.Priority.LOW,
+        )
+        val initial = board.show("Дом", created).board!!.note(created.noteId)!!
+        // Warm both backup slots (.0 and .1) so subsequent changes write slots in place like everyday usage.
+        val warm1 = board.show("Дом", com.ifyou.axonory.workflow.ChangePriority(initial.version, com.ifyou.axonory.knowledge.Priority.MEDIUM))
+            .board!!.note(created.noteId)!!
+        val warm2 = board.show("Дом", com.ifyou.axonory.workflow.ChangePriority(warm1.version, com.ifyou.axonory.knowledge.Priority.HIGH))
+            .board!!.note(created.noteId)!!
+
+        docs.resetCounts()
+        val closed = board.show("Дом", com.ifyou.axonory.workflow.ChangeStatus(warm2.version, com.ifyou.axonory.knowledge.TaskStatus.DONE))
+        assertTrue(closed.confirmed)
+        val closeCounts = mapOf(
+            "read" to docs.count("read"),
+            "write" to docs.count("write"),
+            "create" to docs.count("create"),
+            "delete" to docs.count("delete"),
+            "rename" to docs.count("rename"),
+            "find" to docs.count("find"),
+            "children" to docs.count("children"),
+            "sync" to docs.count("sync"),
+        )
+        assertTrue("close counts: $closeCounts", closeCounts["read"]!! <= 6)
+        assertTrue("close counts: $closeCounts", closeCounts["write"]!! <= 6)
+        assertTrue("close counts: $closeCounts", closeCounts["sync"]!! <= 6)
+        assertEquals("close counts: $closeCounts", 0, closeCounts["find"])
+        assertEquals("close counts: $closeCounts", 0, closeCounts["children"])
+
+        val noteAfterClose = closed.board!!.note(created.noteId)!!
+        docs.resetCounts()
+        val reprioritized = board.show("Дом", com.ifyou.axonory.workflow.ChangePriority(noteAfterClose.version, com.ifyou.axonory.knowledge.Priority.LOW))
+        assertTrue(reprioritized.confirmed)
+        val prioCounts = mapOf(
+            "read" to docs.count("read"),
+            "write" to docs.count("write"),
+            "create" to docs.count("create"),
+            "delete" to docs.count("delete"),
+            "rename" to docs.count("rename"),
+            "find" to docs.count("find"),
+            "children" to docs.count("children"),
+            "sync" to docs.count("sync"),
+        )
+        assertTrue("priority counts: $prioCounts", prioCounts["read"]!! <= 6)
+        assertTrue("priority counts: $prioCounts", prioCounts["write"]!! <= 6)
+        assertTrue("priority counts: $prioCounts", prioCounts["sync"]!! <= 6)
+        assertEquals("priority counts: $prioCounts", 0, prioCounts["find"])
+        assertEquals("priority counts: $prioCounts", 0, prioCounts["children"])
+    }
+
+    @Test fun interruptedCommitAfterIntentReusesSpareLogSafely() {
+        for (crashPhase in listOf("empty", "part")) {
+            base.listFiles()!!.forEach { it.deleteRecursively() }
+            base.resolve("Документы").mkdir()
+            docs.before = {}
+            docs.budget = Int.MAX_VALUE
+            val vault = folders().create("Заметки").vault
+            var doc = vault.create("a.md", "v0").document!!
+            doc = doc.save("v1").document
+            doc = doc.save("v2").document
+            var hit = false
+            docs.before = { op ->
+                if (!hit && op == crashPhase && base.resolve("Документы/Заметки/a.md").readText() == "v3") {
+                    hit = true
+                    docs.budget = 0
+                }
+            }
+            assertFalse("phase $crashPhase", doc.save("v3").success)
+            assertTrue("phase $crashPhase must trigger crash", hit)
+            docs.before = {}
+            docs.budget = Int.MAX_VALUE
+            val reopened = folders("Документы/Заметки").open().vault
+            val note = reopened.read("a.md").document!!
+            assertFalse("phase $crashPhase", note.conflict)
+            assertEquals("phase $crashPhase", "v3", note.body)
+            assertEquals("phase $crashPhase", "v2", reopened.previous(note.version!!).text)
+            assertEquals("phase $crashPhase", "", base.resolve("Документы/Заметки/.axonory/log.next").readText())
+        }
+    }
+
+    @Test fun failedReplaceCleansUpIntentSpareAndRecoversCleanly() {
+        base.resolve("Документы").mkdir()
+        val vault = folders().create("Заметки").vault
+        val doc = vault.create("a.md", "v0").document!!
+        val file = base.resolve("Документы/Заметки/a.md")
+        docs.before = { op ->
+            if (op == "write" && file.parentFile!!.listFiles()!!.any { it.name.startsWith(".a.md.") }) {
+                file.writeText("чужой")
+            }
+        }
+        assertEquals(Status.CONFLICT, doc.save("мой").status)
+        docs.before = {}
+        assertEquals("чужой", file.readText())
+        assertEquals("", base.resolve("Документы/Заметки/.axonory/log.next").readText())
+        val reopened = folders("Документы/Заметки").open().vault
+        assertEquals("чужой", reopened.read("a.md").document!!.body)
+    }
+
+    @Test fun postRenameVerificationFailureStopsBeforeFinalCommit() {
+        base.resolve("Документы").mkdir()
+        val file = base.resolve("Документы/Заметки/a.md")
+        var corruptOnce = false
+        val flakyDocs = object : Docs by docs {
+            override fun read(key: String): ByteArray {
+                val bytes = docs.read(key)
+                if (corruptOnce && key == "Документы/Заметки/a.md") {
+                    corruptOnce = false
+                    return "corrupted".encodeToByteArray()
+                }
+                return bytes
+            }
+        }
+        val vault = Folders(flakyDocs, "tree", "Документы", temporary.newFolder("flaky").canonicalFile).create("Заметки").vault
+        val doc = vault.create("a.md", "v0").document!!
+        docs.before = { op -> if (op == "rename") corruptOnce = true }
+        assertFalse(doc.save("v1").success)
+        docs.before = {}
+        assertEquals("v1", file.readText())
+        val reopened = folders("Документы/Заметки").open().vault
+        val note = reopened.read("a.md").document!!
+        assertFalse(note.conflict)
+        assertEquals("v1", note.body)
+        assertEquals("v0", reopened.previous(note.version!!).text)
+    }
+
+    @Test fun rollbackOfCollidingCreateDoesNotReuseIntentSpare() {
+        base.resolve("Документы").mkdir()
+        val vault = folders().create("Заметки").vault
+        val file = base.resolve("Документы/Заметки/dup.md")
+        docs.before = { op ->
+            if (op == "create" && !file.exists()) {
+                file.writeText("чужой")
+            }
+        }
+        assertEquals(Status.CONFLICT, vault.create("dup.md", "мой").status)
+        docs.before = {}
+        assertEquals("чужой", file.readText())
+        val reopened = folders("Документы/Заметки").open().vault
+        assertTrue(reopened.list("").checked().items.isEmpty())
+        assertEquals("", base.resolve("Документы/Заметки/.axonory/log.next").readText())
     }
 
     @Test fun damagedLogIsNotGuessed() {

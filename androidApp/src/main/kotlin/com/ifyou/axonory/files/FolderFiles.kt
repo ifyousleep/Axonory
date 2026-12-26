@@ -83,6 +83,8 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
         kept = null
         coming = null
         missed.clear()
+        spareHolds = null
+        spared = false
     }
 
     private fun create(parent: String, name: String, value: ByteArray) = docs.create(parent, name, value).also { follow(it.key, it) }
@@ -176,27 +178,87 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
     /** A stop between the last two writes of a log leaves a spare file that would once replace a newer log.
      * Only an earlier process can have left it, so it is looked for once. */
     private var spared = false
+    /** Exact bytes last written to log.next when it still holds an uncommitted intent from this process. */
+    private var spareHolds: ByteArray? = null
     private fun dropSpare(key: String) {
         spared = true
         val _ = runCatching { if (docs.read(key + SPARE).isNotEmpty()) docs.write(key + SPARE, ByteArray(0)) }
     }
 
+    private fun ByteArray.indexOfByte(value: Byte, start: Int = 0): Int {
+        for (i in start until size) if (this[i] == value) return i
+        return -1
+    }
+
+    /** Returns "<id>\t<revision>\t" when line 2 (the intent line) of a sealed log is non-empty. */
+    private fun pendingPrefix(bytes: ByteArray): String? {
+        val nl = '\n'.code.toByte()
+        val first = bytes.indexOfByte(nl)
+        if (first < 0) return null
+        val second = bytes.indexOfByte(nl, first + 1)
+        if (second < 0) return null
+        val third = bytes.indexOfByte(nl, second + 1)
+        val end = if (third < 0) bytes.size else third
+        if (end <= second + 1) return null
+        val line = bytes.decodeToString(second + 1, end)
+        val tab1 = line.indexOf('\t')
+        val tab2 = if (tab1 < 0) -1 else line.indexOf('\t', tab1 + 1)
+        return if (tab2 < 0) null else line.substring(0, tab2 + 1)
+    }
+
+    private fun commitsPending(expected: ByteArray, value: ByteArray): Boolean =
+        pendingPrefix(expected)?.let { "\n$it" in value.decodeToString() } == true
+
+    private fun canReuseSpare(expected: ByteArray, value: ByteArray, hasIntent: Boolean): Boolean {
+        val held = spareHolds ?: return false
+        return !hasIntent && held.contentEquals(expected) && commitsPending(expected, value)
+    }
+
     private fun writeLog(expected: ByteArray, value: ByteArray): Status {
         val key = "$service/${VaultFolder.LOG}"
         if (!read(VaultFolder.LOG).same(expected)) return Status.CONFLICT
-        try {
-            docs.write(key + SPARE, value)
-        } catch (_: Exception) {
-            val made = create(service, VaultFolder.LOG + SPARE, value)
-            if (made.key != key + SPARE) {
-                delete(made.key)
-                return Status.FAILED
+        val hasIntent = pendingPrefix(value) != null
+        val keepSpare = hasIntent && pendingPrefix(expected) == null
+        if (!canReuseSpare(expected, value, hasIntent)) {
+            try {
+                docs.write(key + SPARE, value)
+            } catch (_: Exception) {
+                val made = create(service, VaultFolder.LOG + SPARE, value)
+                if (made.key != key + SPARE) {
+                    delete(made.key)
+                    return Status.FAILED
+                }
             }
         }
         docs.write(key, value)
-        // Another device does not know the spare file, so it must never outlive the write.
-        docs.write(key + SPARE, ByteArray(0))
+        if (keepSpare) {
+            spareHolds = value
+        } else {
+            spareHolds = null
+            // Another device does not know the spare file, so it must never outlive the write.
+            docs.write(key + SPARE, ByteArray(0))
+        }
         return Status.OK
+    }
+
+    fun writeSlotUnchecked(name: String, value: ByteArray): Status = watched(name) {
+        val leaf = leaf(name)
+        val key = "$service/$leaf"
+        fun make(): Status = create(service, leaf, value).let {
+            if (it.key == key) Status.OK else {
+                delete(it.key)
+                Status.CONFLICT
+            }
+        }
+        if (kept != null && leaf !in kept!!) return@watched make()
+        try {
+            docs.write(key, value)
+            Status.OK
+        } catch (e: Exception) {
+            if (kept?.containsKey(leaf) == true) throw e
+            if (runCatching { list(service).any { it.name == leaf } }.getOrDefault(false)) throw e
+            make()
+        }
     }
 
     private fun writeSlot(name: String, expected: ByteArray?, value: ByteArray): Status {
@@ -266,6 +328,9 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
             return step().also { done = it == Status.OK }
         } finally {
             if (!done) {
+                if (name != VaultFolder.LOG && spareHolds != null) {
+                    val _ = runCatching { docs.write("$service/${VaultFolder.LOG}$SPARE", ByteArray(0)) }
+                }
                 swept.remove(parent(name))
                 absent = null
                 forget()
@@ -278,7 +343,7 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
         val parent = parent(name)
         // A listing of a large folder is slow, so one serves both steps.
         var nodes: Collection<Node>? = null
-        if (!read(name) { nodes = it }.same(expected)) return Status.CONFLICT
+        if (expected == null && !read(name) { nodes = it }.same(null)) return Status.CONFLICT
         absent = null
         sweep(leaf, parent, nodes)
         val stage = create(parent, ".$leaf.${digest(value).take(HASH)}$STAGE", value)
@@ -338,7 +403,7 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
 
 /** Drafts are private to the device: they are written with every pause in typing and are not confirmed text. */
 internal class FolderFiles(private val store: FolderStore, private val drafts: PrivateFiles) : WorkingFiles, BatchFiles,
-    StampedFiles by drafts {
+    UncheckedSlots, StampedFiles by drafts {
     override val identity = drafts.identity
     override val visible = true
     override fun digest(text: String) = drafts.digest(text)
@@ -383,6 +448,13 @@ internal class FolderFiles(private val store: FolderStore, private val drafts: P
     }
 
     override fun mkdir(path: String) = store.mkdir("/$path")
+
+    override fun putSlot(name: String, value: String): Status {
+        require(VaultFolder.previous(name))
+        val bytes = encode(name, value)
+        require(bytes.size <= 4194304)
+        return store.writeSlotUnchecked(name, bytes)
+    }
 }
 
 /** Creates and opens vaults in granted folders. Called on the vault worker only. */

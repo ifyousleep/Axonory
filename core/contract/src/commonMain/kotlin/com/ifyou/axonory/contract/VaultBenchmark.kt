@@ -56,8 +56,14 @@ class VaultBenchmark(private val rounds: Int = 5, private val open: () -> Workin
             }
             val created = CreateTask(checkNotNull(Paths.document(vault.identity, "Новая ${thought.noteId}.md")), target, "Новая", Priority.LOW)
             val card = checkNotNull(time("create a task") { board.show(name, created).ok() }.note(created.noteId))
-            val done = checkNotNull(time("close a task") { board.show(name, ChangeStatus(card.version, TaskStatus.DONE)).ok() }.note(created.noteId))
-            time("delete a task") { check(board.remove(name, Delete(done.version)).done) }
+            val raised = checkNotNull(time("change priority") { board.show(name, ChangePriority(card.version, Priority.HIGH)).ok() }.note(created.noteId))
+            val done = checkNotNull(time("close a task") { board.show(name, ChangeStatus(raised.version, TaskStatus.DONE)).ok() }.note(created.noteId))
+            val afterRapid = time("rapid priority + close") {
+                val reopened = checkNotNull(board.show(name, ChangeStatus(done.version, TaskStatus.OPEN)).ok().note(created.noteId))
+                val reprioritized = checkNotNull(board.show(name, ChangePriority(reopened.version, Priority.MEDIUM)).ok().note(created.noteId))
+                checkNotNull(board.show(name, ChangeStatus(reprioritized.version, TaskStatus.DONE)).ok().note(created.noteId))
+            }
+            time("delete a task") { check(board.remove(name, Delete(afterRapid.version)).done) }
             val trashed = checkNotNull(time("open the trash") { board.trash() }.items).first { it.version.noteId == created.noteId }
             time("restore a task") { check(board.remove(name, Restore(trashed.version)).done) }
         }

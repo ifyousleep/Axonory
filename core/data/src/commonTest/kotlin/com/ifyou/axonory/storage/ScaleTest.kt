@@ -142,7 +142,7 @@ class ScaleTest {
         val stopped = part(board)!!
         assertTrue(stopped.pending && stopped.board == null)
         assertEquals(0, seen.first())
-        assertEquals(256, seen.last())
+        assertEquals(264, seen.last())
         assertTrue(board.glance(null).pending)
         // A thought does not wait for the others.
         val thought = board.show(null, board.capture("мысль"))
@@ -152,7 +152,7 @@ class ScaleTest {
         assertTrue(next.glance(null).pending)
         val (result, count) = files.reads { next.check(null) { _, _ -> true }!! }
         assertEquals("мысль", result.board!!.inbox.last { it.text == "мысль" }.text)
-        assertEquals(size + 1 - 256, count)
+        assertEquals(size + 1 - 264, count)
         assertEquals(reference(), notes(files))
     }
 

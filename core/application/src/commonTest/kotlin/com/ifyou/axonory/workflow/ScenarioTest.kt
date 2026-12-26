@@ -193,4 +193,40 @@ class ScenarioTest {
         assertTrue(board.show(null, first).captured)
         assertNotEquals(first, board.capture("мысль"))
     }
+
+    @Test fun incrementalOverviewMatchesFreshRebuild() {
+        val board = BoardController(store)
+        val home = project("Дом")
+        val garden = project("Сад")
+        val a = task(home, "А")
+        val b = task(home, "Б")
+        task(garden, "В")
+
+        fun assertMatches(result: BoardResult, selected: String) {
+            val inc = assertNotNull(result.board)
+            val fresh = Backlog(knowledgeIndex(store.notes.values.toList()), selected)
+            assertEquals(fresh.openTasks.map { it.label }, inc.openTasks.map { it.label })
+            assertEquals(fresh.doneTasks.map { it.label }, inc.doneTasks.map { it.label })
+            assertEquals(fresh.extent("Дом").open, inc.extent("Дом").open)
+            assertEquals(fresh.extent("Дом").notes, inc.extent("Дом").notes)
+            assertEquals(fresh.extent("Сад").open, inc.extent("Сад").open)
+            assertEquals(fresh.taskCount, inc.taskCount)
+            assertEquals(fresh.noteCount, inc.noteCount)
+        }
+
+        val initial = board.show("Дом", null)
+        assertMatches(initial, "Дом")
+
+        val p1 = board.show("Дом", ChangePriority(b, Priority.HIGH))
+        assertMatches(p1, "Дом")
+
+        val done = board.show("Дом", ChangeStatus(p1.board!!.note(b.noteId)!!.version, TaskStatus.DONE))
+        assertMatches(done, "Дом")
+
+        val reopened = board.show("Дом", ChangeStatus(done.board!!.note(b.noteId)!!.version, TaskStatus.OPEN))
+        assertMatches(reopened, "Дом")
+
+        val p3 = board.show("Дом", ChangePriority(a, Priority.LOW))
+        assertMatches(p3, "Дом")
+    }
 }

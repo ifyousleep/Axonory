@@ -61,7 +61,10 @@ internal class Reader(
 
     /** A lenient reading, used after a restart, settles for the folder or the list. Whole opens files with their header.
      * Leaving a note never fails because of its folder, the draft is written already. */
-    fun read(next: Place, look: Look, lenient: Boolean = false, whole: Boolean = false, leaving: Boolean = false): Screen {
+    fun read(
+        next: Place, look: Look, lenient: Boolean = false, whole: Boolean = false, leaving: Boolean = false,
+        keepDetails: Details? = null
+    ): Screen {
         val place = next.whole
         val result = when (look) {
             Look.NONE -> null
@@ -78,34 +81,44 @@ internal class Reader(
         return when {
             page != null -> screen.copy(place = place, page = page)
             place.opensText -> screen.copy(place = place.list, miss = Miss.NOTE)
-            place.project != null && note.isCard -> card(screen, note)
+            place.project != null && note.isCard -> card(screen, note, keepDetails)
             else -> screen
         }
     }
 
     /** The place after a command, which has brought the lists along. */
-    fun again(result: BoardResult, place: Place, whole: Boolean = false) = runCatching {
-        Reader(notes, scenarios, columns, result.board, scope).read(place, Look.NONE, lenient = true, whole = whole)
+    fun again(result: BoardResult, place: Place, whole: Boolean = false, keepDetails: Details? = null) = runCatching {
+        Reader(notes, scenarios, columns, result.board, scope)
+            .read(place, Look.NONE, lenient = true, whole = whole, keepDetails = keepDetails)
     }.getOrNull()?.let { if (it.result == null) it.copy(result = result) else it }
 
     /** Opening accepts an edit from outside, so the lists come after it. */
-    private fun card(screen: Screen, note: KnowledgeNote): Screen {
+    private fun card(screen: Screen, note: KnowledgeNote, keepDetails: Details? = null): Screen {
+        if (keepDetails != null && keepDetails.id == note.version.noteId && keepDetails.obstacle == null) {
+            return screen.copy(details = keepDetails)
+        }
         val document = runCatching { notes.read(note.path).checked().document }.getOrNull()
         val moved = document?.version != null && document.version != note.version
         val result = if (moved) glance(note.project) else screen.result
         val fresh = if (moved) result?.board?.note(note.version.noteId) else note
         val next = screen.copy(result = result)
+        return resolveCard(next, note, fresh, document)
+    }
+
+    private fun resolveCard(next: Screen, note: KnowledgeNote, fresh: KnowledgeNote?, document: Document?): Screen {
         fun miss(miss: Miss) = next.copy(place = next.place.list, miss = miss, path = note.path)
         return when {
             fresh?.isCard != true || fresh.project != note.project -> miss(Miss.CHANGED)
             columns && document == null -> next
             document == null || !columns && (document.conflict || document.version != fresh.version) -> miss(Miss.FILE)
-            else -> next.copy(details = Details(note.version.noteId, preview(document, note), when {
-                document.conflict -> Hindrance.CONFLICT
-                document.source || document.hasDraft || document.unsettled -> Hindrance.DRAFT
-                else -> null
-            }))
+            else -> next.copy(details = Details(note.version.noteId, preview(document, note), hindrance(document)))
         }
+    }
+
+    private fun hindrance(document: Document): Hindrance? = when {
+        document.conflict -> Hindrance.CONFLICT
+        document.source || document.hasDraft || document.unsettled -> Hindrance.DRAFT
+        else -> null
     }
 
     /** A column has a title of its own above the text and room for more of it. */

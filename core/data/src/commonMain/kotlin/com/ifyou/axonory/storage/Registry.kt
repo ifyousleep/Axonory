@@ -61,10 +61,22 @@ internal data class Entry(
 }
 
 internal class Index(val entries: List<Entry>, val pending: Entry? = null) {
-    fun replace(next: Entry) = Index(entries.toMutableList().also { rows ->
+    internal var validated: Boolean = false
+    internal val stamp: Any = Any()
+    internal var parentStamp: Any? = null
+    internal var replacedEntry: Entry? = null
+
+    fun replace(next: Entry): Index {
+        val rows = entries.toMutableList()
         val at = rows.indexOfFirst { it.id == next.id }
         if (at < 0) rows += next else rows[at] = next
-    })
+        return Index(rows).also {
+            if (at >= 0) {
+                it.parentStamp = stamp
+                it.replacedEntry = next
+            }
+        }
+    }
     fun find(version: Version): Entry {
         val row = entries.singleOrNull { it.id == version.noteId && it.kind == "md" }
         ensure(row != null && row.revision == version.revision && row.path == version.address.path)
@@ -94,6 +106,8 @@ internal class Registry(private val files: WorkingFiles, kind: String) {
     /** The log as it was read or written last, and what both files say together. */
     private var snapshot: String? = null
     private var state: Index? = null
+    private var lastChanged: List<Entry>? = null
+    private var lastLeft: Collection<String>? = null
 
     private fun put(name: String, expected: String?, value: String) {
         require(value.encodeToByteArray().size <= VaultFolder.REGISTRY_LIMIT)
@@ -137,6 +151,8 @@ internal class Registry(private val files: WorkingFiles, kind: String) {
         base = from
         snapshot = text
         state = index
+        lastChanged = null
+        lastLeft = null
         return index
     }
 
@@ -160,23 +176,41 @@ internal class Registry(private val files: WorkingFiles, kind: String) {
         val log = log(first, emptyList(), emptyList(), null)
         put(VaultFolder.LOG, null, log)
         put(VaultFolder.INDEX, null, text)
-        accept(first, log, index)
+        accept(first, log, index, emptyList(), emptyList())
     }
 
     fun write(index: Index) {
         val on = checkNotNull(base)
-        val changed = index.entries.filter { on.rows[it.id] != it }
-        val left = if (index.entries.size - changed.count { it.id !in on.rows } == on.rows.size) emptyList()
-            else on.rows.keys - index.entries.mapTo(HashSet()) { it.id }
+        val (changed, left) = diff(on, index)
         val text = log(on, changed, left, index.pending)
         // After a failure nobody knows which bytes are there, so they are read again.
         val before = snapshot
         put(VaultFolder.LOG, before, text)
-        accept(on, text, index)
+        accept(on, text, index, changed, left)
         // The path of an erased note must not stay in the index either.
         val erased = changed.any { it.kind == GONE && on.rows[it.id]?.kind.let { kind -> kind != null && kind != GONE } }
         // The step itself is confirmed by the log. When this fails, the next step tries again.
         if (index.pending == null && (erased || changed.size + left.size > LOG_ROWS)) runCatching { fold(on, index) }.onFailure { forget() }
+    }
+
+    private fun diff(on: Base, index: Index): Pair<List<Entry>, Collection<String>> {
+        val cur = state
+        val prevChanged = lastChanged
+        val prevLeft = lastLeft
+        if (cur != null && prevChanged != null && prevLeft != null) {
+            if (index.entries === cur.entries) return prevChanged to prevLeft
+            val replaced = index.replacedEntry
+            if (index.parentStamp === cur.stamp && replaced != null) {
+                val updated = prevChanged.filter { it.id != replaced.id }.let { rest ->
+                    if (on.rows[replaced.id] == replaced) rest else rest + replaced
+                }
+                return updated to prevLeft
+            }
+        }
+        val changed = index.entries.filter { on.rows[it.id] != it }
+        val left = if (index.entries.size - changed.count { it.id !in on.rows } == on.rows.size) emptyList()
+            else on.rows.keys - index.entries.mapTo(HashSet()) { it.id }
+        return changed to left
     }
 
     private fun fold(on: Base, index: Index) {
@@ -188,19 +222,25 @@ internal class Registry(private val files: WorkingFiles, kind: String) {
         val next = Base(on.number + 1, text.substringBefore('\n'), index.entries.associateBy { it.id })
         val log = log(next, emptyList(), emptyList(), null)
         put(VaultFolder.LOG, before, log)
-        accept(next, log, index)
+        accept(next, log, index, emptyList(), emptyList())
     }
 
-    private fun accept(on: Base, text: String, index: Index) {
+    private fun accept(on: Base, text: String, index: Index, changed: List<Entry>, left: Collection<String>) {
+        index.parentStamp = null
+        index.replacedEntry = null
         base = on
         snapshot = text
         state = index
+        lastChanged = changed
+        lastLeft = left
     }
 
     private fun forget() {
         base = null
         snapshot = null
         state = null
+        lastChanged = null
+        lastLeft = null
     }
 
     private companion object {

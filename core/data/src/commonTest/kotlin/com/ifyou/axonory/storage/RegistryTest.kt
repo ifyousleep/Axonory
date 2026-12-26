@@ -86,4 +86,22 @@ class RegistryTest {
         fill1("0.md")
         assertTrue("0.md" in WorkingVault(disk).paths())
     }
+
+    @Test fun repeatedInPlaceUpdatesDoNotRetainParentSnapshots() {
+        val files = WorkingTest.Disk(visible = true)
+        val registry = Registry(files, VISIBLE)
+        val id = uuid()
+        val initial = Entry(id, uuid(), "md", files.digest("v0"), "-", "note.md")
+        var current = Index(listOf(initial))
+        registry.create(current)
+        repeat(260) { step ->
+            val updated = initial.copy(revision = uuid(), hash = files.digest("v${step + 1}"))
+            current = current.replace(updated)
+            registry.write(current)
+            assertNull(current.parentStamp)
+            assertNull(current.replacedEntry)
+        }
+        val reopened = Registry(files, VISIBLE).read {}
+        assertEquals(current.entries, reopened.entries)
+    }
 }

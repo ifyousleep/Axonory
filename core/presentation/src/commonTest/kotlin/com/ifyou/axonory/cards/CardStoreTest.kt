@@ -92,4 +92,69 @@ class CardStoreTest {
         assertNull(cards.state.asking)
         assertIs<CardLabel.Changed>(labels.last())
     }
+
+    @Test fun pendingStateIsVisibleBeforeWorkerSettles() {
+        open { task("Окна", "Дом") }
+        val id = window.board.openTasks.single().change.expected.noteId
+        window.go(home, Pick.Card(id))
+        cards.accept(CardIntent.Status(window.state.task!!, TaskStatus.DONE))
+        assertEquals(PendingCard(id, status = TaskStatus.DONE), cards.state.pending)
+        window.desk.settle()
+        assertNull(cards.state.pending)
+        assertEquals(TaskStatus.DONE, window.state.task!!.status)
+    }
+
+    @Test fun rapidConsecutiveActionsBothCommitInOrder() {
+        open { task("Окна", "Дом") }
+        val id = window.board.openTasks.single().change.expected.noteId
+        window.go(home, Pick.Card(id))
+        val initial = window.state.task!!
+        cards.accept(CardIntent.Urgency(initial, Priority.HIGH))
+        cards.accept(CardIntent.Status(initial, TaskStatus.DONE))
+        assertEquals(PendingCard(id, status = TaskStatus.DONE, priority = Priority.HIGH), cards.state.pending)
+        window.desk.settle()
+        assertNull(cards.state.pending)
+        assertEquals(TaskStatus.DONE to Priority.HIGH, window.state.task!!.let { it.status to it.priority })
+    }
+
+    @Test fun rapidSameFieldChangesCoalesceToFinalValue() {
+        open { task("Окна", "Дом") }
+        val id = window.board.openTasks.single().change.expected.noteId
+        window.go(home, Pick.Card(id))
+        val initial = window.state.task!!
+        cards.accept(CardIntent.Urgency(initial, Priority.LOW))
+        cards.accept(CardIntent.Urgency(initial, Priority.MEDIUM))
+        cards.accept(CardIntent.Urgency(initial, Priority.HIGH))
+        assertEquals(PendingCard(id, priority = Priority.HIGH), cards.state.pending)
+        window.desk.settle()
+        assertNull(cards.state.pending)
+        assertEquals(Priority.HIGH, window.state.task!!.priority)
+    }
+
+    @Test fun refusalRollsBackPendingAndDropsQueuedEdits() {
+        open { task("Окна", "Дом") }
+        val id = window.board.openTasks.single().change.expected.noteId
+        window.go(home, Pick.Card(id))
+        val initial = window.state.task!!
+        window.disk.full = true
+        cards.accept(CardIntent.Urgency(initial, Priority.HIGH))
+        cards.accept(CardIntent.Status(initial, TaskStatus.DONE))
+        assertEquals(PendingCard(id, status = TaskStatus.DONE, priority = Priority.HIGH), cards.state.pending)
+        window.desk.settle()
+        assertNull(cards.state.pending)
+        assertEquals(TaskStatus.OPEN to null, window.state.task!!.let { it.status to it.priority })
+        assertIs<CardLabel.Unsaved>(labels.last())
+    }
+
+    @Test fun vaultSwitchClearsPendingAndQueuedActions() {
+        open { task("Окна", "Дом") }
+        val id = window.board.openTasks.single().change.expected.noteId
+        window.go(home, Pick.Card(id))
+        val initial = window.state.task!!
+        cards.accept(CardIntent.Status(initial, TaskStatus.DONE))
+        cards.accept(CardIntent.Urgency(initial, Priority.HIGH))
+        assertNotNull(cards.state.pending)
+        window.store.accept(WindowIntent.Leave)
+        assertNull(cards.state.pending)
+    }
 }

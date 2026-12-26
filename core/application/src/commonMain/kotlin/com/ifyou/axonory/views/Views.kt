@@ -25,6 +25,7 @@ class NoteGroup(val folder: String, val notes: List<KnowledgeNote>)
 class Extent(val open: Int, val notes: Int)
 
 private val byHeading = compareBy<KnowledgeNote>({ it.heading == null }, { it.heading?.lowercase().orEmpty() }, { it.path })
+private val byTaskOrder = compareBy<KnowledgeNote>({ it.priority?.ordinal ?: Int.MAX_VALUE }, { it.path })
 
 /** What a deletion of a project touches. Its cards stay unless the user moves them. */
 class Impact(val project: String, val tasks: Int, val notes: Int, val targets: List<KnowledgeNote>) {
@@ -32,21 +33,115 @@ class Impact(val project: String, val tasks: Int, val notes: Int, val targets: L
 }
 
 /** What the lists of all projects have in common. Made once for a state of the vault, so another project is only a choice from it. */
-internal class Overview(val index: KnowledgeIndex) {
-    val notes = index.query()
-    val projectNotes = notes.filter { it.type == "project" && it.project != null }
-    val byName = projectNotes.groupBy { projectKey(requireNotNull(it.project)) }
-    val destinations = byName.values.mapNotNull { it.singleOrNull() }.filter { validProject(requireNotNull(it.project)) }
-    val paths by lazy { notes.mapTo(mutableSetOf()) { nfc(it.path).lowercase() } }
-    val tasks = notes.filter { it.type == "task" }
-    val noteCount = notes.size - tasks.size - projectNotes.size
-    val invalid = notes.filter { it.issue != null }
-    val projects = notes.filter { it.inboxPreview == null }.mapNotNull { it.project }.distinct().sorted()
-    val inbox = notes.filter { it.type == "note" && it.inboxPreview != null }.map(::InboxRow)
-    val tasksByProject = tasks.groupBy { it.project }
-    val plain = notes.filter { it.plain }.groupBy { it.project }
-    val loose = plain[null].orEmpty().sortedWith(byHeading)
-    val openCount = tasks.filter { it.status != null && it.status != TaskStatus.DONE }.groupingBy { it.project }.eachCount()
+internal class Overview private constructor(
+    val index: KnowledgeIndex,
+    val isEmpty: Boolean,
+    val taskCount: Int,
+    val noteCount: Int,
+    val projectNotes: List<KnowledgeNote>,
+    val byName: Map<String, List<KnowledgeNote>>,
+    val destinations: List<KnowledgeNote>,
+    private val pathSet: Lazy<Set<String>>,
+    val invalid: List<KnowledgeNote>,
+    val projects: List<String>,
+    val inbox: List<InboxRow>,
+    val tasksByProject: Map<String?, List<KnowledgeNote>>,
+    val plain: Map<String?, List<KnowledgeNote>>,
+    val loose: List<KnowledgeNote>,
+    val openCount: Map<String?, Int>,
+) {
+    val paths: Set<String> get() = pathSet.value
+
+    constructor(index: KnowledgeIndex) : this(index, index.query())
+
+    private constructor(index: KnowledgeIndex, notes: List<KnowledgeNote>) : this(
+        index = index,
+        notes = notes,
+        projectNotes = notes.filter { it.type == "project" && it.project != null },
+        tasks = notes.filter { it.type == "task" },
+    )
+
+    private constructor(
+        index: KnowledgeIndex,
+        notes: List<KnowledgeNote>,
+        projectNotes: List<KnowledgeNote>,
+        tasks: List<KnowledgeNote>,
+    ) : this(
+        index = index,
+        notes = notes,
+        projectNotes = projectNotes,
+        tasks = tasks,
+        byName = projectNotes.groupBy { projectKey(requireNotNull(it.project)) },
+        plain = notes.filter { it.plain }.groupBy { it.project },
+    )
+
+    private constructor(
+        index: KnowledgeIndex,
+        notes: List<KnowledgeNote>,
+        projectNotes: List<KnowledgeNote>,
+        tasks: List<KnowledgeNote>,
+        byName: Map<String, List<KnowledgeNote>>,
+        plain: Map<String?, List<KnowledgeNote>>,
+    ) : this(
+        index = index,
+        isEmpty = notes.isEmpty(),
+        taskCount = tasks.size,
+        noteCount = notes.size - tasks.size - projectNotes.size,
+        projectNotes = projectNotes,
+        byName = byName,
+        destinations = byName.values.mapNotNull { it.singleOrNull() }.filter { validProject(requireNotNull(it.project)) },
+        pathSet = lazy { notes.mapTo(mutableSetOf()) { nfc(it.path).lowercase() } },
+        invalid = notes.filter { it.issue != null },
+        projects = notes.filter { it.inboxPreview == null }.mapNotNull { it.project }.distinct().sorted(),
+        inbox = notes.filter { it.type == "note" && it.inboxPreview != null }.map(::InboxRow),
+        tasksByProject = tasks.groupBy { it.project },
+        plain = plain,
+        loose = plain[null].orEmpty().sortedWith(byHeading),
+        openCount = tasks.filter { it.status != null && it.status != TaskStatus.DONE }.groupingBy { it.project }.eachCount(),
+    )
+
+    private fun canUpdateTask(previous: KnowledgeNote?, current: KnowledgeNote): Boolean {
+        if (previous == null || previous.type != "task" || current.type != "task") return false
+        if (previous.issue != null || current.issue != null) return false
+        if (previous.inboxPreview != null || current.inboxPreview != null) return false
+        return previous.project != null && previous.project == current.project && previous.path == current.path
+    }
+
+    /** Fast incremental update for in-place status/priority changes of a valid task card. */
+    fun updated(nextIndex: KnowledgeIndex, previous: KnowledgeNote?, current: KnowledgeNote): Overview? {
+        if (!canUpdateTask(previous, current)) return null
+        val prev = requireNotNull(previous)
+        val project = requireNotNull(prev.project)
+        val id = prev.version.noteId
+        val nextProjectTasks = tasksByProject[project].orEmpty().map {
+            if (it.version.noteId == id) current else it
+        }.sortedWith(byTaskOrder)
+        val nextTasksByProject = HashMap(tasksByProject).apply { put(project, nextProjectTasks) }
+        val wasOpen = prev.status != null && prev.status != TaskStatus.DONE
+        val isOpen = current.status != null && current.status != TaskStatus.DONE
+        val delta = (if (isOpen) 1 else 0) - (if (wasOpen) 1 else 0)
+        val nextOpenCount = if (delta == 0) openCount else HashMap(openCount).apply {
+            val count = (get(project) ?: 0) + delta
+            if (count == 0) remove(project) else put(project, count)
+        }
+        return Overview(
+            index = nextIndex,
+            isEmpty = isEmpty,
+            taskCount = taskCount,
+            noteCount = noteCount,
+            projectNotes = projectNotes,
+            byName = byName,
+            destinations = destinations,
+            pathSet = pathSet,
+            invalid = invalid,
+            projects = projects,
+            inbox = inbox,
+            tasksByProject = nextTasksByProject,
+            plain = plain,
+            loose = loose,
+            openCount = nextOpenCount,
+        )
+    }
 }
 
 class Backlog internal constructor(private val all: Overview, selected: String?, val unread: List<Problem>) {
@@ -72,11 +167,11 @@ class Backlog internal constructor(private val all: Overview, selected: String?,
     fun hasDescription(name: String) = projectKey(name) in byName
     fun containsPath(path: String) = nfc(path).lowercase() in all.paths
 
-    val taskCount get() = all.tasks.size
+    val taskCount get() = all.taskCount
     /** Everything that is neither a project nor a task, also a description without a name. */
     val noteCount get() = all.noteCount
     /** Nothing has been written yet, so the window offers the first step. */
-    val blank get() = all.notes.isEmpty() && unread.isEmpty()
+    val blank get() = all.isEmpty && unread.isEmpty()
 
     /** Notes with a property that must be fixed by hand. */
     val invalid get() = all.invalid
@@ -158,7 +253,15 @@ class BoardController(private val store: NoteStore) {
     /** The last state of the vault that the window has seen. Used on the worker only. */
     private var overview: Overview? = null
     private fun board(index: KnowledgeIndex, project: String?): Backlog {
-        val all = overview?.takeIf { it.index === index } ?: Overview(index).also { overview = it }
+        val current = overview
+        val change = workspace.lastChange
+        workspace.lastChange = null
+        val all = when {
+            current != null && current.index === index -> current
+            current != null && change != null && current.index === change.from ->
+                current.updated(index, change.previous, change.current) ?: Overview(index)
+            else -> Overview(index)
+        }.also { overview = it }
         return Backlog(all, project, workspace.skipped)
     }
 

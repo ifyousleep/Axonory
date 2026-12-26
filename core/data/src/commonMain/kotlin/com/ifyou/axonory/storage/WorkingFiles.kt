@@ -27,6 +27,11 @@ interface BatchFiles {
     fun fetchAll(names: List<String>): Map<String, FileValue>
 }
 
+/** Storage that overwrites unreferenced backup slots in place without reading the old slot first. */
+interface UncheckedSlots {
+    @Throws(Exception::class) fun putSlot(name: String, value: String): Status
+}
+
 /** Storage that tells a changed file from an unchanged one without reading it. Only showing notes relies on this,
  * a write always compares the contents. */
 interface StampedFiles {
