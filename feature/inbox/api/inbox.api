@@ -1,16 +1,3 @@
-public abstract interface class com/ifyou/axonory/inbox/InboxContext {
-	public abstract fun getBoard ()Lcom/ifyou/axonory/views/Backlog;
-	public abstract fun getPortable ()Z
-	public fun getReceivers ()Ljava/util/List;
-	public abstract fun getScope ()Ljava/lang/String;
-	public fun receiving (Ljava/lang/String;)Lcom/ifyou/axonory/vault/Version;
-}
-
-public final class com/ifyou/axonory/inbox/InboxContext$DefaultImpls {
-	public static fun getReceivers (Lcom/ifyou/axonory/inbox/InboxContext;)Ljava/util/List;
-	public static fun receiving (Lcom/ifyou/axonory/inbox/InboxContext;Ljava/lang/String;)Lcom/ifyou/axonory/vault/Version;
-}
-
 public abstract interface class com/ifyou/axonory/inbox/InboxIntent {
 }
 
@@ -114,6 +101,11 @@ public final class com/ifyou/axonory/inbox/InboxState {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ifyou/axonory/inbox/InboxStore : com/ifyou/axonory/presentation/Feature {
+	public fun <init> (Lcom/ifyou/axonory/window/WindowStore;)V
+	public fun close ()V
+}
+
 public final class com/ifyou/axonory/inbox/Review {
 	public fun <init> ()V
 	public fun <init> (Lcom/ifyou/axonory/workflow/Classification;Ljava/lang/String;Ljava/lang/String;Lcom/ifyou/axonory/knowledge/Priority;Ljava/lang/String;)V
@@ -136,7 +128,7 @@ public final class com/ifyou/axonory/inbox/Review {
 }
 
 public final class com/ifyou/axonory/inbox/Sorting {
-	public fun <init> (Lcom/ifyou/axonory/inbox/InboxContext;Lcom/ifyou/axonory/inbox/InboxState;)V
+	public fun <init> (Lcom/ifyou/axonory/window/WindowState;Lcom/ifyou/axonory/inbox/InboxState;)V
 	public final fun command (Ljava/lang/String;)Lcom/ifyou/axonory/workflow/Triage;
 	public final fun flaw (Lcom/ifyou/axonory/views/InboxRow;)Lcom/ifyou/axonory/forms/PathFlaw;
 	public final fun name (Lcom/ifyou/axonory/views/InboxRow;)Ljava/lang/String;

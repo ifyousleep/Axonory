@@ -22,15 +22,14 @@ private val adapterDependencies = mapOf(
 private val layers = mapOf(
     ":core:domain" to emptySet(),
     ":core:application" to setOf(":core:domain"),
-    ":feature:editor" to setOf(":core:application"),
-    ":feature:inbox" to setOf(":core:application"),
-    // MVIKotlin runs the stores and stays inside this module.
-    ":core:presentation" to
-        setOf(":core:application", ":feature:inbox", "com.arkivanov.mvikotlin:mvikotlin", "com.arkivanov.mvikotlin:mvikotlin-main"),
+    // MVIKotlin runs the stores and stays inside this module. The window knows no feature by name.
+    ":core:presentation" to setOf(":core:application", "com.arkivanov.mvikotlin:mvikotlin", "com.arkivanov.mvikotlin:mvikotlin-main"),
     ":core:data" to setOf(":core:application"),
+    ":feature:editor" to setOf(":core:application"),
+    ":feature:inbox" to setOf(":core:presentation"),
     ":shared" to setOf(":core:domain", ":core:application", ":core:presentation", ":core:data", ":feature:editor", ":feature:inbox"),
     // For tests only. The Mac framework of the contract holds the whole core.
-    ":core:contract" to setOf(":core:application", ":shared"),
+    ":core:contract" to setOf(":core:application", ":shared", "com.arkivanov.mvikotlin:mvikotlin"),
 )
 
 abstract class CheckBoundariesTask : DefaultTask() {
@@ -58,97 +57,102 @@ abstract class CheckBoundariesTask : DefaultTask() {
 
     @TaskAction
     fun verify() {
-        val root = File(rootPath.get())
-        val layerMap = allowedLayers.get()
+        val problems = unregisteredModules.get().map { "$it has no boundary policy" } +
+            cycles() +
+            edges() +
+            coreProblems() +
+            appSourcesMissing.get().map { "$it has no sources, so nothing is checked" } +
+            screenProblems(androidScreenSources.files, androidDisk) +
+            screenProblems(macosScreenSources.files, macosDisk)
+        if (problems.isNotEmpty()) throw GradleException(problems.joinToString("\n"))
+    }
+
+    /** A cycle in the allowlist would permit mutual dependencies before both edges are used. */
+    private fun cycles(): List<String> {
+        val policy = allowedLayers.get()
         val problems = mutableListOf<String>()
-
-        for (path in unregisteredModules.get()) problems += "$path has no boundary policy"
-
-        // A cycle in the allowlist would permit mutual dependencies before both edges are used.
         val checked = mutableSetOf<String>()
-        fun checkPath(path: String, parents: List<String>) {
+        fun follow(path: String, parents: List<String>) {
             if (path in parents) {
                 problems += "Cyclic module policy: " + (parents + path).joinToString(" -> ")
             } else if (checked.add(path)) {
-                for (dependency in layerMap.getValue(path)) {
-                    if (dependency in layerMap) checkPath(dependency, parents + path)
-                }
+                policy.getValue(path).filter { it in policy }.forEach { follow(it, parents + path) }
             }
         }
-        for (path in layerMap.keys) checkPath(path, emptyList())
+        for (path in policy.keys) follow(path, emptyList())
+        return problems
+    }
 
-        for ((path, found) in declaredDependencies.get()) {
-            for (extra in found - layerMap.getValue(path)) {
-                problems += "$path must not depend on $extra"
-            }
-        }
+    private fun edges() = declaredDependencies.get().flatMap { (path, found) ->
+        (found - allowedLayers.get().getValue(path)).map { "$path must not depend on $it" }
+    }
 
-        val wordless = setOf(":core:domain", ":core:application", ":core:presentation", ":feature:editor", ":feature:inbox")
-        val words = Regex("\"[^\"\\n]*[а-яёА-ЯЁ]")
-        val platformImport = Regex("""(?m)^\s*import\s+(androidx?|java|javax|platform|kotlinx\.cinterop)\.""")
+    private fun coreProblems(): List<String> {
         val classes = mutableMapOf<String, String>()
-        for (file in coreSources.files) {
-            val invariant = file.invariantSeparatorsPath
-            val rel = file.relativeTo(root).invariantSeparatorsPath
-            val modulePath = ":" + rel.substringBefore("/src/").replace("/", ":")
-            val common = "/commonMain/" in invariant
-            // Unicode normalization is the only thing the rules need from a platform.
-            if (!common && !(modulePath == ":core:domain" && file.name.startsWith("Unicode."))) {
-                problems += "$modulePath must not have platform code: ${file.name}"
+        return coreSources.files.flatMap { file ->
+            val rel = file.relativeTo(File(rootPath.get())).invariantSeparatorsPath
+            val module = ":" + rel.substringBefore("/src/").replace("/", ":")
+            if ("/commonMain/" in file.invariantSeparatorsPath) {
+                // Two such files make one JVM class, which breaks the Android build.
+                val name = file.useLines { it.first() }.removePrefix("package ") + "." + file.name
+                val twin = classes.put(name, module)?.let { "$name exists in $it and $module" }
+                commonProblems(module, rel, file.readText()) + listOfNotNull(twin)
+            } else {
+                // Unicode normalization is the only thing the rules need from a platform.
+                val allowed = module == ":core:domain" && file.name.startsWith("Unicode.")
+                if (allowed) emptyList() else listOf("$module must not have platform code: ${file.name}")
             }
-            if (!common) continue
-            val source = file.readText()
-            platformImport.find(source)?.let { problems += "$rel has a platform import: ${it.value.trim()}" }
-            if (modulePath in wordless && source.contains(words)) {
-                problems += "$modulePath must not have texts for the user: ${file.name}"
-            }
-            // Two such files make one JVM class, which breaks the Android build.
-            val name = file.useLines { it.first() }.removePrefix("package ") + "." + file.name
-            classes.put(name, modulePath)?.let { problems += "$name exists in $it and $modulePath" }
         }
+    }
 
-        for (missing in appSourcesMissing.get()) {
-            problems += "$missing has no sources, so nothing is checked"
+    private fun commonProblems(module: String, rel: String, source: String) = listOfNotNull(
+        platformImport.find(source)?.let { "$rel has a platform import: ${it.value.trim()}" },
+        literal.findAll(source.replace(compilerMessage, ""))
+            .firstOrNull { module in wordless && phrase.containsMatchIn(it.groupValues[1]) }
+            ?.let { "$rel must leave its texts to the resources: ${it.value}" },
+    )
+
+    private fun screenProblems(files: Set<File>, disk: Regex) = files.flatMap { file ->
+        val rel = file.relativeTo(File(rootPath.get())).invariantSeparatorsPath
+        file.readLines().flatMapIndexed { i, line ->
+            val code = line.substringBefore("//")
+            listOfNotNull(
+                (disk.find(code) ?: bypass.find(code))?.let { "leave ${it.value} to the folder files" },
+                orders.find(code)?.let { "ask a controller instead of ${it.value}" },
+                commands.find(code)?.let { "send an intent instead of ${it.value}" },
+                queues.find(code)?.takeIf { rel !in writers }?.let { "not have a queue of its own" },
+            ).map { "$rel:${i + 1} must $it" }
         }
+    }
 
-        val bypass = Regex("\\b(own|store|browser)[?!]?\\.vault\\b")
-        val queues = Regex("\\bExecutors\\.|\\bDispatchQueue\\(label")
+    private companion object {
+        val wordless = setOf(":core:domain", ":core:application", ":core:presentation", ":feature:editor", ":feature:inbox")
+
+        // A phrase in any language belongs to the resources of :shared or of an app. Identifiers and formats have no spaces.
+        val literal = Regex(""""((?:\\.|[^"\\\n])*)"""")
+        val phrase = Regex("""\p{L}{2,}[,;:]? \p{L}{2,}|\p{IsCyrillic}""")
+        val compilerMessage = Regex("""@(?:RequiresOptIn|Deprecated)\([^)]*\)""")
+        val platformImport = Regex("""(?m)^\s*import\s+(androidx?|java|javax|platform|kotlinx\.cinterop)\.""")
+
+        val bypass = Regex("""\b(own|store|browser)[?!]?\.vault\b""")
+        val queues = Regex("""\bExecutors\.|\bDispatchQueue\(label""")
         val writers = setOf("macosApp/Sources/Axonory/ui/Writer.swift")
-        val commands = Regex("\\bRunsCommands\\b|\\bnotes[?!]*\\.(create|rename)\\(")
-        val orders = Regex("\\beditor\\.session\\.(?!home\\()\\w+\\(|\\beditor\\.session\\.(window|desk)\\b")
-
+        val commands = Regex("""\b(RunsCommands|FeatureModule)\b|\bnotes[?!]*\.(create|rename)\(""")
+        val orders = Regex("""\beditor\.session\.(?!home\()\w+\(|\beditor\.session\.(window|desk)\b""")
         val androidDisk = Regex(
-            "\\b(WorkingVault|WorkingFiles|PrivateFiles|FolderFiles|AndroidViewModel|ContentResolver|contentResolver|" +
-                "DocumentsContract|SharedPreferences|getSharedPreferences|java\\.io|java\\.nio|com\\.ifyou\\.axonory\\.(storage|sample|android\\.storage))\\b",
+            """\b(WorkingVault|WorkingFiles|PrivateFiles|FolderFiles|AndroidViewModel|ContentResolver|contentResolver|""" +
+                """DocumentsContract|SharedPreferences|getSharedPreferences|java\.io|java\.nio|""" +
+                """com\.ifyou\.axonory\.(storage|sample|android\.storage))\b""",
         )
         val macosDisk = Regex(
-            "\\b(WorkingVault|WorkingFiles|PrivateFiles|FolderFiles|FileManager|FileHandle|LocalVault|contentsOf(File)?|write\\(to)\\b",
+            """\b(WorkingVault|WorkingFiles|PrivateFiles|FolderFiles|FileManager|FileHandle|LocalVault|contentsOf(File)?|write\(to)\b""",
         )
-
-        fun scan(files: Set<File>, disk: Regex) {
-            for (file in files) {
-                val rel = file.relativeTo(root).invariantSeparatorsPath
-                file.readLines().forEachIndexed { i, line ->
-                    val code = line.substringBefore("//")
-                    val place = "$rel:${i + 1}"
-                    (disk.find(code) ?: bypass.find(code))?.let { problems += "$place must leave ${it.value} to the folder files" }
-                    orders.find(code)?.let { problems += "$place must ask a controller instead of ${it.value}" }
-                    commands.find(code)?.let { problems += "$place must send an intent instead of ${it.value}" }
-                    if (rel !in writers && queues.containsMatchIn(code)) problems += "$place must not have a queue of its own"
-                }
-            }
-        }
-
-        scan(androidScreenSources.files, androidDisk)
-        scan(macosScreenSources.files, macosDisk)
-
-        if (problems.isNotEmpty()) throw GradleException(problems.joinToString("\n"))
     }
 }
 
 val androidScreens = fileTree("androidApp/src/main/kotlin") {
-    include("**/*.kt", "**/*.swift")
-    exclude("**/files/**", "tests/**", "build/**", "Package.swift")
+    include("**/*.kt")
+    exclude("**/files/**")
 }
 val macosScreens = fileTree("macosApp/Sources/Axonory") {
     include("**/*.swift")

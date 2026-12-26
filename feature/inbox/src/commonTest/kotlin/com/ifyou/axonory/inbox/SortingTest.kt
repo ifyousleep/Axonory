@@ -6,6 +6,8 @@ import com.ifyou.axonory.knowledge.knowledgeIndex
 import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.views.Backlog
+import com.ifyou.axonory.window.Opened
+import com.ifyou.axonory.window.WindowState
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -19,14 +21,12 @@ class SortingTest {
         inboxPreview = "thought".takeIf { type == "note" },
     )
 
-    private val context = object : InboxContext {
-        override val scope = "Forest"
-        override val portable = true
-        override val board = Backlog(
-            knowledgeIndex(listOf(note(scope, "project"), note("Garden", "project"), note("entry", "note"))),
-            scope,
-        )
-    }
+    private val scope = "Forest"
+    private val context = WindowState(
+        vault = Opened("vault", "Vault", portable = true, working = true),
+        scope = scope,
+        board = Backlog(knowledgeIndex(listOf(note(scope, "project"), note("Garden", "project"), note("entry", "note"))), scope),
+    )
 
     @Test fun rememberedReceiverMustStillExist() {
         fun suggested(last: String) = Sorting(context, InboxState(receiver = last)).review("entry").project

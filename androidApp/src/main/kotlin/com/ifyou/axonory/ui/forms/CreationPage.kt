@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -26,16 +24,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.error
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -43,87 +34,42 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.aboveBar
-import com.ifyou.axonory.designsystem.path
+import com.ifyou.axonory.forms.Filling
 import com.ifyou.axonory.forms.Form
 import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.forms.ProjectFlaw
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.texts.text
-import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.common.AppIcon
 import com.ifyou.axonory.ui.common.Banner
 import com.ifyou.axonory.ui.common.BottomAction
 import com.ifyou.axonory.ui.common.ConfirmLeave
 import com.ifyou.axonory.ui.common.Notice
 import com.ifyou.axonory.ui.common.Options
+import com.ifyou.axonory.ui.common.Picker
 import com.ifyou.axonory.ui.common.ScreenTopBar
 import com.ifyou.axonory.ui.common.Tone
 import com.ifyou.axonory.ui.common.inset
-import com.ifyou.axonory.ui.projects.Picker
 import com.ifyou.axonory.ui.projects.receivers
-
-/** A file without properties: a new note or another path for the open one. */
-@Composable
-internal fun PathScreen(editor: Editor, form: Form) {
-    val moving = form.kind is FormKind.Move
-    val enabled = !editor.busy
-    val filling = editor.forms.filling(form)
-    val refused = editor.forms.refused
-    val problem = refused ?: filling.flaws.file?.text
-    val proposed = rememberSaveable(form.id) { form.name }
-    var confirm by rememberSaveable { mutableStateOf(false) }
-    fun close() {
-        if (enabled) if (form.name != proposed) confirm = true else editor.forms.close()
-    }
-    NavigationBackHandler(
-        state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
-        onBackCompleted = ::close,
-    )
-    if (confirm) ConfirmLeave(stringResource(R.string.form_path_leave_body), { confirm = false }, editor.forms::close)
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(refused) { focus.requestFocus() }
-    Column(Modifier.fillMaxSize().aboveBar()) {
-        ScreenTopBar(
-            stringResource(if (moving) R.string.form_move_title else R.string.form_new_note_title),
-            enabled,
-            close = true,
-            back = ::close,
-        )
-        Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(Space.l),
-            verticalArrangement = Arrangement.spacedBy(Space.l),
-        ) {
-            OutlinedTextField(
-                editor.forms.path, { editor.forms.type(form, it) },
-                Modifier.fillMaxWidth().focusRequester(focus), readOnly = !enabled, label = {
-                    Text(stringResource(R.string.form_path_label))
-                },
-                isError = problem != null, singleLine = true,
-                shape = MaterialTheme.shapes.medium,
-                supportingText = problem?.let { { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) } },
-                keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { editor.forms.submit() }),
-            )
-            Button(editor.forms::submit, enabled = enabled && filling.ready) {
-                Text(stringResource(if (moving) R.string.action_apply else R.string.form_create_note))
-            }
-            Text(
-                stringResource(if (moving) R.string.form_move_hint else R.string.form_new_note_hint),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
 
 /** A new task, note or project. It stays until the core has confirmed the file. */
 @Composable
-internal fun CreationScreen(editor: Editor, form: Form) {
+internal fun CreationPage(
+    state: FormState,
+    /** Projects that can take what is created. */
+    receivers: List<String>,
+    busy: Boolean,
+    actions: FormActions,
+) {
+    val form = state.form
+    val filling = state.filling
+    val refused = state.refused.orEmpty()
     val task = form.kind == FormKind.Task
     val note = form.kind == FormKind.Note
     var confirm by rememberSaveable { mutableStateOf(false) }
     fun close() {
-        if (editor.busy) return
-        if (form.title.isNotEmpty() || form.custom != null) confirm = true else editor.forms.close()
+        if (busy) return
+        if (form.title.isNotEmpty() || form.custom != null) confirm = true else actions.close()
     }
     NavigationBackHandler(
         state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
@@ -132,26 +78,22 @@ internal fun CreationScreen(editor: Editor, form: Form) {
     if (confirm) {
         ConfirmLeave(stringResource(R.string.form_create_leave_body), { confirm = false }) {
             confirm = false
-            editor.forms.close()
+            actions.close()
         }
     }
-    val filling = editor.forms.filling(form)
     val made = filling.made
     val flaws = filling.flaws
-    val refused = editor.forms.refused.orEmpty()
-    val enabled = !editor.busy && made == null
-    val board = editor.session.board
-    val receivers = remember(board) { board?.receivers.orEmpty() }
+    val enabled = !busy && made == null
     var choose by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     if (choose) {
         Picker(stringResource(R.string.task_project_label), receivers, form.project, { it }, { choose = false }) { project ->
-            editor.forms.edit(form) { it.copy(project = project) }
+            actions.edit { it.copy(project = project) }
         }
     }
     val submit: @Composable (Modifier) -> Unit = { modifier ->
         if (made != null) {
-            Button({ editor.forms.open(made) }, modifier, enabled = !editor.busy) {
+            Button({ actions.open(made) }, modifier, enabled = !busy) {
                 Text(
                     stringResource(
                         when {
@@ -166,7 +108,7 @@ internal fun CreationScreen(editor: Editor, form: Form) {
         } else {
             Button({
                 focus.clearFocus()
-                editor.forms.submit()
+                actions.submit()
             }, modifier, enabled = enabled && filling.ready) {
                 Text(
                     stringResource(
@@ -199,7 +141,7 @@ internal fun CreationScreen(editor: Editor, form: Form) {
                             else -> R.string.form_new_project_title
                         },
                     ),
-                    !editor.busy,
+                    !busy,
                     close = true,
                     back = ::close,
                 )
@@ -235,7 +177,7 @@ internal fun CreationScreen(editor: Editor, form: Form) {
                     }
                 }
                 OutlinedTextField(
-                    form.title, { text -> editor.forms.edit(form) { it.copy(title = text) } }, Modifier.fillMaxWidth(),
+                    form.title, { text -> actions.edit { it.copy(title = text) } }, Modifier.fillMaxWidth(),
                     enabled = enabled, singleLine = true,
                     shape = MaterialTheme.shapes.medium,
                     label = { Text(stringResource(if (task || note) R.string.inbox_title_label else R.string.vault_name_label)) },
@@ -248,11 +190,11 @@ internal fun CreationScreen(editor: Editor, form: Form) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Options(Priority.entries.map { it.token }, form.priority?.ordinal ?: -1, enabled) { index ->
-                        editor.forms.edit(form) { it.copy(priority = Priority.entries[index]) }
+                        actions.edit { it.copy(priority = Priority.entries[index]) }
                     }
                 }
                 OutlinedTextField(
-                    form.name, { text -> editor.forms.edit(form) { it.copy(custom = text) } }, Modifier.fillMaxWidth(),
+                    form.name, { text -> actions.edit { it.copy(custom = text) } }, Modifier.fillMaxWidth(),
                     enabled = enabled, singleLine = true,
                     shape = MaterialTheme.shapes.medium,
                     label = { Text(stringResource(R.string.form_path_label)) },

@@ -1,0 +1,169 @@
+package com.ifyou.axonory.ui.vault
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.ifyou.axonory.R
+import com.ifyou.axonory.designsystem.BlockRow
+import com.ifyou.axonory.designsystem.Space
+import com.ifyou.axonory.designsystem.attention
+import com.ifyou.axonory.designsystem.end
+import com.ifyou.axonory.designsystem.path
+import com.ifyou.axonory.designsystem.reading
+import com.ifyou.axonory.files.Demo
+import com.ifyou.axonory.forms.FormKind
+import com.ifyou.axonory.texts.problems
+import com.ifyou.axonory.ui.Editor
+import com.ifyou.axonory.ui.ReadingNotice
+import com.ifyou.axonory.ui.ReturnFocus
+import com.ifyou.axonory.ui.common.AppIcon
+import com.ifyou.axonory.ui.common.BEHIND_FAB
+import com.ifyou.axonory.ui.common.EmptyState
+import com.ifyou.axonory.ui.common.Heading
+import com.ifyou.axonory.ui.common.PageTitle
+import com.ifyou.axonory.ui.common.Tone
+import com.ifyou.axonory.ui.common.container
+import com.ifyou.axonory.ui.common.content
+import com.ifyou.axonory.ui.common.inset
+import com.ifyou.axonory.ui.common.tint
+import com.ifyou.axonory.ui.inbox.inboxRows
+import com.ifyou.axonory.ui.notes.BEFORE_FILES
+import com.ifyou.axonory.ui.notes.FolderActions
+import com.ifyou.axonory.ui.notes.FolderState
+import com.ifyou.axonory.ui.notes.files
+import com.ifyou.axonory.ui.projects.projects
+import com.ifyou.axonory.ui.titleRes
+import com.ifyou.axonory.views.Backlog
+import com.ifyou.axonory.window.Area
+
+/** The list of the chosen area: the Inbox, the projects or a folder. */
+@Composable
+internal fun AreaScreen(editor: Editor, area: Area) {
+    val enabled = !editor.busy
+    val navigator = editor.navigator
+    val session = editor.session
+    if (area == Area.FILES) {
+        val doc = editor.notes.document
+        val folder = FolderState(
+            session.folder,
+            session.rows,
+            session.listed,
+            demo = session.storage is Demo,
+            working = session.own != null,
+            open = doc?.id?.path,
+            changed = doc != null && editor.notes.status.own,
+            back = editor.returning,
+        )
+        return FolderPage(
+            folder,
+            enabled,
+            remember(editor) {
+                FolderActions(navigator::browse, navigator::open, editor.vaults::openExample)
+            },
+        )
+    }
+    val list = rememberLazyListState()
+    val board = session.board
+    if (board == null) {
+        AreaPage(area, null, list) {
+            item {
+                val reading = session.reading
+                if (reading != null) {
+                    ReadingNotice(reading, navigator::stop, navigator::resume)
+                } else {
+                    UnreadArea(session.problem, enabled, { navigator.turn(area) }, navigator::open)
+                }
+            }
+        }
+    } else if (area == Area.INBOX) {
+        AreaPage(area, board.inbox.size, list) {
+            if (board.blank) {
+                item {
+                    FirstStep(session.own?.location, enabled, { editor.forms.propose(FormKind.Project) }, editor.inbox::startThought)
+                }
+            } else if (board.inbox.isEmpty()) {
+                item { EmptyState(R.drawable.inbox, stringResource(R.string.inbox_all_sorted)) }
+            }
+            inboxRows(board.inbox, enabled) { navigator.openEntry(it.expected.noteId) }
+            problems(board, enabled, navigator::open)
+        }
+    } else {
+        AreaPage(area, board.projects.count(board::hasDescription), list) {
+            projects(board, enabled, navigator::openProject, navigator::openLoose)
+            problems(board, enabled, navigator::open)
+        }
+    }
+}
+
+@Composable
+private fun AreaPage(area: Area, count: Int?, list: LazyListState, content: LazyListScope.() -> Unit) = LazyColumn(
+    Modifier.fillMaxSize(),
+    list,
+    contentPadding = PaddingValues(bottom = BEHIND_FAB),
+    verticalArrangement = Arrangement.spacedBy(Space.joint),
+) {
+    item { PageTitle(stringResource(area.titleRes), count) }
+    content()
+    end()
+}
+
+@Composable
+private fun FolderPage(state: FolderState, enabled: Boolean, actions: FolderActions) {
+    val list = rememberLazyListState()
+    val focus = remember { FocusRequester() }
+    ReturnFocus(state.back, list, focus, { name -> "/$name" }) { name ->
+        state.rows.indexOfFirst { it.item.name == name }.takeIf { it >= 0 }?.plus(BEFORE_FILES)
+    }
+    AreaPage(Area.FILES, null, list) { files(state, enabled, focus, actions) }
+}
+
+/** The lists could not be read. The note that stopped them can be opened and corrected. */
+@Composable
+private fun UnreadArea(problem: String?, enabled: Boolean, again: () -> Unit, open: (String) -> Unit) {
+    Row(inset, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+        Button(again, enabled = enabled) { Text(stringResource(R.string.action_retry_read)) }
+        if (problem != null) {
+            OutlinedButton({ open(problem) }, enabled = enabled) { Text("${stringResource(R.string.inbox_open_action)} $problem") }
+        }
+    }
+}
+
+/** Notes that stand in no list until their files are corrected. */
+private fun LazyListScope.problems(board: Backlog, enabled: Boolean, open: (String) -> Unit) {
+    if (board.problems.isNotEmpty()) item { Heading(stringResource(R.string.vault_problems_heading)) }
+    itemsIndexed(board.problems) { index, row ->
+        BlockRow(
+            index,
+            board.problems.size,
+            inset,
+            { open(row.path) },
+            enabled && row.opens,
+            Tone.ATTENTION.container,
+        ) {
+            AppIcon(R.drawable.warning, tint = MaterialTheme.attention.color)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(row.title, style = MaterialTheme.typography.titleMedium, color = Tone.ATTENTION.content)
+                Text(row.text + "\n" + row.path, style = MaterialTheme.typography.bodySmall, color = Tone.ATTENTION.content)
+            }
+            if (row.opens) AppIcon(R.drawable.next, tint = Tone.ATTENTION.content)
+        }
+    }
+}

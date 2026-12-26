@@ -2,13 +2,13 @@ package com.ifyou.axonory.window
 
 import com.ifyou.axonory.cards.CardIntent
 import com.ifyou.axonory.cards.CardStore
+import com.ifyou.axonory.contract.Disk
+import com.ifyou.axonory.contract.Forest
+import com.ifyou.axonory.contract.Shelf
+import com.ifyou.axonory.contract.TestWindow
 import com.ifyou.axonory.forms.FormIntent
 import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.forms.FormStore
-import com.ifyou.axonory.inbox.InboxIntent
-import com.ifyou.axonory.inbox.InboxState
-import com.ifyou.axonory.inbox.Review
-import com.ifyou.axonory.inbox.store.InboxStore
 import com.ifyou.axonory.trash.TrashIntent
 import com.ifyou.axonory.trash.TrashState
 import com.ifyou.axonory.trash.TrashStore
@@ -24,7 +24,6 @@ class PartingTest {
     private lateinit var window: TestWindow
     private lateinit var trash: TrashStore
     private lateinit var cards: CardStore
-    private lateinit var inbox: InboxStore
     private lateinit var forms: FormStore
 
     private fun open(columns: Boolean) {
@@ -35,15 +34,11 @@ class PartingTest {
         }
         trash = TrashStore(window.store)
         cards = CardStore(window.store)
-        inbox = InboxStore(window.store)
-        forms = FormStore(window.store, cards, inbox, "Без названия")
+        forms = FormStore(window.store, cards, { null }, "Без названия")
     }
 
     private fun begin() {
         val home = window.board.description("Дом")!!.version
-        inbox.accept(InboxIntent.Compose(true))
-        inbox.accept(InboxIntent.Type("ещё мысль"))
-        inbox.accept(InboxIntent.Edit("a", Review(title = "Полив")))
         forms.accept(FormIntent.Propose(FormKind.Task, "Полив", null, null))
         trash.accept(TrashIntent.Ask(home))
         window.desk.settle()
@@ -54,7 +49,6 @@ class PartingTest {
     private fun assertNothingLeft() {
         assertEquals(TrashState(), trash.state)
         assertNull(cards.state.asking)
-        assertEquals(InboxState(), inbox.state)
         assertNull(forms.state.form)
         assertNull(forms.state.refused)
         assertEquals(emptyList<String>(), forms.state.folders.paths)
@@ -119,6 +113,5 @@ class PartingTest {
         )
         assertNotNull(trash.state.removing)
         assertNotNull(forms.state.form)
-        assertEquals("ещё мысль", inbox.state.thought.text)
     }
 }

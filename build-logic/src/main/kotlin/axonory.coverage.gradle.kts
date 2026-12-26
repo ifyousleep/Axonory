@@ -6,10 +6,10 @@ import org.gradle.testing.jacoco.tasks.JacocoReport
 private val minimumLines = mapOf(
     ":core:domain" to 99,
     ":core:application" to 83,
-    ":core:presentation" to 93,
+    ":core:presentation" to 94,
     ":core:data" to 97,
     ":feature:editor" to 81,
-    ":feature:inbox" to 76,
+    ":feature:inbox" to 100,
     ":shared" to 57,
 )
 
@@ -18,7 +18,7 @@ if (providers.gradleProperty("coverage").isPresent) {
     for ((path, percent) in minimumLines) {
         project(path) {
             apply(plugin = "jacoco")
-            extensions.configure<JacocoPluginExtension> { toolVersion = "0.8.14" }
+            extensions.configure<JacocoPluginExtension> { toolVersion = "0.8.16" }
             val report = tasks.register<JacocoReport>("coreCoverage") {
                 dependsOn("jvmTest")
                 executionData(layout.buildDirectory.file("jacoco/jvmTest.exec"))

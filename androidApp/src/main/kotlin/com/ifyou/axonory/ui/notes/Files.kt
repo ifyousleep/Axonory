@@ -19,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -41,9 +42,8 @@ import com.ifyou.axonory.designsystem.IconPlate
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.attention
 import com.ifyou.axonory.designsystem.path
-import com.ifyou.axonory.files.Demo
 import com.ifyou.axonory.texts.FileRow
-import com.ifyou.axonory.ui.Editor
+import com.ifyou.axonory.ui.Returning
 import com.ifyou.axonory.ui.common.AppIcon
 import com.ifyou.axonory.ui.common.EmptyState
 import com.ifyou.axonory.ui.common.RowText
@@ -51,70 +51,95 @@ import com.ifyou.axonory.ui.common.StatusPill
 import com.ifyou.axonory.ui.common.container
 import com.ifyou.axonory.ui.common.inset
 import com.ifyou.axonory.ui.common.tint
+import com.ifyou.axonory.vault.Item
 import com.ifyou.axonory.vault.Paths
 
-internal fun LazyListScope.notes(editor: Editor, focus: FocusRequester) {
-    val enabled = !editor.busy
-    val folder = editor.session.folder
-    val rows = editor.session.rows
+/** The open folder of the vault. */
+@Immutable
+internal class FolderState(
+    val path: String,
+    val rows: List<FileRow>,
+    /** False when the folder could not be read, so that it is not shown as empty. */
+    val listed: Boolean,
+    /** The demo offers a vault with an example, a working one its own first note. */
+    val demo: Boolean,
+    val working: Boolean,
+    /** The file that is open beside the list, and whether its text differs from the disk. */
+    val open: String?,
+    val changed: Boolean,
+    val back: Returning,
+)
+
+/** What the list of files asks for. */
+@Immutable
+internal class FolderActions(val browse: (folder: String) -> Unit = {}, val open: (Item) -> Unit = {}, val sample: () -> Unit = {})
+
+/** The title and the folder come before the files. */
+internal const val BEFORE_FILES = 2
+
+internal fun LazyListScope.files(state: FolderState, enabled: Boolean, focus: FocusRequester, actions: FolderActions) {
+    val folder = state.path
+    val rows = state.rows
     item(key = "/") {
-        if (editor.session.storage is Demo) {
-            FilledTonalButton({ editor.vaults.openExample() }, inset, enabled) {
+        if (state.demo) {
+            FilledTonalButton(actions.sample, inset, enabled) {
                 Text(stringResource(R.string.welcome_create_sample))
             }
         }
         if (folder.isNotEmpty()) {
-            Trail(folder, enabled, editor.navigator::browse)
+            Trail(folder, enabled, actions.browse)
             val parent = Paths.parent(folder)
             val parentLabel = parent.substringAfterLast('/').ifEmpty { stringResource(R.string.area_files) }
-            BlockRow(0, 1, inset.padding(bottom = Space.s), { editor.navigator.browse(parent) }, enabled) {
+            BlockRow(0, 1, inset.padding(bottom = Space.s), { actions.browse(parent) }, enabled) {
                 AppIcon(R.drawable.back, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 RowText(stringResource(R.string.notes_up), parentLabel)
             }
         }
         when {
-            !editor.session.listed -> Button({ editor.navigator.browse(folder) }, inset.padding(vertical = Space.s), enabled) {
+            !state.listed -> Button({ actions.browse(folder) }, inset.padding(vertical = Space.s), enabled) {
                 Text(stringResource(R.string.action_retry_read))
             }
 
-            editor.session.files.isEmpty() -> EmptyState(
+            rows.isEmpty() -> EmptyState(
                 R.drawable.folder,
                 stringResource(R.string.notes_empty_folder),
-                subtitle = if (editor.session.own != null) stringResource(R.string.notes_empty_folder_add).trim() else null,
+                subtitle = if (state.working) stringResource(R.string.notes_empty_folder_add).trim() else null,
             )
         }
     }
     itemsIndexed(rows, key = { _, row -> "/" + row.item.name }) { index, row ->
+        val open = state.open == Paths.child(folder, row.item.name)
         FileLine(
-            editor,
             row,
             index,
             rows.size,
             enabled,
-            if (row.item.name ==
-                editor.session.origin
-            ) {
-                Modifier.focusRequester(focus)
-            } else {
-                Modifier
-            },
+            active = open || state.back.revealed == row.item.name,
+            draft = if (open) state.changed else row.item.hasDraft,
+            open = { actions.open(row.item) },
+            modifier = if (row.item.name == state.back.origin) Modifier.focusRequester(focus) else Modifier,
         )
     }
 }
 
 @Composable
-private fun FileLine(editor: Editor, row: FileRow, index: Int, count: Int, enabled: Boolean, modifier: Modifier) {
+private fun FileLine(
+    row: FileRow,
+    index: Int,
+    count: Int,
+    enabled: Boolean,
+    active: Boolean,
+    draft: Boolean,
+    open: () -> Unit,
+    modifier: Modifier,
+) {
     val file = row.item
-    val open = editor.notes.document?.id?.path == Paths.child(editor.session.folder, file.name)
-    val shown = editor.session.revealed == file.name
-    val active = open || shown
-    val draft = if (open) editor.notes.status.own else file.hasDraft
     val folderCd = if (file.directory) stringResource(R.string.notes_folder_cd) else null
     BlockRow(
         index,
         count,
         inset.then(modifier).semantics { if (active) selected = true },
-        { editor.navigator.open(file) },
+        open,
         enabled,
         if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
     ) {

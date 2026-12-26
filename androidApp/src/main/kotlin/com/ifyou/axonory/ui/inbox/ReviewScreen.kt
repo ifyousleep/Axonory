@@ -1,0 +1,264 @@
+package com.ifyou.axonory.ui.inbox
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
+import com.ifyou.axonory.R
+import com.ifyou.axonory.designsystem.Panel
+import com.ifyou.axonory.designsystem.Space
+import com.ifyou.axonory.designsystem.aboveBar
+import com.ifyou.axonory.designsystem.path
+import com.ifyou.axonory.designsystem.reading
+import com.ifyou.axonory.inbox.Review
+import com.ifyou.axonory.knowledge.Priority
+import com.ifyou.axonory.texts.text
+import com.ifyou.axonory.trash.TrashIntent
+import com.ifyou.axonory.ui.Editor
+import com.ifyou.axonory.ui.Lasting
+import com.ifyou.axonory.ui.Unread
+import com.ifyou.axonory.ui.common.Banner
+import com.ifyou.axonory.ui.common.BottomAction
+import com.ifyou.axonory.ui.common.CardMenu
+import com.ifyou.axonory.ui.common.ConfirmLeave
+import com.ifyou.axonory.ui.common.Options
+import com.ifyou.axonory.ui.common.ScreenTopBar
+import com.ifyou.axonory.ui.projects.receivers
+import com.ifyou.axonory.vault.Version
+import com.ifyou.axonory.views.InboxRow
+import com.ifyou.axonory.workflow.Classification
+
+@Composable
+internal fun ReviewScreen(editor: Editor, id: String) {
+    val board = editor.session.board
+    val row = board?.inbox?.find { it.expected.noteId == id }
+    val sorting = editor.inbox.sorting
+    val current = ReviewState(
+        row,
+        sorting.review(id),
+        remember(board) { board?.receivers.orEmpty() },
+        name = row?.let(sorting::name).orEmpty(),
+        flaw = row?.let(sorting::flaw)?.text,
+        filled = editor.inbox.filled(id),
+        complete = sorting.command(id) != null,
+        message = editor.message,
+    )
+    val actions = remember(editor, id) {
+        ReviewActions(
+            edit = { change -> editor.inbox.edit(id, change) },
+            file = { editor.inbox.file(id) },
+            leave = { editor.inbox.leave(id) },
+            openFile = editor.navigator::openFile,
+            reveal = editor.navigator::reveal,
+            delete = { editor.trash.send(TrashIntent.Ask(it)) },
+        )
+    }
+    Lasting(current.takeIf { editor.inbox.entry == id }) { state, live ->
+        ReviewPage(state, live && !editor.busy, actions) {
+            // A retry waits until the running command has ended.
+            if (editor.session.reading != null || !editor.busy) Unread(editor.session.reading, !editor.busy, editor.navigator)
+        }
+    }
+}
+
+/** An entry of the Inbox and what is typed for it. */
+@Immutable
+internal class ReviewState(
+    val row: InboxRow?,
+    val review: Review,
+    /** Projects that can take it. */
+    val receivers: List<String>,
+    /** The file name and what is wrong with it. */
+    val name: String,
+    val flaw: String?,
+    /** Something was typed, so leaving asks first. */
+    val filled: Boolean,
+    /** The entry can be filed as it stands. */
+    val complete: Boolean,
+    val message: String,
+)
+
+/** What the review of an entry asks for. */
+@Immutable
+internal class ReviewActions(
+    val edit: ((Review) -> Review) -> Unit = {},
+    val file: () -> Unit = {},
+    val leave: () -> Unit = {},
+    val openFile: () -> Unit = {},
+    val reveal: (path: String) -> Unit = {},
+    val delete: (Version) -> Unit = {},
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReviewPage(state: ReviewState, enabled: Boolean, actions: ReviewActions, unread: @Composable () -> Unit) {
+    val row = state.row
+    val review = state.review
+    val edit = actions.edit
+    var confirm by rememberSaveable { mutableStateOf(false) }
+    var choose by remember { mutableStateOf(false) }
+    fun close() {
+        if (!enabled) return
+        if (state.filled) confirm = true else actions.leave()
+    }
+    NavigationBackHandler(
+        state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
+        onBackCompleted = ::close,
+    )
+    if (confirm) {
+        ConfirmLeave(stringResource(R.string.inbox_review_leave_body), { confirm = false }) {
+            confirm = false
+            actions.leave()
+        }
+    }
+    val scroll = rememberScrollState()
+    val manager = LocalFocusManager.current
+    LaunchedEffect(state.message) {
+        if (state.message.isNotEmpty()) {
+            manager.clearFocus()
+            scroll.scrollTo(0)
+        }
+    }
+    val task = review.kind == Classification.TASK
+    val ready = enabled && state.complete
+    val submit: @Composable (Modifier) -> Unit = { modifier ->
+        Button(actions.file, modifier, enabled = ready) {
+            Text(stringResource(if (task) R.string.inbox_make_task else R.string.inbox_make_note))
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().aboveBar()) {
+        val compact = maxHeight < 250.dp && WindowInsets.isImeVisible
+        Column(Modifier.fillMaxSize()) {
+            if (!compact) {
+                ScreenTopBar(stringResource(R.string.inbox_review_title), enabled, actions = {
+                    if (row != null) {
+                        CardMenu(stringResource(R.string.inbox_delete_entry), enabled, { actions.reveal(row.expected.address.path) }) {
+                            actions.delete(row.expected)
+                        }
+                    }
+                }, back = ::close)
+            }
+            Column(
+                Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = Space.l, vertical = Space.s),
+                verticalArrangement = Arrangement.spacedBy(Space.m),
+            ) {
+                if (compact) TextButton(::close, enabled = enabled) { Text(stringResource(R.string.action_back)) }
+                if (state.message.isNotEmpty()) Banner(state.message)
+                if (row == null) {
+                    unread()
+                    return@Column
+                }
+                Panel {
+                    Text(row.text, style = MaterialTheme.typography.reading)
+                    TextButton(actions.openFile, enabled = enabled, contentPadding = PaddingValues(horizontal = Space.s)) {
+                        Text(stringResource(R.string.action_open_file))
+                    }
+                }
+                Options(
+                    listOf(stringResource(R.string.inbox_kind_task), stringResource(R.string.inbox_kind_note)),
+                    if (task) 0 else 1,
+                    enabled,
+                ) { index ->
+                    edit { it.copy(kind = if (index == 0) Classification.TASK else Classification.NOTE) }
+                }
+                val receivers = state.receivers
+                Box {
+                    OutlinedButton({
+                        choose = true
+                    }, Modifier.fillMaxWidth(), enabled = enabled && receivers.isNotEmpty(), shape = MaterialTheme.shapes.medium) {
+                        Text(
+                            stringResource(R.string.inbox_project_prefix, review.project ?: stringResource(R.string.inbox_select_project)),
+                            Modifier.weight(1f),
+                        )
+                        Icon(painterResource(R.drawable.expand), null)
+                    }
+                    DropdownMenu(choose, { choose = false }) {
+                        for (project in receivers) {
+                            DropdownMenuItem({ Text(project) }, {
+                                choose = false
+                                edit { it.copy(project = project) }
+                            })
+                        }
+                    }
+                }
+                if (receivers.isEmpty()) {
+                    Text(
+                        stringResource(R.string.inbox_create_project_first),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedTextField(
+                    review.title,
+                    { text -> edit { it.copy(title = text) } },
+                    Modifier.fillMaxWidth(),
+                    enabled = enabled,
+                    label = { Text(stringResource(R.string.inbox_title_label)) },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
+                )
+                if (task) {
+                    Text(
+                        stringResource(R.string.inbox_priority_label),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Options(listOf("—") + Priority.entries.map { it.token }, (review.priority?.ordinal ?: -1) + 1, enabled) { index ->
+                        edit { it.copy(priority = Priority.entries.getOrNull(index - 1)) }
+                    }
+                }
+                if (review.title.isNotBlank() || review.name != null) {
+                    val flaw = state.flaw
+                    OutlinedTextField(
+                        state.name, { text -> edit { it.copy(name = text.ifEmpty { null }) } },
+                        Modifier.fillMaxWidth(), enabled = enabled, label = { Text(stringResource(R.string.inbox_filename_label)) },
+                        singleLine = true, shape = MaterialTheme.shapes.medium,
+                        isError = flaw != null, supportingText = flaw?.let { { Text(it) } },
+                    )
+                }
+                if (compact) submit(Modifier.fillMaxWidth().heightIn(min = 48.dp))
+                Text(
+                    stringResource(R.string.inbox_triage_footer),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (!compact) BottomAction { submit(it) }
+        }
+    }
+}

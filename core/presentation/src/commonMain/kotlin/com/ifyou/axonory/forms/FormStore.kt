@@ -2,7 +2,6 @@ package com.ifyou.axonory.forms
 
 import com.ifyou.axonory.cards.CardSteps
 import com.ifyou.axonory.cards.CardStore
-import com.ifyou.axonory.inbox.store.InboxStore
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.knowledge.NoteKind
 import com.ifyou.axonory.knowledge.Priority
@@ -182,10 +181,11 @@ class Filling(private val window: WindowState, private val form: Form) {
     }
 }
 
-/** New tasks, projects and notes, and another name for a note. Untitled names the file of a note that has no words of its own. */
-class FormStore(window: WindowStore, cards: CardStore, inbox: InboxStore, untitled: String) :
+/** New tasks, projects and notes, and another name for a note. Untitled names the file of a note that has no words of its own.
+ * Recent is the project of the previous record, the likely one for a new task. */
+class FormStore(window: WindowStore, cards: CardStore, recent: () -> String?, untitled: String) :
     Feature<FormIntent, FormState, FormLabel>(
-        store("Forms", FormState(), { FormSteps(window.steps, cards.steps, inbox, untitled) }) {
+        store("Forms", FormState(), { FormSteps(window.steps, cards.steps, recent, untitled) }) {
             when (it) {
                 is Filled.Shown -> copy(form = it.form, refused = if (it.fresh) null else refused)
                 is Filled.Refused -> copy(refused = it.refusal)
@@ -200,8 +200,12 @@ private sealed interface Filled {
     class Read(val folders: Folders) : Filled
 }
 
-private class FormSteps(window: WindowSteps, private val cards: CardSteps, private val inbox: InboxStore, private val untitled: String) :
-    VaultSteps<FormIntent, FormState, Filled, FormLabel>(window) {
+private class FormSteps(
+    window: WindowSteps,
+    private val cards: CardSteps,
+    private val recent: () -> String?,
+    private val untitled: String,
+) : VaultSteps<FormIntent, FormState, Filled, FormLabel>(window) {
     private val desk = window.desk
 
     /** Another vault has folders of its own. */
@@ -226,7 +230,7 @@ private class FormSteps(window: WindowSteps, private val cards: CardSteps, priva
         if (desk.busy || !now.working) return
         val known = now.receivers
         val here = now.place?.project
-        val likely = (if (kind == FormKind.Task) here ?: inbox.state.receiver else here)?.takeIf { it in known }
+        val likely = (if (kind == FormKind.Task) here ?: recent() else here)?.takeIf { it in known }
         var form = Form(
             kind,
             vault.key,

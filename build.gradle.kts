@@ -29,6 +29,7 @@ detekt {
             "androidApp/src/main/kotlin",
             "android/designsystem/src/main/kotlin",
             "android/storage/src/main/kotlin",
+            "build-logic/src/main/kotlin",
         ),
     )
 }

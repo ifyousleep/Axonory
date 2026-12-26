@@ -1,5 +1,5 @@
 plugins {
-    alias(libs.plugins.android.application)
+    id("axonory.android.application")
     id("axonory.android.compose")
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.metro)
@@ -7,15 +7,8 @@ plugins {
 
 android {
     namespace = "com.ifyou.axonory"
-    compileSdk {
-        version = release(37) {
-            minorApiLevel = 1
-        }
-    }
     defaultConfig {
         applicationId = "com.ifyou.axonory"
-        minSdk = 26
-        targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "com.ifyou.axonory.Benchmark"

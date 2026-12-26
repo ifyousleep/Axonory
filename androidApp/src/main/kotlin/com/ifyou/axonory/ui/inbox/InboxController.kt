@@ -1,20 +1,21 @@
 package com.ifyou.axonory.ui.inbox
 
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.runtime.snapshotFlow
 import com.ifyou.axonory.inbox.InboxIntent
 import com.ifyou.axonory.inbox.InboxLabel
+import com.ifyou.axonory.inbox.InboxStore
 import com.ifyou.axonory.inbox.Review
 import com.ifyou.axonory.inbox.Sorting
-import com.ifyou.axonory.inbox.store.InboxStore
 import com.ifyou.axonory.texts.STILL_READING
 import com.ifyou.axonory.texts.message
 import com.ifyou.axonory.ui.Session
 import com.ifyou.axonory.ui.StoreHolder
-import com.ifyou.axonory.ui.TextFieldHolder
 import com.ifyou.axonory.window.Route
 import com.ifyou.axonory.window.WindowIntent
 
@@ -27,8 +28,19 @@ internal class InboxController(private val session: Session) {
 
     /** Null while nothing is being written down. */
     val thought get() = held.state.thought.takeIf { it.open }
-    private val field = TextFieldHolder()
-    val input get() = field.of(held.state.thought.text)
+
+    /** The field owns its text and selection, so typing never waits for the store. */
+    val input = TextFieldState()
+    private var reporting = false
+    private val watch = store.watch({ if (it.thought.open) follow(it.thought.text) }, {})
+
+    /** The next thought starts anew. A page that is going away keeps its text. */
+    private fun follow(text: String) {
+        if (!reporting && !input.text.contentEquals(text)) input.setTextAndPlaceCursorAtEnd(text)
+    }
+
+    /** Reports what is typed for as long as the field is on the screen. */
+    suspend fun observe() = snapshotFlow { input.text.toString() }.collect(::type)
 
     /** What stopped the last attempt before there was a result. */
     private var lost by mutableStateOf("")
@@ -41,7 +53,10 @@ internal class InboxController(private val session: Session) {
     }
 
     /** The window is gone. */
-    fun end() = held.close()
+    fun end() {
+        watch.stop()
+        held.close()
+    }
 
     fun startThought() {
         if (writer.busy || writer.document != null || !session.state.working) return
@@ -50,14 +65,17 @@ internal class InboxController(private val session: Session) {
     }
 
     /** A field that is going away may still report its text. */
-    fun type(value: TextFieldValue) {
+    fun type(text: String) {
         if (writer.busy || thought == null) return
-        field.put(value)
-        held.send(InboxIntent.Type(value.text))
+        if (!input.text.contentEquals(text)) input.setTextAndPlaceCursorAtEnd(text)
+        reporting = true // the field may be ahead of this text already
+        held.send(InboxIntent.Type(text))
+        reporting = false
     }
 
     fun capture() {
         lost = ""
+        type(input.text.toString())
         held.send(InboxIntent.Capture)
     }
     fun check() = held.send(InboxIntent.Check)

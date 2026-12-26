@@ -1,12 +1,11 @@
 package com.ifyou.axonory.presentation
 
-import com.ifyou.axonory.inbox.InboxIntent
-import com.ifyou.axonory.inbox.store.InboxStore
+import com.ifyou.axonory.cards.CardStore
+import com.ifyou.axonory.contract.TestWindow
 import com.ifyou.axonory.trash.TrashStore
 import com.ifyou.axonory.window.Go
 import com.ifyou.axonory.window.Place
 import com.ifyou.axonory.window.Route
-import com.ifyou.axonory.window.TestWindow
 import com.ifyou.axonory.window.WindowIntent
 import com.ifyou.axonory.window.WindowLabel
 import com.ifyou.axonory.window.WindowState
@@ -54,15 +53,12 @@ class FeatureTest {
     /** The window goes on without a function that was closed before it. */
     @Test fun closedFunctionIsForgottenByItsWindow() {
         val guests = window.store.steps.guests.size
-        val inbox = InboxStore(window.store)
+        val cards = CardStore(window.store)
         val trash = TrashStore(window.store)
         assertEquals(guests + 2, window.store.steps.guests.size)
-        inbox.accept(InboxIntent.Type("мысль"))
-        inbox.close()
+        cards.close()
         trash.close()
         assertEquals(guests, window.store.steps.guests.size)
-        window.send(WindowIntent.Leave)
-        assertEquals("мысль", inbox.state.thought.text)
     }
 
     /** The state is for the screens, so nothing in it reads or changes a vault. */

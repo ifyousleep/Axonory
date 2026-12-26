@@ -1,20 +1,28 @@
 package com.ifyou.axonory.inbox
 
+import com.ifyou.axonory.contract.TestWindow
 import com.ifyou.axonory.forms.PathFlaw
-import com.ifyou.axonory.inbox.store.InboxStore
 import com.ifyou.axonory.knowledge.Priority
+import com.ifyou.axonory.trash.TrashIntent
+import com.ifyou.axonory.trash.TrashStore
 import com.ifyou.axonory.views.BoardController
+import com.ifyou.axonory.views.BoardResult
+import com.ifyou.axonory.window.Arrival
+import com.ifyou.axonory.window.Door
+import com.ifyou.axonory.window.Found
 import com.ifyou.axonory.window.Pick
 import com.ifyou.axonory.window.Place
 import com.ifyou.axonory.window.Route
-import com.ifyou.axonory.window.TestWindow
+import com.ifyou.axonory.window.WindowIntent
 import com.ifyou.axonory.workflow.Classification
+import com.ifyou.axonory.workflow.RunsCommands
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.test.fail
 
 class InboxStoreTest {
     private lateinit var window: TestWindow
@@ -134,7 +142,9 @@ class InboxStoreTest {
         assertFalse(unfiled.gone || unfiled.unread)
     }
 
-    @Test fun thoughtFiledElsewhereLeavesItsForm() {
+    @OptIn(RunsCommands::class) // another window
+    @Test
+    fun thoughtFiledElsewhereLeavesItsForm() {
         open { thought("полить") }
         val id = window.board.inbox.single().expected.noteId
         window.go(Route.Inbox, Pick.Card(id))
@@ -180,5 +190,49 @@ class InboxStoreTest {
         send(InboxIntent.Type("мысль"))
         window.enter()
         assertEquals(InboxState(), state)
+    }
+
+    @Test fun closedVaultTakesTheThoughtAlong() {
+        open()
+        send(InboxIntent.Compose(true))
+        send(InboxIntent.Type("мысль"))
+        send(InboxIntent.Edit("a", Review(title = "Полив")))
+        window.send(WindowIntent.Leave)
+        assertEquals(InboxState(), state)
+    }
+
+    @Test fun vaultThatDoesNotOpenLeavesTheThought() {
+        open()
+        send(InboxIntent.Type("мысль"))
+        window.send(
+            WindowIntent.Enter(object : Door {
+                override fun open(): Found = error("gone")
+                override fun leaving() = fail("The vault has not changed")
+                override fun entered(arrival: Arrival?, lists: BoardResult?) = Unit
+                override fun failed() = Unit
+            }),
+        )
+        assertEquals("мысль", state.thought.text)
+    }
+
+    /** The window goes on without a function that was closed before it. */
+    @Test fun closedInboxIsForgottenByItsWindow() {
+        open()
+        send(InboxIntent.Type("мысль"))
+        inbox.close()
+        window.send(WindowIntent.Leave)
+        assertEquals("мысль", state.thought.text)
+    }
+
+    @Test fun deletedThoughtNeedsItsFieldsNoMore() {
+        open { thought("полить") }
+        val row = window.board.inbox.single().expected
+        send(InboxIntent.Edit(row.noteId, Review(title = "Полив")))
+        val trash = TrashStore(window.store)
+        trash.accept(TrashIntent.Ask(row))
+        window.desk.settle()
+        trash.accept(TrashIntent.Delete)
+        window.desk.settle()
+        assertEquals(emptyMap(), state.reviews)
     }
 }

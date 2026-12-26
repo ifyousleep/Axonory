@@ -1,8 +1,7 @@
-plugins { alias(libs.plugins.kotlin.multiplatform) }
+plugins { id("axonory.kmp.library") }
 
 // For tests only: what every store of notes must do. Neither app depends on it.
 kotlin {
-    jvm()
     macosArm64 {
         // Tests of the Mac adapters link this framework in place of the real one. It has the same API and the contract.
         binaries.framework {
@@ -21,7 +20,10 @@ kotlin {
             }
         }
     }
-    compilerOptions { optIn.addAll("kotlin.experimental.ExperimentalObjCRefinement", "com.ifyou.axonory.workflow.RunsCommands") }
+    compilerOptions { optIn.add("com.ifyou.axonory.workflow.RunsCommands") }
     // The invented vaults and the measurements also need the files behind a store.
-    sourceSets.commonMain.dependencies { api(project(":shared")) }
+    sourceSets.commonMain.dependencies {
+        api(project(":shared"))
+        implementation(libs.mvikotlin) // its check of the main thread is off in tests
+    }
 }

@@ -1,13 +1,15 @@
 package com.ifyou.axonory.cards
 
+import com.ifyou.axonory.contract.TestWindow
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.knowledge.TaskStatus
 import com.ifyou.axonory.knowledge.cards
+import com.ifyou.axonory.views.BoardController
 import com.ifyou.axonory.window.Pick
 import com.ifyou.axonory.window.Place
 import com.ifyou.axonory.window.Route
-import com.ifyou.axonory.window.TestWindow
 import com.ifyou.axonory.window.WindowIntent
+import com.ifyou.axonory.workflow.Delete
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -151,6 +153,38 @@ class CardStoreTest {
         window.desk.settle()
         assertNull(cards.state.pending)
         assertEquals(Priority.HIGH, window.state.task!!.priority)
+    }
+
+    @Test fun moveWaitsForTheRunningChange() = listOf(true, false).forEach { columns ->
+        open(columns) { task("Окна", "Дом") }
+        val id = window.board.openTasks.single().change.expected.noteId
+        window.go(home, Pick.Card(id))
+        cards.accept(CardIntent.Status(window.state.task!!, TaskStatus.BLOCKED))
+        cards.accept(CardIntent.Assign(id, "Сад"))
+        assertEquals("Сад", cards.state.pending?.project)
+        window.desk.settle()
+        val moved = window.board.note(id)!!
+        assertEquals("Сад" to TaskStatus.BLOCKED, moved.project to moved.status)
+        // A narrow window goes along with the card and has nothing to tell.
+        assertEquals("Сад".takeIf { columns }, window.state.moved?.project)
+        assertEquals("Сад".takeUnless { columns } ?: "Дом", window.place?.project)
+        assertNull(cards.state.pending)
+    }
+
+    @Test fun waitingMoveIsRefusedWithoutItsProject() {
+        open { task("Окна", "Дом") }
+        val id = window.board.openTasks.single().change.expected.noteId
+        window.go(home, Pick.Card(id))
+        cards.accept(CardIntent.Status(window.state.task!!, TaskStatus.DONE))
+        cards.accept(CardIntent.Assign(id, "Сад"))
+        val garden = window.board.description("Сад")!!.version
+        assertTrue(BoardController(window.vault.store).remove(null, Delete(garden)).done) // another window
+        window.desk.settle()
+        // The change before it is saved, and only the move is refused.
+        val task = window.board.note(id)!!
+        assertEquals("Дом" to TaskStatus.DONE, task.project to task.status)
+        assertIs<CardLabel.Unsaved>(labels.last())
+        assertNull(cards.state.pending)
     }
 
     @Test fun refusalRollsBackPendingAndDropsQueuedEdits() {

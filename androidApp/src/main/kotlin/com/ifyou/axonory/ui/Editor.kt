@@ -50,6 +50,9 @@ internal class Editor(
     val trash = trashOf(session)
     val vaults = VaultController(session, notes, vaults, start)
 
+    /** The row of a list that gets the focus back. An open note keeps it. */
+    val returning get() = Returning(session.origin.takeIf { notes.document == null }, session.revealed, navigator::returned)
+
     /** The window is gone. The worker outlives it, and the next one must not wait for a reading that nobody needs. */
     fun close() {
         forms.end()
