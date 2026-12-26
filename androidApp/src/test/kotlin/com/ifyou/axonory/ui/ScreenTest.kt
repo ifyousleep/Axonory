@@ -1,5 +1,8 @@
 package com.ifyou.axonory.ui
 
+import androidx.activity.BackEventCompat
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -53,6 +56,7 @@ class ScreenTest {
     @get:Rule val rule = createComposeRule()
     private val threads = Threads()
     private var scale by mutableFloatStateOf(1f)
+    private lateinit var back: OnBackPressedDispatcher
     private lateinit var editor: Editor
 
     @Before fun init() {
@@ -68,6 +72,7 @@ class ScreenTest {
             TestAppStrings,
         )
         rule.setContent {
+            back = requireNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
                 AxonoryTheme { Surface { VaultScreen(editor) } }
             }
@@ -189,6 +194,38 @@ class ScreenTest {
         rule.runOnIdle { editor.navigator.back() }
         settle()
         rule.onNodeWithText("Forest").assertIsDisplayed()
+    }
+
+    @Test fun predictiveBackFromTaskCardPreviewsItsFileAndCanBeCancelled() {
+        openExample()
+        val path = "Forest/Plan.md"
+        rule.runOnIdle { editor.navigator.open(path) }
+        settle()
+        val original = editor.notes.draft.text
+        rule.runOnIdle { editor.navigator.openCard() }
+        settle()
+        fun swipe() {
+            rule.runOnIdle {
+                back.dispatchOnBackStarted(BackEventCompat(0f, 300f, 0f, BackEventCompat.EDGE_LEFT))
+                back.dispatchOnBackProgressed(BackEventCompat(220f, 300f, 0.65f, BackEventCompat.EDGE_LEFT))
+            }
+            rule.waitForIdle()
+        }
+        rule.onNodeWithText(original).assertDoesNotExist()
+        swipe()
+        rule.onNodeWithText(original).assertIsDisplayed()
+        assertNull(editor.notes.document)
+        rule.runOnIdle { back.dispatchOnBackCancelled() }
+        settle()
+        rule.onNodeWithText("Close task").assertIsDisplayed()
+        assertNull(editor.notes.document)
+        rule.onNodeWithText(original).assertDoesNotExist()
+        swipe()
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertEquals(path, editor.notes.document?.id?.path)
+        assertEquals(original, editor.notes.draft.text)
+        assertEquals(Area.FILES, editor.session.area)
     }
 
     @Test fun rapidEditorTypingPersistsFullTextOnImmediateSave() {

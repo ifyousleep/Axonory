@@ -116,6 +116,17 @@ import kotlinx.coroutines.launch
 /** A dialog in front of an action that destroys text. */
 private enum class Loss { DISK, DISCARD }
 
+/** The document is closed while its card is visible. A back gesture must not reopen it or start another writer. */
+@Composable
+internal fun FilePreview(path: String, text: String?) {
+    Surface(Modifier.fillMaxSize()) {
+        Column(Modifier.padding(Space.l)) {
+            Text(path, style = MaterialTheme.typography.titleMedium)
+            if (text != null) Text(text, Modifier.padding(top = Space.m), style = MaterialTheme.typography.bodyLarge)
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun NoteEditor(editor: Editor, doc: Document, beside: Boolean = false) {

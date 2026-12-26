@@ -16,6 +16,15 @@ class TwoPaneSceneTest {
         assertNotEquals(scene(detail), scene(NavEntry("other") {}))
     }
 
+    @Test fun taskOpenedFromFilesReturnsDirectlyToTheFileEvenUnderAForm() {
+        val file = ScreenKey.NoteEditor("Forest/Plan.md", 2)
+        val card = ScreenKey.TaskCard("Forest", "t1")
+        val form = ScreenKey.Form("rename")
+        fun stack(active: ScreenKey) = buildBackStack(true, "Forest", false, active, "t1", sourceFile = file)
+        assertEquals(listOf(ScreenKey.Home, file, card), stack(card))
+        assertEquals(listOf(ScreenKey.Home, file, card, form), stack(form))
+    }
+
     @Test fun backStackPreservesProjectLayerBeneathEditorAndForms() {
         assertEquals(
             listOf(ScreenKey.Home),
