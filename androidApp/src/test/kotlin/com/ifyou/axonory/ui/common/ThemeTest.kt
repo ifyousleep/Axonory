@@ -21,4 +21,23 @@ class ThemeTest {
             assertTrue(contrast(outline, surface) >= 3f)
         }
     }
+
+    /** Rows and cards lie above the ground, and a tone lies on both. */
+    @Test fun rolesAreReadableWhereTheyAreUsed() {
+        for (dark in listOf(false, true)) {
+            val attention = axonoryAttention(dark)
+            with(axonoryColors(dark)) {
+                val text = mapOf(
+                    "row" to (onSurface to surfaceContainerLow), "caption of a row" to (onSurfaceVariant to surfaceContainerLow),
+                    "badge" to (onSurfaceVariant to surfaceContainerHigh), "caption of a chosen row" to (onSurfaceVariant to secondaryContainer),
+                    "blocked" to (attention.color to surfaceContainerLow), "attention" to (attention.onContainer to attention.container),
+                    "danger" to (error to surfaceContainerLow), "medium" to (onPrimaryContainer to primaryContainer),
+                )
+                for ((name, pair) in text) assertTrue("$name, dark $dark: ${contrast(pair.first, pair.second)}", contrast(pair.first, pair.second) >= 4.5f)
+                val glyphs = mapOf("open" to outline, "active" to primary, "blocked" to attention.color, "done" to onSurfaceVariant)
+                for ((name, color) in glyphs) assertTrue("$name, dark $dark", contrast(color, surfaceContainerLow) >= 3f)
+                assertTrue("sign of attention, dark $dark", contrast(attention.color, attention.container) >= 3f)
+            }
+        }
+    }
 }
