@@ -1,9 +1,8 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- A page of 22 by 28 in the middle, inside the circle that every launcher keeps. -->
-    <group android:scaleX="1.6" android:scaleY="1.6" android:translateX="15.6" android:translateY="15.6">
-        <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
-            android:pathData="M13,10H29L35,16V38H13ZM18,21V24H30V21ZM18,28V31H26V28Z" />
-    </group>
+    <!-- The mark in one colour. The launcher tints it for themed icons. -->
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="9.5" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M36,74L51.2,37.2Q54,30.6 56.8,37.2L72,74" />
+    <path android:fillColor="#FFFFFF" android:pathData="M54,66m-6.4,0a6.4,6.4 0,1 1,12.8 0a6.4,6.4 0,1 1,-12.8 0" />
 </vector>
