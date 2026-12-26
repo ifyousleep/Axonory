@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -28,7 +27,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -37,6 +35,7 @@ import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.aboveBar
 import com.ifyou.axonory.designsystem.path
+import com.ifyou.axonory.designsystem.pathKeyboard
 import com.ifyou.axonory.forms.Filling
 import com.ifyou.axonory.forms.Form
 import com.ifyou.axonory.forms.FormKind
@@ -84,7 +83,7 @@ internal fun PathPage(state: FormState, enabled: Boolean, type: (TextFieldValue)
                 isError = problem != null, singleLine = true,
                 shape = MaterialTheme.shapes.medium,
                 supportingText = problem?.let { { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) } },
-                keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                keyboardOptions = pathKeyboard.copy(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { actions.submit() }),
             )
             Button(actions.submit, enabled = enabled && filling.ready) {

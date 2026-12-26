@@ -64,6 +64,7 @@ import com.ifyou.axonory.designsystem.Panel
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.aboveBar
 import com.ifyou.axonory.designsystem.end
+import com.ifyou.axonory.designsystem.proseKeyboard
 import com.ifyou.axonory.designsystem.reading
 import com.ifyou.axonory.inbox.Thought
 import com.ifyou.axonory.texts.text
@@ -230,6 +231,7 @@ private fun CapturePage(
                         Modifier.fillMaxWidth().focusRequester(focus)
                             .semantics { contentDescription = thoughtCd },
                         readOnly = !enabled,
+                        keyboardOptions = proseKeyboard,
                         lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 6),
                         textStyle = MaterialTheme.typography.reading.copy(color = MaterialTheme.colorScheme.onSurface),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
