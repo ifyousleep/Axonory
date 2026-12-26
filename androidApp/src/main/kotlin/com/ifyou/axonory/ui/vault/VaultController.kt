@@ -83,9 +83,11 @@ internal class VaultController(
             known = device.known()
             val entered = find() ?: return Found(null)
             val next = entered.browser
-            next.notes.list("").checked()
+            if (!entered.remembered) {
+                next.notes.list("").checked()
+                device.remember(next)
+            }
             known = device.known()
-            device.remember(next)
             report = entered.report
             val working = next as? WorkingBrowser
             back = before?.takeIf { it.vault == next.key }
