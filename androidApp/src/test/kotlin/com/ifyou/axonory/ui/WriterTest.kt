@@ -17,6 +17,7 @@ import com.ifyou.axonory.ui.notes.Phase
 import com.ifyou.axonory.vault.*
 import java.util.UUID
 import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -133,6 +134,21 @@ class WriterTest {
         assertEquals("", writer.message)
         threads.settle()
         assertEquals("Ошибка.", writer.message)
+    }
+
+    @Test fun cancelledCommandReleasesWriterAndPreservesDraft() {
+        type("keep")
+        var released = false
+        writer.perform("cancelled", { throw CancellationException() }, failed = { released = true }) { fail() }
+        threads.settle()
+        assertTrue(released)
+        assertFalse(writer.busy)
+        assertEquals("cancelled", writer.message)
+        assertEquals("keep", stored())
+        var resumed = false
+        writer.perform("unexpected", { true }) { resumed = it }
+        threads.settle()
+        assertTrue(resumed)
     }
 
     @Test fun busyWriterTakesNeitherOperationsNorText() {
