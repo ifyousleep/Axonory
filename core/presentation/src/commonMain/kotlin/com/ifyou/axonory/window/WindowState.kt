@@ -1,9 +1,12 @@
 package com.ifyou.axonory.window
 
-import com.ifyou.axonory.knowledge.NoteKind
 import com.ifyou.axonory.knowledge.KnowledgeNote
-import com.ifyou.axonory.vault.*
-import com.ifyou.axonory.views.*
+import com.ifyou.axonory.knowledge.NoteKind
+import com.ifyou.axonory.vault.Item
+import com.ifyou.axonory.vault.Problem
+import com.ifyou.axonory.vault.Version
+import com.ifyou.axonory.views.Backlog
+import com.ifyou.axonory.views.BoardResult
 import com.ifyou.axonory.workflow.TrashList
 
 /** A column that should receive the keyboard once the window shows the new state. */
@@ -31,11 +34,12 @@ class Relocated(val id: String, val project: String, val task: Boolean, val bare
 /** The facts about an open vault. What reads and changes it stays with the steps of the window. */
 class Opened(
     /** Tells the vaults apart, the demo included. */
-    val key: String, val label: String,
+    val key: String,
+    val label: String,
     /** The notes lie in a folder of the user, which does not take every name. */
     val portable: Boolean,
     /** False for the demo, which has neither projects nor an Inbox. */
-    val working: Boolean
+    val working: Boolean,
 )
 
 /** What the parts of the window share. Only data: the open vault, the place in it and what was read for it. */
@@ -78,18 +82,21 @@ data class WindowState(
     /** The file that the user asked to see in its folder. */
     val revealed: String? = null,
     /** The lists stay in sight next to the open row. Otherwise a row takes the whole window. */
-    val columns: Boolean = true
+    val columns: Boolean = true,
 ) {
     val working get() = vault?.working == true
     val folder get() = ((place?.route ?: Route.Inbox) as? Route.Folder ?: last[Area.FILES]?.route as? Route.Folder)?.path.orEmpty()
+
     /** The board, if it is about the project in the window. A name that is gone would show the lists of another project. */
     val listed get() = place?.project.let { name -> board?.takeIf { name == null || it.project == name } }
+
     /** The selected task. */
     val task: KnowledgeNote? get() = if (place?.route is Route.Project) place.card?.let { board?.note(it) } else null
 
     /** Projects with a single valid description. Only they take notes and tasks. */
     val receivers get() = board?.destinations.orEmpty().mapNotNull { it.project }
     fun receiving(project: String): Version? = board?.destinations?.find { it.project == project }?.version
+
     /** The core offers the project and takes the note. */
     fun assignable(id: String, project: String) = board?.note(id)
         ?.let { (it.kind == NoteKind.TASK || it.assignable) && it.project != project && receiving(project) != null } == true
@@ -105,14 +112,21 @@ data class WindowState(
     /** Where a part of the window opens: at its last place, if the lists are in sight. */
     fun start(area: Area): Place? = when {
         !working && area != Area.FILES -> null
-        !columns -> Place(when (area) {
-            Area.INBOX -> Route.Inbox
-            Area.PROJECTS -> Route.Projects
-            Area.FILES -> Route.Folder(folder)
-        })
+
+        !columns -> Place(
+            when (area) {
+                Area.INBOX -> Route.Inbox
+                Area.PROJECTS -> Route.Projects
+                Area.FILES -> Route.Folder(folder)
+            },
+        )
+
         else -> last[area] ?: when (area) {
             Area.INBOX -> Route.Inbox
-            Area.PROJECTS -> board?.projects?.firstOrNull()?.let { Route.Project(it) } ?: Route.Loose.takeIf { board?.loose?.isEmpty() == false }
+
+            Area.PROJECTS -> board?.projects?.firstOrNull()?.let { Route.Project(it) }
+                ?: Route.Loose.takeIf { board?.loose?.isEmpty() == false }
+
             Area.FILES -> Route.Folder("")
         }?.let { Place(it) }
     }
@@ -124,9 +138,12 @@ internal val Backlog.about get() = projectNotes.filter { it.project == project }
 /** The rows of a list in their order. With a tag only those that it leaves in sight. */
 internal fun Backlog.rows(route: Route, tag: String?): List<String> = when (route) {
     Route.Inbox -> inbox.map { it.expected.noteId }
+
     Route.Loose -> loose.map { it.version.noteId }
+
     is Route.Notes -> (if (tag != null && tag in tags) filed(tag).flatMap { it.notes } else about + filed(null).flatMap { it.notes })
         .map { it.version.noteId }
+
     else -> (openTasks + doneTasks).map { it.note.version.noteId }
 }
 

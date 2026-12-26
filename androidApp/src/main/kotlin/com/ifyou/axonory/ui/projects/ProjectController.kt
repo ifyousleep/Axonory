@@ -1,7 +1,9 @@
 package com.ifyou.axonory.ui.projects
 
 import androidx.compose.runtime.Stable
-import com.ifyou.axonory.cards.*
+import com.ifyou.axonory.cards.CardIntent
+import com.ifyou.axonory.cards.CardLabel
+import com.ifyou.axonory.cards.CardStore
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.knowledge.TaskStatus
@@ -9,8 +11,8 @@ import com.ifyou.axonory.texts.NOT_ASSIGNED
 import com.ifyou.axonory.texts.STILL_READING
 import com.ifyou.axonory.texts.assignedText
 import com.ifyou.axonory.texts.message
-import com.ifyou.axonory.ui.StoreHolder
 import com.ifyou.axonory.ui.Session
+import com.ifyou.axonory.ui.StoreHolder
 import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.views.Backlog
 
@@ -26,16 +28,20 @@ internal class ProjectController(private val session: Session) {
 
     /** The question which project a note belongs to. */
     val asking get() = held.state.asking
+
     /** Unconfirmed edits shown immediately while the single writer commits them. */
     val pending get() = held.state.pending
+
     /** From the open note or from the list without projects. */
     fun askProject(version: Version) = held.send(CardIntent.Ask(version))
     fun keep() = held.send(CardIntent.Keep)
+
     /** The window is gone. */
     fun end() = held.close()
 
     fun set(note: KnowledgeNote, status: TaskStatus) = held.send(CardIntent.Status(note, status))
     fun set(note: KnowledgeNote, priority: Priority) = held.send(CardIntent.Urgency(note, priority))
+
     /** Only the property changes, the file stays where it is. */
     fun assign(id: String, project: String) = held.send(CardIntent.Assign(id, project))
 

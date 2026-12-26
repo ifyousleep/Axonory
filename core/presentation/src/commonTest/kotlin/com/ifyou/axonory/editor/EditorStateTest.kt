@@ -1,8 +1,14 @@
 package com.ifyou.axonory.editor
 
-import com.ifyou.axonory.notes.*
+import com.ifyou.axonory.notes.Document
+import com.ifyou.axonory.notes.OpenNotice
+import com.ifyou.axonory.notes.Outcome
+import com.ifyou.axonory.notes.SaveReply
 import com.ifyou.axonory.vault.Paths
-import kotlin.test.*
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class EditorStateTest {
     private val doc = object : Document {

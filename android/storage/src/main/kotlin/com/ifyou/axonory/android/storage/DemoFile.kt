@@ -59,6 +59,7 @@ public class DemoFile(private val file: File, public val checkpoint: File = file
                 val backup = checkpoint.resolveSibling("${checkpoint.name}.${java.util.UUID.randomUUID()}.invalid")
                 Files.move(checkpoint.toPath(), backup.toPath())
             }
+
             data != null && !session.conflict && !session.recovered -> persist(null)
         }
         return session
@@ -67,8 +68,11 @@ public class DemoFile(private val file: File, public val checkpoint: File = file
     public fun persist(data: String?) {
         val path = checkpoint.toPath()
         check(Files.notExists(path, NOFOLLOW_LINKS) || Files.isRegularFile(path, NOFOLLOW_LINKS))
-        if (data == null) Files.deleteIfExists(path)
-        else stage(data) { Files.move(it, path, ATOMIC_MOVE, REPLACE_EXISTING) }
+        if (data == null) {
+            Files.deleteIfExists(path)
+        } else {
+            stage(data) { Files.move(it, path, ATOMIC_MOVE, REPLACE_EXISTING) }
+        }
     }
 
     private fun <T> stage(text: String, publish: (java.nio.file.Path) -> T): T {

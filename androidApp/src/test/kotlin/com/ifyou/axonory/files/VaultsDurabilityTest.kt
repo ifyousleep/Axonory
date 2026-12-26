@@ -3,12 +3,10 @@ package com.ifyou.axonory.files
 import android.net.Uri
 import androidx.core.net.toUri
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
-import com.ifyou.axonory.storage.VaultFolder
 import com.ifyou.axonory.TestAppStrings
+import com.ifyou.axonory.storage.VaultFolder
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.Threads
-import java.io.File
-import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -29,6 +27,8 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
+import java.io.IOException
 
 /** Minimal File-backed Docs for synthetic folder durability tests. */
 private class SyntheticDocs(private val base: File, private val checkAccess: () -> Unit) : Docs {
@@ -169,10 +169,7 @@ class VaultsDurabilityTest {
         dataStoreScope?.let { scope -> runBlocking { scope.coroutineContext[Job]?.cancelAndJoin() } }
     }
 
-    private fun startSession(
-        readFailure: Throwable? = null,
-        writeFailure: Throwable? = null,
-    ) {
+    private fun startSession(readFailure: Throwable? = null, writeFailure: Throwable? = null) {
         // Simulate immediate termination of the previous DataStore scope with zero delay.
         dataStoreScope?.let { scope -> runBlocking { scope.coroutineContext[Job]?.cancelAndJoin() } }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))

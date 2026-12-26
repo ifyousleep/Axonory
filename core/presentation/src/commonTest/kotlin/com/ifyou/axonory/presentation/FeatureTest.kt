@@ -1,9 +1,22 @@
 package com.ifyou.axonory.presentation
 
-import com.ifyou.axonory.inbox.*
-import com.ifyou.axonory.trash.*
-import com.ifyou.axonory.window.*
-import kotlin.test.*
+import com.ifyou.axonory.inbox.InboxIntent
+import com.ifyou.axonory.inbox.InboxStore
+import com.ifyou.axonory.trash.TrashStore
+import com.ifyou.axonory.window.Go
+import com.ifyou.axonory.window.Place
+import com.ifyou.axonory.window.Route
+import com.ifyou.axonory.window.TestWindow
+import com.ifyou.axonory.window.WindowIntent
+import com.ifyou.axonory.window.WindowLabel
+import com.ifyou.axonory.window.WindowState
+import com.ifyou.axonory.window.without
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 /** A window may be closed while others of the app go on. */
 class FeatureTest {

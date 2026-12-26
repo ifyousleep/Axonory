@@ -58,6 +58,8 @@ public fun validProject(name: String): Boolean = validLabel(name) && Paths.valid
 @HiddenFromObjC
 public fun KnowledgeIndex.projectName(version: Version): String? {
     val note = get(version.noteId) ?: return null
-    return note.project?.takeIf { note.version == version && validProject(it) &&
-        projects(it).singleOrNull()?.version == version }
+    return note.project?.takeIf {
+        note.version == version && validProject(it) &&
+            projects(it).singleOrNull()?.version == version
+    }
 }

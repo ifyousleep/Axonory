@@ -1,11 +1,9 @@
 package com.ifyou.axonory.storage
 
-import com.ifyou.axonory.knowledge.*
-import com.ifyou.axonory.notes.*
-import com.ifyou.axonory.vault.*
-import com.ifyou.axonory.views.*
-import com.ifyou.axonory.workflow.*
-import kotlin.test.*
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.fail
 
 class NoteTest {
     private class MemoryFile(var disk: String) : NoteFile {
@@ -44,8 +42,14 @@ class NoteTest {
     }
 
     @Test fun unchangedRoundTrip() {
-        for (text in listOf("", "текст  ", "\uFEFFЗаметка\n", "---\nkey: true\n", "a\r\nb\nc\n",
-            "---\ncustom: |\n  ---\n...\n# Заголовок\n\n")) {
+        for (text in listOf(
+            "",
+            "текст  ",
+            "\uFEFFЗаметка\n",
+            "---\nkey: true\n",
+            "a\r\nb\nc\n",
+            "---\ncustom: |\n  ---\n...\n# Заголовок\n\n",
+        )) {
             val file = MemoryFile(text)
             val note = Note(text)
             assertEquals(SaveResult.SAVED, note.save(note.body, file))

@@ -1,7 +1,9 @@
 package com.ifyou.axonory.storage
 
 import com.ifyou.axonory.knowledge.KnowledgeNote
-import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.vault.Problem
+import com.ifyou.axonory.vault.Reason
+import com.ifyou.axonory.vault.Status
 
 /** Files that are read before the reader may be stopped, and those that are only looked at. */
 private const val PORTION = 24
@@ -18,15 +20,14 @@ internal fun KnowledgeNote.at(row: Entry, vault: String) = row.version(vault).le
 internal class Readings(private val files: RowFiles) {
     private val known = mutableMapOf<String, Known>()
     private var recalled = false
+
     /** Notes whose descriptions the copy on the device does not have yet. */
     private val fresh = mutableSetOf<String>()
 
     /** What the files of these notes say now, by the id of the note. Those that cannot be read are left out.
      * A file is read when its stamp or the registered hash is not the one of the last reading.
      * For changes of our own the hash is enough, because every write ends with a comparison. */
-    fun survey(
-        rows: List<Entry>, own: Boolean = false, watch: ((Int, Int) -> Boolean)? = null
-    ): Map<String, Reading> {
+    fun survey(rows: List<Entry>, own: Boolean = false, watch: ((Int, Int) -> Boolean)? = null): Map<String, Reading> {
         remind()
         fun pause(left: Int) {
             if (watch?.invoke(rows.size - left, rows.size) != false) return
@@ -37,7 +38,7 @@ internal class Readings(private val files: RowFiles) {
         val result = HashMap<String, Reading>(rows.size * 2)
         val stale = rows.filter { row ->
             val last = known[row.id]
-            val same = last != null && last.hash == row.hash && (own || last.stamp != null && last.stamp == stamps[files.name(row)])
+            val same = last != null && last.hash == row.hash && (own || (last.stamp != null && last.stamp == stamps[files.name(row)]))
             if (same) result[row.id] = Reading(last.hash, last.note)
             !same
         }

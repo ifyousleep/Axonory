@@ -2,10 +2,30 @@ package com.ifyou.axonory.workflow
 
 import com.ifyou.axonory.contract.MemoryStore
 import com.ifyou.axonory.contract.StoreContract
-import com.ifyou.axonory.knowledge.*
-import com.ifyou.axonory.vault.*
-import com.ifyou.axonory.views.*
-import kotlin.test.*
+import com.ifyou.axonory.knowledge.KnowledgeNote
+import com.ifyou.axonory.knowledge.Priority
+import com.ifyou.axonory.knowledge.Property
+import com.ifyou.axonory.knowledge.TaskStatus
+import com.ifyou.axonory.knowledge.cards
+import com.ifyou.axonory.knowledge.knowledgeIndex
+import com.ifyou.axonory.knowledge.projects
+import com.ifyou.axonory.vault.Paths
+import com.ifyou.axonory.vault.Reason
+import com.ifyou.axonory.vault.Status
+import com.ifyou.axonory.vault.Version
+import com.ifyou.axonory.views.Backlog
+import com.ifyou.axonory.views.BoardController
+import com.ifyou.axonory.views.BoardReply
+import com.ifyou.axonory.views.BoardResult
+import com.ifyou.axonory.views.Obstacle
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 /** The rules of the commands on their own. The same commands on real files are tested together with the vault. */
 class ScenarioTest {
@@ -13,8 +33,7 @@ class ScenarioTest {
     private val ws = Workspace(store)
     private fun path(name: String) = Paths.document(store.identity, name)!!
     private fun project(name: String) = ws.execute(CreateProject(path("$name.md"), name)).saved!!
-    private fun task(project: Version, title: String) =
-        ws.execute(CreateTask(path("$title.md"), project, title, Priority.MEDIUM)).saved!!
+    private fun task(project: Version, title: String) = ws.execute(CreateTask(path("$title.md"), project, title, Priority.MEDIUM)).saved!!
     private fun note(id: String) = store.notes.getValue(id)
 
     @Test fun creationCannotBypassValidationThroughCopies() {
@@ -104,7 +123,8 @@ class ScenarioTest {
     }
 
     private fun import(id: String, path: String, vararg fields: Pair<String, Property>) {
-        store.notes[id] = KnowledgeNote(Version(path(path), id, "1"), mapOf(*fields), false, emptyList(), lead = path.substringAfterLast('/').dropLast(3))
+        store.notes[id] =
+            KnowledgeNote(Version(path(path), id, "1"), mapOf(*fields), false, emptyList(), lead = path.substringAfterLast('/').dropLast(3))
     }
     private fun text(value: String) = Property.Scalar(value)
 
@@ -131,8 +151,11 @@ class ScenarioTest {
         assertEquals(listOf("d", "e"), board.loose.map { it.version.noteId })
         assertEquals(listOf(thought), board.inbox.map { it.expected })
         assertEquals(Obstacle.NO_DESCRIPTION, Backlog(ws.index!!, "Архив").obstacle)
-        val shown = board.projects.flatMap { name -> Backlog(ws.index!!, name).let { b ->
-            b.filed(null).flatMap { it.notes }.map { it.version.noteId } + (b.openTasks + b.doneTasks).map { it.change.expected.noteId } } } +
+        val shown = board.projects.flatMap { name ->
+            Backlog(ws.index!!, name).let { b ->
+                b.filed(null).flatMap { it.notes }.map { it.version.noteId } + (b.openTasks + b.doneTasks).map { it.change.expected.noteId }
+            }
+        } +
             board.loose.map { it.version.noteId } + board.inbox.map { it.expected.noteId } + board.projectNotes.map { it.version.noteId }
         assertEquals(store.notes.keys.sorted(), shown.sorted())
     }

@@ -1,11 +1,11 @@
 package com.ifyou.axonory.ui.common
 
-import com.ifyou.axonory.designsystem.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 import com.ifyou.axonory.R
+import com.ifyou.axonory.designsystem.attention
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.knowledge.TaskStatus
 
@@ -26,7 +26,8 @@ internal val TaskStatus.icon get() = when (this) {
 }
 
 internal val TaskStatus.tint: Color
-    @Composable @ReadOnlyComposable get() = when (this) {
+    @Composable @ReadOnlyComposable
+    get() = when (this) {
         TaskStatus.OPEN -> MaterialTheme.colorScheme.outline
         TaskStatus.ACTIVE -> MaterialTheme.colorScheme.primary
         TaskStatus.BLOCKED -> MaterialTheme.attention.color

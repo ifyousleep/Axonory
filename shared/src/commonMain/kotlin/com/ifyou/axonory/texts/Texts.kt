@@ -2,11 +2,29 @@ package com.ifyou.axonory.texts
 
 import com.ifyou.axonory.editor.SaveFailure
 import com.ifyou.axonory.forms.PathFlaw
-import com.ifyou.axonory.knowledge.*
-import com.ifyou.axonory.notes.*
-import com.ifyou.axonory.vault.*
-import com.ifyou.axonory.views.*
-import com.ifyou.axonory.workflow.*
+import com.ifyou.axonory.knowledge.FileNames
+import com.ifyou.axonory.knowledge.KnowledgeNote
+import com.ifyou.axonory.knowledge.NoteKind
+import com.ifyou.axonory.knowledge.TitleFlaw
+import com.ifyou.axonory.knowledge.cards
+import com.ifyou.axonory.notes.OpenNotice
+import com.ifyou.axonory.notes.Outcome
+import com.ifyou.axonory.notes.SaveReply
+import com.ifyou.axonory.notes.VaultResult
+import com.ifyou.axonory.vault.Item
+import com.ifyou.axonory.vault.Problem
+import com.ifyou.axonory.vault.Status
+import com.ifyou.axonory.vault.nfc
+import com.ifyou.axonory.views.Backlog
+import com.ifyou.axonory.views.BoardReply
+import com.ifyou.axonory.views.BoardResult
+import com.ifyou.axonory.views.Extent
+import com.ifyou.axonory.views.Impact
+import com.ifyou.axonory.views.Obstacle
+import com.ifyou.axonory.views.Removed
+import com.ifyou.axonory.workflow.Moved
+import com.ifyou.axonory.workflow.RemovalOutcome
+import com.ifyou.axonory.workflow.Trashed
 
 // User-facing strings from the shared core, delegated to AxonoryTexts.current (English by default, Russian when selected).
 // No decision may depend on a text; typed values exist for that.
@@ -45,7 +63,7 @@ fun fileRows(items: List<Item>): List<FileRow> {
     val titles = items.map { if (it.directory) it.name else it.heading ?: fileTitle(it.name) }
     val twins = items.indices.filter { !items[it].directory }.groupingBy { titles[it] }.eachCount()
     return items.mapIndexed { i, item ->
-        val told = item.directory || twins.getValue(titles[i]) == 1 && tells(titles[i], item.name)
+        val told = item.directory || (twins.getValue(titles[i]) == 1 && tells(titles[i], item.name))
         FileRow(item, titles[i], listOfNotNull(item.name.takeUnless { told }, item.note?.kindLabel).joinToString(" · ").ifEmpty { null })
     }
 }
@@ -86,8 +104,12 @@ val VaultResult.report: String get() {
         .filter { it.isNotEmpty() }.joinToString(" ")
 }
 
-private fun part(title: String, list: List<Problem>) = if (list.isEmpty()) "" else "$title: ${list.size}. " +
-    list.take(5).joinToString("; ") { it.text } + if (list.size > 5) "; …" else ""
+private fun part(title: String, list: List<Problem>) = if (list.isEmpty()) {
+    ""
+} else {
+    "$title: ${list.size}. " +
+        list.take(5).joinToString("; ") { it.text } + if (list.size > 5) "; …" else ""
+}
 
 val OpenNotice.text get() = AxonoryTexts.current.openNotice(this)
 
@@ -107,8 +129,11 @@ val BoardResult.message: String get() {
     val t = AxonoryTexts.current
     return when (reply) {
         BoardReply.DONE, BoardReply.PENDING -> ""
+
         BoardReply.REFUSED -> t.boardRefused(refusal?.text, status.hint)
+
         BoardReply.TAKEN -> t.boardTaken
+
         BoardReply.UNREAD -> problem?.let { "${t.boardUnreadPrefix}${it.text}${t.boardUnreadSuffix}" }
             ?: "${t.boardUnreadPrefix}${status.hint}${t.checkVaultRetry}"
     }
@@ -155,7 +180,9 @@ class ProblemRow(val path: String, val title: String, val text: String) {
     val opens get() = path.endsWith(".md", true)
 }
 
-val Backlog.problems get() = unread.map { ProblemRow(it.path, fileTitle(it.path.substringAfterLast('/')), it.words.replaceFirstChar(Char::uppercase)) } +
+val Backlog.problems get() = unread.map {
+    ProblemRow(it.path, fileTitle(it.path.substringAfterLast('/')), it.words.replaceFirstChar(Char::uppercase))
+} +
     invalid.map { note ->
         ProblemRow(note.path, note.heading ?: fileTitle(note.version.address.name), AxonoryTexts.current.issueText(note.issue))
     }

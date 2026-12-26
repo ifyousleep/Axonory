@@ -1,9 +1,12 @@
 package com.ifyou.axonory.files
 
 import com.ifyou.axonory.AppStringResolver
-import com.ifyou.axonory.notes.*
-import com.ifyou.axonory.storage.*
-import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.notes.Notes
+import com.ifyou.axonory.notes.VaultResult
+import com.ifyou.axonory.storage.VaultFolder
+import com.ifyou.axonory.storage.WorkingVault
+import com.ifyou.axonory.vault.Paths
+import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.window.Browser
 import com.ifyou.axonory.window.Unread
 import com.ifyou.axonory.workflow.NoteStore
@@ -22,6 +25,7 @@ class WorkingBrowser(
     val store: NoteStore get() = vault.store
     override val key get() = identity
     override val notes: Notes get() = vault
+
     /** A private vault goes to a folder with its first copy or export, so its names are as strict. */
     override val portable get() = true
 }

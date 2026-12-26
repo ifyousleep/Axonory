@@ -17,11 +17,7 @@ internal data class MarkdownHighlightPalette(
     val frontmatter: Color,
 )
 
-internal data class MarkdownSpan(
-    val style: SpanStyle,
-    val start: Int,
-    val end: Int,
-)
+internal data class MarkdownSpan(val style: SpanStyle, val start: Int, val end: Int)
 
 private val FRONTMATTER_REGEX = Regex("""^\uFEFF?---\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)(?:\r?\n|$)""")
 private val HEADING_REGEX = Regex("""^(#{1,6}\s+)""")
@@ -124,9 +120,7 @@ internal fun highlightMarkdown(raw: String, palette: MarkdownHighlightPalette): 
  * State-based [OutputTransformation] highlighting Markdown syntax while caching spans for
  * unchanged text so cursor moves and recompositions avoid re-running regular expressions.
  */
-internal class MarkdownOutputTransformation(
-    private val palette: MarkdownHighlightPalette,
-) : OutputTransformation {
+internal class MarkdownOutputTransformation(private val palette: MarkdownHighlightPalette) : OutputTransformation {
     private var lastText: String? = null
     private var lastSpans: List<MarkdownSpan> = emptyList()
     internal var computeCount: Int = 0

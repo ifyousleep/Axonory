@@ -3,11 +3,15 @@ package com.ifyou.axonory.ui
 import com.ifyou.axonory.presentation.Attempt
 import com.ifyou.axonory.presentation.Then
 import com.ifyou.axonory.ui.notes.Phase
-import com.ifyou.axonory.window.*
+import com.ifyou.axonory.window.Desk
+import com.ifyou.axonory.window.Go
+import com.ifyou.axonory.window.Idle
+import com.ifyou.axonory.window.Page
 
 /** The writer and the text of the open note as the shared stores see them. */
 internal class WindowDesk(private val writer: Writer) : Desk {
     private var pagePresenter: ((Page?, Boolean) -> Unit)? = null
+
     /** What to say when a vault does not open. It depends on the way into it. */
     var entering = ""
 
@@ -24,6 +28,7 @@ internal class WindowDesk(private val writer: Writer) : Desk {
     override fun show(page: Page?, kept: Boolean) {
         pagePresenter?.invoke(page, kept)
     }
+
     /** Nothing is typed while the lists are read, so the draft that was written before has the text of the screen. */
     override fun refresh(page: Page) {
         pagePresenter?.invoke(page, true)
@@ -34,8 +39,10 @@ internal class WindowDesk(private val writer: Writer) : Desk {
         then.cause?.let { throw it }
         then
     }, failed) { it.show() }
+
     /** A thought has a screen of its own here, so nothing is typed beside it. */
     override fun beside(attempt: Attempt, work: () -> Then, failed: () -> Unit) = step(attempt, work, failed)
+
     /** A failure is not worth a word, nobody has asked for this reading. */
     override fun aside(work: () -> Then) {
         writer.aside { work().let { if (it.cause == null) it.show else ({}) } }
@@ -44,12 +51,18 @@ internal class WindowDesk(private val writer: Writer) : Desk {
     override fun next(step: () -> Unit) {
         if (!writer.busy) step()
     }
-    override fun whenIdle(work: Idle?) = writer.whenIdle(work?.let {
-        {
-            it.prepare();
-            { go -> it.read(object : Go { override fun on() = go() })?.show }
-        }
-    })
+    override fun whenIdle(work: Idle?) = writer.whenIdle(
+        work?.let {
+            {
+                it.prepare();
+                { go ->
+                    it.read(object : Go {
+                        override fun on() = go()
+                    })?.show
+                }
+            }
+        },
+    )
     override fun post(change: () -> Unit) = writer.show(change)
 
     private fun words(attempt: Attempt): String = writer.strings.let { s ->

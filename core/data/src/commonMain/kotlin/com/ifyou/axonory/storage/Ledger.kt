@@ -1,6 +1,9 @@
 package com.ifyou.axonory.storage
 
-import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.vault.Paths
+import com.ifyou.axonory.vault.Problem
+import com.ifyou.axonory.vault.Reason
+import com.ifyou.axonory.vault.Status
 
 /** The registry of a vault together with the files that it describes. Every step first writes its intent here. */
 internal class Ledger(private val files: RowFiles) {
@@ -17,8 +20,12 @@ internal class Ledger(private val files: RowFiles) {
             if (row.live) ensure(names.put(row.key, row.path) == null)
         }
         val dirs = rows.filter { it.kind == "dir" }.map { it.path }.toSet()
-        for (row in rows) if (row.live) Paths.parent(row.path).let {
-            if (it.isNotEmpty() && it !in dirs) throw Rejected(Status.CONFLICT, Problem(it, Reason.FOLDER_MISSING))
+        for (row in rows) {
+            if (row.live) {
+                Paths.parent(row.path).let {
+                    if (it.isNotEmpty() && it !in dirs) throw Rejected(Status.CONFLICT, Problem(it, Reason.FOLDER_MISSING))
+                }
+            }
         }
     }
 
@@ -60,7 +67,13 @@ internal class Ledger(private val files: RowFiles) {
         validate(settled.entries)
         settled.validated = true
         // A folder that cannot be written stays readable. The intent then waits there and is met again the next time.
-        if (files.visible) try { registry.write(settled) } catch (_: Exception) {} else registry.write(settled)
+        if (files.visible) {
+            try {
+                registry.write(settled)
+            } catch (_: Exception) {}
+        } else {
+            registry.write(settled)
+        }
         return settled
     }
 

@@ -3,12 +3,21 @@
 package com.ifyou.axonory.files
 
 import com.ifyou.axonory.android.storage.PrivateFiles
-
 import com.ifyou.axonory.contract.StoreContract
-import com.ifyou.axonory.storage.*
-import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.storage.ExportTarget
+import com.ifyou.axonory.storage.FileValue
+import com.ifyou.axonory.storage.ImportSource
+import com.ifyou.axonory.storage.WorkingFiles
+import com.ifyou.axonory.storage.WorkingVault
+import com.ifyou.axonory.vault.Item
+import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.views.BoardController
-import org.junit.Assert.*
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -30,8 +39,11 @@ class PrivateFilesTest {
         val bytes = "\uFEFF---\r\next: 🌱\r\n---\r\n[[Сад]]  \r\n"
         val source = object : ImportSource {
             override fun legacy(path: String) = FileValue(null)
-            override fun childrenAt(folder: String) = if (folder == "") listOf(Item("sub", true), Item("x", false))
-                else listOf(Item("a.md", false))
+            override fun childrenAt(folder: String) = if (folder == "") {
+                listOf(Item("sub", true), Item("x", false))
+            } else {
+                listOf(Item("a.md", false))
+            }
             override fun load(path: String, binary: Boolean) = if (binary) "AP8=" else bytes
         }
         vault.initialize(source).checked()

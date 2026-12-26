@@ -1,6 +1,6 @@
 package com.ifyou.axonory.storage
 
-import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.vault.Status
 
 /** Meets the intent that an interrupted step has left in the registry. */
 internal class Settlement(private val files: RowFiles, private val validate: (List<Entry>) -> Unit) {
@@ -25,8 +25,10 @@ internal class Settlement(private val files: RowFiles, private val validate: (Li
         return when {
             // The text is there. Without its previous version it is still the text, and one note must not block the others.
             hash == next.hash -> index.replace(if (holds(old, next.backup)) next else next.copy(backup = "-"))
+
             // Publication in a visible folder is atomic. Other bytes came later from outside and are met as such.
             hash == old.hash || files.visible -> index
+
             else -> throw Rejected(Status.CONFLICT)
         }
     }
@@ -39,16 +41,18 @@ internal class Settlement(private val files: RowFiles, private val validate: (Li
     private fun settleMove(index: Index, next: Entry): Index {
         val old = index.entries.single { it.id == next.id }
         require(next.hash == old.hash && next.backup == old.backup)
-        fun remove(row: Entry, text: String) =
-            runCatching { files.put(files.name(row), text, null) }.getOrNull() == Status.OK
+        fun remove(row: Entry, text: String) = runCatching { files.put(files.name(row), text, null) }.getOrNull() == Status.OK
         val before = files.get(files.name(old))
         val after = files.get(files.name(next))
         val same = after != null && files.digest(after) == next.hash
         return when {
             after == null -> index
+
             before == null -> index.replace(files.renewed(next, after))
+
             // Whoever changed either copy keeps it. An untouched copy at the new path is only a leftover.
             files.digest(before) == old.hash && same && remove(old, before) -> index.replace(next)
+
             else -> index.also { if (same) remove(next, after) }
         }
     }

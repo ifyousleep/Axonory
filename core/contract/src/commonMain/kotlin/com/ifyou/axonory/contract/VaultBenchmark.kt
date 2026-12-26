@@ -1,10 +1,20 @@
 package com.ifyou.axonory.contract
 
-import com.ifyou.axonory.knowledge.*
+import com.ifyou.axonory.knowledge.Priority
+import com.ifyou.axonory.knowledge.TaskStatus
+import com.ifyou.axonory.knowledge.projects
 import com.ifyou.axonory.storage.WorkingVault
-import com.ifyou.axonory.vault.*
-import com.ifyou.axonory.views.*
-import com.ifyou.axonory.workflow.*
+import com.ifyou.axonory.vault.Paths
+import com.ifyou.axonory.views.Backlog
+import com.ifyou.axonory.views.BoardController
+import com.ifyou.axonory.views.BoardResult
+import com.ifyou.axonory.workflow.ChangePriority
+import com.ifyou.axonory.workflow.ChangeStatus
+import com.ifyou.axonory.workflow.Classification
+import com.ifyou.axonory.workflow.CreateTask
+import com.ifyou.axonory.workflow.Delete
+import com.ifyou.axonory.workflow.Restore
+import com.ifyou.axonory.workflow.Triage
 import kotlin.time.DurationUnit
 import kotlin.time.TimeSource
 
@@ -54,13 +64,25 @@ class VaultBenchmark(private val rounds: Int = 5, private val open: () -> Workin
             time("sort out a thought") {
                 board.show(name, Triage(thought, target, Classification.TASK, "Из мысли", Priority.HIGH)).ok()
             }
-            val created = CreateTask(checkNotNull(Paths.document(vault.identity, "Новая ${thought.noteId}.md")), target, "Новая", Priority.LOW)
+            val created =
+                CreateTask(checkNotNull(Paths.document(vault.identity, "Новая ${thought.noteId}.md")), target, "Новая", Priority.LOW)
             val card = checkNotNull(time("create a task") { board.show(name, created).ok() }.note(created.noteId))
-            val raised = checkNotNull(time("change priority") { board.show(name, ChangePriority(card.version, Priority.HIGH)).ok() }.note(created.noteId))
-            val done = checkNotNull(time("close a task") { board.show(name, ChangeStatus(raised.version, TaskStatus.DONE)).ok() }.note(created.noteId))
+            val raised =
+                checkNotNull(
+                    time("change priority") {
+                        board.show(name, ChangePriority(card.version, Priority.HIGH)).ok()
+                    }.note(created.noteId),
+                )
+            val done =
+                checkNotNull(
+                    time("close a task") {
+                        board.show(name, ChangeStatus(raised.version, TaskStatus.DONE)).ok()
+                    }.note(created.noteId),
+                )
             val afterRapid = time("rapid priority + close") {
                 val reopened = checkNotNull(board.show(name, ChangeStatus(done.version, TaskStatus.OPEN)).ok().note(created.noteId))
-                val reprioritized = checkNotNull(board.show(name, ChangePriority(reopened.version, Priority.MEDIUM)).ok().note(created.noteId))
+                val reprioritized =
+                    checkNotNull(board.show(name, ChangePriority(reopened.version, Priority.MEDIUM)).ok().note(created.noteId))
                 checkNotNull(board.show(name, ChangeStatus(reprioritized.version, TaskStatus.DONE)).ok().note(created.noteId))
             }
             time("delete a task") { check(board.remove(name, Delete(afterRapid.version)).done) }

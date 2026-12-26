@@ -9,7 +9,15 @@ import com.ifyou.axonory.texts.NOT_ASSIGNED
 import com.ifyou.axonory.texts.fileRows
 import com.ifyou.axonory.texts.message
 import com.ifyou.axonory.texts.summary
-import com.ifyou.axonory.window.*
+import com.ifyou.axonory.window.Area
+import com.ifyou.axonory.window.Miss
+import com.ifyou.axonory.window.Route
+import com.ifyou.axonory.window.Unread
+import com.ifyou.axonory.window.WindowIntent
+import com.ifyou.axonory.window.WindowLabel
+import com.ifyou.axonory.window.WindowState
+import com.ifyou.axonory.window.WindowStore
+import com.ifyou.axonory.window.area
 import com.ifyou.axonory.workflow.AssignProject
 import com.ifyou.axonory.workflow.Triage
 
@@ -22,6 +30,7 @@ internal class Session(val writer: Writer) {
     val desk = WindowDesk(writer)
     val window = WindowStore(desk, columns = false)
     private val held = StoreHolder(window) { tell(it) }
+
     /** The whole state, for what the core works out from it. */
     val state get() = held.state
     fun send(intent: WindowIntent) = held.send(intent)
@@ -31,23 +40,29 @@ internal class Session(val writer: Writer) {
 
     /** The files behind the open vault. */
     val storage by part { state -> state.vault?.let { window.vault } }
+
     /** Null for the demo, which has neither projects nor an Inbox. */
     val own get() = storage as? WorkingBrowser
     val place by part { it.place }
+
     /** The trash covers the place that it was opened from. */
     val area by part { state -> (state.place?.let { if (it.route == Route.Trash) it.from ?: it else it })?.route?.area ?: Area.INBOX }
 
     /** Null until the lists are read, and when they cannot be. */
     val board by part { it.board }
+
     /** The note that keeps them from loading. */
     val problem by part { it.failure?.problem?.path }
+
     /** Set while the notes are read for the first time. There are no lists until all of them are. */
     val reading by part { it.reading }
 
     val project by part { it.place?.project }
+
     /** The open card. */
     val task by part { it.task }
     val details by part { it.details }
+
     /** Projects that were left at their notes and open there again. */
     val atNotes by part { it.atNotes }
 
@@ -55,22 +70,28 @@ internal class Session(val writer: Writer) {
     private val listing by part { it.files }
     val files by derivedStateOf { listing.items.orEmpty() }
     val rows by derivedStateOf { fileRows(files) }
+
     /** False when the folder could not be read, so that it is not shown as empty. */
     val listed get() = listing.items != null
+
     /** The file that the user asked to see here. */
     val revealed by part { it.revealed }
+
     /** The row that gets the focus back after returning to the list. */
     val origin by part { it.origin }
 
     val trash by part { it.trash }
+
     /** The thought that has just been written down, until the notice about it is gone. */
     val captured by part { it.captured }
+
     /** What an entry of the Inbox has just become, until the notice about it is gone. */
     val moved by part { it.moved }
 
     private fun tell(label: WindowLabel) {
         when (label) {
             is WindowLabel.Read -> if (label.result.board == null && !label.text) writer.message = label.result.message
+
             is WindowLabel.Missed -> writer.message = strings.let { s ->
                 when (label.miss) {
                     Miss.PROJECT -> s.missProject
@@ -81,13 +102,21 @@ internal class Session(val writer: Writer) {
                     Miss.NOTE -> s.missNote
                 }
             }
+
             is WindowLabel.Refused -> writer.message = when {
                 label.change is AssignProject -> NOT_ASSIGNED
-                label.change is Triage || label.result.refusal != null || label.result.board == null -> label.result.message.ifEmpty { strings.unconfirmed }
+
+                label.change is Triage || label.result.refusal != null || label.result.board == null -> label.result.message.ifEmpty {
+                    strings.unconfirmed
+                }
+
                 else -> strings.unconfirmed
             }
+
             WindowLabel.Unread -> writer.message = strings.doneUnread
+
             is WindowLabel.Gone -> writer.message = label.removed.message
+
             is WindowLabel.Greeted -> writer.message = "${label.greeting} ${label.board.summary}"
         }
     }

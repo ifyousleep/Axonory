@@ -29,10 +29,7 @@ internal data class AppearanceSettings(
 )
 
 /** Reactive DataStore-backed appearance settings for theme, Material You dynamic colors, and editor font size. */
-internal class AppearancePreferences(
-    private val dataStore: DataStore<Preferences>,
-    private val scope: CoroutineScope,
-) {
+internal class AppearancePreferences(private val dataStore: DataStore<Preferences>, private val scope: CoroutineScope) {
     constructor(context: Context, scope: CoroutineScope) : this(
         dataStore = PreferenceDataStoreFactory.create(
             produceFile = { context.noBackupFilesDir.resolve("appearance.preferences_pb") },

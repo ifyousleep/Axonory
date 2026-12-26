@@ -3,16 +3,17 @@ package com.ifyou.axonory.ui
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import com.ifyou.axonory.TestAppStrings
+import com.ifyou.axonory.android.storage.PrivateFiles
 import com.ifyou.axonory.contract.LargeVault
 import com.ifyou.axonory.files.Demo
-import com.ifyou.axonory.android.storage.PrivateFiles
 import com.ifyou.axonory.files.VaultPreferences
 import com.ifyou.axonory.files.Vaults
 import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.forms.Form
 import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.inbox.Review
-import com.ifyou.axonory.knowledge.*
+import com.ifyou.axonory.knowledge.Priority
+import com.ifyou.axonory.knowledge.projects
 import com.ifyou.axonory.sample.Sample
 import com.ifyou.axonory.storage.WorkingVault
 import com.ifyou.axonory.trash.TrashIntent
@@ -20,14 +21,22 @@ import com.ifyou.axonory.ui.notes.NoteStatus
 import com.ifyou.axonory.ui.notes.Phase
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.vault.Version
-import com.ifyou.axonory.window.*
+import com.ifyou.axonory.window.Area
+import com.ifyou.axonory.window.Place
+import com.ifyou.axonory.window.Route
+import com.ifyou.axonory.window.area
 import com.ifyou.axonory.workflow.Classification
-import java.io.File
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 
 internal class InMemoryVaultPreferences : VaultPreferences {
     private val data = mutableMapOf<String, Any?>()
@@ -61,8 +70,11 @@ class EditorTest {
 
     private fun start(place: WindowSnapshot? = null) =
         Editor(threads.scope, threads.workerDispatcher, vaults, place, threads.workerScope, TestAppStrings).also { threads.settle() }
+
     /** The process ends. Only the files and the saved place are left. */
-    private fun restart() { editor = start(editor.vaults.place) }
+    private fun restart() {
+        editor = start(editor.vaults.place)
+    }
     private fun did(action: Editor.() -> Unit) {
         editor.action()
         threads.settle()
@@ -293,8 +305,13 @@ class EditorTest {
         blockDraft()
         type("Мой текст")
         assertTrue(editor.notes.status.unwritten)
-        for (leave in listOf<Editor.() -> Unit>({ navigator.back() }, { navigator.turn(Area.INBOX) }, { vaults.open(null) },
-            { navigator.openCard() }, { notes.toggleSource() })) {
+        for (leave in listOf<Editor.() -> Unit>(
+            { navigator.back() },
+            { navigator.turn(Area.INBOX) },
+            { vaults.open(null) },
+            { navigator.openCard() },
+            { notes.toggleSource() },
+        )) {
             did(leave)
             assertEquals("Лес/План.md", editor.notes.document?.id?.path)
             assertEquals("Мой текст", editor.notes.draft.text)
@@ -558,6 +575,7 @@ class EditorTest {
         did { forms.submit() }
         assertNull(editor.forms.form)
     }
+
     /** A file with nothing but text, as another program leaves it. */
     private fun plainNote(path: String, text: String): Version {
         did { navigator.turn(Area.FILES) }

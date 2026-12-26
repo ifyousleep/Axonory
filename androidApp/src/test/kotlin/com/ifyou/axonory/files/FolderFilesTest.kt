@@ -2,14 +2,23 @@
 
 package com.ifyou.axonory.files
 
-import com.ifyou.axonory.android.storage.PrivateFiles
-
 import com.ifyou.axonory.TestAppStrings
+import com.ifyou.axonory.android.storage.PrivateFiles
 import com.ifyou.axonory.contract.StoreContract
-import com.ifyou.axonory.storage.*
-import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.storage.FileValue
+import com.ifyou.axonory.storage.ImportSource
+import com.ifyou.axonory.storage.WorkingVault
+import com.ifyou.axonory.vault.Item
+import com.ifyou.axonory.vault.Paths
+import com.ifyou.axonory.vault.Status
+import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.views.BoardController
-import org.junit.Assert.*
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -26,8 +35,12 @@ private class DiskDocs(private val base: File) : Docs {
     }
     private fun free(parent: File, name: String) = generateSequence(0) { it + 1 }
         .map { parent.resolve(if (it == 0) name else "$name ($it)") }.first { !it.exists() }
-    private fun node(file: File) = Node(file.name, file.relativeTo(base).path, file.isDirectory,
-        stamp = Stamp(file.lastModified(), file.length()))
+    private fun node(file: File) = Node(
+        file.name,
+        file.relativeTo(base).path,
+        file.isDirectory,
+        stamp = Stamp(file.lastModified(), file.length()),
+    )
 
     val listed = java.util.concurrent.ConcurrentLinkedQueue<String>()
     val counts = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
@@ -57,9 +70,12 @@ private class DiskDocs(private val base: File) : Docs {
             check(target.mkdir())
         } else {
             // A stop may leave an empty file or a part of the text.
-            change("create"); target.createNewFile()
-            change("part"); target.writeBytes(data.copyOf(data.size / 2))
-            change("write"); target.writeBytes(data)
+            change("create")
+            target.createNewFile()
+            change("part")
+            target.writeBytes(data.copyOf(data.size / 2))
+            change("write")
+            target.writeBytes(data)
             bump("sync")
         }
         return node(target)
@@ -67,9 +83,12 @@ private class DiskDocs(private val base: File) : Docs {
     override fun write(key: String, data: ByteArray, sync: Boolean) {
         bump("write")
         val target = file(key).also { check(it.isFile) }
-        change("empty"); target.writeBytes(ByteArray(0))
-        change("part"); target.writeBytes(data.copyOf(data.size / 2))
-        change("write"); target.writeBytes(data)
+        change("empty")
+        target.writeBytes(ByteArray(0))
+        change("part")
+        target.writeBytes(data.copyOf(data.size / 2))
+        change("write")
+        target.writeBytes(data)
         if (sync) bump("sync")
     }
     override fun rename(key: String, name: String): Node {
@@ -91,8 +110,15 @@ class FolderFilesTest {
     private val base by lazy { temporary.newFolder("disk").canonicalFile }
     private val docs by lazy { DiskDocs(base) }
     private var installs = 0
+
     /** Every installation starts with empty private data. */
-    private fun folders(root: String = "Документы") = Folders(docs, "tree", root, temporary.newFolder("app${installs++}").canonicalFile, TestAppStrings)
+    private fun folders(root: String = "Документы") = Folders(
+        docs,
+        "tree",
+        root,
+        temporary.newFolder("app${installs++}").canonicalFile,
+        TestAppStrings,
+    )
     private fun refusal(action: () -> Unit) = assertThrows(Refusal::class.java) { action() }.message!!
     private fun tree() = base.walk().filter { it.isFile }.associate { it.relativeTo(base).path to it.readText() }
 
@@ -232,7 +258,7 @@ class FolderFilesTest {
             val again = folders("Документы/Заметки").open().vault
             val note = again.read("a.md").document!!
             assertFalse("step $stop", note.conflict)
-            assertTrue(note.body, note.body == "новый" || !done && note.body == "xстарый")
+            assertTrue(note.body, note.body == "новый" || (!done && note.body == "xстарый"))
             assertEquals(note.body, base.resolve("Документы/Заметки/a.md").readText())
             assertTrue("step $stop", again.previous(note.version!!).text in listOf("xстарый", "xпрежний"))
             var next = note
@@ -260,7 +286,10 @@ class FolderFilesTest {
         )
         val initial = board.show("Дом", created).board!!.note(created.noteId)!!
         // Warm both backup slots (.0 and .1) so subsequent changes write slots in place like everyday usage.
-        val warm1 = board.show("Дом", com.ifyou.axonory.workflow.ChangePriority(initial.version, com.ifyou.axonory.knowledge.Priority.MEDIUM))
+        val warm1 = board.show(
+            "Дом",
+            com.ifyou.axonory.workflow.ChangePriority(initial.version, com.ifyou.axonory.knowledge.Priority.MEDIUM),
+        )
             .board!!.note(created.noteId)!!
         val warm2 = board.show("Дом", com.ifyou.axonory.workflow.ChangePriority(warm1.version, com.ifyou.axonory.knowledge.Priority.HIGH))
             .board!!.note(created.noteId)!!
@@ -286,7 +315,10 @@ class FolderFilesTest {
 
         val noteAfterClose = closed.board!!.note(created.noteId)!!
         docs.resetCounts()
-        val reprioritized = board.show("Дом", com.ifyou.axonory.workflow.ChangePriority(noteAfterClose.version, com.ifyou.axonory.knowledge.Priority.LOW))
+        val reprioritized = board.show(
+            "Дом",
+            com.ifyou.axonory.workflow.ChangePriority(noteAfterClose.version, com.ifyou.axonory.knowledge.Priority.LOW),
+        )
         assertTrue(reprioritized.confirmed)
         val prioCounts = mapOf(
             "read" to docs.count("read"),
@@ -367,7 +399,13 @@ class FolderFilesTest {
                 return bytes
             }
         }
-        val vault = Folders(flakyDocs, "tree", "Документы", temporary.newFolder("flaky").canonicalFile, TestAppStrings).create("Заметки").vault
+        val vault = Folders(
+            flakyDocs,
+            "tree",
+            "Документы",
+            temporary.newFolder("flaky").canonicalFile,
+            TestAppStrings,
+        ).create("Заметки").vault
         val doc = vault.create("a.md", "v0").document!!
         docs.before = { op -> if (op == "rename") corruptOnce = true }
         assertFalse(doc.save("v1").success)
@@ -428,12 +466,15 @@ class FolderFilesTest {
                 val live = again.list("").checked().items.map { it.name }
                 val items = BoardController(again.store).trash().items!!
                 assertTrue("step $stop", items.none { it.damaged })
-                assertTrue("step $stop $live", live.size + items.size == 1 || purge && live.isEmpty() && items.isEmpty())
+                assertTrue("step $stop $live", live.size + items.size == 1 || (purge && live.isEmpty() && items.isEmpty()))
                 val home = base.resolve("Документы/Заметки")
                 assertEquals("step $stop", live, home.list()!!.filter { !it.startsWith(".") })
                 live.forEach { assertEquals("текст", home.resolve(it).readText()) }
-                if (items.isEmpty()) assertFalse(home.resolve(".axonory").list()!!.any { it.endsWith(".trash") })
-                else assertEquals("текст", again.restore(items.single().version).document!!.body)
+                if (items.isEmpty()) {
+                    assertFalse(home.resolve(".axonory").list()!!.any { it.endsWith(".trash") })
+                } else {
+                    assertEquals("текст", again.restore(items.single().version).document!!.body)
+                }
                 stop++
             }
         }
@@ -477,7 +518,8 @@ class FolderFilesTest {
         val vault = folders().create("Заметки").vault
         val doc = vault.create("a.md", "старый").document!!
         val file = base.resolve("Документы/Заметки/a.md")
-        docs.before = { if (it == "write" && file.parentFile!!.listFiles()!!.any { f -> f.name.startsWith(".a.md.") }) file.writeText("чужой") }
+        docs.before =
+            { if (it == "write" && file.parentFile!!.listFiles()!!.any { f -> f.name.startsWith(".a.md.") }) file.writeText("чужой") }
         assertEquals(Status.CONFLICT, doc.save("мой").status)
         docs.before = {}
         assertEquals("чужой", file.readText())
@@ -512,7 +554,10 @@ class FolderFilesTest {
         assertTrue(docs.reads.get() < 10)
         // Saving never relies on the memory.
         val doc = vault.read("5.md").document!!
-        home.resolve("5.md").apply { writeText("чужой 5"); setLastModified(1_000_000L) }
+        home.resolve("5.md").apply {
+            writeText("чужой 5")
+            setLastModified(1_000_000L)
+        }
         assertEquals(Status.CONFLICT, doc.save("мой").status)
         assertEquals("чужой 5", home.resolve("5.md").readText())
     }
@@ -546,7 +591,8 @@ class FolderFilesTest {
         base.resolve("Документы").mkdir()
         val vault = folders().create("Заметки").vault
         val file = base.resolve("Документы/Заметки/a.md")
-        docs.before = { if (it == "rename" && file.parentFile!!.listFiles()!!.any { f -> f.name.startsWith(".a.md.") }) file.writeText("чужой") }
+        docs.before =
+            { if (it == "rename" && file.parentFile!!.listFiles()!!.any { f -> f.name.startsWith(".a.md.") }) file.writeText("чужой") }
         assertNotEquals(Status.OK, vault.create("a.md", "мой").status)
         docs.before = {}
         assertEquals("чужой", file.readText())
@@ -558,7 +604,13 @@ class FolderFilesTest {
         val old = WorkingVault(PrivateFiles(root))
         old.initialize(object : ImportSource {
             override fun legacy(path: String) = FileValue(null)
-            override fun childrenAt(folder: String) = if (folder == "") listOf(Item("Дом", true)) else listOf(Item("x.png", false), Item("a.md", false))
+            override fun childrenAt(folder: String) = if (folder ==
+                ""
+            ) {
+                listOf(Item("Дом", true))
+            } else {
+                listOf(Item("x.png", false), Item("a.md", false))
+            }
             override fun load(path: String, binary: Boolean) = if (binary) "AP8=" else "текст"
         }).checked()
         val next = folders().create("Копия", old)

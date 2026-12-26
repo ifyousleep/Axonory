@@ -4,9 +4,24 @@ import com.ifyou.axonory.knowledge.TaskStatus
 import com.ifyou.axonory.presentation.Attempt
 import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.views.BoardController
-import com.ifyou.axonory.window.*
-import com.ifyou.axonory.workflow.*
-import kotlin.test.*
+import com.ifyou.axonory.window.Pick
+import com.ifyou.axonory.window.Place
+import com.ifyou.axonory.window.Route
+import com.ifyou.axonory.window.TestWindow
+import com.ifyou.axonory.window.WindowLabel
+import com.ifyou.axonory.window.rows
+import com.ifyou.axonory.workflow.ChangeStatus
+import com.ifyou.axonory.workflow.Delete
+import com.ifyou.axonory.workflow.Purge
+import com.ifyou.axonory.workflow.Restore
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 class TrashStoreTest {
     private lateinit var window: TestWindow
@@ -58,7 +73,10 @@ class TrashStoreTest {
     }
 
     @Test fun narrowWindowReturnsToTheList() {
-        open(columns = false) { task("Полив", "Дом"); task("Окна", "Дом") }
+        open(columns = false) {
+            task("Полив", "Дом")
+            task("Окна", "Дом")
+        }
         window.go(Route.Project("Дом"), Pick.Card(tasks("Дом").first()))
         delete(window.state.task!!.version)
         assertEquals(Place(Route.Project("Дом")), window.place)
@@ -176,5 +194,7 @@ class TrashStoreTest {
         assertEquals(TrashState(), store.state)
     }
 
-    private fun tasks(project: String) = BoardController(window.vault.store).show(project, null).board!!.openTasks.map { it.change.expected.noteId }
+    private fun tasks(project: String) = BoardController(window.vault.store).show(project, null).board!!.openTasks.map {
+        it.change.expected.noteId
+    }
 }

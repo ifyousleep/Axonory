@@ -1,0 +1,47 @@
+package com.ifyou.axonory.window
+
+import com.ifyou.axonory.views.BoardResult
+
+/** What a step has learned. Only the reducer below turns it into a new state. */
+internal sealed interface Seen {
+    class Entered(val vault: Opened, val others: List<Place>, val atNotes: Set<String>) : Seen
+
+    data object Left : Seen
+
+    /** A step has succeeded. Origin is the row that the window comes back from. */
+    class Shown(val screen: Screen, val origin: String? = null, val revealed: String? = null, val stays: Boolean = false) : Seen
+
+    /** Read again, the window stays where it is. */
+    class Took(val screen: Screen) : Seen
+
+    class Placed(val place: Place) : Seen
+
+    /** The files have changed while nobody was waiting. */
+    class Settled(val open: Boolean) : Seen
+
+    class Accepted(val result: BoardResult) : Seen
+
+    class Listed(val files: Listing) : Seen
+
+    class Progress(val reading: Reading?) : Seen
+
+    class Expanded(val folder: String, val open: Boolean) : Seen
+
+    data object Hidden : Seen
+
+    class Tagged(val tag: String?) : Seen
+
+    class Wanted(val column: Column?) : Seen
+
+    class Told(val moved: Relocated?) : Seen
+
+    class Captured(val id: String) : Seen
+
+    data object Quiet : Seen
+
+    class Blamed(val blame: Blame?) : Seen
+
+    class Preferred(val project: String, val notes: Boolean) : Seen
+
+    data object Returned : Seen
+}

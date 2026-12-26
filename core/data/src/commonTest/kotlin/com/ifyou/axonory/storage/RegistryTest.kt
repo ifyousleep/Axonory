@@ -1,7 +1,12 @@
 package com.ifyou.axonory.storage
 
-import com.ifyou.axonory.vault.*
-import kotlin.test.*
+import com.ifyou.axonory.vault.Status
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.fail
 
 /** The registry is two files: all rows, and what has changed since they were written. */
 class RegistryTest {
@@ -60,7 +65,10 @@ class RegistryTest {
         fill(3)
         val old = disk.files.toMap()
         fun refused(step: String, change: MutableMap<String, String>.() -> Unit) {
-            val copy = WorkingTest.Disk(visible = true, identity = disk.identity).also { it.files.putAll(disk.files); it.files.change() }
+            val copy = WorkingTest.Disk(visible = true, identity = disk.identity).also {
+                it.files.putAll(disk.files)
+                it.files.change()
+            }
             val before = copy.files.toMap()
             assertEquals(Status.FAILED, WorkingVault(copy).list("").status, step)
             assertEquals(before, copy.files, step)

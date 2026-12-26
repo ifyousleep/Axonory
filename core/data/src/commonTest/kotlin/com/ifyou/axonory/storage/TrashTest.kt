@@ -1,18 +1,40 @@
 package com.ifyou.axonory.storage
 
-import com.ifyou.axonory.knowledge.*
-import com.ifyou.axonory.notes.*
-import com.ifyou.axonory.vault.*
-import com.ifyou.axonory.views.*
-import com.ifyou.axonory.workflow.*
-import kotlin.test.*
+import com.ifyou.axonory.knowledge.NoteKind
+import com.ifyou.axonory.knowledge.cards
+import com.ifyou.axonory.knowledge.projects
+import com.ifyou.axonory.notes.VaultResult
+import com.ifyou.axonory.vault.Reason
+import com.ifyou.axonory.vault.Status
+import com.ifyou.axonory.vault.Version
+import com.ifyou.axonory.views.BoardController
+import com.ifyou.axonory.workflow.Delete
+import com.ifyou.axonory.workflow.RemovalOutcome
+import com.ifyou.axonory.workflow.Restore
+import com.ifyou.axonory.workflow.Workspace
+import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.fail
 
 class TrashTest {
     private val both = listOf(false, true)
     private fun vault(disk: WorkingTest.Disk) = WorkingVault(disk).also { assertEquals(Status.OK, it.initialize(null).status) }
     private fun WorkingVault.add(path: String, text: String) = create(path, text).document!!.version!!
     private fun WorkingVault.items() = Workspace(this.store).trash().items!!
-    private fun WorkingVault.texts() = buildMap { assertEquals(Status.OK, scan { put(it.path, listOfNotNull(it.properties.takeIf { p -> p.isNotEmpty() }, it.lead).joinToString(" ")) }.status) }
+    private fun WorkingVault.texts() = buildMap {
+        assertEquals(
+            Status.OK,
+            scan {
+                put(it.path, listOfNotNull(it.properties.takeIf { p -> p.isNotEmpty() }, it.lead).joinToString(" "))
+            }.status,
+        )
+    }
     private fun card(type: String, project: String) = "---\ntype: $type\nproject: $project\nstatus: open\n---\n"
 
     @Test fun deletedNoteComesBackWithIdentityAndHistory() = both.forEach { visible ->
@@ -138,7 +160,10 @@ class TrashTest {
             }
         }
         fun WorkingVault.note() = create("a.md", "one").document!!.save("two").document.version!!
-        fun WorkingVault.trashed() = note().let { delete(it); items().single().version }
+        fun WorkingVault.trashed() = note().let {
+            delete(it)
+            items().single().version
+        }
         val moves = if (visible) 4 else 1
         assertEquals(moves, interrupted({ it.note() }, { v, n -> v.delete(n) }))
         assertEquals(moves, interrupted({ it.trashed() }, { v, n -> v.restore(n) }))

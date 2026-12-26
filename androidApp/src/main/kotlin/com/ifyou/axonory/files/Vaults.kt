@@ -1,18 +1,18 @@
 package com.ifyou.axonory.files
 
-import com.ifyou.axonory.android.storage.PrivateFiles
-import com.ifyou.axonory.android.storage.demoRoot
-
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import androidx.core.net.toUri
 import com.ifyou.axonory.AppStringResolver
-import com.ifyou.axonory.notes.*
+import com.ifyou.axonory.android.storage.PrivateFiles
+import com.ifyou.axonory.android.storage.demoRoot
+import com.ifyou.axonory.notes.Contents
 import com.ifyou.axonory.sample.Example
-import com.ifyou.axonory.storage.*
+import com.ifyou.axonory.storage.ImportSource
+import com.ifyou.axonory.storage.VaultFolder
+import com.ifyou.axonory.storage.WorkingVault
 import com.ifyou.axonory.texts.report
-import com.ifyou.axonory.vault.*
 import com.ifyou.axonory.window.Browser
 import java.io.File
 import java.util.UUID
@@ -43,15 +43,11 @@ internal interface FolderAccess {
     fun open(tree: Uri, drafts: File): Folders
 }
 
-private class SafFolderAccess(
-    private val resolver: () -> ContentResolver,
-    private val strings: AppStringResolver,
-) : FolderAccess {
+private class SafFolderAccess(private val resolver: () -> ContentResolver, private val strings: AppStringResolver) : FolderAccess {
     override fun hasPermission(tree: Uri): Boolean =
         resolver().persistedUriPermissions.any { it.uri == tree && it.isReadPermission && it.isWritePermission }
 
-    override fun hasAnyPermission(tree: Uri): Boolean =
-        resolver().persistedUriPermissions.any { it.uri == tree }
+    override fun hasAnyPermission(tree: Uri): Boolean = resolver().persistedUriPermissions.any { it.uri == tree }
 
     override fun keep(tree: Uri) = Folders.keep(resolver(), tree)
 
@@ -127,7 +123,9 @@ internal class Vaults(
     fun open(id: String?): Browser {
         if (id == null) return demo(demoDrafts)
         val link = links()[id]
-        return if (link != null) openFolder(id, link).browser() else {
+        return if (link != null) {
+            openFolder(id, link).browser()
+        } else {
             val vault = WorkingVault(PrivateFiles(root(id)))
             WorkingBrowser(vault, label = privateName(vault.identity, strings))
         }
@@ -178,7 +176,8 @@ internal class Vaults(
         val known = links()[opened.vault.identity]
         // Two folders with one identity would share drafts and revisions.
         if (known != null && known.key != opened.link.key &&
-            runCatching { openFolder(opened.vault.identity, known) }.isSuccess) {
+            runCatching { openFolder(opened.vault.identity, known) }.isSuccess
+        ) {
             throw Refusal(strings.vaultCopyAlreadyConnected(known.displayPath(strings.internalStoragePrefix)))
         }
         opened
@@ -213,18 +212,25 @@ internal class Vaults(
         check(tree.childrenAt("").isEmpty())
         val report = browser.vault.exportTo(tree).checked().report
         val renamed = tree.renamed
-        val names = if (renamed.isEmpty()) "" else strings.vaultExportRenamed(
-            renamed.size,
-            renamed.take(5).joinToString("; "),
-            renamed.size > 5,
-        )
+        val names = if (renamed.isEmpty()) {
+            ""
+        } else {
+            strings.vaultExportRenamed(
+                renamed.size,
+                renamed.take(5).joinToString("; "),
+                renamed.size > 5,
+            )
+        }
         return listOf(report, names).filter { it.isNotEmpty() }.joinToString(". ")
     }
 
     /** What the user loses with a vault, for the question before it. */
     fun loss(id: String, link: FolderLink?, open: Boolean): VaultLoss {
-        val contents = if (link != null) null
-            else runCatching { WorkingVault(PrivateFiles(roots.resolve(id))).contents() }.getOrNull()
+        val contents = if (link != null) {
+            null
+        } else {
+            runCatching { WorkingVault(PrivateFiles(roots.resolve(id))).contents() }.getOrNull()
+        }
         val waiting = folderDrafts.resolve(id).list().orEmpty().count { it.endsWith(".draft") }
         val text = when {
             link != null -> strings.vaultLossLinked(link.displayPath(strings.internalStoragePrefix), waiting)
@@ -241,7 +247,9 @@ internal class Vaults(
             if (get("working") == id) remove("working")
         }
         // The copy has the words of the notes and can be made again. Drafts exist nowhere else.
-        if (link == null) eraseVault(roots, id) else {
+        if (link == null) {
+            eraseVault(roots, id)
+        } else {
             folderDrafts.resolve(id).resolve(VaultFolder.COPY).delete()
             release(link)
         }

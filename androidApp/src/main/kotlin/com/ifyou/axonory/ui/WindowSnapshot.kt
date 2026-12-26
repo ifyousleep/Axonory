@@ -13,28 +13,31 @@ private val snapshotJson = Json { ignoreUnknownKeys = true }
 @Serializable
 private sealed interface RouteDto {
     @Serializable data object Inbox : RouteDto
+
     @Serializable data object Problems : RouteDto
+
     @Serializable data object Trash : RouteDto
+
     @Serializable data object Projects : RouteDto
+
     @Serializable data class Project(val name: String) : RouteDto
+
     @Serializable data class Notes(val name: String) : RouteDto
+
     @Serializable data object Loose : RouteDto
+
     @Serializable data class Folder(val path: String) : RouteDto
 }
 
 @Serializable
 private sealed interface PickDto {
     @Serializable data class Card(val id: String) : PickDto
+
     @Serializable data class Note(val path: String) : PickDto
 }
 
 @Serializable
-private data class PlaceDto(
-    val route: RouteDto,
-    val pick: PickDto? = null,
-    val source: Boolean = false,
-    val from: PlaceDto? = null,
-)
+private data class PlaceDto(val route: RouteDto, val pick: PickDto? = null, val source: Boolean = false, val from: PlaceDto? = null)
 
 @Serializable
 private data class WindowSnapshotDto(

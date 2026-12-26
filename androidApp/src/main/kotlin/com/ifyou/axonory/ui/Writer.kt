@@ -60,17 +60,21 @@ internal class Writer(
     var message by mutableStateOf("")
     var busy by mutableStateOf(false)
         private set
+
     /** Typing stays possible while a save runs. */
     var saving by mutableStateOf(false)
         private set
 
     /** A newer number makes a draft that still waits for the worker obsolete. */
     @Volatile private var revision = 0
+
     /** The session a running save leads to. Used on the worker only. */
     private val writes = EditorWrites()
+
     /** Reading that nobody waits for. */
     private var idle: Idling? = null
     private var reading: Job? = null
+
     /** Somebody waits for the worker. */
     @Volatile private var wanted = false
     private val requests = sortedMapOf<Request, () -> Unit>()
@@ -93,9 +97,7 @@ internal class Writer(
     }
 
     /** Keep writes the draft of the open note first and refuses to go on without it. */
-    fun <T> perform(
-        error: String, work: () -> T, failed: () -> Unit = {}, keep: Boolean = true, apply: (T) -> Unit
-    ) {
+    fun <T> perform(error: String, work: () -> T, failed: () -> Unit = {}, keep: Boolean = true, apply: (T) -> Unit) {
         if (busy) return
         val doc = document.takeIf { keep }
         val value = draft.text
@@ -112,14 +114,23 @@ internal class Writer(
             uiScope.launch {
                 busy = false
                 saving = false
-                if (doc != null) status = if (result.exceptionOrNull() is DraftError) status.rejected(leaving = true)
-                    else status.checkpointed(doc, value)
+                if (doc != null) {
+                    status = if (result.exceptionOrNull() is DraftError) {
+                        status.rejected(leaving = true)
+                    } else {
+                        status.checkpointed(doc, value)
+                    }
+                }
                 result.fold(apply) {
                     val problem = (it as? Unread)?.result?.problem
                     message = when {
-                        it is DraftError -> "" // the editor explains it together with the choices
+                        it is DraftError -> ""
+
+                        // the editor explains it together with the choices
                         it is Refusal -> it.message.orEmpty()
+
                         problem != null -> "$error ${problem.text}"
+
                         else -> error
                     }
                     failed()
@@ -213,7 +224,7 @@ internal class Writer(
             }
             done(outcome, result)
             // A recovered save may leave nothing to write except the draft that is no longer needed.
-            if (!latest || !outcome.success && value == outcome.document.body) keep(outcome.document)
+            if (!latest || (!outcome.success && value == outcome.document.body)) keep(outcome.document)
         }
     }
 

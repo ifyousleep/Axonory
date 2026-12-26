@@ -1,11 +1,23 @@
 package com.ifyou.axonory.window
 
-import com.ifyou.axonory.cards.*
-import com.ifyou.axonory.forms.*
-import com.ifyou.axonory.inbox.*
-import com.ifyou.axonory.trash.*
+import com.ifyou.axonory.cards.CardIntent
+import com.ifyou.axonory.cards.CardStore
+import com.ifyou.axonory.forms.FormIntent
+import com.ifyou.axonory.forms.FormKind
+import com.ifyou.axonory.forms.FormStore
+import com.ifyou.axonory.inbox.InboxIntent
+import com.ifyou.axonory.inbox.InboxState
+import com.ifyou.axonory.inbox.InboxStore
+import com.ifyou.axonory.inbox.Review
+import com.ifyou.axonory.trash.TrashIntent
+import com.ifyou.axonory.trash.TrashState
+import com.ifyou.axonory.trash.TrashStore
 import com.ifyou.axonory.workflow.Capture
-import kotlin.test.*
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.fail
 
 /** What was begun in one vault never waits in the next. The platform has no part in it. */
 class PartingTest {
@@ -97,12 +109,14 @@ class PartingTest {
     @Test fun vaultThatDoesNotOpenChangesNothing() {
         open(true)
         begin()
-        window.send(WindowIntent.Enter(object : Door {
-            override fun open(): Found = throw IllegalStateException("gone")
-            override fun leaving() = fail("The vault has not changed")
-            override fun entered(arrival: Arrival?, lists: com.ifyou.axonory.views.BoardResult?) = Unit
-            override fun failed() = Unit
-        }))
+        window.send(
+            WindowIntent.Enter(object : Door {
+                override fun open(): Found = throw IllegalStateException("gone")
+                override fun leaving() = fail("The vault has not changed")
+                override fun entered(arrival: Arrival?, lists: com.ifyou.axonory.views.BoardResult?) = Unit
+                override fun failed() = Unit
+            }),
+        )
         assertNotNull(trash.state.removing)
         assertNotNull(forms.state.form)
         assertEquals("ещё мысль", inbox.state.thought.text)

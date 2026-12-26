@@ -18,8 +18,7 @@ internal data class Cursor(val vault: String, val epoch: String, val sequence: L
         require(vault.isNotBlank() && epoch.isNotBlank() && sequence >= 0)
     }
 
-    fun canResumeAt(head: Cursor): Boolean =
-        vault == head.vault && epoch == head.epoch && sequence <= head.sequence
+    fun canResumeAt(head: Cursor): Boolean = vault == head.vault && epoch == head.epoch && sequence <= head.sequence
 }
 
 internal enum class Decision { AGREED, PUSH, PULL, MERGE, WAIT_FOR_EDITOR, RECONCILE }
@@ -28,11 +27,7 @@ internal enum class Decision { AGREED, PUSH, PULL, MERGE, WAIT_FOR_EDITOR, RECON
  * Compare complete snapshots after pull and before any mutation. Null means no
  * known revision. A deletion always has its own explicit revision.
  */
-internal data class Comparison(
-    val agreed: Revision?,
-    val local: Revision?,
-    val remote: Revision?,
-) {
+internal data class Comparison(val agreed: Revision?, val local: Revision?, val remote: Revision?) {
     init {
         val versions = listOfNotNull(agreed, local, remote).map { it.version }
         require(versions.isNotEmpty())

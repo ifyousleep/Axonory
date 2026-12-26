@@ -3,11 +3,30 @@ package com.ifyou.axonory.inbox
 import com.ifyou.axonory.forms.CardRules
 import com.ifyou.axonory.forms.PathFlaw
 import com.ifyou.axonory.knowledge.Priority
-import com.ifyou.axonory.presentation.*
+import com.ifyou.axonory.presentation.Attempt
+import com.ifyou.axonory.presentation.Feature
+import com.ifyou.axonory.presentation.run
+import com.ifyou.axonory.presentation.safely
+import com.ifyou.axonory.presentation.store
 import com.ifyou.axonory.vault.Paths
-import com.ifyou.axonory.views.*
-import com.ifyou.axonory.window.*
-import com.ifyou.axonory.workflow.*
+import com.ifyou.axonory.views.BoardResult
+import com.ifyou.axonory.views.InboxRow
+import com.ifyou.axonory.window.Blame
+import com.ifyou.axonory.window.Column
+import com.ifyou.axonory.window.Relocated
+import com.ifyou.axonory.window.Route
+import com.ifyou.axonory.window.Seen
+import com.ifyou.axonory.window.VaultSteps
+import com.ifyou.axonory.window.WindowLabel
+import com.ifyou.axonory.window.WindowState
+import com.ifyou.axonory.window.WindowSteps
+import com.ifyou.axonory.window.WindowStore
+import com.ifyou.axonory.window.rows
+import com.ifyou.axonory.window.without
+import com.ifyou.axonory.workflow.Capture
+import com.ifyou.axonory.workflow.Classification
+import com.ifyou.axonory.workflow.Delete
+import com.ifyou.axonory.workflow.Triage
 
 /** An unconfirmed capture. The text stays in the form. */
 class Unsent(
@@ -15,26 +34,32 @@ class Unsent(
     /** The lists after the attempt. Null when it could not be made at all. */
     val result: BoardResult?,
     /** The Inbox already holds a note with the key of this thought. */
-    val present: Boolean
+    val present: Boolean,
 )
 
 /** A thought that is being written. It lives in memory only and outlasts its form. */
 data class Thought(
-    val open: Boolean = false, val text: String = "", val unsent: Unsent? = null,
+    val open: Boolean = false,
+    val text: String = "",
+    val unsent: Unsent? = null,
     /** The user looks through the Inbox before another attempt. */
     val checking: Boolean = false,
-    val attempts: Int = 0
+    val attempts: Int = 0,
 ) {
     val blank get() = text.isBlank()
+
     /** The same text goes again under the same key, so it cannot become a duplicate. */
     val repeating get() = unsent != null && unsent.text == text
 }
 
 /** How a thought should be filed. */
 data class Review(
-    val kind: Classification = Classification.TASK, val project: String? = null, val title: String = "", val priority: Priority? = null,
+    val kind: Classification = Classification.TASK,
+    val project: String? = null,
+    val title: String = "",
+    val priority: Priority? = null,
     /** The file name typed by the user. Until then it follows the title. */
-    val name: String? = null
+    val name: String? = null,
 )
 
 data class InboxState(
@@ -42,30 +67,36 @@ data class InboxState(
     /** Kept for every row until it leaves the Inbox. */
     val reviews: Map<String, Review> = emptyMap(),
     /** The project of the previous record is the likely one for the next. */
-    val receiver: String? = null
+    val receiver: String? = null,
 )
 
 sealed interface InboxIntent {
     class Compose(val open: Boolean) : InboxIntent
     class Type(val text: String) : InboxIntent
     data object Capture : InboxIntent
+
     /** Reads the Inbox behind the form. */
     data object Check : InboxIntent
     data object Checked : InboxIntent
+
     /** The thought is given up. */
     data object Drop : InboxIntent
+
     /** Null forgets the fields. */
     class Edit(val id: String, val review: Review?) : InboxIntent
     class File(val id: String) : InboxIntent
+
     /** The user has chosen another vault and gives up the present text. What is typed until the vault opens stays. */
     data object GiveUp : InboxIntent
 }
 
 sealed interface InboxLabel {
     data object Captured : InboxLabel
+
     /** Hidden: the form was closed meanwhile and comes back. */
     class Uncaptured(val hidden: Boolean) : InboxLabel
     class Filed(val task: Boolean, val project: String) : InboxLabel
+
     /** Gone: another program or window was faster. */
     class Unfiled(val gone: Boolean, val unread: Boolean) : InboxLabel
 }
@@ -93,24 +124,46 @@ class Sorting(private val window: WindowState, private val inbox: InboxState) {
         val project = review.project?.let { window.receiving(it) } ?: return null
         val file = CardRules.fileName(name(row))
         if (review.title.isBlank() || file.isEmpty() || flaw(row) != null) return null
-        return Triage(row.expected, project, review.kind, review.title, review.priority.takeIf { review.kind == Classification.TASK },
-            Paths.child(row.expected.address.folder, file))
+        return Triage(
+            row.expected,
+            project,
+            review.kind,
+            review.title,
+            review.priority.takeIf { review.kind == Classification.TASK },
+            Paths.child(row.expected.address.folder, file),
+        )
     }
 }
 
 /** Thoughts: writing them down and filing them from the Inbox. */
-class InboxStore(window: WindowStore) : Feature<InboxIntent, InboxState, InboxLabel>(
-    store("Inbox", InboxState(), { InboxSteps(window.steps) }) {
-        when (it) {
-            is Noted.Thinks -> copy(thought = it.thought)
-            is Noted.Reviewed -> copy(reviews = if (it.review == null) reviews - it.id else reviews + (it.id to it.review), receiver = it.receiver ?: receiver)
-            is Noted.Entered -> InboxState(it.thought)
-        }
-    }
-) {
+class InboxStore(window: WindowStore) :
+    Feature<InboxIntent, InboxState, InboxLabel>(
+        store("Inbox", InboxState(), { InboxSteps(window.steps) }) {
+            when (it) {
+                is Noted.Thinks -> copy(thought = it.thought)
+
+                is Noted.Reviewed -> copy(
+                    reviews = if (it.review ==
+                        null
+                    ) {
+                        reviews - it.id
+                    } else {
+                        reviews + (it.id to it.review)
+                    },
+                    receiver = it.receiver ?: receiver,
+                )
+
+                is Noted.Entered -> InboxState(it.thought)
+            }
+        },
+    ) {
     /** A deleted record needs its fields no more. */
     private val deletions = window.watch({}) { label ->
-        if (label is WindowLabel.Gone && label.removed.done) (label.command as? Delete)?.let { accept(InboxIntent.Edit(it.expected.noteId, null)) }
+        if (label is WindowLabel.Gone &&
+            label.removed.done
+        ) {
+            (label.command as? Delete)?.let { accept(InboxIntent.Edit(it.expected.noteId, null)) }
+        }
     }
     override fun close() {
         deletions.stop()
@@ -126,6 +179,7 @@ private sealed interface Noted {
 
 private class InboxSteps(window: WindowSteps) : VaultSteps<InboxIntent, InboxState, Noted, InboxLabel>(window) {
     private val desk = window.desk
+
     /** The text that the user has given up for another vault. */
     private var given: String? = null
     private val thought get() = state.thought
@@ -161,21 +215,31 @@ private class InboxSteps(window: WindowSteps) : VaultSteps<InboxIntent, InboxSta
         window.quiet()
         fun refuse(result: BoardResult?) {
             val hidden = !thought.open
-            think(thought.copy(open = true, unsent = Unsent(command.text, result, result?.board?.note(command.noteId) != null), attempts = thought.attempts + 1))
+            think(
+                thought.copy(
+                    open = true,
+                    unsent = Unsent(command.text, result, result?.board?.note(command.noteId) != null),
+                    attempts =
+                    thought.attempts + 1,
+                ),
+            )
             publish(InboxLabel.Uncaptured(hidden))
         }
-        desk.beside(Attempt.CAPTURE, safely({
-            val first = scenarios.show(place.project ?: now.scope, command)
-            val files = (place.route as? Route.Folder)?.let { runCatching { reader.files(it.path) }.getOrNull() }
-            Triple(first.captured, if (first.board == null) reader.glance(place.project)!! else first, files)
-        }) { (captured, result, files) ->
-            window.commands.beside(result, files)
-            if (!captured) return@safely refuse(result)
-            // Only the text that was sent goes away.
-            think(if (thought.text == command.text) Thought() else thought.copy(unsent = null))
-            window.see(Seen.Captured(command.noteId))
-            publish(InboxLabel.Captured)
-        }) { refuse(null) }
+        desk.beside(
+            Attempt.CAPTURE,
+            safely({
+                val first = scenarios.show(place.project ?: now.scope, command)
+                val files = (place.route as? Route.Folder)?.let { runCatching { reader.files(it.path) }.getOrNull() }
+                Triple(first.captured, if (first.board == null) reader.glance(place.project)!! else first, files)
+            }) { (captured, result, files) ->
+                window.commands.beside(result, files)
+                if (!captured) return@safely refuse(result)
+                // Only the text that was sent goes away.
+                think(if (thought.text == command.text) Thought() else thought.copy(unsent = null))
+                window.see(Seen.Captured(command.noteId))
+                publish(InboxLabel.Captured)
+            },
+        ) { refuse(null) }
     }
 
     private fun check() {

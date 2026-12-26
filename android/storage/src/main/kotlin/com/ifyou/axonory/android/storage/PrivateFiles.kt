@@ -14,7 +14,9 @@ import java.security.MessageDigest
 import java.util.Base64
 import java.util.UUID
 
-public class PrivateFiles(private val root: File) : WorkingFiles, StampedFiles {
+public class PrivateFiles(private val root: File) :
+    WorkingFiles,
+    StampedFiles {
     public override val identity: String = root.name
     public override val visible: Boolean = false
     init {
@@ -24,8 +26,7 @@ public class PrivateFiles(private val root: File) : WorkingFiles, StampedFiles {
 
     public override fun mkdir(path: String): Status = Status.OK
 
-    public override fun digest(text: String): String =
-        MessageDigest.getInstance("SHA-256").digest(text.encodeToByteArray()).toHexString()
+    public override fun digest(text: String): String = MessageDigest.getInstance("SHA-256").digest(text.encodeToByteArray()).toHexString()
 
     private fun file(name: String): File {
         require(Paths.validName(name) && root.canonicalFile == root.absoluteFile)
@@ -54,7 +55,9 @@ public class PrivateFiles(private val root: File) : WorkingFiles, StampedFiles {
         try {
             next.writeText(data)
             Files.move(next.toPath(), copy.toPath(), ATOMIC_MOVE)
-        } finally { next.delete() }
+        } finally {
+            next.delete()
+        }
     }
 
     private fun get(name: String): String? {
@@ -62,8 +65,11 @@ public class PrivateFiles(private val root: File) : WorkingFiles, StampedFiles {
         if (Files.notExists(path, NOFOLLOW_LINKS)) return null
         require(Files.isRegularFile(path, NOFOLLOW_LINKS) && Files.size(path) <= 16 * 1024 * 1024)
         val bytes = Files.readAllBytes(path)
-        return if (name.endsWith(".bin")) Base64.getEncoder().encodeToString(bytes)
-        else bytes.decodeToString(throwOnInvalidSequence = true)
+        return if (name.endsWith(".bin")) {
+            Base64.getEncoder().encodeToString(bytes)
+        } else {
+            bytes.decodeToString(throwOnInvalidSequence = true)
+        }
     }
 
     public override fun put(name: String, expected: String?, value: String?): Status {
@@ -73,20 +79,36 @@ public class PrivateFiles(private val root: File) : WorkingFiles, StampedFiles {
             if (get(name) != expected) return Status.CONFLICT
             Files.delete(path)
         } else {
-            val bytes = if (name.endsWith(".bin")) Base64.getDecoder().decode(value)
-                else value.encodeToByteArray(throwOnInvalidSequence = true)
-            require(bytes.size <= if (name.endsWith(".draft")) 16 * 1024 * 1024
-                else if (VaultFolder.registry(name)) VaultFolder.REGISTRY_LIMIT else 4194304)
+            val bytes = if (name.endsWith(".bin")) {
+                Base64.getDecoder().decode(value)
+            } else {
+                value.encodeToByteArray(throwOnInvalidSequence = true)
+            }
+            require(
+                bytes.size <= if (name.endsWith(".draft")) {
+                    16 * 1024 * 1024
+                } else if (VaultFolder.registry(name)) {
+                    VaultFolder.REGISTRY_LIMIT
+                } else {
+                    4194304
+                },
+            )
             val temp = File.createTempFile("stage", ".tmp", root)
             try {
-                temp.outputStream().use { it.write(bytes); it.fd.sync() }
+                temp.outputStream().use {
+                    it.write(bytes)
+                    it.fd.sync()
+                }
                 if (get(name) != expected) return Status.CONFLICT
-                if (expected == null) Files.move(temp.toPath(), path)
-                else {
+                if (expected == null) {
+                    Files.move(temp.toPath(), path)
+                } else {
                     if (!Files.isWritable(path)) return Status.ACCESS
                     Files.move(temp.toPath(), path, ATOMIC_MOVE)
                 }
-            } finally { temp.delete() }
+            } finally {
+                temp.delete()
+            }
         }
         return if (get(name) == value) Status.OK else Status.FAILED
     }

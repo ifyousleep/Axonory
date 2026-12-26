@@ -4,13 +4,21 @@ import androidx.compose.runtime.Stable
 import com.ifyou.axonory.ui.notes.NoteController
 import com.ifyou.axonory.vault.Item
 import com.ifyou.axonory.vault.Paths
-import com.ifyou.axonory.window.*
+import com.ifyou.axonory.window.Area
+import com.ifyou.axonory.window.Go
+import com.ifyou.axonory.window.Pick
+import com.ifyou.axonory.window.Place
+import com.ifyou.axonory.window.Relocated
+import com.ifyou.axonory.window.Route
+import com.ifyou.axonory.window.WindowIntent
+import com.ifyou.axonory.window.area
 
 /** What the screens ask the window for. */
 @Stable
 internal class Navigator(private val session: Session, private val notes: NoteController) {
     fun go(place: Place) = session.send(WindowIntent.Go(place, null))
     fun back() = session.send(WindowIntent.Back)
+
     /** The same place, read again. */
     fun again() {
         session.place?.let(::go)
@@ -22,12 +30,15 @@ internal class Navigator(private val session: Session, private val notes: NoteCo
         val path = Paths.child(session.folder, item.name)
         if (item.directory) browse(path) else open(path)
     }
+
     /** From the open list when that has the file, otherwise in its folder. */
     fun open(path: String) = session.send(WindowIntent.Open(path))
+
     /** From any card or list to the row of its file. */
     fun reveal(path: String) = session.send(WindowIntent.Reveal(path))
 
     fun openProject(name: String) = go(Place(session.state.home(name)))
+
     /** Which of its two lists the project shows. */
     fun prefer(name: String, notes: Boolean) = go(Place(if (notes) Route.Notes(name) else Route.Project(name)))
     fun openTask(project: String, id: String) = go(Place(Route.Project(project), Pick.Card(id)))
@@ -47,6 +58,7 @@ internal class Navigator(private val session: Session, private val notes: NoteCo
 
     /** Leaves the note without its last changes. */
     fun discard() = session.send(WindowIntent.Discard)
+
     /** The list has given the focus back. From now on it stays where the user scrolls it. */
     fun returned() = session.send(WindowIntent.Returned)
 
@@ -56,12 +68,14 @@ internal class Navigator(private val session: Session, private val notes: NoteCo
         session.send(WindowIntent.Quiet)
         if (open && notes.document == null) openEntry(id)
     }
+
     /** The notice about a sorted entry leads to what it has become. */
     fun finishMoved(moved: Relocated, open: Boolean) {
         if (moved !== session.moved) return
         session.send(WindowIntent.Quiet)
-        if (open && notes.document == null)
+        if (open && notes.document == null) {
             go(Place(if (moved.task) Route.Project(moved.project) else Route.Notes(moved.project), Pick.Card(moved.id)))
+        }
     }
 
     /** Looks for edits from outside after the user may have been in another app. */

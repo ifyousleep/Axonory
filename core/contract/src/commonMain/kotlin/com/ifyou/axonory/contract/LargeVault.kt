@@ -1,7 +1,12 @@
 package com.ifyou.axonory.contract
 
-import com.ifyou.axonory.storage.*
-import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.storage.FileValue
+import com.ifyou.axonory.storage.ImportSource
+import com.ifyou.axonory.storage.WorkingFiles
+import com.ifyou.axonory.storage.WorkingVault
+import com.ifyou.axonory.vault.Item
+import com.ifyou.axonory.vault.Paths
+import com.ifyou.axonory.vault.Status
 import kotlin.io.encoding.Base64
 import kotlin.random.Random
 
@@ -39,16 +44,32 @@ class LargeVault(val size: Int) : ImportSource {
             }
             val month = "$project/2026/${random.nextInt(9, 13).toString().padStart(2, '0')}"
             when (i % 20) {
-                in 0..9 -> add("$month/задача-$i.md", "---\ntype: task\ntitle: '$title'\nproject: '$project'\nstatus: " +
-                    "${listOf("open", "in-progress", "blocked", "done", "done").random(random)}\npriority: P${random.nextInt(1, 4)}\n" +
-                    "tags: [${WORDS.random(random)}, task]\ncustom: оставить как есть\n---\n# $title\n\n$body")
-                in 10..14 -> add("$month/$title $i.md", "---\ntype: note\ntitle: '$title'\nproject: '$project'\nstatus: filed\n" +
-                    "tags:\n  - ${WORDS.random(random)}\n---\n# $title\n\n$body")
-                15 -> add("Inbox-${random.nextLong().toHexString().take(8)}-0000-4000-8000-${i.toString().padStart(12, '0')}.md",
-                    "---\ntype: note\nstatus: inbox\n---\n$body")
-                16 -> add("Очень длинное название папки для проверки путей/Ещё одна вложенная папка с длинным именем/" +
-                    "Третий уровень вложенности/$title $i.md", "# $title\n\n$body")
+                in 0..9 -> add(
+                    "$month/задача-$i.md",
+                    "---\ntype: task\ntitle: '$title'\nproject: '$project'\nstatus: " +
+                        "${listOf("open", "in-progress", "blocked", "done", "done").random(random)}\npriority: P${random.nextInt(1, 4)}\n" +
+                        "tags: [${WORDS.random(random)}, task]\ncustom: оставить как есть\n---\n# $title\n\n$body",
+                )
+
+                in 10..14 -> add(
+                    "$month/$title $i.md",
+                    "---\ntype: note\ntitle: '$title'\nproject: '$project'\nstatus: filed\n" +
+                        "tags:\n  - ${WORDS.random(random)}\n---\n# $title\n\n$body",
+                )
+
+                15 -> add(
+                    "Inbox-${random.nextLong().toHexString().take(8)}-0000-4000-8000-${i.toString().padStart(12, '0')}.md",
+                    "---\ntype: note\nstatus: inbox\n---\n$body",
+                )
+
+                16 -> add(
+                    "Очень длинное название папки для проверки путей/Ещё одна вложенная папка с длинным именем/" +
+                        "Третий уровень вложенности/$title $i.md",
+                    "# $title\n\n$body",
+                )
+
                 in 17..18 -> add("Архив/$title $i.md", "# $title\n\n$body")
+
                 else -> add("Записи/${i % 50}/$i.md", body)
             }
         }
@@ -66,7 +87,8 @@ class LargeVault(val size: Int) : ImportSource {
         check(WorkingVault(memory).initialize(this).status == Status.OK)
         // Half of the notes have been edited before, so the service folder is as full as that of an old vault.
         val old = memory.texts.keys.filter { it.startsWith("/") && it.endsWith(".md") }.sorted().filterIndexed { i, _ -> i % 2 == 0 }
-        return memory.texts + old.indices.associate { "${it.toString().padStart(8, '0')}-0000-4000-8000-000000000000.0" to "прежний текст $it" }
+        return memory.texts +
+            old.indices.associate { "${it.toString().padStart(8, '0')}-0000-4000-8000-000000000000.0" to "прежний текст $it" }
     }
 
     val directories get() = folders.keys.filter { it.isNotEmpty() }.sortedBy { it.count { sign -> sign == '/' } }
@@ -85,8 +107,10 @@ class LargeVault(val size: Int) : ImportSource {
     }
 
     private companion object {
-        val WORDS = ("сад лес река яблоко кедр клён полив семена погода дорога письмо книга встреча отчёт план список идея " +
-            "черновик ответ вопрос город поезд билет музыка фото рецепт кофе чай утро вечер зима весна лето осень заметка " +
-            "сервер запрос экран кнопка список файл папка проверка сборка тест релиз ошибка café naïve 森 🌱").split(' ')
+        val WORDS = (
+            "сад лес река яблоко кедр клён полив семена погода дорога письмо книга встреча отчёт план список идея " +
+                "черновик ответ вопрос город поезд билет музыка фото рецепт кофе чай утро вечер зима весна лето осень заметка " +
+                "сервер запрос экран кнопка список файл папка проверка сборка тест релиз ошибка café naïve 森 🌱"
+            ).split(' ')
     }
 }

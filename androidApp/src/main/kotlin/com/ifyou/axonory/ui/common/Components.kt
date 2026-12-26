@@ -1,24 +1,68 @@
 package com.ifyou.axonory.ui.common
 
-import com.ifyou.axonory.designsystem.*
 import android.content.res.Configuration
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.*
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
+import com.ifyou.axonory.designsystem.AxonoryTheme
+import com.ifyou.axonory.designsystem.Space
+import com.ifyou.axonory.designsystem.aboveBar
+import com.ifyou.axonory.designsystem.attention
+import com.ifyou.axonory.designsystem.end
 import com.ifyou.axonory.knowledge.Priority
 
 internal val inset = Modifier.padding(horizontal = Space.l)
@@ -27,8 +71,7 @@ internal val inset = Modifier.padding(horizontal = Space.l)
 internal val BEHIND_FAB = 104.dp
 
 @Composable
-internal fun AppIcon(id: Int, tint: Color = LocalContentColor.current) =
-    Icon(painterResource(id), contentDescription = null, tint = tint)
+internal fun AppIcon(id: Int, tint: Color = LocalContentColor.current) = Icon(painterResource(id), contentDescription = null, tint = tint)
 
 @Composable
 internal fun Heading(title: String) {
@@ -54,11 +97,13 @@ internal fun Notice(text: String) {
 internal enum class Tone { ATTENTION, DANGER }
 
 internal val Tone.container: Color
-    @Composable @ReadOnlyComposable get() =
+    @Composable @ReadOnlyComposable
+    get() =
         if (this == Tone.DANGER) MaterialTheme.colorScheme.errorContainer else MaterialTheme.attention.container
 
 internal val Tone.content: Color
-    @Composable @ReadOnlyComposable get() =
+    @Composable @ReadOnlyComposable
+    get() =
         if (this == Tone.DANGER) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.attention.onContainer
 
 /** A message above the content that it is about. TalkBack reads it when it appears. */
@@ -140,12 +185,14 @@ internal fun PageTitle(value: String, count: Int? = null) {
         horizontalArrangement = Arrangement.spacedBy(Space.m),
     ) {
         Text(value, Modifier.weight(1f, fill = false).semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
-        if (count != null) Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        ) {
-            Text(count.toString(), Modifier.padding(horizontal = 10.dp, vertical = 2.dp), style = MaterialTheme.typography.labelLarge)
+        if (count != null) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            ) {
+                Text(count.toString(), Modifier.padding(horizontal = 10.dp, vertical = 2.dp), style = MaterialTheme.typography.labelLarge)
+            }
         }
     }
 }
@@ -171,12 +218,7 @@ internal fun BottomAction(content: @Composable (Modifier) -> Unit) {
 }
 
 @Composable
-internal fun EmptyState(
-    iconRes: Int,
-    title: String,
-    modifier: Modifier = Modifier,
-    subtitle: String? = null,
-) {
+internal fun EmptyState(iconRes: Int, title: String, modifier: Modifier = Modifier, subtitle: String? = null) {
     Column(
         modifier = modifier.fillMaxWidth().padding(Space.xxl),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -280,20 +322,29 @@ internal fun Options(labels: List<String>, index: Int, enabled: Boolean, select:
         labels.forEachIndexed { i, label ->
             FilterChip(index == i, { select(i) }, { Text(label) }, Modifier.fillMaxWidth(), enabled)
         }
-    } else SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        labels.forEachIndexed { i, label ->
-            SegmentedButton(index == i, { select(i) }, SegmentedButtonDefaults.itemShape(i, labels.size),
-                enabled = enabled) { Text(label) }
+    } else {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            labels.forEachIndexed { i, label ->
+                SegmentedButton(
+                    index == i,
+                    { select(i) },
+                    SegmentedButtonDefaults.itemShape(i, labels.size),
+                    enabled = enabled,
+                ) { Text(label) }
+            }
         }
     }
 }
 
 @Composable
 internal fun ConfirmLeave(text: String, stay: () -> Unit, leave: () -> Unit) {
-    AlertDialog(onDismissRequest = stay, title = { Text(stringResource(R.string.confirm_leave_title)) },
+    AlertDialog(
+        onDismissRequest = stay,
+        title = { Text(stringResource(R.string.confirm_leave_title)) },
         text = { Text(text) },
         confirmButton = { TextButton(leave) { Text(stringResource(R.string.action_close)) } },
-        dismissButton = { TextButton(stay) { Text(stringResource(R.string.confirm_leave_stay)) } })
+        dismissButton = { TextButton(stay) { Text(stringResource(R.string.confirm_leave_stay)) } },
+    )
 }
 
 @Preview(name = "Components Light", showBackground = true)

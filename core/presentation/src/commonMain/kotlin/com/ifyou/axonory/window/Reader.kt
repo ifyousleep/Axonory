@@ -1,28 +1,40 @@
 package com.ifyou.axonory.window
 
-import com.ifyou.axonory.knowledge.*
-import com.ifyou.axonory.notes.*
-import com.ifyou.axonory.vault.*
-import com.ifyou.axonory.views.*
+import com.ifyou.axonory.knowledge.KnowledgeNote
+import com.ifyou.axonory.notes.Document
+import com.ifyou.axonory.notes.Notes
+import com.ifyou.axonory.vault.Paths
+import com.ifyou.axonory.views.Backlog
+import com.ifyou.axonory.views.BoardController
+import com.ifyou.axonory.views.BoardResult
 import com.ifyou.axonory.workflow.TrashList
 
 /** Why the window does not show the row that was asked for. */
 enum class Miss {
-    PROJECT, TASK, ENTRY,
+    PROJECT,
+    TASK,
+    ENTRY,
+
     /** The card has changed while it was opened. */
     CHANGED,
+
     /** The file of the card must be sorted out first. */
     FILE,
-    NOTE
+    NOTE,
 }
 
 /** Everything one step reads away from the main thread. The window changes only after all of it succeeded. */
 internal data class Screen(
-    val place: Place, val files: Listing = Listing(emptyList()),
+    val place: Place,
+    val files: Listing = Listing(emptyList()),
     /** Read with a folder only. The sidebar shows no tree before one is opened. */
     val branches: Tree? = null,
-    val page: Page? = null, val result: BoardResult? = null, val details: Details? = null, val trash: TrashList? = null,
-    val miss: Miss? = null, val path: String? = null
+    val page: Page? = null,
+    val result: BoardResult? = null,
+    val details: Details? = null,
+    val trash: TrashList? = null,
+    val miss: Miss? = null,
+    val path: String? = null,
 )
 
 /** How the lists are read for a place: not at all, as they were confirmed last, or with every file. */
@@ -32,8 +44,11 @@ internal val Document.unsettled get() = conflict || initial != body
 
 /** The files of a vault as the window needs them. Known and scope are those of the window when the step began. */
 internal class Reader(
-    private val notes: Notes, private val scenarios: BoardController?, private val columns: Boolean,
-    private val known: Backlog? = null, private val scope: String? = null
+    private val notes: Notes,
+    private val scenarios: BoardController?,
+    private val columns: Boolean,
+    private val known: Backlog? = null,
+    private val scope: String? = null,
 ) {
     fun glance(project: String?) = scenarios?.glance(project ?: scope)
 
@@ -49,11 +64,17 @@ internal class Reader(
         val files = try {
             files(route.path)
         } catch (e: Exception) {
-            if (leaving && place.pick == null) Listing(null)
-            else if (!lenient || route.path.isEmpty()) throw e
-            else return read(Place(Route.Folder("")), look)
+            if (leaving && place.pick == null) {
+                Listing(null)
+            } else if (!lenient || route.path.isEmpty()) {
+                throw e
+            } else {
+                return read(Place(Route.Folder("")), look)
+            }
         }
-        val openNote = (place.pick as? Pick.Note)?.let { if (lenient) runCatching { page(it.path, whole) }.getOrNull() else page(it.path, whole) }
+        val openNote = (place.pick as? Pick.Note)?.let {
+            if (lenient) runCatching { page(it.path, whole) }.getOrNull() else page(it.path, whole)
+        }
         val resolvedPlace = if (openNote == null && place.pick is Pick.Note) place.copy(pick = null) else place
         return Screen(resolvedPlace, files, if (columns) tree() else null, openNote, result)
     }
@@ -61,8 +82,12 @@ internal class Reader(
     /** A lenient reading, used after a restart, settles for the folder or the list. Whole opens files with their header.
      * Leaving a note never fails because of its folder, the draft is written already. */
     fun read(
-        next: Place, look: Look, lenient: Boolean = false, whole: Boolean = false, leaving: Boolean = false,
-        keepDetails: Details? = null
+        next: Place,
+        look: Look,
+        lenient: Boolean = false,
+        whole: Boolean = false,
+        leaving: Boolean = false,
+        keepDetails: Details? = null,
     ): Screen {
         val place = next.whole
         val result = when (look) {
@@ -71,12 +96,32 @@ internal class Reader(
             Look.FILES -> scenarios?.show(place.project ?: scope, null)
         }
         if (place.route is Route.Folder) return readFolder(place, look, result, lenient, whole, leaving)
-        val screen = Screen(place.copy(source = false), result = result, trash = if (place.route == Route.Trash) scenarios?.trash() else null)
+        val screen = Screen(
+            place.copy(source = false),
+            result = result,
+            trash = if (place.route ==
+                Route.Trash
+            ) {
+                scenarios?.trash()
+            } else {
+                null
+            },
+        )
         val board = if (result == null) known else result.board
         val id = place.card
-        if (id == null || board == null || place.route == Route.Trash) return if (place.opensText) screen.copy(place = place.list) else screen
+        if (id == null || board == null ||
+            place.route == Route.Trash
+        ) {
+            return if (place.opensText) screen.copy(place = place.list) else screen
+        }
         val note = board.note(id) ?: return screen // the list tells that it is gone
-        val page = if (!place.source) null else if (lenient) runCatching { page(note.path, whole) }.getOrNull() else page(note.path, whole)
+        val page = if (!place.source) {
+            null
+        } else if (lenient) {
+            runCatching { page(note.path, whole) }.getOrNull()
+        } else {
+            page(note.path, whole)
+        }
         return when {
             page != null -> screen.copy(place = place, page = page)
             place.opensText -> screen.copy(place = place.list, miss = Miss.NOTE)
@@ -109,7 +154,7 @@ internal class Reader(
         return when {
             fresh?.isCard != true || fresh.project != note.project -> miss(Miss.CHANGED)
             columns && document == null -> next
-            document == null || !columns && (document.conflict || document.version != fresh.version) -> miss(Miss.FILE)
+            document == null || (!columns && (document.conflict || document.version != fresh.version)) -> miss(Miss.FILE)
             else -> next.copy(details = Details(note.version.noteId, preview(document, note), hindrance(document)))
         }
     }
@@ -129,8 +174,7 @@ internal class Reader(
         return (if (titled) body.substringAfter('\n', "") else body).trim().cut(4000)
     }
 
-    private fun String.cut(limit: Int) =
-        if (length <= limit) this else take(if (this[limit].isLowSurrogate()) limit - 1 else limit) + "…"
+    private fun String.cut(limit: Int) = if (length <= limit) this else take(if (this[limit].isLowSurrogate()) limit - 1 else limit) + "…"
 
     private fun tree() = Tree(checkNotNull(notes.folders()).groupBy { Paths.parent(it) })
 }

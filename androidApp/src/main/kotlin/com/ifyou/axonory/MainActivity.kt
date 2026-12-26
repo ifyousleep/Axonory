@@ -18,10 +18,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.ifyou.axonory.files.ThemeMode
-import com.ifyou.axonory.ui.VaultScreen
 import com.ifyou.axonory.designsystem.AxonoryTheme
 import com.ifyou.axonory.designsystem.LocalEditorFontSize
+import com.ifyou.axonory.files.ThemeMode
+import com.ifyou.axonory.ui.VaultScreen
 import dev.zacsweers.metrox.viewmodel.LocalMetroViewModelFactory
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 
@@ -61,8 +61,11 @@ class MainActivity : ComponentActivity() {
                     var hasStarted = false
                     val observer = LifecycleEventObserver { _, event ->
                         if (event == Lifecycle.Event.ON_START) {
-                            if (hasStarted) viewModel.editor.navigator.look()
-                            else hasStarted = true
+                            if (hasStarted) {
+                                viewModel.editor.navigator.look()
+                            } else {
+                                hasStarted = true
+                            }
                         }
                     }
                     lifecycle.addObserver(observer)

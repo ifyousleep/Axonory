@@ -1,13 +1,21 @@
 package com.ifyou.axonory.storage
 
-import com.ifyou.axonory.knowledge.*
+import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.notes.VaultResult
-import com.ifyou.axonory.vault.*
-import com.ifyou.axonory.workflow.*
+import com.ifyou.axonory.vault.Status
+import com.ifyou.axonory.vault.Version
+import com.ifyou.axonory.workflow.NewNote
+import com.ifyou.axonory.workflow.NoteField
+import com.ifyou.axonory.workflow.NoteStore
+import com.ifyou.axonory.workflow.Scan
+import com.ifyou.axonory.workflow.Written
 
 /** Notes of a vault as Markdown files with a YAML header. */
 internal class MarkdownStore(
-    override val identity: String, private val revisions: Revisions, private val scanner: Scanner, private val trash: Trash
+    override val identity: String,
+    private val revisions: Revisions,
+    private val scanner: Scanner,
+    private val trash: Trash,
 ) : NoteStore {
 
     override fun scan(watch: ((Int, Int) -> Boolean)?, visit: (KnowledgeNote) -> Unit) = scanner.scan(watch, visit).scan()
@@ -29,6 +37,7 @@ internal class MarkdownStore(
             ---
             # ${content.name}
         """.trimIndent() + "\n"
+
         is NewNote.Task -> """
             ---
             type: task
@@ -39,6 +48,7 @@ internal class MarkdownStore(
             ---
             # ${content.title}
         """.trimIndent() + "\n"
+
         is NewNote.Filed -> """
             ---
             type: note
@@ -48,6 +58,7 @@ internal class MarkdownStore(
             ---
             # ${content.title}
         """.trimIndent() + "\n"
+
         is NewNote.Thought -> """
             ---
             type: note
@@ -76,8 +87,7 @@ internal class MarkdownStore(
         return text
     }
 
-    override fun move(version: Version, path: String) =
-        revisions.rename(version, path).let { it.written(it.session?.registered) }
+    override fun move(version: Version, path: String) = revisions.rename(version, path).let { it.written(it.session?.registered) }
     override fun delete(version: Version) = trash.delete(version).written()
     override fun restore(version: Version) = trash.restore(version).let { it.written(it.session?.registered) }
     override fun purge(version: Version) = trash.purge(version).written()

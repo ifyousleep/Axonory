@@ -1,8 +1,19 @@
 package com.ifyou.axonory.cards
 
-import com.ifyou.axonory.knowledge.*
-import com.ifyou.axonory.window.*
-import kotlin.test.*
+import com.ifyou.axonory.knowledge.Priority
+import com.ifyou.axonory.knowledge.TaskStatus
+import com.ifyou.axonory.knowledge.cards
+import com.ifyou.axonory.window.Pick
+import com.ifyou.axonory.window.Place
+import com.ifyou.axonory.window.Route
+import com.ifyou.axonory.window.TestWindow
+import com.ifyou.axonory.window.WindowIntent
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class CardStoreTest {
     private lateinit var window: TestWindow
@@ -11,7 +22,12 @@ class CardStoreTest {
     private val home = Route.Project("Дом")
 
     private fun open(columns: Boolean = true, fill: TestWindow.() -> Unit = {}) {
-        window = TestWindow(columns).apply { project("Дом"); project("Сад"); fill(); enter() }
+        window = TestWindow(columns).apply {
+            project("Дом")
+            project("Сад")
+            fill()
+            enter()
+        }
         cards = CardStore(window.store)
         cards.watch({}, { labels += it })
     }
@@ -46,7 +62,10 @@ class CardStoreTest {
     }
 
     @Test fun movedTaskLeavesItsNeighbour() {
-        open { task("А", "Дом"); task("Б", "Дом") }
+        open {
+            task("А", "Дом")
+            task("Б", "Дом")
+        }
         val (first, second) = window.board.openTasks.map { it.change.expected.noteId }
         window.go(home, Pick.Card(first))
         send(CardIntent.Assign(first, "Сад"))
@@ -68,7 +87,10 @@ class CardStoreTest {
     }
 
     @Test fun narrowWindowFollowsTheCardAndKeepsTheText() {
-        open(columns = false) { task("Окна", "Дом"); note("мысль.md", "просто текст") }
+        open(columns = false) {
+            task("Окна", "Дом")
+            note("мысль.md", "просто текст")
+        }
         val id = window.board.openTasks.single().change.expected.noteId
         window.go(home, Pick.Card(id))
         send(CardIntent.Assign(id, "Сад"))

@@ -2,10 +2,10 @@ package com.ifyou.axonory.texts
 
 import com.ifyou.axonory.forms.PathFlaw
 import com.ifyou.axonory.knowledge.Issue
+import com.ifyou.axonory.knowledge.TitleFlaw
 import com.ifyou.axonory.notes.OpenNotice
 import com.ifyou.axonory.notes.SaveReply
 import com.ifyou.axonory.vault.Reason
-import com.ifyou.axonory.knowledge.TitleFlaw
 import kotlin.concurrent.Volatile
 
 /** Localized user-facing strings produced by the shared KMP core. */
@@ -147,8 +147,13 @@ object EnglishTextBundle : TextBundle {
 
     private fun added(bare: Boolean) = if (bare) ". A properties header was added at the top of the file." else ""
 
-    override fun assignHint(bare: Boolean) = (if (bare) "A properties header with the project name will be added at the top of the file."
-        else "Only the project property will be updated in the file.") + " The text and folder stay the same."
+    override fun assignHint(bare: Boolean) = (
+        if (bare) {
+            "A properties header with the project name will be added at the top of the file."
+        } else {
+            "Only the project property will be updated in the file."
+        }
+        ) + " The text and folder stay the same."
 
     override fun assigned(project: String, bare: Boolean) = "Moved to project \"$project\"" + added(bare)
 
@@ -192,9 +197,8 @@ object EnglishTextBundle : TextBundle {
         else -> readingNotes
     }
 
-    override fun boardRefused(refusalText: String?, statusHint: String) =
-        refusalText?.let { "Not confirmed: $it$listReloadedSuffix" }
-            ?: "Change not confirmed. ${statusHint}List reloaded; check fields and draft."
+    override fun boardRefused(refusalText: String?, statusHint: String) = refusalText?.let { "Not confirmed: $it$listReloadedSuffix" }
+        ?: "Change not confirmed. ${statusHint}List reloaded; check fields and draft."
 
     override fun movedCards(project: String, cards: Int) = " Cards moved to \"$project\": $cards."
 
@@ -204,9 +208,10 @@ object EnglishTextBundle : TextBundle {
     override fun restored(path: String, renamed: Boolean) =
         if (renamed) "Previous name was taken. Restored as $path" else "Restored · $path"
 
-    override fun notRestored(problemText: String?, folder: String) =
-        "Not restored" + (problemText?.let { ". $it" }
-            ?: (". Check access to the vault" + if (folder.isEmpty()) "." else " and folder \"$folder\"."))
+    override fun notRestored(problemText: String?, folder: String) = "Not restored" + (
+        problemText?.let { ". $it" }
+            ?: (". Check access to the vault" + if (folder.isEmpty()) "." else " and folder \"$folder\".")
+        )
 
     override fun projectExists(project: String) =
         "Project \"$project\" already exists. A second description would conflict with it. Nothing changed."
@@ -215,8 +220,7 @@ object EnglishTextBundle : TextBundle {
         "Only the project description will be moved to trash. Linked tasks: $tasks, notes: $notes. They will not be deleted" +
             if (!hasTargets) " and will remain in the project without a description." else "; choose what to do with them."
 
-    override fun backlogSummary(projects: Int, tasks: Int, notes: Int) =
-        "Projects: $projects · tasks: $tasks · inbox & notes: $notes"
+    override fun backlogSummary(projects: Int, tasks: Int, notes: Int) = "Projects: $projects · tasks: $tasks · inbox & notes: $notes"
 
     override fun issueText(issue: Issue?) = when (issue) {
         Issue.HEADER, null -> headerUnreadable
@@ -332,13 +336,17 @@ object RussianTextBundle : TextBundle {
         (if (open == 0) "Нет открытых задач" else pluralRu(open, "открытая задача", "открытые задачи", "открытых задач")) +
             " · " + notesCount(notes)
 
-    override fun notesCount(count: Int) =
-        if (count == 0) "нет заметок" else pluralRu(count, "заметка", "заметки", "заметок")
+    override fun notesCount(count: Int) = if (count == 0) "нет заметок" else pluralRu(count, "заметка", "заметки", "заметок")
 
     private fun added(bare: Boolean) = if (bare) ". В начало файла добавлен заголовок со свойствами." else ""
 
-    override fun assignHint(bare: Boolean) = (if (bare) "В начало файла добавится заголовок со свойством project."
-        else "В файле обновится только свойство project.") + " Текст и папка останутся прежними."
+    override fun assignHint(bare: Boolean) = (
+        if (bare) {
+            "В начало файла добавится заголовок со свойством project."
+        } else {
+            "В файле обновится только свойство project."
+        }
+        ) + " Текст и папка останутся прежними."
 
     override fun assigned(project: String, bare: Boolean) = "Перенесено в проект «$project»" + added(bare)
 
@@ -382,9 +390,8 @@ object RussianTextBundle : TextBundle {
         else -> readingNotes
     }
 
-    override fun boardRefused(refusalText: String?, statusHint: String) =
-        refusalText?.let { "Не подтверждено: $it$listReloadedSuffix" }
-            ?: "Изменение не подтверждено. ${statusHint}Список перечитан; проверьте поля и черновик."
+    override fun boardRefused(refusalText: String?, statusHint: String) = refusalText?.let { "Не подтверждено: $it$listReloadedSuffix" }
+        ?: "Изменение не подтверждено. ${statusHint}Список перечитан; проверьте поля и черновик."
 
     override fun movedCards(project: String, cards: Int) = " Перенесено карточек в «$project»: $cards."
 
@@ -394,9 +401,10 @@ object RussianTextBundle : TextBundle {
     override fun restored(path: String, renamed: Boolean) =
         if (renamed) "Прежнее имя занято. Восстановлено как $path" else "Восстановлено · $path"
 
-    override fun notRestored(problemText: String?, folder: String) =
-        "Не восстановлено" + (problemText?.let { ". $it" }
-            ?: (". Проверьте доступ к хранилищу" + if (folder.isEmpty()) "." else " и папке «$folder»."))
+    override fun notRestored(problemText: String?, folder: String) = "Не восстановлено" + (
+        problemText?.let { ". $it" }
+            ?: (". Проверьте доступ к хранилищу" + if (folder.isEmpty()) "." else " и папке «$folder».")
+        )
 
     override fun projectExists(project: String) =
         "Проект «$project» уже существует. Второе описание вызовет конфликт. Ничего не изменилось."
@@ -405,8 +413,7 @@ object RussianTextBundle : TextBundle {
         "В корзину уйдёт только описание проекта. Связанные задачи: $tasks, заметки: $notes. Они не удаляются" +
             if (!hasTargets) " и останутся в проекте без описания." else "; выберите, что с ними сделать."
 
-    override fun backlogSummary(projects: Int, tasks: Int, notes: Int) =
-        "Проекты: $projects · задачи: $tasks · Inbox и заметки: $notes"
+    override fun backlogSummary(projects: Int, tasks: Int, notes: Int) = "Проекты: $projects · задачи: $tasks · Inbox и заметки: $notes"
 
     override fun issueText(issue: Issue?) = when (issue) {
         Issue.HEADER, null -> headerUnreadable

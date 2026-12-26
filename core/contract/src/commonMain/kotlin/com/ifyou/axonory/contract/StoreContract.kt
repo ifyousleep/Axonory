@@ -1,8 +1,15 @@
 package com.ifyou.axonory.contract
 
-import com.ifyou.axonory.knowledge.*
-import com.ifyou.axonory.vault.*
-import com.ifyou.axonory.workflow.*
+import com.ifyou.axonory.knowledge.KnowledgeNote
+import com.ifyou.axonory.knowledge.Priority
+import com.ifyou.axonory.knowledge.TaskStatus
+import com.ifyou.axonory.vault.Reason
+import com.ifyou.axonory.vault.Status
+import com.ifyou.axonory.vault.Version
+import com.ifyou.axonory.workflow.NewNote
+import com.ifyou.axonory.workflow.NoteField
+import com.ifyou.axonory.workflow.NoteStore
+import com.ifyou.axonory.workflow.Written
 
 /** What the scenarios rely on, whatever keeps the notes. The same steps run in memory and on the files of both platforms. */
 object StoreContract {
@@ -42,6 +49,7 @@ object StoreContract {
             same(Status.OK, store.trash { version, _, _ -> found += version }.status, "trash")
             return found
         }
+
         /** Nothing may depend on what the store remembers. */
         fun restart(step: String) {
             val before = all().mapValues { it.value.version }
@@ -58,11 +66,20 @@ object StoreContract {
         val project = store.create(home, "Дом.md", NewNote.Project("Дом: 'ёж' # 1")).ok("a project")
         same("project" to "Дом: 'ёж' # 1", project.type to project.project, "a project")
         val card = store.create(task, "Чай.md", NewNote.Task("Чай \"мёд\"", "Дом: 'ёж' # 1", Priority.LOW)).ok("a task")
-        same(listOf("task", "Чай \"мёд\"", project.project, TaskStatus.OPEN, Priority.LOW),
-            listOf(card.type, card.title, card.project, card.status, card.priority), "a task")
+        same(
+            listOf("task", "Чай \"мёд\"", project.project, TaskStatus.OPEN, Priority.LOW),
+            listOf(card.type, card.title, card.project, card.status, card.priority),
+            "a task",
+        )
         val text = store.create(thought, "Мысль.md", NewNote.Thought("---\nпервая\n\nвторая 🌿")).ok("a thought")
         checkNotNull(text.inboxPreview) { "a thought must be in the Inbox" }
-        same(mapOf(home to project.version, task to card.version, thought to text.version), all().mapValues { it.value.version }, "the scan")
+        same(
+            mapOf(home to project.version, task to card.version, thought to text.version),
+            all().mapValues {
+                it.value.version
+            },
+            "the scan",
+        )
         same("Чай.md", card.path, "a path")
         restart("new notes")
 
@@ -73,21 +90,40 @@ object StoreContract {
 
         // A step names the version it saw, and nothing else changes.
         val done = store.change(card, mapOf(NoteField.STATUS to "done", NoteField.TITLE to "Чай: готов")).ok("a change")
-        same(listOf(task, "Чай.md", TaskStatus.DONE, "Чай: готов", Priority.LOW, card.project),
-            listOf(done.version.noteId, done.path, done.status, done.title, done.priority, done.project), "a change")
+        same(
+            listOf(task, "Чай.md", TaskStatus.DONE, "Чай: готов", Priority.LOW, card.project),
+            listOf(done.version.noteId, done.path, done.status, done.title, done.priority, done.project),
+            "a change",
+        )
         check(done.version != card.version) { "a change must give a new version" }
         same(Status.CONFLICT, store.change(card, mapOf(NoteField.PRIORITY to Priority.HIGH.token)).status, "a change of an old version")
         same(Status.CONFLICT, store.delete(card.version).status, "a deletion of an old version")
         same(done.version, all().getValue(task).version, "a note after refused steps")
         same(text.inboxPreview, all().getValue(thought).inboxPreview, "an untouched note")
-        val filed = store.change(text, mapOf(NoteField.TYPE to "task", NoteField.STATUS to "open", NoteField.TITLE to "Мысль",
-            NoteField.PROJECT to "Дом: 'ёж' # 1", NoteField.PRIORITY to Priority.HIGH.token)).ok("new properties")
-        same(listOf("task", "Мысль", Priority.HIGH, null), listOf(filed.type, filed.title, filed.priority, filed.inboxPreview), "new properties")
+        val filed = store.change(
+            text,
+            mapOf(
+                NoteField.TYPE to "task",
+                NoteField.STATUS to "open",
+                NoteField.TITLE to "Мысль",
+                NoteField.PROJECT to "Дом: 'ёж' # 1",
+                NoteField.PRIORITY to Priority.HIGH.token,
+            ),
+        ).ok("new properties")
+        same(
+            listOf("task", "Мысль", Priority.HIGH, null),
+            listOf(filed.type, filed.title, filed.priority, filed.inboxPreview),
+            "new properties",
+        )
         restart("changes")
 
         // Another path changes neither the note nor its id. The old version and a taken path are refused.
         val moved = store.move(filed.version, "Мысль о доме.md").ok("a move")
-        same(listOf(thought, "Мысль о доме.md", filed.properties, filed.lead), listOf(moved.version.noteId, moved.path, moved.properties, moved.lead), "a move")
+        same(
+            listOf(thought, "Мысль о доме.md", filed.properties, filed.lead),
+            listOf(moved.version.noteId, moved.path, moved.properties, moved.lead),
+            "a move",
+        )
         check(moved.version.revision != filed.version.revision) { "a move must give a new revision" }
         same(Status.CONFLICT, store.move(filed.version, "Ещё.md").status, "a move of an old version")
         same(Status.CONFLICT, store.move(moved.version, "дом.md").status, "a move to a taken path")
@@ -121,11 +157,17 @@ object StoreContract {
         // A note of a project is not in the Inbox and keeps its words when the project changes.
         val fifth = "00000005-0000-4000-8000-000000000000"
         val note = store.create(fifth, "Рецепт.md", NewNote.Filed("Рецепт: 'чай'", "Дом: 'ёж' # 1")).ok("a note")
-        same(listOf("note", "Рецепт: 'чай'", project.project, null, true),
-            listOf(note.type, note.title, note.project, note.inboxPreview, note.plain), "a note")
+        same(
+            listOf("note", "Рецепт: 'чай'", project.project, null, true),
+            listOf(note.type, note.title, note.project, note.inboxPreview, note.plain),
+            "a note",
+        )
         val given = store.change(note, mapOf(NoteField.PROJECT to "Сад")).ok("another project")
-        same(listOf(fifth, "Рецепт.md", note.title, "Сад", note.type, note.lead),
-            listOf(given.version.noteId, given.path, given.title, given.project, given.type, given.lead), "another project")
+        same(
+            listOf(fifth, "Рецепт.md", note.title, "Сад", note.type, note.lead),
+            listOf(given.version.noteId, given.path, given.title, given.project, given.type, given.lead),
+            "another project",
+        )
         restart("another project")
     }
 }

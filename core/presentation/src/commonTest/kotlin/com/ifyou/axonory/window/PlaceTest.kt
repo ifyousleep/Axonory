@@ -1,6 +1,7 @@
 package com.ifyou.axonory.window
 
-import kotlin.test.*
+import kotlin.test.Test
+import kotlin.test.assertEquals
 
 class PlaceTest {
     private fun way(place: Place, working: Boolean = true) = generateSequence(place) { it.back(working) }.drop(1).toList()
@@ -9,12 +10,18 @@ class PlaceTest {
 
     @Test fun everyWayBackEndsInTheInbox() {
         val garden = Place(Route.Project("Сад"))
-        assertEquals(listOf(garden.copy(pick = Pick.Card("a")), garden, projects, inbox), way(garden.copy(pick = Pick.Card("a"), source = true)))
+        assertEquals(
+            listOf(garden.copy(pick = Pick.Card("a")), garden, projects, inbox),
+            way(garden.copy(pick = Pick.Card("a"), source = true)),
+        )
         val notes = Place(Route.Notes("Сад"), Pick.Card("a"), source = true)
         assertEquals(listOf(Place(Route.Notes("Сад")), projects, inbox), way(notes))
         assertEquals(listOf(Place(Route.Loose), projects, inbox), way(Place(Route.Loose, Pick.Card("a"), source = true)))
         val forest = Place(Route.Folder("Лес/Кедр"))
-        assertEquals(listOf(forest, Place(Route.Folder("Лес")), Place(Route.Folder("")), inbox), way(forest.copy(pick = Pick.Note("Лес/Кедр/а.md"))))
+        assertEquals(
+            listOf(forest, Place(Route.Folder("Лес")), Place(Route.Folder("")), inbox),
+            way(forest.copy(pick = Pick.Note("Лес/Кедр/а.md"))),
+        )
         assertEquals(emptyList(), way(inbox))
     }
 

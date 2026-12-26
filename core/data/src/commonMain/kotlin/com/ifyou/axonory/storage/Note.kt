@@ -25,22 +25,28 @@ class Note(private var original: String, val source: Boolean) {
     internal val header: Boolean get() = prefix.length > 1
     internal val registered get() = original
 
-    private fun hidden(text: String) = if (!source) bodyStart(text) else if (text.startsWith('\uFEFF')) 1 else 0
+    private fun hidden(text: String) = if (!source) {
+        bodyStart(text)
+    } else if (text.startsWith('\uFEFF')) {
+        1
+    } else {
+        0
+    }
 
     /** A header typed into a note without one stays visible after the save. */
-    internal fun reopened(text: String): Note =
-        Note(text, source || (!header && Note(text).header))
+    internal fun reopened(text: String): Note = Note(text, source || (!header && Note(text).header))
 
     fun matches(disk: String): Boolean = original == disk
 
-    fun checkpoint(draft: String): String =
-        "${if (source) "SB2" else "SB1"} ${original.length} ${draft.length}\n$original$draft"
+    fun checkpoint(draft: String): String = "${if (source) "SB2" else "SB1"} ${original.length} ${draft.length}\n$original$draft"
 
     fun render(draft: String): String {
         // A header-only file may end directly after its closing delimiter.
         val header = if (draft.isNotEmpty() && prefix.length > 1 && !prefix.endsWith('\n')) {
             prefix + if (crlf) "\r\n" else "\n"
-        } else prefix
+        } else {
+            prefix
+        }
         return header + if (crlf) draft.replace("\r\n", "\n").replace("\n", "\r\n") else draft
     }
 
@@ -73,12 +79,7 @@ internal fun bodyStart(text: String): Int {
     return start
 }
 
-class EditingSession(
-    val note: Note,
-    val draft: String,
-    val conflict: Boolean,
-    val damagedDraft: Boolean = false
-) {
+class EditingSession(val note: Note, val draft: String, val conflict: Boolean, val damagedDraft: Boolean = false) {
     val recovered: Boolean get() = draft != note.body
 }
 

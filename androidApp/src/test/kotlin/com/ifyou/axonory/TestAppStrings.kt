@@ -59,7 +59,8 @@ internal object TestAppStrings : AppStringResolver {
     override val folderNoVaultFound =
         """No Axonory vault found in this folder. To import notes from here, choose "Import folder copy". The folder was not modified."""
     override val folderCorruptedService =
-        "Service folder .axonory is corrupted or was created by a different version. Your files were not modified and can still be read with any editor."
+        "Service folder .axonory is corrupted or was created by a different version. " +
+            "Your files were not modified and can still be read with any editor."
     override val folderPickSubfolder =
         """Cannot create a vault here: choose a subfolder of internal storage, such as "Documents"."""
     override val internalStoragePrefix = "Internal storage/"
@@ -68,11 +69,13 @@ internal object TestAppStrings : AppStringResolver {
     override fun folderNoAccess(path: String) = """No access to vault folder "$path". Tap "Open existing" and select it again."""
     override fun folderVaultInSubfolder(name: String) = """The vault is inside a subfolder. Select "$name" directly."""
     override fun vaultLossLinked(path: String, drafts: Int) =
-        """This vault will be removed from the list. Files remain unchanged in "$path". To reconnect it, tap "Open existing" and select that folder.""" +
+        """This vault will be removed from the list. Files remain unchanged in "$path". """ +
+            """To reconnect it, tap "Open existing" and select that folder.""" +
             if (drafts == 0) "" else " Unsaved drafts ($drafts) stay inside the app and reappear with it."
     override val vaultLossUnreadable = "Contents cannot be read, so it is unknown what will be erased. This cannot be undone."
     override fun vaultLossPrivate(notes: Int, drafts: Int, attachments: Int, trashed: Int) =
-        "The following will be erased: $notes notes, $drafts unsaved drafts, $attachments attachments, $trashed trash entries. This cannot be undone. Folders you imported from or exported to will not be modified."
+        "The following will be erased: $notes notes, $drafts unsaved drafts, $attachments attachments, $trashed trash entries. " +
+            "This cannot be undone. Folders you imported from or exported to will not be modified."
     override fun vaultWrongFolder(path: String) =
         """Folder "$path" now holds a different vault. Tap "Open existing" and select the right folder."""
     override fun vaultCopyAlreadyConnected(path: String) =

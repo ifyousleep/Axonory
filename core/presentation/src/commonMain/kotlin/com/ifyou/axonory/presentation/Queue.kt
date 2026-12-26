@@ -2,9 +2,23 @@ package com.ifyou.axonory.presentation
 
 /** What the user was doing when a step failed. The words are chosen by the platform. */
 enum class Attempt {
-    ASK_DELETE, DELETE, READ_TRASH, CHANGE_TRASH,
-    OPEN_FOLDER, OPEN_NOTE, OPEN_FILE, OPEN_CARD, OPEN_PROJECT, OPEN_LOOSE, READ_LISTS,
-    CHANGE, ASSIGN, CREATE, RENAME, CAPTURE, ENTER
+    ASK_DELETE,
+    DELETE,
+    READ_TRASH,
+    CHANGE_TRASH,
+    OPEN_FOLDER,
+    OPEN_NOTE,
+    OPEN_FILE,
+    OPEN_CARD,
+    OPEN_PROJECT,
+    OPEN_LOOSE,
+    READ_LISTS,
+    CHANGE,
+    ASSIGN,
+    CREATE,
+    RENAME,
+    CAPTURE,
+    ENTER,
 }
 
 /** What the main thread does after a step. With a cause the step has failed. */

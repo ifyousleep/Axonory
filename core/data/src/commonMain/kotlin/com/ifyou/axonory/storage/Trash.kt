@@ -2,12 +2,18 @@ package com.ifyou.axonory.storage
 
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.notes.VaultResult
-import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.vault.Problem
+import com.ifyou.axonory.vault.Reason
+import com.ifyou.axonory.vault.Status
+import com.ifyou.axonory.vault.Version
 import kotlin.time.Clock
 
 /** Notes that are out of the lists, until they come back or are erased. */
 internal class Trash(
-    private val files: RowFiles, private val ledger: Ledger, private val readings: Readings, private val revisions: Revisions
+    private val files: RowFiles,
+    private val ledger: Ledger,
+    private val readings: Readings,
+    private val revisions: Revisions,
 ) {
     private fun now() = Clock.System.now().toEpochMilliseconds()
 
@@ -46,9 +52,16 @@ internal class Trash(
         if (index.entries.any { it.id == version.noteId && it.kind == GONE }) return@attempt VaultResult(Status.OK)
         val row = index.trashed(version)
         // Files are compared as text before they are removed. Other bytes are left for the user to look at.
-        for (file in files.remains(row)) if (runCatching { files.get(file) }.isFailure) {
-            throw Rejected(Status.FAILED, Problem(if (files.visible) "${VaultFolder.SERVICE}/$file" else file,
-                Reason.NOT_ERASED))
+        for (file in files.remains(row)) {
+            if (runCatching { files.get(file) }.isFailure) {
+                throw Rejected(
+                    Status.FAILED,
+                    Problem(
+                        if (files.visible) "${VaultFolder.SERVICE}/$file" else file,
+                        Reason.NOT_ERASED,
+                    ),
+                )
+            }
         }
         val next = Entry(row.id, uuid(), GONE, "-", "-", "-", now())
         ledger.commit(Index(index.entries, next))
@@ -62,7 +75,15 @@ internal class Trash(
     fun list(visit: (Version, Long, KnowledgeNote?) -> Unit): VaultResult = attempt {
         val rows = ledger.current().entries.filter { it.kind == DELETED }.sortedByDescending { it.removed }
         val read = readings.survey(rows)
-        for (row in rows) visit(row.version(files.identity), row.removed!!, read[row.id]?.takeIf { it.hash == row.hash }?.note?.at(row, files.identity))
+        for (row in rows) {
+            visit(
+                row.version(files.identity),
+                row.removed!!,
+                read[row.id]?.takeIf {
+                    it.hash == row.hash
+                }?.note?.at(row, files.identity),
+            )
+        }
         VaultResult(Status.OK)
     }
 }

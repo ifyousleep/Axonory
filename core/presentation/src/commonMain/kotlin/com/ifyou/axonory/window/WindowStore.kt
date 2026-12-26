@@ -1,35 +1,50 @@
 package com.ifyou.axonory.window
 
 import com.arkivanov.mvikotlin.core.store.Reducer
-import com.ifyou.axonory.notes.*
-import com.ifyou.axonory.presentation.*
-import com.ifyou.axonory.views.*
-import com.ifyou.axonory.workflow.*
+import com.ifyou.axonory.notes.Document
+import com.ifyou.axonory.notes.Outcome
+import com.ifyou.axonory.presentation.Feature
+import com.ifyou.axonory.presentation.store
+import com.ifyou.axonory.views.Backlog
+import com.ifyou.axonory.views.BoardResult
+import com.ifyou.axonory.views.Removed
+import com.ifyou.axonory.workflow.Removal
+import com.ifyou.axonory.workflow.WorkflowCommand
+import com.ifyou.axonory.workflow.Written
 
 sealed interface WindowIntent {
     /** The same place again only moves the keyboard. */
     class Go(val place: Place, val focus: Column?) : WindowIntent
+
     /** One step back, for a window that shows one thing at a time. */
     data object Back : WindowIntent
     class Turn(val area: Area) : WindowIntent
+
     /** A file by its path: in the open list of notes when that has it, otherwise in its folder. */
     class Open(val path: String) : WindowIntent
+
     /** A card and the text of its file are two views of the same row. */
     data object Flip : WindowIntent
+
     /** From any card or list to its file among the others of the folder. */
     class Reveal(val path: String) : WindowIntent
     data object CloseFiles : WindowIntent
+
     /** Reads the lists and the open note again. */
     data object Reload : WindowIntent
+
     /** Gives up the text after the last written draft. */
     data object Discard : WindowIntent
 
     class Expand(val folder: String, val open: Boolean) : WindowIntent
     class Filter(val tag: String?) : WindowIntent
+
     /** Null once the window has given the keyboard to the column. */
     class Focus(val column: Column?) : WindowIntent
+
     /** The notices about finished actions go away. */
     data object Quiet : WindowIntent
+
     /** The list has given the focus back. From now on it stays where the user scrolls it. */
     data object Returned : WindowIntent
 
@@ -40,6 +55,7 @@ sealed interface WindowIntent {
 
     class Enter(val door: Door) : WindowIntent
     data object Leave : WindowIntent
+
     /** The open note was saved, or its conflict settled. */
     class Written(val outcome: Outcome, val around: Around) : WindowIntent
 }
@@ -48,20 +64,24 @@ sealed interface WindowLabel {
     /** The lists were read. Text: a note is open, and the window has no place for more words. */
     class Read(val result: BoardResult, val text: Boolean) : WindowLabel
     class Missed(val miss: Miss, val path: String?) : WindowLabel
+
     /** The command was not confirmed. The lists may have come after it. */
     class Refused(val change: WorkflowCommand, val result: BoardResult) : WindowLabel
+
     /** The command is confirmed, but the window could not be read again. */
     data object Unread : WindowLabel
     class Gone(val removed: Removed, val command: Removal) : WindowLabel
+
     /** A vault that was new on this device has been read. */
     class Greeted(val greeting: String, val board: Backlog) : WindowLabel
 }
 
 /** The place of the window and what was read for it. Every step to another place goes through here.
  * Columns: the lists stay in sight next to the open row. */
-class WindowStore private constructor(internal val steps: WindowSteps, columns: Boolean) : Feature<WindowIntent, WindowState, WindowLabel>(
-    store("Window", WindowState(columns = columns), { steps }, Reducer { reduce(it) })
-) {
+class WindowStore private constructor(internal val steps: WindowSteps, columns: Boolean) :
+    Feature<WindowIntent, WindowState, WindowLabel>(
+        store("Window", WindowState(columns = columns), { steps }, Reducer { reduce(it) }),
+    ) {
     constructor(desk: Desk, columns: Boolean) : this(WindowSteps(desk), columns)
 
     /** The open vault, as the platform has handed it over. */

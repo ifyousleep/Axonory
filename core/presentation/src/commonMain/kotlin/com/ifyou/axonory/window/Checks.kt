@@ -1,8 +1,10 @@
 package com.ifyou.axonory.window
 
-import com.ifyou.axonory.presentation.*
+import com.ifyou.axonory.presentation.Then
+import com.ifyou.axonory.presentation.safely
 import com.ifyou.axonory.vault.Status
-import com.ifyou.axonory.views.*
+import com.ifyou.axonory.views.BoardReply
+import com.ifyou.axonory.views.BoardResult
 import kotlin.concurrent.Volatile
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -13,6 +15,7 @@ import kotlin.time.TimeSource
 internal class Checks(private val window: WindowSteps) {
     /** What was opened, until its notes are counted. */
     var greeting: String? = null
+
     /** The last check has found something that the window does not show yet. */
     @Volatile private var owed = false
     private var took = Duration.ZERO
@@ -61,7 +64,11 @@ internal class Checks(private val window: WindowSteps) {
             val found = try {
                 scenarios.check(project) { done, total ->
                     window.desk.post {
-                        if (window.services === services && window.now.reading?.stopped == false) window.see(Seen.Progress(Reading(done, total)))
+                        if (window.services === services &&
+                            window.now.reading?.stopped == false
+                        ) {
+                            window.see(Seen.Progress(Reading(done, total)))
+                        }
                     }
                     go.on()
                 } ?: if (owed) scenarios.glance(project) else null
@@ -96,14 +103,16 @@ internal class Checks(private val window: WindowSteps) {
         // The card and the folder of the window may have changed, too. The user may be typing in a form, so this is not a step
         // that everybody waits for. A step that has begun meanwhile reads for itself.
         val services = window.services
-        window.desk.aside(safely({ reader.read(place, Look.GLANCE, lenient = true) }) {
-            val now = window.now
-            val stale = window.services !== services || now.place != place
-            if (stale || window.desk.busy || window.desk.document != null) return@safely
-            val words = window.desk.message
-            window.show(it, again = false, origin = now.origin, revealed = now.revealed)
-            if (words.isNotEmpty()) window.desk.message = words
-        })
+        window.desk.aside(
+            safely({ reader.read(place, Look.GLANCE, lenient = true) }) {
+                val now = window.now
+                val stale = window.services !== services || now.place != place
+                if (stale || window.desk.busy || window.desk.document != null) return@safely
+                val words = window.desk.message
+                window.show(it, again = false, origin = now.origin, revealed = now.revealed)
+                if (words.isNotEmpty()) window.desk.message = words
+            },
+        )
     }
 
     private companion object {

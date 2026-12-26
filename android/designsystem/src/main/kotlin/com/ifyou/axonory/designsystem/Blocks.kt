@@ -58,8 +58,11 @@ public fun BlockRow(
             content = content,
         )
     }
-    if (onClick == null) Surface(modifier.fillMaxWidth(), shape, color, content = row)
-    else Surface(onClick, modifier.fillMaxWidth(), enabled, shape, color, content = row)
+    if (onClick == null) {
+        Surface(modifier.fillMaxWidth(), shape, color, content = row)
+    } else {
+        Surface(onClick, modifier.fillMaxWidth(), enabled, shape, color, content = row)
+    }
 }
 
 /** A card with content of its own: a text, a form or the first step. */

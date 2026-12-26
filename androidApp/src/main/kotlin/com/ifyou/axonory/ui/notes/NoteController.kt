@@ -9,13 +9,15 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import com.ifyou.axonory.files.checked
 import com.ifyou.axonory.knowledge.KnowledgeNote
-import com.ifyou.axonory.notes.*
+import com.ifyou.axonory.notes.Document
 import com.ifyou.axonory.texts.displayTitle
 import com.ifyou.axonory.texts.fileTitle
 import com.ifyou.axonory.texts.message
 import com.ifyou.axonory.texts.text
 import com.ifyou.axonory.ui.Session
-import com.ifyou.axonory.window.*
+import com.ifyou.axonory.window.Page
+import com.ifyou.axonory.window.Route
+import com.ifyou.axonory.window.WindowIntent
 
 private val Document.key get() = version?.noteId ?: id.path
 
@@ -42,6 +44,7 @@ internal class NoteController(private val session: Session) {
     /** The first visible character. It survives a new width, unlike an offset in pixels. */
     var anchor = 0
     var typing = false
+
     /** Identity of the text field. A save keeps it, together with the cursor and focus. */
     var opened by mutableIntStateOf(0)
         private set
@@ -49,16 +52,21 @@ internal class NoteController(private val session: Session) {
     /** The saved note behind the text. Null when it cannot be described. */
     private var known by mutableStateOf<KnowledgeNote?>(null)
     val title get() = known?.displayTitle ?: fileTitle(document?.id?.name.orEmpty())
+
     /** The open file is a task that has a card. A row of a project or of the Inbox is one already. */
     val card get() = known?.takeIf { it.isCard && session.place?.route is Route.Folder }
+
     /** The project of the open note can be chosen. */
     val assignable get() = known?.assignable == true && document?.version != null
 
     private var left: Mark? = null
+
     /** The place in the open note or in the one that was open last. */
     val mark get() = writer.document?.let { Mark(it.key, writer.draft.text, writer.draft.selection, anchor) } ?: left
 
-    init { session.desk.attachPagePresenter(::show) }
+    init {
+        session.desk.attachPagePresenter(::show)
+    }
 
     /** The window shows the note next, in the vault that it was left in. */
     fun restore(mark: Mark?) {

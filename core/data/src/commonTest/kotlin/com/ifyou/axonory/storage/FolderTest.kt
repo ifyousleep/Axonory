@@ -1,11 +1,24 @@
 package com.ifyou.axonory.storage
 
-import com.ifyou.axonory.knowledge.*
-import com.ifyou.axonory.notes.*
-import com.ifyou.axonory.vault.*
-import com.ifyou.axonory.views.*
-import com.ifyou.axonory.workflow.*
-import kotlin.test.*
+import com.ifyou.axonory.knowledge.Priority
+import com.ifyou.axonory.vault.FolderNames
+import com.ifyou.axonory.vault.Item
+import com.ifyou.axonory.vault.Paths
+import com.ifyou.axonory.vault.Reason
+import com.ifyou.axonory.vault.Status
+import com.ifyou.axonory.views.BoardController
+import com.ifyou.axonory.views.BoardReply
+import com.ifyou.axonory.workflow.CreateProject
+import com.ifyou.axonory.workflow.CreateTask
+import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.fail
 
 /** A vault whose notes are ordinary files in a folder of the user. */
 class FolderTest {
@@ -219,7 +232,13 @@ class FolderTest {
         disk.fail = { true }
         val again = WorkingVault(disk)
         val texts = mutableListOf<String>()
-        assertEquals(Status.OK, again.scan { assertEquals(doc.version, it.version); texts += it.lead!! }.status)
+        assertEquals(
+            Status.OK,
+            again.scan {
+                assertEquals(doc.version, it.version)
+                texts += it.lead!!
+            }.status,
+        )
         assertEquals(listOf("outside"), texts)
         assertEquals("outside", again.read("a.md").document!!.body)
         assertEquals(before, disk.files)
@@ -260,15 +279,21 @@ class FolderTest {
         val private = WorkingTest.Disk()
         val old = WorkingVault(private)
         val long = "д".repeat(58)
-        assertEquals(Status.OK, old.initialize(object : ImportSource {
-            override fun legacy(path: String) = FileValue(null)
-            override fun childrenAt(folder: String) = when (folder) {
-                "" -> listOf(Item("a?.md", false), Item("a:.md", false), Item("a-.md", false), Item(" .md", false),
-                    Item("Дом?", true), Item("Дом:", true), Item("$long?.md", false), Item("$long:.md", false), Item("b.md ", false))
-                else -> listOf(Item("c.md", false))
-            }
-            override fun load(path: String, binary: Boolean) = path
-        }).status)
+        assertEquals(
+            Status.OK,
+            old.initialize(object : ImportSource {
+                override fun legacy(path: String) = FileValue(null)
+                override fun childrenAt(folder: String) = when (folder) {
+                    "" -> listOf(
+                        Item("a?.md", false), Item("a:.md", false), Item("a-.md", false), Item(" .md", false),
+                        Item("Дом?", true), Item("Дом:", true), Item("$long?.md", false), Item("$long:.md", false), Item("b.md ", false),
+                    )
+
+                    else -> listOf(Item("c.md", false))
+                }
+                override fun load(path: String, binary: Boolean) = path
+            }).status,
+        )
         val target = WorkingTest.Disk(visible = true)
         val next = WorkingVault(target)
         val result = next.initializeFrom(old)

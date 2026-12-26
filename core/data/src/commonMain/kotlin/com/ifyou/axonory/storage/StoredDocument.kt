@@ -1,21 +1,29 @@
 package com.ifyou.axonory.storage
 
-import com.ifyou.axonory.notes.*
-import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.notes.Document
+import com.ifyou.axonory.notes.OpenNotice
+import com.ifyou.axonory.notes.Outcome
+import com.ifyou.axonory.notes.SaveReply
+import com.ifyou.axonory.vault.DocumentId
+import com.ifyou.axonory.vault.Paths
 
 /** Plain files without identity and history, such as the bundled notes. */
 interface Vault {
     val identity: String
     fun persist(id: DocumentId, data: String?): Boolean
     fun replace(id: DocumentId, base: Note, text: String): SaveResult
+
     /** Create exclusively and return the actual sibling name after verifying its contents. */
     fun createCopy(id: DocumentId, text: String, conflict: Boolean): String?
 }
 
 /** A note of such files. A conflict never replaces the file, the text goes to a copy beside it. */
 class StoredDocument private constructor(
-    private val store: Vault, override val id: DocumentId, private val note: Note,
-    override val initial: String, override val notice: OpenNotice?
+    private val store: Vault,
+    override val id: DocumentId,
+    private val note: Note,
+    override val initial: String,
+    override val notice: OpenNotice?,
 ) : Document {
     override val version get() = null
     override val body = note.body
@@ -30,21 +38,34 @@ class StoredDocument private constructor(
 
     override fun save(value: String): Outcome {
         if (value == body) return Outcome(this, SaveReply.UNCHANGED, false)
-        if (!checkpoint(value)) return Outcome(this, SaveReply.DRAFT_FAILED, false,
-            drafted = false)
+        if (!checkpoint(value)) {
+            return Outcome(
+                this,
+                SaveReply.DRAFT_FAILED,
+                false,
+                drafted = false,
+            )
+        }
         val text = note.render(value)
         val result = store.replace(id, note, text)
         val conflict = result == SaveResult.CONFLICT
         val target = when (result) {
             SaveResult.SAVED -> id
+
             SaveResult.FAILED -> return Outcome(this, SaveReply.NOT_WRITTEN, false)
+
             SaveResult.CONFLICT, SaveResult.COPY_ONLY -> {
                 val name = store.createCopy(id, text, conflict)
                 val copy = name?.takeIf(Paths::validName)?.let {
                     Paths.document(id.vault, Paths.child(id.folder, it))
                 }
-                if (copy == null || copy.path.equals(id.path, ignoreCase = true)) return Outcome(this,
-                    if (conflict) SaveReply.CONFLICT_COPY_UNCONFIRMED else SaveReply.COPY_UNCONFIRMED, false)
+                if (copy == null || copy.path.equals(id.path, ignoreCase = true)) {
+                    return Outcome(
+                        this,
+                        if (conflict) SaveReply.CONFLICT_COPY_UNCONFIRMED else SaveReply.COPY_UNCONFIRMED,
+                        false,
+                    )
+                }
                 copy
             }
         }
