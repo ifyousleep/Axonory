@@ -7,7 +7,11 @@ plugins {
 
 android {
     namespace = "com.ifyou.axonory"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
     defaultConfig {
         applicationId = "com.ifyou.axonory"
         minSdk = 26
@@ -30,6 +34,10 @@ android {
 }
 
 dependencies {
+    val composeBom = platform(libs.androidx.compose.bom)
+    implementation(composeBom)
+    testImplementation(composeBom)
+    androidTestImplementation(composeBom)
     implementation(project(":shared"))
     testImplementation(project(":core:contract"))
     androidTestImplementation(project(":core:contract"))
