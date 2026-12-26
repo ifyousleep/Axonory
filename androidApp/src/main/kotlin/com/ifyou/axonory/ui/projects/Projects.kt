@@ -163,10 +163,9 @@ internal fun LazyListScope.projects(editor: Editor, board: Backlog) {
 }
 
 @Composable
-internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder, projectName: String?) {
+internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder, project: String?) {
     val place = editor.session.place
     val board = editor.session.board
-    val project = projectName ?: place?.project
     val navigator = editor.navigator
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(
@@ -208,7 +207,7 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder, projectNa
 }
 
 @Composable
-internal fun TaskCardScreen(editor: Editor, lists: SaveableStateHolder, projectName: String, noteId: String) {
+internal fun TaskCardScreen(editor: Editor, projectName: String, noteId: String) {
     val board = editor.session.board
     val task = editor.session.task?.projectTask?.takeIf { it.note.version.noteId == noteId }
         ?: board?.note(noteId)?.projectTask
@@ -238,9 +237,8 @@ internal fun TaskCardScreen(editor: Editor, lists: SaveableStateHolder, projectN
         when {
             board == null && editor.session.reading != null -> ReadingNotice(editor)
 
-            board != null && task != null -> lists.SaveableStateProvider("task/$noteId") {
-                TaskCard(editor, task, board)
-            }
+            // The entry keeps the state of its card. After a move two cards of one task are on the screen for a moment.
+            board != null && task != null -> TaskCard(editor, task, board)
 
             else -> Button(navigator::again, Modifier.padding(Space.l), enabled = !editor.busy) {
                 Text(stringResource(R.string.action_retry_read))
