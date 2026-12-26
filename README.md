@@ -14,10 +14,10 @@ Axonory is a local-first, native second brain for **Android** and **macOS** that
 ## Tech Stack
 
 - **Shared Core:** Kotlin `2.5.0` Multiplatform (JVM + macOS ARM64), MVIKotlin `4.4.0` (encapsulated in `:core:presentation`), localized `TextBundle` (`EN` / `RU`)
-- **Android:** Jetpack Compose (BOM `2026.12.00`) + Material 3 (`1.5.0`), **Metro `1.6.1`** DI, **Jetpack Navigation 3 (`1.2.2`)** + custom `TwoPaneSceneStrategy`, **Predictive Back (`androidx.navigationevent:1.2.0`)**, **DataStore Preferences (`1.3.0`)** (reactive `AppearancePreferences` via `StateFlow` and worker-serialized `VaultPreferences`), **Coroutines (`1.11.0`)**, **Lifecycle `2.11.1`** (`ProcessLifecycleOwner`), **kotlinx.serialization (`1.13.0`)**
-- **macOS:** **Swift 6** strict concurrency (`-swift-version 6`), SwiftUI / AppKit, SwiftPM (`macosApp/Package.swift`), `OSAllocatedUnfairLock`, `VaultCore.framework`
+- **Android:** Jetpack Compose (BOM `2026.12.00`) + Material 3 (`1.5.0`) + Adaptive (`WindowSizeClass`), **Metro `1.6.1`** DI (`AppGraph`, `Editor.Factory`, injected coroutine scopes), **Jetpack Navigation 3 (`1.2.2`)** (`entryDecorators`, typed keys, `TwoPaneSceneStrategy`), **Predictive Back (`androidx.navigationevent:1.2.0`)**, state-based **`BasicTextField(TextFieldState)`** + cached `MarkdownOutputTransformation`, **Compose stability config + `@Preview`s**, **DataStore Preferences (`1.3.0`)** (reactive `AppearancePreferences` via `StateFlow` and worker-serialized `VaultPreferences`), **Coroutines (`1.11.0`)**, **Lifecycle `2.11.1`** (`ProcessLifecycleOwner`), **kotlinx.serialization (`1.13.0`)**
+- **macOS:** **Swift 6** strict concurrency (`-swift-version 6`), SwiftUI / AppKit (`#Preview`s), standard SwiftPM layout (`macosApp/Sources/Axonory`, `macosApp/Tests/AxonoryTests`), Swift Testing, `OSAllocatedUnfairLock`, `VaultCore.framework`
 - **Build & Quality:** Gradle Configuration Cache, `build-logic` convention plugins (`axonory.kmp.library`), Version Catalog (`gradle/libs.versions.toml`), Detekt `2.x`, `.editorconfig`, automated `checkBoundaries` task, Dependabot, GitHub Actions CI/Release (JDK 21)
-- **Localization:** English default with Russian across KMP core (`AxonoryTexts`), Android (`values-ru/strings.xml`), and macOS (`Resources/ru.lproj/Localizable.strings`)
+- **Localization:** English default with Russian across KMP core (`AxonoryTexts`), Android (`values-ru/strings.xml` + Metro-injected `AppStringResolver`), and macOS (`Sources/Axonory/Resources/ru.lproj/Localizable.strings`)
 
 ## Design Goals
 
@@ -105,7 +105,7 @@ open macosApp/Package.swift
 
 ## Engineering and releases
 
-See the [architecture decisions](docs/adr/0001-editor-and-boundaries.md), [contributor workflow](CONTRIBUTING.md) and [changelog](CHANGELOG.md). Tagged builds run both platform checks before packaging and publish SHA-256 checksums. The APK is unsigned and requires signing before installation. The macOS archive is ad-hoc signed without notarization.
+See the architecture decisions ([ADR 0001](docs/adr/0001-editor-and-boundaries.md), [ADR 0002](docs/adr/0002-platform-architecture-and-concurrency.md)), [contributor workflow](CONTRIBUTING.md) and [changelog](CHANGELOG.md). Tagged builds run both platform checks before packaging and publish SHA-256 checksums. The APK is unsigned and requires signing before installation. The macOS archive is ad-hoc signed without notarization.
 
 ## Roadmap
 
