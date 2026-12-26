@@ -32,6 +32,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -174,7 +175,8 @@ class ScreenTest {
         rule.runOnIdle { editor.navigator.openEntry(id) }
         settle()
         rule.onNodeWithText("Title").checkKeyboard(sentences = true)
-        rule.onNodeWithText("Title").performTextInput("саженцы")
+        rule.onNodeWithText("Filename").assertDoesNotExist()
+        tap("Change filename")
         rule.onNodeWithText("Filename").checkKeyboard(sentences = false)
     }
 
@@ -462,6 +464,76 @@ class ScreenTest {
         staysWhole("Triage", { editor.navigator.openEntry(row.expected.noteId) }, { editor.inbox.leave(row.expected.noteId) })
     }
 
+    /** The thought alone is enough. The button is safe from the second half of a double tap for a moment. */
+    private fun file() {
+        rule.mainClock.advanceTimeBy(1_000)
+        tap("Create task")
+    }
+
+    private fun review(text: String) {
+        rule.onNodeWithContentDescription("Write").performClick()
+        rule.onNodeWithContentDescription("Thought").performTextInput(text)
+        tap("Add to Inbox")
+        val id = editor.session.board!!.inbox.first { it.text == text }.expected.noteId
+        rule.runOnIdle { editor.navigator.openEntry(id) }
+        settle()
+    }
+
+    @Test fun entryIsFiledWithoutTypingAndTheNextOneOpens() {
+        openExample()
+        review("Купить лейку\nзелёную")
+        val id = editor.inbox.entry!!
+        rule.onNode(hasSetTextAction() and hasText("Купить лейку")).assertExists()
+        rule.onNodeWithText("Create task").assertIsNotEnabled()
+        tap("Project · Select project")
+        tap("Garden")
+        rule.onNodeWithText("Project · Garden").assertIsDisplayed()
+        file()
+        assertEquals("Garden", editor.session.board!!.note(id)?.project)
+        assertEquals("Купить лейку", editor.session.board!!.note(id)?.title)
+        // The next entry has its own title and the same project, and the notice leads to the task.
+        assertTrue(editor.inbox.entry.let { it != null && it != id })
+        rule.onNodeWithText("Project · Garden").assertIsDisplayed()
+        tap("Open")
+        assertEquals(id, editor.session.task?.version?.noteId)
+    }
+
+    @Test fun projectIsCreatedDuringTheReview() {
+        openExample()
+        review("Купить лейку")
+        val id = editor.inbox.entry!!
+        rule.onNode(hasSetTextAction() and hasText("Купить лейку")).performTextInput("Большую ")
+        settle()
+        val title = editor.inbox.sorting.review(id).title
+        tap("Project · Select project")
+        tap("New project…")
+        rule.onNodeWithText("Name").performTextInput("Kitchen")
+        tap("Create project")
+        assertEquals(id, editor.inbox.entry)
+        assertEquals(title, editor.inbox.sorting.review(id).title)
+        rule.onNodeWithText("Project · Kitchen").assertIsDisplayed()
+        file()
+        assertEquals("Kitchen", editor.session.board!!.note(id)?.project)
+    }
+
+    @Test fun doubleTapFilesOneEntry() {
+        openExample()
+        review("Купить лейку")
+        val before = editor.session.board!!.inbox.size
+        assertTrue(before > 1) // there is another one to be filed by mistake
+        rule.runOnIdle { editor.inbox.edit(editor.inbox.entry!!) { it.copy(project = "Garden") } }
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.mainClock.autoAdvance = false
+        repeat(2) {
+            rule.onAllNodes(hasText("Create task") and hasClickAction()).onLast().performClick()
+            rule.runOnUiThread { threads.settle() }
+            rule.mainClock.advanceTimeBy(50)
+        }
+        rule.mainClock.autoAdvance = true
+        settle()
+        assertEquals(before - 1, editor.session.board!!.inbox.size)
+    }
+
     @Test fun filedEntryStaysWholeWhileItGoesAway() {
         openExample()
         val id = editor.session.board!!.inbox.first().expected.noteId
@@ -515,7 +587,7 @@ class ScreenTest {
         rule.runOnIdle { editor.navigator.openEntry(id) }
         settle()
         swipe()
-        rule.onNodeWithText("Ask neighbors about saplings").assertExists()
+        rule.onNode(hasText("Ask neighbors about saplings") and hasSetTextAction().not()).assertExists()
         rule.runOnIdle { back.onBackPressed() }
         settle()
         assertNull(editor.inbox.entry)

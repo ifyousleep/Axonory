@@ -72,6 +72,9 @@ sealed interface WindowLabel {
     data object Unread : WindowLabel
     class Gone(val removed: Removed, val command: Removal) : WindowLabel
 
+    /** The project that a record of the Inbox was waiting for is there. The record itself has not changed. */
+    class Founded(val project: String, val entry: String) : WindowLabel
+
     /** A vault that was new on this device has been read. */
     class Greeted(val greeting: String, val board: Backlog) : WindowLabel
 }

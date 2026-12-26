@@ -319,7 +319,7 @@ struct ProjectNotes: View {
             strip {
                 Text(verbatim: TextsKt.filedText(task: moved.task, project: moved.project.text, bare: moved.bare)).lineLimit(2)
                 Spacer(minLength: 4)
-                Button("Open") {
+                Button("Open It") {
                     editor.navigator.go(moved.task ? .project(moved.project) : .notes(moved.project), .card(moved.id), focus: .list)
                 }
                 Button("Hide", systemImage: "xmark") { editor.navigator.hideMoved() }.labelStyle(.iconOnly).buttonStyle(.borderless)

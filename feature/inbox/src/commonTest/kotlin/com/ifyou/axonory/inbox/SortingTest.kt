@@ -10,6 +10,7 @@ import com.ifyou.axonory.window.Opened
 import com.ifyou.axonory.window.WindowState
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
 class SortingTest {
@@ -24,7 +25,8 @@ class SortingTest {
     private val scope = "Forest"
     private val context = WindowState(
         vault = Opened("vault", "Vault", portable = true, working = true),
-        scope = scope,
+        scope = "Garden",
+        recent = scope,
         board = Backlog(knowledgeIndex(listOf(note(scope, "project"), note("Garden", "project"), note("entry", "note"))), scope),
     )
 
@@ -32,6 +34,24 @@ class SortingTest {
         fun suggested(last: String) = Sorting(context, InboxState(receiver = last)).review("entry").project
         assertEquals("Garden", suggested("Garden"))
         assertEquals("Forest", suggested("Gone"))
+    }
+
+    /** A choice of a project does not make the proposed title the user's own, so it follows the text. */
+    @Test fun proposalFollowsTheTextUntilItIsReplaced() {
+        fun context(title: String?, lead: String) = note("entry", "note").let {
+            val properties = it.properties - "project" + listOfNotNull(title?.let { text -> "title" to Property.Scalar(text) })
+            val entry = KnowledgeNote(it.version, properties, false, emptyList(), inboxPreview = lead, lead = lead)
+            context.copy(board = Backlog(knowledgeIndex(listOf(note("Garden", "project"), entry)), "Garden"))
+        }
+        val chosen = Sorting(context(null, "Plant"), InboxState()).review("entry").copy(project = "Garden")
+        fun later(review: Review) = Sorting(context(null, "Plant trees"), InboxState(reviews = mapOf("entry" to review)))
+        assertEquals("Plant trees" to "Garden", later(chosen).review("entry").let { it.title to it.project })
+        assertFalse(later(chosen).typed("entry"))
+        assertEquals("Dig", later(chosen.copy(title = "Dig")).review("entry").title)
+        assertEquals("", later(chosen.copy(title = "")).review("entry").title)
+        // The title that the record already has is not shortened.
+        val long = "word ".repeat(30).trim()
+        assertEquals(long, Sorting(context(long, "Plant"), InboxState()).review("entry").title)
     }
 
     @Test fun removedSelectionNeverSilentlyRedirectsACommand() {

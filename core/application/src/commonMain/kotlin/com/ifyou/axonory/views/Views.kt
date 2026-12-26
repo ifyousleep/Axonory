@@ -42,6 +42,12 @@ class TaskRow(val task: TaskSnapshot) {
 class InboxRow(note: KnowledgeNote) {
     val expected = note.version
     val text = requireNotNull(note.inboxPreview)
+
+    /** What the entry calls itself. Null when nothing in it can serve as a title. */
+    val heading = note.heading
+
+    /** The title that somebody has already given to it. */
+    val title = note.title
 }
 
 /** Notes of a project that lie in one folder, by what they call themselves. */

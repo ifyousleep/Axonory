@@ -174,10 +174,12 @@
     <string name="inbox_kind_note">Заметка</string>
     <string name="inbox_project_prefix">Проект · %1$s</string>
     <string name="inbox_select_project">Выберите проект</string>
-    <string name="inbox_create_project_first">Сначала создайте проект с описанием.</string>
+    <string name="inbox_create_project_first">Запись попадает в проект. Создайте его и вернитесь к этой записи.</string>
     <string name="inbox_title_label">Заголовок</string>
+    <string name="inbox_title_missing">Введите заголовок, чтобы разобрать запись.</string>
     <string name="inbox_priority_label">Приоритет</string>
     <string name="inbox_filename_label">Имя файла</string>
+    <string name="inbox_filename_change">Изменить имя файла</string>
     <string name="inbox_triage_footer">Запись уйдёт из Inbox. Её текст сохранится.</string>
 
     <!-- Projects & Tasks -->
@@ -245,6 +247,7 @@
     <string name="form_open_note">Открыть заметку</string>
     <string name="form_assign_note">Добавить заметку в проект</string>
     <string name="form_open_project">Открыть проект</string>
+    <string name="form_choose_project">Выбрать этот проект</string>
     <string name="form_create_task">Создать задачу</string>
     <string name="form_create_note">Создать заметку</string>
     <string name="form_create_project">Создать проект</string>
@@ -253,6 +256,7 @@
     <string name="form_task_footer">Задача появится в группе «Открытые».</string>
     <string name="form_note_footer">Заметка откроется в редакторе. Папка должна существовать.</string>
     <string name="form_project_assign_footer">Этот файл станет описанием проекта. Выбранная заметка сразу попадёт в него, её файл останется на месте.</string>
+    <string name="form_project_entry_footer">Этот файл станет описанием проекта. Запись останется в Inbox, и вы вернётесь к её разбору.</string>
     <string name="form_project_footer">Этот файл станет описанием проекта. Выберите существующую папку или оставьте файл в корне.</string>
 
     <!-- Trash -->

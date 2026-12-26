@@ -102,6 +102,7 @@ internal fun CreationPage(
                             task -> R.string.form_open_task
                             note -> R.string.form_open_note
                             form.assign != null -> R.string.form_assign_note
+                            form.entry != null -> R.string.form_choose_project
                             else -> R.string.form_open_project
                         },
                     ),
@@ -221,6 +222,7 @@ internal fun CreationPage(
                             task -> R.string.form_task_footer
                             note -> R.string.form_note_footer
                             form.assign != null -> R.string.form_project_assign_footer
+                            form.entry != null -> R.string.form_project_entry_footer
                             else -> R.string.form_project_footer
                         },
                     ),

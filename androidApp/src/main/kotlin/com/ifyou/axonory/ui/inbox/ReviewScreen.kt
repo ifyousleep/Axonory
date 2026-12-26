@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,8 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -31,10 +30,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -60,6 +62,7 @@ import com.ifyou.axonory.ui.common.BottomAction
 import com.ifyou.axonory.ui.common.CardMenu
 import com.ifyou.axonory.ui.common.ConfirmLeave
 import com.ifyou.axonory.ui.common.Options
+import com.ifyou.axonory.ui.common.Picker
 import com.ifyou.axonory.ui.common.ScreenTopBar
 import com.ifyou.axonory.ui.drafts.DraftActions
 import com.ifyou.axonory.ui.drafts.DraftPanel
@@ -68,6 +71,7 @@ import com.ifyou.axonory.ui.projects.receivers
 import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.views.InboxRow
 import com.ifyou.axonory.workflow.Classification
+import kotlinx.coroutines.delay
 
 @Composable
 internal fun ReviewScreen(editor: Editor, id: String) {
@@ -92,6 +96,7 @@ internal fun ReviewScreen(editor: Editor, id: String) {
             leave = { if (!editor.busy) editor.inbox.leave(id) },
             openFile = { if (!editor.busy) editor.navigator.openFile() },
             reveal = { path -> if (!editor.busy) editor.navigator.reveal(path) },
+            createProject = { if (!editor.busy) editor.forms.proposeProject(id) },
             delete = { version -> if (!editor.busy) editor.trash.send(TrashIntent.Ask(version)) },
         )
     }
@@ -99,7 +104,8 @@ internal fun ReviewScreen(editor: Editor, id: String) {
     val draft = remember(editor, note) { note?.let(editor::draftActions) ?: DraftActions() }
     val visualBusy = LocalVisualBusy.current
     Lasting(current.takeIf { editor.inbox.entry == id }) { state, live ->
-        ReviewPage(state, live && !visualBusy, actions, writable = live && !editor.busy, draft = draft) {
+        val notice: @Composable () -> Unit = { if (live) InboxNotices(null, editor.session.moved, editor.navigator) }
+        ReviewPage(state, live && !visualBusy, actions, writable = live && !editor.busy, draft = draft, notice = notice) {
             // A retry waits until the running command has ended.
             if (editor.session.reading != null || !editor.busy) Unread(editor.session.reading, !visualBusy, editor.navigator)
         }
@@ -133,6 +139,8 @@ internal class ReviewActions(
     val leave: () -> Unit = {},
     val openFile: () -> Unit = {},
     val reveal: (path: String) -> Unit = {},
+    /** The entry stays open and gets the new project. */
+    val createProject: () -> Unit = {},
     val delete: (Version) -> Unit = {},
 )
 
@@ -144,6 +152,8 @@ internal fun ReviewPage(
     actions: ReviewActions,
     writable: Boolean = enabled,
     draft: DraftActions = DraftActions(),
+    /** What the entry before this one has become. */
+    notice: @Composable () -> Unit = {},
     unread: @Composable () -> Unit,
 ) {
     val row = state.row
@@ -151,6 +161,7 @@ internal fun ReviewPage(
     val edit = actions.edit
     var confirm by rememberSaveable { mutableStateOf(false) }
     var choose by remember { mutableStateOf(false) }
+    var naming by rememberSaveable { mutableStateOf(false) }
     fun close() {
         if (!writable) return
         if (state.filled) confirm = true else actions.leave()
@@ -176,13 +187,52 @@ internal fun ReviewPage(
     }
     val task = review.kind == Classification.TASK
     val ready = enabled && state.complete && !state.unsaved
+    // The next entry comes right under the finger, and the second half of a double tap must not file it, too.
+    var settled by remember { mutableStateOf(false) }
+    val doubleTap = LocalViewConfiguration.current.doubleTapTimeoutMillis
+    LaunchedEffect(Unit) {
+        delay(doubleTap)
+        settled = true
+    }
     val submit: @Composable (Modifier) -> Unit = { modifier ->
-        Button(actions.file, modifier, enabled = ready) {
+        Button({ if (settled) actions.file() }, modifier, enabled = ready) {
             Text(stringResource(if (task) R.string.inbox_make_task else R.string.inbox_make_note))
+        }
+    }
+    val receivers = state.receivers
+    if (choose) {
+        Picker(
+            stringResource(R.string.task_project_label),
+            receivers,
+            review.project,
+            { it },
+            { choose = false },
+            create = actions.createProject,
+        ) { project -> edit { it.copy(project = project) } }
+    }
+    val project: @Composable (Modifier) -> Unit = { modifier ->
+        OutlinedButton(
+            { if (writable) if (receivers.isEmpty()) actions.createProject() else choose = true },
+            modifier,
+            enabled = enabled && row != null,
+            shape = MaterialTheme.shapes.medium,
+        ) {
+            Text(
+                if (receivers.isEmpty()) {
+                    stringResource(R.string.picker_new_project)
+                } else {
+                    stringResource(R.string.inbox_project_prefix, review.project ?: stringResource(R.string.inbox_select_project))
+                },
+                Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Icon(painterResource(if (receivers.isEmpty()) R.drawable.plus else R.drawable.expand), null)
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize().aboveBar()) {
         val compact = maxHeight < 250.dp && WindowInsets.isImeVisible
+        val low = maxHeight < 480.dp
         Column(Modifier.fillMaxSize()) {
             if (!compact) {
                 ScreenTopBar(stringResource(R.string.inbox_review_title), enabled, actions = {
@@ -197,7 +247,7 @@ internal fun ReviewPage(
                 }, back = ::close)
             }
             Column(
-                Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = Space.l, vertical = Space.s),
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(horizontal = Space.l, vertical = Space.s),
                 verticalArrangement = Arrangement.spacedBy(Space.m),
             ) {
                 if (compact) TextButton(::close, enabled = enabled) { Text(stringResource(R.string.action_back)) }
@@ -220,33 +270,6 @@ internal fun ReviewPage(
                 ) { index ->
                     edit { it.copy(kind = if (index == 0) Classification.TASK else Classification.NOTE) }
                 }
-                val receivers = state.receivers
-                Box {
-                    OutlinedButton({
-                        if (writable) choose = true
-                    }, Modifier.fillMaxWidth(), enabled = enabled && receivers.isNotEmpty(), shape = MaterialTheme.shapes.medium) {
-                        Text(
-                            stringResource(R.string.inbox_project_prefix, review.project ?: stringResource(R.string.inbox_select_project)),
-                            Modifier.weight(1f),
-                        )
-                        Icon(painterResource(R.drawable.expand), null)
-                    }
-                    DropdownMenu(choose, { choose = false }) {
-                        for (project in receivers) {
-                            DropdownMenuItem({ Text(project) }, {
-                                choose = false
-                                edit { it.copy(project = project) }
-                            })
-                        }
-                    }
-                }
-                if (receivers.isEmpty()) {
-                    Text(
-                        stringResource(R.string.inbox_create_project_first),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
                 OutlinedTextField(
                     review.title,
                     { text -> edit { it.copy(title = text) } },
@@ -257,6 +280,11 @@ internal fun ReviewPage(
                     label = { Text(stringResource(R.string.inbox_title_label)) },
                     singleLine = true,
                     shape = MaterialTheme.shapes.medium,
+                    supportingText = if (review.title.isBlank()) {
+                        { Text(stringResource(R.string.inbox_title_missing)) }
+                    } else {
+                        null
+                    },
                 )
                 if (task) {
                     Text(
@@ -268,11 +296,14 @@ internal fun ReviewPage(
                         edit { it.copy(priority = Priority.entries.getOrNull(index - 1)) }
                     }
                 }
-                if (review.title.isNotBlank() || review.name != null) {
-                    val flaw = state.flaw
+                val flaw = state.flaw
+                if (naming || review.name != null || flaw != null) {
                     OutlinedTextField(
                         state.name,
-                        { text -> edit { it.copy(name = text.ifEmpty { null }) } },
+                        { text ->
+                            naming = true // an emptied field stays
+                            edit { it.copy(name = text.ifEmpty { null }) }
+                        },
                         Modifier.fillMaxWidth(),
                         enabled = enabled,
                         readOnly = !writable,
@@ -283,15 +314,45 @@ internal fun ReviewPage(
                         isError = flaw != null,
                         supportingText = flaw?.let { { Text(it) } },
                     )
+                } else if (review.title.isNotBlank()) {
+                    TextButton({ naming = true }, enabled = enabled, contentPadding = PaddingValues(horizontal = Space.s)) {
+                        Text(stringResource(R.string.inbox_filename_change))
+                    }
                 }
-                if (compact) submit(Modifier.fillMaxWidth().heightIn(min = 48.dp))
+                if (receivers.isEmpty()) {
+                    Text(
+                        stringResource(R.string.inbox_create_project_first),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (compact) {
+                    project(Modifier.fillMaxWidth().heightIn(min = 48.dp))
+                    submit(Modifier.fillMaxWidth().heightIn(min = 48.dp))
+                }
                 Text(
                     stringResource(R.string.inbox_triage_footer),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (!compact) BottomAction { submit(it) }
+            // The project stays in sight next to the button that sends the entry there.
+            if (!compact) {
+                notice()
+                BottomAction { modifier ->
+                    if (low) {
+                        Row(modifier, Arrangement.spacedBy(Space.s), Alignment.CenterVertically) {
+                            project(Modifier.weight(1f))
+                            submit(Modifier.weight(1f))
+                        }
+                    } else {
+                        Column(modifier, Arrangement.spacedBy(Space.s)) {
+                            project(Modifier.fillMaxWidth().heightIn(min = 48.dp))
+                            submit(Modifier.fillMaxWidth().heightIn(min = 48.dp))
+                        }
+                    }
+                }
+            }
         }
     }
 }

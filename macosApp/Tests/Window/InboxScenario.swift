@@ -107,6 +107,11 @@ import VaultCore
         editor.projects.receivers == [Exact("Двор"), Exact("Огород")] || editor.projects.receivers == [Exact("Огород"), Exact("Двор")])
     precondition(editor.inbox.review(queue[0]).project == nil && editor.inbox.command(for: queue[0]) == nil)
     let texts = Dictionary(uniqueKeysWithValues: editor.session.board!.inbox.map { ($0.expected.noteId, $0.text) })
+    precondition(
+        queue.allSatisfy {
+            let title = editor.inbox.review($0).title
+            return !title.isEmpty && !title.contains("\n") && texts[$0]!.contains(title) && editor.inbox.reviews[$0] == nil
+        })
     editor.inbox.triage(queue[0])
     rest(editor)
     precondition(rows() == queue)
@@ -203,6 +208,33 @@ import VaultCore
         let file = try String(contentsOf: index.appendingPathComponent(id + ".md"), encoding: .utf8)
         precondition(file.utf8.count > texts[id]!.utf8.count && Array(file.utf8.suffix(texts[id]!.utf8.count)) == Array(texts[id]!.utf8))
     }
+
+    // A project is created without leaving the entry. Its form stays, and the title comes from the first line.
+    editor.inbox.thought = "# Поставить теплицу\nдо мая"
+    editor.inbox.capture()
+    rest(editor)
+    let seedling = rows()[0]
+    editor.navigator.go(.inbox, .card(seedling))
+    rest(editor)
+    var chosen = editor.inbox.review(seedling)
+    precondition(chosen.title == "Поставить теплицу")
+    chosen.priority = .low
+    editor.inbox.reviews[seedling] = chosen
+    editor.forms.proposeProject(for: seedling)
+    rest(editor)
+    precondition(editor.forms.form?.isProject == true && editor.forms.form?.entry == seedling)
+    editor.forms.form?.title = "Теплица"
+    precondition(editor.forms.form?.entry == seedling)
+    editor.forms.submit(editor.forms.form!)
+    rest(editor)
+    precondition(editor.forms.form == nil && editor.session.place == Place(route: .inbox, pick: .card(seedling)))
+    chosen = editor.inbox.review(seedling)
+    precondition(chosen.project == Exact("Теплица") && chosen.title == "Поставить теплицу" && chosen.priority == .low)
+    editor.inbox.triage(seedling)
+    rest(editor)
+    precondition(
+        rows().isEmpty && editor.session.board!.note(id: seedling)!.path == "Теплица — Поставить теплицу.md"
+            && editor.session.board!.note(id: seedling)!.project == "Теплица")
 
     // A technical name is replaced only when the user agrees. The list shows words in any case.
     let nameless = "Inbox-" + UUID().uuidString.lowercased() + ".md"

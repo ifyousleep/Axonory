@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Inbox triage proposes a title from the first line of the thought and a file name from the title. The file name is shown when it needs attention or on request. The project that was opened last is proposed, and nothing is guessed when no project has been opened.
+- A project can be created during triage, also in a vault without projects. The entry stays open with everything that has been entered, and the new project is chosen.
+- Android: filing an entry opens the next one, as on macOS, with a link to the created record. The project stands next to the button that files the entry, in both orientations. The second tap of a double tap does not file the next entry.
 - Notes with unsaved changes are marked in every list and pointed out after a restart. A task card or an Inbox entry offers to continue, save or discard them, and the editor can discard them too.
 - The editor saves its text when you leave it for another note, card, list or vault. A conflict, a refused write or unfinished properties leave the text as an unsaved change. Quitting the app keeps a draft.
 - Discarding changes keeps a copy on disk until the file has been compared again. An external edit, a full disk or a crash in between no longer loses the text.

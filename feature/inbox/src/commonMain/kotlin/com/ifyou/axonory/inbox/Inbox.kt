@@ -3,6 +3,7 @@ package com.ifyou.axonory.inbox
 import com.ifyou.axonory.forms.CardRules
 import com.ifyou.axonory.forms.PathFlaw
 import com.ifyou.axonory.knowledge.Priority
+import com.ifyou.axonory.knowledge.validLabel
 import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.views.BoardResult
 import com.ifyou.axonory.views.InboxRow
@@ -38,10 +39,13 @@ public data class Thought(
 public data class Review(
     public val kind: Classification = Classification.TASK,
     public val project: String? = null,
+    /** Until the user types another one, Sorting proposes the title that the text of the record gives. */
     public val title: String = "",
     public val priority: Priority? = null,
     /** The file name typed by the user. Until then it follows the title. */
     public val name: String? = null,
+    /** The title that was proposed when a field was last changed. An equal title is still nobody's choice. */
+    public val proposed: String = "",
 )
 
 public data class InboxState(
@@ -87,10 +91,22 @@ public sealed interface InboxLabel {
 public class Sorting(private val window: WindowState, private val inbox: InboxState) {
     public fun review(id: String): Review {
         val known = window.receivers
-        val likely = inbox.receiver?.takeIf { it in known } ?: window.scope?.takeIf { it in known } ?: known.singleOrNull()
-        val review = inbox.reviews[id] ?: Review(project = likely)
+        val likely = inbox.receiver?.takeIf { it in known } ?: window.recent?.takeIf { it in known } ?: known.singleOrNull()
+        val fresh = title(id)
+        val kept = inbox.reviews[id] ?: Review(project = likely)
+        val review = if (kept.title == kept.proposed) kept.copy(title = fresh, proposed = fresh) else kept
         return if (review.project == null || review.project in known) review else review.copy(project = null)
     }
+
+    private fun row(id: String) = window.board?.inbox?.find { it.expected.noteId == id }
+
+    /** A title that the record already has is somebody's choice and is not shortened. */
+    private fun title(id: String) = row(id).let { row ->
+        row?.title?.takeIf { validLabel(it) } ?: CardRules.suggestedTitle(row?.heading)
+    }
+
+    /** The user has typed something, and leaving the record would lose it. A proposed title is not theirs. */
+    public fun typed(id: String): Boolean = inbox.reviews[id]?.let { it.title != it.proposed || it.name != null } == true
 
     /** The name that the file will have. */
     public fun name(row: InboxRow): String = review(row.expected.noteId).let {
@@ -102,7 +118,7 @@ public class Sorting(private val window: WindowState, private val inbox: InboxSt
     /** Null while something is missing. */
     public fun command(id: String): Triage? {
         val review = review(id)
-        val row = window.board?.inbox?.find { it.expected.noteId == id } ?: return null
+        val row = row(id) ?: return null
         val project = review.project?.let { window.receiving(it) } ?: return null
         val file = CardRules.fileName(name(row))
         if (review.title.isBlank() || file.isEmpty() || flaw(row) != null) return null

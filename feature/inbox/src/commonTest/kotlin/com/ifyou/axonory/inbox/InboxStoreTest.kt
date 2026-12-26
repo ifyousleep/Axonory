@@ -1,9 +1,13 @@
 package com.ifyou.axonory.inbox
 
+import com.ifyou.axonory.cards.CardStore
 import com.ifyou.axonory.contract.Disk
 import com.ifyou.axonory.contract.Forest
 import com.ifyou.axonory.contract.Shelf
 import com.ifyou.axonory.contract.TestWindow
+import com.ifyou.axonory.forms.FormIntent
+import com.ifyou.axonory.forms.FormKind
+import com.ifyou.axonory.forms.FormStore
 import com.ifyou.axonory.forms.PathFlaw
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.storage.WorkingFiles
@@ -128,11 +132,122 @@ class InboxStoreTest {
             send(InboxIntent.File(first))
             assertEquals("Сад", window.board.note(first)?.project)
             assertEquals(Priority.HIGH, window.board.note(first)?.priority)
-            assertEquals(Place(Route.Inbox, Pick.Card(second).takeIf { columns }), window.place)
+            assertEquals(Place(Route.Inbox, Pick.Card(second)), window.place)
             assertEquals(first, window.state.moved?.id)
             assertEquals("Сад", sorting.review(second).project)
             assertTrue(first !in state.reviews)
             assertTrue((labels.last() as InboxLabel.Filed).task)
+        }
+    }
+
+    @Test fun oneLineBecomesATaskWithoutTyping() {
+        for (columns in listOf(true, false)) {
+            open(columns)
+            window.go(Route.Inbox)
+            repeat(3) { write("- [ ] Полить **ёлку**") }
+            val texts = window.board.inbox.map { it.expected.noteId }
+            window.go(Route.Inbox, Pick.Card(texts[0]))
+            send(InboxIntent.Edit(texts[0], sorting.review(texts[0]).copy(project = "Сад")))
+            // Every next entry takes one step: its title and project are there.
+            repeat(3) {
+                val id = window.place?.card!!
+                assertEquals("Полить ёлку" to "Сад", sorting.review(id).let { it.title to it.project })
+                assertFalse(sorting.typed(id))
+                send(InboxIntent.File(id))
+            }
+            assertEquals(Place(Route.Inbox), window.place)
+            assertEquals(
+                setOf("Сад — Полить ёлку.md", "Сад — Полить ёлку 2.md", "Сад — Полить ёлку 3.md"),
+                texts.map { window.board.note(it)!!.path }.toSet(),
+            )
+            for (id in texts) {
+                val path = window.board.note(id)!!.path
+                assertTrue(window.vault.read(path).document!!.body.endsWith("- [ ] Полить **ёлку**"))
+            }
+        }
+    }
+
+    /** The lists are always read for some project, but one tap must not send an entry to a project that nobody chose. */
+    @Test fun onlyAnOpenedProjectIsProposed() {
+        open(columns = false) { thought("полить") }
+        val id = window.board.inbox.single().expected.noteId
+        window.go(Route.Inbox, Pick.Card(id))
+        assertNull(sorting.review(id).project)
+        window.go(Route.Notes("Сад"))
+        window.go(Route.Projects)
+        window.go(Route.Inbox, Pick.Card(id))
+        assertEquals("Сад", sorting.review(id).project)
+    }
+
+    @Test fun lastEntryGivesWayToTheOneBefore() {
+        open(columns = false) {
+            thought("а")
+            thought("б")
+        }
+        val (first, last) = window.board.inbox.map { it.expected.noteId }
+        window.go(Route.Inbox, Pick.Card(last))
+        send(InboxIntent.Edit(last, sorting.review(last).copy(project = "Сад")))
+        send(InboxIntent.File(last))
+        assertEquals(first, window.place?.card)
+    }
+
+    @Test fun proposedTitleGivesWayToTheTyped() {
+        open { thought("полить") }
+        val id = window.board.inbox.single().expected.noteId
+        window.go(Route.Inbox, Pick.Card(id))
+        assertEquals("полить", sorting.review(id).title)
+        // A choice alone is nothing that could be lost.
+        send(InboxIntent.Edit(id, sorting.review(id).copy(project = "Сад")))
+        assertFalse(sorting.typed(id))
+        send(InboxIntent.Edit(id, sorting.review(id).copy(title = "Полив")))
+        window.go(Route.Project("Дом"))
+        window.go(Route.Inbox, Pick.Card(id))
+        assertEquals("Полив", sorting.review(id).title)
+        assertTrue(sorting.typed(id))
+        // An emptied title is a choice, too.
+        send(InboxIntent.Edit(id, sorting.review(id).copy(title = "")))
+        assertEquals("", sorting.review(id).title)
+        assertNull(sorting.command(id))
+    }
+
+    @Test fun projectIsFoundedFromTheEntry() {
+        for (columns in listOf(true, false)) {
+            window = TestWindow(columns).apply {
+                thought("полить")
+                enter()
+            }
+            inbox = InboxStore(window.store)
+            val forms = FormStore(window.store, CardStore(window.store), { null }, "")
+            val id = window.board.inbox.single().expected.noteId
+            window.go(Route.Inbox, Pick.Card(id))
+            assertNull(sorting.command(id))
+            send(InboxIntent.Edit(id, sorting.review(id).copy(title = "Полив", priority = Priority.HIGH)))
+            fun submit(name: String) {
+                forms.accept(FormIntent.Propose(FormKind.Project, "", null, null, entry = id))
+                forms.accept(FormIntent.Edit(forms.state.form!!.copy(title = name)))
+                forms.accept(FormIntent.Submit(forms.state.form!!))
+                window.desk.settle()
+            }
+            // A refusal or a closed form changes nothing.
+            window.disk.full = true
+            submit("Сад")
+            assertEquals("Сад", forms.state.form?.title)
+            window.disk.full = false
+            forms.accept(FormIntent.Close)
+            assertEquals(Review(title = "Полив", priority = Priority.HIGH, proposed = "полить"), sorting.review(id))
+            submit("Сад")
+            assertNull(forms.state.form)
+            assertEquals(Place(Route.Inbox, Pick.Card(id)), window.place)
+            assertEquals(
+                Review(project = "Сад", title = "Полив", priority = Priority.HIGH, proposed = "полить"),
+                sorting.review(id),
+            )
+            assertEquals("полить", window.board.inbox.single().text)
+            // One more project for the same entry takes the place of the first.
+            submit("Дом")
+            assertEquals("Дом", sorting.review(id).project)
+            send(InboxIntent.File(id))
+            assertEquals("Дом", window.board.note(id)?.project)
         }
     }
 

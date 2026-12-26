@@ -174,10 +174,12 @@
     <string name="inbox_kind_note">Note</string>
     <string name="inbox_project_prefix">Project · %1$s</string>
     <string name="inbox_select_project">Select project</string>
-    <string name="inbox_create_project_first">Create a project with a description first.</string>
+    <string name="inbox_create_project_first">Every entry goes to a project. Create one and come back to this entry.</string>
     <string name="inbox_title_label">Title</string>
+    <string name="inbox_title_missing">Enter a title to file this entry.</string>
     <string name="inbox_priority_label">Priority</string>
     <string name="inbox_filename_label">Filename</string>
+    <string name="inbox_filename_change">Change filename</string>
     <string name="inbox_triage_footer">The entry will leave Inbox. Its text will be preserved.</string>
 
     <!-- Projects & Tasks -->
@@ -245,6 +247,7 @@
     <string name="form_open_note">Open note</string>
     <string name="form_assign_note">Add note to project</string>
     <string name="form_open_project">Open project</string>
+    <string name="form_choose_project">Choose this project</string>
     <string name="form_create_task">Create task</string>
     <string name="form_create_note">Create note</string>
     <string name="form_create_project">Create project</string>
@@ -253,6 +256,7 @@
     <string name="form_task_footer">The task will appear in “Open”.</string>
     <string name="form_note_footer">The note will open in the editor. The folder must exist.</string>
     <string name="form_project_assign_footer">This file becomes the project description. The selected note will be moved into it; its file stays in place.</string>
+    <string name="form_project_entry_footer">This file becomes the project description. The entry stays in Inbox, and you return to its triage.</string>
     <string name="form_project_footer">This file becomes the project description. Choose an existing folder or keep it in root.</string>
 
     <!-- Trash -->
