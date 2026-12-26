@@ -7,9 +7,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
 import com.ifyou.axonory.files.VaultLoss
+import com.ifyou.axonory.ui.common.*
 
 @Composable
 internal fun VaultLossDialog(vaults: VaultController, loss: VaultLoss, copy: () -> Unit) {
@@ -18,7 +18,7 @@ internal fun VaultLossDialog(vaults: VaultController, loss: VaultLoss, copy: () 
     AlertDialog(onDismissRequest = close,
         title = { Text(stringResource(if (private) R.string.vault_loss_delete_title else R.string.vault_loss_disconnect_title, loss.name)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(Space.m)) {
                 Text(loss.text)
                 if (private && loss.contents != null) {
                     if (loss.open) TextButton({

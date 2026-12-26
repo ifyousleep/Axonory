@@ -3,7 +3,6 @@ package com.ifyou.axonory.ui.notes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -13,17 +12,13 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
 import com.ifyou.axonory.files.Demo
 import com.ifyou.axonory.texts.FileRow
 import com.ifyou.axonory.ui.Editor
-import com.ifyou.axonory.ui.common.AppIcon
-import com.ifyou.axonory.ui.common.EmptyState
-import com.ifyou.axonory.ui.common.StatusPill
-import com.ifyou.axonory.ui.common.inset
+import com.ifyou.axonory.ui.common.*
 import com.ifyou.axonory.vault.Paths
 
 internal fun LazyListScope.notes(editor: Editor, focus: FocusRequester) {
@@ -38,28 +33,13 @@ internal fun LazyListScope.notes(editor: Editor, focus: FocusRequester) {
             Trail(folder, enabled, editor.navigator::browse)
             val parent = Paths.parent(folder)
             val parentLabel = parent.substringAfterLast('/').ifEmpty { stringResource(R.string.area_files) }
-            Surface(
-                onClick = { editor.navigator.browse(parent) },
-                enabled = enabled,
-                modifier = inset.fillMaxWidth().padding(bottom = 2.dp),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    AppIcon(R.drawable.back, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Column {
-                        Text(stringResource(R.string.notes_up), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
-                        Text(parentLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
+            BlockRow(0, 1, inset.padding(bottom = Space.s), { editor.navigator.browse(parent) }, enabled) {
+                AppIcon(R.drawable.back, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                RowText(stringResource(R.string.notes_up), parentLabel)
             }
         }
         when {
-            !editor.session.listed -> Button({ editor.navigator.browse(folder) }, inset.padding(vertical = 8.dp), enabled) {
+            !editor.session.listed -> Button({ editor.navigator.browse(folder) }, inset.padding(vertical = Space.s), enabled) {
                 Text(stringResource(R.string.action_retry_read))
             }
             editor.session.files.isEmpty() -> EmptyState(
@@ -69,54 +49,41 @@ internal fun LazyListScope.notes(editor: Editor, focus: FocusRequester) {
             )
         }
     }
-    items(rows, key = { "/" + it.item.name }) { row ->
-        FileLine(editor, row, enabled, if (row.item.name == editor.session.origin) Modifier.focusRequester(focus) else Modifier)
+    itemsIndexed(rows, key = { _, row -> "/" + row.item.name }) { index, row ->
+        FileLine(editor, row, index, rows.size, enabled, if (row.item.name == editor.session.origin) Modifier.focusRequester(focus) else Modifier)
     }
 }
 
 @Composable
-private fun FileLine(editor: Editor, row: FileRow, enabled: Boolean, modifier: Modifier) {
+private fun FileLine(editor: Editor, row: FileRow, index: Int, count: Int, enabled: Boolean, modifier: Modifier) {
     val file = row.item
     val open = editor.notes.document?.id?.path == Paths.child(editor.session.folder, file.name)
     val shown = editor.session.revealed == file.name
     val active = open || shown
     val draft = if (open) editor.notes.status.own else file.hasDraft
     val folderCd = if (file.directory) stringResource(R.string.notes_folder_cd) else null
-    Surface(
-        onClick = { editor.navigator.open(file) },
-        enabled = enabled,
-        modifier = inset.fillMaxWidth().then(modifier).semantics { if (active) selected = true },
-        shape = RoundedCornerShape(16.dp),
-        color = if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+    BlockRow(
+        index, count,
+        inset.then(modifier).semantics { if (active) selected = true },
+        { editor.navigator.open(file) },
+        enabled,
+        if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Row(
-            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Surface(
-                modifier = Modifier.size(38.dp),
-                shape = RoundedCornerShape(10.dp),
-                color = if (file.directory) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f) else MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = if (file.directory) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(painterResource(if (file.directory) R.drawable.folder else R.drawable.file), folderCd, Modifier.size(20.dp))
-                }
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(row.title, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                row.detail?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (draft) StatusPill(
-                    text = stringResource(R.string.notes_draft_badge),
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-            }
-            AppIcon(R.drawable.next, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        IconPlate(accent = file.directory) {
+            Icon(painterResource(if (file.directory) R.drawable.folder else R.drawable.file), folderCd, Modifier.size(20.dp))
         }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(row.title, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            row.detail?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (draft) StatusPill(
+                text = stringResource(R.string.notes_draft_badge),
+                containerColor = MaterialTheme.attention.container,
+                contentColor = MaterialTheme.attention.onContainer,
+            )
+        }
+        AppIcon(R.drawable.next, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -129,7 +96,7 @@ private fun Trail(folder: String, enabled: Boolean, open: (String) -> Unit) {
     Box(inset) {
         Row(
             Modifier.fillMaxWidth().clickable(enabled, showParentsCd, Role.Button) { menu = true }
-                .heightIn(min = 44.dp).padding(horizontal = 4.dp, vertical = 6.dp),
+                .heightIn(min = 48.dp).padding(horizontal = Space.xs, vertical = Space.s),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(

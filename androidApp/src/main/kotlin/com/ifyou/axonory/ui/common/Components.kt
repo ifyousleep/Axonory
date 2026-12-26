@@ -2,7 +2,6 @@ package com.ifyou.axonory.ui.common
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,7 +18,10 @@ import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
 import com.ifyou.axonory.knowledge.Priority
 
-internal val inset = Modifier.padding(horizontal = 16.dp)
+internal val inset = Modifier.padding(horizontal = Space.l)
+
+/** The end of a list under a floating button, so that the button never covers the last row. */
+internal val BEHIND_FAB = 104.dp
 
 @Composable
 internal fun AppIcon(id: Int, tint: Color = LocalContentColor.current) =
@@ -29,7 +31,7 @@ internal fun AppIcon(id: Int, tint: Color = LocalContentColor.current) =
 internal fun Heading(title: String) {
     Text(
         title,
-        inset.padding(top = 14.dp, bottom = 6.dp, start = 4.dp).semantics { heading() },
+        inset.padding(top = Space.l, bottom = Space.s, start = Space.xs).semantics { heading() },
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -39,27 +41,39 @@ internal fun Heading(title: String) {
 internal fun Notice(text: String) {
     Text(
         text,
-        inset.padding(vertical = 8.dp, horizontal = 4.dp),
+        inset.padding(vertical = Space.s, horizontal = Space.xs),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 
+/** How serious a message is. A text without a known cause asks for attention, only a known failure is a danger. */
+internal enum class Tone { ATTENTION, DANGER }
+
+internal val Tone.container: Color
+    @Composable @ReadOnlyComposable get() =
+        if (this == Tone.DANGER) MaterialTheme.colorScheme.errorContainer else MaterialTheme.attention.container
+
+internal val Tone.content: Color
+    @Composable @ReadOnlyComposable get() =
+        if (this == Tone.DANGER) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.attention.onContainer
+
+/** A message above the content that it is about. TalkBack reads it when it appears. */
 @Composable
-internal fun ErrorBanner(text: String, modifier: Modifier = Modifier) {
+internal fun Banner(text: String, modifier: Modifier = Modifier, tone: Tone = Tone.ATTENTION) {
     Surface(
         modifier = modifier.fillMaxWidth()
             .semantics { liveRegion = LiveRegionMode.Polite },
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.errorContainer,
-        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = MaterialTheme.shapes.medium,
+        color = tone.container,
+        contentColor = tone.content,
     ) {
         Row(
-            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            Modifier.padding(Space.m),
             verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(Space.s),
         ) {
-            Icon(painterResource(R.drawable.warning), contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(painterResource(R.drawable.warning), contentDescription = null, modifier = Modifier.size(20.dp))
             Text(text, style = MaterialTheme.typography.bodyMedium)
         }
     }
@@ -95,37 +109,61 @@ internal fun StatusPill(
 @Composable
 internal fun PriorityBadge(priority: Priority?, spoken: String, modifier: Modifier = Modifier) {
     val (bg, fg) = when (priority) {
-        Priority.HIGH -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
+        Priority.HIGH -> MaterialTheme.attention.container to MaterialTheme.attention.onContainer
         Priority.MEDIUM -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
         Priority.LOW, null -> MaterialTheme.colorScheme.surfaceContainerHigh to MaterialTheme.colorScheme.onSurfaceVariant
     }
     Surface(
         modifier = modifier.semantics { contentDescription = spoken },
-        shape = RoundedCornerShape(8.dp),
+        shape = MaterialTheme.shapes.small,
         color = bg,
         contentColor = fg,
     ) {
         Text(
             priority?.token ?: "—",
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = Space.s, vertical = 3.dp),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
         )
     }
 }
 
+/** The name of a page above its list, with the number of rows if it is known. */
 @Composable
-internal fun SectionCard(
-    modifier: Modifier = Modifier,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = containerColor,
+internal fun PageTitle(value: String, count: Int? = null) {
+    Row(
+        inset.padding(top = Space.s, bottom = Space.m),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.m),
     ) {
-        Column(content = content)
+        Text(value, Modifier.weight(1f, fill = false).semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+        if (count != null) Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        ) {
+            Text(count.toString(), Modifier.padding(horizontal = 10.dp, vertical = 2.dp), style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+/** What a row says: its name and a quiet line below. */
+@Composable
+internal fun RowScope.RowText(title: String, caption: String?, lines: Int = Int.MAX_VALUE) {
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium, maxLines = lines, overflow = TextOverflow.Ellipsis)
+        if (caption != null) Text(caption, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** The main action of a form or a card. It stays below the text and above the system bar. */
+@Composable
+internal fun BottomAction(content: @Composable (Modifier) -> Unit) {
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Box(Modifier.fillMaxWidth().aboveBar().padding(horizontal = Space.l, vertical = Space.s), Alignment.Center) {
+            content(Modifier.widthIn(max = 420.dp).fillMaxWidth().heightIn(min = 48.dp))
+        }
     }
 }
 
@@ -137,9 +175,9 @@ internal fun EmptyState(
     subtitle: String? = null,
 ) {
     Column(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 36.dp),
+        modifier = modifier.fillMaxWidth().padding(Space.xxl),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(Space.m),
     ) {
         Surface(
             modifier = Modifier.size(56.dp),
@@ -169,6 +207,8 @@ internal fun ScreenTopBar(
     title: String,
     enabled: Boolean,
     close: Boolean = false,
+    /** False above a page that has a title of its own. */
+    heading: Boolean = true,
     actions: @Composable () -> Unit = {},
     back: () -> Unit,
 ) {
@@ -176,7 +216,7 @@ internal fun ScreenTopBar(
         title = {
             Text(
                 title,
-                modifier = Modifier.semantics { heading() },
+                modifier = if (heading) Modifier.semantics { heading() } else Modifier,
                 style = MaterialTheme.typography.titleLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -200,14 +240,14 @@ internal fun ScreenTopBar(
 }
 
 @Composable
-internal fun BoxScope.CreateFab(label: String, action: () -> Unit) {
+internal fun BoxScope.CreateFab(label: String, icon: Int = R.drawable.plus, action: () -> Unit) {
     ExtendedFloatingActionButton(
         onClick = action,
-        modifier = Modifier.align(Alignment.BottomEnd).aboveBar().padding(16.dp).semantics { contentDescription = label },
-        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.align(Alignment.BottomEnd).aboveBar().padding(Space.l).semantics { contentDescription = label },
+        shape = MaterialTheme.shapes.large,
         containerColor = MaterialTheme.colorScheme.primary,
         contentColor = MaterialTheme.colorScheme.onPrimary,
-        icon = { AppIcon(R.drawable.plus) },
+        icon = { AppIcon(icon) },
         text = { Text(label) },
     )
 }

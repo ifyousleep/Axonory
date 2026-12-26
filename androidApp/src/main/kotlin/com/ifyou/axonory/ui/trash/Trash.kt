@@ -5,7 +5,6 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -20,12 +19,7 @@ import com.ifyou.axonory.texts.kind
 import com.ifyou.axonory.texts.summary
 import com.ifyou.axonory.trash.*
 import com.ifyou.axonory.ui.Editor
-import com.ifyou.axonory.ui.common.EmptyState
-import com.ifyou.axonory.ui.common.ErrorBanner
-import com.ifyou.axonory.ui.common.Notice
-import com.ifyou.axonory.ui.common.ScreenTopBar
-import com.ifyou.axonory.ui.common.end
-import com.ifyou.axonory.ui.common.inset
+import com.ifyou.axonory.ui.common.*
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -39,7 +33,7 @@ internal fun RemovalDialog(form: Removing, enabled: Boolean, send: (TrashIntent)
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(if (impact == null) stringResource(R.string.trash_delete_body) else impact.summary)
-                if (impact != null && impact.targets.isNotEmpty()) Column(Modifier.padding(top = 12.dp).selectableGroup()) {
+                if (impact != null && impact.targets.isNotEmpty()) Column(Modifier.padding(top = Space.m).selectableGroup()) {
                     Target(stringResource(R.string.trash_keep_as_is), stringResource(R.string.trash_keep_as_is_hint), form.target == null) {
                         send(TrashIntent.Aim(null))
                     }
@@ -58,7 +52,7 @@ internal fun RemovalDialog(form: Removing, enabled: Boolean, send: (TrashIntent)
 @Composable
 private fun Target(title: String, hint: String?, selected: Boolean, choose: () -> Unit) {
     Row(Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = choose).heightIn(min = 48.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
         RadioButton(selected, null)
         Column {
             Text(title)
@@ -85,26 +79,22 @@ internal fun TrashScreen(editor: Editor) {
     val dates = remember { DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.getDefault()) }
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(stringResource(R.string.trash_title), enabled, back = editor.navigator::back)
-        if (editor.message.isNotEmpty()) ErrorBanner(editor.message, inset.padding(vertical = 6.dp))
-        if (items == null) Button(editor.navigator::again, inset.padding(vertical = 8.dp), enabled) { Text(stringResource(R.string.action_retry_read)) }
+        if (editor.message.isNotEmpty()) Banner(editor.message, inset.padding(vertical = Space.s))
+        if (items == null) Button(editor.navigator::again, inset.padding(vertical = Space.s), enabled) { Text(stringResource(R.string.action_retry_read)) }
         else LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(top = Space.xs, bottom = Space.xl),
+            verticalArrangement = Arrangement.spacedBy(Space.joint),
         ) {
             if (items.isEmpty()) item {
                 EmptyState(R.drawable.trash, stringResource(R.string.trash_empty))
             } else {
                 item { Notice(stringResource(R.string.trash_hint)) }
-                items(items, key = { it.version.noteId }) { item ->
+                itemsIndexed(items, key = { _, item -> item.version.noteId }) { index, item ->
                     val restoreCd = stringResource(R.string.trash_restore_cd, item.displayTitle)
                     val purgeCd = stringResource(R.string.trash_purge_cd, item.displayTitle)
-                    Surface(
-                        modifier = inset.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ) {
-                        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    BlockRow(index, items.size, inset) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                             Text(item.displayTitle, style = MaterialTheme.typography.titleMedium)
                             Text(
                                 stringResource(R.string.trash_item_meta, item.kind, item.path, dates.format(Date(item.removed))),
@@ -116,7 +106,7 @@ internal fun TrashScreen(editor: Editor) {
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error,
                             )
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
                                 TextButton(
                                     { send(TrashIntent.Restore(item)) },
                                     Modifier.semantics { contentDescription = restoreCd },
