@@ -1,5 +1,6 @@
 package com.ifyou.axonory.ui.forms
 
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -31,6 +32,7 @@ internal fun named(path: String) =
     TextFieldValue(path, TextRange(path.length - path.substringAfterLast('/').length, path.length - 3))
 
 /** One form for a new task, project or note and for moving the open one. The core checks the folder and collisions. */
+@Stable
 internal class FormController(private val session: Session, projects: ProjectController, inbox: InboxController) {
     private val writer = session.writer
     private val held = StoreHolder(FormStore(session.window, projects.store, inbox.store, UNTITLED)) { tell(it) }

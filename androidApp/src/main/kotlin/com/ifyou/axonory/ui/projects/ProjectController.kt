@@ -1,5 +1,6 @@
 package com.ifyou.axonory.ui.projects
 
+import androidx.compose.runtime.Stable
 import com.ifyou.axonory.cards.*
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.knowledge.Priority
@@ -17,6 +18,7 @@ import com.ifyou.axonory.views.Backlog
 internal val Backlog.receivers get() = destinations.mapNotNull { it.project }.sorted()
 
 /** Tasks and the projects that take them. The commands belong to the shared store. */
+@Stable
 internal class ProjectController(private val session: Session) {
     val store = CardStore(session.window)
     private val held = StoreHolder(store) { tell(it) }

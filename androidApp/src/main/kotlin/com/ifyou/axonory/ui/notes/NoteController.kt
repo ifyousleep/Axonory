@@ -1,5 +1,6 @@
 package com.ifyou.axonory.ui.notes
 
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +31,7 @@ internal class Mark(private val key: String?, private val text: String?, val sel
 }
 
 /** The note editor: the open note and its text field. */
+@Stable
 internal class NoteController(private val session: Session) {
     private val writer = session.writer
     val document get() = writer.document

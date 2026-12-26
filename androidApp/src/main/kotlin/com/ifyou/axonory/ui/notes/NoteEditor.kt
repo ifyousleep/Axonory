@@ -6,6 +6,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -389,7 +390,7 @@ private fun TextArea(editor: Editor, writable: Boolean, modifier: Modifier, bott
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val codeBg = MaterialTheme.colorScheme.surfaceContainerHigh
     val transformation = remember(accent, muted, codeBg) {
-        MarkdownVisualTransformation(
+        MarkdownOutputTransformation(
             MarkdownHighlightPalette(
                 accent = accent,
                 muted = muted,
@@ -410,6 +411,33 @@ private fun TextArea(editor: Editor, writable: Boolean, modifier: Modifier, bott
             val focus = remember { FocusRequester() }
             val typing = remember { editor.notes.typing }
             val layout = remember { mutableStateOf<TextLayoutResult?>(null) }
+            val textFieldState = remember {
+                TextFieldState(
+                    initialText = editor.notes.draft.text,
+                    initialSelection = editor.notes.draft.selection,
+                )
+            }
+            // Push user edits from TextFieldState to the shared note controller.
+            LaunchedEffect(textFieldState) {
+                snapshotFlow { textFieldState.text.toString() to textFieldState.selection }.collect { (text, selection) ->
+                    val current = editor.notes.draft
+                    if (text != current.text || selection != current.selection) {
+                        if (live() || text != current.text) {
+                            editor.notes.edit(session, TextFieldValue(text, selection))
+                        }
+                    }
+                }
+            }
+            // Pull external updates (toolbar actions, save/conflict resolution, scroll anchor) into TextFieldState.
+            LaunchedEffect(editor.notes.draft) {
+                val external = editor.notes.draft
+                if (textFieldState.text.toString() != external.text || textFieldState.selection != external.selection) {
+                    textFieldState.edit {
+                        if (toString() != external.text) replace(0, length, external.text)
+                        selection = external.selection
+                    }
+                }
+            }
             LaunchedEffect(Unit) {
                 val first = snapshotFlow { layout.value }.first { it != null }!!
                 val anchor = editor.notes.anchor.coerceAtMost(first.layoutInput.text.length)
@@ -437,26 +465,25 @@ private fun TextArea(editor: Editor, writable: Boolean, modifier: Modifier, bott
                 }
             Box(Modifier.verticalScroll(scroll).fillMaxWidth()) {
                 BasicTextField(
-                    editor.notes.draft,
-                    { if (live() || it.text != editor.notes.draft.text) editor.notes.edit(session, it) },
-                    padModifier,
+                    state = textFieldState,
+                    modifier = padModifier,
                     readOnly = !writable,
-                    onTextLayout = { layout.value = it },
-                    visualTransformation = transformation,
+                    onTextLayout = { getResult -> layout.value = getResult() },
+                    outputTransformation = transformation,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(
                         fontSize = fontSize,
                         lineHeight = lineHeight,
                         color = MaterialTheme.colorScheme.onSurface,
                     ),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    decorationBox = { field ->
+                    decorator = { innerTextField ->
                         Box {
-                            if (editor.notes.draft.text.isEmpty()) Text(
+                            if (textFieldState.text.isEmpty()) Text(
                                 stringResource(R.string.editor_placeholder),
                                 fontSize = fontSize,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            field()
+                            innerTextField()
                         }
                     },
                 )

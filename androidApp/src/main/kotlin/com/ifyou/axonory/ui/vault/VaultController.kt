@@ -1,6 +1,7 @@
 package com.ifyou.axonory.ui.vault
 
 import android.net.Uri
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -22,6 +23,7 @@ import com.ifyou.axonory.views.BoardResult
 import com.ifyou.axonory.window.*
 
 /** The choice of a vault and the place that a new process returns to. */
+@Stable
 internal class VaultController(
     private val session: Session, private val notes: NoteController, private val device: Vaults, start: WindowSnapshot?
 ) {

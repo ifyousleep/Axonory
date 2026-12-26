@@ -1,15 +1,18 @@
 package com.ifyou.axonory.ui.common
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 
 /** The outer corners of a block belong to its first and last rows. Between the rows the corners are small. */
@@ -74,4 +77,30 @@ public fun IconPlate(accent: Boolean, modifier: Modifier = Modifier, icon: @Comp
         if (accent) colors.primaryContainer else colors.surfaceContainerHigh,
         if (accent) colors.onPrimaryContainer else colors.onSurfaceVariant,
     ) { Box(contentAlignment = Alignment.Center) { icon() } }
+}
+
+@Preview(name = "Light", showBackground = true)
+@Preview(name = "Dark", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
+@Composable
+private fun DesignSystemBlocksPreview() {
+    AxonoryTheme {
+        Surface {
+            Column(Modifier.padding(Space.l), verticalArrangement = Arrangement.spacedBy(Space.m)) {
+                Panel {
+                    Text("Panel", style = MaterialTheme.typography.titleMedium)
+                    Text("Semantic surface with elevated contrast", style = MaterialTheme.typography.bodySmall)
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(Space.joint)) {
+                    BlockRow(0, 2, onClick = {}) {
+                        IconPlate(accent = true) { Text("P") }
+                        Text("Forest", style = MaterialTheme.typography.titleMedium)
+                    }
+                    BlockRow(1, 2, onClick = {}) {
+                        IconPlate(accent = false) { Text("N") }
+                        Text("Garden", style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+            }
+        }
+    }
 }
