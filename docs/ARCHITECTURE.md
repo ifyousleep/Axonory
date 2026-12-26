@@ -75,7 +75,7 @@ Screen ──► Controller ──► Intent ──► Steps ──► Queue (dr
 
 ## Boundary Enforcement
 
-The Gradle `checkBoundaries` task (Configuration-Cache-safe `CheckBoundariesTask`, wired into `check` and `macosApp/build.sh`) enforces:
+The Gradle `checkBoundaries` task (Configuration-Cache-safe `CheckBoundariesTask` defined in `build-logic`'s `axonory.boundaries` plugin, wired into `check` and `macosApp/build.sh`) enforces:
 
 1. Exact allowed module dependencies across `:core:*` and `:shared`.
 2. `:androidApp` may depend on `:shared`, `:android:designsystem` (Compose theme and insets) and `:android:storage` (private and demo file adapters).
@@ -93,6 +93,21 @@ The Gradle `checkBoundaries` task (Configuration-Cache-safe `CheckBoundariesTask
 
 ## Platform adapters
 
-The Android app composes the platform modules. The design system has no project dependencies. Its roles, shared in meaning with macOS, are described in [`design/design-system`](design/design-system/README.md). The storage library implements the demo and private file ports using `:core:data`. Android SAF permissions, folder selection and preferences stay in the application module. Components with app-specific resources remain there as well.
+The Android app composes the platform modules (`axonory.android.library` and `axonory.android.compose` convention plugins in `build-logic/`). The `:android:designsystem` library (`com.ifyou.axonory.designsystem`, `explicitApi()`) has no project dependencies. Its roles, shared in meaning with macOS, are described in [`design/design-system`](design/design-system/README.md). The `:android:storage` library (`com.ifyou.axonory.android.storage`, `explicitApi()`) implements the demo and private file ports using `:core:data`. Android SAF permissions, folder selection and preferences stay in the application module. Components with app-specific resources remain there as well.
 
 The macOS SwiftPM package follows standard `Sources/Axonory` and `Tests/AxonoryTests` layout and includes localized resources. Run `./gradlew :shared:linkDebugFrameworkMacosArm64` followed by `swift test --package-path macosApp` for the Swift Testing suite (navigation, contrast, `DemoFile`, `LocalVault`). Use `macosApp/build.sh test` to package the application with demo resources and run the isolated file and editor contracts.
+
+## Domain & Architecture Glossary
+
+| Term | Meaning in Axonory |
+| --- | --- |
+| `Door` | Interface representing the entry transition into a vault (`open`, `leaving`, `entered`, `failed`). Opening a new vault ends work begun in the previous one. |
+| `Desk` | Platform contract (`WindowDesk` on Android, writer adapter on macOS) pairing the single background writer queue with the open native editor text and screen messaging. |
+| `Stranger` | Contract-test helper simulating another window or device modifying the same vault behind the app's back to verify conflict and reload handling. |
+| `Blame` | Record tying a refused operation (`Problem`) to the specific note or card ID (`Seen.Blamed`) so the UI shows the reason right on that item. |
+| `Loose` | `Route.Loose` — view listing plain notes that belong to no project and have no structural header error. |
+| `Parting` | Vault-switch isolation guarantee (verified by `PartingTest`): pending forms, prompts, and inbox triage state never leak across vaults. |
+| `Keeping` | Preserving user-entered text, drafts, and unknown YAML fields, comments, BOM, and line endings across saves, errors, and conflicts. |
+| `Ledger` | Write-ahead registry coordinator in `:core:data` enforcing row rules and the intent → file publish → commit protocol. |
+| `Settlement` | Recovery step run by `Ledger` on vault reopen to finish or roll back any interrupted write-ahead operation. |
+| `SBV / SB1 / SB2` | On-disk format headers: `SBV3` identifies the vault registry/log format; `SB1`/`SB2` identify draft checkpoint headers (rendered text vs. raw source with byte lengths). |

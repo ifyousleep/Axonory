@@ -18,7 +18,9 @@ All Kotlin source and test directories follow the standard package hierarchy `sr
 - `:core:data` — `WorkingVault`, SBV registry, YAML frontmatter parsing/patching, drafts, import/export.
 - `:core:contract` — Shared contract tests run against in-memory, Android, and macOS storage adapters.
 - `:shared` — Single entry point for apps; exports `VaultCore.framework` for Swift.
-- `androidApp` — Jetpack Compose UI and Android file adapters (`.../files/`).
+- `:android:designsystem` — Compose theme, tokens, shapes, and layout blocks (`com.ifyou.axonory.designsystem`, `explicitApi()`).
+- `:android:storage` — Android private and demo file adapters (`com.ifyou.axonory.android.storage`, `explicitApi()`).
+- `androidApp` — Jetpack Compose UI, DI, navigation, preferences, and SAF folder adapters (`.../files/`).
 - `macosApp` — SwiftUI/AppKit UI and macOS file adapters (`macosApp/Sources/Axonory/files/`).
 
 Dependencies are managed centrally in `gradle/libs.versions.toml`.
@@ -64,9 +66,7 @@ For a faster debug build, use the commands below.
 
 Run `python3 scripts/format.py` from the repository root to check trailing whitespace and final newlines in tracked Kotlin and Swift files. Use `--write` to normalize them and review the diff, especially multiline literals.
 
-Run `./gradlew -Pcoverage coreCoverage` to produce per-module JaCoCo HTML and XML under `build/reports/jacoco/coreCoverage/`. CI uploads these reports. Each report counts only the module's own JVM tests. It excludes coverage from downstream modules, native tests and Android tests.
-
-Initial line coverage on 2026-12-26 was 92/157 for domain, 446/524 for application, 1340/1370 for data, 1149/1219 for presentation and 226/392 for shared.
+Run `./gradlew -Pcoverage coreCoverage` to produce per-module JaCoCo HTML and XML under `build/reports/jacoco/coreCoverage/` (configured via `axonory.coverage` in `build-logic/`). CI uploads these reports. Each report counts only the module's own JVM tests. It excludes coverage from downstream modules, native tests and Android tests.
 
 ## Domain API review
 
