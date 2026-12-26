@@ -43,12 +43,12 @@ struct NoteView: View {
             .overlay(alignment: .topLeading) {
                 if editor.writer.draft.isEmpty {
                     Text("Start writing").font(.system(size: size)).foregroundStyle(.tertiary)
-                        .padding(.leading, 24).padding(.top, 18).allowsHitTesting(false).accessibilityHidden(true)
+                        .padding(.leading, Space.xl).padding(.top, 18).allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
             .id(session)
         }
-        .background(Color(nsColor: .textBackgroundColor))
+        .background(Color.page)
         .onChange(of: session) { loss = nil }
         .alert(loss == .draft ? localized("Close Without Saving?") : doc.missing ? localized("Remove Note Entry?") : localized("Use Disk Version?"),
                isPresented: Binding(get: { loss != nil }, set: { if !$0 { loss = nil } }), presenting: loss) { loss in
@@ -70,23 +70,23 @@ struct NoteView: View {
 
     // MARK: Path and state
 
-    private var state: (text: String, symbol: String, warns: Bool)? {
-        if editor.writer.saving { return (localized("Saving…"), "pencil", false) }
-        if editor.writer.stuck { return (localized("Draft not saved"), "exclamationmark.triangle", true) }
-        if editor.writer.unsaved != nil, !doc.conflict { return (localized("File not saved"), "exclamationmark.triangle", true) }
+    private var state: (text: String, symbol: String, tone: Tone?)? {
+        if editor.writer.saving { return (localized("Saving…"), "pencil", nil) }
+        if editor.writer.stuck { return (localized("Draft not saved"), "exclamationmark.triangle", .danger) }
+        if editor.writer.unsaved != nil, !doc.conflict { return (localized("File not saved"), "exclamationmark.triangle", .danger) }
         switch editor.writer.keeping {
-        case .writing: return (localized("Writing draft…"), "pencil", false)
-        case .restored: return (localized("Draft restored"), "pencil", false)
-        case .written: return (localized("Draft saved"), "pencil", false)
-        default: return doc.conflict ? nil : (localized("Saved"), "checkmark", false)
+        case .writing: return (localized("Writing draft…"), "pencil", .attention)
+        case .restored: return (localized("Draft restored"), "pencil", .attention)
+        case .written: return (localized("Draft saved"), "pencil", .attention)
+        default: return doc.conflict ? nil : (localized("Saved"), "checkmark", nil)
         }
     }
 
     private var bar: some View {
         let folder = doc.id.folder.isEmpty ? "" : doc.id.folder.replacingOccurrences(of: "/", with: " › ") + " › "
-        return HStack(spacing: 12) {
+        return HStack(spacing: Space.m) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: editor.writer.header?.displayTitle ?? TextsKt.fileTitle(name: doc.id.name)).font(.headline)
+                Text(verbatim: editor.writer.header?.displayTitle ?? TextsKt.fileTitle(name: doc.id.name)).role(.section)
                     .lineLimit(1).textSelection(.enabled).accessibilityAddTraits(.isHeader)
                 Text(verbatim: folder + doc.id.name).foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.head).textSelection(.enabled).help(doc.id.path)
@@ -95,10 +95,10 @@ struct NoteView: View {
             Spacer(minLength: 0)
             if let state {
                 Label(state.text, systemImage: state.symbol).fixedSize()
-                    .foregroundStyle(state.warns ? AnyShapeStyle(Color.warning) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(state.tone.map { AnyShapeStyle($0.color) } ?? AnyShapeStyle(.secondary))
             }
         }
-        .font(.callout).padding(.horizontal, 24).padding(.vertical, 9)
+        .font(.callout).padding(.horizontal, Space.xl).padding(.vertical, Space.s)
     }
 
     // MARK: Properties
@@ -122,14 +122,14 @@ struct NoteView: View {
             }
         } else if editor.writer.header?.invalidHeader == true {
             strip {
-                Label("Properties Not Recognized", systemImage: "exclamationmark.triangle").foregroundStyle(Color.warning)
+                Label("Properties Not Recognized", systemImage: "exclamationmark.triangle").foregroundStyle(Color.attention)
                 Spacer(minLength: 0)
                 yaml(localized("Open Full File"))
             }
         } else if !fields.isEmpty || assignable != nil {
             strip {
                 if !fields.isEmpty { Button { unfolded.toggle() } label: {
-                    HStack(spacing: 6) {
+                    HStack(spacing: Space.s) {
                         Image(systemName: unfolded ? "chevron.down" : "chevron.right").font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary).frame(width: 10)
                         Text("Properties").fontWeight(.medium)
@@ -158,7 +158,7 @@ struct NoteView: View {
         let known = editor.projects.receivers, current = note.project.map(Exact.init)
         let missing = current.map { !known.contains($0) } ?? true
         let titles = known.map(\.text) + (missing ? [note.project ?? localized("No Project")] : []) + [localized("New Project…")]
-        return HStack(spacing: 8) {
+        return HStack(spacing: Space.s) {
             Text("Project").foregroundStyle(.secondary).accessibilityHidden(true)
             PopUp(label: localized("Project"), titles: titles, selected: current.flatMap(known.firstIndex) ?? known.count) {
                 if known.indices.contains($0) { editor.projects.assign(note.version.noteId, to: known[$0]) }
@@ -175,7 +175,7 @@ struct NoteView: View {
     }
 
     private func table(_ fields: [(key: String, value: String)]) -> some View {
-        Grid(alignment: .topLeading, horizontalSpacing: 14, verticalSpacing: 5) {
+        Grid(alignment: .topLeading, horizontalSpacing: Space.m, verticalSpacing: 5) {
             ForEach(fields, id: \.key) { field in
                 GridRow {
                     Text(verbatim: field.key).foregroundStyle(.secondary).lineLimit(1)
@@ -184,15 +184,15 @@ struct NoteView: View {
                 }.accessibilityElement(children: .combine)
             }
         }
-        .font(.callout).padding(.leading, 16)
+        .font(.callout).padding(.leading, Space.l)
     }
 
     private func strip(@ViewBuilder _ content: () -> some View, @ViewBuilder below: () -> some View = { EmptyView() }) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 12) { content() }.font(.callout).frame(minHeight: 20)
+            VStack(alignment: .leading, spacing: Space.s) {
+                HStack(spacing: Space.m) { content() }.font(.callout).frame(minHeight: 20)
                 below()
-            }.padding(.horizontal, 24).padding(.vertical, 7)
+            }.padding(.horizontal, Space.xl).padding(.vertical, Space.s)
             Divider()
         }
     }
@@ -206,7 +206,7 @@ struct NoteView: View {
         let session = editor.notes.opened
         Group {
             if editor.writer.stuck {
-                Notice(title: localized("Failed to Save Draft"), text: say(localized("Keep the editor open: your latest text exists only here. Choose what to do."))) {
+                Notice(title: localized("Failed to Save Draft"), text: say(localized("Keep the editor open: your latest text exists only here. Choose what to do.")), tone: .danger) {
                     Button("Retry Draft Save", action: editor.notes.retryDraft).buttonStyle(.borderedProminent)
                     copy
                     if editor.session.working { Button("Save My Text Separately") { editor.notes.settle(keepMine: true, session: session) } }
@@ -231,13 +231,13 @@ struct NoteView: View {
                     }
                 }
             } else if let reason = editor.writer.unsaved {
-                Notice(title: localized("File not saved"), text: reason) {
+                Notice(title: localized("File not saved"), text: reason, tone: .danger) {
                     Button("Retry Save", action: editor.notes.save).buttonStyle(.borderedProminent).disabled(!editor.writer.canSave)
                     copy
                 }
             }
         }
-        .disabled(editor.busy).frame(maxWidth: PlainText.Field.width).padding(.horizontal, 24).padding(.top, 14)
+        .disabled(editor.busy).frame(maxWidth: PlainText.Field.width).padding(.horizontal, Space.xl).padding(.top, Space.m)
     }
 
     /// The last attempt to settle the trouble may have failed too.
@@ -246,7 +246,7 @@ struct NoteView: View {
 
 /// The size of the text in the editor. YAML is two points smaller.
 enum TextSize {
-    static let normal = 15.0
+    static let normal = TextRole.readingSize
     static let range = 12.0...24.0
     static func larger(_ size: Double) -> Double { min(size + 1, range.upperBound) }
 

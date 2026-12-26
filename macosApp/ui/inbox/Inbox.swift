@@ -9,14 +9,14 @@ struct ThoughtRow: View {
         let lines = row.text.components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: lines.first ?? localized("Empty")).fontWeight(.medium).lineLimit(lines.count > 1 ? 1 : 2)
+            Text(verbatim: lines.first ?? localized("Empty")).role(.row).lineLimit(lines.count > 1 ? 1 : 2)
             if lines.count > 1 {
                 Text(verbatim: lines.dropFirst().joined(separator: " ")).font(.callout)
                     .foregroundStyle(.secondary).lineLimit(1)
             }
         }
         .frame(maxHeight: 34) // two lines at most: all rows are equally high
-        .padding(.vertical, 5).accessibilityElement(children: .combine)
+        .padding(.vertical, Space.row).accessibilityElement(children: .combine)
     }
 }
 
@@ -36,16 +36,16 @@ struct ReviewCard: View {
     var body: some View {
         let task = review.wrappedValue.kind == .task
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: Space.l) {
                 if let trouble = editor.session.trouble, trouble.id == id {
-                    Notice(title: localized("Entry Not Triaged"), text: trouble.text) {
+                    Notice(title: localized("Entry Not Triaged"), text: trouble.text, tone: .danger) {
                         Button("Open Source", action: editor.navigator.flip)
                     }
                 }
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(verbatim: row.text).font(.system(size: 15)).lineSpacing(4).textSelection(.enabled)
-                    HStack(spacing: 12) {
-                        Text(verbatim: row.expected.address.path).font(.callout).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: Space.s) {
+                    Text(verbatim: row.text).role(.reading).textSelection(.enabled)
+                    HStack(spacing: Space.m) {
+                        Text(verbatim: row.expected.address.path).role(.path).foregroundStyle(.secondary)
                             .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                         Spacer(minLength: 0)
                         Button("Show in Files") { editor.navigator.reveal(id) }.controlSize(.small).fixedSize()
@@ -56,17 +56,17 @@ struct ReviewCard: View {
                 } else {
                     form(task)
                     ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 12) { hint; Spacer(minLength: 12); button(task) }
-                        VStack(alignment: .leading, spacing: 12) { hint; button(task) }
+                        HStack(spacing: Space.m) { hint; Spacer(minLength: 12); button(task) }
+                        VStack(alignment: .leading, spacing: Space.m) { hint; button(task) }
                     }
                 }
             }
-            .padding(24).frame(maxWidth: .infinity, alignment: .leading)
+            .padding(Space.xl).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     private var hint: some View {
-        Text("The entry will leave Inbox. Its text will be preserved.").font(.callout).foregroundStyle(.secondary)
+        Text("The entry will leave Inbox. Its text will be preserved.").role(.caption).foregroundStyle(.secondary)
     }
 
     private func submit() { editor.inbox.triage(id) }

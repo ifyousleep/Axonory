@@ -93,7 +93,7 @@ struct Sidebar: View {
                 Button("Vault Info…") { details = true }
             }
         } label: {
-            HStack(spacing: 7) {
+            HStack(spacing: Space.s) {
                 Image(systemName: "square.3.layers.3d").foregroundStyle(.secondary).accessibilityHidden(true)
                 Text(editor.session.store == nil ? localized("No Vault") : editor.session.vault == Place.demo ? localized("Demo") : editor.session.store!.label)
                     .fontWeight(.medium).lineLimit(1)
@@ -107,7 +107,7 @@ struct Sidebar: View {
         .disabled(editor.busy)
         .accessibilityLabel("Vault")
         .accessibilityValue(editor.session.store?.label ?? localized("None selected"))
-        .padding(.horizontal, 16).padding(.vertical, 8)
+        .padding(.horizontal, Space.l).padding(.vertical, Space.s)
     }
 }
 

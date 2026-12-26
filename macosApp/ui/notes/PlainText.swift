@@ -142,7 +142,7 @@ struct PlainText: NSViewRepresentable {
         if page == nil {
             scroll = NSTextView.scrollableTextView()
             view = scroll.documentView as! NSTextView
-            view.font = .systemFont(ofSize: 15)
+            view.font = .systemFont(ofSize: TextRole.readingSize)
             view.textContainerInset = NSSize(width: 11, height: 12)
         } else {
             // The older text system knows the exact height of every line, so a long note returns to its place.

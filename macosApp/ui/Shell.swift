@@ -130,40 +130,40 @@ private struct Welcome: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: Space.l) {
+                VStack(alignment: .leading, spacing: Space.m) {
                     Image(systemName: "square.stack.3d.up.fill")
                         .font(.system(size: 28, weight: .semibold))
                         .foregroundStyle(.tint)
                         .frame(width: 52, height: 52)
-                        .background(.tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 14))
+                        .background(.tint.opacity(0.14), in: RoundedRectangle(cornerRadius: Radius.card))
                         .accessibilityHidden(true)
-                    Text("Where to store your notes?").font(.largeTitle.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                    Text("Where to store your notes?").role(.screen).accessibilityAddTraits(.isHeader)
                     Text("Axonory uses plain Markdown files. No account required.").foregroundStyle(.secondary)
-                }.padding(.bottom, 8)
+                }.padding(.bottom, Space.s)
                 if editor.writer.slow { Text("Please wait…").foregroundStyle(.secondary) } else if !editor.writer.message.isEmpty {
                     Label(editor.writer.message, systemImage: editor.writer.parted ? "checkmark" : "exclamationmark.triangle")
-                        .foregroundStyle(editor.writer.parted ? Color.primary : Color.warning)
+                        .foregroundStyle(editor.writer.parted ? Color.primary : Color.attention)
                         .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 }
                 card("Local Vault", "folder", "Notes live in a folder you choose on this Mac.") {
                     HStack {
                         Button("Create New…") { editor.vaults.create() }.buttonStyle(.borderedProminent)
                         Button("Open Existing…") { editor.vaults.open() }
-                    }.controlSize(.large).padding(.top, 6)
+                    }.controlSize(.large).padding(.top, Space.s)
                     Text("Saved notes stay in the folder even if you uninstall Axonory. To return to them, click “Open Existing…” and select the same folder.")
-                        .font(.callout).foregroundStyle(.secondary).padding(.top, 4)
+                        .role(.caption).foregroundStyle(.secondary).padding(.top, Space.xs)
                 }
                 card("Try It First", "square.grid.2x2", "A sample vault is created inside the app. You can remove it anytime.") {
                     HStack {
                         Button("Create Sample") { editor.vaults.select(.sample) }
                         Button("Open Demo") { editor.vaults.select(.demo) }
                         Button("Import Copy…") { editor.vaults.choose() }
-                    }.fixedSize().padding(.top, 6)
+                    }.fixedSize().padding(.top, Space.s)
                 }
                 if !editor.vaults.ids.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Already on This Mac").font(.headline).padding(.top, 8).accessibilityAddTraits(.isHeader)
+                    VStack(alignment: .leading, spacing: Space.s) {
+                        Text("Already on This Mac").role(.section).padding(.top, Space.s).accessibilityAddTraits(.isHeader)
                         ForEach(editor.vaults.ids, id: \.self) { id in
                             HStack {
                                 Button(editor.vaults.name(id)) { editor.vaults.select(.working(id)) }.buttonStyle(.link)
@@ -179,23 +179,21 @@ private struct Welcome: View {
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: 520, alignment: .leading).padding(32).frame(maxWidth: .infinity)
+            .frame(maxWidth: 520, alignment: .leading).padding(Space.xxl).frame(maxWidth: .infinity)
         }
         .defaultScrollAnchor(.center)
         .disabled(editor.busy)
     }
 
     private func card(_ title: String, _ symbol: String, _ text: String, @ViewBuilder actions: () -> some View) -> some View {
-        HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .top, spacing: Space.m) {
             Image(systemName: symbol).font(.title2).foregroundStyle(.secondary).frame(width: 28).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(localized(title)).font(.headline).frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: Space.xs) {
+                Text(localized(title)).role(.section).frame(maxWidth: .infinity, alignment: .leading)
                 Text(localized(text)).fixedSize(horizontal: false, vertical: true)
                 actions()
             }
         }
-        .padding(16)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
-        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Color(nsColor: .separatorColor)) }
+        .panel()
     }
 }

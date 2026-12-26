@@ -101,7 +101,7 @@ struct Middle: View {
                 Button("Create First Project") { editor.forms.propose(.project) }.buttonStyle(.borderedProminent)
                 Button("Write a Thought") { editor.inbox.composing = true }
             }
-        }.padding(.horizontal, 12)
+        }.padding(.horizontal, Space.m)
     }
 
     private var filed: some View {
@@ -163,7 +163,7 @@ struct Middle: View {
                 Button("Retry", action: editor.navigator.reload)
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, Space.m)
     }
 
     /// What the rows look like is read here: SwiftUI makes them later, when the view no longer follows what it reads.
@@ -186,7 +186,7 @@ struct Middle: View {
             Section {
                 ForEach(editor.session.lists.loose, id: \.note.version.noteId) { line($0, unsaved, vault) }
             } footer: {
-                Text("Drag a note onto a project or choose one from its menu. The file stays in place.").font(.callout).foregroundStyle(.secondary)
+                Text("Drag a note onto a project or choose one from its menu. The file stays in place.").role(.caption).foregroundStyle(.secondary)
                     .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
             }
         case .problems:
@@ -200,7 +200,7 @@ struct Middle: View {
             ForEach(editor.session.fileRows, id: \.item.key) { line in
                 let item = line.item
                 let path = Exact(Paths.shared.child(folder: folder.text, name: item.name))
-                let row = FileLine(title: line.title, detail: line.detail, symbol: item.directory ? "folder" : "doc.text", folder: item.directory, draft: open == path ? unsaved != nil : item.hasDraft)
+                let row = FileLine(title: line.title, detail: line.detail, symbol: item.directory ? "folder" : "doc.text", folder: item.directory, draft: open == path ? unsaved != nil : item.hasDraft, chosen: open == path)
                 Group {
                     if item.directory { row.modifier(Target<NoteDrag>(margin: 0) { editor.forms.drop($0, on: path) }) }
                     else if working { row.contentShape(Rectangle()).draggable(NoteDrag(vault: vault, path: path, id: item.note?.version.noteId)) }
@@ -257,7 +257,7 @@ private struct ReadingView: View {
     let navigator: Navigator
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: Space.m) {
             Text(TextsKt.readingText(done: Int32(reading.done), total: Int32(reading.total), stopped: reading.stopped))
                 .foregroundStyle(.secondary).multilineTextAlignment(.center).monospacedDigit()
             if reading.total > 0 { ProgressView(value: Double(reading.done), total: Double(reading.total)) }
@@ -265,7 +265,7 @@ private struct ReadingView: View {
             if reading.stopped { Button("Continue", action: navigator.resume).buttonStyle(.borderedProminent) }
             else { Button("Stop", action: navigator.stop) }
         }
-        .frame(maxWidth: 260).padding(20).frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: 260).padding(Space.l).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -273,17 +273,17 @@ private struct ProblemLine: View {
     let row: ProblemRow
 
     var body: some View {
-        HStack(spacing: 9) {
-            Image(systemName: "exclamationmark.triangle").foregroundStyle(Color.warning).frame(width: 18).accessibilityHidden(true)
+        HStack(spacing: Space.s) {
+            Image(systemName: "exclamationmark.triangle").foregroundStyle(Color.attention).frame(width: 18).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: row.title).fontWeight(.medium).lineLimit(1)
+                Text(verbatim: row.title).role(.row).lineLimit(1)
                 Text(verbatim: row.text).font(.callout).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                Text(verbatim: row.path).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                Text(verbatim: row.path).role(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: 4)
             if row.opens { Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true) }
         }
-        .padding(.vertical, 5).contentShape(Rectangle()).help(row.path).accessibilityElement(children: .combine)
+        .padding(.vertical, Space.row).contentShape(Rectangle()).help(row.path).accessibilityElement(children: .combine)
     }
 }
 
@@ -293,21 +293,23 @@ struct FileLine: View {
     let symbol: String
     var folder = false
     let draft: Bool
+    /// The colour of the selection leaves no room for another one.
+    var chosen = true
 
     var body: some View {
-        HStack(spacing: 9) {
+        HStack(spacing: Space.s) {
             Image(systemName: symbol).foregroundStyle(.secondary)
                 .frame(width: 18).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: title).lineLimit(1).truncationMode(folder ? .middle : .tail)
                 if let detail {
-                    Text(verbatim: detail).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    Text(verbatim: detail).role(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 }
             }
             Spacer(minLength: 4)
-            if draft { Text("Draft").font(.callout).foregroundStyle(.secondary) }
+            if draft { Text("Draft").role(.caption).foregroundStyle(chosen ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.attention)) }
         }
-        .padding(.vertical, 5).accessibilityElement(children: .combine)
+        .padding(.vertical, Space.row).accessibilityElement(children: .combine)
         .accessibilityHint(folder ? localized("Folder") : "")
     }
 }

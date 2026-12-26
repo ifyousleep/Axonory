@@ -13,9 +13,9 @@ struct Detail: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !status.isEmpty { VStack(alignment: .leading, spacing: 0) {
                     Divider()
-                    Text(status).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                    Text(status).role(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 24).padding(.vertical, 8)
+                        .padding(.horizontal, Space.xl).padding(.vertical, Space.s)
                 }.background(.bar) }
             }
             .accessibilityElement(children: .contain).accessibilityLabel(localized("Workspace"))

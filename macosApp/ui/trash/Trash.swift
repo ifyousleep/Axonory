@@ -15,8 +15,8 @@ struct DeleteSheet: View {
         let impact = shown.impact.flatMap { $0.cards > 0 ? $0 : nil }
         let targets = impact?.targets ?? []
         let target = targets.firstIndex { $0.version == shown.target }
-        VStack(alignment: .leading, spacing: 14) {
-            Text(localized("Delete “%@”?", shown.note.displayTitle)).font(.headline).lineLimit(3).accessibilityAddTraits(.isHeader)
+        VStack(alignment: .leading, spacing: Space.m) {
+            Text(localized("Delete “%@”?", shown.note.displayTitle)).role(.section).lineLimit(3).accessibilityAddTraits(.isHeader)
             Text(impact?.summary ?? localized("The file will be moved to this vault’s trash. You can restore it from Trash."))
                 .fixedSize(horizontal: false, vertical: true)
             if !targets.isEmpty {
@@ -25,7 +25,7 @@ struct DeleteSheet: View {
                           selected: target.map { $0 + 1 } ?? 0) { trash.send(TrashIntentAim(target: $0 == 0 ? nil : targets[$0 - 1].version)) }
                 }.grouped()
                 if target == nil {
-                    Text("Tasks and notes stay in the project without a description.").font(.callout).foregroundStyle(.secondary)
+                    Text("Tasks and notes stay in the project without a description.").role(.caption).foregroundStyle(.secondary)
                 }
             }
             HStack {
@@ -36,7 +36,7 @@ struct DeleteSheet: View {
                 }.keyboardShortcut(.defaultAction)
             }
         }
-        .padding(20).frame(width: 420).disabled(busy)
+        .padding(Space.l).frame(width: 420).disabled(busy)
     }
 }
 
@@ -90,9 +90,9 @@ struct TrashRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: item.displayTitle).fontWeight(.medium).lineLimit(1)
-            Text(verbatim: localized("%@ · deleted %@", item.kind, item.date)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
-        }.padding(.vertical, 5).accessibilityElement(children: .combine)
+            Text(verbatim: item.displayTitle).role(.row).lineLimit(1)
+            Text(verbatim: localized("%@ · deleted %@", item.kind, item.date)).role(.caption).foregroundStyle(.secondary).lineLimit(1)
+        }.padding(.vertical, Space.row).accessibilityElement(children: .combine)
     }
 }
 
@@ -103,19 +103,19 @@ struct TrashCard: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text(verbatim: item.displayTitle).font(.title.weight(.semibold)).textSelection(.enabled).accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: Space.l) {
+                Text(verbatim: item.displayTitle).role(.title).textSelection(.enabled).accessibilityAddTraits(.isHeader)
                 Text(verbatim: localized("%@ · deleted %@", item.kind, item.date) + "\n\(item.path)").foregroundStyle(.secondary).textSelection(.enabled)
                 if item.damaged {
-                    Notice(title: localized("Cannot Restore"), text: localized("Text is unreadable or modified outside the app.")) {}
+                    Notice(title: localized("Cannot Restore"), text: localized("Text is unreadable or modified outside the app."), tone: .danger) {}
                 } else {
                     Text("Files stay in Trash until you delete them permanently.")
                 }
-                HStack(spacing: 12) {
+                HStack(spacing: Space.m) {
                     Button("Restore") { trash.send(TrashIntentRestore(item: item)) }.buttonStyle(.borderedProminent).disabled(item.damaged)
                     Button("Delete Permanently…") { trash.send(TrashIntentAskPurge(item: item)) }
                 }.disabled(busy)
-            }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
+            }.padding(Space.xl).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }

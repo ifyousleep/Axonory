@@ -1,0 +1,61 @@
+import SwiftUI
+
+/// Distances. A value of its own needs a reason next to it.
+enum Space {
+    /// Above and below the text of a list row. The row heights in Middle are measured with it.
+    static let row = 5.0
+    static let xs = 4.0
+    static let s = 8.0
+    static let m = 12.0
+    static let l = 16.0
+    static let xl = 24.0
+    static let xxl = 32.0
+}
+
+enum Radius {
+    /// A row under a dragged one.
+    static let row = 6.0
+    static let card = 12.0
+}
+
+/// What a text is for. The sizes are those of the system wherever it has one.
+enum TextRole {
+    /// The name of a whole screen.
+    case screen
+    /// The name of a task or an entry.
+    case title
+    /// A part of a screen.
+    case section
+    case row
+    case reading
+    case caption
+    case path
+
+    /// The text of a note or a thought, the same as in the editor.
+    static let readingSize = 15.0
+
+    var font: Font {
+        switch self {
+        case .screen: .largeTitle.weight(.semibold)
+        case .title: .title.weight(.semibold)
+        case .section: .headline
+        case .row: .body.weight(.medium)
+        case .reading: .system(size: Self.readingSize)
+        case .caption: .callout
+        case .path: .callout.monospaced()
+        }
+    }
+}
+
+extension View {
+    func role(_ role: TextRole) -> some View { font(role.font).lineSpacing(role == .reading ? 5 : 0) }
+
+    /// A card with content of its own.
+    func panel() -> some View {
+        padding(Space.l).background(Color.card, in: RoundedRectangle(cornerRadius: Radius.card))
+            .overlay { RoundedRectangle(cornerRadius: Radius.card).strokeBorder(Color.line) }
+    }
+
+    /// The rows of a form as one block.
+    func grouped() -> some View { background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: Radius.card)) }
+}
