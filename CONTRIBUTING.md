@@ -14,7 +14,8 @@ All Kotlin source and test directories follow the standard package hierarchy `sr
 
 - `:core:domain` — Pure domain models and rules (no platform or UI dependencies).
 - `:core:application` — Commands, workflow orchestration, view computation, and storage ports.
-- `:feature:editor` and `:feature:inbox` — Independent editor and inbox rules. Both depend only on `:core:application`.
+- `:feature:editor` — Draft and save rules of the editor. Depends only on `:core:application`.
+- `:feature:inbox` — The inbox with its store. Depends on `:core:presentation` through the `FeatureWindow` port.
 - `:core:presentation` — Shared MVIKotlin stores. MVIKotlin types remain internal to this module.
 - `:core:data` — `WorkingVault`, SBV registry, YAML frontmatter parsing/patching, drafts, import/export.
 - `:core:contract` — Shared contract tests run against in-memory, Android, and macOS storage adapters.
@@ -30,9 +31,10 @@ Dependencies are managed centrally in `gradle/libs.versions.toml`.
 
 Axonory enforces module and layer boundaries via the Gradle task `checkBoundaries` (part of `check`):
 
-- Features, presentation and data use application ports. Presentation also implements the inbox contract. Features cannot depend on each other or on a store implementation.
+- Dependencies point from features to the core. Presentation and data use application ports and name no feature. Features cannot depend on each other or on MVIKotlin.
 - Core modules (`:core:domain`, `:core:application`, `:core:presentation`) must remain platform-independent and free of hardcoded user-facing strings (the only platform-specific code in `:core:domain` is Unicode normalization).
 - Platform disk access (`FileManager`, `ContentResolver`, `java.io`, `WorkingVault`, etc.) stays strictly inside the `files/` directory of each app.
+- On Android a `…Screen` function reads the window and hands plain state and actions to a stateless page. Give a new page a `@ThemePreviews` preview.
 - Screen code interacts with stores through intents and controllers rather than calling mutating core commands directly (`@RunsCommands` enforces this at compile time).
 
 ## Adding a Feature or Command

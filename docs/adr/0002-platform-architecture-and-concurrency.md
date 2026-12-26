@@ -13,7 +13,7 @@ Axonory shares domain rules, workflow orchestration, storage, and MVIKotlin scre
 ## Decision
 
 1. **Coroutines-free shared `:core:presentation` with thin platform schedulers.**
-   `:core:presentation` remains pure Kotlin Multiplatform powered by MVIKotlin without `kotlinx.coroutines`. Both platforms keep thin native `Writer` schedulers and controllers over shared stores (`WindowStore`, `InboxStore`, `CardStore`, `FormStore`, `TrashStore`), preserving identical sequencing guarantees tested by `WriterContract`.
+   `:core:presentation` and `:feature:inbox` remain pure Kotlin Multiplatform without `kotlinx.coroutines`; MVIKotlin powers the stores inside presentation. Both platforms keep thin native `Writer` schedulers and controllers over shared stores (`WindowStore`, `InboxStore`, `CardStore`, `FormStore`, `TrashStore`), preserving identical sequencing guarantees tested by `WriterContract`.
 
 2. **Metro DI graph and injected coroutine scopes on Android.**
    `AppGraph` owns and provides `@AppCoroutineScope`, `@VaultPrefsScope`, `@WriterDispatcher`, `@WriterScope`, `AppStringResolver` (`ResourceAppStrings`), `VaultPreferences`, `AppearancePreferences`, `Vaults`, and `Editor.Factory` (`@AssistedInject`). Preference classes no longer construct hidden `CoroutineScope`s internally.
@@ -23,13 +23,17 @@ Axonory shares domain rules, workflow orchestration, storage, and MVIKotlin scre
 
 4. **Android UI modernization.**
    - `AppStrings.kt` is replaced by `AppStringResolver` backed by Android `strings.xml` / `values-ru/strings.xml`. Pure JVM unit tests use `TestAppStrings`.
-   - Navigation 3 uses `rememberSaveableStateHolderNavEntryDecorator`, typed argument keys, and a multi-level `buildBackStack` preserving `ScreenKey.Project` under child screens, paired with `currentWindowAdaptiveInfo().windowSizeClass`.
+   - Navigation 3 uses `rememberSaveableStateHolderNavEntryDecorator`, typed argument keys, and a multi-level `buildBackStack` preserving `ScreenKey.Project` under child screens, paired with `currentWindowAdaptiveInfoV2().windowSizeClass`.
    - Compose stability is configured via `androidApp/compose-stability.conf` and `@Stable` annotations on window controllers/holders. Design system and shared UI components carry Light/Dark `@Preview` coverage.
-   - `NoteEditor` uses state-based `BasicTextField(TextFieldState)` with a cached `MarkdownOutputTransformation` so cursor movement and recompositions reuse computed spans without re-running regular expressions.
+   - `NoteEditor` uses state-based `BasicTextField(TextFieldState)` with a `MarkdownOutputTransformation`. Cursor movement and recompositions reuse computed spans, and typing runs the regular expressions on the changed line only.
+   - `TwoPaneScene` puts a list and its note side by side. It is a small `SceneStrategy` of our own instead of `ListDetailSceneStrategy` from Material adaptive: the window has exactly two panes with a fixed list width, and the pairing depends only on the metadata of two entries. Reconsider it when a third pane or a draggable divider is needed.
+   - Pages are drawn on an opaque surface and keep their last state while they leave the screen, because Navigation 3 composes two entries during a transition and a predictive back gesture.
+   - `AxonoryTexts.current` is process-wide. The language belongs to the process on both platforms, and each app sets it before the first window. Android sets it again when the system language changes.
+   - The build sets no JVM toolchain. JDK 21 or the JBR of Android Studio runs Gradle, and CI pins the same version, so a contributor never downloads a second JDK.
 
 5. **macOS Swift 6 concurrency boundary and SwiftPM layout.**
-   - `macosApp` follows the standard SwiftPM structure (`Sources/Axonory/`, `Tests/AxonoryTests/`) with Swift Testing suites covering navigation, contrast, `DemoFile`, and `LocalVault`, alongside SwiftUI `#Preview`s.
-   - `Writer.swift` retains its serial `DispatchQueue` and a single bounded `UncheckedBox<T>: @unchecked Sendable` wrapper strictly for: (a) synchronous `queue.sync` draft flushing during `applicationShouldTerminate`, (b) deterministic `WriterBench` queue stepping in contract tests, and (c) crossing the Kotlin/ObjC non-Sendable framework boundary until SKIE supports Kotlin `2.5.0`. Scattered `nonisolated(unsafe)` transfers, `NSLock` mixing, and redundant `MainActor.assumeIsolated` calls are removed; slow-operation timers use cancellable Swift Concurrency `Task`s.
+   - `macosApp` follows the standard SwiftPM structure (`Sources/Axonory/`, `Tests/AxonoryTests/`) with Swift Testing suites covering navigation, contrast, `DemoFile`, and `LocalVault`.
+   - `Writer.swift` retains its serial `DispatchQueue` and a single bounded `UncheckedBox<T>: @unchecked Sendable` wrapper strictly for: (a) synchronous `queue.sync` draft flushing during `applicationShouldTerminate`, (b) deterministic `WriterBench` queue stepping in contract tests, and (c) crossing the Kotlin/ObjC non-Sendable framework boundary until SKIE supports Kotlin `2.5.0`. `NSLock` mixing and `MainActor.assumeIsolated` are gone. `nonisolated(unsafe)` remains only where a value crosses an API that asks for a sendable closure (`Binding`, the main queue, `concurrentPerform`), and each place says why it is safe; slow-operation timers use cancellable Swift Concurrency `Task`s.
 
 ## Consequences
 

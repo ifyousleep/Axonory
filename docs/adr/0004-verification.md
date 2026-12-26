@@ -15,9 +15,9 @@ JaCoCo counts each module's own JVM tests. The initial limits round measured lin
 | Domain | 220 / 221 | 99% |
 | Application | 511 / 614 | 83% |
 | Data | 1475 / 1515 | 97% |
-| Presentation | 1241 / 1323 | 93% |
+| Presentation | 1209 / 1278 | 94% |
 | Editor | 61 / 75 | 81% |
-| Inbox | 42 / 55 | 76% |
+| Inbox | 135 / 135 | 100% |
 | Shared | 232 / 404 | 57% |
 
 Coverage measures executed lines. The store contracts still exercise interrupted publication, recovery and conflicting writes. The feature tests cover revision selection and stale project choices. The Android writer tests reopen real files after coalesced edits. Native contracts exercise vault switching, cancellation and pending drafts. These platform tests run separately and do not inflate JVM coverage.

@@ -7,9 +7,8 @@ Axonory is structured as a modular monolith powered by a **Kotlin Multiplatform 
 ```
 androidApp, macosApp ──► :shared ──► :core:data ─────────► :core:application ──► :core:domain
                             ├──────► :feature:editor ────────┤
-                            ├──────► :feature:inbox ─────────┤
+                            ├──────► :feature:inbox ──► :core:presentation
                             └──────► :core:presentation ─────┘
-                                           └──► :feature:inbox
 ```
 
 | Module | Responsibilities | Depends on |
@@ -17,8 +16,8 @@ androidApp, macosApp ──► :shared ──► :core:data ──────�
 | `:core:domain` | `DocumentId`, `Version`, `Paths`, `Status`, `Problem`, `KnowledgeNote`, `KnowledgeIndex`, `TaskStatus`, `Priority`, title and filename rules, Unicode NFC normalization | — |
 | `:core:application` | Commands, `Workspace`, `BoardController`, `Backlog`, `CardRules`, ports `NoteStore`, `Notes`, `Document`, `@RunsCommands` guard | `:core:domain` |
 | `:feature:editor` | `EditorState` transitions and `EditorWrites` revision tracking | `:core:application` |
-| `:feature:inbox` | Capture state, intents, labels, receiver selection and triage validation | `:core:application` |
-| `:core:presentation` | Unidirectional screen stores (`WindowStore`, `InboxStore`, `CardStore`, `FormStore`, `TrashStore`). MVIKotlin stays encapsulated inside this module | `:core:application`, `:feature:inbox` |
+| `:feature:inbox` | `InboxStore`: capture state, intents, labels, receiver selection and triage validation. Reaches the window only through the `FeatureWindow` port | `:core:presentation` |
+| `:core:presentation` | The window and its unidirectional stores (`WindowStore`, `CardStore`, `FormStore`, `TrashStore`) and the `FeatureWindow` port for features. MVIKotlin stays encapsulated inside this module | `:core:application` |
 | `:core:data` | `WorkingVault`, SBV registry, Markdown/YAML frontmatter parser and patcher, SB1/SB2 draft recovery, import/export, sample vault generator | `:core:application`, `:core:domain` |
 | `:shared` | Aggregates core layers and features, exports `VaultCore.framework` for Swift, holds localized string mappings | core and feature modules |
 | `:core:contract` | Test-only contracts (`StoreContract`, `WriterContract`, `MemoryStore`, `VaultBenchmark`) | `:core:application`, `:shared` |
@@ -49,9 +48,9 @@ Inside `:core:data`, `WorkingVault` coordinates focused internal components shar
 
 ## Unidirectional Presentation Flow
 
-The editor owns draft and save transitions. Each platform owns its text buffer and serializes calls to `EditorWrites` on a worker. The inbox builds a triage command from an `InboxContext` snapshot implemented by `WindowState`. The presentation layer coordinates the window and executes the command. Neither feature depends on MVIKotlin, file adapters or the other feature.
+The editor owns draft and save transitions. Each platform owns its text buffer and serializes calls to `EditorWrites` on a worker. The inbox owns its store. It reads the `WindowState` snapshot, builds a triage command and hands it to the window through `FeatureWindow`, which keeps the order of commands. Neither feature depends on MVIKotlin, file adapters or the other feature, and the core knows no feature.
 
-The native interfaces observe the stores in `:core:presentation`.
+The native interfaces observe the stores in `:core:presentation` and `:feature:inbox`.
 
 ```
 Screen ──► Controller ──► Intent ──► Steps ──► Queue (draft checkpoint, then core command)
@@ -63,7 +62,7 @@ Screen ──► Controller ──► Intent ──► Steps ──► Queue (dr
 | Store | Responsibility |
 | --- | --- |
 | `WindowStore` | Open vault metadata, navigation `Place` and back path, lists, active folder, open card, trash, background checks |
-| `InboxStore` | Quick capture thoughts, retry keys, and inbox triage forms |
+| `InboxStore` (`:feature:inbox`) | Quick capture thoughts, retry keys, and inbox triage forms |
 | `CardStore` | Task status, priority, project assignment, and project picker prompt |
 | `FormStore` | Creating tasks, projects, notes, and moving/renaming files |
 | `TrashStore` | Deletion confirmation prompts, soft-delete, restore, and purge |
@@ -76,8 +75,8 @@ Screen ──► Controller ──► Intent ──► Steps ──► Queue (dr
 - **Editor text stays native:** Raw editing state, cursor, selection, IME composition, and undo remain in native `TextFieldState` (Android) and `NSTextView` (macOS).
 - **Swift boundary:** `:shared` re-exports core and feature modules so Swift sees clean type names (`Version`, not `DomainVersion`). Internal helpers are hidden with `@HiddenFromObjC`. Adopting **SKIE** for richer Swift enum/async interop is deferred until SKIE supports Kotlin `2.5.0` compiler APIs.
 - **Localization:** `:shared` exposes a runtime-switchable `TextBundle` (`AxonoryTexts`, English default + Russian) driven by Android `Configuration` and macOS `Locale.preferredLanguages`. Platform UI strings live in Android `values`/`values-ru/strings.xml` (accessed in non-Composable code through Metro-injected `AppStringResolver`) and macOS `Sources/Axonory/Resources/en.lproj`/`ru.lproj/Localizable.strings` (via SwiftUI `LocalizedStringKey` and `localized(_:)`).
-- **Android navigation, DI & runtime:** `AppGraph` (Metro DI) provides `@AppCoroutineScope`, `@VaultPrefsScope`, `@WriterDispatcher`, `@WriterScope`, `AppStringResolver`, `VaultPreferences`, `AppearancePreferences`, `Vaults`, and `Editor.Factory` (`@AssistedInject`). Navigation 3 (`NavDisplay`) uses `rememberSaveableStateHolderNavEntryDecorator`, typed argument keys, a multi-level back stack, `TwoPaneSceneStrategy` on wide screens (`WindowSizeClass`), and `androidx.navigationevent` (`NavigationBackHandler` + `enableOnBackInvokedCallback="true"`) for Predictive Back. Compose stability is declared in `androidApp/compose-stability.conf`, and `NoteEditor` uses state-based `BasicTextField(TextFieldState)` with a cached `MarkdownOutputTransformation`. DataStore-backed `VaultPreferences` synchronizes durable writes on the dedicated writer worker thread (see [ADR 0002](adr/0002-platform-architecture-and-concurrency.md)), while `AppearancePreferences` drives theme, Material You dynamic color, and editor text scale reactively via `StateFlow`.
-- **macOS concurrency & layout:** `macosApp` follows the standard SwiftPM layout (`Sources/Axonory/`, `Tests/AxonoryTests/`) with Swift Testing suites and `#Preview`s, building under `-swift-version 6` strict concurrency with `@MainActor` UI entry points, `OSAllocatedUnfairLock` for lock-protected draft/flag state, cancellable `Task` timers, and a bounded `UncheckedBox<T>` FFI boundary wrapper (see [ADR 0002](adr/0002-platform-architecture-and-concurrency.md)).
+- **Android navigation, DI & runtime:** `AppGraph` (Metro DI) provides `@AppCoroutineScope`, `@VaultPrefsScope`, `@WriterDispatcher`, `@WriterScope`, `AppStringResolver`, `VaultPreferences`, `AppearancePreferences`, `Vaults`, and `Editor.Factory` (`@AssistedInject`). Navigation 3 (`NavDisplay`) uses `rememberSaveableStateHolderNavEntryDecorator`, typed argument keys, a multi-level back stack, `TwoPaneSceneStrategy` on wide screens (`WindowSizeClass`), and `androidx.navigationevent` (`NavigationBackHandler` + `enableOnBackInvokedCallback="true"`) for Predictive Back. Every page is opaque and follows the finger during the gesture, and `Lasting` keeps its last state until it has left the screen. A `…Screen` function reads the window and passes plain state and actions to a stateless page, which can be previewed. `compose-stability.conf` names the immutable snapshots of the shared code one by one. The editor uses `BasicTextField(TextFieldState)`, and `MarkdownHighlighter` works out only the lines that have changed. DataStore-backed `VaultPreferences` synchronizes durable writes on the dedicated writer worker thread (see [ADR 0002](adr/0002-platform-architecture-and-concurrency.md)), while `AppearancePreferences` drives theme, Material You dynamic color, and editor text scale reactively via `StateFlow`.
+- **macOS concurrency & layout:** `macosApp` follows the standard SwiftPM layout (`Sources/Axonory/`, `Tests/AxonoryTests/`) with Swift Testing suites, building under `-swift-version 6` strict concurrency with `@MainActor` UI entry points, `OSAllocatedUnfairLock` for lock-protected draft/flag state, cancellable `Task` timers, and a bounded `UncheckedBox<T>` FFI boundary wrapper (see [ADR 0002](adr/0002-platform-architecture-and-concurrency.md)).
 
 ## Boundary Enforcement
 
@@ -87,7 +86,7 @@ The Gradle `checkBoundaries` task (Configuration-Cache-safe `CheckBoundariesTask
 2. `:androidApp` may depend on `:shared`, `:android:designsystem` (Compose theme and insets) and `:android:storage` (private and demo file adapters).
 3. Zero platform imports in core modules (except Unicode normalization in `:core:domain`).
 4. No duplicate Kotlin class/file names across modules within the same package.
-5. No user-facing string literals in `:core:domain`, `:core:application`, `:core:presentation` or `:feature:*`.
+5. No user-facing string literals, in any language, in `:core:domain`, `:core:application`, `:core:presentation` or `:feature:*`.
 6. Platform disk APIs (`FileManager`, `ContentResolver`, `java.io`, `WorkingVault`, etc.) stay inside `**/files/**` in both apps.
 7. Only designated writers own background write queues.
 8. `@RunsCommands` prevents apps from executing core commands outside shared stores (verified by the Kotlin compiler and hidden from Swift).

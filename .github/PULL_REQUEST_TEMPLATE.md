@@ -5,13 +5,9 @@ Describe what changed and why.
 - List observable changes and affected platforms.
 
 ## Verification
-- [ ] `python3 scripts/format.py`
-- [ ] `./gradlew checkBoundaries :detekt`
-- [ ] `./gradlew :shared:allTests`
-- [ ] `./gradlew :androidApp:testDebugUnitTest :androidApp:lintDebug :androidApp:assembleDebug`
-- [ ] `./macosApp/build.sh test` (when touching `:core:*`, `:shared`, or `macosApp`)
-- [ ] `swift test --package-path macosApp` (when touching Swift)
-- [ ] Reviewed any domain ABI changes and migration impact
+- [ ] `./scripts/check.sh` passes (`./scripts/check.sh android` without Apple Silicon)
+- [ ] Screenshots attached for visible changes
+- [ ] Reviewed any ABI changes in `*/api` and their migration impact
 
 ## Notes
 Call out any architectural trade-offs, breaking changes, or follow-up work.

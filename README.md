@@ -7,17 +7,16 @@
 ![Android](https://img.shields.io/badge/Android-API_26%E2%80%9337-3DDC84?logo=android&logoColor=white)
 ![macOS](https://img.shields.io/badge/macOS-14%2B-000000?logo=apple&logoColor=white)
 
-Axonory is a local-first, native second brain for **Android** and **macOS** that brings together plain-text Markdown knowledge management, projects, tasks, and inbox triage around a shared **Kotlin Multiplatform** core.
+Axonory is a second brain that keeps your notes, projects and tasks in plain Markdown files. It works offline, needs no account and has a native app for each platform: Jetpack Compose on **Android**, SwiftUI and AppKit on **macOS**. Both share one **Kotlin Multiplatform** core.
 
-> **Status:** Early active development. The shared KMP core, modern Android shell (Metro DI, Navigation 3 with `TwoPaneScene`, Predictive Back, Material 3, DataStore, Appearance Settings), and native macOS shell (Swift 6 strict concurrency, SwiftUI, SwiftPM) are English-first with complete Russian localization included.
+<p align="center">
+  <img src="docs/images/android-inbox.png" width="24%" alt="Inbox on Android with one entry to sort out">
+  <img src="docs/images/android-project.png" width="24%" alt="Backlog of a project with open and done tasks">
+  <img src="docs/images/android-task.png" width="24%" alt="Card of a task with its status, priority and project">
+  <img src="docs/images/android-editor.png" width="24%" alt="Markdown editor with highlighted syntax">
+</p>
 
-## Tech Stack
-
-- **Shared Core:** Kotlin `2.5.0` Multiplatform (JVM + macOS ARM64), MVIKotlin `4.4.0` (encapsulated in `:core:presentation`), localized `TextBundle` (`EN` / `RU`)
-- **Android:** Jetpack Compose (BOM `2026.12.00`) + Material 3 (`1.5.0`) + Adaptive (`WindowSizeClass`), **Metro `1.6.1`** DI (`AppGraph`, `Editor.Factory`, injected coroutine scopes), **Jetpack Navigation 3 (`1.2.2`)** (`entryDecorators`, typed keys, `TwoPaneSceneStrategy`), **Predictive Back (`androidx.navigationevent:1.2.0`)**, state-based **`BasicTextField(TextFieldState)`** + cached `MarkdownOutputTransformation`, **Compose stability config + `@Preview`s**, **DataStore Preferences (`1.3.0`)** (reactive `AppearancePreferences` via `StateFlow` and worker-serialized `VaultPreferences`), **Coroutines (`1.11.0`)**, **Lifecycle `2.11.1`** (`ProcessLifecycleOwner`), **kotlinx.serialization (`1.13.0`)**
-- **macOS:** **Swift 6** strict concurrency (`-swift-version 6`), SwiftUI / AppKit (`#Preview`s), standard SwiftPM layout (`macosApp/Sources/Axonory`, `macosApp/Tests/AxonoryTests`), Swift Testing, `OSAllocatedUnfairLock`, `VaultCore.framework`
-- **Build & Quality:** Gradle Configuration Cache, `build-logic` convention plugins (`axonory.kmp.library`, `axonory.android.library`, `axonory.android.compose`, `axonory.boundaries`, `axonory.coverage`, `axonory.spotless`), Version Catalog (`gradle/libs.versions.toml`), `explicitApi()` on `:core:domain`, `:feature:editor`, `:feature:inbox`, `:android:designsystem`, and `:android:storage`, Spotless + ktlint (`1.8.0`), Apple `swift-format` (`.swift-format`), strict Detekt `2.x` (`naming`, `WildcardImport`, `BracesOnIfStatements`, `LongMethod`, `LargeClass`), `.editorconfig`, automated `checkBoundaries` task, Dependabot, GitHub Actions CI/Release (JDK 21+)
-- **Localization:** English default with Russian across KMP core (`AxonoryTexts`), Android (`values-ru/strings.xml` + Metro-injected `AppStringResolver`), and macOS (`Sources/Axonory/Resources/ru.lproj/Localizable.strings`)
+> **Status:** early development. The formats on disk are versioned, but keep a copy of notes you care about. English and Russian are complete.
 
 ## Design Goals
 
@@ -26,6 +25,17 @@ Axonory is a local-first, native second brain for **Android** and **macOS** that
 - **Native UI per platform:** Jetpack Compose + Material 3 on Android, SwiftUI + AppKit/TextKit on macOS — no Electron or WebView wrappers.
 - **Local-first and private:** Works completely offline without an account or cloud subscription. End-to-end encrypted self-hosted sync is designed in [`docs/SYNC_DESIGN.md`](docs/SYNC_DESIGN.md).
 - **Safe editing and conflict handling:** Drafts are checkpointed before navigation or mutations, external edits trigger explicit conflict resolution, and deletions go to a per-vault trash.
+
+## Tech Stack
+
+| | |
+| --- | --- |
+| **Shared core** | Kotlin Multiplatform (JVM and macOS ARM64), MVIKotlin behind the project's own store API |
+| **Android** | Jetpack Compose, Material 3, Navigation 3 with predictive back, Metro DI, DataStore |
+| **macOS** | Swift 6 with strict concurrency, SwiftUI, AppKit and TextKit, Swift Testing |
+| **Quality** | Convention plugins, module boundary checks, ABI dumps, coverage floors, detekt, ktlint, swift-format, warnings as errors |
+
+Versions live in [`gradle/libs.versions.toml`](gradle/libs.versions.toml).
 
 ## Architecture
 
@@ -40,9 +50,8 @@ flowchart TD
     Shared --> Data[":core:data (Markdown/YAML + WorkingVault)"]
     Shared --> Editor[":feature:editor"]
     Shared --> Inbox[":feature:inbox"]
-    Presentation --> Inbox
+    Inbox --> Presentation
     Editor --> Application
-    Inbox --> Application
     Presentation --> Application[":core:application (Commands + ports)"]
     Data --> Application
     Application --> Domain[":core:domain (Models + rules)"]
@@ -58,8 +67,8 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for module responsibilities, 
 | `core/domain` | Pure KMP domain models, paths, naming/title rules, knowledge index types |
 | `core/application` | Use-case commands, `Workspace`, `BoardController`, `Backlog`, `NoteStore`/`Notes`/`Document` ports |
 | `feature/editor` | Editor state transitions and serial writes against the document port |
-| `feature/inbox` | Capture and review contracts, project selection and filing validation |
-| `core/presentation` | Shared MVIKotlin screen stores (`WindowStore`, `InboxStore`, `CardStore`, `FormStore`, `TrashStore`) |
+| `feature/inbox` | `InboxStore`: capture, review, project selection and filing validation |
+| `core/presentation` | Shared MVIKotlin screen stores (`WindowStore`, `CardStore`, `FormStore`, `TrashStore`) and the window port for features |
 | `core/data` | `WorkingVault`, SBV registry, Markdown/YAML frontmatter parser, draft recovery, import/export |
 | `core/contract` | Shared test contracts (`StoreContract`, `WriterContract`, `MemoryStore`, benchmarks) |
 | `shared` | Aggregator module exporting `VaultCore.framework` for macOS and localized `TextBundle` (`EN` / `RU`) |
@@ -117,17 +126,9 @@ open macosApp/Package.swift
 
 ## Engineering and releases
 
-See the architecture decisions ([ADR 0001](docs/adr/0001-editor-and-boundaries.md), [ADR 0002](docs/adr/0002-platform-architecture-and-concurrency.md)), [design system & previews](docs/design/design-system/README.md), [contributor workflow](CONTRIBUTING.md), and [changelog](CHANGELOG.md). Tagged builds run both platform checks before packaging and publish SHA-256 checksums. The APK is unsigned and requires signing before installation. The macOS archive is ad-hoc signed without notarization.
+See the architecture decisions ([ADR 0001](docs/adr/0001-editor-and-boundaries.md), [ADR 0002](docs/adr/0002-platform-architecture-and-concurrency.md), [ADR 0003](docs/adr/0003-feature-contracts.md), [ADR 0004](docs/adr/0004-verification.md)), [design system](docs/design/design-system/README.md), [contributor workflow](CONTRIBUTING.md), and [changelog](CHANGELOG.md). Tagged builds run both platform checks before packaging and publish SHA-256 checksums. The APK is unsigned and requires signing before installation. The macOS archive is ad-hoc signed without notarization.
 
 ## Roadmap
-
-### Implemented
-
-- **KMP Core & Contracts:** Pure domain rules (`explicitApi()` + ABI checks), typed application commands and ports, MVIKotlin screen stores, SBV3 write-ahead registry, lossless YAML/Markdown frontmatter parser, SB1/SB2 draft recovery, and shared `StoreContract` / `WriterContract` suites.
-- **Native Android & macOS Shells:** Metro DI, Navigation 3 (`entryDecorators`, typed keys, `TwoPaneSceneStrategy`), Predictive Back, state-based `BasicTextField(TextFieldState)` Markdown editor, DataStore preferences, Swift 6 strict concurrency, standard SwiftPM layout with Swift Testing, and full EN/RU localization.
-- **Design System & Tooling:** 5-tier Material 3 semantic tokens with contrast tests, Light/Dark `@Preview` and `#Preview` coverage, `build-logic` convention plugins (Android, Compose, boundaries, JaCoCo), non-split Android library packages, Detekt 2.x, Configuration Cache, Dependabot, `SECURITY.md`, and GitHub Actions CI/Release.
-
-### Planned
 
 - End-to-end encrypted self-hosted sync server (Ktor + SQLite, Docker Compose; see [`docs/SYNC_DESIGN.md`](docs/SYNC_DESIGN.md)).
 - SKIE integration once Kotlin `2.5.0` compiler support is released.
