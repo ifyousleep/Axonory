@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <!-- The grid of an Android adaptive icon: launchers show the middle 72, the mark keeps inside a circle of 66. -->
+  <rect width="108" height="108" fill="#2447C4"/>
+  <path d="M54,41V38Q54,29 63,29H70Q79,29 79,38V45Q79,54 70,54H67A13,13 0,0 0,54,41Z" fill="#FFFFFF"/>
+  <path d="M54,41V38Q54,29 63,29H70Q79,29 79,38V45Q79,54 70,54H67A13,13 0,0 0,54,41Z" transform="rotate(180 54 54)" fill="#FFFFFF"/>
+  <circle cx="54" cy="54" r="6.8" fill="#FFB98A"/>
+</svg>
