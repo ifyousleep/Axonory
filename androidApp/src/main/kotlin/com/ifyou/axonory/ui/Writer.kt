@@ -8,9 +8,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.text.input.TextFieldValue
 import com.ifyou.axonory.AppStringResolver
+import com.ifyou.axonory.editor.EditorWrites
 import com.ifyou.axonory.files.Refusal
 import com.ifyou.axonory.notes.Document
-import com.ifyou.axonory.notes.EditorWrites
 import com.ifyou.axonory.notes.Outcome
 import com.ifyou.axonory.texts.text
 import com.ifyou.axonory.ui.notes.NoteStatus

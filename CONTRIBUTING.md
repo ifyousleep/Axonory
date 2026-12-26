@@ -14,6 +14,7 @@ All Kotlin source and test directories follow the standard package hierarchy `sr
 
 - `:core:domain` — Pure domain models and rules (no platform or UI dependencies).
 - `:core:application` — Commands, workflow orchestration, view computation, and storage ports.
+- `:feature:editor` and `:feature:inbox` — Independent editor and inbox rules. Both depend only on `:core:application`.
 - `:core:presentation` — Shared MVIKotlin stores. MVIKotlin types remain internal to this module.
 - `:core:data` — `WorkingVault`, SBV registry, YAML frontmatter parsing/patching, drafts, import/export.
 - `:core:contract` — Shared contract tests run against in-memory, Android, and macOS storage adapters.
@@ -29,7 +30,7 @@ Dependencies are managed centrally in `gradle/libs.versions.toml`.
 
 Axonory enforces module and layer boundaries via the Gradle task `checkBoundaries` (part of `check`):
 
-- Layer dependencies flow strictly downward: `presentation` / `data` → `application` → `domain`.
+- Features, presentation and data use application ports. Presentation also implements the inbox contract. Features cannot depend on each other or on a store implementation.
 - Core modules (`:core:domain`, `:core:application`, `:core:presentation`) must remain platform-independent and free of hardcoded user-facing strings (the only platform-specific code in `:core:domain` is Unicode normalization).
 - Platform disk access (`FileManager`, `ContentResolver`, `java.io`, `WorkingVault`, etc.) stays strictly inside the `files/` directory of each app.
 - Screen code interacts with stores through intents and controllers rather than calling mutating core commands directly (`@RunsCommands` enforces this at compile time).
@@ -39,7 +40,7 @@ Axonory enforces module and layer boundaries via the Gradle task `checkBoundarie
 1. Add domain models and pure rules in `:core:domain`.
 2. Add commands, typed results, and orchestration in `:core:application` (no user-facing text).
 3. If storage behavior changes, update `NoteStore`, implement it in `:core:data`, and add coverage to `StoreContract` in `:core:contract`.
-4. Add or update unit tests in `:core:application` / `:core:presentation` / `:core:data`.
+4. Test feature behavior in its own module. Add or update unit tests in `:core:application` / `:core:presentation` / `:core:data`.
 5. Wire intents and state in `:core:presentation` and update both `androidApp` and `macosApp` controllers/views.
 
 ## Running Checks Before a PR

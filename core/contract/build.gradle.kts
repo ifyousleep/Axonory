@@ -8,7 +8,15 @@ kotlin {
         binaries.framework {
             baseName = "VaultCore"
             isStatic = true
-            for (module in listOf(":core:domain", ":core:application", ":core:presentation", ":core:data", ":shared")) {
+            for (module in listOf(
+                ":core:domain",
+                ":core:application",
+                ":core:presentation",
+                ":core:data",
+                ":feature:editor",
+                ":feature:inbox",
+                ":shared",
+            )) {
                 export(project.dependencies.project(module))
             }
         }

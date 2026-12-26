@@ -28,6 +28,30 @@ class EditorStateTest {
         override fun saveCopy(value: String) = error("no I/O in state transitions")
     }
 
+    @Test fun lateDraftTargetsSavedRevisionAndCannotUndoConflictResolution() {
+        val writes = EditorWrites()
+        val drafts = mutableListOf<String>()
+        val next = object : Document by doc {
+            override fun checkpoint(value: String) = drafts.add(value)
+        }
+        val original = object : Document by doc {
+            override fun save(value: String) = Outcome(next, SaveReply.SAVED, true)
+            override fun acceptDisk() = Outcome(next, SaveReply.ADOPTED, true)
+            override fun saveCopy(value: String) = Outcome(next, SaveReply.NOT_COPIED, false)
+        }
+        writes.save(original, "saved")
+        writes.checkpoint(original, "late", duringWrite = true)
+        writes.begin()
+        writes.resolve(original, "mine", keepMine = true)
+        writes.checkpoint(original, "retry", duringWrite = true)
+        writes.begin()
+        writes.resolve(original, "mine", keepMine = false)
+        writes.checkpoint(original, "discarded", duringWrite = true)
+        writes.begin()
+        writes.checkpoint(next, "fresh", duringWrite = false)
+        assertEquals(listOf("late", "retry", "fresh"), drafts)
+    }
+
     @Test fun backgroundCheckpointKeepsTheRecoveryNoticeUntilTyping() {
         val restored = EditorState.opened(doc)
         assertEquals(EditorPhase.RESTORED, restored.confirmed(doc, clean = false).phase)

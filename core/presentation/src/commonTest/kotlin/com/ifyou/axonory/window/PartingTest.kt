@@ -7,8 +7,8 @@ import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.forms.FormStore
 import com.ifyou.axonory.inbox.InboxIntent
 import com.ifyou.axonory.inbox.InboxState
-import com.ifyou.axonory.inbox.InboxStore
 import com.ifyou.axonory.inbox.Review
+import com.ifyou.axonory.inbox.store.InboxStore
 import com.ifyou.axonory.trash.TrashIntent
 import com.ifyou.axonory.trash.TrashState
 import com.ifyou.axonory.trash.TrashStore

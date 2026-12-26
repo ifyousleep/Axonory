@@ -22,10 +22,13 @@ private val adapterDependencies = mapOf(
 private val layers = mapOf(
     ":core:domain" to emptySet(),
     ":core:application" to setOf(":core:domain"),
+    ":feature:editor" to setOf(":core:application"),
+    ":feature:inbox" to setOf(":core:application"),
     // MVIKotlin runs the stores and stays inside this module.
-    ":core:presentation" to setOf(":core:application", "com.arkivanov.mvikotlin:mvikotlin", "com.arkivanov.mvikotlin:mvikotlin-main"),
+    ":core:presentation" to
+        setOf(":core:application", ":feature:inbox", "com.arkivanov.mvikotlin:mvikotlin", "com.arkivanov.mvikotlin:mvikotlin-main"),
     ":core:data" to setOf(":core:application"),
-    ":shared" to setOf(":core:domain", ":core:application", ":core:presentation", ":core:data"),
+    ":shared" to setOf(":core:domain", ":core:application", ":core:presentation", ":core:data", ":feature:editor", ":feature:inbox"),
     // For tests only. The Mac framework of the contract holds the whole core.
     ":core:contract" to setOf(":core:application", ":shared"),
 )
@@ -63,7 +66,7 @@ abstract class CheckBoundariesTask : DefaultTask() {
             }
         }
 
-        val wordless = setOf(":core:domain", ":core:application", ":core:presentation")
+        val wordless = setOf(":core:domain", ":core:application", ":core:presentation", ":feature:editor", ":feature:inbox")
         val words = Regex("\"[^\"\\n]*[а-яёА-ЯЁ]")
         val classes = mutableMapOf<String, String>()
         for (file in coreSources.files) {

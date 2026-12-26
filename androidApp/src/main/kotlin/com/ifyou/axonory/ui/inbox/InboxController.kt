@@ -7,9 +7,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.TextFieldValue
 import com.ifyou.axonory.inbox.InboxIntent
 import com.ifyou.axonory.inbox.InboxLabel
-import com.ifyou.axonory.inbox.InboxStore
 import com.ifyou.axonory.inbox.Review
 import com.ifyou.axonory.inbox.Sorting
+import com.ifyou.axonory.inbox.store.InboxStore
 import com.ifyou.axonory.texts.STILL_READING
 import com.ifyou.axonory.texts.message
 import com.ifyou.axonory.ui.Session

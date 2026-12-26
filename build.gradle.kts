@@ -23,6 +23,8 @@ detekt {
             "core/application/src/commonMain",
             "core/presentation/src/commonMain",
             "core/data/src/commonMain",
+            "feature/editor/src/commonMain",
+            "feature/inbox/src/commonMain",
             "shared/src/commonMain",
             "androidApp/src/main/kotlin",
             "android/designsystem/src/main/kotlin",

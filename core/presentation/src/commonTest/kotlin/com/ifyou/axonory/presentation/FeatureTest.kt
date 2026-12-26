@@ -1,7 +1,7 @@
 package com.ifyou.axonory.presentation
 
 import com.ifyou.axonory.inbox.InboxIntent
-import com.ifyou.axonory.inbox.InboxStore
+import com.ifyou.axonory.inbox.store.InboxStore
 import com.ifyou.axonory.trash.TrashStore
 import com.ifyou.axonory.window.Go
 import com.ifyou.axonory.window.Place

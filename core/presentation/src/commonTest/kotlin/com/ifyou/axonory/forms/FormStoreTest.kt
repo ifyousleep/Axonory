@@ -1,7 +1,7 @@
 package com.ifyou.axonory.forms
 
 import com.ifyou.axonory.cards.CardStore
-import com.ifyou.axonory.inbox.InboxStore
+import com.ifyou.axonory.inbox.store.InboxStore
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.knowledge.TitleFlaw
 import com.ifyou.axonory.window.Pick

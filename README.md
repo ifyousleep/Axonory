@@ -38,6 +38,11 @@ flowchart TD
     AndroidStorage --> Data
     Shared[":shared (VaultCore.framework + TextBundle)"] --> Presentation[":core:presentation (MVIKotlin stores)"]
     Shared --> Data[":core:data (Markdown/YAML + WorkingVault)"]
+    Shared --> Editor[":feature:editor"]
+    Shared --> Inbox[":feature:inbox"]
+    Presentation --> Inbox
+    Editor --> Application
+    Inbox --> Application
     Presentation --> Application[":core:application (Commands + ports)"]
     Data --> Application
     Application --> Domain[":core:domain (Models + rules)"]
@@ -52,6 +57,8 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for module responsibilities, 
 | `build-logic` | Gradle convention plugins (`axonory.kmp.library`, `axonory.android.library`, `axonory.android.compose`, `axonory.boundaries`, `axonory.coverage`) |
 | `core/domain` | Pure KMP domain models, paths, naming/title rules, knowledge index types |
 | `core/application` | Use-case commands, `Workspace`, `BoardController`, `Backlog`, `NoteStore`/`Notes`/`Document` ports |
+| `feature/editor` | Editor state transitions and serial writes against the document port |
+| `feature/inbox` | Capture and review contracts, project selection and filing validation |
 | `core/presentation` | Shared MVIKotlin screen stores (`WindowStore`, `InboxStore`, `CardStore`, `FormStore`, `TrashStore`) |
 | `core/data` | `WorkingVault`, SBV registry, Markdown/YAML frontmatter parser, draft recovery, import/export |
 | `core/contract` | Shared test contracts (`StoreContract`, `WriterContract`, `MemoryStore`, benchmarks) |
