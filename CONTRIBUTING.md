@@ -34,7 +34,7 @@ Axonory enforces module and layer boundaries via the Gradle task `checkBoundarie
 - Dependencies point from features to the core. Presentation and data use application ports and name no feature. Features cannot depend on each other or on MVIKotlin.
 - Core modules (`:core:domain`, `:core:application`, `:core:presentation`) must remain platform-independent and free of hardcoded user-facing strings (the only platform-specific code in `:core:domain` is Unicode normalization).
 - Platform disk access (`FileManager`, `ContentResolver`, `java.io`, `WorkingVault`, etc.) stays strictly inside the `files/` directory of each app.
-- On Android a `…Screen` function reads the window and hands plain state and actions to a stateless page. Give a new page a `@ThemePreviews` preview.
+- On Android a `…Screen` function reads the window and hands plain state and actions to a stateless page. Give a new page a preview in `androidApp/src/screenshotTest`.
 - Screen code interacts with stores through intents and controllers rather than calling mutating core commands directly (`@RunsCommands` enforces this at compile time).
 
 ## Adding a Feature or Command
@@ -47,7 +47,7 @@ Axonory enforces module and layer boundaries via the Gradle task `checkBoundarie
 
 ## Running Checks Before a PR
 
-Run `./scripts/check.sh` for the local verification suite with JDK 21 or the Android Studio JBR. It runs JVM coverage, Android checks and unsigned release packaging on all hosts. On Apple Silicon it also checks the domain, editor and inbox ABIs, Kotlin/Native tests, localization tables and both Swift test suites. See [ADR 0001](docs/adr/0001-editor-and-boundaries.md) before changing save or conflict handling.
+Run `./scripts/check.sh` for the local verification suite with JDK 21 or the Android Studio JBR. It runs JVM coverage, Android checks and unsigned release packaging on all hosts. On Apple Silicon it also checks the domain, editor and inbox ABIs, Kotlin/Native tests, the pictures of the Android pages, localization tables and both Swift test suites. See [ADR 0001](docs/adr/0001-editor-and-boundaries.md) before changing save or conflict handling.
 
 For a faster debug build, use the commands below.
 
@@ -57,6 +57,15 @@ For a faster debug build, use the commands below.
 
 # macOS app build (Swift 6) + Swift adapter and editor contract tests
 ./macosApp/build.sh test
+```
+
+## Pictures of the Android pages
+
+Every preview in `androidApp/src/screenshotTest` is a test. It is drawn in the light theme, in the dark one and in large letters, then compared with `androidApp/src/screenshotTestDefaultDebug/reference`. After an intended change record the pictures again on Apple Silicon and look through the difference before committing it.
+
+```sh
+./gradlew :androidApp:testDebugScreenshotTestDefaultTestSuite   # compare
+./gradlew :androidApp:updateDebugScreenshotTestDefaultTestSuite # record
 ```
 
 ## Pull Requests

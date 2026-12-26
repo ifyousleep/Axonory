@@ -22,6 +22,15 @@ android {
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
     }
     testOptions.unitTests.isIncludeAndroidResources = true // for the tests of the screens
+    // Compares the previews with the pictures in src/screenshotTestDefaultDebug/reference.
+    testOptions.screenshotTests.create("screenshotTest") {
+        engineVersion = libs.versions.screenshot.get()
+        targetVariants.add("debug")
+        dependencies {
+            implementation(libs.androidx.compose.ui.tooling)
+            implementation(libs.screenshot.validation.api)
+        }
+    }
     sourceSets["main"].assets.directories += "../fixtures"
 }
 
@@ -48,8 +57,6 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material3.adaptive)
-    implementation(libs.androidx.compose.ui.tooling.preview)
-    debugImplementation(libs.androidx.compose.ui.tooling)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.process)

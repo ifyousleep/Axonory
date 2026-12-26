@@ -1,0 +1,260 @@
+package com.ifyou.axonory.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
+import com.android.tools.screenshot.PreviewTest
+import com.ifyou.axonory.R
+import com.ifyou.axonory.ResourceAppStrings
+import com.ifyou.axonory.designsystem.Space
+import com.ifyou.axonory.files.AppearancePreferences
+import com.ifyou.axonory.forms.FormKind
+import com.ifyou.axonory.inbox.Review
+import com.ifyou.axonory.inbox.Thought
+import com.ifyou.axonory.knowledge.Priority
+import com.ifyou.axonory.texts.fileRows
+import com.ifyou.axonory.trash.Removing
+import com.ifyou.axonory.ui.common.Banner
+import com.ifyou.axonory.ui.common.EmptyState
+import com.ifyou.axonory.ui.common.PageTitle
+import com.ifyou.axonory.ui.common.PriorityBadge
+import com.ifyou.axonory.ui.common.ScreenTopBar
+import com.ifyou.axonory.ui.common.StatusPill
+import com.ifyou.axonory.ui.common.Tone
+import com.ifyou.axonory.ui.common.inset
+import com.ifyou.axonory.ui.forms.CreationPage
+import com.ifyou.axonory.ui.forms.FormActions
+import com.ifyou.axonory.ui.forms.PathPage
+import com.ifyou.axonory.ui.inbox.CaptureActions
+import com.ifyou.axonory.ui.inbox.CapturePage
+import com.ifyou.axonory.ui.inbox.ReviewActions
+import com.ifyou.axonory.ui.inbox.ReviewPage
+import com.ifyou.axonory.ui.inbox.ReviewState
+import com.ifyou.axonory.ui.notes.FolderActions
+import com.ifyou.axonory.ui.notes.FolderState
+import com.ifyou.axonory.ui.notes.NoteActions
+import com.ifyou.axonory.ui.notes.NoteController
+import com.ifyou.axonory.ui.notes.NoteEditor
+import com.ifyou.axonory.ui.notes.OpenNote
+import com.ifyou.axonory.ui.projects.BacklogPage
+import com.ifyou.axonory.ui.projects.LoosePage
+import com.ifyou.axonory.ui.projects.NotesPage
+import com.ifyou.axonory.ui.projects.ProjectActions
+import com.ifyou.axonory.ui.projects.TaskActions
+import com.ifyou.axonory.ui.projects.TaskCard
+import com.ifyou.axonory.ui.trash.RemovalDialog
+import com.ifyou.axonory.ui.trash.TrashList
+import com.ifyou.axonory.ui.vault.AppearanceSection
+import com.ifyou.axonory.ui.vault.AreaActions
+import com.ifyou.axonory.ui.vault.FolderPage
+import com.ifyou.axonory.ui.vault.InboxPage
+import com.ifyou.axonory.ui.vault.NewVaultScreen
+import com.ifyou.axonory.ui.vault.ProjectsPage
+import com.ifyou.axonory.ui.vault.Welcome
+import com.ifyou.axonory.ui.vault.WelcomeActions
+import com.ifyou.axonory.vault.Item
+import com.ifyou.axonory.window.Details
+import com.ifyou.axonory.window.Page
+import com.ifyou.axonory.workflow.Trashed
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOf
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun WelcomePreview() = PreviewPage { Welcome("", emptyMap(), listOf("7b1f4c52-3f0e"), WelcomeActions()) }
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun NewVaultPreview() = PreviewPage { NewVaultScreen("Garden: spring", copy = false, busy = false, change = {}, close = {}, choose = {}) }
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun FirstStepPreview() = PreviewPage { InboxPage(Samples.empty, null, enabled = true, AreaActions()) }
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun InboxPreview() = PreviewPage { InboxPage(Samples.forest, null, enabled = true, AreaActions()) }
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun ProjectsPreview() = PreviewPage { ProjectsPage(Samples.forest, enabled = true, AreaActions()) }
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun FilesPreview() = PreviewPage {
+    val rows = fileRows(
+        listOf(
+            Item("Archive", directory = true),
+            Item("Plan.md", directory = false, note = Samples.plan),
+            Item("Reading.md", directory = false, hasDraft = true),
+        ),
+    )
+    FolderPage(
+        FolderState("Forest", rows, listed = true, demo = false, working = true, open = null, changed = false, Returning()),
+        enabled = true,
+        FolderActions(),
+    )
+}
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun CapturePreview() = PreviewPage {
+    CapturePage(Thought(open = true), TextFieldState("Call the nursery"), "Garden", null, emptyList(), enabled = true, CaptureActions())
+}
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun UnsentThoughtPreview() = PreviewPage {
+    CapturePage(
+        Thought(open = true),
+        TextFieldState("Call the nursery"),
+        "Garden",
+        "The folder is not available.",
+        emptyList(),
+        enabled = true,
+        CaptureActions(),
+    )
+}
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun ReviewPreview() = PreviewPage {
+    val review = Review(project = "Garden", title = "Call the nursery", priority = Priority.HIGH)
+    val state = ReviewState(
+        Samples.forest.inbox.first(),
+        review,
+        Samples.projects,
+        name = "Call the nursery",
+        flaw = null,
+        filled = true,
+        complete = true,
+        message = "",
+    )
+    ReviewPage(state, enabled = true, ReviewActions()) {}
+}
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun BacklogPreview() = PreviewPage { BacklogPage(Samples.forest, "Forest", enabled = true, ProjectActions()) }
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun ProjectNotesPreview() = PreviewPage { NotesPage(Samples.forest, "Forest", enabled = true, Returning(), ProjectActions()) }
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun LooseNotesPreview() = PreviewPage { LoosePage(Samples.loose, enabled = true, Returning(), ProjectActions()) }
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun TaskCardPreview() = PreviewPage {
+    TaskCard(
+        requireNotNull(Samples.plan.projectTask),
+        Samples.projects,
+        Details(Samples.plan.version.noteId, Samples.text, null),
+        pending = null,
+        enabled = true,
+        TaskActions(),
+    )
+}
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun NewTaskPreview() = PreviewPage {
+    CreationPage(Samples.form(FormKind.Task, "Plant cedar", "Forest"), Samples.projects, busy = false, FormActions())
+}
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun NewFilePreview() = PreviewPage { PathPage(Samples.form(FormKind.Note, "Soil"), enabled = true, type = {}, FormActions()) }
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun NotePreview() = PreviewPage {
+    val scope = rememberCoroutineScope()
+    val strings = ResourceAppStrings(LocalContext.current)
+    val notes = remember {
+        val document = SampleDocument(Samples.plan, Samples.text)
+        NoteController(Session(Writer(scope, Dispatchers.Unconfined, scope, strings)))
+            .apply { show(Page(document, Samples.plan), kept = false) }
+    }
+    val note = OpenNote(requireNotNull(notes.document), notes.opened, notes.title, notes.status, notes.textState, message = "")
+    NoteEditor(notes, note, enabled = true, writable = true, beside = false, NoteActions())
+}
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun TrashPreview() = PreviewPage {
+    val items = listOf(Trashed(Samples.plan.version, NOON, Samples.plan), Trashed(Samples.note("Forest/Lost.md").version, NOON, null))
+    TrashList(items, purging = null, enabled = true, send = {})
+}
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun RemovalPreview() = PreviewPage {
+    val project = requireNotNull(Samples.forest.description("Forest"))
+    RemovalDialog(Removing(project, Samples.forest.impact(project.version.noteId)), enabled = true, send = {})
+}
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun AppearancePreview() = PreviewPage {
+    val scope = rememberCoroutineScope()
+    AppearanceSection(remember { AppearancePreferences(DefaultPreferences, scope) })
+}
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun ComponentsPreview() = PreviewPage {
+    Column(Modifier.padding(bottom = Space.l), verticalArrangement = Arrangement.spacedBy(Space.m)) {
+        ScreenTopBar("Projects", enabled = true, back = {})
+        PageTitle("Inbox", count = 3)
+        Banner("File modified on disk", inset, tone = Tone.ATTENTION)
+        Banner("Write failed", inset, tone = Tone.DANGER)
+        Row(inset, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+            PriorityBadge(Priority.HIGH, "high priority")
+            PriorityBadge(Priority.MEDIUM, "medium priority")
+            PriorityBadge(Priority.LOW, "low priority")
+            StatusPill("Draft saved", iconRes = R.drawable.write)
+        }
+        EmptyState(R.drawable.inbox, "Everything is triaged", subtitle = "Capture a new thought here.")
+    }
+}
+
+/** 15 April 2026 at noon in Greenwich: almost everywhere the same day. */
+private const val NOON = 1_776_254_400_000
+
+private object DefaultPreferences : DataStore<Preferences> {
+    override val data = flowOf(emptyPreferences())
+    override suspend fun updateData(transform: suspend (Preferences) -> Preferences) = transform(emptyPreferences())
+}

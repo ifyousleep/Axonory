@@ -22,6 +22,15 @@ JaCoCo counts each module's own JVM tests. The initial limits round measured lin
 
 Coverage measures executed lines. The store contracts still exercise interrupted publication, recovery and conflicting writes. The feature tests cover revision selection and stale project choices. The Android writer tests reopen real files after coalesced edits. Native contracts exercise vault switching, cancellation and pending drafts. These platform tests run separately and do not inflate JVM coverage.
 
+## Pictures of the Android pages
+
+The previews of the stateless pages are compared with pictures in the repository. They use the screenshot test suite of the Android Gradle Plugin, so a preview in Android Studio and its test are the same function. The suite is experimental. If it is withdrawn, the previews stay and only the runner changes.
+
+- The previews and their sample data live in `androidApp/src/screenshotTest`, outside the app. Samples do not depend on the clock, the disk or the language of the machine.
+- One dp is one pixel, which keeps all pictures under 2 MB.
+- Only the macOS job compares them. Letters are drawn differently on other systems, and a tolerance wide enough for that would hide real changes.
+- The vault menu and the bottom sheets have no pictures. Behavior is covered by the screen tests on Robolectric.
+
 ## Swift boundary
 
 The serial queue orders saves, draft checkpoints and shutdown flushing. The Kotlin/ObjC bridge lacks Swift Sendable guarantees. The following exceptions are deliberately local.
