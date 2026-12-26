@@ -1,5 +1,8 @@
 package com.ifyou.axonory.ui
 
+import android.text.InputType
+import android.view.View
+import android.view.inputmethod.EditorInfo
 import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
@@ -11,10 +14,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -32,6 +37,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import com.ifyou.axonory.TestAppStrings
@@ -65,6 +71,7 @@ class ScreenTest {
     @get:Rule val rule = createComposeRule()
     private val threads = Threads()
     private var scale by mutableFloatStateOf(1f)
+    private lateinit var view: View
     private lateinit var back: OnBackPressedDispatcher
     private lateinit var editor: Editor
 
@@ -81,6 +88,7 @@ class ScreenTest {
             TestAppStrings,
         )
         rule.setContent {
+            view = LocalView.current
             back = requireNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
                 AxonoryTheme { Surface { VaultScreen(editor) } }
@@ -125,11 +133,60 @@ class ScreenTest {
         rule.onNodeWithContentDescription("Write").assertIsDisplayed()
     }
 
+    private fun SemanticsNodeInteraction.checkKeyboard(sentences: Boolean, multiline: Boolean = false, action: Int? = null) {
+        performClick()
+        rule.runOnIdle {
+            val info = EditorInfo()
+            requireNotNull(view.onCreateInputConnection(info))
+            val caps =
+                InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+            assertEquals(if (sentences) InputType.TYPE_TEXT_FLAG_CAP_SENTENCES else 0, info.inputType and caps)
+            if (action != null) assertEquals(action, info.imeOptions and EditorInfo.IME_MASK_ACTION)
+            assertEquals(multiline, info.inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0)
+            if (!sentences) assertEquals(0, info.inputType and InputType.TYPE_TEXT_FLAG_AUTO_CORRECT)
+        }
+    }
+
+    @Test fun vaultNameKeepsNextAction() {
+        tap("Create new")
+        rule.onNode(hasSetTextAction()).checkKeyboard(sentences = true, action = EditorInfo.IME_ACTION_NEXT)
+    }
+
+    @Test fun plainNotePathKeepsDoneAction() {
+        openExample()
+        rule.runOnIdle { editor.forms.createNote() }
+        settle()
+        rule.onNode(hasSetTextAction()).checkKeyboard(sentences = false, action = EditorInfo.IME_ACTION_DONE)
+    }
+
+    @Test fun taskTitleAndPathRequestDifferentKeyboards() {
+        openExample()
+        rule.runOnIdle { editor.forms.propose(FormKind.Task) }
+        settle()
+        rule.onNodeWithText("Title").checkKeyboard(sentences = true)
+        rule.onNodeWithText("Path from root").checkKeyboard(sentences = false)
+    }
+
+    @Test fun reviewTitleAndFilenameRequestDifferentKeyboards() {
+        openExample()
+        val id = editor.session.board!!.inbox.first().expected.noteId
+        rule.runOnIdle { editor.navigator.openEntry(id) }
+        settle()
+        rule.onNodeWithText("Title").checkKeyboard(sentences = true)
+        rule.onNodeWithText("Title").performTextInput("саженцы")
+        rule.onNodeWithText("Filename").checkKeyboard(sentences = false)
+    }
+
     @Test fun thoughtGoesToTheInbox() {
         openExample()
         rule.onNodeWithContentDescription("Write").performClick()
         rule.onNodeWithText("Add to Inbox").assertIsNotEnabled()
-        rule.onNodeWithContentDescription("Thought").performTextInput("Купить лейку")
+        val thought = rule.onNodeWithContentDescription("Thought")
+        thought.checkKeyboard(sentences = true, multiline = true)
+        thought.performTextInput("draft")
+        thought.performTextClearance()
+        rule.onNodeWithText("Add to Inbox").assertIsNotEnabled()
+        thought.performTextInput("Купить лейку")
         tap("Add to Inbox")
         rule.onNodeWithText("Купить лейку").assertIsDisplayed()
         assertNull(editor.inbox.thought)
@@ -164,7 +221,7 @@ class ScreenTest {
         rule.onNode(hasText("Status not recognized", substring = true) and hasClickAction()).performClick()
         settle()
         assertEquals("Спор.md", editor.notes.document?.id?.path)
-        rule.onNode(hasSetTextAction()).assertTextContains("Текст")
+        rule.onNode(hasSetTextAction()).assertTextContains("Текст").checkKeyboard(sentences = true, multiline = true)
     }
 
     @Test fun taskCardShowsPendingImmediatelyAndAcceptsRapidPriorityChange() {
@@ -386,13 +443,14 @@ class ScreenTest {
         rule.runOnIdle { editor.navigator.open("Fast.md") }
         settle()
         val field = rule.onNode(hasSetTextAction())
-        field.performTextInput("Alpha ")
-        field.performTextInput("Beta ")
-        field.performTextInput("Gamma")
+        field.checkKeyboard(sentences = true, multiline = true)
+        field.performTextInput("пример. ")
+        field.performTextInput("lowercase\n")
+        field.performTextInput("`val x`")
         // Press Save immediately without settling intermediate draft checkpoints.
         rule.onNode(hasText("Save") and hasClickAction()).performClick()
         settle()
         val saved = (editor.session.storage as WorkingBrowser).open("Fast.md").body
-        assertEquals("Alpha Beta Gamma", saved)
+        assertEquals("пример. lowercase\n`val x`", saved)
     }
 }

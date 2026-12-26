@@ -44,6 +44,8 @@ import com.ifyou.axonory.designsystem.Panel
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.aboveBar
 import com.ifyou.axonory.designsystem.path
+import com.ifyou.axonory.designsystem.pathKeyboard
+import com.ifyou.axonory.designsystem.proseKeyboard
 import com.ifyou.axonory.designsystem.reading
 import com.ifyou.axonory.inbox.Review
 import com.ifyou.axonory.knowledge.Priority
@@ -228,6 +230,7 @@ private fun ReviewPage(state: ReviewState, enabled: Boolean, actions: ReviewActi
                     { text -> edit { it.copy(title = text) } },
                     Modifier.fillMaxWidth(),
                     enabled = enabled,
+                    keyboardOptions = proseKeyboard,
                     label = { Text(stringResource(R.string.inbox_title_label)) },
                     singleLine = true,
                     shape = MaterialTheme.shapes.medium,
@@ -248,6 +251,7 @@ private fun ReviewPage(state: ReviewState, enabled: Boolean, actions: ReviewActi
                         state.name, { text -> edit { it.copy(name = text.ifEmpty { null }) } },
                         Modifier.fillMaxWidth(), enabled = enabled, label = { Text(stringResource(R.string.inbox_filename_label)) },
                         singleLine = true, shape = MaterialTheme.shapes.medium,
+                        keyboardOptions = pathKeyboard,
                         isError = flaw != null, supportingText = flaw?.let { { Text(it) } },
                     )
                 }

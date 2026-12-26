@@ -38,6 +38,7 @@ import com.ifyou.axonory.designsystem.LocalEditorFontSize
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.aboveBar
 import com.ifyou.axonory.designsystem.end
+import com.ifyou.axonory.designsystem.proseKeyboard
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 
@@ -113,6 +114,7 @@ internal fun NoteTextArea(notes: NoteController, note: OpenNote, writable: Boole
                 BasicTextField(
                     state = textFieldState,
                     modifier = padModifier,
+                    keyboardOptions = proseKeyboard,
                     readOnly = !writable,
                     onTextLayout = { getResult -> layout.value = getResult() },
                     outputTransformation = transformation,

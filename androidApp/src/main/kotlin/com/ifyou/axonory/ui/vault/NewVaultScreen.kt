@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -21,7 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -30,6 +28,7 @@ import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Panel
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.aboveBar
+import com.ifyou.axonory.designsystem.proseKeyboard
 import com.ifyou.axonory.ui.common.ScreenTopBar
 import com.ifyou.axonory.vault.FolderNames
 
@@ -64,7 +63,7 @@ internal fun NewVaultScreen(name: String, copy: Boolean, busy: Boolean, change: 
                 shape = MaterialTheme.shapes.medium,
                 isError = problem != null,
                 supportingText = { problem?.let { Text(it) } },
-                keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
+                keyboardOptions = proseKeyboard.copy(imeAction = ImeAction.Next),
                 keyboardActions = KeyboardActions { if (ready) choose() },
             )
             val folderSuffix = if (value.isEmpty() || problem != null) "" else " \"$value\""

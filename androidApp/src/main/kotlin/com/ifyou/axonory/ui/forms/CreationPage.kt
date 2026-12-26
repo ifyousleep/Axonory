@@ -34,6 +34,8 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.aboveBar
+import com.ifyou.axonory.designsystem.pathKeyboard
+import com.ifyou.axonory.designsystem.proseKeyboard
 import com.ifyou.axonory.forms.Filling
 import com.ifyou.axonory.forms.Form
 import com.ifyou.axonory.forms.FormKind
@@ -180,6 +182,7 @@ internal fun CreationPage(
                     form.title, { text -> actions.edit { it.copy(title = text) } }, Modifier.fillMaxWidth(),
                     enabled = enabled, singleLine = true,
                     shape = MaterialTheme.shapes.medium,
+                    keyboardOptions = proseKeyboard,
                     label = { Text(stringResource(if (task || note) R.string.inbox_title_label else R.string.vault_name_label)) },
                     isError = flaws.title != null, supportingText = flaws.title?.let { { Text(it.text) } },
                 )
@@ -197,6 +200,7 @@ internal fun CreationPage(
                     form.name, { text -> actions.edit { it.copy(custom = text) } }, Modifier.fillMaxWidth(),
                     enabled = enabled, singleLine = true,
                     shape = MaterialTheme.shapes.medium,
+                    keyboardOptions = pathKeyboard,
                     label = { Text(stringResource(R.string.form_path_label)) },
                     isError = flaws.file != null, supportingText = flaws.file?.let { { Text(it.text) } },
                 )
