@@ -6,7 +6,7 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -71,7 +71,7 @@ internal fun VaultHome(
         VaultChoices(editor, actions, appearance) { menu = false }
     }
     val managed = store is WorkingBrowser
-    val rail = currentWindowAdaptiveInfo().windowSizeClass
+    val rail = currentWindowAdaptiveInfoV2().windowSizeClass
         .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
     val bar = managed && !rail
     Row(Modifier.fillMaxSize()) {

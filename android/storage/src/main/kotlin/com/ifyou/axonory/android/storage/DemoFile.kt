@@ -1,8 +1,11 @@
 package com.ifyou.axonory.android.storage
 
 import android.content.Context
-import com.ifyou.axonory.storage.*
-import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.storage.EditingSession
+import com.ifyou.axonory.storage.Note
+import com.ifyou.axonory.storage.NoteFile
+import com.ifyou.axonory.storage.Recovery
+import com.ifyou.axonory.storage.SaveResult
 import java.io.File
 import java.nio.charset.CharacterCodingException
 import java.nio.file.Files

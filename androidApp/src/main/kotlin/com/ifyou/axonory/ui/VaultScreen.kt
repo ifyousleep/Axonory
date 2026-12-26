@@ -9,7 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -107,7 +107,7 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
     val lists = key(editor.session.own?.identity) { rememberSaveableStateHolder() }
     val back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     var pressed by remember { mutableStateOf(false) }
-    val windowSizeClass = currentWindowAdaptiveInfo().windowSizeClass
+    val windowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass
     val tall = windowSizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
     val wide = windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
     // Each screen decides what stands above the system bar at the bottom. The keyboard shortens all of them.
@@ -135,7 +135,7 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
             place?.route == Route.Trash -> ScreenKey.Trash
             doc != null -> ScreenKey.NoteEditor(doc.id.path, editor.notes.opened)
             entry != null -> ScreenKey.Review(entry)
-            projectOpen -> ScreenKey.Project(place?.project)
+            projectOpen -> ScreenKey.Project(place.project)
             else -> ScreenKey.Home
         }
         val backStack = remember(projectOpen, place?.project, panes, active) {
