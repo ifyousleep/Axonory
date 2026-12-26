@@ -51,69 +51,57 @@ internal fun highlightMarkdown(raw: String, palette: MarkdownHighlightPalette): 
         )
     }
 
-    // Line-based styles: headings, checklists, bullets.
+    appendLineSpans(raw, bodyStart, palette, spans)
+    appendInlineSpans(raw, bodyStart, palette, spans)
+    return spans
+}
+
+private fun appendLineSpans(raw: String, bodyStart: Int, palette: MarkdownHighlightPalette, spans: MutableList<MarkdownSpan>) {
     var lineStart = bodyStart
     while (lineStart < raw.length) {
         val lineEnd = raw.indexOf('\n', lineStart).let { if (it < 0) raw.length else it }
         val line = raw.substring(lineStart, lineEnd)
         val heading = HEADING_REGEX.find(line)
-        if (heading != null) {
-            val markerEnd = lineStart + heading.groupValues[1].length
-            spans += MarkdownSpan(SpanStyle(color = palette.muted, fontWeight = FontWeight.Medium), lineStart, markerEnd)
-            spans += MarkdownSpan(SpanStyle(color = palette.accent, fontWeight = FontWeight.SemiBold), markerEnd, lineEnd)
-        } else {
-            val task = TASK_REGEX.find(line)
-            if (task != null) {
+        val task = if (heading == null) TASK_REGEX.find(line) else null
+        val bullet = if (heading == null && task == null) BULLET_REGEX.find(line) else null
+        when {
+            heading != null -> {
+                val markerEnd = lineStart + heading.groupValues[1].length
+                spans += MarkdownSpan(SpanStyle(color = palette.muted, fontWeight = FontWeight.Medium), lineStart, markerEnd)
+                spans += MarkdownSpan(SpanStyle(color = palette.accent, fontWeight = FontWeight.SemiBold), markerEnd, lineEnd)
+            }
+
+            task != null -> {
                 spans += MarkdownSpan(
                     SpanStyle(color = palette.accent, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium),
                     lineStart + task.range.first,
                     lineStart + task.range.last + 1,
                 )
-            } else {
-                val bullet = BULLET_REGEX.find(line)
-                if (bullet != null) {
-                    spans += MarkdownSpan(
-                        SpanStyle(color = palette.accent, fontWeight = FontWeight.Bold),
-                        lineStart + bullet.range.first,
-                        lineStart + bullet.range.last + 1,
-                    )
-                }
+            }
+
+            bullet != null -> {
+                spans += MarkdownSpan(
+                    SpanStyle(color = palette.accent, fontWeight = FontWeight.Bold),
+                    lineStart + bullet.range.first,
+                    lineStart + bullet.range.last + 1,
+                )
             }
         }
         lineStart = lineEnd + 1
     }
+}
 
-    // Inline styles within body.
-    for (match in CODE_REGEX.findAll(raw, bodyStart)) {
-        spans += MarkdownSpan(
-            SpanStyle(fontFamily = FontFamily.Monospace, background = palette.codeBackground),
-            match.range.first,
-            match.range.last + 1,
-        )
-    }
-    for (match in WIKI_LINK_REGEX.findAll(raw, bodyStart)) {
-        spans += MarkdownSpan(
-            SpanStyle(color = palette.link, textDecoration = TextDecoration.Underline),
-            match.range.first,
-            match.range.last + 1,
-        )
-    }
-    for (match in BOLD_REGEX.findAll(raw, bodyStart)) {
-        spans += MarkdownSpan(
-            SpanStyle(fontWeight = FontWeight.Bold),
-            match.range.first,
-            match.range.last + 1,
-        )
-    }
-    for (match in ITALIC_REGEX.findAll(raw, bodyStart)) {
-        spans += MarkdownSpan(
-            SpanStyle(fontStyle = FontStyle.Italic),
-            match.range.first,
-            match.range.last + 1,
-        )
-    }
+private fun appendInlineSpans(raw: String, bodyStart: Int, palette: MarkdownHighlightPalette, spans: MutableList<MarkdownSpan>) {
+    appendRegexSpans(raw, bodyStart, CODE_REGEX, SpanStyle(fontFamily = FontFamily.Monospace, background = palette.codeBackground), spans)
+    appendRegexSpans(raw, bodyStart, WIKI_LINK_REGEX, SpanStyle(color = palette.link, textDecoration = TextDecoration.Underline), spans)
+    appendRegexSpans(raw, bodyStart, BOLD_REGEX, SpanStyle(fontWeight = FontWeight.Bold), spans)
+    appendRegexSpans(raw, bodyStart, ITALIC_REGEX, SpanStyle(fontStyle = FontStyle.Italic), spans)
+}
 
-    return spans
+private fun appendRegexSpans(raw: String, startIndex: Int, regex: Regex, style: SpanStyle, spans: MutableList<MarkdownSpan>) {
+    for (match in regex.findAll(raw, startIndex)) {
+        spans += MarkdownSpan(style, match.range.first, match.range.last + 1)
+    }
 }
 
 /**
