@@ -45,7 +45,6 @@
     <string name="vault_default_name">My Notes</string>
     <string name="vault_choose_cd">Choose vault</string>
     <string name="vault_new_thought_cd">New thought</string>
-    <string name="vault_select_note_prompt">Select a note from the list</string>
     <string name="vault_files_desc">All folders and Markdown files</string>
     <string name="vault_trash">Trash</string>
     <string name="vault_trash_desc">Deleted notes, tasks, and projects</string>

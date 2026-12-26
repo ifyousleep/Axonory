@@ -67,7 +67,7 @@ style:
   WildcardImport:
     active: false
   NewLineAtEndOfFile:
-    active: false
+    active: true
   DestructuringDeclarationWithTooManyEntries:
     active: false
   ThrowsCount:
@@ -91,7 +91,7 @@ style:
   SpacingAfterPackageAndImports:
     active: false
   TrailingWhitespace:
-    active: false
+    active: true
   OptionalAbstractKeyword:
     active: false
   UnusedParameter:

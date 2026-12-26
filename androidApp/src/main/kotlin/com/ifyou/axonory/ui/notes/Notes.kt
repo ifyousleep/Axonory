@@ -65,7 +65,7 @@ internal fun LazyListScope.notes(editor: Editor, focus: FocusRequester) {
             editor.session.files.isEmpty() -> EmptyState(
                 R.drawable.folder,
                 stringResource(R.string.notes_empty_folder),
-                if (editor.session.own != null) stringResource(R.string.notes_empty_folder_add).trim() else null,
+                subtitle = if (editor.session.own != null) stringResource(R.string.notes_empty_folder_add).trim() else null,
             )
         }
     }

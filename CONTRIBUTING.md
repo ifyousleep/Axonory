@@ -55,3 +55,11 @@ Axonory enforces module and layer boundaries via the Gradle task `checkBoundarie
 - Keep changes focused and well-tested.
 - Follow the [Pull Request Template](.github/PULL_REQUEST_TEMPLATE.md).
 - Be respectful and follow our [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Source hygiene and JVM coverage
+
+Run `python3 scripts/format.py` from the repository root to check trailing whitespace and final newlines in tracked Kotlin and Swift files. Use `--write` to normalize them and review the diff, especially multiline literals.
+
+Run `./gradlew -Pcoverage coreCoverage` to produce per-module JaCoCo HTML and XML under `build/reports/jacoco/coreCoverage/`. CI uploads these reports. Each report counts only the module's own JVM tests. It excludes coverage from downstream modules, native tests and Android tests.
+
+Initial line coverage on 2026-12-26 was 92/157 for domain, 446/524 for application, 1340/1370 for data, 1149/1219 for presentation and 226/392 for shared.
