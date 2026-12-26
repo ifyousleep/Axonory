@@ -23,19 +23,6 @@ private final class SerialWrites: @unchecked Sendable {
     }
 }
 
-/// Only the newest draft waits for the disk. Older ones are replaced before they are written.
-private final class PendingDraft: Sendable {
-    typealias Value = (doc: VaultCore.Document, text: String, revision: Int)
-    private let state = OSAllocatedUnfairLock<UncheckedBox<Value>?>(initialState: nil)
-    func put(_ next: Value) { state.withLock { $0 = UncheckedBox(value: next) } }
-    func take() -> Value? {
-        state.withLock { pending in
-            defer { pending = nil }
-            return pending?.value
-        }
-    }
-}
-
 /// Set on one queue and read on another.
 final class Flag: Sendable {
     private let state = OSAllocatedUnfairLock(initialState: false)
@@ -119,7 +106,6 @@ private final class Counter: Sendable {
     /// What the running step has done to the open note before the window knows it. Belongs to the vault queue.
     /// A settled conflict needs no draft any more.
     private let worker: SerialWrites
-    private let pending = PendingDraft()
 
     /// Reading that nobody waits for. Made on the main thread, run on the queue, and nil when it had to make way.
     typealias Idle = (_ go: @escaping () -> Bool) -> (() -> Void)?
@@ -135,7 +121,7 @@ private final class Counter: Sendable {
 
     private let queue: DispatchQueue
     @ObservationIgnored private var revision = 0
-    @ObservationIgnored private var strokes = 0
+    private let strokes = Counter()
     @ObservationIgnored private var slowTask: Task<Void, Never>?
 
     /// VoiceOver says it. Tests listen instead.
@@ -348,6 +334,7 @@ private final class Counter: Sendable {
     ) {
         guard !busy else { return }
         PlainText.finish()
+        _ = strokes.next()
         // A text without edits and without a draft has nothing to lose, even if the disk is out of reach.
         let old = clean && !stored && keeping == .settled ? nil : doc
         let text = draft
@@ -405,7 +392,7 @@ private final class Counter: Sendable {
     func show(_ next: VaultCore.Document?, _ notice: String) {
         doc = next
         draft = next?.initial ?? ""
-        strokes += 1
+        _ = strokes.next()
         state = next.map { EditorState.companion.opened(doc: $0) } ?? EditorState.companion.empty()
         tell(notice)
     }
@@ -430,25 +417,29 @@ private final class Counter: Sendable {
         draft = text
         state = state.typed()
         message = ""
-        if !saving { keep(doc) }  // otherwise the finished save does it
+        keep(doc)
     }
 
     private func keep(_ doc: VaultCore.Document) {
-        strokes += 1
-        state = state.writing()
-        pending.put((doc, draft, strokes))
+        let rev = strokes.next()
+        let text = draft
+        let duringWrite = saving
+        if !duringWrite { state = state.writing() }
         wanted.up = true
-        queue.async { [pending] in
-            guard let next = pending.take() else { return }
-            let ok = self.worker.writes.checkpoint(document: next.doc, text: next.text, duringWrite: false)
-            let stored = next.doc.hasDraft
+        let docBox = UncheckedBox(value: doc)
+        queue.async { [strokes] in
+            guard strokes.value == rev else { return }
+            let target = self.worker.writes.target(document: docBox.value, duringWrite: duringWrite)
+            let ok = self.worker.writes.checkpoint(document: docBox.value, text: text, duringWrite: duringWrite)
+            let stored = target.hasDraft
+            let targetBox = UncheckedBox(value: target)
             DispatchQueue.main.async {
-                guard self.strokes == next.revision else { return }
+                guard strokes.value == rev else { return }
                 self.stored = stored
                 self.follow()
                 self.compare()  // the core may have finished an unconfirmed save
                 if !ok, !self.stuck { self.announce(localized("Draft not saved")) }
-                self.state = ok ? self.state.confirmed(doc: next.doc, clean: self.clean) : self.state.rejected(leaving: false)
+                self.state = ok ? self.state.confirmed(doc: targetBox.value, clean: self.clean) : self.state.rejected(leaving: false)
             }
         }
     }
@@ -461,6 +452,7 @@ private final class Counter: Sendable {
         PlainText.finish()
         guard let doc, !clean, !doc.conflict else { return }
         let text = draft
+        let saveRev = strokes.next()
         saving = true
         state = state.saving()
         perform(
@@ -474,14 +466,16 @@ private final class Counter: Sendable {
                 self.state = self.state.finished(outcome: result, latest: !typed)
                 if result.success {
                     self.doc = result.document
-                    if !typed { self.draft = result.document.initial }
+                    if !typed {
+                        self.draft = result.document.initial
+                        if self.strokes.value != saveRev, !same(self.draft, text), let doc = self.doc { self.keep(doc) }
+                    }
                     self.message = result.reply == .saved && !result.draftLeft ? "" : result.message
                 } else {
                     self.stored = result.document.hasDraft
                     self.follow()
                 }
                 self.announce(result.message)
-                if typed, let doc = self.doc { self.keep(doc) }
             }
         )
     }
@@ -492,6 +486,7 @@ private final class Counter: Sendable {
         PlainText.finish()
         guard let doc else { return }
         let text = draft
+        _ = strokes.next()
         perform(
             { () -> (Outcome, T) in
                 let result = self.worker.writes.resolve(document: doc, text: text, keepMine: keepMine)
