@@ -23,7 +23,9 @@ struct Vaults: View {
     /// Two folders may have the same name.
     private func title(_ id: String) -> String {
         let name = editor.vaults.name(id)
-        guard let link = editor.vaults.links[id], editor.vaults.ids.contains(where: { $0 != id && editor.vaults.name($0) == name }) else { return name }
+        guard let link = editor.vaults.links[id], editor.vaults.ids.contains(where: { $0 != id && editor.vaults.name($0) == name }) else {
+            return name
+        }
         return "\(name) — \(link.shown)"
     }
 }

@@ -1,6 +1,6 @@
-import os
 import SwiftUI
 @preconcurrency import VaultCore
+import os
 
 /// What is known about the newest text and its draft on the disk.
 enum Keeping { case settled, writing, written, restored, failed }
@@ -23,12 +23,17 @@ private final class SerialWrites: @unchecked Sendable {
     }
 }
 
-/** Only the newest draft waits for the disk. Older ones are replaced before they are written. */
+/// Only the newest draft waits for the disk. Older ones are replaced before they are written.
 private final class PendingDraft: Sendable {
     typealias Value = (doc: VaultCore.Document, text: String, revision: Int)
     private let state = OSAllocatedUnfairLock<UncheckedBox<Value>?>(initialState: nil)
     func put(_ next: Value) { state.withLock { $0 = UncheckedBox(value: next) } }
-    func take() -> Value? { state.withLock { defer { $0 = nil }; return $0?.value } }
+    func take() -> Value? {
+        state.withLock {
+            defer { $0 = nil }
+            return $0?.value
+        }
+    }
 }
 
 /// Set on one queue and read on another.
@@ -49,7 +54,7 @@ final class Flag: Sendable {
             _ = turns
             return session
         }
-        set { // the vault queue has nothing to do with the new session yet
+        set {  // the vault queue has nothing to do with the new session yet
             session = newValue
             turns += 1
             seen = newValue.map(Trouble.init)
@@ -98,7 +103,7 @@ final class Flag: Sendable {
 
     /// The vault that the waiting steps belong to. They are dropped with it.
     @ObservationIgnored var vault: String?
-    @ObservationIgnored private var waiting:(() -> Void)?
+    @ObservationIgnored private var waiting: (() -> Void)?
     /// What the running step has done to the open note before the window knows it. Belongs to the vault queue.
     /// A settled conflict needs no draft any more.
     private let worker: SerialWrites
@@ -106,7 +111,7 @@ final class Flag: Sendable {
 
     /// Reading that nobody waits for. Made on the main thread, run on the queue, and nil when it had to make way.
     typealias Idle = (_ go: @escaping () -> Bool) -> (() -> Void)?
-    @ObservationIgnored private var idler:(() -> Idle?)?
+    @ObservationIgnored private var idler: (() -> Idle?)?
     @ObservationIgnored private var idles = 0
     @ObservationIgnored private var idling = false
     /// Somebody waits for the queue.
@@ -120,16 +125,18 @@ final class Flag: Sendable {
     @ObservationIgnored private var slowTask: Task<Void, Never>?
 
     /// VoiceOver says it. Tests listen instead.
-    @ObservationIgnored var speaks:(String) -> Void = { AccessibilityNotification.Announcement($0).post() }
+    @ObservationIgnored var speaks: (String) -> Void = { AccessibilityNotification.Announcement($0).post() }
     @ObservationIgnored private var spoken = false
-    @ObservationIgnored private var quitting:NSObjectProtocol?
+    @ObservationIgnored private var quitting: NSObjectProtocol?
 
     /// Tests run a queue of their own by hand.
     init(_ queue: DispatchQueue = DispatchQueue(label: "vault", qos: .userInitiated)) {
         self.queue = queue
         worker = SerialWrites(queue)
-        quitting = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
-                                               object: nil, queue: nil) { [queue, wanted] _ in
+        quitting = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification,
+            object: nil, queue: nil
+        ) { [queue, wanted] _ in
             wanted.up = true
             queue.sync {}
         }
@@ -148,7 +155,7 @@ final class Flag: Sendable {
     private func compare() {
         let next = same(draft, doc?.body ?? "")
         if next != clean { clean = next }
-        if next, unsaved != nil, doc?.conflict != true { state = state.clearFailure() } // nothing is left to save
+        if next, unsaved != nil, doc?.conflict != true { state = state.clearFailure() }  // nothing is left to save
     }
 
     /// The core may go on with the same session under another revision or find a conflict in it.
@@ -171,8 +178,10 @@ final class Flag: Sendable {
     // MARK: Queue
 
     /// Leaves the open note alone. Everything that closes or replaces it is a transition.
-    func perform<T>(_ work: @escaping () throws -> T, failed: @escaping () -> Void = {},
-                    apply: @escaping (T) -> Void) {
+    func perform<T>(
+        _ work: @escaping () throws -> T, failed: @escaping () -> Void = {},
+        apply: @escaping (T) -> Void
+    ) {
         guard !busy else { return }
         busy = true
         message = ""
@@ -214,7 +223,7 @@ final class Flag: Sendable {
                     }
                     failBox.value()
                 }
-                if !self.message.isEmpty, !self.spoken { self.announce(self.message) } // the window shows it as text only
+                if !self.message.isEmpty, !self.spoken { self.announce(self.message) }  // the window shows it as text only
                 let next = self.waiting
                 self.waiting = nil
                 if !self.stuck { next?() }
@@ -281,7 +290,8 @@ final class Flag: Sendable {
     /// Runs a step after the choices that are still on their way.
     func afterwards(_ step: @escaping () -> Void) {
         guard busy else { return step() }
-        let from = vault, first = waiting
+        let from = vault
+        let first = waiting
         waiting = {
             guard self.vault == from else { return }
             first?()
@@ -289,12 +299,15 @@ final class Flag: Sendable {
         }
     }
 
-    func transition<T>(_ work: @escaping () throws -> T, failed: @escaping () -> Void = {},
-                       apply: @escaping (T) -> Void) {
+    func transition<T>(
+        _ work: @escaping () throws -> T, failed: @escaping () -> Void = {},
+        apply: @escaping (T) -> Void
+    ) {
         guard !busy else { return }
         PlainText.finish()
         // A text without edits and without a draft has nothing to lose, even if the disk is out of reach.
-        let old = clean && !stored && keeping == .settled ? nil : doc, text = draft
+        let old = clean && !stored && keeping == .settled ? nil : doc
+        let text = draft
         var kept = old == nil
         func settle() {
             guard kept, let old else { return }
@@ -303,11 +316,21 @@ final class Flag: Sendable {
             follow()
             compare()
         }
-        perform({
-            if let old, !self.worker.writes.checkpoint(document: old, text: text, duringWrite: false) { throw DraftError() }
-            kept = true
-            return try work()
-        }, failed: { settle(); failed() }) { settle(); apply($0) }
+        perform(
+            {
+                if let old, !self.worker.writes.checkpoint(document: old, text: text, duringWrite: false) { throw DraftError() }
+                kept = true
+                return try work()
+            },
+            failed: {
+                settle()
+                failed()
+            },
+            apply: {
+                settle()
+                apply($0)
+            }
+        )
     }
 
     /// The last chance to write the newest text. Waits for the vault queue, never for the main one,
@@ -316,7 +339,8 @@ final class Flag: Sendable {
         PlainText.finish()
         // A clean text may still have a draft on the disk, which would bring the old edits back.
         guard let doc, !clean || saving || stuck || stored || keeping == .writing else { return true }
-        let text = draft, late = busy
+        let text = draft
+        let late = busy
         wanted.up = true
         let ok = queue.sync { () -> Bool in
             worker.writes.checkpoint(document: doc, text: text, duringWrite: late)
@@ -360,7 +384,7 @@ final class Flag: Sendable {
         draft = text
         state = state.typed()
         message = ""
-        if !saving { keep(doc) } // otherwise the finished save does it
+        if !saving { keep(doc) }  // otherwise the finished save does it
     }
 
     private func keep(_ doc: VaultCore.Document) {
@@ -370,19 +394,20 @@ final class Flag: Sendable {
         wanted.up = true
         queue.async { [pending] in
             guard let next = pending.take() else { return }
-            let ok = self.worker.writes.checkpoint(document: next.doc, text: next.text, duringWrite: false), stored = next.doc.hasDraft
+            let ok = self.worker.writes.checkpoint(document: next.doc, text: next.text, duringWrite: false)
+            let stored = next.doc.hasDraft
             DispatchQueue.main.async {
                 guard self.strokes == next.revision else { return }
                 self.stored = stored
                 self.follow()
-                self.compare() // the core may have finished an unconfirmed save
+                self.compare()  // the core may have finished an unconfirmed save
                 if !ok, !self.stuck { self.announce(localized("Draft not saved")) }
                 self.state = ok ? self.state.confirmed(doc: next.doc, clean: self.clean) : self.state.rejected(leaving: false)
             }
         }
     }
 
-    func retry() { transition({}) { self.announce(localized("Draft saved")) } }
+    func retry() { transition({}, apply: { self.announce(localized("Draft saved")) }) }
 
     /// Around is read on the queue after the save, applied comes before the window learns about the text.
     func save<T>(around: @escaping () -> T, applied: @escaping (Outcome, T) -> Void) {
@@ -392,24 +417,27 @@ final class Flag: Sendable {
         let text = draft
         saving = true
         state = state.saving()
-        perform({ () -> (Outcome, T) in
-            let result = self.worker.writes.save(document: doc, text: text)
-            return (result, around())
-        }) { result, lists in
-            let typed = !self.draft.utf8.elementsEqual(text.utf8)
-            applied(result, lists)
-            self.state = self.state.finished(outcome: result, latest: !typed)
-            if result.success {
-                self.doc = result.document
-                if !typed { self.draft = result.document.initial }
-                self.message = result.reply == .saved && !result.draftLeft ? "" : result.message
-            } else {
-                self.stored = result.document.hasDraft
-                self.follow()
+        perform(
+            { () -> (Outcome, T) in
+                let result = self.worker.writes.save(document: doc, text: text)
+                return (result, around())
+            },
+            apply: { result, lists in
+                let typed = !self.draft.utf8.elementsEqual(text.utf8)
+                applied(result, lists)
+                self.state = self.state.finished(outcome: result, latest: !typed)
+                if result.success {
+                    self.doc = result.document
+                    if !typed { self.draft = result.document.initial }
+                    self.message = result.reply == .saved && !result.draftLeft ? "" : result.message
+                } else {
+                    self.stored = result.document.hasDraft
+                    self.follow()
+                }
+                self.announce(result.message)
+                if typed, let doc = self.doc { self.keep(doc) }
             }
-            self.announce(result.message)
-            if typed, let doc = self.doc { self.keep(doc) }
-        }
+        )
     }
 
     /// One of the two ways out of a conflict. The choice itself decides about the draft.
@@ -418,16 +446,19 @@ final class Flag: Sendable {
         PlainText.finish()
         guard let doc else { return }
         let text = draft
-        perform({ () -> (Outcome, T) in
-            let result = self.worker.writes.resolve(document: doc, text: text, keepMine: keepMine)
-            return (result, around())
-        }) { result, lists in
-            applied(result, lists)
-            if !result.success {
-                self.message = result.message
-                self.state = self.state.settled(outcome: result, copied: keepMine ? text : nil)
+        perform(
+            { () -> (Outcome, T) in
+                let result = self.worker.writes.resolve(document: doc, text: text, keepMine: keepMine)
+                return (result, around())
+            },
+            apply: { result, lists in
+                applied(result, lists)
+                if !result.success {
+                    self.message = result.message
+                    self.state = self.state.settled(outcome: result, copied: keepMine ? text : nil)
+                }
+                self.announce(result.message)
             }
-            self.announce(result.message)
-        }
+        )
     }
 }

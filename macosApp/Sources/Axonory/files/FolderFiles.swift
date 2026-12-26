@@ -29,8 +29,10 @@ struct FolderLink: Codable, Equatable {
         let known = URL(fileURLWithPath: path, isDirectory: true)
         var stale = false
         guard !fs.fileExists(atPath: known.appendingPathComponent(service).path), let bookmark,
-              let moved = try? URL(resolvingBookmarkData: bookmark, options: [.withoutUI, .withoutMounting],
-                                   relativeTo: nil, bookmarkDataIsStale: &stale) else { return known }
+            let moved = try? URL(
+                resolvingBookmarkData: bookmark, options: [.withoutUI, .withoutMounting],
+                relativeTo: nil, bookmarkDataIsStale: &stale)
+        else { return known }
         return moved
     }
 
@@ -84,17 +86,22 @@ final class FolderFiles: NSObject, WorkingFiles, StampedFiles, BatchFiles {
         var above = parent
         while above.path != "/" {
             guard !fs.fileExists(atPath: above.appendingPathComponent(service).path) else {
-                throw Refusal(text: localized("This location is inside vault “%@”. Open it or choose another folder.", above.lastPathComponent))
+                throw Refusal(
+                    text: localized("This location is inside vault “%@”. Open it or choose another folder.", above.lastPathComponent))
             }
             above.deleteLastPathComponent()
         }
         let fresh = Darwin.mkdir(target.path, 0o755) == 0
         if !fresh {
-            guard errno == EEXIST else { throw Refusal(text: localized("Could not create folder “%@”. Check permissions for the selected location.", name)) }
+            guard errno == EEXIST else {
+                throw Refusal(text: localized("Could not create folder “%@”. Check permissions for the selected location.", name))
+            }
             let left = (try? fs.contentsOfDirectory(atPath: target.path))?.filter { $0 != ".DS_Store" }
             guard left == [] else {
-                throw Refusal(text: left?.contains(service) == true ? localized("An Axonory vault already exists here. Choose “Open Existing”.")
-                    : localized("“%@” already exists here. Change the name or choose another location.", name))
+                throw Refusal(
+                    text: left?.contains(service) == true
+                        ? localized("An Axonory vault already exists here. Choose “Open Existing”.")
+                        : localized("“%@” already exists here. Change the name or choose another location.", name))
             }
         }
         let id = UUID().uuidString.lowercased()
@@ -108,8 +115,12 @@ final class FolderFiles: NSObject, WorkingFiles, StampedFiles, BatchFiles {
             return (vault, target, try result.checked().report)
         } catch {
             // Everything inside is ours: the folder was new or empty a moment ago.
-            if fresh { try? fs.removeItem(at: target) } else {
-                for item in (try? fs.contentsOfDirectory(at: target, includingPropertiesForKeys: nil)) ?? [] { try? fs.removeItem(at: item) }
+            if fresh {
+                try? fs.removeItem(at: target)
+            } else {
+                for item in (try? fs.contentsOfDirectory(at: target, includingPropertiesForKeys: nil)) ?? [] {
+                    try? fs.removeItem(at: item)
+                }
             }
             try? fs.removeItem(at: drafts.appendingPathComponent(id))
             throw error
@@ -119,20 +130,31 @@ final class FolderFiles: NSObject, WorkingFiles, StampedFiles, BatchFiles {
     /// The same files with the same identity. Only a folder made by Axonory is accepted, nothing is written to others.
     static func open(_ url: URL, drafts: URL) throws -> (WorkingVault, URL) {
         guard let path = try? resolved(url), fs.isReadableFile(atPath: path) else {
-            throw Refusal(text: localized("Vault folder unavailable: %@. Reconnect the drive or reopen the folder.", (url.path as NSString).abbreviatingWithTildeInPath))
+            throw Refusal(
+                text: localized(
+                    "Vault folder unavailable: %@. Reconnect the drive or reopen the folder.",
+                    (url.path as NSString).abbreviatingWithTildeInPath))
         }
         let folder = URL(fileURLWithPath: path, isDirectory: true)
-        guard !folder.pathComponents.contains(".Trash") else { throw Refusal(text: localized("Vault folder “%@” is in the Trash. Move it back and reopen it.", folder.lastPathComponent)) }
+        guard !folder.pathComponents.contains(".Trash") else {
+            throw Refusal(text: localized("Vault folder “%@” is in the Trash. Move it back and reopen it.", folder.lastPathComponent))
+        }
         guard fs.fileExists(atPath: folder.appendingPathComponent(service).path) else {
             let inside = (try? fs.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil))?.prefix(1000)
                 .first { fs.fileExists(atPath: $0.appendingPathComponent(service).path) }
-            throw Refusal(text: inside.map { localized("The vault is inside a subfolder. Select “%@” directly.", $0.lastPathComponent) }
-                ?? localized("No Axonory vault found in this folder. To import notes from here, choose “Import Folder Copy…”. The folder was not modified."))
+            throw Refusal(
+                text: inside.map { localized("The vault is inside a subfolder. Select “%@” directly.", $0.lastPathComponent) }
+                    ?? localized(
+                        "No Axonory vault found in this folder. To import notes from here, choose “Import Folder Copy…”. The folder was not modified."
+                    ))
         }
         let shelf = try directory(folder.appendingPathComponent(service).path)
         defer { close(shelf) }
         guard let id = VaultFolder.shared.identity(index: (try? Shelf(fd: shelf, stage: shelf).get(VaultFolder.shared.INDEX)) ?? nil) else {
-            throw Refusal(text: localized("Service folder %@ is corrupted or created by another version. Files were not modified and can still be read with any editor.", service))
+            throw Refusal(
+                text: localized(
+                    "Service folder %@ is corrupted or created by another version. Files were not modified and can still be read with any editor.",
+                    service))
         }
         return (WorkingVault(files: try files(folder, id, drafts)), folder)
     }
@@ -140,7 +162,10 @@ final class FolderFiles: NSObject, WorkingFiles, StampedFiles, BatchFiles {
     private static func files(_ folder: URL, _ id: String, _ drafts: URL) throws -> FolderFiles {
         let root = try directory(folder.path)
         let shelf: Int32
-        do { shelf = try directory(folder.appendingPathComponent(service).path) } catch { close(root); throw error }
+        do { shelf = try directory(folder.appendingPathComponent(service).path) } catch {
+            close(root)
+            throw error
+        }
         return try FolderFiles(root: root, service: shelf, identity: id, drafts: drafts)
     }
 
@@ -148,7 +173,9 @@ final class FolderFiles: NSObject, WorkingFiles, StampedFiles, BatchFiles {
     private static func refuse(_ target: URL, _ drafts: URL) throws {
         let own = drafts.deletingLastPathComponent().standardized.pathComponents.map { $0.lowercased() }
         let chosen = target.standardized.pathComponents.map { $0.lowercased() }
-        guard !own.starts(with: chosen), !chosen.starts(with: own) else { throw Refusal(text: localized("Choose a folder outside Axonory’s internal data.")) }
+        guard !own.starts(with: chosen), !chosen.starts(with: own) else {
+            throw Refusal(text: localized("Choose a folder outside Axonory’s internal data."))
+        }
     }
 
     /// Folders are opened without following links, so the links of the system must be gone from the path.
@@ -177,7 +204,8 @@ final class FolderFiles: NSObject, WorkingFiles, StampedFiles, BatchFiles {
         let path = String(name.dropFirst())
         let fd = try descend(root, Paths.shared.parent(path: path))
         defer { close(fd) }
-        return try work(Shelf(fd: fd, stage: shelf.fd, keeps: true), path.components(separatedBy: "/").last!, !path.lowercased().hasSuffix(".md"))
+        return try work(
+            Shelf(fd: fd, stage: shelf.fd, keeps: true), path.components(separatedBy: "/").last!, !path.lowercased().hasSuffix(".md"))
     }
 
     func fetch(name: String) throws -> FileValue {
@@ -191,7 +219,8 @@ final class FolderFiles: NSObject, WorkingFiles, StampedFiles, BatchFiles {
         if local(name) { return try device.put(name: name, expected: expected, value: value) }
         guard name.hasPrefix("/") else {
             guard value != nil || !VaultFolder.shared.registry(name: name) else { return .conflict }
-            return try shelf.put(name, expected: expected, value: value, limit: VaultFolder.shared.registry(name: name) ? registryLimit : 4194304)
+            return try shelf.put(
+                name, expected: expected, value: value, limit: VaultFolder.shared.registry(name: name) ? registryLimit : 4_194_304)
         }
         return try note(name) { try $0.put($1, expected: expected, value: value, binary: $2) }
     }

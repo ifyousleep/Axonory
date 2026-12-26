@@ -2,7 +2,13 @@ import Foundation
 import VaultCore
 
 /// A new vault may start with a copy of the private one that is open.
-enum Selection { case restore, demo, sample, folder(URL), working(String), create(URL, copy: Bool), open(URL) }
+enum Selection {
+    case restore, demo, sample
+    case folder(URL)
+    case working(String)
+    case create(URL, copy: Bool)
+    case open(URL)
+}
 
 /// An opened vault. The key is its UUID, or "demo" for the bundled notes.
 struct Connection {
@@ -17,15 +23,18 @@ private let erased = ".deleted"
 /// The only place that makes, opens and removes them. Everything but the last choice runs on the vault queue.
 enum VaultFiles {
     private static func support() throws -> URL {
-        try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
-                                    appropriateFor: nil, create: true)
-            .appendingPathComponent(Bundle.main.bundleIdentifier!, isDirectory: true)
+        try FileManager.default.url(
+            for: .applicationSupportDirectory, in: .userDomainMask,
+            appropriateFor: nil, create: true
+        )
+        .appendingPathComponent(Bundle.main.bundleIdentifier!, isDirectory: true)
     }
 
     private static func privateRoots() throws -> URL {
         let roots = try support().appendingPathComponent("Working")
-        try FileManager.default.createDirectory(at: roots, withIntermediateDirectories: true,
-                                                attributes: [.posixPermissions: 0o700])
+        try FileManager.default.createDirectory(
+            at: roots, withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700])
         close(try directory(roots.path))
         return roots
     }
@@ -44,7 +53,8 @@ enum VaultFiles {
 
     /// Private vaults by UUID.
     static func ids() throws -> [String] {
-        let fs = FileManager.default, roots = try privateRoots()
+        let fs = FileManager.default
+        let roots = try privateRoots()
         // What an interrupted removal has left.
         for name in try fs.contentsOfDirectory(atPath: roots.path) where name.hasSuffix(erased) {
             try? fs.removeItem(at: roots.appendingPathComponent(name))
@@ -77,8 +87,12 @@ enum VaultFiles {
             let (vault, folder) = try FolderFiles.open(url, drafts: locals)
             // Two folders with one identity would share drafts and revisions.
             if let known = links[vault.identity]?.url, !FolderFiles.same(known, folder),
-               let (twin, _) = try? FolderFiles.open(known, drafts: locals), twin.identity == vault.identity {
-                throw Refusal(text: localized("This is a copy of an already connected vault: %@. The copy was not opened or modified.", (known.path as NSString).abbreviatingWithTildeInPath))
+                let (twin, _) = try? FolderFiles.open(known, drafts: locals), twin.identity == vault.identity
+            {
+                throw Refusal(
+                    text: localized(
+                        "This is a copy of an already connected vault: %@. The copy was not opened or modified.",
+                        (known.path as NSString).abbreviatingWithTildeInPath))
             }
             return attach(vault, folder, "")
         case .restore:
@@ -93,7 +107,9 @@ enum VaultFiles {
         }
         if let link = links[key] {
             let (vault, folder) = try FolderFiles.open(link.url, drafts: locals)
-            guard vault.identity == key else { throw Refusal(text: localized("A different vault is now at %@. Reopen the intended folder.", link.shown)) }
+            guard vault.identity == key else {
+                throw Refusal(text: localized("A different vault is now at %@. Reopen the intended folder.", link.shown))
+            }
             return attach(vault, folder, "")
         }
         guard UUID(uuidString: key)?.uuidString.lowercased() == key else { throw CocoaError(.fileReadUnknown) }
@@ -135,12 +151,15 @@ enum VaultFiles {
 
     /// A vault in a folder is only forgotten. Its files are never touched, its drafts wait on this Mac.
     static func remove(_ loss: VaultLoss) throws -> [String] {
-        if loss.link == nil { try erase(loss.id) } else {
+        if loss.link == nil {
+            try erase(loss.id)
+        } else {
             var links = FolderLink.all()
             links[loss.id] = nil
             FolderLink.store(links)
             // It has the words of the notes and can be made again. Drafts exist nowhere else.
-            try? FileManager.default.removeItem(at: folderDrafts().appendingPathComponent(loss.id).appendingPathComponent(VaultFolder.shared.COPY))
+            try? FileManager.default.removeItem(
+                at: folderDrafts().appendingPathComponent(loss.id).appendingPathComponent(VaultFolder.shared.COPY))
         }
         return try ids()
     }
@@ -148,7 +167,8 @@ enum VaultFiles {
     /// A private vault disappears at once or not at all, never by halves.
     private static func erase(_ id: String) throws {
         guard UUID(uuidString: id)?.uuidString.lowercased() == id else { throw CocoaError(.fileNoSuchFile) }
-        let roots = try privateRoots(), gone = roots.appendingPathComponent(id + erased)
+        let roots = try privateRoots()
+        let gone = roots.appendingPathComponent(id + erased)
         try FileManager.default.moveItem(at: roots.appendingPathComponent(id), to: gone)
         try? FileManager.default.removeItem(at: gone)
     }

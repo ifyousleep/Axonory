@@ -61,8 +61,10 @@ import VaultCore
             let working = next.browser as? WorkingBrowser
             let start = Place(route: working == nil ? .folder(Exact("")) : .inbox)
             let place = Place.load(next.key, from: .standard) ?? start
-            return Found(arrival: Arrival(vault: OpenVault(next.key, next.browser), store: working?.store, place: place.core, others: [], atNotes: [],
-                                          whole: false, greeting: arrived))
+            return Found(
+                arrival: Arrival(
+                    vault: OpenVault(next.key, next.browser), store: working?.store, place: place.core, others: [], atNotes: [],
+                    whole: false, greeting: arrived))
         }
 
         private var arrived: String? {
@@ -103,9 +105,11 @@ import VaultCore
     }
 
     func askRemoval(_ id: String) {
-        let link = links[id], open = id == session.vault, name = name(id)
+        let link = links[id]
+        let open = id == session.vault
+        let name = name(id)
         // The draft of the open note is written before anything is counted.
-        writer.transition({ try VaultFiles.loss(id, name: name, link: link, open: open) }) { self.loss = $0 }
+        writer.transition({ try VaultFiles.loss(id, name: name, link: link, open: open) }, apply: { self.loss = $0 })
     }
 
     func remove(_ loss: VaultLoss) {
@@ -115,13 +119,17 @@ import VaultCore
     }
 
     private func erase(_ loss: VaultLoss) {
-        writer.transition({ try VaultFiles.remove(loss) }) { [self] found in
-            VaultFiles.forget(loss)
-            know(found)
-            if loss.open { leave() }
-            writer.message = loss.link.map { localized("Vault disconnected. Files remain in %@.", $0.shown) } ?? localized("Vault deleted")
-            writer.announce(writer.message)
-        }
+        writer.transition(
+            { try VaultFiles.remove(loss) },
+            apply: { [self] found in
+                VaultFiles.forget(loss)
+                know(found)
+                if loss.open { leave() }
+                writer.message =
+                    loss.link.map { localized("Vault disconnected. Files remain in %@.", $0.shown) } ?? localized("Vault deleted")
+                writer.announce(writer.message)
+            }
+        )
     }
 
     private func leave() {

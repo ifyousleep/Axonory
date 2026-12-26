@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import Axonory
 
 private func luminance(_ hex: Int) -> Double {
@@ -18,7 +19,9 @@ private func contrast(_ a: Int, _ b: Int) -> Double {
 /// A tone is a text on its own soft fill and on the window. Increased contrast must raise it.
 @Test func tonesAreReadable() {
     for (tone, soft) in [(Tint.attention, Tint.attentionSoft), (.danger, .dangerSoft)] {
-        for (color, strong, fill, window) in [(tone.light, tone.strongLight, soft.light, 0xECECEC), (tone.dark, tone.strongDark, soft.dark, 0x323232)] {
+        for (color, strong, fill, window) in [
+            (tone.light, tone.strongLight, soft.light, 0xECECEC), (tone.dark, tone.strongDark, soft.dark, 0x323232),
+        ] {
             #expect(contrast(color, fill) >= 4.5)
             #expect(contrast(color, window) >= 4.5)
             #expect(contrast(strong, fill) > contrast(color, fill))

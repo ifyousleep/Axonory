@@ -3,14 +3,18 @@ import VaultCore
 
 /// The shared form with names that Swift does not mix up.
 struct Form: Identifiable {
-    enum Kind { case task, project, note, move(Version) }
+    enum Kind {
+        case task, project, note
+        case move(Version)
+    }
     private var form: VaultCore.Form
     init(_ form: VaultCore.Form) { self.form = form }
     var core: VaultCore.Form { form }
 
     private mutating func set(title: String? = nil, project: String?, priority: Priority?, folder: String? = nil, custom: String?) {
-        form = VaultCore.Form(kind: form.kind, vault: form.vault, id: form.id, title: title ?? form.title, project: project,
-                              priority: priority, folder: folder ?? form.folder, custom: custom, assign: form.assign, path: form.path)
+        form = VaultCore.Form(
+            kind: form.kind, vault: form.vault, id: form.id, title: title ?? form.title, project: project,
+            priority: priority, folder: folder ?? form.folder, custom: custom, assign: form.assign, path: form.path)
     }
 
     var id: String { form.id }

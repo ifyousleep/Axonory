@@ -12,17 +12,20 @@ final class ProjectController {
     init(_ session: Session) {
         (self.session, writer) = (session, session.writer)
         store = CardStore(window: session.window)
-        watch = store.watch(state: { _ in }, label: { [writer] in
-            switch $0 {
-            case is CardLabelSaved: writer.announce(localized("Change saved"))
-            case let unsaved as CardLabelUnsaved:
-                if unsaved.blamed, writer.doc == nil { writer.message = "" } // the source has no place for the reason
-                writer.announce(localized("Change Not Confirmed"))
-            case let assigned as CardLabelAssigned: writer.message = TextsKt.assignedText(project: assigned.project, bare: assigned.bare)
-            case is CardLabelUnassigned: writer.message = TextsKt.NOT_ASSIGNED
-            default: break
-            }
-        })
+        watch = store.watch(
+            state: { _ in },
+            label: { [writer] in
+                switch $0 {
+                case is CardLabelSaved: writer.announce(localized("Change saved"))
+                case let unsaved as CardLabelUnsaved:
+                    if unsaved.blamed, writer.doc == nil { writer.message = "" }  // the source has no place for the reason
+                    writer.announce(localized("Change Not Confirmed"))
+                case let assigned as CardLabelAssigned:
+                    writer.message = TextsKt.assignedText(project: assigned.project, bare: assigned.bare)
+                case is CardLabelUnassigned: writer.message = TextsKt.NOT_ASSIGNED
+                default: break
+                }
+            })
     }
 
     /// The window is gone.

@@ -3,7 +3,9 @@ import SwiftUI
 /// Byte by byte: Swift treats different Unicode forms of one word as equal.
 func same(_ a: String, _ b: String) -> Bool {
     a.utf8.withContiguousStorageIfAvailable { a in
-        b.utf8.withContiguousStorageIfAvailable { b in a.count == b.count && (a.isEmpty || memcmp(a.baseAddress!, b.baseAddress!, a.count) == 0) }
+        b.utf8.withContiguousStorageIfAvailable { b in
+            a.count == b.count && (a.isEmpty || memcmp(a.baseAddress!, b.baseAddress!, a.count) == 0)
+        }
     }.flatMap { $0 } ?? a.utf8.elementsEqual(b.utf8)
 }
 
@@ -85,10 +87,13 @@ struct PlainText: NSViewRepresentable {
 
         private func record(_ view: NSTextView) {
             guard !settling, !view.visibleRect.isInfinite, !view.visibleRect.isNull, let page = parent.page else { return }
-            let end = view.textStorage?.length ?? 0, range = view.selectedRange()
+            let end = view.textStorage?.length ?? 0
+            let range = view.selectedRange()
             let corner = NSPoint(x: 0, y: view.visibleRect.minY + view.textContainerInset.height)
-            page.moved(Mark(start: end - range.location, length: range.length,
-                            top: view.visibleRect.minY > 0 ? end - view.characterIndexForInsertion(at: corner) : nil))
+            page.moved(
+                Mark(
+                    start: end - range.location, length: range.length,
+                    top: view.visibleRect.minY > 0 ? end - view.characterIndexForInsertion(at: corner) : nil))
         }
 
         func dress(_ view: NSTextView) {
@@ -105,16 +110,20 @@ struct PlainText: NSViewRepresentable {
         func restore(_ view: NSTextView) {
             defer { settling = false }
             guard let mark = parent.page?.mark, let layout = view.layoutManager, let container = view.textContainer else { return }
-            let text = view.string as NSString, end = text.length
+            let text = view.string as NSString
+            let end = text.length
             // Another program may have changed the text, and a caret inside of an emoji would break it.
             func whole(_ place: Int) -> Int { place < end ? text.rangeOfComposedCharacterSequence(at: place).location : end }
-            let start = whole(max(0, end - mark.start)), stop = whole(min(end, start + mark.length))
+            let start = whole(max(0, end - mark.start))
+            let stop = whole(min(end, start + mark.length))
             view.setSelectedRange(NSRange(location: start, length: max(0, stop - start)))
             guard let top = mark.top.map({ max(0, end - $0) }), top > 0 else { return }
             // Only what lies above and the page itself. A long text goes on with its lines while nobody waits.
             layout.ensureLayout(forCharacterRange: NSRange(location: 0, length: min(end, top + Self.page)))
-            let line = layout.boundingRect(forGlyphRange: layout.glyphRange(forCharacterRange: NSRange(location: min(top, end), length: 0),
-                                                                          actualCharacterRange: nil), in: container)
+            let line = layout.boundingRect(
+                forGlyphRange: layout.glyphRange(
+                    forCharacterRange: NSRange(location: min(top, end), length: 0),
+                    actualCharacterRange: nil), in: container)
             view.scroll(NSPoint(x: 0, y: line.minY))
         }
     }
@@ -138,7 +147,8 @@ struct PlainText: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll: NSScrollView, view: NSTextView
+        let scroll: NSScrollView
+        let view: NSTextView
         if page == nil {
             scroll = NSTextView.scrollableTextView()
             view = scroll.documentView as! NSTextView
@@ -181,8 +191,9 @@ struct PlainText: NSViewRepresentable {
         context.coordinator.dress(view)
         view.setSelectedRange(NSRange(location: 0, length: 0))
         scroll.contentView.postsBoundsChangedNotifications = true
-        NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.scrolled),
-                                               name: NSView.boundsDidChangeNotification, object: scroll.contentView)
+        NotificationCenter.default.addObserver(
+            context.coordinator, selector: #selector(Coordinator.scrolled),
+            name: NSView.boundsDidChangeNotification, object: scroll.contentView)
         Self.note = view
         DispatchQueue.main.async { [weak view, coordinator = context.coordinator] in if let view { coordinator.restore(view) } }
         return scroll

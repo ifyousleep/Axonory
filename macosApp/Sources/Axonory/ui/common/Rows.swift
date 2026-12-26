@@ -18,7 +18,7 @@ struct ChoiceRow<Value: Equatable, Control: View>: View {
     var body: some View {
         HStack {
             FieldName(title: title)
-            ViewThatFits(in: .horizontal) { // a long project name is shortened
+            ViewThatFits(in: .horizontal) {  // a long project name is shortened
                 control.labelsHidden().fixedSize()
                 control.labelsHidden()
             }
@@ -92,11 +92,13 @@ extension Observable where Self: AnyObject {
 extension Binding {
     /// Lists and pickers may report a choice in the middle of a window update, where nothing may be published.
     @MainActor static func choice(_ get: @escaping @MainActor () -> Value, _ set: @escaping @MainActor (Value) -> Void) -> Binding {
-        _ = get() // the view follows it
-        return Binding(get: get, set: { value in
-            nonisolated(unsafe) let next = value
-            DispatchQueue.main.async { set(next) }
-        })
+        _ = get()  // the view follows it
+        return Binding(
+            get: get,
+            set: { value in
+                nonisolated(unsafe) let next = value
+                DispatchQueue.main.async { set(next) }
+            })
     }
 }
 
@@ -117,7 +119,7 @@ extension Binding {
         guard control.isEnabled != wanted else { return }
         if !wanted, control.window?.firstResponder === control {
             held = true
-            control.window?.makeFirstResponder(nil) // or AppKit hands it to the sidebar, where arrows change the place
+            control.window?.makeFirstResponder(nil)  // or AppKit hands it to the sidebar, where arrows change the place
         }
         set(wanted)
         guard wanted, held else { return }
@@ -151,7 +153,7 @@ struct PopUp: NSViewRepresentable {
 
         @objc func chosen(_ sender: NSPopUpButton) {
             let index = sender.indexOfSelectedItem
-            parent.show(in: sender) // the value changes when the core has confirmed it
+            parent.show(in: sender)  // the value changes when the core has confirmed it
             if index != parent.selected { parent.choose(index) }
         }
     }
@@ -170,7 +172,7 @@ struct PopUp: NSViewRepresentable {
         context.coordinator.parent = self
         if button.itemTitles != titles {
             button.removeAllItems()
-            for title in titles { button.menu?.addItem(withTitle: title, action: nil, keyEquivalent: "") } // twins stay apart
+            for title in titles { button.menu?.addItem(withTitle: title, action: nil, keyEquivalent: "") }  // twins stay apart
         }
         show(in: button)
     }
@@ -224,8 +226,9 @@ struct Segments: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> Control {
-        let control = Control(labels: titles, trackingMode: .selectOne, target: context.coordinator,
-                              action: #selector(Coordinator.chosen))
+        let control = Control(
+            labels: titles, trackingMode: .selectOne, target: context.coordinator,
+            action: #selector(Coordinator.chosen))
         control.setAccessibilityLabel(label)
         if wide { control.segmentDistribution = .fillEqually }
         return control

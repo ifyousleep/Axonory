@@ -3,9 +3,11 @@ import VaultCore
 
 // Measures the core on real files of this Mac: Bench <notes> <rounds>. Works in a folder of its own that is removed afterwards.
 let arguments = CommandLine.arguments.dropFirst().compactMap { Int32($0) }
-let size = arguments.first ?? 1000, rounds = arguments.dropFirst().first ?? 3
+let size = arguments.first ?? 1000
+let rounds = arguments.dropFirst().first ?? 3
 let base = URL(fileURLWithPath: "/private/tmp").appendingPathComponent("axonory-bench-" + UUID().uuidString)
-let drafts = base.appendingPathComponent("private/drafts"), target = base.appendingPathComponent("Большое")
+let drafts = base.appendingPathComponent("private/drafts")
+let target = base.appendingPathComponent("Большое")
 try FileManager.default.createDirectory(at: drafts, withIntermediateDirectories: true)
 
 func run() throws {
@@ -23,7 +25,7 @@ func run() throws {
         try data.write(to: url)
     }
     print("notes: \(size), files: \(bytes / 1024) KiB, rounds: \(rounds). Median and p95, ms")
-    Thread.sleep(forTimeInterval: 3) // files that have just been written are always read again
+    Thread.sleep(forTimeInterval: 3)  // files that have just been written are always read again
     var before = rusage()
     getrusage(RUSAGE_SELF, &before)
     let start = Date()
@@ -31,7 +33,8 @@ func run() throws {
     var after = rusage()
     getrusage(RUSAGE_SELF, &after)
     func cpu(_ u: rusage) -> Int { Int(u.ru_utime.tv_sec + u.ru_stime.tv_sec) }
-    print("CPU: \(cpu(after) - cpu(before)) s of \(Int(Date().timeIntervalSince(start))) s, peak memory: \(after.ru_maxrss / 1048576) MiB")
+    print(
+        "CPU: \(cpu(after) - cpu(before)) s of \(Int(Date().timeIntervalSince(start))) s, peak memory: \(after.ru_maxrss / 1_048_576) MiB")
 }
 
 let result = Result { try run() }

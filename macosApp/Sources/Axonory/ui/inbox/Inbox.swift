@@ -15,7 +15,7 @@ struct ThoughtRow: View {
                     .foregroundStyle(.secondary).lineLimit(1)
             }
         }
-        .frame(maxHeight: 34) // two lines at most: all rows are equally high
+        .frame(maxHeight: 34)  // two lines at most: all rows are equally high
         .padding(.vertical, Space.row).accessibilityElement(children: .combine)
     }
 }
@@ -56,8 +56,15 @@ struct ReviewCard: View {
                 } else {
                     form(task)
                     ViewThatFits(in: .horizontal) {
-                        HStack(spacing: Space.m) { hint; Spacer(minLength: 12); button(task) }
-                        VStack(alignment: .leading, spacing: Space.m) { hint; button(task) }
+                        HStack(spacing: Space.m) {
+                            hint
+                            Spacer(minLength: 12)
+                            button(task)
+                        }
+                        VStack(alignment: .leading, spacing: Space.m) {
+                            hint
+                            button(task)
+                        }
                     }
                 }
             }
@@ -85,7 +92,9 @@ struct ReviewCard: View {
                 }.pickerStyle(.segmented)
             }
             Divider()
-            ChoiceRow(title: localized("Project"), values: editor.projects.receivers.map(Exact?.some), value: review.project, submit: submit) {
+            ChoiceRow(
+                title: localized("Project"), values: editor.projects.receivers.map(Exact?.some), value: review.project, submit: submit
+            ) {
                 Picker("Project", selection: review.project) {
                     if review.wrappedValue.project == nil { Text("Select project").tag(Exact?.none) }
                     ForEach(editor.projects.receivers, id: \.self) { Text(verbatim: $0.text).tag(Exact?.some($0)) }
@@ -95,9 +104,13 @@ struct ReviewCard: View {
             TextRow(title: localized("Title"), text: review.title, submit: submit).focused(column, equals: .detail)
             Divider()
             // Emptying the field returns to the suggested name.
-            TextRow(title: localized("Filename"), text: Binding(get: { editor.inbox.name(for: row) }, set: {
-                review.wrappedValue.name = $0.isEmpty ? nil : $0
-            }), prompt: localized("From title"), submit: submit)
+            TextRow(
+                title: localized("Filename"),
+                text: Binding(
+                    get: { editor.inbox.name(for: row) },
+                    set: {
+                        review.wrappedValue.name = $0.isEmpty ? nil : $0
+                    }), prompt: localized("From title"), submit: submit)
             if let problem = editor.inbox.nameProblem(for: row) { Complaint(text: problem) }
             if task {
                 Divider()
@@ -118,7 +131,9 @@ struct ReviewMenu: View {
     let editor: Editor
 
     private var id: String? {
-        guard editor.session.place?.route == .inbox, editor.session.board != nil, case .card(let id) = editor.session.place?.pick else { return nil }
+        guard editor.session.place?.route == .inbox, editor.session.board != nil, case .card(let id) = editor.session.place?.pick else {
+            return nil
+        }
         return id
     }
 
@@ -129,12 +144,16 @@ struct ReviewMenu: View {
 
     private func item<Value: Equatable>(_ title: String, _ field: WritableKeyPath<Review, Value>, _ value: Value) -> some View {
         let chosen = id.map { editor.inbox.review($0)[keyPath: field] == value } ?? false
-        return Toggle(title, isOn: Binding(get: { chosen }, set: { _ in
-            guard let id else { return }
-            var review = editor.inbox.review(id)
-            review[keyPath: field] = value
-            editor.inbox.reviews[id] = review
-        }))
+        return Toggle(
+            title,
+            isOn: Binding(
+                get: { chosen },
+                set: { _ in
+                    guard let id else { return }
+                    var review = editor.inbox.review(id)
+                    review[keyPath: field] = value
+                    editor.inbox.reviews[id] = review
+                }))
     }
 
     var body: some View {

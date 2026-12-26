@@ -1,8 +1,8 @@
 import SwiftUI
 import VaultCore
 
-private extension Item {
-    var key: Exact { Exact(name) }
+extension Item {
+    fileprivate var key: Exact { Exact(name) }
 }
 
 /// The contents of the sidebar choice.
@@ -11,11 +11,14 @@ struct Middle: View {
     var column: FocusState<Column?>.Binding
 
     private var pick: Binding<Pick?> {
-        let route = editor.session.place?.route // the list the click belongs to
-        return .choice({ editor.session.place?.pick }) { next in
-            guard let route, route == editor.session.place?.route else { return }
-            editor.navigator.go(route, next)
-        }
+        let route = editor.session.place?.route  // the list the click belongs to
+        return .choice(
+            { editor.session.place?.pick },
+            { next in
+                guard let route, route == editor.session.place?.route else { return }
+                editor.navigator.go(route, next)
+            }
+        )
     }
 
     var body: some View {
@@ -37,7 +40,7 @@ struct Middle: View {
                         .focused(column, equals: .list)
                         .onKeyPress(.return) { enter() }
                         .onDeleteCommand { if !editor.asking { editor.trash.ask(editor.deletable) } }
-                        .onKeyPress(keys: [.tab, "\u{19}"]) { press in // Shift turns Tab into the second one
+                        .onKeyPress(keys: [.tab, "\u{19}"]) { press in  // Shift turns Tab into the second one
                             if press.modifiers == .shift {
                                 column.wrappedValue = .sidebar
                                 return .handled
@@ -47,26 +50,44 @@ struct Middle: View {
                             return .handled
                         }
                         .contextMenu(forSelectionType: Pick.self) { picks in
-                            if case .project = editor.session.place?.route, case .card(let id) = picks.first, let note = editor.session.board?.note(id: id) {
+                            if case .project = editor.session.place?.route, case .card(let id) = picks.first,
+                                let note = editor.session.board?.note(id: id)
+                            {
                                 TaskItems(note: note, editor: editor)
                                 Divider()
-                                Button("Delete Task…") { editor.trash.ask(note.version) }.disabled(editor.busy || editor.projects.locks(note))
-                            } else if editor.session.place?.opensText == true, case .card(let id) = picks.first, let note = editor.session.board?.note(id: id) {
+                                Button("Delete Task…") { editor.trash.ask(note.version) }.disabled(
+                                    editor.busy || editor.projects.locks(note))
+                            } else if editor.session.place?.opensText == true, case .card(let id) = picks.first,
+                                let note = editor.session.board?.note(id: id)
+                            {
                                 NoteItems(note: note, editor: editor)
                                 Divider()
-                                Button(note.kind == .project ? localized("Delete Project…") : localized("Delete…")) { editor.trash.ask(note.version) }
-                                    .disabled(editor.busy || editor.projects.locks(note))
-                            } else if editor.session.place?.route == .inbox, case .card(let id) = picks.first, let note = editor.session.board?.note(id: id) {
-                                Button("Delete Entry…") { editor.trash.ask(note.version) }.disabled(editor.busy || editor.projects.locks(note))
+                                Button(note.kind == .project ? localized("Delete Project…") : localized("Delete…")) {
+                                    editor.trash.ask(note.version)
+                                }
+                                .disabled(editor.busy || editor.projects.locks(note))
+                            } else if editor.session.place?.route == .inbox, case .card(let id) = picks.first,
+                                let note = editor.session.board?.note(id: id)
+                            {
+                                Button("Delete Entry…") { editor.trash.ask(note.version) }.disabled(
+                                    editor.busy || editor.projects.locks(note))
                             } else if editor.session.place?.route == .trash, case .card(let id) = picks.first,
-                                      let item = editor.session.trash?.first(where: { $0.version.noteId == id }) {
+                                let item = editor.session.trash?.first(where: { $0.version.noteId == id })
+                            {
                                 TrashItems(item: item, trash: editor.trash, busy: editor.busy)
                             }
-                        } primaryAction: { _ = enter($0.first) }
+                        } primaryAction: {
+                            _ = enter($0.first)
+                        }
                         .overlay {
-                            if editor.session.place?.route == .inbox, editor.session.board?.blank == true { start }
-                            else if editor.session.place?.route == .inbox, editor.session.board != nil, editor.session.lists.inbox.isEmpty { filed }
-                            else if let text = empty { ContentUnavailableView(text.0, systemImage: text.1) }
+                            if editor.session.place?.route == .inbox, editor.session.board?.blank == true {
+                                start
+                            } else if editor.session.place?.route == .inbox, editor.session.board != nil, editor.session.lists.inbox.isEmpty
+                            {
+                                filed
+                            } else if let text = empty {
+                                ContentUnavailableView(text.0, systemImage: text.1)
+                            }
                         }
                 }
             }
@@ -78,7 +99,8 @@ struct Middle: View {
                         Creation(editor: editor)
                     }.help("Create a task, project, or note").disabled(editor.busy)
                     // A tray, because a pencil next to a plus reads as another way to create a note.
-                    Button("New Thought", systemImage: "tray.and.arrow.down") { editor.inbox.composing = true }.help("Capture a thought to Inbox")
+                    Button("New Thought", systemImage: "tray.and.arrow.down") { editor.inbox.composing = true }.help(
+                        "Capture a thought to Inbox")
                 }
             }
         }
@@ -95,7 +117,9 @@ struct Middle: View {
         ContentUnavailableView {
             Label("Vault Ready", systemImage: "checkmark.circle")
         } description: {
-            if let url = editor.session.location { Text(localized("Notes are saved in %@", (url.path as NSString).abbreviatingWithTildeInPath)) }
+            if let url = editor.session.location {
+                Text(localized("Notes are saved in %@", (url.path as NSString).abbreviatingWithTildeInPath))
+            }
         } actions: {
             VStack {
                 Button("Create First Project") { editor.forms.propose(.project) }.buttonStyle(.borderedProminent)
@@ -154,7 +178,7 @@ struct Middle: View {
         } description: {
             Text(failure.reason)
         } actions: {
-            VStack { // side by side they do not fit into the narrowest column
+            VStack {  // side by side they do not fit into the narrowest column
                 if let path = failure.path {
                     Button("Open Note") {
                         editor.navigator.go(.folder(Exact(Paths.shared.parent(path: path))), .note(Exact(path)), focus: .detail)
@@ -168,8 +192,11 @@ struct Middle: View {
 
     /// What the rows look like is read here: SwiftUI makes them later, when the view no longer follows what it reads.
     @ViewBuilder private var rows: some View {
-        let unsaved = editor.writer.clean ? nil : editor.writer.doc, vault = editor.session.vault ?? "", working = editor.session.working
-        let open = editor.writer.doc.map { Exact($0.id.path) }, twins = editor.session.lists.twins
+        let unsaved = editor.writer.clean ? nil : editor.writer.doc
+        let vault = editor.session.vault ?? ""
+        let working = editor.session.working
+        let open = editor.writer.doc.map { Exact($0.id.path) }
+        let twins = editor.session.lists.twins
         switch editor.session.place?.route {
         case .inbox:
             ForEach(editor.session.lists.inbox, id: \.expected.noteId) { row in
@@ -186,12 +213,18 @@ struct Middle: View {
             Section {
                 ForEach(editor.session.lists.loose, id: \.note.version.noteId) { line($0, unsaved, vault) }
             } footer: {
-                Text("Drag a note onto a project or choose one from its menu. The file stays in place.").role(.caption).foregroundStyle(.secondary)
-                    .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+                Text("Drag a note onto a project or choose one from its menu. The file stays in place.").role(.caption).foregroundStyle(
+                    .secondary
+                )
+                .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
             }
         case .problems:
             ForEach(editor.session.lists.problems, id: \.path) { row in
-                Button { editor.navigator.open(row) } label: { ProblemLine(row: row) }.buttonStyle(.plain)
+                Button {
+                    editor.navigator.open(row)
+                } label: {
+                    ProblemLine(row: row)
+                }.buttonStyle(.plain)
                     .disabled(!row.opens).accessibilityHint(row.opens ? localized("Open file") : "")
             }
         case .trash:
@@ -200,11 +233,17 @@ struct Middle: View {
             ForEach(editor.session.fileRows, id: \.item.key) { line in
                 let item = line.item
                 let path = Exact(Paths.shared.child(folder: folder.text, name: item.name))
-                let row = FileLine(title: line.title, detail: line.detail, symbol: item.directory ? "folder" : "doc.text", folder: item.directory, draft: open == path ? unsaved != nil : item.hasDraft, chosen: open == path)
+                let row = FileLine(
+                    title: line.title, detail: line.detail, symbol: item.directory ? "folder" : "doc.text", folder: item.directory,
+                    draft: open == path ? unsaved != nil : item.hasDraft, chosen: open == path)
                 Group {
-                    if item.directory { row.modifier(Target<NoteDrag>(margin: 0) { editor.forms.drop($0, on: path) }) }
-                    else if working { row.contentShape(Rectangle()).draggable(NoteDrag(vault: vault, path: path, id: item.note?.version.noteId)) }
-                    else { row }
+                    if item.directory {
+                        row.modifier(Target<NoteDrag>(margin: 0) { editor.forms.drop($0, on: path) })
+                    } else if working {
+                        row.contentShape(Rectangle()).draggable(NoteDrag(vault: vault, path: path, id: item.note?.version.noteId))
+                    } else {
+                        row
+                    }
                 }.tag(item.directory ? Pick.folder(path) : .note(path))
             }
         case nil: EmptyView()
@@ -260,10 +299,16 @@ private struct ReadingView: View {
         VStack(spacing: Space.m) {
             Text(TextsKt.readingText(done: Int32(reading.done), total: Int32(reading.total), stopped: reading.stopped))
                 .foregroundStyle(.secondary).multilineTextAlignment(.center).monospacedDigit()
-            if reading.total > 0 { ProgressView(value: Double(reading.done), total: Double(reading.total)) }
-            else if !reading.stopped { ProgressView().controlSize(.small) }
-            if reading.stopped { Button("Continue", action: navigator.resume).buttonStyle(.borderedProminent) }
-            else { Button("Stop", action: navigator.stop) }
+            if reading.total > 0 {
+                ProgressView(value: Double(reading.done), total: Double(reading.total))
+            } else if !reading.stopped {
+                ProgressView().controlSize(.small)
+            }
+            if reading.stopped {
+                Button("Continue", action: navigator.resume).buttonStyle(.borderedProminent)
+            } else {
+                Button("Stop", action: navigator.stop)
+            }
         }
         .frame(maxWidth: 260).padding(Space.l).frame(maxWidth: .infinity, maxHeight: .infinity)
     }

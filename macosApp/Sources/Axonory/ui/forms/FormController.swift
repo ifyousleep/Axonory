@@ -14,7 +14,9 @@ typealias FormHeld = StoreHolder<any FormIntent, FormState, any FormLabel>
 
     init(_ session: Session, _ notes: NoteController, _ projects: ProjectController, _ inbox: InboxController) {
         (self.session, self.notes, writer) = (session, notes, session.writer)
-        held = FormHeld(FormStore(window: session.window, cards: projects.store, inbox: inbox.store, untitled: TextsKt.UNTITLED)) { [weak self] in self?.tell($0) }
+        held = FormHeld(FormStore(window: session.window, cards: projects.store, inbox: inbox.store, untitled: TextsKt.UNTITLED)) {
+            [weak self] in self?.tell($0)
+        }
     }
 
     /// The window is gone.
@@ -86,11 +88,12 @@ typealias FormHeld = StoreHolder<any FormIntent, FormState, any FormLabel>
     /// What stops the form, next to the field it is about.
     func problems(in form: Form) -> (title: String?, project: String?, file: String?) {
         let flaws = filling(form).flaws
-        let project: String? = switch flaws.project {
-        case .closed?: localized("This project does not accept new entries. Make sure it has a single description.")
-        case nil: nil
-        default: localized("Create a project with a description first")
-        }
+        let project: String? =
+            switch flaws.project {
+            case .closed?: localized("This project does not accept new entries. Make sure it has a single description.")
+            case nil: nil
+            default: localized("Create a project with a description first")
+            }
         return (flaws.title?.text, project, flaws.file?.text)
     }
 

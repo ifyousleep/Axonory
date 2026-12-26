@@ -1,8 +1,9 @@
 import SwiftUI
 import VaultCore
 
-extension Removing: @retroactive Identifiable {
-    public var id: String { version.revision }
+private struct RemovingItem: Identifiable {
+    let removing: Removing
+    var id: String { removing.version.revision }
 }
 
 /// The question before a note or a project goes to the trash.
@@ -21,8 +22,11 @@ struct DeleteSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
             if !targets.isEmpty {
                 ValueRow(title: localized("Cards")) {
-                    PopUp(label: localized("Cards"), titles: [localized("Leave as Is")] + targets.map { localized("Move to “%@”", $0.project ?? "") },
-                          selected: target.map { $0 + 1 } ?? 0) { trash.send(TrashIntentAim(target: $0 == 0 ? nil : targets[$0 - 1].version)) }
+                    PopUp(
+                        label: localized("Cards"),
+                        titles: [localized("Leave as Is")] + targets.map { localized("Move to “%@”", $0.project ?? "") },
+                        selected: target.map { $0 + 1 } ?? 0
+                    ) { trash.send(TrashIntentAim(target: $0 == 0 ? nil : targets[$0 - 1].version)) }
                 }.grouped()
                 if target == nil {
                     Text("Tasks and notes stay in the project without a description.").role(.caption).foregroundStyle(.secondary)
@@ -46,11 +50,19 @@ struct DeletionDialogs: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .sheet(item: Binding(get: { editor.trash.state.removing }, set: { if $0 == nil { editor.trash.send(TrashIntentKeep.shared) } })) {
-                DeleteSheet(trash: editor.trash, shown: $0, busy: editor.busy)
+            .sheet(
+                item: Binding(
+                    get: { editor.trash.state.removing.map(RemovingItem.init) },
+                    set: { if $0 == nil { editor.trash.send(TrashIntentKeep.shared) } }
+                )
+            ) { item in
+                DeleteSheet(trash: editor.trash, shown: item.removing, busy: editor.busy)
             }
-            .alert(editor.vaults.loss?.title ?? "", isPresented: Binding(get: { editor.vaults.loss != nil }, set: { if !$0 { editor.vaults.loss = nil } }),
-                   presenting: editor.vaults.loss) { loss in
+            .alert(
+                editor.vaults.loss?.title ?? "",
+                isPresented: Binding(get: { editor.vaults.loss != nil }, set: { if !$0 { editor.vaults.loss = nil } }),
+                presenting: editor.vaults.loss
+            ) { loss in
                 if loss.link == nil {
                     Button("Delete Permanently", role: .destructive) { editor.vaults.remove(loss) }
                     if loss.open, loss.contents != nil {
@@ -60,13 +72,20 @@ struct DeletionDialogs: ViewModifier {
                     Button("Disconnect") { editor.vaults.remove(loss) }
                 }
                 Button("Cancel", role: .cancel) {}
-            } message: { Text($0.text) }
-            .alert(localized("Delete “%@” permanently?", editor.trash.state.purging?.displayTitle ?? ""),
-                   isPresented: Binding(get: { editor.trash.state.purging != nil }, set: { if !$0 { editor.trash.send(TrashIntentKeep.shared) } }),
-                   presenting: editor.trash.state.purging) { item in
+            } message: {
+                Text($0.text)
+            }
+            .alert(
+                localized("Delete “%@” permanently?", editor.trash.state.purging?.displayTitle ?? ""),
+                isPresented: Binding(
+                    get: { editor.trash.state.purging != nil }, set: { if !$0 { editor.trash.send(TrashIntentKeep.shared) } }),
+                presenting: editor.trash.state.purging
+            ) { item in
                 Button("Delete Permanently", role: .destructive) { editor.trash.send(TrashIntentPurge.shared) }
                 Button("Cancel", role: .cancel) {}
-            } message: { _ in Text("The text and its previous version will be erased. This cannot be undone.") }
+            } message: { _ in
+                Text("The text and its previous version will be erased. This cannot be undone.")
+            }
     }
 }
 
@@ -105,9 +124,13 @@ struct TrashCard: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.l) {
                 Text(verbatim: item.displayTitle).role(.title).textSelection(.enabled).accessibilityAddTraits(.isHeader)
-                Text(verbatim: localized("%@ · deleted %@", item.kind, item.date) + "\n\(item.path)").foregroundStyle(.secondary).textSelection(.enabled)
+                Text(verbatim: localized("%@ · deleted %@", item.kind, item.date) + "\n\(item.path)").foregroundStyle(.secondary)
+                    .textSelection(.enabled)
                 if item.damaged {
-                    Notice(title: localized("Cannot Restore"), text: localized("Text is unreadable or modified outside the app."), tone: .danger) {}
+                    Notice(
+                        title: localized("Cannot Restore"), text: localized("Text is unreadable or modified outside the app."),
+                        tone: .danger
+                    ) {}
                 } else {
                     Text("Files stay in Trash until you delete them permanently.")
                 }

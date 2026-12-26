@@ -1,6 +1,6 @@
 import Foundation
-import os
 import VaultCore
+import os
 
 /// A vault of this Mac as the shared stores see it.
 final class OpenVault: VaultCore.Browser {
@@ -24,7 +24,9 @@ private final class PlainNotes: VaultCore.Notes {
 
     let identity = Place.demo
     private func result(_ document: VaultCore.Document? = nil, _ items: [Item]? = nil) -> VaultResult {
-        VaultResult(status: document == nil && items == nil ? .failed : .ok, document: document, items: items ?? [], skipped: [], problem: nil, renamed: [])
+        VaultResult(
+            status: document == nil && items == nil ? .failed : .ok, document: document, items: items ?? [], skipped: [], problem: nil,
+            renamed: [])
     }
     func list(folder: String) -> VaultResult { result(nil, try? browser.list(folder)) }
     func folders() -> [String]? { try? browser.folders() }
@@ -73,9 +75,13 @@ final class WindowDesk: @preconcurrency Desk {
 
     func refresh(page: VaultCore.Page) {
         let fresh = page.document
-        if fresh.missing, fresh.hasDraft || !writer.draft.isEmpty { writer.adopt(fresh, writing: true) }
-        else if fresh.initial.utf8.elementsEqual(writer.draft.utf8) { writer.adopt(fresh, writing: false) }
-        else { show(page: page, kept: true) }
+        if fresh.missing, fresh.hasDraft || !writer.draft.isEmpty {
+            writer.adopt(fresh, writing: true)
+        } else if fresh.initial.utf8.elementsEqual(writer.draft.utf8) {
+            writer.adopt(fresh, writing: false)
+        } else {
+            show(page: page, kept: true)
+        }
     }
 
     nonisolated private func checked(_ work: () -> Then) throws -> Then {
@@ -88,16 +94,19 @@ final class WindowDesk: @preconcurrency Desk {
     }
 
     func step(attempt: Attempt, work: @escaping () -> Then, failed: @escaping () -> Void) {
-        writer.transition({ try self.checked(work) }, failed: failed) { $0.show() }
+        writer.transition({ try self.checked(work) }, failed: failed, apply: { $0.show() })
     }
     func beside(attempt: Attempt, work: @escaping () -> Then, failed: @escaping () -> Void) {
-        writer.capture({ try self.checked(work) }, failed: failed) { $0.show() }
+        writer.capture({ try self.checked(work) }, failed: failed, apply: { $0.show() })
     }
     func aside(work: @escaping () -> Then) {
-        writer.read({ () -> Then? in
-            let then = work()
-            return then.cause == nil ? then : nil
-        }) { $0.show() }
+        writer.read(
+            { () -> Then? in
+                let then = work()
+                return then.cause == nil ? then : nil
+            },
+            apply: { $0.show() }
+        )
     }
     func next(step: @escaping () -> Void) { writer.navigate(step) }
     func whenIdle(work: Idle?) {
@@ -153,22 +162,24 @@ extension Route {
 
 extension Place {
     init(_ place: VaultCore.Place) {
-        let pick: Pick? = switch place.pick {
-        case let note as PickNote: .note(Exact(note.path))
-        case let card as PickCard: .card(card.id)
-        case let folder as PickFolder: .folder(Exact(folder.path))
-        default: nil
-        }
+        let pick: Pick? =
+            switch place.pick {
+            case let note as PickNote: .note(Exact(note.path))
+            case let card as PickCard: .card(card.id)
+            case let folder as PickFolder: .folder(Exact(folder.path))
+            default: nil
+            }
         self.init(route: Route(place.route), pick: pick, source: place.source)
     }
 
     var core: VaultCore.Place {
-        let row: (any VaultCore.Pick)? = switch pick {
-        case .note(let path): PickNote(path: path.text)
-        case .card(let id): PickCard(id: id)
-        case .folder(let path): PickFolder(path: path.text)
-        case nil: nil
-        }
+        let row: (any VaultCore.Pick)? =
+            switch pick {
+            case .note(let path): PickNote(path: path.text)
+            case .card(let id): PickCard(id: id)
+            case .folder(let path): PickFolder(path: path.text)
+            case nil: nil
+            }
         return VaultCore.Place(route: route.core, pick: row, source: source, from: nil)
     }
 }

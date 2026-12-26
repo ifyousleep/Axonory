@@ -5,7 +5,11 @@ struct Flow: Layout {
     var spacing = Space.s
 
     private func places(_ width: Double, _ views: Subviews) -> (size: CGSize, points: [CGPoint]) {
-        var points = [CGPoint](), x = 0.0, y = 0.0, height = 0.0, right = 0.0
+        var points = [CGPoint]()
+        var x = 0.0
+        var y = 0.0
+        var height = 0.0
+        var right = 0.0
         for view in views {
             let size = view.sizeThatFits(.unspecified)
             if x > 0, x + size.width > width { (x, y, height) = (0, y + height + spacing, 0) }
