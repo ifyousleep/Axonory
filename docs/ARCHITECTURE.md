@@ -93,6 +93,6 @@ The Gradle `checkBoundaries` task (Configuration-Cache-safe `CheckBoundariesTask
 
 ## Platform adapters
 
-The Android app composes the platform modules. The design system has no project dependencies. The storage library implements the demo and private file ports using `:core:data`. Android SAF permissions, folder selection and preferences stay in the application module. Components with app-specific resources remain there as well.
+The Android app composes the platform modules. The design system has no project dependencies. Its roles, shared in meaning with macOS, are described in [`design/design-system`](design/design-system/README.md). The storage library implements the demo and private file ports using `:core:data`. Android SAF permissions, folder selection and preferences stay in the application module. Components with app-specific resources remain there as well.
 
 The macOS SwiftPM executable includes the localization tables. Run `./gradlew :shared:linkDebugFrameworkMacosArm64` followed by `swift test --package-path macosApp` for the navigation suite. Use `macosApp/build.sh test` to package the application with demo resources and run the isolated file and editor contracts.
