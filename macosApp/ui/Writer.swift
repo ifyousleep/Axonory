@@ -55,11 +55,20 @@ final class Flag: Sendable {
     private(set) var draft = "" { didSet { compare() } }
     /// The text is the one in the file. Asked many times for every key, so it is compared only once.
     private(set) var clean = true
-    private(set) var keeping = Keeping.settled
+    private var state = EditorState.companion.empty()
+    var keeping: Keeping {
+        if state.unwritten { return .failed }
+        switch state.phase {
+        case .restored: return .restored
+        case .draft: return .written
+        case .writing, .changed: return .writing
+        default: return .settled
+        }
+    }
     /// The disk holds a draft of the open note.
     private(set) var stored = false
     /// Why the text has not reached its file, although it is safe as a draft.
-    private(set) var unsaved: String?
+    var unsaved: String? { state.trouble == .conflict ? nil : state.failure?.message }
     var message = ""
     /// The message tells about a success, although no vault is open.
     var parted = false
@@ -118,7 +127,7 @@ final class Flag: Sendable {
     private func compare() {
         let next = same(draft, doc?.body ?? "")
         if next != clean { clean = next }
-        if next, unsaved != nil, doc?.conflict != true { unsaved = nil } // nothing is left to save
+        if next, unsaved != nil, doc?.conflict != true { state = state.clearFailure() } // nothing is left to save
     }
 
     /// The core may go on with the same session under another revision or find a conflict in it.
@@ -133,7 +142,7 @@ final class Flag: Sendable {
 
     var idle: Bool { !busy || saving || capturing }
     /// The draft cannot be written, so leaving the editor needs an explicit choice.
-    var stuck: Bool { keeping == .failed }
+    var stuck: Bool { state.unwritten }
     var canSave: Bool { doc != nil && !busy && !clean && doc?.conflict != true }
     /// The open note holds something unresolved.
     var locked: Bool { doc != nil && (!clean || doc?.conflict == true) }
@@ -262,9 +271,9 @@ final class Flag: Sendable {
         let old = clean && !stored && keeping == .settled ? nil : doc, text = draft
         var kept = old == nil
         func settle() {
-            guard kept, old != nil else { return }
-            if stuck || keeping == .writing { keeping = clean ? .settled : .written }
-            stored = old?.hasDraft ?? false
+            guard kept, let old else { return }
+            stored = old.hasDraft
+            state = state.confirmed(doc: old, clean: clean)
             follow()
             compare()
         }
@@ -291,7 +300,7 @@ final class Flag: Sendable {
     }
 
     private func lose() {
-        keeping = .failed
+        state = state.rejected(leaving: true)
         announce(localized("Draft not saved. Editor remained open."))
     }
 
@@ -301,15 +310,14 @@ final class Flag: Sendable {
         doc = next
         draft = next?.initial ?? ""
         strokes += 1
-        keeping = clean ? .settled : .restored
-        unsaved = nil
+        state = next.map { EditorState.companion.opened(doc: $0) } ?? EditorState.companion.empty()
         tell(notice)
     }
 
     /// The same text behind a newer session keeps its cursor. The window may hold its last copy, then it is written at once.
     func adopt(_ fresh: VaultCore.Document, writing: Bool) {
         doc = fresh
-        unsaved = nil
+        state = state.clearFailure()
         if writing { keep(fresh) }
         tell(fresh.notice?.text ?? "")
     }
@@ -324,13 +332,14 @@ final class Flag: Sendable {
     func type(_ text: String) {
         guard let doc, idle, !same(text, draft) else { return }
         draft = text
+        state = state.typed()
         message = ""
         if !saving { keep(doc) } // otherwise the finished save does it
     }
 
     private func keep(_ doc: VaultCore.Document) {
         strokes += 1
-        if !stuck { keeping = .writing }
+        state = state.writing()
         pending.put((doc, draft, strokes))
         wanted.up = true
         queue.async { [pending] in
@@ -342,7 +351,7 @@ final class Flag: Sendable {
                 self.follow()
                 self.compare() // the core may have finished an unconfirmed save
                 if !ok, !self.stuck { self.announce(localized("Draft not saved")) }
-                self.keeping = !ok ? .failed : self.clean ? .settled : .written
+                self.state = ok ? self.state.confirmed(doc: next.doc, clean: self.clean) : self.state.rejected(leaving: false)
             }
         }
     }
@@ -356,23 +365,21 @@ final class Flag: Sendable {
         guard let doc, !clean, !doc.conflict else { return }
         let text = draft
         saving = true
+        state = state.saving()
         perform({ () -> (Outcome, T) in
             let result = self.writes.save(document: doc, text: text)
             return (result, around())
         }) { result, lists in
             let typed = !self.draft.utf8.elementsEqual(text.utf8)
             applied(result, lists)
-            self.unsaved = nil
+            self.state = self.state.finished(outcome: result, latest: !typed)
             if result.success {
                 self.doc = result.document
                 if !typed { self.draft = result.document.initial }
-                self.keeping = .settled
                 self.message = result.reply == .saved && !result.draftLeft ? "" : result.message
             } else {
                 self.stored = result.document.hasDraft
                 self.follow()
-                self.keeping = result.drafted ? .written : .failed
-                if result.drafted, !doc.conflict { self.unsaved = result.message }
             }
             self.announce(result.message)
             if typed, let doc = self.doc { self.keep(doc) }
@@ -391,8 +398,8 @@ final class Flag: Sendable {
         }) { result, lists in
             applied(result, lists)
             if !result.success {
-                self.unsaved = result.message
-                if keepMine { self.keeping = result.drafted ? .written : .failed }
+                self.message = result.message
+                self.state = self.state.settled(outcome: result, copied: keepMine ? text : nil)
             }
             self.announce(result.message)
         }

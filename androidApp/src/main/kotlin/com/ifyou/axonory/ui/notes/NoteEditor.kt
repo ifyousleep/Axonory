@@ -38,6 +38,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ifyou.axonory.R
+import com.ifyou.axonory.texts.message
 import com.ifyou.axonory.notes.Document
 import com.ifyou.axonory.trash.TrashIntent
 import com.ifyou.axonory.ui.Editor
@@ -332,7 +333,7 @@ private fun TroublePanel(editor: Editor, status: NoteStatus, trouble: Trouble, h
                     status.missing -> R.string.editor_trouble_conflict_missing
                     else -> R.string.editor_trouble_conflict_disk
                 })
-                Trouble.SAVE -> status.failure.orEmpty()
+                Trouble.SAVE -> status.failure?.message.orEmpty()
             }, Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 12.dp))
             when (trouble) {
                 Trouble.DRAFT -> {

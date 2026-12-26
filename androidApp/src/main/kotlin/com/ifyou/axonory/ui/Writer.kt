@@ -11,7 +11,6 @@ import com.ifyou.axonory.notes.EditorWrites
 import com.ifyou.axonory.notes.Outcome
 import com.ifyou.axonory.texts.text
 import com.ifyou.axonory.ui.notes.NoteStatus
-import com.ifyou.axonory.ui.notes.Phase
 import com.ifyou.axonory.ui.notes.withText
 import com.ifyou.axonory.window.Unread
 import kotlinx.coroutines.CancellationException
@@ -48,7 +47,7 @@ internal class Writer(
         private set
     var draft by mutableStateOf(TextFieldValue())
         private set
-    var status by mutableStateOf(NoteStatus())
+    var status by mutableStateOf(NoteStatus.empty())
         private set
     var message by mutableStateOf("")
     var busy by mutableStateOf(false)
@@ -77,7 +76,7 @@ internal class Writer(
     fun close() {
         document = null
         draft = TextFieldValue()
-        status = NoteStatus()
+        status = NoteStatus.empty()
     }
 
     /** The picker returns after the process may have been recreated, so a busy writer finishes first. */
@@ -188,7 +187,7 @@ internal class Writer(
         val value = draft.text
         if (busy || doc.conflict || value == doc.body) return
         saving = true
-        status = status.copy(phase = Phase.SAVING, failure = null)
+        status = status.saving()
         perform(AppStrings.current.writeFailed, {
             val outcome = writes.save(doc, value)
             outcome to next(outcome)
@@ -229,7 +228,7 @@ internal class Writer(
             fun report(next: () -> NoteStatus) {
                 uiScope.launch { if (revision == version) status = next() }
             }
-            report { status.copy(phase = Phase.WRITING) }
+            report { status.writing() }
             val success = writes.checkpoint(opened, value, waiting)
             report { if (success) status.checkpointed(doc, value) else status.rejected() }
         }

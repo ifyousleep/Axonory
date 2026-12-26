@@ -43,7 +43,7 @@ class NoteStateTest {
 
     @Test fun draftIsConfirmedOnlyAfterItsWrite() {
         val opened = NoteStatus.opened(doc)
-        assertEquals(NoteStatus(), opened)
+        assertEquals(NoteStatus.empty(), opened)
         val typed = opened.typed()
         assertEquals(Phase.CHANGED, typed.phase)
         assertEquals(Phase.DRAFT, typed.kept("Мой текст").phase)
@@ -51,7 +51,7 @@ class NoteStateTest {
         val restored = NoteStatus.opened(store.open(path))
         assertEquals(Phase.RESTORED, restored.phase)
         assertTrue(restored.own)
-        assertEquals(NoteStatus(), typed.kept(doc.body))
+        assertEquals(NoteStatus.empty(), typed.kept(doc.body))
     }
 
     @Test fun unwrittenDraftStaysVisibleUntilARetrySucceeds() {
@@ -80,12 +80,12 @@ class NoteStateTest {
         // Typing does not hide the failure, a confirmed save does.
         assertEquals(Trouble.SAVE, status.typed().kept("Правка 2").trouble)
         refused = { false }
-        assertEquals(NoteStatus(), status.finished(doc.save("Правка 2"), latest = true))
+        assertEquals(NoteStatus.empty(), status.finished(doc.save("Правка 2"), latest = true))
     }
 
     @Test fun typingDuringASaveIsNeverCalledSaved() {
         val outcome = doc.save("Первая")
-        val status = NoteStatus().copy(phase = Phase.SAVING).finished(outcome, latest = false)
+        val status = NoteStatus.empty().saving().finished(outcome, latest = false)
         assertEquals(Phase.CHANGED, status.phase)
         doc = outcome.document
         assertEquals(Phase.DRAFT, status.kept("Первая и вторая").phase)
@@ -101,10 +101,10 @@ class NoteStateTest {
         assertTrue(rejected.own && !rejected.missing)
         assertEquals(Trouble.CONFLICT, rejected.typed().kept("Моя правка 2").trouble)
         val copy = doc.saveCopy("Моя правка 2")
-        assertEquals(NoteStatus(), NoteStatus.opened(copy.document))
+        assertEquals(NoteStatus.empty(), NoteStatus.opened(copy.document))
         assertEquals("Моя правка 2", copy.document.body)
         assertEquals("Внешняя правка", store.open(path).body)
-        assertEquals(NoteStatus(), NoteStatus.opened(store.open(path)))
+        assertEquals(NoteStatus.empty(), NoteStatus.opened(store.open(path)))
     }
 
     @Test fun conflictWithoutOwnTextDoesNotClaimOne() {
