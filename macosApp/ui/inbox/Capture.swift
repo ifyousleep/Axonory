@@ -7,7 +7,7 @@ private struct CaptureForm: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let refusal = editor.inbox.refusal {
-                Notice(title: localized("Entry Not Confirmed"), text: refusal.reason) {
+                Notice(title: localized("Entry Not Confirmed"), text: refusal.reason, tone: .danger) {
                     if let path = refusal.path {
                         Button("Open Note") {
                             editor.navigator.go(.folder(Exact(Paths.shared.parent(path: path))), .note(Exact(path)), focus: .detail)
@@ -25,16 +25,16 @@ private struct CaptureForm: View {
                             editor.inbox.forget()
                         }
                     }
-                }.padding([.horizontal, .top], 14)
+                }.padding([.horizontal, .top], Space.m)
             }
             PlainText(text: editor.inbox.bind(\.thought), label: localized("Thought"), editable: !editor.writer.capturing) { editor.inbox.composing = false }
                 .overlay(alignment: .topLeading) {
                     if editor.inbox.thought.isEmpty {
-                        Text("What do you want to remember?").font(.system(size: 15)).foregroundStyle(.tertiary)
-                            .padding(.leading, 16).padding(.top, 12).allowsHitTesting(false).accessibilityHidden(true)
+                        Text("What do you want to remember?").role(.reading).foregroundStyle(.tertiary)
+                            .padding(.leading, Space.l).padding(.top, Space.m).allowsHitTesting(false).accessibilityHidden(true)
                     }
                 }
-            HStack(spacing: 8) {
+            HStack(spacing: Space.s) {
                 Image(systemName: "square.3.layers.3d").accessibilityHidden(true)
                 Text(verbatim: editor.session.working ? editor.session.store?.label ?? "" : localized("Demo does not accept new entries"))
                     .lineLimit(1).truncationMode(.middle)
@@ -47,10 +47,10 @@ private struct CaptureForm: View {
                     .keyboardShortcut(.return, modifiers: .command).buttonStyle(.borderedProminent)
                     .disabled(!editor.inbox.canCapture)
             }
-            .font(.callout).foregroundStyle(.secondary).padding(14)
+            .role(.caption).foregroundStyle(.secondary).padding(Space.m)
         }
         .frame(minWidth: 380, maxWidth: .infinity, minHeight: editor.inbox.refusal == nil ? 200 : 310, maxHeight: .infinity)
-        .background(Color(nsColor: .textBackgroundColor))
+        .background(Color.page)
     }
 }
 

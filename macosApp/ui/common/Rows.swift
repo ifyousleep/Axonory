@@ -24,7 +24,7 @@ struct ChoiceRow<Value: Equatable, Control: View>: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 12).frame(minHeight: 38).contentShape(Rectangle())
+        .padding(.horizontal, Space.m).frame(minHeight: 38).contentShape(Rectangle())
         .focusable(!NSApp.isFullKeyboardAccessEnabled, interactions: .edit)
         .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
             let step = press.key == .leftArrow || press.key == .upArrow ? -1 : 1
@@ -51,7 +51,7 @@ struct TextRow: View {
             TextField(title, text: $text, prompt: Text(verbatim: prompt)).labelsHidden()
                 .textFieldStyle(.plain)
                 .accessibilityLabel(title).onSubmit(submit)
-        }.padding(.horizontal, 12).frame(minHeight: 38)
+        }.padding(.horizontal, Space.m).frame(minHeight: 38)
     }
 }
 
@@ -60,13 +60,9 @@ struct Complaint: View {
     let text: String
 
     var body: some View {
-        Label(text, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(Color.warning)
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.bottom, 8)
+        Label(text, systemImage: "exclamationmark.triangle").role(.caption).foregroundStyle(Color.danger)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.m).padding(.bottom, Space.s)
     }
-}
-
-extension View {
-    func grouped() -> some View { background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10)) }
 }
 
 /// The name of a value and a system control next to it, which VoiceOver reads with the same name.
@@ -79,7 +75,7 @@ struct ValueRow<Control: View>: View {
             FieldName(title: title)
             control
             Spacer(minLength: 0)
-        }.padding(.horizontal, 12).frame(minHeight: 38)
+        }.padding(.horizontal, Space.m).frame(minHeight: 38)
     }
 }
 

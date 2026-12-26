@@ -26,10 +26,10 @@ struct CreateSheet: View {
 
     var body: some View {
         let problems = editor.forms.problems(in: form)
-        VStack(alignment: .leading, spacing: 14) {
-            Text(verbatim: heading).font(.headline).accessibilityAddTraits(.isHeader)
+        VStack(alignment: .leading, spacing: Space.m) {
+            Text(verbatim: heading).role(.section).accessibilityAddTraits(.isHeader)
             if let reason = editor.forms.refused {
-                Notice(title: localized("Failed"), text: reason) {
+                Notice(title: localized("Failed"), text: reason, tone: .danger) {
                     if let note = editor.forms.made(form) { Button(form.assign == nil ? localized("Open") : localized("Add Note")) { editor.forms.open(note) } }
                 }
             }
@@ -55,10 +55,10 @@ struct CreateSheet: View {
                 if let problem = problems.file { Complaint(text: problem) }
             }.grouped()
             if form.assign != nil {
-                Text("The selected note will be added to this project; its file stays in place.").font(.callout).foregroundStyle(.secondary)
+                Text("The selected note will be added to this project; its file stays in place.").role(.caption).foregroundStyle(.secondary)
             }
             if form.isMove {
-                Text("Only the note file is renamed; its text stays the same. Links in other files are not updated automatically.").font(.callout).foregroundStyle(.secondary)
+                Text("Only the note file is renamed; its text stays the same. Links in other files are not updated automatically.").role(.caption).foregroundStyle(.secondary)
             }
             HStack {
                 Spacer()
@@ -67,7 +67,7 @@ struct CreateSheet: View {
                     .keyboardShortcut(.defaultAction).disabled(!editor.forms.ready(form))
             }
         }
-        .padding(20).frame(width: 420)
+        .padding(Space.l).frame(width: 420)
         .disabled(editor.busy) // the answer belongs to what was sent
         .interactiveDismissDisabled(editor.busy)
         .onChange(of: editor.busy) { if !editor.busy { typing = true } }

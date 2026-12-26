@@ -1,11 +1,46 @@
 import SwiftUI
 
+/// The roles that the system has no colour for. Everything else is a system colour: the accent of the user,
+/// labels, separators and selection. The map lies in docs/design/design-system.
+struct Tint {
+    let light: Int, dark: Int
+    /// For increased contrast.
+    let strongLight: Int, strongDark: Int
+
+    static let attention = Tint(light: 0x8A5300, dark: 0xF5BF6B, strongLight: 0x6B4000, strongDark: 0xFFDDA8)
+    static let attentionSoft = Tint(light: 0xFFEED0, dark: 0x42300E, strongLight: 0xFFEED0, strongDark: 0x42300E)
+    static let danger = Tint(light: 0xB3261E, dark: 0xFFB4AB, strongLight: 0x7A1A14, strongDark: 0xFFDAD6)
+    static let dangerSoft = Tint(light: 0xFBE3E1, dark: 0x5A1B18, strongLight: 0xFBE3E1, strongDark: 0x5A1B18)
+
+    static func solid(_ hex: Int) -> NSColor {
+        NSColor(srgbRed: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255, alpha: 1)
+    }
+
+    var color: Color {
+        Color(nsColor: NSColor(name: nil) {
+            let strong = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+            return $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+                ? Self.solid(strong ? strongDark : dark) : Self.solid(strong ? strongLight : light)
+        })
+    }
+}
+
 extension Color {
-    /// Warnings and P1. The same pair as on Android, and a stronger one for increased contrast.
-    static let warning = Color(nsColor: NSColor(name: nil) {
-        let strong = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
-        return $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            ? NSColor(srgbRed: 1, green: (strong ? 0xD9 : 0xB7) / 255, blue: (strong ? 0xC7 : 0x94) / 255, alpha: 1)
-            : NSColor(srgbRed: (strong ? 0x6E : 0x99) / 255, green: (strong ? 0x2A : 0x40) / 255, blue: (strong ? 0x10 : 0x1E) / 255, alpha: 1)
-    })
+    /// P1, a blocked task, a conflict: something to look at that has not failed.
+    static let attention = Tint.attention.color
+    static let attentionSoft = Tint.attentionSoft.color
+    /// A known failure or a deletion for good.
+    static let danger = Tint.danger.color
+    static let dangerSoft = Tint.dangerSoft.color
+    static let card = Color(nsColor: .controlBackgroundColor)
+    static let line = Color(nsColor: .separatorColor)
+    static let page = Color(nsColor: .textBackgroundColor)
+}
+
+/// How serious a message is. Without a known cause it asks for attention.
+enum Tone {
+    case attention, danger
+
+    var color: Color { self == .danger ? .danger : .attention }
+    var soft: Color { self == .danger ? .dangerSoft : .attentionSoft }
 }

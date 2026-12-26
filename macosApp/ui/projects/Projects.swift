@@ -20,6 +20,14 @@ extension TaskStatus {
         default: "checkmark.circle"
         }
     }
+    /// The glyph and the word say the same without it. Android has the same meaning.
+    var tint: Color {
+        switch self {
+        case .active: .accentColor
+        case .blocked: .attention
+        default: .secondary
+        }
+    }
 }
 
 extension Priority {
@@ -75,7 +83,7 @@ struct Target<Value: Transferable>: ViewModifier {
 
     func body(content: Content) -> some View {
         content.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, margin).contentShape(Rectangle())
-            .background(aimed ? AnyShapeStyle(.tint.opacity(0.25)) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 6))
+            .background(aimed ? AnyShapeStyle(.tint.opacity(0.25)) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: Radius.row))
             .dropDestination(for: Value.self) { values, _ in values.first.map(drop) ?? false } isTargeted: { aimed = $0 }
             .padding(.vertical, -margin)
     }
@@ -91,34 +99,36 @@ struct TaskLine: View {
     private var selected: Bool { editor.session.place?.pick == .card(note.version.noteId) }
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Space.s) {
             Menu { StatusItems(note: note, projects: editor.projects) } label: {
                 Image(systemName: note.status?.symbol ?? "circle").font(.system(size: 15))
-                    .foregroundStyle(.secondary).frame(width: 18, height: 24).contentShape(Rectangle())
+                    .foregroundStyle(selected ? AnyShapeStyle(.primary) : AnyShapeStyle(note.status?.tint ?? .secondary)).frame(width: 18, height: 24).contentShape(Rectangle())
             }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).disabled(editor.busy || editor.projects.locks(note))
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: note.displayTitle).fontWeight(.medium).lineLimit(1)
-                Text(verbatim: twin ? note.path : note.status?.caption ?? "").font(.callout).foregroundStyle(.secondary)
+                Text(verbatim: note.displayTitle).role(.row).lineLimit(1)
+                    .foregroundStyle(note.status == .done && !selected ? .secondary : .primary)
+                Text(verbatim: twin ? note.path : note.status?.caption ?? "").role(.caption)
+                    .foregroundStyle(note.status == .blocked && !selected && !twin ? AnyShapeStyle(Color.attention) : AnyShapeStyle(.secondary))
                     .lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: 4)
             if let priority = note.priority {
                 Text(priority.token).font(.caption.weight(.semibold))
                     .foregroundStyle(selected ? AnyShapeStyle(.primary)
-                        : priority == .high ? AnyShapeStyle(Color.warning)
+                        : priority == .high ? AnyShapeStyle(Color.attention)
                         : priority == .medium ? AnyShapeStyle(Color.accentColor)
                         : AnyShapeStyle(.secondary))
-                    .padding(.horizontal, 7).padding(.vertical, 2)
+                    .padding(.horizontal, Space.s).padding(.vertical, 2)
                     .background(
                         selected ? AnyShapeStyle(.white.opacity(0.22))
-                            : priority == .high ? AnyShapeStyle(Color.warning.opacity(0.14))
+                            : priority == .high ? AnyShapeStyle(Color.attentionSoft)
                             : priority == .medium ? AnyShapeStyle(Color.accentColor.opacity(0.12))
                             : AnyShapeStyle(.quaternary),
                         in: Capsule()
                     )
             }
         }
-        .padding(.vertical, 5).contentShape(Rectangle())
+        .padding(.vertical, Space.row).contentShape(Rectangle())
         .draggable(TaskDrag(vault: editor.session.vault ?? "", id: note.version.noteId))
         .accessibilityElement(children: .ignore).accessibilityAddTraits(.isStaticText)
         .accessibilityLabel([note.displayTitle, twin ? note.path : nil, note.status?.caption, note.priority.map { localized("%@ priority", $0.caption) }]
@@ -202,7 +212,7 @@ struct ProjectTabs: View {
             Segments(label: localized("Project section"), titles: [localized("Backlog"), localized("Notes")], selected: editor.session.place?.opensText == true ? 1 : 0, wide: true) {
                 editor.navigator.go($0 == 1 ? .notes(project) : .project(project))
             }
-            .disabled(editor.busy).padding(.horizontal, 16).padding(.vertical, 8)
+            .disabled(editor.busy).padding(.horizontal, Space.l).padding(.vertical, Space.s)
         }
         if case .notes = editor.session.place?.route, let tags = editor.session.listed?.tags, !tags.isEmpty {
             HStack {
@@ -216,7 +226,7 @@ struct ProjectTabs: View {
                     .menuStyle(.button).buttonStyle(.borderless).fixedSize().accessibilityLabel(localized("Filter by tag"))
                     .accessibilityValue(tag ?? localized("All tags"))
                 Spacer(minLength: 0)
-            }.font(.callout).padding(.horizontal, 16).padding(.bottom, 6)
+            }.font(.callout).padding(.horizontal, Space.l).padding(.bottom, Space.s)
         }
     }
 
@@ -287,8 +297,8 @@ struct ProjectNotes: View {
 
     private func strip(@ViewBuilder _ content: () -> some View) -> some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) { content() }.font(.callout).controlSize(.small)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 8)
+            HStack(spacing: Space.s) { content() }.font(.callout).controlSize(.small)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.l).padding(.vertical, Space.s)
             Divider()
         }.background(.bar)
     }
@@ -306,10 +316,10 @@ struct TaskCard: View {
     var body: some View {
         let locked = details?.obstacle != nil
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: Space.l) {
                 ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 16) { title.lineLimit(2); Spacer(minLength: 0); toggle(locked) }
-                    VStack(alignment: .leading, spacing: 10) { title; toggle(locked) }
+                    HStack(alignment: .firstTextBaseline, spacing: Space.l) { title.lineLimit(2); Spacer(minLength: 0); toggle(locked) }
+                    VStack(alignment: .leading, spacing: Space.s) { title; toggle(locked) }
                 }
                 propertyPills.disabled(locked || editor.busy)
                 if details?.obstacle == .draft {
@@ -321,39 +331,37 @@ struct TaskCard: View {
                         Button("Open Source", action: editor.navigator.flip)
                     }
                 } else if let trouble = editor.session.trouble, trouble.id == id {
-                    Notice(title: localized("Change Not Confirmed"), text: trouble.text) {}
+                    Notice(title: localized("Change Not Confirmed"), text: trouble.text, tone: .danger) {}
                 }
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: Space.m) {
                     HStack {
-                        Text("Card Text").font(.headline).accessibilityAddTraits(.isHeader)
+                        Text("Card Text").role(.section).accessibilityAddTraits(.isHeader)
                         Spacer()
                         Button("Open Source", action: editor.navigator.flip)
                             .buttonStyle(.bordered).controlSize(.small)
                     }
                     if let text = details?.text, !text.isEmpty {
-                        Text(verbatim: text).font(.system(size: 14.5)).lineSpacing(5).textSelection(.enabled)
+                        Text(verbatim: text).role(.reading).textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     } else {
                         Text(details == nil ? localized("Text not read") : localized("No text yet")).foregroundStyle(.secondary)
                     }
                 }
-                .padding(16)
-                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
-                .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color(nsColor: .separatorColor)) }
+                .panel()
 
-                HStack(spacing: 12) {
-                    Text(verbatim: note.path).font(.callout.monospaced()).foregroundStyle(.secondary)
+                HStack(spacing: Space.m) {
+                    Text(verbatim: note.path).role(.path).foregroundStyle(.secondary)
                         .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                     Spacer(minLength: 0)
                     Button("Show in Files") { editor.navigator.reveal(id) }.controlSize(.small).fixedSize()
                 }
             }
-            .padding(24).frame(maxWidth: .infinity, alignment: .leading)
+            .padding(Space.xl).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     private var title: some View {
-        Text(verbatim: note.displayTitle).font(.title.weight(.semibold)).textSelection(.enabled).accessibilityAddTraits(.isHeader)
+        Text(verbatim: note.displayTitle).role(.title).textSelection(.enabled).accessibilityAddTraits(.isHeader)
     }
 
     private func toggle(_ locked: Bool) -> some View {
@@ -366,8 +374,8 @@ struct TaskCard: View {
         let project = note.project.map(Exact.init)
         let missing = project.map { !projects.contains($0) } ?? true
         let unreadable = !(note.property(key: "priority") is Property.Missing)
-        return Flow(spacing: 12) {
-            propertyField(localized("Status"), systemImage: note.status?.symbol ?? "circle") {
+        return Flow(spacing: Space.m) {
+            propertyField(localized("Status"), systemImage: note.status?.symbol ?? "circle", tint: note.status?.tint ?? .secondary) {
                 PopUp(
                     label: localized("Status"),
                     titles: statuses.map(\.caption),
@@ -391,16 +399,13 @@ struct TaskCard: View {
                     .disabled(projects.isEmpty)
             }
         }
-        .padding(.horizontal, 12).padding(.vertical, 10)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
-        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color(nsColor: .separatorColor)) }
+        .panel()
     }
 
-    private func propertyField(_ title: String, systemImage: String, @ViewBuilder control: () -> some View) -> some View {
-        HStack(spacing: 6) {
-            Label(title, systemImage: systemImage)
+    private func propertyField(_ title: String, systemImage: String, tint: Color = .secondary, @ViewBuilder control: () -> some View) -> some View {
+        HStack(spacing: Space.s) {
+            Label { Text(title).foregroundStyle(.secondary) } icon: { Image(systemName: systemImage).foregroundStyle(tint) }
                 .font(.callout.weight(.medium))
-                .foregroundStyle(.secondary)
             control()
         }
     }

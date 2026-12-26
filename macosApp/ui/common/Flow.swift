@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Buttons in a row that continues on the next line.
 struct Flow: Layout {
-    var spacing = 8.0
+    var spacing = Space.s
 
     private func places(_ width: Double, _ views: Subviews) -> (size: CGSize, points: [CGPoint]) {
         var points = [CGPoint](), x = 0.0, y = 0.0, height = 0.0, right = 0.0
