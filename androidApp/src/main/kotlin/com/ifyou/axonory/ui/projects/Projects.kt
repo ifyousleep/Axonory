@@ -170,7 +170,7 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder) {
     val place = editor.session.place ?: return
     val board = editor.session.board
     val project = place.project
-    val task = editor.session.task
+    val task = editor.session.task?.projectTask
     val navigator = editor.navigator
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
@@ -192,9 +192,9 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder) {
                 if (task != null) CardMenu(
                     stringResource(R.string.projects_delete_task),
                     !editor.busy,
-                    { navigator.reveal(task.path) },
+                    { navigator.reveal(task.note.path) },
                     removable = editor.session.details?.obstacle == null,
-                ) { editor.trash.send(TrashIntent.Ask(task.version)) }
+                ) { editor.trash.send(TrashIntent.Ask(task.note.version)) }
                 else if (description != null) CardMenu(
                     stringResource(R.string.projects_delete_project),
                     !editor.busy,
@@ -212,7 +212,7 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder) {
             board == null || project != null && board.project != project ->
                 Button(navigator::again, Modifier.padding(20.dp), enabled = !editor.busy) { Text(stringResource(R.string.action_retry_read)) }
             project == null -> lists.SaveableStateProvider("loose") { LoosePage(editor, board) }
-            task != null -> lists.SaveableStateProvider("task/" + task.version.noteId) { TaskCard(editor, task, board) }
+            task != null -> lists.SaveableStateProvider("task/" + task.note.version.noteId) { TaskCard(editor, task, board) }
             place.route is Route.Notes -> lists.SaveableStateProvider("notes/$project") { NotesPage(editor, board, project) }
             else -> lists.SaveableStateProvider("project/$project") { BacklogPage(editor, board, project) }
         }
@@ -389,7 +389,7 @@ private fun BacklogPage(editor: Editor, board: Backlog, project: String) {
                 items(rows, key = { it.note.version.noteId }) { row ->
                     val note = row.note
                     val id = note.version.noteId
-                    val status = requireNotNull(note.status)
+                    val status = row.task.status
                     val prioritySpoken = stringResource(note.priority.spokenRes)
                     Surface(
                         onClick = { editor.navigator.openTask(project, id) },
@@ -478,12 +478,13 @@ internal fun <T> Picker(
 private enum class Field { STATUS, PRIORITY, PROJECT }
 
 @Composable
-private fun TaskCard(editor: Editor, note: KnowledgeNote, board: Backlog) {
+private fun TaskCard(editor: Editor, task: ProjectTask, board: Backlog) {
+    val note = task.note
     val projects = editor.projects
     val details = editor.session.details
     val locked = details?.obstacle != null
-    val status = requireNotNull(note.status)
-    val project = requireNotNull(note.project)
+    val status = task.status
+    val project = task.project
     val pending = projects.pending?.takeIf { it.id == note.version.noteId }
     val statusPending = pending?.status != null
     val priorityPending = pending?.priority != null

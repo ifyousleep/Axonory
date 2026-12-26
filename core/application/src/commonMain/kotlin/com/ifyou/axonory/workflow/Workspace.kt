@@ -248,7 +248,7 @@ class Workspace(private val store: NoteStore) {
     }
 
     private fun KnowledgeNote.canEdit(field: NoteField, target: String): Boolean {
-        val fits = kind == NoteKind.TASK && status != null || field == NoteField.PROJECT && assignable
+        val fits = taskSnapshot != null || field == NoteField.PROJECT && assignable
         val unchanged = property(field.key) == Property.Scalar(target)
         val badPriority = field == NoteField.PRIORITY && priority == null && property(field.key) != Property.Missing
         val badProject = field == NoteField.PROJECT && oddProject

@@ -8,8 +8,9 @@ import com.ifyou.axonory.workflow.*
 import kotlin.concurrent.Volatile
 import kotlin.native.HiddenFromObjC
 
-class TaskRow(val note: KnowledgeNote) {
-    val change: ChangeStatus get() = ChangeStatus(note.version, if (note.status == TaskStatus.DONE) TaskStatus.OPEN else TaskStatus.DONE)
+class TaskRow(val task: TaskSnapshot) {
+    val note get() = task.note
+    val change: ChangeStatus get() = ChangeStatus(note.version, if (task.open) TaskStatus.DONE else TaskStatus.OPEN)
 }
 
 class InboxRow(note: KnowledgeNote) {
@@ -190,9 +191,19 @@ class Backlog internal constructor(private val all: Overview, selected: String?,
         descriptions.single().project == project -> Obstacle.BAD_NAME
         else -> Obstacle.OTHER_SPELLING
     }
-    private val tasks = project?.let { all.tasksByProject[it] }.orEmpty()
-    val openTasks = tasks.filter { it.status != null && it.status != TaskStatus.DONE }.map(::TaskRow)
-    val doneTasks = tasks.filter { it.status == TaskStatus.DONE }.map(::TaskRow)
+    val openTasks: List<TaskRow>
+    val doneTasks: List<TaskRow>
+
+    init {
+        val open = mutableListOf<TaskRow>()
+        val done = mutableListOf<TaskRow>()
+        for (note in project?.let { all.tasksByProject[it] }.orEmpty()) {
+            val task = note.taskSnapshot ?: continue
+            (if (task.open) open else done).add(TaskRow(task))
+        }
+        openTasks = open
+        doneTasks = done
+    }
 
     /** Notes that name no project. They get one only from the user. */
     val loose get() = all.loose

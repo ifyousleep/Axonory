@@ -17,6 +17,15 @@ class ScenarioTest {
         ws.execute(CreateTask(path("$title.md"), project, title, Priority.MEDIUM)).saved!!
     private fun note(id: String) = store.notes.getValue(id)
 
+    @Test fun creationCannotBypassValidationThroughCopies() {
+        val task = NewNote.Task("Title", "Project", Priority.HIGH)
+        assertFailsWith<IllegalArgumentException> { task.copy(title = " ") }
+        assertFailsWith<IllegalArgumentException> { task.copy(project = "../other") }
+        assertFailsWith<IllegalArgumentException> { NewNote.Filed("a\nb", "P") }
+        assertFailsWith<IllegalArgumentException> { NewNote.Project(" P") }
+        assertFailsWith<IllegalArgumentException> { NewNote.Thought("\n") }
+    }
+
     @Test fun memoryKeepsTheContract() = StoreContract.verify { store }
 
     @Test fun thoughtBecomesTaskAndIsDone() {

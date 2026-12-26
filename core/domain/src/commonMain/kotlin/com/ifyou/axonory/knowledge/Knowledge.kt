@@ -19,6 +19,31 @@ public enum class TaskStatus(public val token: String) {
 
 public enum class Priority(public val token: String) { HIGH("P1"), MEDIUM("P2"), LOW("P3") }
 
+/** A task with a recognized status. A missing project still allows repair in the raw editor. */
+public class TaskSnapshot private constructor(public val note: KnowledgeNote, public val status: TaskStatus) {
+    public val open: Boolean get() = status != TaskStatus.DONE
+
+    public companion object {
+        internal fun from(note: KnowledgeNote): TaskSnapshot? {
+            if (note.kind != NoteKind.TASK) return null
+            return TaskSnapshot(note, note.status ?: return null)
+        }
+    }
+}
+
+/** Only notes with both a project and a recognized task status can open a project card. */
+public class ProjectTask private constructor(public val task: TaskSnapshot, public val project: String) {
+    public val note: KnowledgeNote get() = task.note
+    public val status: TaskStatus get() = task.status
+
+    public companion object {
+        internal fun from(note: KnowledgeNote): ProjectTask? {
+            val project = note.project ?: return null
+            return ProjectTask(note.taskSnapshot ?: return null, project)
+        }
+    }
+}
+
 public data class WikiLink(val target: String, val alias: String?)
 
 public data class KnowledgeNote(
@@ -44,8 +69,11 @@ public data class KnowledgeNote(
     public val project: String? = scalar("project")
     public val status: TaskStatus? = TaskStatus.entries.find { it.token == scalar("status") }
     public val priority: Priority? = Priority.entries.find { it.token == scalar("priority") || it.name.lowercase() == scalar("priority") }
+    public val taskSnapshot: TaskSnapshot? get() = TaskSnapshot.from(this)
+    public val projectTask: ProjectTask? get() = ProjectTask.from(this)
+
     /** A malformed priority is reported separately and does not hide the card. */
-    public val isCard: Boolean get() = kind == NoteKind.TASK && project != null && status != null
+    public val isCard: Boolean get() = projectTask != null
     public val tags: List<String> = when (val tags = property("tags")) {
         is Property.Sequence -> tags.values
         is Property.Scalar -> listOf(tags.value)
