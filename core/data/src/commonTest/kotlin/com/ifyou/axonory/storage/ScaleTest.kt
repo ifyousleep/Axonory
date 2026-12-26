@@ -62,7 +62,9 @@ class ScaleTest {
         unread("saving", 6) { vault.read(path).document!!.let { assertTrue(it.save(it.body + "x").success) } }
         unread("a capture", 4) { assertTrue(board.show(name, board.capture("мысль")).confirmed) }
         val task = board.glance(name).board!!.openTasks.first().change
+        val beforeClose = files.writes
         unread("closing", 6) { assertTrue(board.show(name, task).confirmed) }
+        assertTrue(files.writes - beforeClose <= 6, "closing wrote ${files.writes - beforeClose} files")
         val done = board.glance(name).board!!.note(task.expected.noteId)!!.version
         unread("deleting", 4) { assertTrue(board.remove(name, Delete(done)).done) }
         // The notes that were written above are read once more, because their new stamps are not known yet.

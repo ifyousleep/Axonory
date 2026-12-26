@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
@@ -86,6 +87,7 @@ class ScreenTest {
         openProject()
         val row = rule.onNode(hasText("Посадить кедр") and hasClickAction())
         assertEquals(listOf("high priority"), row.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription))
+        assertEquals("Open task", row.fetchSemanticsNode().config.getOrNull(SemanticsActions.OnClick)?.label)
         row.performClick()
         settle()
         tap("Close task")
