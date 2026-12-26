@@ -27,7 +27,8 @@ extension Editor {
         case .folder, .notes, .loose: return session.settledNote ? writer.doc?.version : nil
         case .inbox, .project:
             guard !writer.locked, case .card(let id) = session.place?.pick, let note = session.board?.note(id: id),
-                  !projects.locks(note) else { return nil }
+                !projects.locks(note)
+            else { return nil }
             return note.version
         default: return nil
         }

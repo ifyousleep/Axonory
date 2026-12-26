@@ -23,7 +23,7 @@ import VaultCore
         if next?.source != true { aside = nil }
         writer.show(next, text)
         opened += 1
-        if typing, session.wanted == nil { session.focus(.detail) } // the new text view takes over the keyboard
+        if typing, session.wanted == nil { session.focus(.detail) }  // the new text view takes over the keyboard
     }
 
     /// A text view that is on its way out still reports, so it names its session.
@@ -36,7 +36,8 @@ import VaultCore
     func copyText() {
         MainActor.assumeIsolated { PlainText.finish() }
         NSPasteboard.general.clearContents()
-        writer.message = NSPasteboard.general.setString(writer.draft, forType: .string) ? localized("Text copied") : localized("Could not copy text")
+        writer.message =
+            NSPasteboard.general.setString(writer.draft, forType: .string) ? localized("Text copied") : localized("Could not copy text")
         writer.announce(writer.message)
     }
 
@@ -44,18 +45,21 @@ import VaultCore
     func toggleSource() {
         guard let own = session.own, let doc = writer.doc else { return }
         let key = Exact(doc.id.path)
-        writer.transition({
-            let path = doc.id.path
-            return try (doc.source ? own.notes.read(path: path) : own.notes.readSource(path: path))
-                .checked().document
-        }) { target in
-            // YAML opens at its beginning. Without it the text returns to its place.
-            if doc.source { self.marks[key] = self.aside ?? self.marks[key] }
-            self.aside = doc.source ? nil : self.marks[key]
-            if !doc.source { self.marks[key] = nil }
-            if let target { self.show(target, target.notice?.text ?? "") }
-            self.session.focus(.detail)
-        }
+        writer.transition(
+            {
+                let path = doc.id.path
+                return try (doc.source ? own.notes.read(path: path) : own.notes.readSource(path: path))
+                    .checked().document
+            },
+            apply: { target in
+                // YAML opens at its beginning. Without it the text returns to its place.
+                if doc.source { self.marks[key] = self.aside ?? self.marks[key] }
+                self.aside = doc.source ? nil : self.marks[key]
+                if !doc.source { self.marks[key] = nil }
+                if let target { self.show(target, target.notice?.text ?? "") }
+                self.session.focus(.detail)
+            }
+        )
     }
 
     /// The lists are read on the queue right after the file has changed.

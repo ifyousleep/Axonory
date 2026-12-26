@@ -11,21 +11,30 @@ struct Detail: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .disabled(!editor.writer.idle)
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !status.isEmpty { VStack(alignment: .leading, spacing: 0) {
-                    Divider()
-                    Text(status).role(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, Space.xl).padding(.vertical, Space.s)
-                }.background(.bar) }
+                if !status.isEmpty {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Divider()
+                        Text(status).role(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, Space.xl).padding(.vertical, Space.s)
+                    }.background(.bar)
+                }
             }
             .accessibilityElement(children: .contain).accessibilityLabel(localized("Workspace"))
             .toolbar {
                 ToolbarItem { Spacer() }
-                if editor.session.working, editor.session.place?.route != .trash, editor.session.place?.opensText != true, case .card = editor.session.place?.pick, editor.session.board != nil || editor.writer.doc != nil {
+                if editor.session.working, editor.session.place?.route != .trash, editor.session.place?.opensText != true,
+                    case .card = editor.session.place?.pick, editor.session.board != nil || editor.writer.doc != nil
+                {
                     ToolbarItem {
-                        Picker("View", selection: .choice({ editor.session.place?.source == true }, {
-                            if $0 != editor.session.place?.source { editor.navigator.flip() }
-                        })) {
+                        Picker(
+                            "View",
+                            selection: .choice(
+                                { editor.session.place?.source == true },
+                                {
+                                    if $0 != editor.session.place?.source { editor.navigator.flip() }
+                                })
+                        ) {
                             Text(editor.session.place?.route == .inbox ? localized("Triage") : localized("Card")).tag(false)
                             Text("Source").tag(true)
                         }.pickerStyle(.segmented).disabled(!editor.navigator.flips)
@@ -38,7 +47,9 @@ struct Detail: View {
                     if editor.session.working {
                         ToolbarItem(placement: .primaryAction) {
                             Menu("Actions", systemImage: "ellipsis") {
-                                Button(doc.source ? localized("Hide Properties") : localized("Edit Properties"), action: editor.notes.toggleSource)
+                                Button(
+                                    doc.source ? localized("Hide Properties") : localized("Edit Properties"),
+                                    action: editor.notes.toggleSource)
                                 Button("Rename or Move…") { editor.forms.move() }
                                 if let id = doc.version?.noteId, !editor.session.showsFiles {
                                     Button("Show in Files") { editor.navigator.reveal(id) }
@@ -55,14 +66,17 @@ struct Detail: View {
     private var status: String {
         if editor.writer.slow, !editor.writer.saving { return localized("Please wait…") }
         if !editor.writer.message.isEmpty { return editor.writer.message }
-        return editor.writer.doc == nil && editor.session.vault == Place.demo ? localized("Demo mode. To work with tasks, create a sample vault or import a folder.") : ""
+        return editor.writer.doc == nil && editor.session.vault == Place.demo
+            ? localized("Demo mode. To work with tasks, create a sample vault or import a folder.") : ""
     }
 
     @ViewBuilder private var content: some View {
         if let doc = editor.writer.doc {
             NoteView(editor: editor, doc: doc, column: column)
         } else if editor.session.place?.route == .trash, case .card(let id) = editor.session.place?.pick {
-            if let item = editor.session.trash?.first(where: { $0.version.noteId == id }) { TrashCard(item: item, trash: editor.trash, busy: editor.busy).id(id) }
+            if let item = editor.session.trash?.first(where: { $0.version.noteId == id }) {
+                TrashCard(item: item, trash: editor.trash, busy: editor.busy).id(id)
+            }
         } else if case .card(let id) = editor.session.place?.pick, editor.session.board != nil {
             if let row = editor.session.lists.inbox.first(where: { $0.expected.noteId == id }) {
                 ReviewCard(row: row, editor: editor, column: column).id(id)

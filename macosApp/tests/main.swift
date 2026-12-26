@@ -154,7 +154,7 @@ func verifyWorking() throws {
     let bytes = Data((prefix + "[[Сад]]  \r\n").utf8)
     let input = source.appendingPathComponent("sub/a.md")
     try bytes.write(to: input)
-    try Data([0,255]).write(to: source.appendingPathComponent("x.bin"))
+    try Data([0, 255]).write(to: source.appendingPathComponent("x.bin"))
     let files = try PrivateFiles(work)
     let vault = WorkingVault(files: files)
     _ = try vault.initialize(source: LocalVault(root: source, drafts: drafts)).checked()
@@ -179,7 +179,7 @@ func verifyWorking() throws {
     let exported = try Data(contentsOf: out.appendingPathComponent("sub/a.md"))
     let binary = try Data(contentsOf: out.appendingPathComponent("x.bin"))
     let original = try Data(contentsOf: input)
-    precondition(exported == bytes + Data("!!!".utf8) && original == bytes && binary == Data([0,255]))
+    precondition(exported == bytes + Data("!!!".utf8) && original == bytes && binary == Data([0, 255]))
     try fs.setAttributes([.posixPermissions: 0o444], ofItemAtPath: file.path)
     precondition(doc.save(value: "retry").status == .access)
     try fs.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
@@ -240,7 +240,8 @@ try restartAfterPublication()
 func namesAndSkippedEntries() throws {
     let fs = FileManager.default
     let base = root.appendingPathComponent("names")
-    let source = base.appendingPathComponent("source"), out = base.appendingPathComponent("out")
+    let source = base.appendingPathComponent("source")
+    let out = base.appendingPathComponent("out")
     let work = base.appendingPathComponent(UUID().uuidString.lowercased())
     for dir in [source, out, work] { try fs.createDirectory(at: dir, withIntermediateDirectories: true) }
     // Raw calls keep the exact bytes of a name.
@@ -253,7 +254,7 @@ func namesAndSkippedEntries() throws {
         precondition(fd >= 0 && write(fd, "text", 4) == 4)
         close(fd)
     }
-    try Data(count: 4194305).write(to: source.appendingPathComponent("large.png"))
+    try Data(count: 4_194_305).write(to: source.appendingPathComponent("large.png"))
     try fs.createSymbolicLink(at: source.appendingPathComponent("link"), withDestinationURL: out)
     let drafts = base.appendingPathComponent("private/Drafts")
     let vault = try WorkingVault(files: PrivateFiles(work))
@@ -276,7 +277,10 @@ func folderVault() throws {
     let place = base.appendingPathComponent("Документы")
     try fs.createDirectory(at: place, withIntermediateDirectories: true)
     var installs = 0
-    func fresh() -> URL { installs += 1; return base.appendingPathComponent("app\(installs)/Folders") }
+    func fresh() -> URL {
+        installs += 1
+        return base.appendingPathComponent("app\(installs)/Folders")
+    }
     func refusal(_ work: () throws -> Void) -> String {
         do { try work() } catch { return (error as? Refusal)?.text ?? "\(error)" }
         return ""
@@ -349,10 +353,16 @@ func folderVault() throws {
     precondition(refusal { _ = try FolderFiles.open(place.appendingPathComponent("Нет"), drafts: fresh()) }.contains("unavailable"))
     precondition(refusal { _ = try FolderFiles.create(at: foreign, drafts: fresh()) }.contains("already exists"))
     precondition(refusal { _ = try FolderFiles.create(at: home, drafts: fresh()) }.contains("vault already exists"))
-    precondition(refusal { _ = try FolderFiles.create(at: home.appendingPathComponent("Внутри"), drafts: fresh()) }.contains("inside vault"))
-    precondition(refusal { _ = try FolderFiles.create(at: place.appendingPathComponent(".скрытое"), drafts: fresh()) }.contains("folder name"))
+    precondition(
+        refusal { _ = try FolderFiles.create(at: home.appendingPathComponent("Внутри"), drafts: fresh()) }.contains("inside vault"))
+    precondition(
+        refusal { _ = try FolderFiles.create(at: place.appendingPathComponent(".скрытое"), drafts: fresh()) }.contains("folder name"))
     let own = fresh()
-    precondition(refusal { _ = try FolderFiles.create(at: own.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("app\(installs)"), drafts: own) }.contains("internal data"))
+    precondition(
+        refusal {
+            _ = try FolderFiles.create(
+                at: own.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("app\(installs)"), drafts: own)
+        }.contains("internal data"))
     precondition(try! tree() == all)
 
     // A place without write access leaves nothing behind, neither does a damaged registry get replaced.
@@ -375,7 +385,8 @@ func folderVault() throws {
     precondition(copy.read(path: "Ёж.md").document!.version!.noteId == note.version!.noteId)
 
     // A folder deleted in the Finder takes its notes along: they are gone, not unreadable.
-    let origin = base.appendingPathComponent("origin"), nested = place.appendingPathComponent("С папкой")
+    let origin = base.appendingPathComponent("origin")
+    let nested = place.appendingPathComponent("С папкой")
     try fs.createDirectory(at: origin.appendingPathComponent("Дом"), withIntermediateDirectories: true)
     try Data("ё".utf8).write(to: origin.appendingPathComponent("Дом/a.md"))
     let hidden = base.appendingPathComponent(UUID().uuidString.lowercased())
@@ -412,15 +423,19 @@ try folderVault()
 try storeContract()
 
 // Where the window returns after a restart.
-let composed = "\u{439}", decomposed = "\u{438}\u{306}"
+let composed = "\u{439}"
+let decomposed = "\u{438}\u{306}"
 precondition(composed == decomposed && Exact(composed) != Exact(decomposed))
 precondition(Set([Exact(composed), Exact(decomposed), Exact(composed)]).count == 2)
 let suite = "com.ifyou.axonory.test.place"
 let settings = UserDefaults(suiteName: suite)!
 defer { settings.removePersistentDomain(forName: suite) }
-let places = [Place(route: .inbox, pick: .card("a")), Place(route: .problems), Place(route: .loose, pick: .card("b"), source: true), Place(route: .notes(Exact(decomposed))), Place(route: .project(Exact(composed))),
-              Place(route: .folder(Exact("")), pick: .folder(Exact("Проекты"))),
-              Place(route: .folder(Exact("Проекты/Сад")), pick: .note(Exact("Проекты/Сад/\(decomposed).md")))]
+let places = [
+    Place(route: .inbox, pick: .card("a")), Place(route: .problems), Place(route: .loose, pick: .card("b"), source: true),
+    Place(route: .notes(Exact(decomposed))), Place(route: .project(Exact(composed))),
+    Place(route: .folder(Exact("")), pick: .folder(Exact("Проекты"))),
+    Place(route: .folder(Exact("Проекты/Сад")), pick: .note(Exact("Проекты/Сад/\(decomposed).md"))),
+]
 for place in places {
     place.store("one", in: settings)
     precondition(Place.load("one", from: settings) == place)

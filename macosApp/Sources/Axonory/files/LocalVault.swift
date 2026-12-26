@@ -1,5 +1,5 @@
-import Foundation
 import CryptoKit
+import Foundation
 import VaultCore
 
 private var fs: FileManager { .default }
@@ -48,7 +48,10 @@ func descend(_ root: Int32, _ folder: String) throws -> Int32 {
             try verifyName(fd, part)
         }
         return fd
-    } catch { close(fd); throw error }
+    } catch {
+        close(fd)
+        throw error
+    }
 }
 
 protocol Browser {
@@ -64,9 +67,10 @@ extension Browser {
         func below(_ folder: String) throws -> [String] {
             try list(folder).filter(\.directory).map { Paths.shared.child(folder: folder, name: $0.name) }
         }
-        var result = try below(""), next = 0
+        var result = try below("")
+        var next = 0
         while next < result.count {
-            result += (try? below(result[next])) ?? [] // it reports the trouble when opened
+            result += (try? below(result[next])) ?? []  // it reports the trouble when opened
             next += 1
         }
         return result
@@ -127,7 +131,10 @@ final class LocalVault: NSObject, Vault, Browser, ImportSource, ExportTarget {
 
     func childrenAt(folder: String) throws -> [Item] {
         let fd = try parent(folder)
-        guard let dir = fdopendir(fd) else { close(fd); throw denied }
+        guard let dir = fdopendir(fd) else {
+            close(fd)
+            throw denied
+        }
         defer { closedir(dir) }
         var items = [Item]()
         var names = Set<String>()
@@ -154,8 +161,10 @@ final class LocalVault: NSObject, Vault, Browser, ImportSource, ExportTarget {
                 }
                 continue
             }
-            items.append(Item(name: name, directory: kind == S_IFDIR, hasDraft: false,
-                              unsupported: kind != S_IFDIR && kind != S_IFREG, note: nil))
+            items.append(
+                Item(
+                    name: name, directory: kind == S_IFDIR, hasDraft: false,
+                    unsupported: kind != S_IFDIR && kind != S_IFREG, note: nil))
         }
         return items
     }
@@ -166,7 +175,7 @@ final class LocalVault: NSObject, Vault, Browser, ImportSource, ExportTarget {
         let key = paths.directoryKey(vault: identity, folder: folder)
         let files = try fs.contentsOfDirectory(atPath: draftDirectory(key).path)
         guard let result = paths.listing(entries: items, drafts: files.compactMap { paths.fromDraft(filename: $0) }),
-              Set(result.map { $0.name.lowercased() }).count == result.count
+            Set(result.map { $0.name.lowercased() }).count == result.count
         else { throw denied }
         return result
     }
@@ -179,9 +188,10 @@ final class LocalVault: NSObject, Vault, Browser, ImportSource, ExportTarget {
         defer { try? handle.close() }
         var info = stat()
         guard fstat(raw, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
-              info.st_nlink == 1, info.st_size <= 4194304 else { throw denied }
+            info.st_nlink == 1, info.st_size <= 4_194_304
+        else { throw denied }
         try verifyName(raw, name)
-        let bytes = try handle.read(upToCount: 4194305) ?? Data()
+        let bytes = try handle.read(upToCount: 4_194_305) ?? Data()
         guard bytes.count == info.st_size else { throw denied }
         return bytes
     }
@@ -245,7 +255,7 @@ final class LocalVault: NSObject, Vault, Browser, ImportSource, ExportTarget {
 
     // Stage and publish relative to the same pinned directory, even if an ancestor is swapped.
     private func publish(_ id: DocumentId, _ text: String, _ name: String, _ base: Note?) throws -> SaveResult {
-        guard id.vault == identity, text.utf8.count <= 4194304 else { throw denied }
+        guard id.vault == identity, text.utf8.count <= 4_194_304 else { throw denied }
         let fd = try parent(id.folder)
         defer { close(fd) }
         let temp = ".\(UUID().uuidString)"
@@ -261,7 +271,8 @@ final class LocalVault: NSObject, Vault, Browser, ImportSource, ExportTarget {
             guard faccessat(fd, name, W_OK, AT_EACCESS) == 0 else { throw denied }
         }
         guard renameatx_np(fd, temp, fd, name, base == nil ? UInt32(RENAME_EXCL) : 0) == 0,
-              try read(fd, name)?.utf8.elementsEqual(text.utf8) == true else { throw denied }
+            try read(fd, name)?.utf8.elementsEqual(text.utf8) == true
+        else { throw denied }
         return .saved
     }
 

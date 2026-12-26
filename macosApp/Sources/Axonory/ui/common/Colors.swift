@@ -17,11 +17,12 @@ struct Tint {
     }
 
     var color: Color {
-        Color(nsColor: NSColor(name: nil) {
-            let strong = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
-            return $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-                ? Self.solid(strong ? strongDark : dark) : Self.solid(strong ? strongLight : light)
-        })
+        Color(
+            nsColor: NSColor(name: nil) {
+                let strong = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+                return $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+                    ? Self.solid(strong ? strongDark : dark) : Self.solid(strong ? strongLight : light)
+            })
     }
 }
 

@@ -30,12 +30,18 @@ struct CreateSheet: View {
             Text(verbatim: heading).role(.section).accessibilityAddTraits(.isHeader)
             if let reason = editor.forms.refused {
                 Notice(title: localized("Failed"), text: reason, tone: .danger) {
-                    if let note = editor.forms.made(form) { Button(form.assign == nil ? localized("Open") : localized("Add Note")) { editor.forms.open(note) } }
+                    if let note = editor.forms.made(form) {
+                        Button(form.assign == nil ? localized("Open") : localized("Add Note")) { editor.forms.open(note) }
+                    }
                 }
             }
             if !form.isMove {
                 VStack(spacing: 0) {
-                    TextRow(title: localized("Name"), text: field(\.title), prompt: form.isProject || form.project != nil || form.task ? localized("Required") : localized("From filename"), submit: submit).focused($typing)
+                    TextRow(
+                        title: localized("Name"), text: field(\.title),
+                        prompt: form.isProject || form.project != nil || form.task ? localized("Required") : localized("From filename"),
+                        submit: submit
+                    ).focused($typing)
                     if let problem = problems.title { Complaint(text: problem) }
                     if !form.isProject {
                         Divider()
@@ -58,7 +64,9 @@ struct CreateSheet: View {
                 Text("The selected note will be added to this project; its file stays in place.").role(.caption).foregroundStyle(.secondary)
             }
             if form.isMove {
-                Text("Only the note file is renamed; its text stays the same. Links in other files are not updated automatically.").role(.caption).foregroundStyle(.secondary)
+                Text("Only the note file is renamed; its text stays the same. Links in other files are not updated automatically.").role(
+                    .caption
+                ).foregroundStyle(.secondary)
             }
             HStack {
                 Spacer()
@@ -68,7 +76,7 @@ struct CreateSheet: View {
             }
         }
         .padding(Space.l).frame(width: 420)
-        .disabled(editor.busy) // the answer belongs to what was sent
+        .disabled(editor.busy)  // the answer belongs to what was sent
         .interactiveDismissDisabled(editor.busy)
         .onChange(of: editor.busy) { if !editor.busy { typing = true } }
         .onAppear { typing = true }
@@ -78,25 +86,37 @@ struct CreateSheet: View {
         // The chosen project stays in sight even if it no longer takes tasks.
         let names = editor.projects.receivers + (form.project.map { editor.projects.receivers.contains($0) ? [] : [$0] } ?? [])
         return ValueRow(title: localized("Project")) {
-            PopUp(label: localized("Project"), titles: names.map(\.text) + (!form.task ? [localized("No Project")] : form.project == nil ? [localized("Select project")] : []),
-                  selected: form.project.map { names.firstIndex(of: $0) } ?? names.count) {
-                if names.indices.contains($0) { editor.forms.form?.project = names[$0] } else if !form.task { editor.forms.form?.project = nil }
+            PopUp(
+                label: localized("Project"),
+                titles: names.map(\.text)
+                    + (!form.task ? [localized("No Project")] : form.project == nil ? [localized("Select project")] : []),
+                selected: form.project.map { names.firstIndex(of: $0) } ?? names.count
+            ) {
+                if names.indices.contains($0) {
+                    editor.forms.form?.project = names[$0]
+                } else if !form.task {
+                    editor.forms.form?.project = nil
+                }
             }
         }
     }
 
     private var priority: some View {
         ValueRow(title: localized("Priority")) {
-            Segments(label: localized("Priority"), titles: Priority.all.map(\.token),
-                     selected: Priority.all.firstIndex { $0 == form.priority }) { editor.forms.form?.priority = Priority.all[$0] }
+            Segments(
+                label: localized("Priority"), titles: Priority.all.map(\.token),
+                selected: Priority.all.firstIndex { $0 == form.priority }
+            ) { editor.forms.form?.priority = Priority.all[$0] }
         }
     }
 
     private var folder: some View {
         let known = editor.forms.folders.contains(form.folder) ? editor.forms.folders : editor.forms.folders + [form.folder]
         return ValueRow(title: localized("Folder")) {
-            PopUp(label: localized("Folder"), titles: known.map { $0.text.isEmpty ? localized("Root") : $0.text },
-                  selected: known.firstIndex(of: form.folder)) { if known.indices.contains($0) { editor.forms.form?.folder = known[$0] } }
+            PopUp(
+                label: localized("Folder"), titles: known.map { $0.text.isEmpty ? localized("Root") : $0.text },
+                selected: known.firstIndex(of: form.folder)
+            ) { if known.indices.contains($0) { editor.forms.form?.folder = known[$0] } }
         }
     }
 
@@ -104,8 +124,11 @@ struct CreateSheet: View {
     private var file: some View {
         let name = Binding(get: { form.name }, set: { editor.forms.form?.custom = !form.isMove && $0.isEmpty ? nil : $0 })
         return Group {
-            if !form.isMove { TextRow(title: localized("Filename"), text: name, submit: submit) }
-            else { TextRow(title: localized("Filename"), text: name, submit: submit).focused($typing) }
+            if !form.isMove {
+                TextRow(title: localized("Filename"), text: name, submit: submit)
+            } else {
+                TextRow(title: localized("Filename"), text: name, submit: submit).focused($typing)
+            }
         }
     }
 }

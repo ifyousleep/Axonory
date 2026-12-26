@@ -5,7 +5,8 @@ import VaultCore
 struct Shell: View {
     let editor: Editor
     @AppStorage("sidebar") private var sidebar = true
-    @State private var columns = UserDefaults.standard.object(forKey: "sidebar") as? Bool == false
+    @State private var columns =
+        UserDefaults.standard.object(forKey: "sidebar") as? Bool == false
         ? NavigationSplitViewVisibility.doubleColumn : .all
     @State private var rule = SidebarRule()
     @State private var details = false
@@ -28,7 +29,9 @@ struct Shell: View {
         if editor.session.failure != nil, !editor.session.showsFiles { return localized("Unread") }
         if editor.session.reading != nil, !editor.session.showsFiles, editor.session.place?.route != .trash { return localized("Reading") }
         switch editor.session.place?.route {
-        case .inbox: return editor.session.lists.inbox.isEmpty ? localized("No entries") : "\(localized("Entries")): \(editor.session.lists.inbox.count)"
+        case .inbox:
+            return editor.session.lists.inbox.isEmpty
+                ? localized("No entries") : "\(localized("Entries")): \(editor.session.lists.inbox.count)"
         case .problems: return "\(localized("Notes")): \(editor.session.lists.problems.count)"
         case .trash: return "\(localized("Entries")): \(editor.session.trash?.count ?? 0)"
         case .project: return "\(localized("Open")): \(counted(0)) · \(localized("Done").lowercased()): \(counted(1))"
@@ -72,13 +75,15 @@ struct Shell: View {
             }
         }
         .navigationTitle(title)
-        .frame(minWidth: 760, minHeight: 428) // 480 with the title bar
-        .background(GeometryReader { space in
-            Color.clear.onChange(of: space.size.width, initial: true) { _, width in
-                guard let visible = rule.resized(to: width, visible: columns == .all) else { return }
-                columns = visible ? .all : .doubleColumn
+        .frame(minWidth: 760, minHeight: 428)  // 480 with the title bar
+        .background(
+            GeometryReader { space in
+                Color.clear.onChange(of: space.size.width, initial: true) { _, width in
+                    guard let visible = rule.resized(to: width, visible: columns == .all) else { return }
+                    columns = visible ? .all : .doubleColumn
+                }
             }
-        })
+        )
         .onChange(of: columns) { _, next in if !rule.narrow { sidebar = next == .all } }
         .onChange(of: editor.session.vault) {
             details = false
@@ -98,7 +103,7 @@ struct Shell: View {
             }
         }
         .task(id: editor.writer.clean) {
-            vaultWindow?.isDocumentEdited = !editor.writer.clean // the dot in the red button
+            vaultWindow?.isDocumentEdited = !editor.writer.clean  // the dot in the red button
         }
         .sheet(item: editor.forms.bind(\.form)) { CreateSheet(editor: editor, shown: $0) }
         .modifier(DeletionDialogs(editor: editor))
@@ -112,10 +117,16 @@ struct Shell: View {
             }
             Button("Close", role: .cancel) {}
         } message: {
-            Text(editor.session.location.map {
-                localized("%@\n\nSaved notes are plain files in this folder and remain if you remove Axonory. To return to them, choose “Open Vault…” and pick the same folder. The hidden .axonory folder stores IDs and previous versions — do not delete it. Unsaved drafts exist only on this Mac.", $0.path)
-            } ?? localized("This vault is stored inside app data and will be removed with the app. To keep notes in your own folder, choose “Save Copy to Folder…”."))
-            + Text(verbatim: "\n\nID: \(editor.session.vault ?? "")")
+            Text(
+                editor.session.location.map {
+                    localized(
+                        "%@\n\nSaved notes are plain files in this folder and remain if you remove Axonory. To return to them, choose “Open Vault…” and pick the same folder. The hidden .axonory folder stores IDs and previous versions — do not delete it. Unsaved drafts exist only on this Mac.",
+                        $0.path)
+                }
+                    ?? localized(
+                        "This vault is stored inside app data and will be removed with the app. To keep notes in your own folder, choose “Save Copy to Folder…”."
+                    ))
+                + Text(verbatim: "\n\nID: \(editor.session.vault ?? "")")
         }
     }
 }
@@ -141,7 +152,9 @@ private struct Welcome: View {
                     Text("Where to store your notes?").role(.screen).accessibilityAddTraits(.isHeader)
                     Text("Axonory uses plain Markdown files. No account required.").foregroundStyle(.secondary)
                 }.padding(.bottom, Space.s)
-                if editor.writer.slow { Text("Please wait…").foregroundStyle(.secondary) } else if !editor.writer.message.isEmpty {
+                if editor.writer.slow {
+                    Text("Please wait…").foregroundStyle(.secondary)
+                } else if !editor.writer.message.isEmpty {
                     Label(editor.writer.message, systemImage: editor.writer.parted ? "checkmark" : "exclamationmark.triangle")
                         .foregroundStyle(editor.writer.parted ? Color.primary : Color.attention)
                         .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
@@ -151,8 +164,10 @@ private struct Welcome: View {
                         Button("Create New…") { editor.vaults.create() }.buttonStyle(.borderedProminent)
                         Button("Open Existing…") { editor.vaults.open() }
                     }.controlSize(.large).padding(.top, Space.s)
-                    Text("Saved notes stay in the folder even if you uninstall Axonory. To return to them, click “Open Existing…” and select the same folder.")
-                        .role(.caption).foregroundStyle(.secondary).padding(.top, Space.xs)
+                    Text(
+                        "Saved notes stay in the folder even if you uninstall Axonory. To return to them, click “Open Existing…” and select the same folder."
+                    )
+                    .role(.caption).foregroundStyle(.secondary).padding(.top, Space.xs)
                 }
                 card("Try It First", "square.grid.2x2", "A sample vault is created inside the app. You can remove it anytime.") {
                     HStack {
@@ -170,9 +185,13 @@ private struct Welcome: View {
                                 Text(editor.vaults.links[id]?.shown ?? localized("inside the app")).foregroundStyle(.secondary)
                                     .lineLimit(1).truncationMode(.middle)
                                 Spacer(minLength: 8)
-                                Button(editor.vaults.links[id] == nil ? localized("Delete…") : localized("Disconnect…")) { editor.vaults.askRemoval(id) }
-                                    .controlSize(.small).fixedSize()
-                                    .accessibilityLabel((editor.vaults.links[id] == nil ? localized("Delete ") : localized("Disconnect ")) + editor.vaults.name(id))
+                                Button(editor.vaults.links[id] == nil ? localized("Delete…") : localized("Disconnect…")) {
+                                    editor.vaults.askRemoval(id)
+                                }
+                                .controlSize(.small).fixedSize()
+                                .accessibilityLabel(
+                                    (editor.vaults.links[id] == nil ? localized("Delete ") : localized("Disconnect "))
+                                        + editor.vaults.name(id))
                             }
                         }
                     }

@@ -84,7 +84,11 @@ struct Target<Value: Transferable>: ViewModifier {
     func body(content: Content) -> some View {
         content.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, margin).contentShape(Rectangle())
             .background(aimed ? AnyShapeStyle(.tint.opacity(0.25)) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: Radius.row))
-            .dropDestination(for: Value.self) { values, _ in values.first.map(drop) ?? false } isTargeted: { aimed = $0 }
+            .dropDestination(for: Value.self) { values, _ in
+                values.first.map(drop) ?? false
+            } isTargeted: {
+                aimed = $0
+            }
             .padding(.vertical, -margin)
     }
 }
@@ -100,30 +104,44 @@ struct TaskLine: View {
 
     var body: some View {
         HStack(spacing: Space.s) {
-            Menu { StatusItems(note: note, projects: editor.projects) } label: {
+            Menu {
+                StatusItems(note: note, projects: editor.projects)
+            } label: {
                 Image(systemName: note.status?.symbol ?? "circle").font(.system(size: 15))
-                    .foregroundStyle(selected ? AnyShapeStyle(.primary) : AnyShapeStyle(note.status?.tint ?? .secondary)).frame(width: 18, height: 24).contentShape(Rectangle())
+                    .foregroundStyle(selected ? AnyShapeStyle(.primary) : AnyShapeStyle(note.status?.tint ?? .secondary)).frame(
+                        width: 18, height: 24
+                    ).contentShape(Rectangle())
             }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).disabled(editor.busy || editor.projects.locks(note))
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: note.displayTitle).role(.row).lineLimit(1)
                     .foregroundStyle(note.status == .done && !selected ? .secondary : .primary)
                 Text(verbatim: twin ? note.path : note.status?.caption ?? "").role(.caption)
-                    .foregroundStyle(note.status == .blocked && !selected && !twin ? AnyShapeStyle(Color.attention) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(
+                        note.status == .blocked && !selected && !twin ? AnyShapeStyle(Color.attention) : AnyShapeStyle(.secondary)
+                    )
                     .lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: 4)
             if let priority = note.priority {
                 Text(priority.token).font(.caption.weight(.semibold))
-                    .foregroundStyle(selected ? AnyShapeStyle(.primary)
-                        : priority == .high ? AnyShapeStyle(Color.attention)
-                        : priority == .medium ? AnyShapeStyle(Color.accentColor)
-                        : AnyShapeStyle(.secondary))
+                    .foregroundStyle(
+                        selected
+                            ? AnyShapeStyle(.primary)
+                            : priority == .high
+                                ? AnyShapeStyle(Color.attention)
+                                : priority == .medium
+                                    ? AnyShapeStyle(Color.accentColor)
+                                    : AnyShapeStyle(.secondary)
+                    )
                     .padding(.horizontal, Space.s).padding(.vertical, 2)
                     .background(
-                        selected ? AnyShapeStyle(.white.opacity(0.22))
-                            : priority == .high ? AnyShapeStyle(Color.attentionSoft)
-                            : priority == .medium ? AnyShapeStyle(Color.accentColor.opacity(0.12))
-                            : AnyShapeStyle(.quaternary),
+                        selected
+                            ? AnyShapeStyle(.white.opacity(0.22))
+                            : priority == .high
+                                ? AnyShapeStyle(Color.attentionSoft)
+                                : priority == .medium
+                                    ? AnyShapeStyle(Color.accentColor.opacity(0.12))
+                                    : AnyShapeStyle(.quaternary),
                         in: Capsule()
                     )
             }
@@ -131,8 +149,10 @@ struct TaskLine: View {
         .padding(.vertical, Space.row).contentShape(Rectangle())
         .draggable(TaskDrag(vault: editor.session.vault ?? "", id: note.version.noteId))
         .accessibilityElement(children: .ignore).accessibilityAddTraits(.isStaticText)
-        .accessibilityLabel([note.displayTitle, twin ? note.path : nil, note.status?.caption, note.priority.map { localized("%@ priority", $0.caption) }]
-            .compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel(
+            [note.displayTitle, twin ? note.path : nil, note.status?.caption, note.priority.map { localized("%@ priority", $0.caption) }]
+                .compactMap { $0 }.joined(separator: ", ")
+        )
         .accessibilityActions {
             ForEach(TaskStatus.all.filter { $0 != note.status }, id: \.token) { status in
                 Button(localized("Status: %@", status.caption)) { editor.projects.set(note, status: status) }
@@ -172,16 +192,25 @@ struct TaskItems: View {
             Menu("Status") { StatusItems(note: note, projects: editor.projects) }
             Menu("Priority") {
                 ForEach(Priority.all, id: \.token) { priority in
-                    Toggle(priority.token + " · " + priority.caption, isOn: Binding(get: { note.priority == priority }, set: { _ in
-                        editor.projects.set(note, priority: priority)
-                    })).keyboardShortcut(key(KeyEquivalent(priority.token.last!), [.command, .control]))
+                    Toggle(
+                        priority.token + " · " + priority.caption,
+                        isOn: Binding(
+                            get: { note.priority == priority },
+                            set: { _ in
+                                editor.projects.set(note, priority: priority)
+                            })
+                    ).keyboardShortcut(key(KeyEquivalent(priority.token.last!), [.command, .control]))
                 }
             }
             Menu("Project") {
                 ForEach(editor.projects.receivers, id: \.self) { project in
-                    Toggle(project.text, isOn: Binding(get: { note.project.map(Exact.init) == project }, set: { _ in
-                        editor.projects.assign(note.version.noteId, to: project)
-                    }))
+                    Toggle(
+                        project.text,
+                        isOn: Binding(
+                            get: { note.project.map(Exact.init) == project },
+                            set: { _ in
+                                editor.projects.assign(note.version.noteId, to: project)
+                            }))
                 }
             }.disabled(editor.projects.receivers.isEmpty)
         }.disabled(editor.busy || editor.projects.locks(note))
@@ -209,7 +238,10 @@ struct ProjectTabs: View {
 
     var body: some View {
         if let project = editor.session.place?.project.map(Exact.init) {
-            Segments(label: localized("Project section"), titles: [localized("Backlog"), localized("Notes")], selected: editor.session.place?.opensText == true ? 1 : 0, wide: true) {
+            Segments(
+                label: localized("Project section"), titles: [localized("Backlog"), localized("Notes")],
+                selected: editor.session.place?.opensText == true ? 1 : 0, wide: true
+            ) {
                 editor.navigator.go($0 == 1 ? .notes(project) : .project(project))
             }
             .disabled(editor.busy).padding(.horizontal, Space.l).padding(.vertical, Space.s)
@@ -222,9 +254,11 @@ struct ProjectTabs: View {
                     ForEach(tags, id: \.self) { name in
                         Toggle("#" + name, isOn: Binding(get: { tag == name }, set: { _ in editor.navigator.filter(name) }))
                     }
-                } label: { Label(tag.map { "#" + $0 } ?? localized("All tags"), systemImage: "line.3.horizontal.decrease") }
-                    .menuStyle(.button).buttonStyle(.borderless).fixedSize().accessibilityLabel(localized("Filter by tag"))
-                    .accessibilityValue(tag ?? localized("All tags"))
+                } label: {
+                    Label(tag.map { "#" + $0 } ?? localized("All tags"), systemImage: "line.3.horizontal.decrease")
+                }
+                .menuStyle(.button).buttonStyle(.borderless).fixedSize().accessibilityLabel(localized("Filter by tag"))
+                .accessibilityValue(tag ?? localized("All tags"))
                 Spacer(minLength: 0)
             }.font(.callout).padding(.horizontal, Space.l).padding(.bottom, Space.s)
         }
@@ -254,9 +288,13 @@ struct NoteItems: View {
         let id = note?.version.noteId
         Menu("Note Project") {
             ForEach(editor.projects.receivers, id: \.self) { project in
-                Toggle(project.text, isOn: Binding(get: { note?.project.map(Exact.init) == project }, set: { _ in
-                    if let id { editor.projects.assign(id, to: project) }
-                }))
+                Toggle(
+                    project.text,
+                    isOn: Binding(
+                        get: { note?.project.map(Exact.init) == project },
+                        set: { _ in
+                            if let id { editor.projects.assign(id, to: project) }
+                        }))
             }
             Divider()
             Button("New Project…") { editor.forms.propose(.project, assign: id) }
@@ -285,7 +323,7 @@ struct ProjectNotes: View {
         } else if let board = editor.session.listed, let name = editor.session.place?.project, board.destination == nil {
             strip {
                 if board.hasDescription(name: name) {
-                    Text(board.destinationHint ?? "").lineLimit(4) // a fixed height would push the window apart
+                    Text(board.destinationHint ?? "").lineLimit(4)  // a fixed height would push the window apart
                 } else {
                     Text("No description").help("New tasks and notes can only be added to a project with a description")
                     Spacer(minLength: 4)
@@ -318,16 +356,28 @@ struct TaskCard: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.l) {
                 ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: Space.l) { title.lineLimit(2); Spacer(minLength: 0); toggle(locked) }
-                    VStack(alignment: .leading, spacing: Space.s) { title; toggle(locked) }
+                    HStack(alignment: .firstTextBaseline, spacing: Space.l) {
+                        title.lineLimit(2)
+                        Spacer(minLength: 0)
+                        toggle(locked)
+                    }
+                    VStack(alignment: .leading, spacing: Space.s) {
+                        title
+                        toggle(locked)
+                    }
                 }
                 propertyPills.disabled(locked || editor.busy)
                 if details?.obstacle == .draft {
-                    Notice(title: localized("Unsaved Changes"), text: localized("Save your edits in the file before changing task properties.")) {
+                    Notice(
+                        title: localized("Unsaved Changes"), text: localized("Save your edits in the file before changing task properties.")
+                    ) {
                         Button("Open Source", action: editor.navigator.flip)
                     }
                 } else if details?.obstacle == .conflict {
-                    Notice(title: localized("File Modified Outside App"), text: localized("Open it and choose a version before changing task properties.")) {
+                    Notice(
+                        title: localized("File Modified Outside App"),
+                        text: localized("Open it and choose a version before changing task properties.")
+                    ) {
                         Button("Open Source", action: editor.navigator.flip)
                     }
                 } else if let trouble = editor.session.trouble, trouble.id == id {
@@ -370,7 +420,9 @@ struct TaskCard: View {
     }
 
     private var propertyPills: some View {
-        let statuses = TaskStatus.all, priorities = Priority.all, projects = editor.projects.receivers
+        let statuses = TaskStatus.all
+        let priorities = Priority.all
+        let projects = editor.projects.receivers
         let project = note.project.map(Exact.init)
         let missing = project.map { !projects.contains($0) } ?? true
         let unreadable = !(note.property(key: "priority") is Property.Missing)
@@ -381,12 +433,13 @@ struct TaskCard: View {
                     titles: statuses.map(\.caption),
                     selected: note.status.flatMap(statuses.firstIndex)
                 ) { editor.projects.set(note, status: statuses[$0]) }
-                    .focused(column, equals: .detail)
+                .focused(column, equals: .detail)
             }
             propertyField(localized("Priority"), systemImage: "flag") {
                 PopUp(
                     label: localized("Priority"),
-                    titles: priorities.map { $0.token + " · " + $0.caption } + (note.priority == nil ? [unreadable ? localized("Unrecognized") : localized("Not set")] : []),
+                    titles: priorities.map { $0.token + " · " + $0.caption }
+                        + (note.priority == nil ? [unreadable ? localized("Unrecognized") : localized("Not set")] : []),
                     selected: note.priority.flatMap(priorities.firstIndex) ?? priorities.count
                 ) { if $0 < priorities.count { editor.projects.set(note, priority: priorities[$0]) } }
             }
@@ -396,16 +449,22 @@ struct TaskCard: View {
                     titles: projects.map(\.text) + (missing ? [note.project ?? localized("Not set")] : []),
                     selected: project.flatMap(projects.firstIndex) ?? projects.count
                 ) { if $0 < projects.count { editor.projects.assign(id, to: projects[$0]) } }
-                    .disabled(projects.isEmpty)
+                .disabled(projects.isEmpty)
             }
         }
         .panel()
     }
 
-    private func propertyField(_ title: String, systemImage: String, tint: Color = .secondary, @ViewBuilder control: () -> some View) -> some View {
+    private func propertyField(_ title: String, systemImage: String, tint: Color = .secondary, @ViewBuilder control: () -> some View)
+        -> some View
+    {
         HStack(spacing: Space.s) {
-            Label { Text(title).foregroundStyle(.secondary) } icon: { Image(systemName: systemImage).foregroundStyle(tint) }
-                .font(.callout.weight(.medium))
+            Label {
+                Text(title).foregroundStyle(.secondary)
+            } icon: {
+                Image(systemName: systemImage).foregroundStyle(tint)
+            }
+            .font(.callout.weight(.medium))
             control()
         }
     }

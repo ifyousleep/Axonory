@@ -25,7 +25,7 @@ import VaultCore
     @ObservationIgnored private var lines: [FileRow]?
     /// The rows of the open folder.
     var fileRows: [FileRow] {
-        let files = files // read even when the rows are ready, so that a view learns about the next ones
+        let files = files  // read even when the rows are ready, so that a view learns about the next ones
         if let lines { return lines }
         let made = TextsKt.fileRows(items: files)
         lines = made
@@ -107,7 +107,9 @@ import VaultCore
     private func reason(_ blame: Blame) -> String {
         guard place?.route == .inbox else { return localized("Showing values from disk. If a draft exists, save it first.") }
         return blame.refusal.map { $0.text + localized(". Entry remains in Inbox.") }
-            ?? localized("Check the title and project. If the entry has a draft, save it in source view. If it changed, the newer version is shown here.")
+            ?? localized(
+                "Check the title and project. If the entry has a draft, save it in source view. If it changed, the newer version is shown here."
+            )
     }
 
     private func tell(_ label: any WindowLabel) {
@@ -115,7 +117,8 @@ import VaultCore
         case let read as WindowLabelRead:
             if !read.text, read.result.board != nil, writer.message.isEmpty { writer.message = read.result.message }
         case is WindowLabelRefused:
-            writer.message = refusal.map { localized("Change not confirmed: %@.", $0) }
+            writer.message =
+                refusal.map { localized("Change not confirmed: %@.", $0) }
                 ?? localized("Change not confirmed. Check the current properties and draft.")
         case is WindowLabelUnread: writer.message = localized("Could not refresh list. Reload the vault.")
         case let gone as WindowLabelGone:
@@ -124,7 +127,7 @@ import VaultCore
         case let greeted as WindowLabelGreeted:
             writer.message = greeted.greeting + " " + greeted.board.summary
             writer.announce(writer.message)
-        default: break // a row that is gone is seen in the list
+        default: break  // a row that is gone is seen in the list
         }
     }
 

@@ -16,7 +16,7 @@ import VaultCore
         session = Session(writer)
         notes = NoteController(session)
     }
-    isolated deinit { queue.resume() } // a queue must not go while it stands still
+    isolated deinit { queue.resume() }  // a queue must not go while it stands still
 
     var window: WindowStore { session.window }
     var desk: any Desk { session.desk }
@@ -31,7 +31,7 @@ import VaultCore
     }
     func show() {
         let done = Flag()
-        DispatchQueue.main.async { done.up = true } // everything that came earlier goes first
+        DispatchQueue.main.async { done.up = true }  // everything that came earlier goes first
         while !done.up { CFRunLoopRunInMode(.defaultMode, 0.01, true) }
     }
     /// As the delegate of the app does it.

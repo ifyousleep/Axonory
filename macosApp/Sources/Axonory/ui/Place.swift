@@ -15,14 +15,19 @@ struct Exact: Hashable, Codable {
 
 /// What the sidebar selects. The middle column lists its contents.
 enum Route: Hashable, Codable {
-    case inbox, problems, trash, project(Exact), folder(Exact)
+    case inbox, problems, trash
+    case project(Exact)
+    case folder(Exact)
     /// The notes of a project next to its tasks, and the notes that name no project.
-    case notes(Exact), loose
+    case notes(Exact)
+    case loose
 }
 
 /// What the middle column selects. Notes are addressed by path, cards and thoughts by UUID.
 enum Pick: Hashable, Codable {
-    case note(Exact), card(String), folder(Exact)
+    case note(Exact)
+    case card(String)
+    case folder(Exact)
 }
 
 /// The window returns here after a restart. Text comes back from the draft, never from here.
@@ -55,7 +60,7 @@ struct Place: Equatable, Codable {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         route = try values.decode(Route.self, forKey: .route)
         pick = try values.decodeIfPresent(Pick.self, forKey: .pick)
-        source = try values.decodeIfPresent(Bool.self, forKey: .source) ?? false // older versions had no source
+        source = try values.decodeIfPresent(Bool.self, forKey: .source) ?? false  // older versions had no source
     }
 
     static func load(_ vault: String, from defaults: UserDefaults) -> Place? {

@@ -1,7 +1,7 @@
-import Foundation
 import CryptoKit
-import os
+import Foundation
 @preconcurrency import VaultCore
+import os
 
 private let denied = CocoaError(.fileReadNoPermission)
 let registryLimit = Int(VaultFolder.shared.REGISTRY_LIMIT)
@@ -14,7 +14,8 @@ extension VaultResult {
         return self
     }
     var reason: String {
-        (status == .conflict ? localized("File changed or path is already taken.") : localized("Operation not confirmed.")) + (problem.map { " " + $0.text } ?? "")
+        (status == .conflict ? localized("File changed or path is already taken.") : localized("Operation not confirmed."))
+            + (problem.map { " " + $0.text } ?? "")
     }
 }
 
@@ -58,8 +59,9 @@ struct Shelf {
         if keeps { try verifyName(raw, name) }
         var info = stat()
         guard fstat(raw, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1,
-              info.st_size <= 16777216 else { throw denied }
-        let bytes = try handle.read(upToCount: 16777217) ?? Data()
+            info.st_size <= 16_777_216
+        else { throw denied }
+        let bytes = try handle.read(upToCount: 16_777_217) ?? Data()
         guard bytes.count == info.st_size else { throw denied }
         if binary { return bytes.base64EncodedString() }
         let text = String(decoding: bytes, as: UTF8.self)
@@ -67,7 +69,7 @@ struct Shelf {
         return text
     }
 
-    func put(_ name: String, expected: String?, value: String?, binary: Bool = false, limit: Int = 4194304) throws -> Status {
+    func put(_ name: String, expected: String?, value: String?, binary: Bool = false, limit: Int = 4_194_304) throws -> Status {
         guard Paths.shared.validName(name: name) else { throw denied }
         func matches(_ text: String?) throws -> Bool {
             try get(name, binary: binary).map { Data($0.utf8) } == text.map { Data($0.utf8) }
@@ -108,7 +110,8 @@ extension Shelf {
         let handle = FileHandle(fileDescriptor: raw, closeOnDealloc: true)
         var info = stat()
         guard fstat(raw, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size <= 1 << 30,
-              let text = String(data: try handle.readToEnd() ?? Data(), encoding: .utf8) else { throw denied }
+            let text = String(data: try handle.readToEnd() ?? Data(), encoding: .utf8)
+        else { throw denied }
         return text
     }
 
@@ -141,8 +144,10 @@ func fileStamps(_ root: Int32, _ names: [String], path: (String) -> String) -> [
     for name in names {
         var info = stat()
         guard fstatat(root, path(name), &info, AT_SYMLINK_NOFOLLOW_ANY) == 0, info.st_mode & S_IFMT == S_IFREG,
-              info.st_ctimespec.tv_sec < now.tv_sec - 2, info.st_mtimespec.tv_sec < now.tv_sec - 2 else { continue }
-        result[name] = "\(info.st_ino):\(info.st_size):\(info.st_mtimespec.tv_sec).\(info.st_mtimespec.tv_nsec)"
+            info.st_ctimespec.tv_sec < now.tv_sec - 2, info.st_mtimespec.tv_sec < now.tv_sec - 2
+        else { continue }
+        result[name] =
+            "\(info.st_ino):\(info.st_size):\(info.st_mtimespec.tv_sec).\(info.st_mtimespec.tv_nsec)"
             + ":\(info.st_ctimespec.tv_sec).\(info.st_ctimespec.tv_nsec)"
     }
     return result
@@ -184,8 +189,9 @@ final class PrivateFiles: NSObject, WorkingFiles, StampedFiles, BatchFiles {
     func put(name: String, expected: String?, value: String?) throws -> Status {
         let draft = name.hasSuffix(".draft")
         guard value != nil || !VaultFolder.shared.registry(name: name) else { return .conflict }
-        return try shelf.put(name, expected: expected, value: value, binary: name.hasSuffix(".bin"),
-                             limit: draft ? 16777216 : VaultFolder.shared.registry(name: name) ? registryLimit : 4194304)
+        return try shelf.put(
+            name, expected: expected, value: value, binary: name.hasSuffix(".bin"),
+            limit: draft ? 16_777_216 : VaultFolder.shared.registry(name: name) ? registryLimit : 4_194_304)
     }
 
     func fetchAll(names: [String]) -> [String: FileValue] { fetchTogether(names, fetch) }

@@ -14,7 +14,8 @@ struct Review {
         (self.kind, self.project, self.title, self.priority, self.name) = (kind, project, title, priority, name)
     }
     init(_ review: VaultCore.Review) {
-        self.init(kind: review.kind, project: review.project.map(Exact.init), title: review.title, priority: review.priority, name: review.name)
+        self.init(
+            kind: review.kind, project: review.project.map(Exact.init), title: review.title, priority: review.priority, name: review.name)
     }
     var core: VaultCore.Review { VaultCore.Review(kind: kind, project: project?.text, title: title, priority: priority, name: name) }
 }
@@ -70,9 +71,11 @@ typealias InboxHeld = StoreHolder<any InboxIntent, InboxState, any InboxLabel>
     var refusal: Unsent? {
         state.thought.unsent.map { unsent in
             let failure = unsent.result.flatMap { $0.board == nil && !$0.pending ? $0 : nil }
-            return Unsent(reason: failure?.message ?? (unsent.present
-                ? localized("This thought may already be saved. Check Inbox. Retrying will not create a duplicate.")
-                : localized("Check Inbox before retrying. Changing the text will submit it as a new thought.")),
+            return Unsent(
+                reason: failure?.message
+                    ?? (unsent.present
+                        ? localized("This thought may already be saved. Check Inbox. Retrying will not create a duplicate.")
+                        : localized("Check Inbox before retrying. Changing the text will submit it as a new thought.")),
                 path: failure?.problem?.path, present: unsent.present)
         }
     }
@@ -84,7 +87,7 @@ typealias InboxHeld = StoreHolder<any InboxIntent, InboxState, any InboxLabel>
     func leavesThought() -> Bool {
         guard !state.thought.blank else { return true }
         if discards() { return true }
-        composing = !state.thought.blank // it may have been sent behind the question
+        composing = !state.thought.blank  // it may have been sent behind the question
         return false
     }
 
@@ -122,16 +125,20 @@ typealias InboxHeld = StoreHolder<any InboxIntent, InboxState, any InboxLabel>
             if !composing { composed(false) }
             writer.announce(localized("Added to Inbox"))
         case let lost as InboxLabelUncaptured:
-            if lost.hidden { // hidden meanwhile, so the keyboard is needed elsewhere
+            if lost.hidden {  // hidden meanwhile, so the keyboard is needed elsewhere
                 quiet = true
                 composed(true)
             }
             writer.announce(localized("Entry Not Confirmed"))
         case let filed as InboxLabelFiled: writer.announce(TextsKt.filedText(task: filed.task, project: filed.project, bare: false))
         case let unfiled as InboxLabelUnfiled:
-            if unfiled.unread { writer.message = localized("Entry not triaged. Fields kept.") }
-            else if unfiled.gone { writer.message = localized("Entry is no longer in Inbox. It may already be triaged; check the project.") }
-            else if writer.doc == nil { writer.message = "" } // the source has no place for the reason
+            if unfiled.unread {
+                writer.message = localized("Entry not triaged. Fields kept.")
+            } else if unfiled.gone {
+                writer.message = localized("Entry is no longer in Inbox. It may already be triaged; check the project.")
+            } else if writer.doc == nil {
+                writer.message = ""
+            }  // the source has no place for the reason
             writer.announce(localized("Entry Not Triaged"))
         default: break
         }

@@ -6,10 +6,18 @@ struct Sidebar: View {
     @Binding var details: Bool
 
     var body: some View {
-        List(selection: .choice({ row }, { next in
-            // A project opens at the list where it was left.
-            if case .project(let name) = next { editor.navigator.go(editor.session.home(name)) } else if let next { editor.navigator.go(next) }
-        })) {
+        List(
+            selection: .choice(
+                { row },
+                { next in
+                    // A project opens at the list where it was left.
+                    if case .project(let name) = next {
+                        editor.navigator.go(editor.session.home(name))
+                    } else if let next {
+                        editor.navigator.go(next)
+                    }
+                })
+        ) {
             if editor.session.working {
                 Label("Inbox", systemImage: "tray").badge(editor.session.lists.inbox.count).tag(Route.inbox)
                 let problems = editor.session.lists.problems
@@ -20,20 +28,23 @@ struct Sidebar: View {
                 Section("Projects") { projects }
             }
             if editor.session.store != nil {
-                if editor.session.browsing || !editor.session.working { Section {
-                    Label("Root", systemImage: "folder")
-                        .modifier(Target<NoteDrag>(margin: 6) { editor.forms.drop($0, on: Exact("")) }).tag(Route.folder(Exact("")))
-                    ForEach(editor.session.branches[Exact("")] ?? [], id: \.self) { Branch(editor: editor, folder: $0) }
-                } header: {
-                    HStack {
-                        Text("Files")
-                        Spacer(minLength: 4)
-                        if editor.session.working {
-                            Button("Hide Files", systemImage: "xmark", action: editor.navigator.closeFiles)
-                                .labelStyle(.iconOnly).buttonStyle(.borderless).help("Hide Files").disabled(editor.busy).padding(.trailing, 10)
+                if editor.session.browsing || !editor.session.working {
+                    Section {
+                        Label("Root", systemImage: "folder")
+                            .modifier(Target<NoteDrag>(margin: 6) { editor.forms.drop($0, on: Exact("")) }).tag(Route.folder(Exact("")))
+                        ForEach(editor.session.branches[Exact("")] ?? [], id: \.self) { Branch(editor: editor, folder: $0) }
+                    } header: {
+                        HStack {
+                            Text("Files")
+                            Spacer(minLength: 4)
+                            if editor.session.working {
+                                Button("Hide Files", systemImage: "xmark", action: editor.navigator.closeFiles)
+                                    .labelStyle(.iconOnly).buttonStyle(.borderless).help("Hide Files").disabled(editor.busy).padding(
+                                        .trailing, 10)
+                            }
                         }
                     }
-                } }
+                }
                 if editor.session.working { Label("Trash", systemImage: "trash").tag(Route.trash) }
             }
         }
@@ -95,8 +106,11 @@ struct Sidebar: View {
         } label: {
             HStack(spacing: Space.s) {
                 Image(systemName: "square.3.layers.3d").foregroundStyle(.secondary).accessibilityHidden(true)
-                Text(editor.session.store == nil ? localized("No Vault") : editor.session.vault == Place.demo ? localized("Demo") : editor.session.store!.label)
-                    .fontWeight(.medium).lineLimit(1)
+                Text(
+                    editor.session.store == nil
+                        ? localized("No Vault") : editor.session.vault == Place.demo ? localized("Demo") : editor.session.store!.label
+                )
+                .fontWeight(.medium).lineLimit(1)
                 Spacer(minLength: 2)
                 Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(.secondary)
                     .accessibilityHidden(true)
@@ -115,14 +129,15 @@ struct Sidebar: View {
 private struct ProjectRow: View {
     let editor: Editor
     let name: Exact
-    let accepts: Bool // compared by SwiftUI, unlike the state of the editor
+    let accepts: Bool  // compared by SwiftUI, unlike the state of the editor
 
     var body: some View {
         let label = Label(name.text, systemImage: "square.grid.2x2")
         if accepts {
-            label.modifier(Target<ProjectDrop>(margin: 6) { drop in
-                drop.vault == editor.session.vault && drop.id.map { editor.projects.assign($0, to: name) } == true
-            })
+            label.modifier(
+                Target<ProjectDrop>(margin: 6) { drop in
+                    drop.vault == editor.session.vault && drop.id.map { editor.projects.assign($0, to: name) } == true
+                })
         } else {
             label
         }
@@ -140,10 +155,15 @@ private struct Branch: View {
 
     var body: some View {
         if let children = editor.session.branches[folder], !children.isEmpty {
-            DisclosureGroup(isExpanded: Binding(get: { editor.session.expanded.contains(folder) },
-                                                set: { editor.navigator.expand(folder, $0) })) {
+            DisclosureGroup(
+                isExpanded: Binding(
+                    get: { editor.session.expanded.contains(folder) },
+                    set: { editor.navigator.expand(folder, $0) })
+            ) {
                 ForEach(children, id: \.self) { Branch(editor: editor, folder: $0) }
-            } label: { label }
+            } label: {
+                label
+            }
         } else {
             label
         }

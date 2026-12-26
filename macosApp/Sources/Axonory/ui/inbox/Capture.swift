@@ -27,25 +27,28 @@ private struct CaptureForm: View {
                     }
                 }.padding([.horizontal, .top], Space.m)
             }
-            PlainText(text: editor.inbox.bind(\.thought), label: localized("Thought"), editable: !editor.writer.capturing) { editor.inbox.composing = false }
-                .overlay(alignment: .topLeading) {
-                    if editor.inbox.thought.isEmpty {
-                        Text("What do you want to remember?").role(.reading).foregroundStyle(.tertiary)
-                            .padding(.leading, Space.l).padding(.top, Space.m).allowsHitTesting(false).accessibilityHidden(true)
-                    }
+            PlainText(text: editor.inbox.bind(\.thought), label: localized("Thought"), editable: !editor.writer.capturing) {
+                editor.inbox.composing = false
+            }
+            .overlay(alignment: .topLeading) {
+                if editor.inbox.thought.isEmpty {
+                    Text("What do you want to remember?").role(.reading).foregroundStyle(.tertiary)
+                        .padding(.leading, Space.l).padding(.top, Space.m).allowsHitTesting(false).accessibilityHidden(true)
                 }
+            }
             HStack(spacing: Space.s) {
                 Image(systemName: "square.3.layers.3d").accessibilityHidden(true)
                 Text(verbatim: editor.session.working ? editor.session.store?.label ?? "" : localized("Demo does not accept new entries"))
                     .lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 8)
-                Text(verbatim: editor.writer.capturing && editor.writer.slow ? localized("Sending…") : "⌘↩").accessibilityHidden(!editor.writer.capturing)
+                Text(verbatim: editor.writer.capturing && editor.writer.slow ? localized("Sending…") : "⌘↩").accessibilityHidden(
+                    !editor.writer.capturing)
                 Button(editor.inbox.repeating ? localized("Retry") : localized("Add to Inbox")) {
                     PlainText.finish()
                     editor.inbox.capture()
                 }
-                    .keyboardShortcut(.return, modifiers: .command).buttonStyle(.borderedProminent)
-                    .disabled(!editor.inbox.canCapture)
+                .keyboardShortcut(.return, modifiers: .command).buttonStyle(.borderedProminent)
+                .disabled(!editor.inbox.canCapture)
             }
             .role(.caption).foregroundStyle(.secondary).padding(Space.m)
         }
@@ -59,8 +62,9 @@ private struct CaptureForm: View {
 final class CapturePanel: NSObject, NSWindowDelegate {
     private let editor: Editor
     private lazy var panel: NSPanel = {
-        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 460, height: 240),
-                            styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: true)
+        let panel = NSPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 460, height: 240),
+            styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: true)
         panel.title = localized("New Thought")
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
@@ -101,7 +105,8 @@ final class CapturePanel: NSObject, NSWindowDelegate {
 
     private func hide() {
         guard panel.isVisible || panel.parent != nil else { return }
-        let window = panel.parent, active = panel.isKeyWindow
+        let window = panel.parent
+        let active = panel.isKeyWindow
         window?.removeChildWindow(panel)
         panel.orderOut(nil)
         if active { window?.makeKey() }

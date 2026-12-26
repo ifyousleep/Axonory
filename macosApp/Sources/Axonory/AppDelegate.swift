@@ -30,7 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return .terminateCancel
         }
         if editor.writer.leave() { return .terminateNow }
-        showWindow() // the text exists nowhere else
+        showWindow()  // the text exists nowhere else
         return .terminateCancel
     }
 }

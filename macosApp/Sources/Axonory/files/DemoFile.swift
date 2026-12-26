@@ -4,9 +4,11 @@ import VaultCore
 private var manager: FileManager { .default }
 
 func demoRoot() throws -> URL {
-    let root = try manager.url(for: .applicationSupportDirectory, in: .userDomainMask,
-                               appropriateFor: nil, create: true)
-        .appendingPathComponent(Bundle.main.bundleIdentifier!, isDirectory: true)
+    let root = try manager.url(
+        for: .applicationSupportDirectory, in: .userDomainMask,
+        appropriateFor: nil, create: true
+    )
+    .appendingPathComponent(Bundle.main.bundleIdentifier!, isDirectory: true)
     try manager.createDirectory(at: root, withIntermediateDirectories: true)
     let demo = root.appendingPathComponent("Demo", isDirectory: true)
     if !manager.fileExists(atPath: demo.path) {
@@ -24,7 +26,10 @@ func demoRoot() throws -> URL {
 final class DemoFile: NSObject, NoteFile {
     let url: URL
 
-    init(_ url: URL, checkpoint: URL? = nil) { self.url = url; self.checkpoint = checkpoint ?? url.appendingPathExtension("draft") }
+    init(_ url: URL, checkpoint: URL? = nil) {
+        self.url = url
+        self.checkpoint = checkpoint ?? url.appendingPathExtension("draft")
+    }
 
     func read() throws -> String {
         guard try manager.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType == .typeRegular else {
@@ -42,14 +47,12 @@ final class DemoFile: NSObject, NoteFile {
     var hasDraft: Bool { manager.fileExists(atPath: checkpoint.path) }
 
     private func diskText() throws -> String? {
-        do { return manager.fileExists(atPath: url.path) ? try read() : nil }
-        catch CocoaError.fileReadCorruptFile { return nil }
+        do { return manager.fileExists(atPath: url.path) ? try read() : nil } catch CocoaError.fileReadCorruptFile { return nil }
     }
 
     func open() throws -> EditingSession {
         let data: String?
-        do { data = hasDraft ? try DemoFile(checkpoint).read() : nil }
-        catch CocoaError.fileReadCorruptFile { data = "" }
+        do { data = hasDraft ? try DemoFile(checkpoint).read() : nil } catch CocoaError.fileReadCorruptFile { data = "" }
         guard let session = Recovery.shared.open(disk: try diskText(), checkpoint: data) else {
             throw CocoaError(.fileReadCorruptFile)
         }
