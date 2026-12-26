@@ -5,6 +5,7 @@ kotlin {
     compilerOptions { optIn.add("com.ifyou.axonory.workflow.RunsCommands") }
     sourceSets.commonMain.dependencies {
         api(project(":core:application"))
+        api(project(":feature:inbox"))
         implementation(libs.mvikotlin)
         implementation(libs.mvikotlin.main)
     }

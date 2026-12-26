@@ -1,6 +1,7 @@
 package com.ifyou.axonory.inbox
 
 import com.ifyou.axonory.forms.PathFlaw
+import com.ifyou.axonory.inbox.store.InboxStore
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.views.BoardController
 import com.ifyou.axonory.window.Pick

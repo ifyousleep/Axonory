@@ -6,17 +6,21 @@ Axonory is structured as a modular monolith powered by a **Kotlin Multiplatform 
 
 ```
 androidApp, macosApp ──► :shared ──► :core:data ─────────► :core:application ──► :core:domain
-                            ├──────► :core:presentation ──────────┘
-                            └────────────┴── exports VaultCore.framework (macOS)
+                            ├──────► :feature:editor ────────┤
+                            ├──────► :feature:inbox ─────────┤
+                            └──────► :core:presentation ─────┘
+                                           └──► :feature:inbox
 ```
 
 | Module | Responsibilities | Depends on |
 | --- | --- | --- |
 | `:core:domain` | `DocumentId`, `Version`, `Paths`, `Status`, `Problem`, `KnowledgeNote`, `KnowledgeIndex`, `TaskStatus`, `Priority`, title and filename rules, Unicode NFC normalization | — |
 | `:core:application` | Commands, `Workspace`, `BoardController`, `Backlog`, `CardRules`, ports `NoteStore`, `Notes`, `Document`, `@RunsCommands` guard | `:core:domain` |
-| `:core:presentation` | Unidirectional screen stores (`WindowStore`, `InboxStore`, `CardStore`, `FormStore`, `TrashStore`). MVIKotlin stays encapsulated inside this module | `:core:application` |
+| `:feature:editor` | `EditorState` transitions and `EditorWrites` revision tracking | `:core:application` |
+| `:feature:inbox` | Capture state, intents, labels, receiver selection and triage validation | `:core:application` |
+| `:core:presentation` | Unidirectional screen stores (`WindowStore`, `InboxStore`, `CardStore`, `FormStore`, `TrashStore`). MVIKotlin stays encapsulated inside this module | `:core:application`, `:feature:inbox` |
 | `:core:data` | `WorkingVault`, SBV registry, Markdown/YAML frontmatter parser and patcher, SB1/SB2 draft recovery, import/export, sample vault generator | `:core:application`, `:core:domain` |
-| `:shared` | Aggregates the four core layers, exports `VaultCore.framework` for Swift, holds localized string mappings | all four core modules |
+| `:shared` | Aggregates core layers and features, exports `VaultCore.framework` for Swift, holds localized string mappings | core and feature modules |
 | `:core:contract` | Test-only contracts (`StoreContract`, `WriterContract`, `MemoryStore`, `VaultBenchmark`) | `:core:application`, `:shared` |
 
 All Kotlin sources follow the standard directory structure `src/<sourceSet>/kotlin/com/ifyou/axonory/<package>/`.
@@ -45,7 +49,9 @@ Inside `:core:data`, `WorkingVault` coordinates focused internal components shar
 
 ## Unidirectional Presentation Flow
 
-Screen logic lives in `:core:presentation` while UI rendering remains native on each platform:
+The editor owns draft and save transitions. Each platform owns its text buffer and serializes calls to `EditorWrites` on a worker. The inbox builds a triage command from an `InboxContext` snapshot implemented by `WindowState`. The presentation layer coordinates the window and executes the command. Neither feature depends on MVIKotlin, file adapters or the other feature.
+
+The native interfaces observe the stores in `:core:presentation`.
 
 ```
 Screen ──► Controller ──► Intent ──► Steps ──► Queue (draft checkpoint, then core command)
@@ -67,8 +73,8 @@ Screen ──► Controller ──► Intent ──► Steps ──► Queue (dr
 - **Vault isolation:** Stores for forms, prompts, and inbox triage inherit `VaultSteps` and clear state when switching or closing a vault (only if the new vault opens cleanly).
 - **Single writer queue:** All disk writes run sequentially through each platform's `Writer` (`Queue`/`Desk`), checkpointing the open note's draft before executing mutations or transitions.
 - **Explicit confirmation:** Destructive actions like `TrashIntent.Purge` only act on the item currently held in an active confirmation prompt.
-- **Editor text stays native:** Raw editing state, cursor, selection, IME composition, and undo remain in native `TextFieldValue` (Android) and `NSTextView` (macOS).
-- **Swift boundary:** `:shared` re-exports all four core modules so Swift sees clean type names (`Version`, not `DomainVersion`). Internal helpers are hidden with `@HiddenFromObjC`. Adopting **SKIE** for richer Swift enum/async interop is deferred until SKIE supports Kotlin `2.5.0` compiler APIs.
+- **Editor text stays native:** Raw editing state, cursor, selection, IME composition, and undo remain in native `TextFieldState` (Android) and `NSTextView` (macOS).
+- **Swift boundary:** `:shared` re-exports core and feature modules so Swift sees clean type names (`Version`, not `DomainVersion`). Internal helpers are hidden with `@HiddenFromObjC`. Adopting **SKIE** for richer Swift enum/async interop is deferred until SKIE supports Kotlin `2.5.0` compiler APIs.
 - **Localization:** `:shared` exposes a runtime-switchable `TextBundle` (`AxonoryTexts`, English default + Russian) driven by Android `Configuration` and macOS `Locale.preferredLanguages`. Platform UI strings live in Android `values`/`values-ru/strings.xml` (accessed in non-Composable code through Metro-injected `AppStringResolver`) and macOS `Sources/Axonory/Resources/en.lproj`/`ru.lproj/Localizable.strings` (via SwiftUI `LocalizedStringKey` and `localized(_:)`).
 - **Android navigation, DI & runtime:** `AppGraph` (Metro DI) provides `@AppCoroutineScope`, `@VaultPrefsScope`, `@WriterDispatcher`, `@WriterScope`, `AppStringResolver`, `VaultPreferences`, `AppearancePreferences`, `Vaults`, and `Editor.Factory` (`@AssistedInject`). Navigation 3 (`NavDisplay`) uses `rememberSaveableStateHolderNavEntryDecorator`, typed argument keys, a multi-level back stack, `TwoPaneSceneStrategy` on wide screens (`WindowSizeClass`), and `androidx.navigationevent` (`NavigationBackHandler` + `enableOnBackInvokedCallback="true"`) for Predictive Back. Compose stability is declared in `androidApp/compose-stability.conf`, and `NoteEditor` uses state-based `BasicTextField(TextFieldState)` with a cached `MarkdownOutputTransformation`. DataStore-backed `VaultPreferences` synchronizes durable writes on the dedicated writer worker thread (see [ADR 0002](adr/0002-platform-architecture-and-concurrency.md)), while `AppearancePreferences` drives theme, Material You dynamic color, and editor text scale reactively via `StateFlow`.
 - **macOS concurrency & layout:** `macosApp` follows the standard SwiftPM layout (`Sources/Axonory/`, `Tests/AxonoryTests/`) with Swift Testing suites and `#Preview`s, building under `-swift-version 6` strict concurrency with `@MainActor` UI entry points, `OSAllocatedUnfairLock` for lock-protected draft/flag state, cancellable `Task` timers, and a bounded `UncheckedBox<T>` FFI boundary wrapper (see [ADR 0002](adr/0002-platform-architecture-and-concurrency.md)).
@@ -77,11 +83,11 @@ Screen ──► Controller ──► Intent ──► Steps ──► Queue (dr
 
 The Gradle `checkBoundaries` task (Configuration-Cache-safe `CheckBoundariesTask` defined in `build-logic`'s `axonory.boundaries` plugin, wired into `check` and `macosApp/build.sh`) enforces:
 
-1. Exact allowed module dependencies across `:core:*` and `:shared`.
+1. Exact allowed module dependencies across `:core:*`, `:feature:*` and `:shared`.
 2. `:androidApp` may depend on `:shared`, `:android:designsystem` (Compose theme and insets) and `:android:storage` (private and demo file adapters).
 3. Zero platform imports in core modules (except Unicode normalization in `:core:domain`).
 4. No duplicate Kotlin class/file names across modules within the same package.
-5. No user-facing string literals in `:core:domain`, `:core:application`, or `:core:presentation`.
+5. No user-facing string literals in `:core:domain`, `:core:application`, `:core:presentation` or `:feature:*`.
 6. Platform disk APIs (`FileManager`, `ContentResolver`, `java.io`, `WorkingVault`, etc.) stay inside `**/files/**` in both apps.
 7. Only designated writers own background write queues.
 8. `@RunsCommands` prevents apps from executing core commands outside shared stores (verified by the Kotlin compiler and hidden from Swift).
@@ -111,3 +117,5 @@ The macOS SwiftPM package follows standard `Sources/Axonory` and `Tests/AxonoryT
 | `Ledger` | Write-ahead registry coordinator in `:core:data` enforcing row rules and the intent → file publish → commit protocol. |
 | `Settlement` | Recovery step run by `Ledger` on vault reopen to finish or roll back any interrupted write-ahead operation. |
 | `SBV / SB1 / SB2` | On-disk format headers: `SBV3` identifies the vault registry/log format; `SB1`/`SB2` identify draft checkpoint headers (rendered text vs. raw source with byte lengths). |
+
+See [ADR 0003](adr/0003-feature-contracts.md) for the feature map, ownership and portability constraints.

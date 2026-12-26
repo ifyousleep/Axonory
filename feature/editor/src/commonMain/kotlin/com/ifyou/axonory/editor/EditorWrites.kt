@@ -1,4 +1,7 @@
-package com.ifyou.axonory.notes
+package com.ifyou.axonory.editor
+
+import com.ifyou.axonory.notes.Document
+import com.ifyou.axonory.notes.Outcome
 
 /**
  * One serial writer per window. The platform enqueues work and owns the cursor and UI.

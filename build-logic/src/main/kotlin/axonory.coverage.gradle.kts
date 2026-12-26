@@ -6,6 +6,8 @@ private val coveredModules = setOf(
     ":core:application",
     ":core:presentation",
     ":core:data",
+    ":feature:editor",
+    ":feature:inbox",
     ":shared",
 )
 
