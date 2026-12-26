@@ -57,6 +57,10 @@ class Written(val status: Status, val note: KnowledgeNote? = null, val problem: 
 @HiddenFromObjC
 class Scan(val status: Status, val problem: Problem? = null, val skipped: List<Problem> = emptyList())
 
+/** Unsent capture text kept on this device together with its capture operation id, if submitted. */
+@HiddenFromObjC
+data class ThoughtDraft(val text: String, val noteId: String? = null)
+
 /** Confirmed notes for the scenarios. Confined to one serial worker.
  * Every step names the expected version and is refused when the note has moved on or has an unsaved draft.
  * A step publishes one whole note or nothing. After a failure the outcome may be unknown until the next scan.
@@ -108,4 +112,10 @@ interface NoteStore {
 
     /** The newest deletion first, with its time. A damaged note comes as null. */
     @HiddenFromObjC fun trash(visit: (Version, Long, KnowledgeNote?) -> Unit): Scan
+
+    /** Unsent capture text kept in device-private storage for this vault. */
+    @HiddenFromObjC fun thoughtDraft(): ThoughtDraft?
+
+    /** Stores or clears (when null or blank) the unsent capture text for this vault. */
+    @HiddenFromObjC fun keepThoughtDraft(draft: ThoughtDraft?): Boolean
 }

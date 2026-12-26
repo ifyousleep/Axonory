@@ -8,6 +8,7 @@ import com.ifyou.axonory.workflow.NewNote
 import com.ifyou.axonory.workflow.NoteField
 import com.ifyou.axonory.workflow.NoteStore
 import com.ifyou.axonory.workflow.Scan
+import com.ifyou.axonory.workflow.ThoughtDraft
 import com.ifyou.axonory.workflow.Written
 
 /** Notes of a vault as Markdown files with a YAML header. */
@@ -93,6 +94,10 @@ internal class MarkdownStore(
     override fun purge(version: Version) = trash.purge(version).written()
 
     override fun trash(visit: (Version, Long, KnowledgeNote?) -> Unit) = trash.list(visit).scan()
+
+    override fun thoughtDraft(): ThoughtDraft? = revisions.thoughtDraft()
+
+    override fun keepThoughtDraft(draft: ThoughtDraft?): Boolean = revisions.keepThoughtDraft(draft)
 
     private fun VaultResult.scan() = Scan(status, problem, skipped)
     private fun VaultResult.written(text: String? = null): Written {

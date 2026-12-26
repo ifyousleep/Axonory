@@ -24,6 +24,7 @@ private struct CaptureForm: View {
                             PlainText.finish()
                             editor.inbox.forget()
                         }
+                        .disabled(editor.writer.capturing)
                     }
                 }.padding([.horizontal, .top], Space.m)
             }
@@ -82,6 +83,11 @@ final class CapturePanel: NSObject, NSWindowDelegate {
         super.init()
         editor.inbox.composed = { [weak self] open in
             DispatchQueue.main.async { if open { self?.show() } else { self?.hide() } }
+        }
+        if editor.inbox.composing {
+            DispatchQueue.main.async { [weak self] in
+                if self?.editor.inbox.composing == true { self?.show() }
+            }
         }
     }
 

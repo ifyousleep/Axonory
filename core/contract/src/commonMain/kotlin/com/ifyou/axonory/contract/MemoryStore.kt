@@ -13,6 +13,7 @@ import com.ifyou.axonory.workflow.NewNote
 import com.ifyou.axonory.workflow.NoteField
 import com.ifyou.axonory.workflow.NoteStore
 import com.ifyou.axonory.workflow.Scan
+import com.ifyou.axonory.workflow.ThoughtDraft
 import com.ifyou.axonory.workflow.Written
 
 /** Notes in memory, without files and without Markdown. */
@@ -23,6 +24,7 @@ class MemoryStore : NoteStore {
 
     /** Refuses a step before anything changes. */
     var refuse: (path: String) -> Status? = { null }
+    private var thought: ThoughtDraft? = null
     private var clock = 0L
 
     private fun version(id: String, path: String) = Version(Paths.document(identity, path)!!, id, (++clock).toString())
@@ -139,6 +141,22 @@ class MemoryStore : NoteStore {
         refuse(BIN)?.let { return Scan(it) }
         bin.values.reversed().forEach { visit(it.version, 0, it) }
         return Scan(Status.OK)
+    }
+
+    override fun thoughtDraft(): ThoughtDraft? {
+        val draft = thought ?: return null
+        val noteId = draft.noteId
+        if (noteId != null && (noteId in notes || noteId in bin)) {
+            if (refuse("thought.draft") == null) thought = null
+            return null
+        }
+        return draft
+    }
+
+    override fun keepThoughtDraft(draft: ThoughtDraft?): Boolean {
+        if (refuse("thought.draft") != null) return false
+        thought = draft?.takeIf { it.text.isNotBlank() }
+        return true
     }
 
     companion object {

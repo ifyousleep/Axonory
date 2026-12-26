@@ -42,6 +42,13 @@ internal class InboxController(private val session: Session) {
     /** Reports what is typed for as long as the field is on the screen. */
     suspend fun observe() = snapshotFlow { input.text.toString() }.collect(::type)
 
+    /** Flushes any text typed since the last observation before the process saves state or leaves. */
+    fun syncInput() {
+        val current = thought ?: return
+        val text = input.text.toString()
+        if (text != current.text) type(text)
+    }
+
     /** What stopped the last attempt before there was a result. */
     private var lost by mutableStateOf("")
 

@@ -29,7 +29,10 @@ class AxonoryViewModel internal constructor(
     )
 
     init {
-        savedStateHandle.setSavedStateProvider("place") { editor.vaults.place.bundle() }
+        savedStateHandle.setSavedStateProvider("place") {
+            editor.inbox.syncInput()
+            editor.vaults.place.bundle()
+        }
     }
 
     override fun onCleared() = editor.close()

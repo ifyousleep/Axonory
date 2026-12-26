@@ -108,6 +108,12 @@ final class WindowDesk: @preconcurrency Desk {
             apply: { $0.show() }
         )
     }
+    func keep(work: @escaping () -> Then) {
+        writer.keepAside {
+            let then = work()
+            return then.cause == nil ? then.show : nil
+        }
+    }
     func next(step: @escaping () -> Void) { writer.navigate(step) }
     func whenIdle(work: Idle?) {
         guard let work else { return writer.whenIdle(nil) }

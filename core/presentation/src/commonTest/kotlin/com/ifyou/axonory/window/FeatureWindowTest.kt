@@ -24,6 +24,7 @@ private class Probe(val window: FeatureWindow) : FeatureSteps<Order, List<String
     fun tell(line: String) = publish(line)
     override fun execute(intent: Order) = with(intent) { act() }
     override fun forget() = note("forgot")
+    override fun stayed() = note("stayed")
 }
 
 private class ProbeStore(window: WindowStore) :
@@ -155,8 +156,79 @@ class FeatureWindowTest {
         probe = ProbeStore(window.store)
         send {
             assertNull(window.thought("полить"))
+            assertNull(window.thoughtDraft)
+            assertFalse(window.sameVault)
+            window.keepThought("черновик")
+            window.transferThought(dropPrevious = true, text = "перенос")
             window.look { error("There are no lists") }
         }
+        assertTrue(window.store.keepThought("нет хранилища"))
         assertEquals(emptyList(), window.desk.steps)
+    }
+
+    @Test fun featureWindowPersistsAndTransfersThoughtDraft() {
+        open()
+        send {
+            assertNull(window.thoughtDraft)
+            window.keepThought("мысль")
+            assertEquals("мысль", window.thoughtDraft)
+        }
+        assertEquals("мысль", window.vault.store.thoughtDraft()?.text)
+        assertTrue(window.store.keepThought("обновлено"))
+        assertEquals("обновлено", window.vault.store.thoughtDraft()?.text)
+        val other = com.ifyou.axonory.contract.Shelf(com.ifyou.axonory.contract.Disk()).also {
+            it.vault.initialize(com.ifyou.axonory.contract.Forest)
+        }
+        window.enter(shelf = other)
+        send {
+            window.transferThought(dropPrevious = true, text = "новая")
+            assertEquals("новая", window.thoughtDraft)
+        }
+        assertEquals("новая", other.vault.store.thoughtDraft()?.text)
+        send { window.keepThought("  ") }
+        assertNull(other.disk.files["thought.draft"])
+    }
+
+    @Test fun staleKeepThoughtAfterConfirmedCaptureBeforeUiCallbackIsIgnored() {
+        open()
+        val cmd = Order {
+            val command = window.thought("мысль")!!
+            window.capture(command, failed = {}) { captured, _ ->
+                if (captured) window.captured(command.noteId)
+            }
+        }
+        window.desk.pauseShow = true
+        send(cmd)
+        assertTrue(window.store.keepThought("мысль"))
+        assertNull(window.disk.files["thought.draft"])
+        assertNull(window.vault.store.thoughtDraft())
+        window.desk.pauseShow = false
+        window.desk.flushShows()
+        assertTrue(window.store.keepThought("мысль"))
+        assertEquals("мысль", window.vault.store.thoughtDraft()?.text)
+    }
+
+    @Test fun stayedRunsWhenEnterFailsOrReturnsNoArrival() {
+        open()
+        window.send(
+            WindowIntent.Enter(object : Door {
+                override fun open(): Found = error("boom")
+                override fun leaving() = Unit
+                override fun entered(arrival: Arrival?, lists: BoardResult?) = Unit
+                override fun failed() = Unit
+            }),
+        )
+        window.desk.settle()
+        assertEquals("stayed", probe.state.last())
+        window.send(
+            WindowIntent.Enter(object : Door {
+                override fun open(): Found = Found(null)
+                override fun leaving() = Unit
+                override fun entered(arrival: Arrival?, lists: BoardResult?) = Unit
+                override fun failed() = Unit
+            }),
+        )
+        window.desk.settle()
+        assertEquals(listOf("stayed", "stayed"), probe.state)
     }
 }

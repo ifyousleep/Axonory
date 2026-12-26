@@ -81,6 +81,8 @@ internal class Writer(
     /** A newer number makes a draft that still waits for the worker obsolete. */
     @Volatile private var revision = 0
 
+    @Volatile private var keptRevision = 0
+
     /** The session a running save leads to. Used on the worker only. */
     private val writes = EditorWrites()
 
@@ -195,6 +197,17 @@ internal class Writer(
     fun aside(work: () -> () -> Unit) = uiScope.launch(start = CoroutineStart.UNDISPATCHED) {
         val end = withContext(workerDispatcher) { work() }
         end()
+    }
+
+    /** Runs the latest durable background write on the worker without blocking typing, surviving window close. */
+    fun keepAside(work: () -> (() -> Unit)?) {
+        val version = ++keptRevision
+        wanted = true
+        workerScope.launch(workerDispatcher) {
+            if (version != keptRevision) return@launch
+            val end = attempt(work).getOrNull()
+            if (end != null) uiScope.launch { if (version == keptRevision) end() }
+        }
     }
 
     /** From the worker to the window. */

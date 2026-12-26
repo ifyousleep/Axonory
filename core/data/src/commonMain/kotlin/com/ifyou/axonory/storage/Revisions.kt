@@ -8,9 +8,27 @@ import com.ifyou.axonory.vault.Problem
 import com.ifyou.axonory.vault.Reason
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.vault.Version
+import com.ifyou.axonory.workflow.ThoughtDraft
 
 /** A text of a note in bytes. */
 internal const val NOTE_LIMIT = 4 * 1024 * 1024
+private const val THOUGHT_DRAFT_HEADER = "SBT1"
+
+private fun encodeThoughtDraft(draft: ThoughtDraft): String =
+    "$THOUGHT_DRAFT_HEADER ${draft.noteId ?: "-"} ${draft.text.length}\n${draft.text}"
+
+private fun decodeThoughtDraft(raw: String): ThoughtDraft? {
+    val newline = raw.indexOf('\n')
+    if (newline < 0) return null
+    val fields = raw.substring(0, newline).split(' ')
+    if (fields.size != 3 || fields[0] != THOUGHT_DRAFT_HEADER) return null
+    val noteId = fields[1].takeUnless { it == "-" }
+    if (noteId != null && !runCatching { validId(noteId) }.getOrDefault(false)) return null
+    val length = fields[2].toIntOrNull() ?: return null
+    val text = raw.substring(newline + 1)
+    if (length != text.length || text.isBlank()) return null
+    return ThoughtDraft(text, noteId)
+}
 
 /** Texts of notes. A new one is published only over the revision that it was made from. */
 internal class Revisions(private val files: RowFiles, private val ledger: Ledger, private val readings: Readings) {
@@ -114,6 +132,33 @@ internal class Revisions(private val files: RowFiles, private val ledger: Ledger
             files.write(row.draft, expected, value)
         }
     }.isSuccess
+
+    private fun hasNote(id: String): Boolean = runCatching { ledger.current().entries.any { it.id == id } }.getOrDefault(false)
+
+    fun thoughtDraft(): ThoughtDraft? {
+        val raw = runCatching { files.get(VaultFolder.THOUGHT_DRAFT) }.getOrNull() ?: return null
+        val draft = decodeThoughtDraft(raw) ?: return null
+        val noteId = draft.noteId
+        if (noteId != null && hasNote(noteId)) {
+            val _ = runCatching { files.write(VaultFolder.THOUGHT_DRAFT, raw, null) }
+            return null
+        }
+        return draft
+    }
+
+    fun keepThoughtDraft(draft: ThoughtDraft?): Boolean = runCatching {
+        val clean = draft?.takeIf { it.text.isNotBlank() }
+        if (clean != null) {
+            val noteId = clean.noteId
+            require(noteId == null || validId(noteId))
+            require(clean.text.encodeToByteArray(throwOnInvalidSequence = true).size <= NOTE_LIMIT)
+        }
+        val payload = clean?.let(::encodeThoughtDraft)
+        val current = files.get(VaultFolder.THOUGHT_DRAFT)
+        if (current == payload) return@runCatching true
+        files.write(VaultFolder.THOUGHT_DRAFT, current, payload)
+        true
+    }.getOrDefault(false)
 
     fun update(version: Version, base: Note, text: String, draft: String): VaultResult = attempt {
         files.ensureOwn(version)

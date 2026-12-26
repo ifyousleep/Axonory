@@ -8,11 +8,17 @@ precondition(support.resolvingSymlinksInPath().path.hasPrefix(home.path + "/"), 
 // The part of a crash: another process types into the chosen vault until it is killed.
 if let mode = CommandLine.arguments.dropFirst().first {
     let editor = start()
-    editor.notes.edit("написано до сбоя", session: editor.notes.opened)
-    spin { editor.writer.keeping == .written }
-    if mode == "save" {
-        editor.notes.save()
+    if mode == "thought" {
+        editor.inbox.composing = true
+        editor.inbox.thought = "мысль до сбоя"
+        rest(editor)
+    } else {
         editor.notes.edit("написано до сбоя", session: editor.notes.opened)
+        spin { editor.writer.keeping == .written }
+        if mode == "save" {
+            editor.notes.save()
+            editor.notes.edit("написано до сбоя", session: editor.notes.opened)
+        }
     }
     FileHandle.standardOutput.write(Data("ready\n".utf8))
     while true { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }

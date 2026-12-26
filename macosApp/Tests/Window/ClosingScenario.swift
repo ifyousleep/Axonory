@@ -122,4 +122,50 @@ import VaultCore
     UserDefaults.standard.set(UUID().uuidString.lowercased(), forKey: "working")
     editor = start()
     precondition(editor.session.store == nil && editor.vaults.ids.count == 2 && !editor.writer.message.isEmpty)
+
+    // An unsent capture thought survives SIGKILL and clears after capture.
+    editor.vaults.select(.working(first))
+    rest(editor)
+    try crash("thought", after: 0)
+    editor = start()
+    precondition(editor.inbox.composing && editor.inbox.thought == "мысль до сбоя")
+    let thoughtDraft = index.appendingPathComponent("thought.draft")
+    precondition(disk.fileExists(atPath: thoughtDraft.path))
+    let beforeCount = editor.session.board!.inbox.count
+    editor.inbox.capture()
+    rest(editor)
+    precondition(editor.session.board!.inbox.count == beforeCount + 1)
+    precondition(!disk.fileExists(atPath: thoughtDraft.path) && !editor.inbox.composing && editor.inbox.thought.isEmpty)
+    editor = start()
+    precondition(!editor.inbox.composing && editor.inbox.thought.isEmpty)
+
+    // A crash after publishing the thought but before removing thought.draft does not reopen or duplicate it.
+    let capturedId = editor.session.board!.inbox.first { $0.text == "мысль до сбоя" }!.expected.noteId
+    let text = "мысль до сбоя"
+    try Data("SBT1 \(capturedId) \(text.utf16.count)\n\(text)".utf8).write(to: thoughtDraft)
+    editor = start()
+    precondition(!editor.inbox.composing && editor.inbox.thought.isEmpty && !disk.fileExists(atPath: thoughtDraft.path))
+    precondition(editor.session.board!.inbox.count == beforeCount + 1)
+
+    // Pressing Capture and immediately quitting (flush before main-thread callback) does not resurrect the thought.
+    editor.inbox.composing = true
+    editor.inbox.thought = "перед выходом"
+    editor.inbox.capture()
+    precondition(editor.inbox.flush())
+    editor = start()
+    precondition(editor.session.board!.inbox.filter { $0.text == "перед выходом" }.count == 1)
+    precondition(!editor.inbox.composing && editor.inbox.thought.isEmpty && !disk.fileExists(atPath: thoughtDraft.path))
+
+    // Invalid UTF-8 in thought.draft does not brick launch or prevent saving a new thought draft.
+    try Data([0xFF, 0xFE]).write(to: thoughtDraft)
+    editor = start()
+    precondition(!editor.inbox.composing && editor.inbox.thought.isEmpty)
+    editor.inbox.composing = true
+    editor.inbox.thought = "после битого utf8"
+    precondition(editor.inbox.flush())
+    editor = start()
+    precondition(editor.inbox.composing && editor.inbox.thought == "после битого utf8")
+    editor.inbox.forget()
+    rest(editor)
+    precondition(!disk.fileExists(atPath: thoughtDraft.path))
 }

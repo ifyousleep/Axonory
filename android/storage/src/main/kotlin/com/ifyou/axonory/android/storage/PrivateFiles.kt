@@ -67,6 +67,8 @@ public class PrivateFiles(private val root: File) :
         val bytes = Files.readAllBytes(path)
         return if (name.endsWith(".bin")) {
             Base64.getEncoder().encodeToString(bytes)
+        } else if (name == VaultFolder.THOUGHT_DRAFT) {
+            runCatching { bytes.decodeToString(throwOnInvalidSequence = true) }.getOrDefault("")
         } else {
             bytes.decodeToString(throwOnInvalidSequence = true)
         }

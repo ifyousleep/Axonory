@@ -48,6 +48,8 @@ internal class WindowDesk(private val writer: Writer) : Desk {
         writer.aside { work().let { if (it.cause == null) it.show else ({}) } }
     }
 
+    override fun keep(work: () -> Then) = writer.keepAside { work().let { if (it.cause == null) it.show else null } }
+
     override fun next(step: () -> Unit) {
         if (!writer.busy) step()
     }

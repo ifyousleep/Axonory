@@ -65,7 +65,10 @@ struct Shelf {
         guard bytes.count == info.st_size else { throw denied }
         if binary { return bytes.base64EncodedString() }
         let text = String(decoding: bytes, as: UTF8.self)
-        guard text.utf8.elementsEqual(bytes) else { throw denied }
+        guard text.utf8.elementsEqual(bytes) else {
+            if name == VaultFolder.shared.THOUGHT_DRAFT && !keeps { return "" }
+            throw denied
+        }
         return text
     }
 

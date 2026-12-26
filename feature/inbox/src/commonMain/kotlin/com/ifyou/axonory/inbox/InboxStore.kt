@@ -18,7 +18,11 @@ import com.ifyou.axonory.workflow.Delete
 /** Thoughts: writing them down and filing them from the Inbox. */
 public class InboxStore(window: WindowStore) :
     Feature<InboxIntent, InboxState, InboxLabel>(
-        window.engine("Inbox", InboxState(), ::InboxSteps) {
+        window.engine(
+            "Inbox",
+            { port -> InboxState(port.thoughtDraft?.let { Thought(open = true, text = it) } ?: Thought()) },
+            ::InboxSteps,
+        ) {
             when (it) {
                 is Noted.Thinks -> copy(thought = it.thought)
 
@@ -57,21 +61,62 @@ private class InboxSteps(private val window: FeatureWindow) : FeatureSteps<Inbox
 
     override fun execute(intent: InboxIntent) = when (intent) {
         is InboxIntent.Compose -> think(thought.copy(open = intent.open))
-        is InboxIntent.Type -> think(thought.copy(text = intent.text))
+
+        is InboxIntent.Type -> {
+            if (intent.text != thought.text) {
+                think(thought.copy(text = intent.text))
+                if (given == null) window.keepThought(intent.text)
+            }
+            Unit
+        }
+
         InboxIntent.Capture -> capture()
+
         InboxIntent.Check -> check()
+
         InboxIntent.Checked -> think(thought.copy(checking = false))
-        InboxIntent.Drop -> think(Thought())
+
+        InboxIntent.Drop -> {
+            think(Thought())
+            window.keepThought(null)
+        }
+
         is InboxIntent.Edit -> dispatch(Noted.Reviewed(intent.id, intent.review))
+
         is InboxIntent.File -> file(intent.id)
+
         InboxIntent.GiveUp -> given = thought.text
     }
 
     /** Another vault has an Inbox of its own. */
     override fun forget() {
-        val text = thought.text.takeUnless { given == null || it == given }.orEmpty()
+        val gaveUp = given != null
+        val typedAfterGiveUp = thought.text.takeUnless { given == null || it == given }.orEmpty()
         given = null
-        dispatch(Noted.Entered(Thought(thought.open && text.isNotEmpty(), text)))
+        val restored = if (gaveUp && window.sameVault) null else window.thoughtDraft
+        val next = when {
+            typedAfterGiveUp.isNotBlank() -> {
+                window.transferThought(dropPrevious = gaveUp, text = typedAfterGiveUp)
+                Thought(open = thought.open, text = typedAfterGiveUp)
+            }
+
+            restored != null -> {
+                if (gaveUp) window.transferThought(dropPrevious = true, text = restored)
+                Thought(open = true, text = restored)
+            }
+
+            else -> {
+                if (gaveUp) window.transferThought(dropPrevious = true, text = null)
+                Thought()
+            }
+        }
+        dispatch(Noted.Entered(next))
+    }
+
+    override fun stayed() {
+        if (given == null) return
+        given = null
+        if (thought.text.isNotBlank()) window.keepThought(thought.text)
     }
 
     private fun capture() {
@@ -81,7 +126,12 @@ private class InboxSteps(private val window: FeatureWindow) : FeatureSteps<Inbox
         window.capture(command, failed = { refuse(command, null) }) { captured, result ->
             if (!captured) return@capture refuse(command, result)
             // Only the text that was sent goes away.
-            think(if (thought.text == command.text) Thought() else thought.copy(unsent = null))
+            if (thought.text == command.text) {
+                think(Thought())
+            } else {
+                think(thought.copy(unsent = null))
+                window.keepThought(thought.text)
+            }
             window.captured(command.noteId)
             publish(InboxLabel.Captured)
         }
@@ -91,6 +141,7 @@ private class InboxSteps(private val window: FeatureWindow) : FeatureSteps<Inbox
         val hidden = !thought.open
         val unsent = Unsent(command.text, result, present = result?.board?.note(command.noteId) != null)
         think(thought.copy(open = true, unsent = unsent, attempts = thought.attempts + 1))
+        if (thought.text.isNotBlank()) window.keepThought(thought.text)
         publish(InboxLabel.Uncaptured(hidden))
     }
 

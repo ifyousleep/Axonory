@@ -13,6 +13,7 @@ import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.views.BoardController
+import com.ifyou.axonory.workflow.ThoughtDraft
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -124,8 +125,9 @@ class FolderFilesTest {
 
     @Test fun storeOfAFolderKeepsTheContract() {
         base.resolve("Документы").mkdir()
-        val key = folders().create("Заметки").link.key
-        StoreContract.verify { folders(key).open().vault.store }
+        val drafts = temporary.newFolder("contractDrafts").canonicalFile
+        val key = Folders(docs, "tree", "Документы", drafts, TestAppStrings).create("Заметки").link.key
+        StoreContract.verify { Folders(docs, "tree", key, drafts, TestAppStrings).open().vault.store }
     }
 
     @Test fun createdVaultIsFoundAgainAfterReinstallation() {
@@ -621,5 +623,22 @@ class FolderFilesTest {
         // Without the folder its notes are deleted, not unreadable.
         base.resolve("Документы/Копия/Дом").deleteRecursively()
         assertTrue(next.vault.read("Дом/a.md").document!!.missing)
+    }
+
+    @Test fun thoughtDraftStaysInPrivateStorageOnly() {
+        base.resolve("Документы").mkdir()
+        val drafts = temporary.newFolder("privateDrafts").canonicalFile
+        val opened = Folders(docs, "tree", "Документы", drafts, TestAppStrings).create("Мысли")
+        val vaultDir = base.resolve("Документы/Мысли")
+        val beforeUser = vaultDir.list()!!.sorted()
+        val beforeService = vaultDir.resolve(".axonory").list()!!.sorted()
+        assertTrue(opened.vault.store.keepThoughtDraft(ThoughtDraft("приватная мысль")))
+        assertEquals(ThoughtDraft("приватная мысль"), opened.vault.store.thoughtDraft())
+        assertEquals(beforeUser, vaultDir.list()!!.sorted())
+        assertEquals(beforeService, vaultDir.resolve(".axonory").list()!!.sorted())
+        assertTrue(drafts.resolve(opened.vault.identity).resolve("thought.draft").isFile)
+        assertTrue(opened.vault.store.keepThoughtDraft(null))
+        assertEquals(null, opened.vault.store.thoughtDraft())
+        assertFalse(drafts.resolve(opened.vault.identity).resolve("thought.draft").exists())
     }
 }

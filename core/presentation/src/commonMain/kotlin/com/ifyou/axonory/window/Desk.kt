@@ -65,6 +65,9 @@ interface Desk : Queue {
     /** Reads something that no step waits for. */
     fun aside(work: () -> Then)
 
+    /** Runs the latest durable background write on the single writer queue without blocking typing. */
+    fun keep(work: () -> Then)
+
     /** Runs the step now, or drops it, or keeps the newest one until the writer is free. */
     fun next(step: () -> Unit)
 

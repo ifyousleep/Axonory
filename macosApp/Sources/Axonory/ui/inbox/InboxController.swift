@@ -106,12 +106,22 @@ typealias InboxHeld = StoreHolder<any InboxIntent, InboxState, any InboxLabel>
         composed(false)
     }
 
+    /// Synchronously writes the unsent thought draft for the active vault before quitting or switching vaults.
+    func flush() -> Bool {
+        PlainText.finish()
+        guard session.working else {
+            writer.drain()
+            return state.thought.blank
+        }
+        let text = state.thought.text
+        let ok = writer.flush { [window = session.window] in window.keepThought(text: text) }
+        return ok || state.thought.blank
+    }
+
     /// Another vault was chosen. A thought typed after that stays in the panel.
     func giveUp() { held.send(InboxIntentGiveUp.shared) }
-    /// The shared store has taken the old thought away.
-    func entered() {
-        if !composing { composed(false) }
-    }
+    /// The shared store has updated the thought state for the newly entered vault.
+    func entered() { composed(composing) }
 
     func capture() { held.send(InboxIntentCapture.shared) }
     /// Files the thought and moves on to the next one.

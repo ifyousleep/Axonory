@@ -193,6 +193,15 @@ func verifyWorking() throws {
     try fs.removeItem(at: file)
     try fs.createSymbolicLink(at: file, withDestinationURL: input)
     precondition(vault.read(path: "sub/a.md").status != .ok)
+    // Invalid UTF-8 in thought.draft must not wedge future reads or writes.
+    let thoughtURL = work.appendingPathComponent("thought.draft")
+    try Data([0xFF, 0xFE]).write(to: thoughtURL)
+    let corruptThought = try files.fetch(name: "thought.draft").text
+    let overwroteThought = try files.put(name: "thought.draft", expected: "", value: "после сбоя")
+    let restoredThought = try files.fetch(name: "thought.draft").text
+    let removedThought = try files.put(name: "thought.draft", expected: "после сбоя", value: nil)
+    precondition(corruptThought == "" && overwroteThought == .ok && restoredThought == "после сбоя" && removedThought == .ok)
+    precondition(!fs.fileExists(atPath: thoughtURL.path))
     print("Working vault OK")
 }
 try verifyWorking()
@@ -416,7 +425,13 @@ func storeContract() throws {
     try StoreContract.shared.verify { WorkingVault(files: try! PrivateFiles(work)).store }
     let drafts = base.appendingPathComponent("app/Folders")
     let (_, home, _) = try FolderFiles.create(at: place.appendingPathComponent("Заметки"), drafts: drafts)
+    let beforeUser = try FileManager.default.contentsOfDirectory(atPath: home.path).sorted()
+    let beforeService = try FileManager.default.contentsOfDirectory(atPath: home.appendingPathComponent(".axonory").path).sorted()
     try StoreContract.shared.verify { try! FolderFiles.open(home, drafts: drafts).0.store }
+    let afterUser = try FileManager.default.contentsOfDirectory(atPath: home.path)
+    let afterService = try FileManager.default.contentsOfDirectory(atPath: home.appendingPathComponent(".axonory").path)
+    precondition(!afterUser.contains("thought.draft") && !afterService.contains("thought.draft"))
+    precondition(beforeUser.allSatisfy { !$0.hasSuffix(".draft") } && beforeService.allSatisfy { !$0.hasSuffix(".draft") })
     print("Store contract OK")
 }
 try folderVault()

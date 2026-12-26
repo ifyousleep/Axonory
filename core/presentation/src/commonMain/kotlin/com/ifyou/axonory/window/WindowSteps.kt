@@ -6,15 +6,18 @@ import com.ifyou.axonory.presentation.Steps
 import com.ifyou.axonory.presentation.run
 import com.ifyou.axonory.presentation.store
 import com.ifyou.axonory.vault.Paths
+import kotlin.concurrent.Volatile
 
 /** Steps to another place. What does not choose a place belongs to one of the parts. */
 internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Seen, WindowLabel>() {
     val now get() = state
 
     /** The open vault itself. The state has only facts about it. */
-    var services: Services? = null
+    @Volatile var services: Services? = null
+    internal var previousServices: Services? = null
     val scenarios get() = services?.scenarios
     internal val guests = mutableListOf<() -> Unit>()
+    internal val stayed = mutableListOf<() -> Unit>()
     val commands = WindowCommands(this)
     val note = OpenNote(this)
     private val checks = Checks(this)
@@ -68,16 +71,28 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
     }
 
     /** Another vault comes, or none. What was begun in this one ends here for every store, whatever the platform does. */
-    fun part() {
-        header = false
-        checks.forget()
-        guests.forEach { it() }
+    fun part(previous: Services? = null) {
+        previousServices = previous
+        try {
+            header = false
+            checks.forget()
+            guests.forEach { it() }
+        } finally {
+            previousServices = null
+        }
     }
 
     /** What comes back takes the guest away again. */
     fun whenParted(forget: () -> Unit): () -> Unit {
         guests += forget
         return { guests -= forget }
+    }
+
+    fun stayed() = stayed.forEach { it() }
+
+    fun whenStayed(stay: () -> Unit): () -> Unit {
+        stayed += stay
+        return { stayed -= stay }
     }
 
     /** The writer may outlive the window and must not read for it any more. */
@@ -269,6 +284,11 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
 internal abstract class VaultSteps<Intent : Any, State : Any, Message : Any, Label : Any>(protected val window: WindowSteps) :
     Steps<Intent, State, Message, Label>() {
     private val leave = window.whenParted { forget() }
-    override fun dispose() = leave()
+    private val stay = window.whenStayed { stayed() }
+    override fun dispose() {
+        leave()
+        stay()
+    }
     protected abstract fun forget()
+    protected open fun stayed() = Unit
 }

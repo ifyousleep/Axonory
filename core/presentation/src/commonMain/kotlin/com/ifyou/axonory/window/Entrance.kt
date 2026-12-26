@@ -6,7 +6,7 @@ import com.ifyou.axonory.presentation.store
 import com.ifyou.axonory.views.BoardController
 
 /** What reads and changes the open vault. Scenarios are missing for the demo. */
-internal class Services(val vault: Browser, val scenarios: BoardController?)
+internal class Services(val vault: Browser, val scenarios: BoardController?, var thoughtDraft: String? = null)
 
 /** The way into a vault and out of it. */
 internal class Entrance(private val window: WindowSteps, private val checks: Checks) {
@@ -14,19 +14,27 @@ internal class Entrance(private val window: WindowSteps, private val checks: Che
         val columns = window.now.columns
         window.desk.run(Attempt.ENTER, {
             door.open().arrival?.let {
-                val services = Services(it.vault, it.store?.let(::BoardController))
+                val scenarios = it.store?.let(::BoardController)
+                val services = Services(it.vault, scenarios, scenarios?.thoughtDraft()?.text)
                 Triple(
                     it,
                     services,
                     Reader(it.vault.notes, services.scenarios, columns).read(it.place, Look.GLANCE, lenient = true, whole = it.whole),
                 )
             }
-        }, door::failed) { found ->
-            if (found == null) return@run door.entered(null, null)
+        }, {
+            window.stayed()
+            door.failed()
+        }) { found ->
+            if (found == null) {
+                window.stayed()
+                return@run door.entered(null, null)
+            }
             val (arrival, services, screen) = found
             door.leaving()
-            window.part()
+            val previous = window.services
             window.services = services
+            window.part(previous)
             window.see(
                 Seen.Entered(
                     arrival.vault.run {
@@ -43,9 +51,10 @@ internal class Entrance(private val window: WindowSteps, private val checks: Che
     }
 
     fun leave() {
-        window.part()
-        window.desk.show(null, false)
+        val previous = window.services
         window.services = null
+        window.part(previous)
+        window.desk.show(null, false)
         window.see(Seen.Left)
     }
 }

@@ -25,6 +25,7 @@ import com.ifyou.axonory.workflow.NoteStore
 import com.ifyou.axonory.workflow.Removal
 import com.ifyou.axonory.workflow.RemovalOutcome
 import com.ifyou.axonory.workflow.RunsCommands
+import com.ifyou.axonory.workflow.ThoughtDraft
 import com.ifyou.axonory.workflow.TrashList
 import com.ifyou.axonory.workflow.Triage
 import com.ifyou.axonory.workflow.WorkflowCommand
@@ -302,8 +303,16 @@ class BoardController(private val store: NoteStore) {
     @Volatile private var pending: Capture? = null
 
     @Volatile private var confirmed: String? = null
-    fun capture(text: String): Capture =
-        captureAgain(store.identity, text, pending?.takeIf { it.noteId != confirmed }).also { pending = it }
+
+    @Volatile private var unacknowledged: Capture? = null
+    fun capture(text: String): Capture {
+        unacknowledged = null
+        return captureAgain(store.identity, text, pending?.takeIf { it.noteId != confirmed }).also { pending = it }
+    }
+
+    fun acknowledgeCapture(noteId: String) {
+        if (unacknowledged?.noteId == noteId) unacknowledged = null
+    }
 
     /** The last state of the vault that the window has seen. Used on the worker only. */
     private var overview: Overview? = null
@@ -323,6 +332,23 @@ class BoardController(private val store: NoteStore) {
     }
 
     fun trash(): TrashList = workspace.trash()
+
+    fun thoughtDraft(): ThoughtDraft? {
+        val draft = store.thoughtDraft() ?: return null
+        if (draft.noteId != null) {
+            pending = Capture(store.identity, draft.text, draft.noteId)
+        }
+        return draft
+    }
+
+    fun keepThoughtDraft(text: String?): Boolean {
+        val value = text?.takeIf { it.isNotBlank() }
+        if (value != null && unacknowledged?.text == value) return store.keepThoughtDraft(null)
+        val active = pending?.takeIf { it.noteId != confirmed && it.text == value }
+        return store.keepThoughtDraft(value?.let { ThoughtDraft(it, active?.noteId) })
+    }
+
+    fun keepThoughtDraft(command: Capture): Boolean = store.keepThoughtDraft(ThoughtDraft(command.text, command.noteId))
 
     fun remove(project: String?, command: Removal): Removed {
         val result = workspace.execute(command)
@@ -387,7 +413,10 @@ class BoardController(private val store: NoteStore) {
             return BoardResult(null, BoardReply.UNREAD, status, workspace.problem?.takeIf { change == null })
         }
         val captured = change is Capture && status == Status.OK
-        if (captured) confirmed = change.noteId
+        if (captured) {
+            confirmed = change.noteId
+            unacknowledged = change
+        }
         // The command is confirmed, but its file could not be read again.
         val index = workspace.index ?: return BoardResult(null, BoardReply.DONE, status, workspace.problem, captured)
         val reply = when {

@@ -53,10 +53,23 @@ import VaultCore
     rest(editor)
     precondition(editor.inbox.thought.isEmpty && editor.session.board?.inbox.count == 3 && editor.session.failure == nil)
 
-    // Hiding the panel keeps the text. Losing it takes the user's word.
+    // Hiding the panel keeps the text. Writable vault switch preserves each vault's thought draft separately.
     editor.inbox.composing = true
     editor.inbox.thought = "не отправлено"
     editor.inbox.composing = false
+    rest(editor)
+    let thoughtDraft = index.appendingPathComponent("thought.draft")
+    precondition(disk.fileExists(atPath: thoughtDraft.path))
+    editor.vaults.select(.working(second))
+    rest(editor)
+    precondition(editor.session.vault == second && editor.inbox.thought.isEmpty && !editor.inbox.composing)
+    editor.vaults.select(.working(first))
+    rest(editor)
+    precondition(editor.session.vault == first && editor.inbox.thought == "не отправлено" && editor.inbox.composing)
+
+    // When the draft cannot be flushed, switching asks before discarding it.
+    editor.inbox.thought = "только в панели"
+    try disk.setAttributes([.posixPermissions: 0o500], ofItemAtPath: index.path)
     var asked = 0
     editor.inbox.discards = {
         asked += 1
@@ -64,10 +77,13 @@ import VaultCore
     }
     editor.vaults.select(.working(second))
     rest(editor)
-    precondition(asked == 1 && editor.session.vault == first && editor.inbox.thought == "не отправлено" && editor.inbox.composing)
+    precondition(asked == 1 && editor.session.vault == first && editor.inbox.thought == "только в панели" && editor.inbox.composing)
     precondition(!editor.inbox.leavesThought())
     editor.inbox.discards = { true }
     precondition(editor.inbox.leavesThought())
+    try disk.setAttributes([.posixPermissions: 0o700], ofItemAtPath: index.path)
+    editor.inbox.thought = "перед удалением"
+    rest(editor)
     editor.trash.ask(editor.projects.description(Exact("Двор")))
     rest(editor)
     precondition(editor.trash.state.removing != nil && editor.asking)
@@ -77,6 +93,10 @@ import VaultCore
     precondition(!editor.asking)  // the question was about a note of the first vault
     editor.vaults.select(.working(first))
     rest(editor)
+    precondition(editor.inbox.thought == "перед удалением" && editor.inbox.composing)
+    editor.inbox.forget()
+    rest(editor)
+    precondition(!disk.fileExists(atPath: thoughtDraft.path) && editor.inbox.thought.isEmpty && !editor.inbox.composing)
 
     // Three thoughts in a row. The form moves on by itself and remembers the project.
     @MainActor func rows() -> [String] { editor.session.board!.inbox.map(\.expected.noteId) }
