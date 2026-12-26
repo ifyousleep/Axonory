@@ -45,6 +45,18 @@ final class Flag: Sendable {
     }
 }
 
+/// Monotonic counter shared safely between the main actor and the serial vault queue.
+private final class Counter: Sendable {
+    private let state = OSAllocatedUnfairLock(initialState: 0)
+    func next() -> Int {
+        state.withLock {
+            $0 += 1
+            return $0
+        }
+    }
+    var value: Int { state.withLock { $0 } }
+}
+
 /// The single writer of the window together with the text it must not lose.
 /// Every step runs on one queue, and a step that leaves the open note writes its draft first.
 @MainActor
@@ -116,8 +128,10 @@ final class Flag: Sendable {
     @ObservationIgnored private var idling = false
     /// Somebody waits for the queue.
     private let wanted = Flag()
+    private let keptCounter = Counter()
+    @ObservationIgnored private var keptPending = 0
     /// Nothing is left to do, not even for nobody.
-    var resting: Bool { !busy && !idling && idler == nil }
+    var resting: Bool { !busy && !idling && idler == nil && keptPending == 0 }
 
     private let queue: DispatchQueue
     @ObservationIgnored private var revision = 0
@@ -280,6 +294,35 @@ final class Flag: Sendable {
         }
     }
 
+    /// Runs the latest durable background write on the vault queue without blocking typing.
+    func keepAside(_ work: @escaping () -> (() -> Void)?) {
+        let turn = keptCounter.next()
+        keptPending += 1
+        wanted.up = true
+        let workBox = UncheckedBox(value: work)
+        queue.async { [keptCounter] in
+            let end = keptCounter.value == turn ? workBox.value() : nil
+            let endBox = UncheckedBox(value: end)
+            DispatchQueue.main.async {
+                self.keptPending -= 1
+                if keptCounter.value == turn { endBox.value?() }
+            }
+        }
+    }
+
+    /// Waits until all queued writes on the vault queue have finished.
+    func drain() {
+        wanted.up = true
+        queue.sync {}
+    }
+
+    /// Runs a synchronous durable write on the vault queue, after everything already queued.
+    func flush<T>(_ work: @escaping () -> T) -> T {
+        wanted.up = true
+        let box = UncheckedBox(value: work)
+        return queue.sync { box.value() }
+    }
+
     /// Fast arrow keys select faster than the disk answers. Only the newest choice is carried out.
     func navigate(_ step: @escaping () -> Void) {
         guard busy else { return step() }
@@ -338,7 +381,10 @@ final class Flag: Sendable {
     func leave() -> Bool {
         PlainText.finish()
         // A clean text may still have a draft on the disk, which would bring the old edits back.
-        guard let doc, !clean || saving || stuck || stored || keeping == .writing else { return true }
+        guard let doc, !clean || saving || stuck || stored || keeping == .writing else {
+            drain()
+            return true
+        }
         let text = draft
         let late = busy
         wanted.up = true

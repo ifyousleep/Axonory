@@ -9,6 +9,7 @@ import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.workflow.NewNote
 import com.ifyou.axonory.workflow.NoteField
 import com.ifyou.axonory.workflow.NoteStore
+import com.ifyou.axonory.workflow.ThoughtDraft
 import com.ifyou.axonory.workflow.Written
 
 /** What the scenarios rely on, whatever keeps the notes. The same steps run in memory and on the files of both platforms. */
@@ -169,5 +170,39 @@ object StoreContract {
             "another project",
         )
         restart("another project")
+
+        // An unsent thought draft survives restarts without appearing among notes or in the trash.
+        same(null, store.thoughtDraft(), "no initial thought draft")
+        val beforeDraft = all().keys
+        val binBeforeDraft = bin()
+        val draftText = "Мысль 🌱\n\n---\nвторая строка"
+        check(store.keepThoughtDraft(ThoughtDraft(draftText))) { "store thought draft" }
+        same(ThoughtDraft(draftText), store.thoughtDraft(), "thought draft before restart")
+        store = open()
+        followed = null
+        same(ThoughtDraft(draftText), store.thoughtDraft(), "thought draft after restart")
+        same(beforeDraft, all().keys, "notes unchanged by thought draft")
+        same(binBeforeDraft, bin(), "trash unchanged by thought draft")
+        check(store.keepThoughtDraft(ThoughtDraft("   \n"))) { "blank clears thought draft" }
+        same(null, store.thoughtDraft(), "cleared thought draft")
+        store = open()
+        followed = null
+        same(null, store.thoughtDraft(), "cleared thought draft after restart")
+        check(store.keepThoughtDraft(ThoughtDraft(draftText))) { "store thought draft again" }
+        check(store.keepThoughtDraft(null)) { "null clears thought draft" }
+        store = open()
+        followed = null
+        same(null, store.thoughtDraft(), "null-cleared thought draft after restart")
+
+        // A draft whose capture operation ID already exists in the vault is discarded on restore.
+        val sixth = "00000006-0000-4000-8000-000000000000"
+        check(store.keepThoughtDraft(ThoughtDraft(draftText, sixth))) { "store thought draft with op id" }
+        store = open()
+        followed = null
+        same(ThoughtDraft(draftText, sixth), store.thoughtDraft(), "thought draft with op id after restart")
+        store.create(sixth, "Повтор.md", NewNote.Thought(draftText)).ok("publish thought without clearing draft")
+        store = open()
+        followed = null
+        same(null, store.thoughtDraft(), "completed thought draft dropped after restart")
     }
 }

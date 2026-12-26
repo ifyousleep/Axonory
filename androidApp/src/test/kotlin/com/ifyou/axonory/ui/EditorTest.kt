@@ -850,4 +850,80 @@ class EditorTest {
         restart()
         assertNull(editor.session.storage)
     }
+
+    @Test fun unsentThoughtSurvivesProcessDeathAndClearsAfterCaptureOrDrop() {
+        val vaultId = id
+        val draftFile = home.resolve("Working/$vaultId/thought.draft")
+        did { inbox.startThought() }
+        editor.inbox.type("незаписанная мысль 🌱")
+        // Simulate process death right after typing has been queued on the worker.
+        threads.work()
+        editor = start(editor.vaults.place)
+        assertEquals("незаписанная мысль 🌱", editor.inbox.thought?.text)
+        assertEquals("незаписанная мысль 🌱", editor.inbox.input.text.toString())
+
+        // Capturing removes the draft and keeps a single Inbox entry after another restart.
+        did { inbox.capture() }
+        assertNull(editor.inbox.thought)
+        assertFalse(draftFile.exists())
+        restart()
+        assertNull(editor.inbox.thought)
+        assertEquals(1, editor.session.board!!.inbox.size)
+
+        // Dropping removes the draft without creating an Inbox entry.
+        did { inbox.startThought() }
+        editor.inbox.input.edit {
+            replace(0, length, "быстрый ввод до Home")
+        }
+        editor.inbox.syncInput()
+        threads.work()
+        editor = start(editor.vaults.place)
+        assertEquals("быстрый ввод до Home", editor.inbox.thought?.text)
+        assertEquals("быстрый ввод до Home", editor.inbox.input.text.toString())
+        did { inbox.drop() }
+        assertNull(editor.inbox.thought)
+        assertFalse(draftFile.exists())
+        restart()
+        assertNull(editor.inbox.thought)
+        assertEquals(1, editor.session.board!!.inbox.size)
+    }
+
+    @Test fun thoughtDraftIsIsolatedPerVaultAndSurvivesRefusedCapture() {
+        val first = id
+        did { inbox.startThought() }
+        did { inbox.type("первая мысль") }
+        did { vaults.openExample() }
+        val second = id
+        assertNotEquals(first, second)
+        assertNull(editor.inbox.thought)
+        did { inbox.startThought() }
+        did { inbox.type("вторая мысль") }
+        did { vaults.open(first) }
+        assertEquals("первая мысль", editor.inbox.thought?.text)
+        val root = home.resolve("Working/$first")
+        assertTrue(root.setWritable(false))
+        did { inbox.capture() }
+        assertTrue(root.setWritable(true))
+        assertEquals("первая мысль", editor.inbox.thought?.text)
+        restart()
+        assertEquals("первая мысль", editor.inbox.thought?.text)
+        assertEquals("первая мысль", editor.inbox.input.text.toString())
+        did { vaults.open(second) }
+        assertEquals("вторая мысль", editor.inbox.thought?.text)
+    }
+
+    @Test fun crashAfterCaptureBeforeDraftCleanupDoesNotReopenOrDuplicate() {
+        val vaultId = id
+        val draftFile = home.resolve("Working/$vaultId/thought.draft")
+        did { inbox.startThought() }
+        did { inbox.type("мысль после записи") }
+        did { inbox.capture() }
+        val entry = editor.session.board!!.inbox.single()
+        val text = "мысль после записи"
+        draftFile.writeText("SBT1 ${entry.expected.noteId} ${text.length}\n$text")
+        restart()
+        assertNull(editor.inbox.thought)
+        assertEquals(1, editor.session.board!!.inbox.size)
+        assertFalse(draftFile.exists())
+    }
 }

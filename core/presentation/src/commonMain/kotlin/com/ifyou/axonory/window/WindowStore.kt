@@ -87,4 +87,7 @@ class WindowStore private constructor(internal val steps: WindowSteps, columns: 
     /** The open vault, as the platform has handed it over. */
     val vault: Browser? get() = steps.services?.vault
     fun around(document: Document) = steps.note.around(document)
+
+    /** Persists or clears the unsent capture draft on the writer queue during synchronous shutdown or vault switch. */
+    fun keepThought(text: String?): Boolean = steps.services?.scenarios?.keepThoughtDraft(text) ?: true
 }

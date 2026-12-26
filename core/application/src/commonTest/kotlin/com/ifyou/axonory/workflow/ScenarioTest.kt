@@ -25,6 +25,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** The rules of the commands on their own. The same commands on real files are tested together with the vault. */
@@ -92,6 +93,25 @@ class ScenarioTest {
         assertEquals(first, board.capture("мысль"))
         assertTrue(board.show(null, first).captured)
         assertNotEquals(first.noteId, board.capture("мысль").noteId)
+    }
+
+    @Test fun boardControllerStoresAndClearsThoughtDraft() {
+        val board = BoardController(store)
+        assertEquals(null, board.thoughtDraft())
+        assertTrue(board.keepThoughtDraft("черновик мысли"))
+        assertEquals(ThoughtDraft("черновик мысли"), board.thoughtDraft())
+        assertTrue(board.keepThoughtDraft("   "))
+        assertEquals(null, board.thoughtDraft())
+        val cmd = board.capture("снова")
+        assertTrue(board.keepThoughtDraft(cmd))
+        assertEquals(ThoughtDraft("снова", cmd.noteId), board.thoughtDraft())
+        assertTrue(board.keepThoughtDraft("снова"))
+        assertEquals(ThoughtDraft("снова", cmd.noteId), board.thoughtDraft())
+        assertTrue(board.keepThoughtDraft("изменена"))
+        assertEquals(ThoughtDraft("изменена", null), board.thoughtDraft())
+        assertTrue(board.keepThoughtDraft(cmd))
+        store.create(cmd.noteId, "Inbox-${cmd.noteId}.md", NewNote.Thought(cmd.text))
+        assertEquals(null, board.thoughtDraft())
     }
 
     @Test fun filedThoughtGetsAReadableNameAndKeepsItsId() {
@@ -260,5 +280,22 @@ class ScenarioTest {
 
         val p3 = board.show("Дом", ChangePriority(a, Priority.LOW))
         assertMatches(p3, "Дом")
+    }
+
+    @Test fun staleKeepThoughtDraftAfterConfirmedCaptureIsIgnoredUntilAcknowledged() {
+        val store = MemoryStore()
+        val board = BoardController(store)
+        val cmd = board.capture("мысль")
+        assertTrue(board.keepThoughtDraft(cmd))
+        assertTrue(board.show(null, cmd).captured)
+        assertTrue(board.keepThoughtDraft("мысль"))
+        assertNull(board.thoughtDraft())
+        assertTrue(board.keepThoughtDraft("новая"))
+        assertEquals("новая", board.thoughtDraft()?.text)
+        assertNull(board.thoughtDraft()?.noteId)
+        board.acknowledgeCapture(cmd.noteId)
+        assertTrue(board.keepThoughtDraft("мысль"))
+        assertEquals("мысль", board.thoughtDraft()?.text)
+        assertNull(board.thoughtDraft()?.noteId)
     }
 }

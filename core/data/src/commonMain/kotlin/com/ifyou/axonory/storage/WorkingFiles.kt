@@ -94,6 +94,9 @@ object VaultFolder {
     /** The file with StampedFiles.remember, beside the drafts on the device. */
     const val COPY = "notes.cache"
 
+    /** Unsent capture text for this vault, stored beside the note drafts on the device. */
+    const val THOUGHT_DRAFT = "thought.draft"
+
     /** The UUID recorded in a registry, or null when it is not one. The vault checks the rest when it reads it. */
     fun identity(index: String?): String? = index?.split('\n', limit = 3)?.getOrNull(1)?.split('\t')
         ?.takeIf { it.size == 4 && it[0] == FORMAT && it[1] == VISIBLE }?.get(2)?.takeIf { runCatching { validId(it) }.getOrDefault(false) }

@@ -83,7 +83,10 @@ class TestDesk : Desk {
 
     /** Reading beside the steps, once a test wants to end it by itself. */
     var beside: MutableList<() -> Unit>? = null
-    private var waiting: (() -> Unit)? = null
+    var pauseShow = false
+    private val heldShows = mutableListOf<() -> Unit>()
+    private val queue = ArrayDeque<() -> Unit>()
+    private var keptRevision = 0
     private var idle: Idle? = null
 
     override fun text() = draft
@@ -98,21 +101,32 @@ class TestDesk : Desk {
         busy = true
         steps += attempt
         message = ""
-        waiting = {
+        queue.addLast {
             val then = if (document?.checkpoint(draft) == false) Then(IllegalStateException("draft")) {} else work()
-            busy = false
-            if (then.cause != null) {
-                failures += attempt
-                failed()
-            } else {
-                then.show()
+            val finish = {
+                busy = false
+                if (then.cause != null) {
+                    failures += attempt
+                    failed()
+                } else {
+                    then.show()
+                }
             }
+            if (pauseShow && then.cause == null) heldShows += finish else finish()
         }
     }
     override fun beside(attempt: Attempt, work: () -> Then, failed: () -> Unit) = step(attempt, work, failed)
     override fun aside(work: () -> Then) {
         val then = work()
         beside?.add(then.show) ?: then.show()
+    }
+    override fun keep(work: () -> Then) {
+        val version = ++keptRevision
+        queue.addLast {
+            if (version != keptRevision) return@addLast
+            val then = work()
+            if (then.cause == null) then.show()
+        }
     }
     override fun next(step: () -> Unit) {
         if (!busy) step()
@@ -122,9 +136,16 @@ class TestDesk : Desk {
     }
     override fun post(change: () -> Unit) = change()
 
+    fun flushShows() {
+        while (heldShows.isNotEmpty()) heldShows.removeFirst()()
+    }
+
     fun settle() {
         while (true) {
-            waiting?.also { waiting = null }?.invoke() ?: run {
+            val next = queue.removeFirstOrNull()
+            if (next != null) {
+                next()
+            } else {
                 val work = idle ?: return
                 work.prepare()
                 val then = work.read(object : Go {

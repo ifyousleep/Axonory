@@ -24,6 +24,41 @@ class FeatureWindow internal constructor(private val window: WindowSteps) {
     /** The open text differs from its file, or a conflict waits for a choice. */
     val locked: Boolean get() = window.desk.locked
 
+    /** Unsent capture text restored from device-private storage when the active vault opened. */
+    val thoughtDraft: String? get() = window.services?.thoughtDraft
+
+    /** True while parting from and re-entering the same vault. */
+    val sameVault: Boolean
+        get() = window.previousServices?.vault?.key != null &&
+            window.previousServices?.vault?.key == window.services?.vault?.key
+
+    /** Stores or clears (when null or blank) the unsent capture text for the active vault on the writer queue. */
+    fun keepThought(text: String?) {
+        val services = window.services ?: return
+        val scenarios = services.scenarios ?: return
+        val value = text?.takeIf { it.isNotBlank() }
+        services.thoughtDraft = value
+        window.desk.keep(safely({ scenarios.keepThoughtDraft(value) }) {})
+    }
+
+    /** Clears the previous vault's draft (when asked) and stores or clears the current vault's draft in a single queued write. */
+    fun transferThought(dropPrevious: Boolean, text: String?) {
+        val prev = window.previousServices.takeIf { dropPrevious }
+        val current = window.services
+        val value = text?.takeIf { it.isNotBlank() }
+        if (current?.scenarios != null) current.thoughtDraft = value
+        if (prev != null && prev !== current) prev.thoughtDraft = null
+        val dropPrev = prev?.scenarios?.takeIf { prev !== current }
+        val nextScenarios = current?.scenarios
+        if (dropPrev == null && nextScenarios == null) return
+        window.desk.keep(
+            safely({
+                dropPrev?.keepThoughtDraft(null)
+                nextScenarios?.keepThoughtDraft(value)
+            }) {},
+        )
+    }
+
     /** The place once its row has left the list. */
     fun without(place: Place): Place = now.without(place)
     fun quiet() = window.quiet()
@@ -51,15 +86,23 @@ class FeatureWindow internal constructor(private val window: WindowSteps) {
 
     /** Writes the thought and leaves the window alone: the open note keeps its text, cursor and undo history. */
     fun capture(command: Capture, failed: () -> Unit, done: (captured: Boolean, result: BoardResult) -> Unit) {
-        val scenarios = window.scenarios ?: return
+        val services = window.services ?: return
+        val scenarios = services.scenarios ?: return
         val reader = window.reader() ?: return
         val place = now.place ?: return
         val scope = now.scope
         val work = safely({
+            val recorded = scenarios.keepThoughtDraft(command)
+            if (!recorded && scenarios.thoughtDraft() != null) error("draft")
             val first = scenarios.show(place.project ?: scope, command)
+            if (first.captured) scenarios.keepThoughtDraft(null)
             val files = (place.route as? Route.Folder)?.let { runCatching { reader.files(it.path) }.getOrNull() }
             Triple(first.captured, if (first.board == null) reader.glance(place.project)!! else first, files)
         }) { (captured, result, files) ->
+            if (captured) {
+                scenarios.acknowledgeCapture(command.noteId)
+                if (window.services === services) services.thoughtDraft = null
+            }
             window.commands.beside(result, files)
             done(captured, result)
         }
@@ -80,6 +123,9 @@ abstract class FeatureSteps<Intent : Any, State : Any, Message : Any, Label : An
     /** Another vault comes, or none. What was begun in this one ends here. */
     abstract fun forget()
 
+    /** Entering another vault failed or was cancelled; the active vault stays. */
+    open fun stayed() = Unit
+
     internal fun attach(callbacks: Callbacks<State, Message, Label>) {
         this.callbacks = callbacks
     }
@@ -99,7 +145,18 @@ fun <Intent : Any, State : Any, Message : Any, Label : Any> WindowStore.engine(
     start: State,
     steps: (FeatureWindow) -> FeatureSteps<Intent, State, Message, Label>,
     reduce: State.(Message) -> State,
-): Engine<Intent, State, Label> = Engine(store(name, start, { Hosted(this.steps, steps(FeatureWindow(this.steps))) }, { reduce(it) }))
+): Engine<Intent, State, Label> = engine(name, { start }, steps, reduce)
+
+@FeatureModule
+@HiddenFromObjC
+fun <Intent : Any, State : Any, Message : Any, Label : Any> WindowStore.engine(
+    name: String,
+    start: (FeatureWindow) -> State,
+    steps: (FeatureWindow) -> FeatureSteps<Intent, State, Message, Label>,
+    reduce: State.(Message) -> State,
+): Engine<Intent, State, Label> = FeatureWindow(this.steps).let { port ->
+    Engine(store(name, start(port), { Hosted(this.steps, steps(port)) }, { reduce(it) }))
+}
 
 private class Hosted<Intent : Any, State : Any, Message : Any, Label : Any>(
     window: WindowSteps,
@@ -115,4 +172,5 @@ private class Hosted<Intent : Any, State : Any, Message : Any, Label : Any>(
     override fun tell(label: Label) = publish(label)
     override fun executeIntent(intent: Intent) = feature.execute(intent)
     override fun forget() = feature.forget()
+    override fun stayed() = feature.stayed()
 }

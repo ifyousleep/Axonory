@@ -1,13 +1,20 @@
 package com.ifyou.axonory.inbox
 
+import com.ifyou.axonory.contract.Disk
+import com.ifyou.axonory.contract.Forest
+import com.ifyou.axonory.contract.Shelf
 import com.ifyou.axonory.contract.TestWindow
 import com.ifyou.axonory.forms.PathFlaw
 import com.ifyou.axonory.knowledge.Priority
+import com.ifyou.axonory.storage.WorkingFiles
+import com.ifyou.axonory.storage.WorkingVault
 import com.ifyou.axonory.trash.TrashIntent
 import com.ifyou.axonory.trash.TrashStore
+import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.views.BoardController
 import com.ifyou.axonory.views.BoardResult
 import com.ifyou.axonory.window.Arrival
+import com.ifyou.axonory.window.Browser
 import com.ifyou.axonory.window.Door
 import com.ifyou.axonory.window.Found
 import com.ifyou.axonory.window.Pick
@@ -16,6 +23,7 @@ import com.ifyou.axonory.window.Route
 import com.ifyou.axonory.window.WindowIntent
 import com.ifyou.axonory.workflow.Classification
 import com.ifyou.axonory.workflow.RunsCommands
+import com.ifyou.axonory.workflow.ThoughtDraft
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -185,10 +193,11 @@ class InboxStoreTest {
         send(InboxIntent.GiveUp)
         window.enter()
         assertEquals(InboxState(), state)
-        // Nobody was asked, so nothing may reach the next vault.
+        // Nobody was asked, so nothing may reach another vault.
+        val other = Shelf(Disk()).also { it.vault.initialize(Forest) }
         send(InboxIntent.Compose(true))
         send(InboxIntent.Type("мысль"))
-        window.enter()
+        window.enter(shelf = other)
         assertEquals(InboxState(), state)
     }
 
@@ -234,5 +243,297 @@ class InboxStoreTest {
         trash.accept(TrashIntent.Delete)
         window.desk.settle()
         assertEquals(emptyMap(), state.reviews)
+    }
+
+    @Test fun unsentThoughtSurvivesRestartAndClearsOnCaptureOrDrop() {
+        open()
+        send(InboxIntent.Compose(true))
+        send(InboxIntent.Type("незаписанная мысль 🌱"))
+        val reopened = window.restart()
+        val restoredInbox = InboxStore(reopened.store)
+        assertEquals(Thought(open = true, text = "незаписанная мысль 🌱"), restoredInbox.state.thought)
+
+        // Confirming capture removes the draft and leaves exactly one Inbox entry after restart.
+        restoredInbox.accept(InboxIntent.Capture)
+        reopened.desk.settle()
+        assertEquals(1, reopened.board.inbox.size)
+        assertNull(reopened.disk.files["thought.draft"])
+        val afterCapture = reopened.restart()
+        assertEquals(Thought(), InboxStore(afterCapture.store).state.thought)
+
+        // Explicit drop removes the draft without creating an Inbox entry.
+        val droppedInbox = InboxStore(afterCapture.store)
+        droppedInbox.accept(InboxIntent.Compose(true))
+        droppedInbox.accept(InboxIntent.Type("отменить"))
+        afterCapture.desk.settle()
+        assertEquals("отменить", afterCapture.vault.store.thoughtDraft()?.text)
+        droppedInbox.accept(InboxIntent.Drop)
+        afterCapture.desk.settle()
+        assertEquals(1, afterCapture.board.inbox.size)
+        assertNull(afterCapture.disk.files["thought.draft"])
+        val afterDrop = afterCapture.restart()
+        assertEquals(Thought(), InboxStore(afterDrop.store).state.thought)
+
+        // Clearing the text to blank also removes the draft.
+        val blankedInbox = InboxStore(afterDrop.store)
+        blankedInbox.accept(InboxIntent.Compose(true))
+        blankedInbox.accept(InboxIntent.Type("черновик"))
+        afterDrop.desk.settle()
+        blankedInbox.accept(InboxIntent.Type("   "))
+        afterDrop.desk.settle()
+        assertNull(afterDrop.disk.files["thought.draft"])
+        val afterBlank = afterDrop.restart()
+        assertEquals(Thought(), InboxStore(afterBlank.store).state.thought)
+    }
+
+    @Test fun thoughtDraftIsIsolatedPerVault() {
+        open()
+        val firstShelf = Shelf(window.disk)
+        val secondShelf = Shelf(Disk()).also { it.vault.initialize(Forest) }
+        send(InboxIntent.Compose(true))
+        send(InboxIntent.Type("мысль из первого"))
+        window.enter(shelf = secondShelf)
+        assertEquals(Thought(), state.thought)
+        send(InboxIntent.Compose(true))
+        send(InboxIntent.Type("мысль из второго"))
+        window.enter(shelf = firstShelf)
+        assertEquals(Thought(open = true, text = "мысль из первого"), state.thought)
+        window.enter(shelf = secondShelf)
+        assertEquals(Thought(open = true, text = "мысль из второго"), state.thought)
+    }
+
+    @Test fun thoughtDraftSurvivesRefusedCaptureAndIsSavedWhenWritable() {
+        open()
+        send(InboxIntent.Compose(true))
+        window.disk.full = true
+        send(InboxIntent.Type("не потерять"))
+        send(InboxIntent.Capture)
+        assertEquals("не потерять", state.thought.text)
+        assertNull(window.disk.files["thought.draft"])
+        window.disk.full = false
+        send(InboxIntent.Capture)
+        assertEquals(1, window.board.inbox.size)
+        assertNull(window.disk.files["thought.draft"])
+
+        // Existing draft stays when capture itself fails.
+        send(InboxIntent.Compose(true))
+        send(InboxIntent.Type("сохранена в черновике"))
+        assertEquals("сохранена в черновике", window.vault.store.thoughtDraft()?.text)
+        window.disk.full = true
+        send(InboxIntent.Capture)
+        assertEquals("сохранена в черновике", window.vault.store.thoughtDraft()?.text)
+        val reopened = window.restart()
+        assertEquals(Thought(open = true, text = "сохранена в черновике"), InboxStore(reopened.store).state.thought)
+    }
+
+    @Test fun rapidThoughtTypingWritesOnlyLatestText() {
+        open()
+        send(InboxIntent.Compose(true))
+        inbox.accept(InboxIntent.Type("а"))
+        inbox.accept(InboxIntent.Type("аб"))
+        inbox.accept(InboxIntent.Type("абв"))
+        // Before settling, nothing has been overwritten; after settling, only the latest text is stored.
+        window.desk.settle()
+        assertEquals("абв", window.vault.store.thoughtDraft()?.text)
+        val reopened = window.restart()
+        assertEquals(Thought(open = true, text = "абв"), InboxStore(reopened.store).state.thought)
+    }
+
+    @Test fun textTypedDuringCaptureBecomesNewThoughtDraft() {
+        open()
+        send(InboxIntent.Compose(true))
+        send(InboxIntent.Type("первая"))
+        inbox.accept(InboxIntent.Capture)
+        inbox.accept(InboxIntent.Type("вторая"))
+        window.desk.settle()
+        assertEquals(1, window.board.inbox.size)
+        assertEquals("первая", window.board.inbox.single().text)
+        assertEquals("вторая", window.vault.store.thoughtDraft()?.text)
+        val reopened = window.restart()
+        assertEquals(Thought(open = true, text = "вторая"), InboxStore(reopened.store).state.thought)
+    }
+
+    private fun openWithFiles(files: WorkingFiles, disk: Disk): TestWindow {
+        val vault = WorkingVault(files)
+        vault.initialize(Forest)
+        val browser = object : Browser {
+            override val key = files.identity
+            override val label = "vault"
+            override val notes = vault
+            override val portable = true
+        }
+        return TestWindow(columns = true, shelf = Shelf(disk)).also { w ->
+            w.send(
+                WindowIntent.Enter(object : Door {
+                    override fun open() = Found(
+                        Arrival(browser, vault.store, Place(Route.Inbox), emptyList(), emptySet(), whole = false, greeting = null),
+                    )
+                    override fun leaving() = Unit
+                    override fun entered(arrival: Arrival?, lists: BoardResult?) = Unit
+                    override fun failed() = Unit
+                }),
+            )
+        }
+    }
+
+    @Test fun crashAfterCaptureBeforeDraftCleanupDoesNotReopenOrDuplicate() {
+        val disk = Disk()
+        var blockDelete = true
+        val files = object : WorkingFiles by disk {
+            override fun put(name: String, expected: String?, value: String?) =
+                if (name == "thought.draft" && value == null && blockDelete) Status.ACCESS else disk.put(name, expected, value)
+        }
+        window = openWithFiles(files, disk)
+        inbox = InboxStore(window.store)
+        send(InboxIntent.Compose(true))
+        send(InboxIntent.Type("мысль до падения"))
+        send(InboxIntent.Capture)
+        assertEquals(1, window.board.inbox.size)
+        assertTrue(disk.files["thought.draft"] != null)
+
+        blockDelete = false
+        val reopened = window.restart()
+        val restoredInbox = InboxStore(reopened.store)
+        assertEquals(1, reopened.board.inbox.size)
+        assertEquals(Thought(), restoredInbox.state.thought)
+        assertNull(reopened.disk.files["thought.draft"])
+    }
+
+    @Test fun crashBeforeDraftCleanupWhileReadOnlyStillDoesNotReopen() {
+        val disk = Disk()
+        var blockDelete = true
+        val files = object : WorkingFiles by disk {
+            override fun put(name: String, expected: String?, value: String?) =
+                if (name == "thought.draft" && value == null && blockDelete) Status.ACCESS else disk.put(name, expected, value)
+        }
+        window = openWithFiles(files, disk)
+        inbox = InboxStore(window.store)
+        send(InboxIntent.Compose(true))
+        send(InboxIntent.Type("мысль на диске"))
+        send(InboxIntent.Capture)
+        assertEquals(1, window.board.inbox.size)
+        assertTrue(disk.files["thought.draft"] != null)
+
+        disk.full = true
+        val reopened = window.restart()
+        assertEquals(Thought(), InboxStore(reopened.store).state.thought)
+    }
+
+    @Test fun failedCaptureReusesOperationIdAcrossRestart() {
+        val disk = Disk()
+        var blockNotes = true
+        val files = object : WorkingFiles by disk {
+            override fun put(name: String, expected: String?, value: String?) =
+                if (blockNotes && name != "thought.draft") Status.ACCESS else disk.put(name, expected, value)
+        }
+        val seedVault = WorkingVault(disk).also { it.initialize(Forest) }
+        val browser = object : Browser {
+            override val key = disk.identity
+            override val label = "vault"
+            override val notes = seedVault
+            override val portable = true
+        }
+        val guardedVault = WorkingVault(files)
+        val guardedBrowser = object : Browser {
+            override val key = disk.identity
+            override val label = "vault"
+            override val notes = guardedVault
+            override val portable = true
+        }
+        window = TestWindow(columns = true, shelf = Shelf(disk)).also { w ->
+            w.send(
+                WindowIntent.Enter(object : Door {
+                    override fun open() = Found(
+                        Arrival(
+                            guardedBrowser,
+                            guardedVault.store,
+                            Place(Route.Inbox),
+                            emptyList(),
+                            emptySet(),
+                            whole = false,
+                            greeting = null,
+                        ),
+                    )
+                    override fun leaving() = Unit
+                    override fun entered(arrival: Arrival?, lists: BoardResult?) = Unit
+                    override fun failed() = Unit
+                }),
+            )
+        }
+        inbox = InboxStore(window.store)
+        send(InboxIntent.Compose(true))
+        send(InboxIntent.Type("повтор после перезапуска"))
+        send(InboxIntent.Capture)
+        val persistedId = guardedVault.store.thoughtDraft()?.noteId
+        assertTrue(persistedId != null)
+        assertEquals("повтор после перезапуска", state.thought.text)
+
+        blockNotes = false
+        val reopened = TestWindow(columns = true, shelf = Shelf(disk)).also { w ->
+            w.send(
+                WindowIntent.Enter(object : Door {
+                    override fun open() = Found(
+                        Arrival(browser, seedVault.store, Place(Route.Inbox), emptyList(), emptySet(), whole = false, greeting = null),
+                    )
+                    override fun leaving() = Unit
+                    override fun entered(arrival: Arrival?, lists: BoardResult?) = Unit
+                    override fun failed() = Unit
+                }),
+            )
+        }
+        val restoredInbox = InboxStore(reopened.store)
+        assertEquals(Thought(open = true, text = "повтор после перезапуска"), restoredInbox.state.thought)
+        restoredInbox.accept(InboxIntent.Capture)
+        reopened.desk.settle()
+        assertEquals(1, reopened.board.inbox.size)
+        assertEquals(persistedId, reopened.board.inbox.single().expected.noteId)
+        assertNull(reopened.disk.files["thought.draft"])
+    }
+
+    @OptIn(RunsCommands::class)
+    @Test
+    fun flushImmediatelyAfterCaptureDoesNotResurrectSentThought() {
+        open()
+        send(InboxIntent.Compose(true))
+        send(InboxIntent.Type("перед выходом"))
+        window.desk.pauseShow = true
+        inbox.accept(InboxIntent.Capture)
+        window.desk.settle()
+        assertTrue(window.store.keepThought(state.thought.text))
+        assertNull(window.disk.files["thought.draft"])
+        assertEquals(1, window.vault.store.let { BoardController(it).show(null, null).board!!.inbox.size })
+        window.desk.pauseShow = false
+        window.desk.flushShows()
+        val reopened = window.restart()
+        assertEquals(1, reopened.board.inbox.size)
+        assertEquals(Thought(), InboxStore(reopened.store).state.thought)
+        assertNull(reopened.disk.files["thought.draft"])
+    }
+
+    @Test fun failedVaultSwitchAfterGiveUpRestoresDraftPersistence() {
+        open()
+        send(InboxIntent.Compose(true))
+        send(InboxIntent.Type("первая"))
+        send(InboxIntent.GiveUp)
+        window.send(
+            WindowIntent.Enter(object : Door {
+                override fun open(): Found = error("gone")
+                override fun leaving() = Unit
+                override fun entered(arrival: Arrival?, lists: BoardResult?) = Unit
+                override fun failed() = Unit
+            }),
+        )
+        window.desk.settle()
+        send(InboxIntent.Type("после отказа"))
+        assertEquals("после отказа", window.vault.store.thoughtDraft()?.text)
+    }
+
+    @Test fun corruptedNonUuidNoteIdInThoughtDraftDoesNotBrickOpen() {
+        val disk = Disk()
+        val vault = WorkingVault(disk).also { it.initialize(Forest) }
+        disk.files["thought.draft"] = "SBT1 bad-id 5\nмысль"
+        assertNull(vault.store.thoughtDraft())
+        assertTrue(vault.store.keepThoughtDraft(com.ifyou.axonory.workflow.ThoughtDraft("новая")))
+        assertEquals("новая", vault.store.thoughtDraft()?.text)
     }
 }

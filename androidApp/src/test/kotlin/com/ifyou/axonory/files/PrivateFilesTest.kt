@@ -12,10 +12,12 @@ import com.ifyou.axonory.storage.WorkingVault
 import com.ifyou.axonory.vault.Item
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.views.BoardController
+import com.ifyou.axonory.workflow.ThoughtDraft
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -145,5 +147,19 @@ class PrivateFilesTest {
         assertNotEquals(old.version!!.revision, recovered.version!!.revision)
         assertFalse(root.resolve("$id.draft").exists())
         assertEquals("base", restarted.previous(recovered.version!!).text)
+    }
+
+    @Test fun invalidUtf8ThoughtDraftDoesNotWedgeStore() {
+        val root = folder.newFolder(UUID.randomUUID().toString()).canonicalFile
+        val disk = PrivateFiles(root)
+        val vault = WorkingVault(disk)
+        vault.initialize(null).checked()
+        val draftFile = root.resolve("thought.draft")
+        draftFile.writeBytes(byteArrayOf(0xFF.toByte(), 0xFE.toByte()))
+        assertNull(vault.store.thoughtDraft())
+        assertTrue(vault.store.keepThoughtDraft(ThoughtDraft("после сбоя")))
+        assertEquals("после сбоя", vault.store.thoughtDraft()?.text)
+        assertTrue(vault.store.keepThoughtDraft(null))
+        assertFalse(draftFile.exists())
     }
 }

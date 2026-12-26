@@ -24,7 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidBecomeActive(_ notification: Notification) { editor.navigator.look() }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard editor.inbox.leavesThought() else {
+        guard editor.inbox.flush() || editor.inbox.leavesThought() else {
             // Closing the window quits the app. Staying means that the window comes back under the panel.
             if let window = vaultWindow, !window.isMiniaturized { window.makeKeyAndOrderFront(nil) }
             return .terminateCancel

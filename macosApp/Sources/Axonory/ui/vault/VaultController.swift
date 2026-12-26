@@ -25,9 +25,11 @@ import VaultCore
     func select(_ selection: Selection) {
         if case .working(let id) = selection, id == session.vault { return }
         if case .demo = selection, session.vault == Place.demo { return }
-        guard !writer.busy, inbox.leavesThought() else { return }
-        // The question may have been open for long, and a check behind it may have begun a step.
-        inbox.giveUp()
+        guard !writer.busy else { return }
+        let flushed = inbox.flush()
+        guard flushed || inbox.leavesThought() else { return }
+        // Abandon in-flight text only when flushing failed or leaving a non-working vault (so typing during import stays).
+        if !flushed || !session.working { inbox.giveUp() }
         writer.afterwards { self.enter(selection) }
     }
 

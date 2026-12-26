@@ -394,6 +394,25 @@ object WriterContract {
             same("правка", draft(), "the draft")
             check("shown" !in idle.log) { "${idle.log}" }
         },
+        "keep coalesces and survives window close" to {
+            val ran = mutableListOf<Int>()
+            desk.keep {
+                ran += 1
+                then {}
+            }
+            desk.keep {
+                ran += 2
+                then {}
+            }
+            desk.keep {
+                ran += 3
+                then {}
+            }
+            window.close()
+            bench.quit()
+            check(ran == listOf(3) || ran == listOf(1, 3)) { "expected latest keep to run, got $ran" }
+            check(3 in ran) { "the latest keep was lost: $ran" }
+        },
     )
 
     /** Idle reading that tells what was done with it. */
