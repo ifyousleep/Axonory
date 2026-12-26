@@ -6,7 +6,6 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -20,8 +19,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
@@ -33,55 +30,17 @@ import com.ifyou.axonory.trash.TrashIntent
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.ReadingNotice
 import com.ifyou.axonory.ui.ReturnFocus
-import com.ifyou.axonory.ui.common.AppIcon
-import com.ifyou.axonory.ui.common.CardMenu
-import com.ifyou.axonory.ui.common.CreateFab
-import com.ifyou.axonory.ui.common.EmptyState
-import com.ifyou.axonory.ui.common.ErrorBanner
-import com.ifyou.axonory.ui.common.Heading
-import com.ifyou.axonory.ui.common.Notice
-import com.ifyou.axonory.ui.common.PriorityBadge
-import com.ifyou.axonory.ui.common.aboveBar
-import com.ifyou.axonory.ui.common.end
-import com.ifyou.axonory.ui.common.inset
+import com.ifyou.axonory.ui.common.*
 import com.ifyou.axonory.views.Backlog
 import com.ifyou.axonory.views.TaskRow
 import com.ifyou.axonory.window.Route
-
-private val TaskStatus.captionRes get() = when (this) {
-    TaskStatus.OPEN -> R.string.status_open
-    TaskStatus.ACTIVE -> R.string.status_active
-    TaskStatus.BLOCKED -> R.string.status_blocked
-    TaskStatus.DONE -> R.string.status_done
-}
-
-private val TaskStatus.icon get() = when (this) {
-    TaskStatus.OPEN -> R.drawable.circle
-    TaskStatus.ACTIVE -> R.drawable.active
-    TaskStatus.BLOCKED -> R.drawable.blocked
-    TaskStatus.DONE -> R.drawable.check
-}
-
-private val Priority.captionRes get() = when (this) {
-    Priority.HIGH -> R.string.priority_high
-    Priority.MEDIUM -> R.string.priority_medium
-    Priority.LOW -> R.string.priority_low
-}
-
-/** A sign such as P1 says nothing aloud. */
-private val Priority?.spokenRes get() = when (this) {
-    Priority.HIGH -> R.string.priority_high_spoken
-    Priority.MEDIUM -> R.string.priority_medium_spoken
-    Priority.LOW -> R.string.priority_low_spoken
-    null -> R.string.priority_none_spoken
-}
 
 internal fun LazyListScope.projects(editor: Editor, board: Backlog) {
     val notes = board.projectNotes.groupBy { it.project }
     val (described, legacy) = board.projects.partition { board.hasDescription(it) }
     if (board.projects.isEmpty()) item { EmptyState(R.drawable.projects, stringResource(R.string.projects_empty)) }
     fun rows(names: List<String>) {
-        items(names, key = { it }) { name ->
+        itemsIndexed(names, key = { _, name -> name }) { index, name ->
             val descriptions = notes[name].orEmpty()
             val prefix = when (descriptions.size) {
                 0 -> stringResource(if (board.hasDescription(name)) R.string.projects_check_name else R.string.projects_no_description) + " · "
@@ -90,34 +49,10 @@ internal fun LazyListScope.projects(editor: Editor, board: Backlog) {
             }
             val extent = board.extent(name).text
             val subtitle = prefix + if (prefix.isEmpty()) extent else extent.replaceFirstChar(Char::lowercase)
-            Surface(
-                onClick = { editor.navigator.openProject(name) },
-                enabled = !editor.busy,
-                modifier = inset.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Surface(
-                        modifier = Modifier.size(40.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (descriptions.isEmpty()) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = if (descriptions.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onPrimaryContainer,
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            AppIcon(if (descriptions.isEmpty()) R.drawable.folder else R.drawable.projects)
-                        }
-                    }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(name, style = MaterialTheme.typography.titleMedium)
-                        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    AppIcon(R.drawable.next, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+            BlockRow(index, names.size, inset, { editor.navigator.openProject(name) }, !editor.busy) {
+                IconPlate(accent = descriptions.isNotEmpty()) { AppIcon(if (descriptions.isEmpty()) R.drawable.folder else R.drawable.projects) }
+                RowText(name, subtitle)
+                AppIcon(R.drawable.next, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -125,46 +60,15 @@ internal fun LazyListScope.projects(editor: Editor, board: Backlog) {
     if (legacy.isNotEmpty() || board.loose.isNotEmpty()) item { Heading(stringResource(R.string.projects_attention_heading)) }
     rows(legacy)
     if (board.loose.isNotEmpty()) item(key = "/loose") {
-        Surface(
-            onClick = { editor.navigator.openLoose() },
-            enabled = !editor.busy,
-            modifier = inset.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-        ) {
-            Row(
-                Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Surface(
-                    modifier = Modifier.size(40.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                ) {
-                    Box(contentAlignment = Alignment.Center) { AppIcon(R.drawable.file) }
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(stringResource(R.string.projects_loose_title), style = MaterialTheme.typography.titleMedium)
-                    Text(notesCount(board.loose.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                AppIcon(R.drawable.next, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+        // A way to other notes and not one more project, so it stands apart from the rows above.
+        BlockRow(0, 1, inset.padding(top = if (legacy.isEmpty()) 0.dp else Space.s), { editor.navigator.openLoose() }, !editor.busy) {
+            IconPlate(accent = false) { AppIcon(R.drawable.file) }
+            RowText(stringResource(R.string.projects_loose_title), notesCount(board.loose.size))
+            AppIcon(R.drawable.next, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
-@Composable
-private fun PageTitle(value: String) {
-    Text(
-        value,
-        Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp).semantics { heading() },
-        style = MaterialTheme.typography.headlineLarge,
-    )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder) {
     val place = editor.session.place ?: return
@@ -173,20 +77,10 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder) {
     val task = editor.session.task?.projectTask
     val navigator = editor.navigator
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = {
-                Text(
-                    if (task != null) project.orEmpty() else stringResource(R.string.area_projects),
-                    style = MaterialTheme.typography.titleLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-            navigationIcon = {
-                IconButton(navigator::back, enabled = !editor.busy) {
-                    Icon(painterResource(R.drawable.back), stringResource(R.string.action_back))
-                }
-            },
+        ScreenTopBar(
+            if (task != null) project.orEmpty() else stringResource(R.string.area_projects),
+            enabled = !editor.busy,
+            heading = false,
             actions = {
                 val description = project?.let { board?.description(it) }
                 if (task != null) CardMenu(
@@ -201,16 +95,15 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder) {
                     { navigator.reveal(description.path) },
                 ) { editor.trash.send(TrashIntent.Ask(description.version)) }
             },
-            windowInsets = WindowInsets(0),
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+            back = navigator::back,
         )
         if (editor.message.isNotEmpty()) Box(
             Modifier.fillMaxWidth().heightIn(max = 112.dp).verticalScroll(rememberScrollState()),
-        ) { ErrorBanner(editor.message, inset.padding(vertical = 6.dp)) }
+        ) { Banner(editor.message, inset.padding(vertical = Space.s)) }
         when {
             board == null && editor.session.reading != null -> ReadingNotice(editor)
             board == null || project != null && board.project != project ->
-                Button(navigator::again, Modifier.padding(20.dp), enabled = !editor.busy) { Text(stringResource(R.string.action_retry_read)) }
+                Button(navigator::again, Modifier.padding(Space.l), enabled = !editor.busy) { Text(stringResource(R.string.action_retry_read)) }
             project == null -> lists.SaveableStateProvider("loose") { LoosePage(editor, board) }
             task != null -> lists.SaveableStateProvider("task/" + task.note.version.noteId) { TaskCard(editor, task, board) }
             place.route is Route.Notes -> lists.SaveableStateProvider("notes/$project") { NotesPage(editor, board, project) }
@@ -230,7 +123,7 @@ private fun LazyListScope.projectHead(editor: Editor, board: Backlog, project: S
         }
     }
     if (board.destination == null) item(key = "/hint") {
-        Column(inset.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(inset.padding(top = Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
             Notice(board.destinationHint.orEmpty())
             if (!board.hasDescription(project)) TextButton(
                 { editor.forms.propose(FormKind.Project, title = project) },
@@ -242,29 +135,18 @@ private fun LazyListScope.projectHead(editor: Editor, board: Backlog, project: S
 
 @Composable
 private fun NoteLine(
-    editor: Editor, row: NoteRow, focus: FocusRequester, icon: Int = R.drawable.file, action: (@Composable () -> Unit)? = null
+    editor: Editor, row: NoteRow, index: Int, count: Int, focus: FocusRequester,
+    icon: Int = R.drawable.file, action: (@Composable () -> Unit)? = null
 ) {
-    Surface(
-        onClick = { editor.navigator.open(row.note.path) },
-        enabled = !editor.busy,
-        modifier = inset.fillMaxWidth().let {
-            if (row.note.version.noteId == editor.session.origin) it.focusRequester(focus) else it
-        },
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    BlockRow(
+        index, count,
+        if (row.note.version.noteId == editor.session.origin) inset.focusRequester(focus) else inset,
+        { editor.navigator.open(row.note.path) },
+        !editor.busy,
     ) {
-        Row(
-            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            AppIcon(icon, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(row.title, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                row.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            }
-            if (action != null) action() else AppIcon(R.drawable.next, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        AppIcon(icon, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        RowText(row.title, row.detail, lines = 3)
+        if (action != null) action() else AppIcon(R.drawable.next, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -293,14 +175,14 @@ private fun NotesPage(editor: Editor, board: Backlog, project: String) {
         LazyColumn(
             Modifier.fillMaxSize(),
             list,
-            contentPadding = PaddingValues(bottom = 104.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(bottom = BEHIND_FAB),
+            verticalArrangement = Arrangement.spacedBy(Space.joint),
         ) {
             projectHead(editor, board, project, notes = true)
             if (board.tags.isNotEmpty()) item(key = "/tags") {
                 Row(
-                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp).selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Space.l).padding(top = Space.s).selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(Space.s),
                 ) {
                     FilterChip(tag == null, { chosen = null }, { Text(stringResource(R.string.projects_tag_all)) })
                     board.tags.forEach { name -> FilterChip(tag == name, { chosen = if (tag == name) null else name }, { Text("#$name") }) }
@@ -308,15 +190,15 @@ private fun NotesPage(editor: Editor, board: Backlog, project: String) {
             }
             if (described) {
                 item(key = "/about") { Heading(stringResource(R.string.projects_description_heading)) }
-                items(about, key = { it.note.version.noteId }) { row ->
-                    NoteLine(editor, NoteRow(row.note, row.title, row.note.path), focus, R.drawable.projects)
+                itemsIndexed(about, key = { _, row -> row.note.version.noteId }) { index, row ->
+                    NoteLine(editor, NoteRow(row.note, row.title, row.note.path), index, about.size, focus, R.drawable.projects)
                 }
             }
             for ((folder, rows) in groups) {
                 if (headed) item(key = "/folder/$folder") {
                     Heading((if (groups.size > 1) folderTitle(folder) else stringResource(R.string.projects_notes_heading)) + " · " + rows.size)
                 }
-                items(rows, key = { it.note.version.noteId }) { NoteLine(editor, it, focus) }
+                itemsIndexed(rows, key = { _, row -> row.note.version.noteId }) { index, row -> NoteLine(editor, row, index, rows.size, focus) }
             }
             if (groups.isEmpty()) item(key = "/empty") {
                 EmptyState(
@@ -340,15 +222,15 @@ private fun LoosePage(editor: Editor, board: Backlog) {
     LazyColumn(
         Modifier.fillMaxSize(),
         list,
-        contentPadding = PaddingValues(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(bottom = Space.xl),
+        verticalArrangement = Arrangement.spacedBy(Space.joint),
     ) {
         item {
             PageTitle(stringResource(R.string.projects_loose_title))
             Notice(stringResource(if (rows.isEmpty()) R.string.projects_loose_empty else R.string.projects_loose_hint))
         }
-        items(rows, key = { it.note.version.noteId }) { row ->
-            NoteLine(editor, row, focus) {
+        itemsIndexed(rows, key = { _, row -> row.note.version.noteId }) { index, row ->
+            NoteLine(editor, row, index, rows.size, focus) {
                 if (row.note.assignable) IconButton({ editor.projects.askProject(row.note.version) }, enabled = !editor.busy) {
                     Icon(painterResource(R.drawable.projects), stringResource(R.string.projects_assign_cd, row.title))
                 }
@@ -380,47 +262,38 @@ private fun BacklogPage(editor: Editor, board: Backlog, project: String) {
         val openTaskCd = stringResource(R.string.projects_open_task_cd)
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = if (board.destination == null) 24.dp else 104.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(bottom = if (board.destination == null) Space.xl else BEHIND_FAB),
+            verticalArrangement = Arrangement.spacedBy(Space.joint),
         ) {
             projectHead(editor, board, project, notes = false)
             fun group(titleRes: Int, rows: List<TaskRow>) {
                 item { Heading("${stringResource(titleRes)} · ${rows.size}") }
-                items(rows, key = { it.note.version.noteId }) { row ->
+                itemsIndexed(rows, key = { _, row -> row.note.version.noteId }) { index, row ->
                     val note = row.note
-                    val id = note.version.noteId
                     val status = row.task.status
+                    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
                     val prioritySpoken = stringResource(note.priority.spokenRes)
-                    Surface(
-                        onClick = { editor.navigator.openTask(project, id) },
-                        enabled = !editor.busy,
-                        modifier = inset.fillMaxWidth().semantics {
-                            onClick(label = openTaskCd, action = null)
-                        },
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    BlockRow(
+                        index, rows.size,
+                        inset.semantics { onClick(label = openTaskCd, action = null) },
+                        { editor.navigator.openTask(project, note.version.noteId) },
+                        !editor.busy,
                     ) {
-                        Row(
-                            Modifier.heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                painterResource(status.icon),
-                                contentDescription = null,
-                                tint = if (status == TaskStatus.DONE) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        Icon(painterResource(status.icon), contentDescription = null, tint = status.tint)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                note.displayTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = if (status == TaskStatus.DONE) quiet else MaterialTheme.colorScheme.onSurface,
                             )
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(note.displayTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-                                Text(
-                                    stringResource(status.captionRes) + if (note.displayTitle in duplicate) " · " + note.path else "",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                if (large) PriorityBadge(note.priority, prioritySpoken)
-                            }
-                            if (!large) PriorityBadge(note.priority, prioritySpoken)
+                            Text(
+                                stringResource(status.captionRes) + if (note.displayTitle in duplicate) " · " + note.path else "",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (status == TaskStatus.BLOCKED) status.tint else quiet,
+                            )
+                            if (large) PriorityBadge(note.priority, prioritySpoken)
                         }
+                        if (!large) PriorityBadge(note.priority, prioritySpoken)
                     }
                 }
             }
@@ -446,7 +319,7 @@ internal fun <T> Picker(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)),
     ) {
-        LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+        LazyColumn(contentPadding = PaddingValues(bottom = Space.l)) {
             item { Heading(title) }
             if (options.isEmpty() && create == null) item { Notice(stringResource(R.string.picker_empty)) }
             items(options) { option ->
@@ -506,27 +379,26 @@ private fun TaskCard(editor: Editor, task: ProjectTask, board: Backlog) {
     }
     Column(Modifier.fillMaxSize()) {
         Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Space.l, vertical = Space.s),
+            verticalArrangement = Arrangement.spacedBy(Space.l),
         ) {
             Text(note.displayTitle, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
-            if (locked) ErrorBanner(stringResource(R.string.task_draft_locked))
+            if (locked) Banner(stringResource(R.string.task_draft_locked))
 
-            // Interactive property pills for one-tap editing.
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = displayStatus == TaskStatus.DONE,
+            // Each chip opens a choice, so it is a button and not a filter.
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                AssistChip(
                     onClick = { field = Field.STATUS },
                     enabled = enabled,
                     modifier = Modifier.semantics { if (statusPending) stateDescription = savingText },
                     label = { Text(statusLabels.getValue(displayStatus)) },
                     leadingIcon = {
                         if (statusPending) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                        else Icon(painterResource(displayStatus.icon), null, modifier = Modifier.size(16.dp))
+                        else Icon(painterResource(displayStatus.icon), null, Modifier.size(18.dp), if (enabled) displayStatus.tint else LocalContentColor.current)
                     },
                 )
-                FilterChip(
-                    selected = displayPriority == Priority.HIGH,
+                val urgent = displayPriority == Priority.HIGH
+                AssistChip(
                     onClick = { field = Field.PRIORITY },
                     enabled = enabled,
                     modifier = Modifier.semantics { if (priorityPending) stateDescription = savingText },
@@ -535,11 +407,12 @@ private fun TaskCard(editor: Editor, task: ProjectTask, board: Backlog) {
                         if (priorityPending) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                         else Icon(painterResource(R.drawable.flag), null, modifier = Modifier.size(16.dp))
                     },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer,
-                        selectedLeadingIconColor = MaterialTheme.colorScheme.onErrorContainer,
-                    ),
+                    colors = if (urgent) AssistChipDefaults.assistChipColors(
+                        containerColor = MaterialTheme.attention.container,
+                        labelColor = MaterialTheme.attention.onContainer,
+                        leadingIconContentColor = MaterialTheme.attention.onContainer,
+                    ) else AssistChipDefaults.assistChipColors(),
+                    border = if (urgent) null else AssistChipDefaults.assistChipBorder(enabled),
                 )
                 AssistChip(
                     onClick = { field = Field.PROJECT },
@@ -553,65 +426,56 @@ private fun TaskCard(editor: Editor, task: ProjectTask, board: Backlog) {
                 )
             }
 
-            // Framed note body card with integrated editor shortcut.
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-            ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            stringResource(R.string.task_body_heading),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        FilledTonalButton(
-                            editor.navigator::openFile,
-                            enabled = !editor.busy,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        ) {
-                            Text(stringResource(R.string.action_open_editor), style = MaterialTheme.typography.labelLarge)
-                        }
+            // The text with the way to the editor.
+            Panel(spacing = Arrangement.spacedBy(Space.m)) {
+                // Large letters put the button on a line of its own.
+                FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.task_body_heading),
+                        Modifier.padding(end = Space.s),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FilledTonalButton(
+                        editor.navigator::openFile,
+                        enabled = !editor.busy,
+                        contentPadding = PaddingValues(horizontal = Space.m, vertical = Space.xs),
+                    ) {
+                        Text(stringResource(R.string.action_open_editor), style = MaterialTheme.typography.labelLarge)
                     }
-                    if (!details?.text.isNullOrEmpty()) {
-                        Text(details.text, style = MaterialTheme.typography.bodyLarge, maxLines = 14, overflow = TextOverflow.Ellipsis)
-                    } else {
-                        Text(
-                            stringResource(R.string.editor_placeholder),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                }
+                if (!details?.text.isNullOrEmpty()) {
+                    Text(details.text.trimEnd(), style = MaterialTheme.typography.reading, maxLines = 14, overflow = TextOverflow.Ellipsis)
+                } else {
+                    Text(
+                        stringResource(R.string.editor_placeholder),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
 
             Text(
                 note.path,
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
+                style = MaterialTheme.typography.path,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp),
+                modifier = Modifier.padding(horizontal = Space.xs),
             )
         }
         val done = displayStatus == TaskStatus.DONE
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-            Box(Modifier.fillMaxWidth().aboveBar().padding(horizontal = 16.dp, vertical = 10.dp), Alignment.Center) {
-                val buttonModifier = Modifier.widthIn(max = 420.dp).fillMaxWidth().heightIn(min = 48.dp)
-                    .semantics { if (statusPending) stateDescription = savingText }
-                val label: @Composable RowScope.() -> Unit = {
-                    if (statusPending) {
-                        CircularProgressIndicator(Modifier.size(16.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    Text(stringResource(if (done) R.string.task_reopen else R.string.task_close))
+        BottomAction { wide ->
+            val buttonModifier = wide.semantics { if (statusPending) stateDescription = savingText }
+            val label: @Composable RowScope.() -> Unit = {
+                if (statusPending) {
+                    CircularProgressIndicator(Modifier.size(16.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
+                    Spacer(Modifier.width(Space.s))
                 }
-                if (done) {
-                    FilledTonalButton({ projects.set(note, TaskStatus.OPEN) }, buttonModifier, enabled = enabled, content = label)
-                } else {
-                    Button({ projects.set(note, TaskStatus.DONE) }, buttonModifier, enabled = enabled, content = label)
-                }
+                Text(stringResource(if (done) R.string.task_reopen else R.string.task_close))
+            }
+            if (done) {
+                FilledTonalButton({ projects.set(note, TaskStatus.OPEN) }, buttonModifier, enabled = enabled, content = label)
+            } else {
+                Button({ projects.set(note, TaskStatus.DONE) }, buttonModifier, enabled = enabled, content = label)
             }
         }
     }

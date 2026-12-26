@@ -4,7 +4,6 @@ import android.os.Build
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -30,15 +29,7 @@ import com.ifyou.axonory.texts.problems
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.ReadingNotice
 import com.ifyou.axonory.ui.ReturnFocus
-import com.ifyou.axonory.ui.common.AppIcon
-import com.ifyou.axonory.ui.common.CreateFab
-import com.ifyou.axonory.ui.common.EmptyState
-import com.ifyou.axonory.ui.common.ErrorBanner
-import com.ifyou.axonory.ui.common.Heading
-import com.ifyou.axonory.ui.common.Notice
-import com.ifyou.axonory.ui.common.aboveBar
-import com.ifyou.axonory.ui.common.end
-import com.ifyou.axonory.ui.common.inset
+import com.ifyou.axonory.ui.common.*
 import com.ifyou.axonory.ui.inbox.CaptureNotice
 import com.ifyou.axonory.ui.inbox.FiledNotice
 import com.ifyou.axonory.ui.inbox.inboxRows
@@ -86,7 +77,7 @@ internal fun VaultHome(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom),
             ) {
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(Space.m))
                 tabs.forEach { tab ->
                     NavigationRailItem(editor.session.area == tab, { editor.navigator.turn(tab) },
                         { AreaIcon(tab) }, enabled = !editor.busy, label = { Text(stringResource(tab.titleRes)) })
@@ -96,14 +87,14 @@ internal fun VaultHome(
             val chooseVaultLabel = stringResource(R.string.vault_choose_cd)
             Column(Modifier.weight(1f)) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.s),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Space.s),
                 ) {
                     Surface(
                         onClick = { menu = true },
                         enabled = !editor.busy,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f).semantics {
@@ -112,9 +103,9 @@ internal fun VaultHome(
                         },
                     ) {
                         Row(
-                            Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            Modifier.padding(horizontal = Space.m, vertical = Space.s),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(Space.s),
                         ) {
                             AppIcon(R.drawable.layers, tint = MaterialTheme.colorScheme.primary)
                             Text(store.label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
@@ -131,7 +122,7 @@ internal fun VaultHome(
                 if (editor.message.isNotEmpty() && doc == null) Box(
                     Modifier.fillMaxWidth().heightIn(max = 112.dp).verticalScroll(rememberScrollState()),
                 ) {
-                    ErrorBanner(editor.message, inset.padding(vertical = 6.dp))
+                    Banner(editor.message, inset.padding(vertical = Space.s))
                 }
                 // The bar below already stands above the system one.
                 Box(if (bar) Modifier.weight(1f).consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)) else Modifier.weight(1f)) {
@@ -140,23 +131,13 @@ internal fun VaultHome(
                         SectionList(editor)
                     }
                     if (managed && editor.session.area == Area.INBOX && !editor.busy) {
-                        val writeLabel = stringResource(R.string.inbox_write)
-                        ExtendedFloatingActionButton(
-                            onClick = { editor.inbox.startThought() },
-                            modifier = Modifier.align(Alignment.BottomEnd).aboveBar().padding(16.dp)
-                                .semantics { contentDescription = writeLabel },
-                            shape = RoundedCornerShape(18.dp),
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            icon = { AppIcon(R.drawable.write) },
-                            text = { Text(writeLabel) },
-                        )
+                        CreateFab(stringResource(R.string.inbox_write), R.drawable.write) { editor.inbox.startThought() }
                     }
                     val showProjectsFab = managed && editor.session.area == Area.PROJECTS && editor.session.board != null
                     if (showProjectsFab && !editor.busy) {
                         CreateFab(stringResource(R.string.projects_add_label)) { editor.forms.propose(FormKind.Project) }
                     }
-                    if (managed && editor.session.area == Area.FILES && !editor.busy) CreateFab(stringResource(R.string.notes_add_label), editor.forms::createNote)
+                    if (managed && editor.session.area == Area.FILES && !editor.busy) CreateFab(stringResource(R.string.notes_add_label), action = editor.forms::createNote)
                     Box(Modifier.align(Alignment.BottomCenter).aboveBar().padding(bottom = 84.dp)) {
                         CaptureNotice(editor)
                         FiledNotice(editor)
@@ -197,7 +178,7 @@ private fun VaultChoices(
         if (choice == working?.identity || (choice == "demo" && editor.session.storage is Demo)) close()
         else switch(choice)
     }
-    LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 20.dp)) {
+    LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = Space.xl)) {
         if (working != null) item {
             Heading(working.label)
             Choice(R.drawable.folder, stringResource(R.string.area_files), stringResource(R.string.vault_files_desc)) {
@@ -217,7 +198,7 @@ private fun VaultChoices(
                 close()
                 actions.export()
             }
-            HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(Modifier.padding(vertical = Space.xs), color = MaterialTheme.colorScheme.outlineVariant)
         }
         item { Heading(stringResource(R.string.vault_heading_vaults)) }
         known(editor, ::choose) {
@@ -225,7 +206,7 @@ private fun VaultChoices(
             editor.vaults.askRemoval(it)
         }
         item {
-            HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(Modifier.padding(vertical = Space.xs), color = MaterialTheme.colorScheme.outlineVariant)
             Choice(R.drawable.plus, stringResource(R.string.welcome_create_new), stringResource(R.string.vault_create_new_desc)) {
                 close()
                 actions.create(false)
@@ -235,14 +216,14 @@ private fun VaultChoices(
                 actions.open()
             }
             if (working?.location != null) Notice(stringResource(R.string.welcome_keeping))
-            HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(Modifier.padding(vertical = Space.xs), color = MaterialTheme.colorScheme.outlineVariant)
             Heading(stringResource(R.string.vault_heading_testing))
             Choice(R.drawable.file, stringResource(R.string.vault_demo), stringResource(R.string.vault_demo_desc), editor.session.storage is Demo) { choose("demo") }
             Choice(R.drawable.projects, stringResource(R.string.welcome_create_sample), stringResource(R.string.vault_sample_desc)) { choose("sample") }
             Choice(R.drawable.down, stringResource(R.string.welcome_import_copy), stringResource(R.string.vault_import_desc)) { choose("import") }
         }
         if (appearance != null) item {
-            HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(Modifier.padding(vertical = Space.xs), color = MaterialTheme.colorScheme.outlineVariant)
             AppearanceSection(appearance)
         }
     }
@@ -253,8 +234,8 @@ private fun VaultChoices(
 private fun AppearanceSection(appearance: AppearancePreferences) {
     val settings by appearance.settings.collectAsStateWithLifecycle()
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.s),
+        verticalArrangement = Arrangement.spacedBy(Space.m),
     ) {
         Text(stringResource(R.string.appearance_heading), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
         Text(stringResource(R.string.appearance_theme_label), style = MaterialTheme.typography.labelLarge)
@@ -279,7 +260,7 @@ private fun AppearanceSection(appearance: AppearancePreferences) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Column(Modifier.weight(1f).padding(end = Space.m)) {
                     Text(stringResource(R.string.appearance_dynamic_color), style = MaterialTheme.typography.bodyMedium)
                     Text(
                         stringResource(R.string.appearance_dynamic_color_desc),
@@ -336,7 +317,7 @@ private fun Choice(icon: Int, title: String, description: String, active: Boolea
                 if (remove != null) RemoveVault(title, linked, remove)
             }
         },
-        colors = ListItemDefaults.colors(containerColor = if (active) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = ListItemDefaults.colors(containerColor = if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = Modifier.semantics { selected = active },
     ) { Text(title) }
 }
@@ -361,33 +342,21 @@ private fun SectionList(editor: Editor) {
     LazyColumn(
         Modifier.fillMaxSize(),
         list,
-        contentPadding = PaddingValues(bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(bottom = BEHIND_FAB),
+        verticalArrangement = Arrangement.spacedBy(Space.joint),
     ) {
         item {
-            Row(inset.padding(top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(stringResource(area.titleRes), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
-                if (area != Area.FILES && board != null) {
-                    val count = if (area == Area.INBOX) board.inbox.size else board.projects.count(board::hasDescription)
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ) {
-                        Text(
-                            count.toString(),
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
-                }
-            }
+            PageTitle(
+                stringResource(area.titleRes),
+                if (area == Area.FILES || board == null) null
+                else if (area == Area.INBOX) board.inbox.size else board.projects.count(board::hasDescription),
+            )
         }
         when {
             area == Area.FILES -> notes(editor, focus)
             board == null && editor.session.reading != null -> item { ReadingNotice(editor) }
             board == null -> item {
-                Row(inset, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(inset, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
                     Button({ editor.navigator.turn(area) }, enabled = enabled) { Text(stringResource(R.string.action_retry_read)) }
                     editor.session.problem?.let { path ->
                         OutlinedButton({ editor.navigator.open(path) }, enabled = enabled) { Text("${stringResource(R.string.inbox_open_action)} $path") }
@@ -401,26 +370,19 @@ private fun SectionList(editor: Editor) {
                     inboxRows(board.inbox, enabled) { editor.navigator.openEntry(it.expected.noteId) }
                 } else projects(editor, board)
                 if (board.problems.isNotEmpty()) item { Heading(stringResource(R.string.vault_problems_heading)) }
-                items(board.problems) { row ->
-                    Surface(
-                        onClick = { editor.navigator.open(row.path) },
-                        enabled = enabled && row.opens,
-                        modifier = inset.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
+                itemsIndexed(board.problems) { index, row ->
+                    BlockRow(
+                        index, board.problems.size, inset,
+                        { editor.navigator.open(row.path) },
+                        enabled && row.opens,
+                        Tone.ATTENTION.container,
                     ) {
-                        Row(
-                            Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Icon(painterResource(R.drawable.warning), null, tint = MaterialTheme.colorScheme.error)
-                            Column(Modifier.weight(1f)) {
-                                Text(row.title, style = MaterialTheme.typography.titleSmall)
-                                Text(row.text + "\n" + row.path, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
-                            }
-                            if (row.opens) AppIcon(R.drawable.next, tint = MaterialTheme.colorScheme.onErrorContainer)
+                        AppIcon(R.drawable.warning, tint = MaterialTheme.attention.color)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(row.title, style = MaterialTheme.typography.titleMedium, color = Tone.ATTENTION.content)
+                            Text(row.text + "\n" + row.path, style = MaterialTheme.typography.bodySmall, color = Tone.ATTENTION.content)
                         }
+                        if (row.opens) AppIcon(R.drawable.next, tint = Tone.ATTENTION.content)
                     }
                 }
             }

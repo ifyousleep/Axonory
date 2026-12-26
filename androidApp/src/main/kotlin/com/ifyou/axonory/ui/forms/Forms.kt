@@ -27,12 +27,7 @@ import com.ifyou.axonory.forms.ProjectFlaw
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.texts.text
 import com.ifyou.axonory.ui.Editor
-import com.ifyou.axonory.ui.common.AppIcon
-import com.ifyou.axonory.ui.common.ConfirmLeave
-import com.ifyou.axonory.ui.common.Notice
-import com.ifyou.axonory.ui.common.Options
-import com.ifyou.axonory.ui.common.ScreenTopBar
-import com.ifyou.axonory.ui.common.aboveBar
+import com.ifyou.axonory.ui.common.*
 import com.ifyou.axonory.ui.projects.Picker
 import com.ifyou.axonory.ui.projects.receivers
 
@@ -58,12 +53,12 @@ internal fun PathScreen(editor: Editor, form: Form) {
     LaunchedEffect(refused) { focus.requestFocus() }
     Column(Modifier.fillMaxSize().aboveBar()) {
         ScreenTopBar(stringResource(if (moving) R.string.form_move_title else R.string.form_new_note_title), enabled, close = true, back = ::close)
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(Space.l),
+            verticalArrangement = Arrangement.spacedBy(Space.l)) {
             OutlinedTextField(editor.forms.path, { editor.forms.type(form, it) },
                 Modifier.fillMaxWidth().focusRequester(focus), readOnly = !enabled, label = { Text(stringResource(R.string.form_path_label)) },
                 isError = problem != null, singleLine = true,
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                shape = MaterialTheme.shapes.medium,
                 supportingText = problem?.let { { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) } },
                 keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { editor.forms.submit() }))
@@ -134,17 +129,17 @@ internal fun CreationScreen(editor: Editor, form: Form) {
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val compact = maxHeight < 250.dp
-        Column(Modifier.fillMaxSize().aboveBar()) {
+        Column(if (compact) Modifier.fillMaxSize().aboveBar() else Modifier.fillMaxSize()) {
             if (!compact) ScreenTopBar(stringResource(when {
                 task -> R.string.form_new_task_title
                 note -> R.string.form_new_note_title
                 else -> R.string.form_new_project_title
             }), !editor.busy, close = true, back = ::close)
-            if (!compact && refused.isNotEmpty()) Text(refused, Modifier.fillMaxWidth().heightIn(max = 112.dp)
-                .verticalScroll(rememberScrollState()).padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                color = MaterialTheme.colorScheme.error)
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (!compact && refused.isNotEmpty()) Box(Modifier.fillMaxWidth().heightIn(max = 112.dp).verticalScroll(rememberScrollState())) {
+                Banner(refused, inset.padding(vertical = Space.s), Tone.DANGER)
+            }
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(Space.l),
+                verticalArrangement = Arrangement.spacedBy(Space.l)) {
                 if (compact) {
                     TextButton(::close) { Text(stringResource(R.string.action_back)) }
                     if (refused.isNotEmpty()) Text(refused, color = MaterialTheme.colorScheme.error)
@@ -161,18 +156,18 @@ internal fun CreationScreen(editor: Editor, form: Form) {
                 }
                 OutlinedTextField(form.title, { text -> editor.forms.edit(form) { it.copy(title = text) } }, Modifier.fillMaxWidth(),
                     enabled = enabled, singleLine = true,
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                    shape = MaterialTheme.shapes.medium,
                     label = { Text(stringResource(if (task || note) R.string.inbox_title_label else R.string.vault_name_label)) },
                     isError = flaws.title != null, supportingText = flaws.title?.let { { Text(it.text) } })
                 if (task) {
-                    Text(stringResource(R.string.inbox_priority_label), color = MaterialTheme.colorScheme.primary)
+                    Text(stringResource(R.string.inbox_priority_label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Options(Priority.entries.map { it.token }, form.priority?.ordinal ?: -1, enabled) { index ->
                         editor.forms.edit(form) { it.copy(priority = Priority.entries[index]) }
                     }
                 }
                 OutlinedTextField(form.name, { text -> editor.forms.edit(form) { it.copy(custom = text) } }, Modifier.fillMaxWidth(),
                     enabled = enabled, singleLine = true,
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                    shape = MaterialTheme.shapes.medium,
                     label = { Text(stringResource(R.string.form_path_label)) },
                     isError = flaws.file != null, supportingText = flaws.file?.let { { Text(it.text) } })
                 if (compact) submit(Modifier)
@@ -183,7 +178,7 @@ internal fun CreationScreen(editor: Editor, form: Form) {
                     else -> R.string.form_project_footer
                 }))
             }
-            if (!compact) submit(Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            if (!compact) BottomAction { submit(it) }
         }
     }
 }

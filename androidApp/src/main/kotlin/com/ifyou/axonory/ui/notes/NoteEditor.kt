@@ -5,7 +5,6 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -33,7 +32,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -42,10 +40,7 @@ import com.ifyou.axonory.texts.message
 import com.ifyou.axonory.notes.Document
 import com.ifyou.axonory.trash.TrashIntent
 import com.ifyou.axonory.ui.Editor
-import com.ifyou.axonory.ui.common.AppIcon
-import com.ifyou.axonory.ui.common.LocalEditorFontSize
-import com.ifyou.axonory.ui.common.StatusPill
-import com.ifyou.axonory.ui.common.aboveBar
+import com.ifyou.axonory.ui.common.*
 import com.ifyou.axonory.window.Route
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
@@ -88,7 +83,7 @@ internal fun NoteEditor(editor: Editor, doc: Document, beside: Boolean = false) 
             if (savable) FilledTonalButton(
                 editor.notes::save,
                 enabled = enabled,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = Space.m, vertical = Space.xs),
             ) {
                 Text(stringResource(R.string.action_save), style = MaterialTheme.typography.labelLarge)
             }
@@ -102,14 +97,14 @@ internal fun NoteEditor(editor: Editor, doc: Document, beside: Boolean = false) 
         }
         Column(Modifier.fillMaxSize()) {
             Row(
-                Modifier.fillMaxWidth().heightIn(min = if (compact) 48.dp else 56.dp).padding(horizontal = 6.dp),
+                Modifier.fillMaxWidth().heightIn(min = if (compact) 48.dp else 56.dp).padding(horizontal = Space.xs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(editor.navigator::back, enabled = enabled) {
                     if (beside) Icon(painterResource(R.drawable.close), stringResource(R.string.editor_close_note_cd))
                     else Icon(painterResource(R.drawable.back), stringResource(R.string.action_back))
                 }
-                Column(Modifier.weight(1f).padding(start = 6.dp, end = 6.dp)) {
+                Column(Modifier.weight(1f).padding(horizontal = Space.s)) {
                     Text(
                         editor.notes.title,
                         Modifier.semantics { heading() },
@@ -120,28 +115,27 @@ internal fun NoteEditor(editor: Editor, doc: Document, beside: Boolean = false) 
                     if (compact && trouble == null) Text(
                         stringResource(status.phase.labelRes),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = if (status.phase == Phase.SAVED) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.attention.color,
                     )
                 }
                 if (!large || compact) save()
                 if (doc.version != null) Menu(editor, doc, enabled)
             }
-            if (compact && trouble != null) Row(Modifier.padding(start = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(trouble.titleRes(status)), Modifier.weight(1f), maxLines = 1, color = MaterialTheme.colorScheme.error)
+            if (compact && trouble != null) Row(Modifier.padding(start = Space.l), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(trouble.titleRes(status)), Modifier.weight(1f), maxLines = 1, color = if (trouble.tone == Tone.DANGER) MaterialTheme.colorScheme.error else MaterialTheme.attention.color)
                 TextButton({ if (typing) root.requestFocus() else choose = true }) { Text(stringResource(R.string.editor_what_to_do)) }
             }
             if (!compact) {
                 val quiet = trouble == Trouble.DRAFT || trouble == Trouble.CONFLICT && !status.own
                 Row(
-                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                    Modifier.fillMaxWidth().padding(start = Space.l, end = Space.l, bottom = Space.s),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
                         doc.id.path.replace("/", " / "),
-                        modifier = Modifier.weight(1f).padding(end = 8.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.weight(1f).padding(end = Space.s),
+                        style = MaterialTheme.typography.path,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -150,7 +144,7 @@ internal fun NoteEditor(editor: Editor, doc: Document, beside: Boolean = false) 
                         val (bg, fg) = if (status.phase == Phase.SAVED) {
                             MaterialTheme.colorScheme.surfaceContainerHigh to MaterialTheme.colorScheme.onSurfaceVariant
                         } else {
-                            MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+                            MaterialTheme.attention.container to MaterialTheme.attention.onContainer
                         }
                         val pillModifier = if (status.phase == Phase.SAVED) {
                             Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
@@ -166,12 +160,12 @@ internal fun NoteEditor(editor: Editor, doc: Document, beside: Boolean = false) 
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 if (trouble != null) TroublePanel(editor, status, trouble, half, {}) { loss = it }
-                if (large) Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) { save() }
+                if (large) Box(Modifier.padding(horizontal = Space.l, vertical = Space.s)) { save() }
             }
             if (editor.message.isNotEmpty()) Text(
                 editor.message,
                 Modifier.fillMaxWidth().heightIn(max = half / 2).verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    .padding(horizontal = Space.l, vertical = Space.s).semantics { liveRegion = LiveRegionMode.Polite },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -233,20 +227,20 @@ private fun MarkdownToolbar(onAction: (MarkdownAction) -> Unit) {
     ) {
         Row(
             Modifier.fillMaxWidth().aboveBar().horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(horizontal = Space.m, vertical = Space.s),
+            horizontalArrangement = Arrangement.spacedBy(Space.s),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             for (action in MarkdownAction.entries) {
                 Surface(
                     onClick = { onAction(action) },
-                    shape = RoundedCornerShape(10.dp),
+                    shape = MaterialTheme.shapes.small,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurface,
                 ) {
                     Text(
                         action.label,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = Space.m, vertical = Space.s),
                         style = MaterialTheme.typography.labelLarge,
                         fontFamily = if (action == MarkdownAction.CODE || action == MarkdownAction.WIKI_LINK) FontFamily.Monospace else FontFamily.Default,
                         fontWeight = if (action == MarkdownAction.BOLD || action == MarkdownAction.HEADING) FontWeight.Bold else FontWeight.Medium,
@@ -276,11 +270,14 @@ private fun Menu(editor: Editor, doc: Document, enabled: Boolean) {
             if (editor.session.place?.route !is Route.Folder) entry(stringResource(R.string.action_reveal_in_files), enabled) { editor.navigator.reveal(doc.id.path) }
             entry(stringResource(R.string.editor_delete_ellipsis)) { doc.version?.let { editor.trash.send(TrashIntent.Ask(it)) } }
             if (!clean) Text(stringResource(R.string.editor_clean_required_hint),
-                Modifier.widthIn(max = 260.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+                Modifier.widthIn(max = 260.dp).padding(horizontal = Space.m, vertical = Space.s),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
+
+/** A text that could not be written may be lost. A conflict only waits for a choice. */
+private val Trouble.tone get() = if (this == Trouble.CONFLICT) Tone.ATTENTION else Tone.DANGER
 
 private fun Trouble.titleRes(status: NoteStatus) = when (this) {
     Trouble.DRAFT -> R.string.editor_trouble_draft
@@ -295,7 +292,7 @@ private fun TroublePanel(editor: Editor, status: NoteStatus, trouble: Trouble, h
     val scope = rememberCoroutineScope()
     val managed = editor.notes.document?.version != null
     val enabled = !editor.busy
-    val color = MaterialTheme.colorScheme.onErrorContainer
+    val color = trouble.tone.content
     @Composable
     fun primary(label: String, action: () -> Unit) =
         Button({ done(); action() }, Modifier.widthIn(max = 420.dp).fillMaxWidth().heightIn(min = 48.dp), enabled) { Text(label, textAlign = TextAlign.Center) }
@@ -315,15 +312,15 @@ private fun TroublePanel(editor: Editor, status: NoteStatus, trouble: Trouble, h
             }
         }
     }
-    Surface(color = MaterialTheme.colorScheme.errorContainer, contentColor = color) {
+    Surface(color = trouble.tone.container, contentColor = color) {
         Column(Modifier.fillMaxWidth().heightIn(max = height).verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            .padding(Space.l), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
                 heading()
                 liveRegion = LiveRegionMode.Polite
-            }, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            }, horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.CenterVertically) {
                 AppIcon(R.drawable.warning)
-                Text(stringResource(trouble.titleRes(status)), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                Text(stringResource(trouble.titleRes(status)), style = MaterialTheme.typography.titleMedium)
             }
             Text(when (trouble) {
                 Trouble.DRAFT -> stringResource(if (status.leaving) R.string.editor_trouble_draft_leaving else R.string.editor_trouble_draft_stay)
@@ -334,7 +331,7 @@ private fun TroublePanel(editor: Editor, status: NoteStatus, trouble: Trouble, h
                     else -> R.string.editor_trouble_conflict_disk
                 })
                 Trouble.SAVE -> status.failure?.message.orEmpty()
-            }, Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 12.dp))
+            }, Modifier.fillMaxWidth().padding(top = Space.s, bottom = Space.m))
             when (trouble) {
                 Trouble.DRAFT -> {
                     primary(stringResource(R.string.editor_retry_draft), editor.notes::retryDraft)
@@ -407,7 +404,7 @@ private fun TextArea(editor: Editor, writable: Boolean, modifier: Modifier, bott
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val height = maxHeight
         // About 72 characters of the editor font.
-        val width = with(LocalDensity.current) { (fontSize * 38).toDp() } + 40.dp
+        val width = with(LocalDensity.current) { (fontSize * 38).toDp() } + Space.l * 2
         key(session) {
             val scroll = remember { ScrollState(0) }
             val focus = remember { FocusRequester() }
@@ -429,7 +426,7 @@ private fun TextArea(editor: Editor, writable: Boolean, modifier: Modifier, bott
                 }
             }
             val padModifier = Modifier.widthIn(max = width).fillMaxWidth().heightIn(min = height)
-                .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 28.dp)
+                .padding(start = Space.l, end = Space.l, top = Space.m, bottom = Space.xxl)
                 .let { if (bottomInset) it.aboveBar() else it }
                 .focusRequester(focus)
                 .onFocusChanged {
