@@ -8,6 +8,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -16,11 +18,13 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -46,6 +50,9 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** The screens over private vaults on a real disk. Files are touched when the test says so, as in EditorTest. */
 @RunWith(RobolectricTestRunner::class)
@@ -84,6 +91,19 @@ class ScreenTest {
     private fun tap(text: String) {
         rule.onNode(hasText(text) and hasClickAction()).performClick()
         settle()
+    }
+
+    /** Edges of letters are rounded differently after a shift. */
+    private fun alike(a: Color, b: Color) =
+        maxOf(abs(a.red - b.red), abs(a.green - b.green), abs(a.blue - b.blue)) < 0.02f
+
+    /** A slow Back gesture that is still held. */
+    private fun swipe() {
+        rule.runOnIdle {
+            back.dispatchOnBackStarted(BackEventCompat(0f, 300f, 0f, BackEventCompat.EDGE_LEFT))
+            back.dispatchOnBackProgressed(BackEventCompat(220f, 300f, 0.65f, BackEventCompat.EDGE_LEFT))
+        }
+        rule.waitForIdle()
     }
     private fun openExample() {
         rule.onNodeWithText("Create sample tasks").performScrollTo()
@@ -221,13 +241,6 @@ class ScreenTest {
         val original = editor.notes.draft.text
         rule.runOnIdle { editor.navigator.openCard() }
         settle()
-        fun swipe() {
-            rule.runOnIdle {
-                back.dispatchOnBackStarted(BackEventCompat(0f, 300f, 0f, BackEventCompat.EDGE_LEFT))
-                back.dispatchOnBackProgressed(BackEventCompat(220f, 300f, 0.65f, BackEventCompat.EDGE_LEFT))
-            }
-            rule.waitForIdle()
-        }
         rule.onNodeWithText(original).assertDoesNotExist()
         swipe()
         rule.onNodeWithText(original).assertIsDisplayed()
@@ -243,6 +256,46 @@ class ScreenTest {
         assertEquals(path, editor.notes.document?.id?.path)
         assertEquals(original, editor.notes.draft.text)
         assertEquals(Area.FILES, editor.session.area)
+    }
+
+    /** The list of projects lies under the page and must not be seen through it. */
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun predictiveBackFromProjectMovesAnOpaquePage() {
+        openProject()
+        fun tab() = rule.onNodeWithText("Backlog · 2", useUnmergedTree = true).fetchSemanticsNode().positionInRoot.x
+        val still = rule.onNode(isRoot()).captureToImage().toPixelMap()
+        val before = tab()
+        swipe()
+        rule.onNodeWithText("Garden").assertExists()
+        val moved = rule.onNode(isRoot()).captureToImage().toPixelMap()
+        val shift = (tab() - before).roundToInt()
+        assertTrue("the page follows the finger", shift in 1 until moved.width)
+        for (y in 0 until moved.height) {
+            for (x in shift + 1 until moved.width) assertTrue("something shows through at ($x, $y)", alike(still[x - shift, y], moved[x, y]))
+        }
+        rule.runOnIdle { back.dispatchOnBackCancelled() }
+        settle()
+        rule.onNodeWithText("Plant cedar").assertIsDisplayed()
+        assertEquals("Forest", editor.session.place?.project)
+    }
+
+    @Test fun projectKeepsItsRowsWhileItGoesAway() {
+        openProject()
+        swipe()
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { back.onBackPressed() }
+        repeat(4) {
+            rule.runOnUiThread { threads.settle() }
+            rule.mainClock.advanceTimeByFrame()
+            rule.onNodeWithText("Retry").assertDoesNotExist()
+            rule.onNodeWithText("Plant cedar").assertExists()
+        }
+        rule.mainClock.autoAdvance = true
+        settle()
+        assertEquals(Area.PROJECTS, editor.session.area)
+        assertNull(editor.session.place?.project)
+        rule.onNodeWithText("Plant cedar").assertDoesNotExist()
+        rule.onNodeWithText("Garden").assertIsDisplayed()
     }
 
     @Test fun rapidEditorTypingPersistsFullTextOnImmediateSave() {

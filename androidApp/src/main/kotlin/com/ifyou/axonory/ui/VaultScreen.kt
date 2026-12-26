@@ -3,9 +3,12 @@ package com.ifyou.axonory.ui
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -18,6 +21,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Surface
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,10 +38,12 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
+import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import androidx.navigationevent.NavigationEvent
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
@@ -86,6 +92,11 @@ internal fun buildBackStack(
     }
     if (active != ScreenKey.Home) add(active)
 }
+
+private const val PAGE_LEAVES_MS = 250
+
+/** Two pages overlap while one replaces the other, so neither may be seen through. */
+private fun opaquePage() = NavEntryDecorator<ScreenKey> { entry -> Surface(Modifier.fillMaxSize()) { entry.Content() } }
 
 @Composable
 internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = null) {
@@ -185,10 +196,15 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
             backStack = backStack,
             modifier = Modifier.weight(1f).fillMaxWidth(),
             onBack = { if (enabled) editor.navigator.back() },
-            entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()),
+            entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator(), remember { opaquePage() }),
             sceneStrategies = remember(twoPaneStrategy) { listOf(twoPaneStrategy) },
             transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(150)) },
             popTransitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(150)) },
+            // The page leaves with the finger and uncovers the one below, which stays still.
+            predictivePopTransitionSpec = { edge ->
+                val side = if (edge == NavigationEvent.EDGE_RIGHT) -1 else 1
+                EnterTransition.None togetherWith slideOutHorizontally(tween(PAGE_LEAVES_MS, easing = LinearEasing)) { it * side }
+            },
             entryProvider = entryProvider {
                 entry<ScreenKey.Home>(metadata = TwoPaneScene.listPane()) {
                     VaultHome(editor, lists, actions, appearance)
