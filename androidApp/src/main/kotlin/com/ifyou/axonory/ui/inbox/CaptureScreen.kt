@@ -104,7 +104,7 @@ internal class CaptureActions(
 )
 
 @Composable
-private fun CapturePage(
+internal fun CapturePage(
     form: Thought,
     input: TextFieldState,
     vault: String,

@@ -39,7 +39,6 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
 import androidx.navigation3.runtime.NavEntryDecorator
-import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
@@ -68,7 +67,6 @@ import com.ifyou.axonory.ui.vault.VaultHome
 import com.ifyou.axonory.ui.vault.VaultLossDialog
 import com.ifyou.axonory.window.Pick
 import com.ifyou.axonory.window.Route
-import kotlinx.serialization.Serializable
 
 internal fun buildBackStack(
     projectOpen: Boolean,

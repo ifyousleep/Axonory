@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -29,6 +30,7 @@ import com.ifyou.axonory.designsystem.end
 import com.ifyou.axonory.designsystem.path
 import com.ifyou.axonory.designsystem.reading
 import com.ifyou.axonory.files.Demo
+import com.ifyou.axonory.files.FolderLink
 import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.texts.problems
 import com.ifyou.axonory.ui.Editor
@@ -93,25 +95,59 @@ internal fun AreaScreen(editor: Editor, area: Area) {
                 }
             }
         }
-    } else if (area == Area.INBOX) {
-        AreaPage(area, board.inbox.size, list) {
-            if (board.blank) {
-                item {
-                    FirstStep(session.own?.location, enabled, { editor.forms.propose(FormKind.Project) }, editor.inbox::startThought)
-                }
-            } else if (board.inbox.isEmpty()) {
-                item { EmptyState(R.drawable.inbox, stringResource(R.string.inbox_all_sorted)) }
-            }
-            inboxRows(board.inbox, enabled) { navigator.openEntry(it.expected.noteId) }
-            problems(board, enabled, navigator::open)
-        }
     } else {
-        AreaPage(area, board.projects.count(board::hasDescription), list) {
-            projects(board, enabled, navigator::openProject, navigator::openLoose)
-            problems(board, enabled, navigator::open)
+        val actions = remember(editor) {
+            AreaActions(
+                openEntry = navigator::openEntry,
+                openProject = navigator::openProject,
+                openLoose = navigator::openLoose,
+                openNote = navigator::open,
+                createProject = { editor.forms.propose(FormKind.Project) },
+                capture = editor.inbox::startThought,
+            )
+        }
+        if (area == Area.INBOX) {
+            InboxPage(board, session.own?.location, enabled, actions, list)
+        } else {
+            ProjectsPage(board, enabled, actions, list)
         }
     }
 }
+
+/** What the lists of the whole vault ask for. */
+@Immutable
+internal class AreaActions(
+    val openEntry: (id: String) -> Unit = {},
+    val openProject: (name: String) -> Unit = {},
+    val openLoose: () -> Unit = {},
+    val openNote: (path: String) -> Unit = {},
+    val createProject: () -> Unit = {},
+    val capture: () -> Unit = {},
+)
+
+@Composable
+internal fun InboxPage(
+    board: Backlog,
+    location: FolderLink?,
+    enabled: Boolean,
+    actions: AreaActions,
+    list: LazyListState = rememberLazyListState(),
+) = AreaPage(Area.INBOX, board.inbox.size, list) {
+    if (board.blank) {
+        item { FirstStep(location, enabled, actions.createProject, actions.capture) }
+    } else if (board.inbox.isEmpty()) {
+        item { EmptyState(R.drawable.inbox, stringResource(R.string.inbox_all_sorted)) }
+    }
+    inboxRows(board.inbox, enabled) { actions.openEntry(it.expected.noteId) }
+    problems(board, enabled, actions.openNote)
+}
+
+@Composable
+internal fun ProjectsPage(board: Backlog, enabled: Boolean, actions: AreaActions, list: LazyListState = rememberLazyListState()) =
+    AreaPage(Area.PROJECTS, board.projects.count(board::hasDescription), list) {
+        projects(board, enabled, actions.openProject, actions.openLoose)
+        problems(board, enabled, actions.openNote)
+    }
 
 @Composable
 private fun AreaPage(area: Area, count: Int?, list: LazyListState, content: LazyListScope.() -> Unit) = LazyColumn(
@@ -126,7 +162,7 @@ private fun AreaPage(area: Area, count: Int?, list: LazyListState, content: Lazy
 }
 
 @Composable
-private fun FolderPage(state: FolderState, enabled: Boolean, actions: FolderActions) {
+internal fun FolderPage(state: FolderState, enabled: Boolean, actions: FolderActions) {
     val list = rememberLazyListState()
     val focus = remember { FocusRequester() }
     ReturnFocus(state.back, list, focus, { name -> "/$name" }) { name ->

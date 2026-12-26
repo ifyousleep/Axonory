@@ -16,8 +16,6 @@ import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Panel
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.files.FolderLink
-import com.ifyou.axonory.ui.common.PreviewPage
-import com.ifyou.axonory.ui.common.ThemePreviews
 import com.ifyou.axonory.ui.common.inset
 
 /** An empty vault offers the first step instead of an empty list. */
@@ -40,7 +38,3 @@ internal fun FirstStep(location: FolderLink?, enabled: Boolean, createProject: (
         }
     }
 }
-
-@ThemePreviews
-@Composable
-private fun FirstStepPreview() = PreviewPage { FirstStep(null, enabled = true, createProject = {}, capture = {}) }

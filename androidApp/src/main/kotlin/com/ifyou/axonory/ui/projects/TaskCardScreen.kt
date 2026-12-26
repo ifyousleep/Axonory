@@ -49,7 +49,6 @@ import com.ifyou.axonory.designsystem.reading
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.knowledge.ProjectTask
-import com.ifyou.axonory.knowledge.Property
 import com.ifyou.axonory.knowledge.TaskStatus
 import com.ifyou.axonory.knowledge.projects
 import com.ifyou.axonory.texts.displayTitle
@@ -63,16 +62,12 @@ import com.ifyou.axonory.ui.common.BottomAction
 import com.ifyou.axonory.ui.common.CardMenu
 import com.ifyou.axonory.ui.common.MessageBanner
 import com.ifyou.axonory.ui.common.Picker
-import com.ifyou.axonory.ui.common.PreviewPage
 import com.ifyou.axonory.ui.common.ScreenTopBar
-import com.ifyou.axonory.ui.common.ThemePreviews
 import com.ifyou.axonory.ui.common.captionRes
 import com.ifyou.axonory.ui.common.container
 import com.ifyou.axonory.ui.common.content
 import com.ifyou.axonory.ui.common.icon
 import com.ifyou.axonory.ui.common.tint
-import com.ifyou.axonory.vault.Paths
-import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.window.Details
 
 @Composable
@@ -129,7 +124,7 @@ internal class TaskActions(
 private enum class Field { STATUS, PRIORITY, PROJECT }
 
 @Composable
-private fun TaskCard(
+internal fun TaskCard(
     task: ProjectTask,
     receivers: List<String>,
     details: Details?,
@@ -305,24 +300,5 @@ private fun TaskCard(
                 Button({ actions.status(note, TaskStatus.DONE) }, buttonModifier, enabled = editable, content = label)
             }
         }
-    }
-}
-
-@ThemePreviews
-@Composable
-private fun TaskCardPreview() {
-    val fields = mapOf("type" to "task", "title" to "Plant cedar", "project" to "Forest", "status" to "open", "priority" to "high")
-    val address = Paths.document("preview", "Forest/Plan.md") ?: return
-    val note = KnowledgeNote(Version(address, "1", "1"), fields.mapValues { Property.Scalar(it.value) }, invalidHeader = false, emptyList())
-    val task = note.projectTask ?: return
-    PreviewPage {
-        TaskCard(
-            task,
-            listOf("Forest", "Garden"),
-            Details("1", "# Plant cedar\nAsk neighbors about saplings", null),
-            PendingCard("1", priority = Priority.LOW),
-            enabled = true,
-            TaskActions(),
-        )
     }
 }

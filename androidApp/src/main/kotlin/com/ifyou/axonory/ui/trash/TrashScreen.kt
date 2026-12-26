@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
@@ -41,7 +42,6 @@ import com.ifyou.axonory.ui.common.inset
 import com.ifyou.axonory.workflow.Trashed
 import java.text.DateFormat
 import java.util.Date
-import java.util.Locale
 
 @Composable
 internal fun TrashScreen(editor: Editor) {
@@ -61,7 +61,7 @@ internal fun TrashScreen(editor: Editor) {
 
 /** The question about the note that is being purged stands over the list. */
 @Composable
-private fun TrashList(items: List<Trashed>, purging: Trashed?, enabled: Boolean, send: (TrashIntent) -> Unit) {
+internal fun TrashList(items: List<Trashed>, purging: Trashed?, enabled: Boolean, send: (TrashIntent) -> Unit) {
     purging?.let { item ->
         AlertDialog(
             onDismissRequest = { send(TrashIntent.Keep) },
@@ -78,7 +78,9 @@ private fun TrashList(items: List<Trashed>, purging: Trashed?, enabled: Boolean,
             dismissButton = { TextButton({ send(TrashIntent.Keep) }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
-    val dates = remember { DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.getDefault()) }
+    // The language of this page: a preview chooses its own.
+    val locale = LocalConfiguration.current.locales[0]
+    val dates = remember(locale) { DateFormat.getDateInstance(DateFormat.MEDIUM, locale) }
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = Space.xs, bottom = Space.xl),

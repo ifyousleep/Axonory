@@ -27,6 +27,8 @@ if [[ "$(uname -s)" != Darwin || "$(uname -m)" != arm64 ]]; then
     exit 0
 fi
 ./gradlew :core:domain:checkKotlinAbi :feature:editor:checkKotlinAbi :feature:inbox:checkKotlinAbi :shared:macosArm64Test
+# The pictures of the Android pages are compared where they were recorded: another system draws letters differently.
+./gradlew :androidApp:testDebugScreenshotTestDefaultTestSuite
 swift package --package-path macosApp dump-package > /dev/null
 plutil -lint macosApp/Sources/Axonory/Resources/{en,ru}.lproj/Localizable.strings
 swift format lint --strict --configuration .swift-format -r macosApp/Sources macosApp/Tests tools/ios-smoke/Probe.swift

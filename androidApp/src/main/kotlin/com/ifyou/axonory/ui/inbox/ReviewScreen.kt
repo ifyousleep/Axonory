@@ -128,7 +128,7 @@ internal class ReviewActions(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ReviewPage(state: ReviewState, enabled: Boolean, actions: ReviewActions, unread: @Composable () -> Unit) {
+internal fun ReviewPage(state: ReviewState, enabled: Boolean, actions: ReviewActions, unread: @Composable () -> Unit) {
     val row = state.row
     val review = state.review
     val edit = actions.edit

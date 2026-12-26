@@ -38,7 +38,7 @@ sealed interface RemovalOutcome {
 class Moved(val project: String, val cards: Int)
 
 /** A deleted note. It is damaged when its text is gone or was changed outside, then it cannot be restored. */
-class Trashed internal constructor(val version: Version, val removed: Long, note: KnowledgeNote?) {
+class Trashed(val version: Version, val removed: Long, note: KnowledgeNote?) {
     val path get() = version.address.path
     val damaged = note == null
 

@@ -1,6 +1,5 @@
 package com.ifyou.axonory.contract
 
-import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.views.BoardController
 import com.ifyou.axonory.views.BoardResult
 import com.ifyou.axonory.workflow.NoteStore

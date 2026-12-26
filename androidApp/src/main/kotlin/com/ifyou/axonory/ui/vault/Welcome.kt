@@ -41,9 +41,7 @@ import com.ifyou.axonory.designsystem.end
 import com.ifyou.axonory.files.FolderLink
 import com.ifyou.axonory.ui.common.AppIcon
 import com.ifyou.axonory.ui.common.Banner
-import com.ifyou.axonory.ui.common.PreviewPage
 import com.ifyou.axonory.ui.common.RowText
-import com.ifyou.axonory.ui.common.ThemePreviews
 import com.ifyou.axonory.ui.common.icon
 import com.ifyou.axonory.ui.projects.projects
 
@@ -183,7 +181,3 @@ private fun CardHeader(icon: Int, text: String, accent: Boolean) {
         Text(text, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
     }
 }
-
-@ThemePreviews
-@Composable
-private fun WelcomePreview() = PreviewPage { Welcome("", emptyMap(), listOf("7b1f4c52-3f0e"), WelcomeActions()) }

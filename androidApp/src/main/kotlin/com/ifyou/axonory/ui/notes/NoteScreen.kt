@@ -145,7 +145,7 @@ internal fun FilePreview(path: String, text: String?) {
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun NoteEditor(
+internal fun NoteEditor(
     notes: NoteController,
     note: OpenNote,
     enabled: Boolean,
