@@ -24,6 +24,12 @@ private val Document.key get() = version?.noteId ?: id.path
 
 /** Where the user has left a note. After a restart only the positions are known. */
 internal class Mark(private val key: String?, private val text: String?, val selection: TextRange, val anchor: Int) {
+    fun preview(id: String): String? {
+        val body = text?.takeIf { key == id } ?: return null
+        val start = anchor.coerceIn(0, body.length)
+        return body.substring(start, start + minOf(4096, body.length - start))
+    }
+
     fun of(doc: Document) = key == null || key == doc.key
 
     fun on(next: String): TextFieldValue {
@@ -62,6 +68,8 @@ internal class NoteController(private val session: Session) {
     val assignable get() = known?.assignable == true && document?.version != null
 
     private var left: Mark? = null
+
+    fun preview(id: String) = left?.preview(id)
 
     /** The place in the open note or in the one that was open last. */
     val mark get() = writer.document?.let { Mark(it.key, writer.draft.text, writer.draft.selection, anchor) } ?: left

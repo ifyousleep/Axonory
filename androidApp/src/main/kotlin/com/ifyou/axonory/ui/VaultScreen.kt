@@ -49,6 +49,7 @@ import com.ifyou.axonory.ui.forms.CreationScreen
 import com.ifyou.axonory.ui.forms.PathScreen
 import com.ifyou.axonory.ui.inbox.CaptureScreen
 import com.ifyou.axonory.ui.inbox.ReviewScreen
+import com.ifyou.axonory.ui.notes.FilePreview
 import com.ifyou.axonory.ui.notes.NoteEditor
 import com.ifyou.axonory.ui.projects.ProjectQuestion
 import com.ifyou.axonory.ui.projects.ProjectScreen
@@ -59,6 +60,7 @@ import com.ifyou.axonory.ui.vault.NewVaultScreen
 import com.ifyou.axonory.ui.vault.VaultActions
 import com.ifyou.axonory.ui.vault.VaultHome
 import com.ifyou.axonory.ui.vault.VaultLossDialog
+import com.ifyou.axonory.window.Pick
 import com.ifyou.axonory.window.Route
 import kotlinx.serialization.Serializable
 
@@ -68,10 +70,13 @@ internal fun buildBackStack(
     panes: Boolean,
     active: ScreenKey,
     taskCardId: String? = null,
+    sourceFile: ScreenKey.NoteEditor? = null,
 ): List<ScreenKey> = buildList {
     add(ScreenKey.Home)
     val isBelowProject = active !is ScreenKey.Home && active !is ScreenKey.Project
-    if (projectOpen && !panes && isBelowProject) {
+    if (sourceFile != null && isBelowProject) {
+        add(sourceFile)
+    } else if (projectOpen && !panes && isBelowProject) {
         add(ScreenKey.Project(projectName))
     }
     val isBelowTaskCard = isBelowProject && active !is ScreenKey.TaskCard
@@ -158,8 +163,15 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
             projectOpen -> ScreenKey.Project(projectName)
             else -> ScreenKey.Home
         }
-        val backStack = remember(projectOpen, projectName, taskCardId, panes, active) {
-            buildBackStack(projectOpen, projectName, panes, active, taskCardId)
+        // Place.back returns directly to the file when its task card was opened from Files.
+        val origin = place?.from
+        val sourceFile = if (taskCardId != null && origin?.route is Route.Folder) {
+            (origin.pick as? Pick.Note)?.let { ScreenKey.NoteEditor(it.path, editor.notes.opened) }
+        } else {
+            null
+        }
+        val backStack = remember(projectOpen, projectName, taskCardId, panes, active, sourceFile) {
+            buildBackStack(projectOpen, projectName, panes, active, taskCardId, sourceFile)
         }
         val twoPaneStrategy = rememberTwoPaneSceneStrategy<ScreenKey>(enabled = panes)
         val navState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
@@ -190,8 +202,12 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
                 entry<ScreenKey.Review> { key ->
                     ReviewScreen(editor, key.entryId)
                 }
-                entry<ScreenKey.NoteEditor>(metadata = TwoPaneScene.detailPane()) {
-                    doc?.let { NoteEditor(editor, it, beside = panes) }
+                entry<ScreenKey.NoteEditor>(metadata = TwoPaneScene.detailPane()) { key ->
+                    if (key == sourceFile && taskCardId != null) {
+                        FilePreview(key.path, editor.notes.preview(taskCardId))
+                    } else if (doc != null && key.path == doc.id.path && key.sessionId == editor.notes.opened) {
+                        NoteEditor(editor, doc, beside = panes)
+                    }
                 }
                 entry<ScreenKey.Trash> { TrashScreen(editor) }
                 entry<ScreenKey.Form> {
