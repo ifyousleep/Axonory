@@ -94,7 +94,7 @@ internal class InboxController(private val session: Session) {
     val sorting get() = Sorting(session.state, held.state)
 
     /** Something was typed for the entry. */
-    fun filled(id: String) = held.state.reviews[id]?.let { it.title.isNotEmpty() || it.name != null } == true
+    fun filled(id: String) = sorting.typed(id)
     fun edit(id: String, change: (Review) -> Review) {
         if (!writer.busy && entry == id) held.send(InboxIntent.Edit(id, change(sorting.review(id))))
     }

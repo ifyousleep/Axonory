@@ -67,7 +67,12 @@ typealias FormHeld = StoreHolder<any FormIntent, FormState, any FormLabel>
     }
 
     func propose(_ kind: Form.Kind, title: String = "", assign: String? = nil) {
-        held.send(FormIntentPropose(kind: kind.core, title: title, assign: assign, custom: nil))
+        held.send(FormIntentPropose(kind: kind.core, title: title, assign: assign, custom: nil, entry: nil))
+    }
+
+    /// A project for an entry of the Inbox, which stays open behind the sheet.
+    func proposeProject(for entry: String) {
+        held.send(FormIntentPropose(kind: FormKindProject.shared, title: "", assign: nil, custom: nil, entry: entry))
     }
 
     func move() { held.send(FormIntentMove.shared) }

@@ -59,8 +59,8 @@ class FeatureWindow internal constructor(private val window: WindowSteps) {
         )
     }
 
-    /** The place once its row has left the list. */
-    fun without(place: Place): Place = now.without(place)
+    /** The place once its row has left the list. The neighbour is next, even when a row takes the whole window. */
+    fun after(place: Place): Place = now.without(place, neighbour = true)
     fun quiet() = window.quiet()
     fun focus(column: Column) = window.focus(column)
     fun blame(blame: Blame?) = window.see(Seen.Blamed(blame))

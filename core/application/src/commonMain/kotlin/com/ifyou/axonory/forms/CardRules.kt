@@ -21,8 +21,25 @@ object CardRules {
     /** A name of a file is limited to 120 bytes together with its extension. */
     private const val STEM = 117
 
+    /** A proposed title fits a row of a list. The user may type a longer one. */
+    private const val TITLE = 80
+
     /** The title as the commands take it. Keyboards append a space after a suggestion. */
     fun label(title: String) = title.trim()
+
+    /** A title made of what a note calls itself. A long line ends after a whole word. Empty when nothing can serve as a title. */
+    fun suggestedTitle(heading: String?): String {
+        val line = heading.orEmpty().map { if (it.isISOControl() || it in UNSUPPORTED) ' ' else it }.joinToString("").trim()
+        val title = if (line.length <= TITLE) {
+            line
+        } else {
+            var end = TITLE
+            while (end > 0 && joined(line, end)) end--
+            val word = line.lastIndexOf(' ', end)
+            line.take(if (word > TITLE / 2) word else end).trimEnd { it.isWhitespace() || it in ",;:-–—" }
+        }
+        return title.takeIf { labelFlaw(it) == null }.orEmpty()
+    }
 
     fun titleFlaw(title: String, project: Boolean, board: Backlog?): TitleFlaw? = when {
         title.isEmpty() -> null

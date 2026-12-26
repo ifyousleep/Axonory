@@ -74,7 +74,7 @@ class FeatureWindowTest {
         val home = Route.Project("Дом")
         window.go(home, Pick.Card(old.noteId))
         val answers = mutableListOf<BoardResult?>()
-        val order = Order { window.run(ChangeStatus(old, TaskStatus.DONE), window.without(window.now.place!!)) { answers += it } }
+        val order = Order { window.run(ChangeStatus(old, TaskStatus.DONE), window.after(window.now.place!!)) { answers += it } }
         window.disk.full = true
         send(order)
         assertEquals(old.noteId, window.place?.card)

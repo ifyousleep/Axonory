@@ -32,6 +32,7 @@ import com.ifyou.axonory.window.Screen
 import com.ifyou.axonory.window.Seen
 import com.ifyou.axonory.window.Unread
 import com.ifyou.axonory.window.VaultSteps
+import com.ifyou.axonory.window.WindowLabel
 import com.ifyou.axonory.window.WindowState
 import com.ifyou.axonory.window.WindowSteps
 import com.ifyou.axonory.window.WindowStore
@@ -67,6 +68,8 @@ data class Form(
     val assign: String? = null,
     /** The name is typed together with its folder, as a path from the root. */
     val path: Boolean = false,
+    /** The record of the Inbox that waits for the new project. The window stays with it. */
+    val entry: String? = null,
 ) {
     val label get() = CardRules.label(title)
     val name get() = custom ?: CardRules.suggestedName(title, project.takeIf { kind == FormKind.Task })
@@ -92,7 +95,7 @@ data class FormState(val form: Form? = null, val refused: Refusal? = null, val f
 
 sealed interface FormIntent {
     /** Custom is the proposed name of a file without a title. */
-    class Propose(val kind: FormKind, val title: String, val assign: String?, val custom: String?) : FormIntent
+    class Propose(val kind: FormKind, val title: String, val assign: String?, val custom: String?, val entry: String? = null) : FormIntent
 
     /** The open note gets another name or folder. */
     data object Move : FormIntent
@@ -216,7 +219,7 @@ private class FormSteps(
     }
 
     override fun executeIntent(intent: FormIntent) = when (intent) {
-        is FormIntent.Propose -> propose(intent.kind, intent.title, intent.assign, intent.custom)
+        is FormIntent.Propose -> propose(intent.kind, intent.title, intent.assign, intent.custom, intent.entry)
         FormIntent.Move -> move()
         is FormIntent.Carry -> carry(intent.file, intent.folder)
         is FormIntent.Edit -> if (state.form?.id == intent.form.id) dispatch(Filled.Shown(intent.form, fresh = false)) else Unit
@@ -225,7 +228,7 @@ private class FormSteps(
         FormIntent.Close -> dispatch(Filled.Shown(null))
     }
 
-    private fun propose(kind: FormKind, title: String, assign: String?, custom: String?) {
+    private fun propose(kind: FormKind, title: String, assign: String?, custom: String?, entry: String? = null) {
         val now = window.now
         val vault = window.services?.vault ?: return
         if (desk.busy || !now.working) return
@@ -237,6 +240,7 @@ private class FormSteps(
             vault.key,
             title = title,
             assign = assign,
+            entry = entry,
             path = !now.columns,
             custom = custom,
             // A note may stay without a project, so nothing is guessed for it.
@@ -316,6 +320,7 @@ private class FormSteps(
                 form,
                 CreateProject(destination, form.label, form.id),
                 when {
+                    form.entry != null -> place
                     form.assign == null -> Place(Route.Project(form.label))
                     now.columns -> place
                     else -> Place(Route.Notes(form.label))
@@ -339,9 +344,10 @@ private class FormSteps(
                 return@run refuse(filling.made, refused, project = filling.flaws.project)
             }
             dispatch(Filled.Shown(null))
-            window.focus(if (next.opensText) Column.DETAIL else Column.LIST)
+            window.focus(if (next.opensText || form.entry != null) Column.DETAIL else Column.LIST)
             publish(FormLabel.Created)
             form.assign?.let { assign(it, form.label) }
+            form.entry?.let { window.tell(WindowLabel.Founded(form.label, it)) }
         }
 
     private fun assign(id: String, project: String) =
@@ -356,7 +362,9 @@ private class FormSteps(
     private fun open(note: KnowledgeNote) {
         val project = note.project ?: return
         val waiting = state.form?.assign
+        val entry = state.form?.entry
         dispatch(Filled.Shown(null))
+        if (entry != null) return window.tell(WindowLabel.Founded(project, entry))
         // The project was asked for by a note that wants to be in it.
         if (waiting != null) return assign(waiting, project)
         window.go(

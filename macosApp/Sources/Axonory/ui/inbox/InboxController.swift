@@ -9,6 +9,8 @@ struct Review {
     var priority: Priority?
     /// The file name typed by the user. Until then it follows the title.
     var name: String?
+    /// The title that the core proposed. Until the user types another one it follows the text.
+    private var proposed = ""
 
     init(kind: Classification = .task, project: Exact? = nil, title: String = "", priority: Priority? = nil, name: String? = nil) {
         (self.kind, self.project, self.title, self.priority, self.name) = (kind, project, title, priority, name)
@@ -16,8 +18,11 @@ struct Review {
     init(_ review: VaultCore.Review) {
         self.init(
             kind: review.kind, project: review.project.map(Exact.init), title: review.title, priority: review.priority, name: review.name)
+        proposed = review.proposed
     }
-    var core: VaultCore.Review { VaultCore.Review(kind: kind, project: project?.text, title: title, priority: priority, name: name) }
+    var core: VaultCore.Review {
+        VaultCore.Review(kind: kind, project: project?.text, title: title, priority: priority, name: name, proposed: proposed)
+    }
 }
 
 /// An unconfirmed capture, in words.

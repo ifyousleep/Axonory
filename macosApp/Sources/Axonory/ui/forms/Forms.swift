@@ -14,7 +14,8 @@ struct Form: Identifiable {
     private mutating func set(title: String? = nil, project: String?, priority: Priority?, folder: String? = nil, custom: String?) {
         form = VaultCore.Form(
             kind: form.kind, vault: form.vault, id: form.id, title: title ?? form.title, project: project,
-            priority: priority, folder: folder ?? form.folder, custom: custom, assign: form.assign, path: form.path)
+            priority: priority, folder: folder ?? form.folder, custom: custom, assign: form.assign, path: form.path,
+            entry: form.entry)
     }
 
     var id: String { form.id }
@@ -54,6 +55,8 @@ struct Form: Identifiable {
     var isMove: Bool { form.kind is FormKindMove }
     /// The note that goes to the new project right after its creation.
     var assign: String? { form.assign }
+    /// The entry of the Inbox that waits for the new project.
+    var entry: String? { form.entry }
     var name: String { form.name }
     var path: String { form.target }
 }

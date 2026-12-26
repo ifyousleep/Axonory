@@ -169,7 +169,7 @@ import VaultCore
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
-        panel.prompt = localized("Open")
+        panel.prompt = localized("Open It")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         writer.afterwards { self.select(.open(url)) }
     }

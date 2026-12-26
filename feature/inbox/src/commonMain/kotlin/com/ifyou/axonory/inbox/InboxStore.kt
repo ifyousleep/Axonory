@@ -35,14 +35,24 @@ public class InboxStore(window: WindowStore) :
             }
         },
     ) {
-    /** A deleted record needs its fields no more. */
-    private val deletions = window.watch({}) { label ->
-        if (label is WindowLabel.Gone && label.removed.done) {
-            (label.command as? Delete)?.let { accept(InboxIntent.Edit(it.expected.noteId, null)) }
+    private val watch = window.watch({}) { label ->
+        when (label) {
+            // A deleted record needs its fields no more.
+            is WindowLabel.Gone -> if (label.removed.done) {
+                (label.command as? Delete)?.let { accept(InboxIntent.Edit(it.expected.noteId, null)) }
+            }
+
+            // Everything else that was filled in stays.
+            is WindowLabel.Founded -> {
+                val review = Sorting(window.state, state).review(label.entry)
+                accept(InboxIntent.Edit(label.entry, review.copy(project = label.project)))
+            }
+
+            else -> Unit
         }
     }
     override fun close() {
-        deletions.stop()
+        watch.stop()
         super.close()
     }
 }
@@ -161,7 +171,7 @@ private class InboxSteps(private val window: FeatureWindow) : FeatureSteps<Inbox
         val project = sorting.review(id).project!!
         window.blame(null)
         window.quiet()
-        window.run(command, to = window.without(place)) { refused ->
+        window.run(command, to = window.after(place)) { refused ->
             if (refused == null) {
                 dispatch(Noted.Reviewed(id, null, receiver = project))
                 window.relocated(Relocated(id, project, task, bare = false))

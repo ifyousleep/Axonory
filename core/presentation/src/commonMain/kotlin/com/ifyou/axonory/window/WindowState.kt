@@ -55,6 +55,9 @@ data class WindowState(
     val board: Backlog? = null,
     /** The project that the lists were read for. */
     val scope: String? = null,
+    /** The project that the user has opened last. Without columns only: there no list tells which one it was.
+     * Unlike the scope it is never a guess. */
+    val recent: String? = null,
     /** Why there are no lists. */
     val failure: BoardResult? = null,
     /** Why the vault refused the last command, when it is known. */
@@ -178,9 +181,9 @@ internal fun WindowState.settled(place: Place): Place {
 }
 
 /** The place without a row that is about to leave the list. With columns its neighbour is next. */
-internal fun WindowState.without(place: Place): Place {
+internal fun WindowState.without(place: Place, neighbour: Boolean = columns): Place {
     val id = place.card
-    val rows = if (columns) rows(place.route) else emptyList()
+    val rows = if (neighbour) rows(place.route) else emptyList()
     val index = rows.indexOf(id).takeIf { it >= 0 } ?: rows.size
     val next = rows.getOrNull(index + 1) ?: rows.getOrNull(index - 1)
     return Place(place.route, next?.let { Pick.Card(it) }, from = place.from.takeIf { place.route == Route.Trash })

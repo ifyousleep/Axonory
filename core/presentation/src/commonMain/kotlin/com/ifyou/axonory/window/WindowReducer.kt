@@ -65,8 +65,8 @@ private fun WindowState.placed(to: Place) = copy(
 
 /** How a list was left decides how it opens again. */
 private fun WindowState.visited(route: Route) = when (route) {
-    is Route.Notes -> copy(atNotes = atNotes + route.name)
-    is Route.Project -> copy(atNotes = atNotes - route.name)
+    is Route.Notes -> copy(atNotes = atNotes + route.name, recent = route.name.takeUnless { columns })
+    is Route.Project -> copy(atNotes = atNotes - route.name, recent = route.name.takeUnless { columns })
     is Route.Folder -> copy(browsing = true, expanded = expanded + above(route.path))
     else -> this
 }

@@ -64,6 +64,10 @@ internal class FormController(private val session: Session, projects: ProjectCon
     fun propose(kind: FormKind, title: String = "", assign: String? = null) =
         held.send(FormIntent.Propose(kind, title, assign, custom = null))
 
+    /** A project for an entry of the Inbox, which stays open behind the form. */
+    fun proposeProject(entry: String) =
+        held.send(FormIntent.Propose(FormKind.Project, title = "", assign = null, custom = null, entry = entry))
+
     /** A file in the open folder. It gets its properties, if any, in the editor. */
     fun createNote() {
         held.send(FormIntent.Propose(FormKind.Note, "", null, custom = freePath(session.folder, session.files, session.strings)))

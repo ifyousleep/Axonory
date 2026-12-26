@@ -66,6 +66,7 @@
 "Priority" = "Приоритет";
 "Project" = "Проект";
 "Open" = "Открыта";
+"Open It" = "Открыть";
 "In Progress" = "В работе";
 "Blocked" = "Заблокирована";
 "Done" = "Готово";
@@ -326,3 +327,7 @@
 "Save or discard them to triage this entry." = "Сохраните или отмените правку, чтобы разобрать запись.";
 "The unsaved text of “%@” will be lost. The last saved version stays as it is." = "Несохранённый текст «%@» пропадёт. Последняя сохранённая версия останется как есть.";
 "Showing values from disk. If a draft exists, save or discard it first." = "Показаны значения с диска. Если есть черновик, сначала сохраните или отмените его.";
+"Change" = "Изменить";
+"Change Filename" = "Изменить имя файла";
+"Choose Project" = "Выбрать проект";
+"The entry stays in Inbox. You return to its triage with this project chosen." = "Запись останется в Inbox. Вы вернётесь к её разбору, и этот проект будет выбран.";

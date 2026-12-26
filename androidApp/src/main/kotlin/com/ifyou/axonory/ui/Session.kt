@@ -121,6 +121,9 @@ internal class Session(val writer: Writer) {
 
             is WindowLabel.Gone -> writer.message = label.removed.message
 
+            // The entry shows its new project.
+            is WindowLabel.Founded -> Unit
+
             is WindowLabel.Greeted -> writer.message = "${label.greeting} ${label.board.summary}"
         }
     }

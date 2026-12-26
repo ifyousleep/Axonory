@@ -50,6 +50,8 @@ Inside `:core:data`, `WorkingVault` coordinates focused internal components shar
 
 The editor owns draft and save transitions. Each platform owns its text buffer and serializes calls to `EditorWrites` on a worker. The inbox owns its store. It reads the `WindowState` snapshot, builds a triage command and hands it to the window through `FeatureWindow`, which keeps the order of commands. Neither feature depends on MVIKotlin, file adapters or the other feature, and the core knows no feature.
 
+Triage starts from proposals. `suggestedTitle` takes the heading of the entry, `WindowState.recent` holds the project that was actually opened last, and a typed value always wins over a proposal. A project form that is opened for an entry keeps the window at that entry and answers with `WindowLabel.Founded`, from which `InboxStore` chooses the project and leaves the other fields alone. After an entry has been filed `FeatureWindow.after` names the next one, and the previous one after the last.
+
 The native interfaces observe the stores in `:core:presentation` and `:feature:inbox`.
 
 ```

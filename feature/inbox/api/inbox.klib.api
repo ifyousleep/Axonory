@@ -127,7 +127,7 @@ final class com.ifyou.axonory.inbox/InboxStore : com.ifyou.axonory.presentation/
 }
 
 final class com.ifyou.axonory.inbox/Review { // com.ifyou.axonory.inbox/Review|null[0]
-    constructor <init>(com.ifyou.axonory.workflow/Classification = ..., kotlin/String? = ..., kotlin/String = ..., com.ifyou.axonory.knowledge/Priority? = ..., kotlin/String? = ...) // com.ifyou.axonory.inbox/Review.<init>|<init>(com.ifyou.axonory.workflow.Classification;kotlin.String?;kotlin.String;com.ifyou.axonory.knowledge.Priority?;kotlin.String?){}[0]
+    constructor <init>(com.ifyou.axonory.workflow/Classification = ..., kotlin/String? = ..., kotlin/String = ..., com.ifyou.axonory.knowledge/Priority? = ..., kotlin/String? = ..., kotlin/String = ...) // com.ifyou.axonory.inbox/Review.<init>|<init>(com.ifyou.axonory.workflow.Classification;kotlin.String?;kotlin.String;com.ifyou.axonory.knowledge.Priority?;kotlin.String?;kotlin.String){}[0]
 
     final val kind // com.ifyou.axonory.inbox/Review.kind|{}kind[0]
         final fun <get-kind>(): com.ifyou.axonory.workflow/Classification // com.ifyou.axonory.inbox/Review.kind.<get-kind>|<get-kind>(){}[0]
@@ -137,6 +137,8 @@ final class com.ifyou.axonory.inbox/Review { // com.ifyou.axonory.inbox/Review|n
         final fun <get-priority>(): com.ifyou.axonory.knowledge/Priority? // com.ifyou.axonory.inbox/Review.priority.<get-priority>|<get-priority>(){}[0]
     final val project // com.ifyou.axonory.inbox/Review.project|{}project[0]
         final fun <get-project>(): kotlin/String? // com.ifyou.axonory.inbox/Review.project.<get-project>|<get-project>(){}[0]
+    final val proposed // com.ifyou.axonory.inbox/Review.proposed|{}proposed[0]
+        final fun <get-proposed>(): kotlin/String // com.ifyou.axonory.inbox/Review.proposed.<get-proposed>|<get-proposed>(){}[0]
     final val title // com.ifyou.axonory.inbox/Review.title|{}title[0]
         final fun <get-title>(): kotlin/String // com.ifyou.axonory.inbox/Review.title.<get-title>|<get-title>(){}[0]
 
@@ -145,7 +147,8 @@ final class com.ifyou.axonory.inbox/Review { // com.ifyou.axonory.inbox/Review|n
     final fun component3(): kotlin/String // com.ifyou.axonory.inbox/Review.component3|component3(){}[0]
     final fun component4(): com.ifyou.axonory.knowledge/Priority? // com.ifyou.axonory.inbox/Review.component4|component4(){}[0]
     final fun component5(): kotlin/String? // com.ifyou.axonory.inbox/Review.component5|component5(){}[0]
-    final fun copy(com.ifyou.axonory.workflow/Classification = ..., kotlin/String? = ..., kotlin/String = ..., com.ifyou.axonory.knowledge/Priority? = ..., kotlin/String? = ...): com.ifyou.axonory.inbox/Review // com.ifyou.axonory.inbox/Review.copy|copy(com.ifyou.axonory.workflow.Classification;kotlin.String?;kotlin.String;com.ifyou.axonory.knowledge.Priority?;kotlin.String?){}[0]
+    final fun component6(): kotlin/String // com.ifyou.axonory.inbox/Review.component6|component6(){}[0]
+    final fun copy(com.ifyou.axonory.workflow/Classification = ..., kotlin/String? = ..., kotlin/String = ..., com.ifyou.axonory.knowledge/Priority? = ..., kotlin/String? = ..., kotlin/String = ...): com.ifyou.axonory.inbox/Review // com.ifyou.axonory.inbox/Review.copy|copy(com.ifyou.axonory.workflow.Classification;kotlin.String?;kotlin.String;com.ifyou.axonory.knowledge.Priority?;kotlin.String?;kotlin.String){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ifyou.axonory.inbox/Review.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ifyou.axonory.inbox/Review.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ifyou.axonory.inbox/Review.toString|toString(){}[0]
@@ -158,6 +161,7 @@ final class com.ifyou.axonory.inbox/Sorting { // com.ifyou.axonory.inbox/Sorting
     final fun flaw(com.ifyou.axonory.views/InboxRow): com.ifyou.axonory.forms/PathFlaw? // com.ifyou.axonory.inbox/Sorting.flaw|flaw(com.ifyou.axonory.views.InboxRow){}[0]
     final fun name(com.ifyou.axonory.views/InboxRow): kotlin/String // com.ifyou.axonory.inbox/Sorting.name|name(com.ifyou.axonory.views.InboxRow){}[0]
     final fun review(kotlin/String): com.ifyou.axonory.inbox/Review // com.ifyou.axonory.inbox/Sorting.review|review(kotlin.String){}[0]
+    final fun typed(kotlin/String): kotlin/Boolean // com.ifyou.axonory.inbox/Sorting.typed|typed(kotlin.String){}[0]
 }
 
 final class com.ifyou.axonory.inbox/Thought { // com.ifyou.axonory.inbox/Thought|null[0]

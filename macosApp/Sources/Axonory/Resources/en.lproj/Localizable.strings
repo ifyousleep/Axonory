@@ -66,6 +66,7 @@
 "Priority" = "Priority";
 "Project" = "Project";
 "Open" = "Open";
+"Open It" = "Open";
 "In Progress" = "In Progress";
 "Blocked" = "Blocked";
 "Done" = "Done";
@@ -326,3 +327,7 @@
 "Save or discard them to triage this entry." = "Save or discard them to triage this entry.";
 "The unsaved text of “%@” will be lost. The last saved version stays as it is." = "The unsaved text of “%@” will be lost. The last saved version stays as it is.";
 "Showing values from disk. If a draft exists, save or discard it first." = "Showing values from disk. If a draft exists, save or discard it first.";
+"Change" = "Change";
+"Change Filename" = "Change Filename";
+"Choose Project" = "Choose Project";
+"The entry stays in Inbox. You return to its triage with this project chosen." = "The entry stays in Inbox. You return to its triage with this project chosen.";

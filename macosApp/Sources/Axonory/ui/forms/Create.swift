@@ -22,6 +22,12 @@ struct CreateSheet: View {
         }
     }
 
+    /// What becomes of a file that an unconfirmed attempt has made after all.
+    private var opening: String {
+        if form.assign != nil { return localized("Add Note") }
+        return form.entry == nil ? localized("Open It") : localized("Choose Project")
+    }
+
     private func submit() { editor.forms.submit(form) }
 
     var body: some View {
@@ -31,7 +37,7 @@ struct CreateSheet: View {
             if let reason = editor.forms.refused {
                 Notice(title: localized("Failed"), text: reason, tone: .danger) {
                     if let note = editor.forms.made(form) {
-                        Button(form.assign == nil ? localized("Open") : localized("Add Note")) { editor.forms.open(note) }
+                        Button(opening) { editor.forms.open(note) }
                     }
                 }
             }
@@ -62,6 +68,10 @@ struct CreateSheet: View {
             }.grouped()
             if form.assign != nil {
                 Text("The selected note will be added to this project; its file stays in place.").role(.caption).foregroundStyle(.secondary)
+            }
+            if form.entry != nil {
+                Text("The entry stays in Inbox. You return to its triage with this project chosen.").role(.caption)
+                    .foregroundStyle(.secondary)
             }
             if form.isMove {
                 Text("Only the note file is renamed; its text stays the same. Links in other files are not updated automatically.").role(

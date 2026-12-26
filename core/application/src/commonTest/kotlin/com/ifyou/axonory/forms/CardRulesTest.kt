@@ -26,6 +26,18 @@ class CardRulesTest {
     private fun path(value: String, strict: Boolean = true, portable: Boolean = true, moving: Version? = null) =
         CardRules.pathFlaw(store.identity, value, strict, portable, board, moving)
 
+    @Test fun proposedTitleIsShortAndValid() {
+        assertEquals("Полить ёлку", CardRules.suggestedTitle("Полить ёлку"))
+        for (nothing in listOf(null, "", " \t", "\uFEFF")) assertEquals("", CardRules.suggestedTitle(nothing))
+        assertEquals("a b", CardRules.suggestedTitle("a\tb\u2028"))
+        val words = CardRules.suggestedTitle("слово, ".repeat(17))
+        assertTrue(words.length <= 80 && words.endsWith("слово"), words)
+        assertEquals("я".repeat(80), CardRules.suggestedTitle("я".repeat(120)))
+        // Nothing is torn from its symbol, neither a half of a pair nor a part of a family.
+        assertEquals("a".repeat(79), CardRules.suggestedTitle("a".repeat(79) + "🌿".repeat(5)))
+        assertEquals("a".repeat(78), CardRules.suggestedTitle("a".repeat(78) + "👩\u200D🌾".repeat(5)))
+    }
+
     @Test fun titleIsExplainedBeforeTheCommandRefusesIt() {
         val flaws = mapOf(
             "" to null, " " to TitleFlaw.BLANK, "x".repeat(1025) to TitleFlaw.LONG, "a\nb" to TitleFlaw.SEVERAL_LINES,

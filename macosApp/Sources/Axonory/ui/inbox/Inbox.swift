@@ -34,6 +34,9 @@ struct ReviewCard: View {
     let editor: Editor
     var column: FocusState<Column?>.Binding
 
+    /// The file name follows the title, so its field waits until somebody asks for it.
+    @State private var naming = false
+
     private var id: String { row.expected.noteId }
     private var unsaved: Bool { editor.drafted.contains(id) }
     private var review: Binding<Review> {
@@ -65,6 +68,7 @@ struct ReviewCard: View {
                 }
                 if editor.projects.receivers.isEmpty {
                     Text("No projects with descriptions. Create a project to triage this entry.").foregroundStyle(.secondary)
+                    Button("New Project…", action: createProject).buttonStyle(.borderedProminent).disabled(editor.busy)
                 } else {
                     form(task)
                     ViewThatFits(in: .horizontal) {
@@ -88,7 +92,22 @@ struct ReviewCard: View {
         Text("The entry will leave Inbox. Its text will be preserved.").role(.caption).foregroundStyle(.secondary)
     }
 
-    private func submit() { if !unsaved { editor.inbox.triage(id) } }
+    private func createProject() { editor.forms.proposeProject(for: id) }
+
+    /// The next entry comes right under the pointer with its title filled in. The second half of a double click
+    /// and a key that is still held belong to the entry before it. VoiceOver and Voice Control press without an event,
+    /// and the last one may be an old double click.
+    private func submit() {
+        let event = NSApp.currentEvent
+        let echo =
+            switch event?.type {
+            case .leftMouseDown?, .leftMouseUp?: event!.clickCount > 1
+            case .keyDown?: event!.isARepeat
+            default: false
+            }
+        let fresh = ProcessInfo.processInfo.systemUptime - (event?.timestamp ?? 0) < 2
+        if !unsaved, !(echo && fresh) { editor.inbox.triage(id) }
+    }
 
     private func button(_ task: Bool) -> some View {
         Button(task ? localized("Create Task") : localized("Create Note")) { submit() }
@@ -104,26 +123,11 @@ struct ReviewCard: View {
                 }.pickerStyle(.segmented)
             }
             Divider()
-            ChoiceRow(
-                title: localized("Project"), values: editor.projects.receivers.map(Exact?.some), value: review.project, submit: submit
-            ) {
-                Picker("Project", selection: review.project) {
-                    if review.wrappedValue.project == nil { Text("Select project").tag(Exact?.none) }
-                    ForEach(editor.projects.receivers, id: \.self) { Text(verbatim: $0.text).tag(Exact?.some($0)) }
-                }
-            }
+            project
             Divider()
             TextRow(title: localized("Title"), text: review.title, submit: submit).focused(column, equals: .detail)
             Divider()
-            // Emptying the field returns to the suggested name.
-            TextRow(
-                title: localized("Filename"),
-                text: Binding(
-                    get: { editor.inbox.name(for: row) },
-                    set: {
-                        review.wrappedValue.name = $0.isEmpty ? nil : $0
-                    }), prompt: localized("From title"), submit: submit)
-            if let problem = editor.inbox.nameProblem(for: row) { Complaint(text: problem) }
+            filename
             if task {
                 Divider()
                 ChoiceRow(title: localized("Priority"), values: priorities, value: review.priority, submit: submit) {
@@ -135,6 +139,44 @@ struct ReviewCard: View {
             }
         }
         .grouped()
+    }
+
+    private var project: some View {
+        let known = editor.projects.receivers
+        let chosen = review.wrappedValue.project
+        let titles = known.map(\.text) + (chosen == nil ? [localized("Select project")] : []) + [localized("New Project…")]
+        return ValueRow(title: localized("Project")) {
+            PopUp(label: localized("Project"), titles: titles, selected: chosen.flatMap(known.firstIndex) ?? known.count) {
+                if known.indices.contains($0) {
+                    review.wrappedValue.project = known[$0]
+                } else if $0 == titles.count - 1 {
+                    createProject()
+                }
+            }.disabled(editor.busy)
+        }
+    }
+
+    @ViewBuilder private var filename: some View {
+        let problem = editor.inbox.nameProblem(for: row)
+        if naming || problem != nil || review.wrappedValue.name != nil {
+            // Emptying the field returns to the suggested name.
+            TextRow(
+                title: localized("Filename"),
+                text: Binding(
+                    get: { editor.inbox.name(for: row) },
+                    set: {
+                        naming = true  // an emptied field stays
+                        review.wrappedValue.name = $0.isEmpty ? nil : $0
+                    }), prompt: localized("From title"), submit: submit)
+            if let problem { Complaint(text: problem) }
+        } else {
+            ValueRow(title: localized("Filename")) {
+                let name = editor.inbox.name(for: row)
+                Text(verbatim: name.isEmpty ? localized("From title") : name).foregroundStyle(.secondary).lineLimit(1).truncationMode(
+                    .middle)
+                Button("Change") { naming = true }.controlSize(.small).fixedSize().accessibilityLabel("Change Filename")
+            }
+        }
     }
 }
 
@@ -173,8 +215,11 @@ struct ReviewMenu: View {
             item(localized("Task"), \.kind, .task)
             item(localized("Note"), \.kind, .note)
             Divider()
-            Menu("Project") { ForEach(editor.projects.receivers, id: \.self) { item($0.text, \.project, $0) } }
-                .disabled(editor.projects.receivers.isEmpty)
+            Menu("Project") {
+                ForEach(editor.projects.receivers, id: \.self) { item($0.text, \.project, $0) }
+                Divider()
+                Button("New Project…") { if let id { editor.forms.proposeProject(for: id) } }.disabled(editor.busy)
+            }
             Menu("Priority") {
                 item(localized("Unchanged"), \.priority, nil)
                 item("P1", \.priority, .high).keyboardShortcut(key("1", [.command, .control]))
