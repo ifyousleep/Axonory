@@ -8,9 +8,8 @@ import com.ifyou.axonory.workflow.*
 import kotlin.concurrent.Volatile
 import kotlin.native.HiddenFromObjC
 
-class TaskRow(note: KnowledgeNote) {
-    val label = listOfNotNull(note.priority?.token, note.title, note.path).joinToString(" · ")
-    val change = ChangeStatus(note.version, if (note.status == TaskStatus.DONE) TaskStatus.OPEN else TaskStatus.DONE)
+class TaskRow(val note: KnowledgeNote) {
+    val change: ChangeStatus get() = ChangeStatus(note.version, if (note.status == TaskStatus.DONE) TaskStatus.OPEN else TaskStatus.DONE)
 }
 
 class InboxRow(note: KnowledgeNote) {
@@ -148,7 +147,7 @@ class Backlog internal constructor(private val all: Overview, selected: String?,
     constructor(index: KnowledgeIndex, selected: String?, unread: List<Problem> = emptyList()) : this(Overview(index), selected, unread)
 
     private val index get() = all.index
-    /** Structured fields from this snapshot. Clients must not parse TaskRow.label. */
+    /** Structured fields from this snapshot. */
     fun note(id: String): KnowledgeNote? = index.get(id)
 
     val projectNotes get() = all.projectNotes

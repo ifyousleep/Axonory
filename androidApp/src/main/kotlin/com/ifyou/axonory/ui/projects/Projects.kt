@@ -371,7 +371,7 @@ internal fun ProjectQuestion(editor: Editor, form: Asking) {
 @Composable
 private fun BacklogPage(editor: Editor, board: Backlog, project: String) {
     val duplicate = remember(board) {
-        (board.openTasks + board.doneTasks).mapNotNull { board.note(it.change.expected.noteId)?.displayTitle }
+        (board.openTasks + board.doneTasks).map { it.note.displayTitle }
             .groupingBy { it }.eachCount().filterValues { it > 1 }.keys
     }
     Box(Modifier.fillMaxSize()) {
@@ -386,9 +386,9 @@ private fun BacklogPage(editor: Editor, board: Backlog, project: String) {
             projectHead(editor, board, project, notes = false)
             fun group(titleRes: Int, rows: List<TaskRow>) {
                 item { Heading("${stringResource(titleRes)} · ${rows.size}") }
-                items(rows, key = { it.change.expected.noteId }) { row ->
-                    val id = row.change.expected.noteId
-                    val note = requireNotNull(board.note(id))
+                items(rows, key = { it.note.version.noteId }) { row ->
+                    val note = row.note
+                    val id = note.version.noteId
                     val status = requireNotNull(note.status)
                     val prioritySpoken = stringResource(note.priority.spokenRes)
                     Surface(

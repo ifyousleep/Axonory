@@ -205,8 +205,8 @@ class ScenarioTest {
         fun assertMatches(result: BoardResult, selected: String) {
             val inc = assertNotNull(result.board)
             val fresh = Backlog(knowledgeIndex(store.notes.values.toList()), selected)
-            assertEquals(fresh.openTasks.map { it.label }, inc.openTasks.map { it.label })
-            assertEquals(fresh.doneTasks.map { it.label }, inc.doneTasks.map { it.label })
+            assertEquals(fresh.openTasks.map { it.note }, inc.openTasks.map { it.note })
+            assertEquals(fresh.doneTasks.map { it.note }, inc.doneTasks.map { it.note })
             assertEquals(fresh.extent("Дом").open, inc.extent("Дом").open)
             assertEquals(fresh.extent("Дом").notes, inc.extent("Дом").notes)
             assertEquals(fresh.extent("Сад").open, inc.extent("Сад").open)

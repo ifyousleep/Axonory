@@ -78,7 +78,7 @@ class ScaleTest {
         val first = board.show(null, null).board!!
         val name = first.project!!
         fun same(step: String) {
-            fun Backlog.all() = (openTasks + doneTasks).map { it.label } to filed(null).flatMap { it.notes } + loose + projectNotes
+            fun Backlog.all() = (openTasks + doneTasks).map { it.note } to filed(null).flatMap { it.notes } + loose + projectNotes
             assertEquals(board.show(name, null).board!!.all(), board.glance(name).board!!.all(), step)
         }
         fun check(step: String) {
