@@ -5,6 +5,11 @@ import com.ifyou.axonory.vault.Reason
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.vault.Version
 
+private const val DRAFT = ".draft"
+
+/** The copy of a draft that is being discarded. It ends like any draft, so it stays on the device, too. */
+private const val SPARE = ".spare$DRAFT"
+
 /** Files of a vault by the rows of its registry. No filesystem paths supplied by the editor reach private I/O. */
 internal class RowFiles(private val files: WorkingFiles) : WorkingFiles by files {
     // Asked for every row, and the platform answers across a bridge.
@@ -13,6 +18,58 @@ internal class RowFiles(private val files: WorkingFiles) : WorkingFiles by files
     val stamped = files as? StampedFiles
     val batch = files as? BatchFiles
     val uncheckedSlots = files as? UncheckedSlots
+
+    /** All notes with a draft, those with an unfinished discard included. Null when the storage cannot list them. */
+    fun drafts(): Set<String>? = stamped?.drafts()?.mapTo(HashSet()) { if (it.endsWith(SPARE)) it.removeSuffix(SPARE) + DRAFT else it }
+
+    /** Null for everything that is not the draft of a note. */
+    private fun spare(name: String): String? {
+        val other = !name.endsWith(DRAFT) || name.endsWith(SPARE) || name.startsWith('/') || name == VaultFolder.THOUGHT_DRAFT
+        return if (other) null else name.removeSuffix(DRAFT) + SPARE
+    }
+
+    /** While a discard is not finished, the spare copy is the draft. */
+    override fun fetch(name: String): FileValue {
+        val own = files.fetch(name)
+        return if (own.text != null) own else spare(name)?.let(files::fetch) ?: own
+    }
+
+    override fun put(name: String, expected: String?, value: String?): Status {
+        val spare = spare(name)
+        val left = spare?.let(files::get) ?: return files.put(name, expected, value)
+        val own = files.get(name)
+        if ((own ?: left) != expected) return Status.CONFLICT
+        if (value != null) {
+            val status = files.put(name, own, value)
+            if (status == Status.OK) {
+                val _ = runCatching { files.put(spare, left, null) }
+            }
+            return status
+        }
+        // The spare copy goes first. Alone it would bring back a text that was settled long ago.
+        val status = files.put(spare, left, null)
+        return if (own == null || status != Status.OK) status else files.put(name, own, null)
+    }
+
+    /** Removes a draft only if the file is still the same without it. Until that is known a spare copy stays on the disk,
+     * so neither a refused write nor the end of the process loses the text. False: the draft is there as before. */
+    fun giveUp(name: String, draft: String, same: () -> Boolean): Boolean {
+        val spare = requireNotNull(spare(name))
+        val gone = runCatching {
+            if (files.get(name) != null) {
+                val left = files.get(spare)
+                if (left != draft) write(spare, left, draft)
+                files.put(name, draft, null).let { ensure(it == Status.OK, it) }
+            }
+            same() && files.put(spare, draft, null) == Status.OK
+        }.getOrDefault(false)
+        if (!gone) {
+            val _ = runCatching {
+                if (files.get(name) == null) write(name, files.get(spare), draft) else files.get(spare)?.let { files.put(spare, it, null) }
+            }
+        }
+        return gone
+    }
 
     fun ensureOwn(version: Version) = ensure(version.address.vault == identity)
 
@@ -23,7 +80,7 @@ internal class RowFiles(private val files: WorkingFiles) : WorkingFiles by files
     }
 
     fun write(name: String, expected: String?, value: String?) {
-        val status = files.put(name, expected, value)
+        val status = put(name, expected, value)
         ensure(status == Status.OK, status)
     }
 

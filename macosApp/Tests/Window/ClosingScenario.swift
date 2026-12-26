@@ -121,10 +121,9 @@ import VaultCore
     rest(editor)
     precondition(editor.forms.form?.path == "Дом/b.md" && editor.forms.form?.isMove == true && editor.forms.ready(editor.forms.form!))
     editor.forms.form = nil
-    editor.navigator.go(folder(""), note("a.md"))
-    rest(editor)
-    type(editor.writer.draft + " не сохранено", editor)
     editor.navigator.go(folder(""), note("b.md"))
+    rest(editor)
+    try leaveDraft("a.md") { $0 + " не сохранено" }
     rest(editor)
     precondition(editor.forms.move(Exact("a.md"), to: Exact("Дом")))
     rest(editor)

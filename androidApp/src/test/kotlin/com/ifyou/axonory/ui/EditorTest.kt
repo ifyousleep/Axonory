@@ -27,6 +27,7 @@ import com.ifyou.axonory.window.Area
 import com.ifyou.axonory.window.Hindrance
 import com.ifyou.axonory.window.Place
 import com.ifyou.axonory.window.Route
+import com.ifyou.axonory.window.WindowIntent
 import com.ifyou.axonory.window.area
 import com.ifyou.axonory.workflow.Classification
 import org.junit.Assert.assertEquals
@@ -557,19 +558,37 @@ class EditorTest {
         assertEquals(Area.FILES, editor.session.area)
     }
 
-    /** The draft of a task as its card shows it. */
+    /** The draft of a task as its card shows it. The editor saves its text, so only an end of the process leaves one. */
     private fun draftBehindTheCard(text: String): KnowledgeNote {
         openPlan()
-        type(text)
         did { navigator.openCard() }
+        draft(text)
         assertEquals(Hindrance.DRAFT, editor.session.details?.obstacle)
         return editor.session.board!!.note(editor.session.task!!.version.noteId)!!
     }
 
+    private fun draft(text: String) {
+        assertTrue((editor.session.storage as WorkingBrowser).vault.read("Лес/План.md").document!!.checkpoint(text))
+        did { session.send(WindowIntent.Reload) }
+    }
+
+    @Test fun textIsSavedOnTheWayToItsCard() {
+        openPlan()
+        type("Мой текст")
+        did { navigator.openCard() }
+        assertNull(editor.notes.document)
+        assertNull(editor.session.details?.obstacle)
+        assertEquals("Мой текст", editor.session.details?.text)
+        assertTrue(file(editor.session.task!!.version.noteId).readText().endsWith("Мой текст"))
+        assertTrue(editor.drafted.isEmpty())
+        did { projects.set(session.task!!, Priority.LOW) }
+        assertEquals(Priority.LOW, editor.session.task?.priority)
+        did { navigator.back() }
+        assertEquals("Мой текст", editor.notes.draft.text)
+    }
+
     @Test fun unsavedTextIsKnownAfterTheEndOfTheProcess() {
         val note = draftBehindTheCard("Мой текст")
-        did { navigator.back() }
-        did { navigator.back() }
         restart()
         assertNull(editor.notes.document)
         assertEquals(setOf(note.version.noteId), editor.session.drafts)
@@ -595,9 +614,7 @@ class EditorTest {
         did { projects.set(session.task!!, Priority.LOW) }
         assertEquals(Priority.LOW, editor.session.task?.priority)
 
-        did { navigator.openFile() }
-        type("Другой текст")
-        did { navigator.openCard() }
+        draft("Другой текст")
         did { drafts.send(DraftIntent.Save(session.board!!.note(note.version.noteId)!!)) }
         assertNull(editor.session.details?.obstacle)
         assertEquals("Другой текст", editor.session.details?.text)
@@ -612,11 +629,15 @@ class EditorTest {
         val body = editor.notes.draft.text
         type("Мой текст")
         assertEquals(setOf(id), editor.drafted)
-        did { navigator.back() }
-        did { navigator.open("Лес/План.md") }
-        assertEquals(setOf(id), editor.drafted)
         type(body)
         assertTrue(editor.drafted.isEmpty())
+        type("Мой текст")
+        did { navigator.back() }
+        assertTrue(editor.drafted.isEmpty())
+        did { navigator.open("Лес/План.md") }
+        assertTrue(editor.drafted.isEmpty())
+        type(body)
+        assertEquals(setOf(id), editor.drafted)
     }
 
     @Test fun foreignEditOpensTheTextInsteadOfGivingItUp() {

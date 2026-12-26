@@ -40,6 +40,13 @@ internal class WorkingDocument(
 
     override fun describe() = state.let { if (it.conflict) null else describe(it.binding.version, it.note.registered) }
 
+    override fun finished(value: String): Boolean {
+        val now = state
+        if (now.conflict || value == now.note.body) return false
+        val issue = describe(now.binding.version, now.note.render(value)).issue
+        return issue == null || issue == describe(now.binding.version, now.note.registered).issue
+    }
+
     override fun checkpoint(value: String) = store(value) || ((advance() || diverge()) && store(value))
 
     private fun store(value: String): Boolean {
@@ -115,19 +122,38 @@ internal class WorkingDocument(
 
     private fun adopt() = state.binding.let { it.revisions.adopt(it.version, it.data) }
 
-    /** The draft also remembers the text it was made from. So it only goes when that text is still in the file. */
+    /** The draft also remembers the text it was made from. So it only goes when that text is still in the file.
+     * Another program may write in the meantime, so the file is compared again before the last copy of the draft goes. */
     override fun discard(): Outcome {
         if (conflict) return Outcome(this, SaveReply.CONFLICT, false)
         // The registry does not know the version when an unconfirmed save was finished after all.
         val disk = disk() ?: (if (advance()) disk() else null) ?: return Outcome(this, SaveReply.NOT_DISCARDED, false)
-        val now = state
-        if (disk.text?.let(now.note::matches) != true) {
-            state = now.copy(conflict = true, missing = disk.text == null)
-            return Outcome(this, SaveReply.CONFLICT, false)
-        }
-        if (!store(now.note.body)) return Outcome(this, SaveReply.NOT_DISCARDED, false)
+        if (differs(disk)) return Outcome(this, SaveReply.CONFLICT, false)
         val (binding, note) = state
-        return Outcome(WorkingDocument(binding, note, note.body, null, false), SaveReply.DISCARDED, true)
+        val draft = binding.data
+        val gone = draft == null || binding.revisions.giveUp(binding.version, draft) { disk()?.let(::differs) == false }
+        if (!gone) {
+            val kept = binding.checkpoint(draft) != null
+            val reply = if (!kept) {
+                SaveReply.DRAFT_FAILED
+            } else if (conflict) {
+                SaveReply.CONFLICT
+            } else {
+                SaveReply.NOT_DISCARDED
+            }
+            return Outcome(this, reply, false, drafted = kept)
+        }
+        val clean = Binding(binding.revisions, binding.version, null)
+        state = state.copy(binding = clean)
+        return Outcome(WorkingDocument(clean, note, note.body, null, false), SaveReply.DISCARDED, true)
+    }
+
+    /** Whether the file has another text than this session was made from. That is a conflict from now on. */
+    private fun differs(disk: FileValue): Boolean {
+        val now = state
+        if (disk.text?.let(now.note::matches) == true) return false
+        state = now.copy(conflict = true, missing = disk.text == null)
+        return true
     }
 
     private fun disk() = state.binding.let { it.revisions.disk(it.version) }

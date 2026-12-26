@@ -48,10 +48,11 @@ class DraftStoreTest {
         window.desk.settle()
     }
 
-    /** Leaves the text in the editor and goes to the card. */
-    private fun leave(text: String, change: (String) -> String = { it + text }) {
-        window.go(garden, Pick.Card(task.noteId), source = true)
-        window.desk.draft = change(window.desk.draft)
+    /** The process has ended in the editor, so only the draft is left. The window shows its card. */
+    private fun leave(text: String) {
+        window.go(Route.Inbox)
+        val document = window.vault.read("Полив.md").document!!
+        assertTrue(document.checkpoint(document.body + text))
         window.go(garden, Pick.Card(task.noteId))
         assertNull(window.desk.document)
         assertEquals(Hindrance.DRAFT, window.state.details?.obstacle)
@@ -74,9 +75,8 @@ class DraftStoreTest {
         val next = window.restart()
         assertEquals(setOf(task.noteId), next.state.drafts)
         assertEquals(listOf("Полив.md"), next.state.unsaved.map { it.path })
-        next.go(Route.Folder(""), Pick.Note("мысль.md"))
-        next.desk.draft = "мысль длиннее"
-        next.go(Route.Inbox)
+        assertTrue(next.vault.read("мысль.md").document!!.checkpoint("мысль длиннее"))
+        next.go(Route.Projects)
         assertEquals(setOf(task.noteId, note.noteId), next.state.drafts)
         next.send(WindowIntent.Leave)
         assertEquals(emptySet(), next.state.drafts)

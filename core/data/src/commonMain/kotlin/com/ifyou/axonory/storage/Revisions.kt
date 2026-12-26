@@ -133,6 +133,14 @@ internal class Revisions(private val files: RowFiles, private val ledger: Ledger
         }
     }.isSuccess
 
+    /** The draft goes once same has found the file as it was. False when the draft stays. */
+    fun giveUp(version: Version, draft: String, same: () -> Boolean): Boolean = runCatching {
+        files.ensureOwn(version)
+        val row = ledger.current().find(version)
+        ensure(files.get(row.draft) == draft)
+        files.giveUp(row.draft, draft, same)
+    }.getOrDefault(false)
+
     private fun hasNote(id: String): Boolean = runCatching { ledger.current().entries.any { it.id == id } }.getOrDefault(false)
 
     fun thoughtDraft(): ThoughtDraft? {

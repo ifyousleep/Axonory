@@ -48,6 +48,7 @@ import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.files.open
 import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.window.Area
+import com.ifyou.axonory.window.WindowIntent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -213,6 +214,17 @@ class ScreenTest {
         field.performTextInput("half a thought")
         settle()
         rule.runOnIdle { editor.navigator.back() }
+        settle()
+        rule.onNodeWithText("half a thought").assertExists()
+        rule.onNodeWithText("Continue editing").assertDoesNotExist()
+        rule.onNodeWithText("Close task").assertIsEnabled()
+
+        // Only an end of the process or a refused write leaves a draft behind the card.
+        rule.runOnIdle {
+            val path = editor.session.task!!.path
+            assertTrue((editor.session.storage as WorkingBrowser).vault.read(path).document!!.checkpoint("half a thought more"))
+            editor.session.send(WindowIntent.Reload)
+        }
         settle()
         rule.onNodeWithText("Close task").assertIsNotEnabled()
         rule.onNodeWithText("Continue editing").assertIsEnabled()

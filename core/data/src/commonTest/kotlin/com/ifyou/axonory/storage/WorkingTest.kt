@@ -18,9 +18,13 @@ class WorkingTest {
         override fun mkdir(path: String) = Status.OK
         val files = mutableMapOf<String, String>()
         var fail: (String) -> Boolean = { false }
+
+        /** Another program gets in between the steps of the vault, right before the write of this file. */
+        var intrude: (String, String?) -> Unit = { _, _ -> }
         override fun digest(text: String) = text.hashCode().toString()
         override fun fetch(name: String) = FileValue(files[name])
         override fun put(name: String, expected: String?, value: String?): Status {
+            intrude(name, value)
             if (files[name] != expected) return Status.CONFLICT
             if (fail(name)) return Status.ACCESS
             if (value == null) files.remove(name) else files[name] = value
@@ -220,6 +224,130 @@ class WorkingTest {
             }
             disk.files["$id.md"] = prefix
             disk.files.remove("$id.draft")
+        }
+    }
+
+    /** The file was still the same when the vault looked at it, and another program wrote before the draft was gone. */
+    @Test fun editWhileTheDraftIsDiscardedKeepsBothTexts() = listOf(false, true).forEach { visible ->
+        for (external in listOf("external", null)) {
+            val disk = Disk(visible)
+            val vault = WorkingVault(disk)
+            assertEquals(Status.OK, vault.initialize(null).status)
+            val doc = vault.create("a.md", prefix).document!!
+            val draft = "${doc.version!!.noteId}.draft"
+            val file = if (visible) "/a.md" else "${doc.version!!.noteId}.md"
+            assertTrue(doc.checkpoint("mine"))
+            disk.intrude = { name, value ->
+                if (name == draft && value == null) {
+                    if (external == null) disk.files.remove(file) else disk.files[file] = external
+                }
+            }
+            val refused = doc.discard()
+            disk.intrude = { _, _ -> }
+            assertEquals(SaveReply.CONFLICT, refused.reply)
+            assertFalse(refused.success)
+            assertTrue(refused.document.conflict)
+            assertEquals(external == null, refused.document.missing)
+            assertTrue(refused.document.hasDraft)
+            assertEquals(external, disk.files[file])
+            val again = vault.read("a.md").document!!
+            assertTrue(again.conflict)
+            assertEquals("mine", again.initial)
+        }
+    }
+
+    /** The same edit, and then the disk takes no more writes: the draft cannot be put back, but it has not gone either. */
+    @Test fun refusedRestoreKeepsTheDiscardedDraft() = listOf(false, true).forEach { visible ->
+        val disk = Disk(visible)
+        val vault = WorkingVault(disk)
+        assertEquals(Status.OK, vault.initialize(null).status)
+        val doc = vault.create("a.md", prefix).document!!
+        val id = doc.version!!.noteId
+        val file = if (visible) "/a.md" else "$id.md"
+        assertTrue(doc.checkpoint("mine"))
+        disk.intrude = { name, value ->
+            if (name == "$id.draft" && value == null) {
+                disk.files[file] = "external"
+                disk.fail = { disk.files["$id.draft"] == null }
+            }
+        }
+        val refused = doc.discard()
+        assertEquals(SaveReply.CONFLICT, refused.reply)
+        assertTrue(refused.document.hasDraft)
+        disk.intrude = { _, _ -> }
+        disk.fail = { false }
+        assertNull(disk.files["$id.draft"])
+        val again = WorkingVault(disk).read("a.md").document!!
+        assertTrue(again.conflict)
+        assertEquals("mine", again.initial)
+        assertEquals("external", disk.files[file])
+        assertEquals(setOf(id), WorkingVault(disk).store.drafts())
+        // The text goes on as any draft, and nothing of it is left once it is settled.
+        assertTrue(again.checkpoint("mine too"))
+        assertEquals("mine too", WorkingVault(disk).read("a.md").document!!.initial)
+        assertTrue(WorkingVault(disk).read("a.md").document!!.acceptDisk().success)
+        assertTrue(disk.files.keys.none { it.endsWith(".draft") })
+    }
+
+    /** The process ends after any of the writes, or the disk refuses all that come after it. */
+    @Test fun interruptedDiscardBringsTheTextBack() {
+        for (external in listOf(false, true)) {
+            for (steps in 0..6) {
+                val disk = Disk(visible = true)
+                val vault = WorkingVault(disk)
+                assertEquals(Status.OK, vault.initialize(null).status)
+                val doc = vault.create("a.md", prefix).document!!
+                assertTrue(doc.checkpoint("mine"))
+                var left = steps
+                disk.fail = { left-- <= 0 }
+                disk.intrude = { name, value -> if (external && name.endsWith(".draft") && value == null) disk.files["/a.md"] = "external" }
+                val outcome = doc.discard()
+                disk.fail = { false }
+                disk.intrude = { _, _ -> }
+                val again = WorkingVault(disk).read("a.md").document!!
+                val name = "external $external, steps $steps: ${outcome.reply}"
+                assertEquals(!external && steps >= 3, outcome.success, name)
+                assertEquals(if (outcome.success) doc.body else "mine", again.initial, name)
+                assertEquals(!outcome.success, again.hasDraft, name)
+                assertEquals(disk.files["/a.md"] == "external", again.conflict, name)
+            }
+        }
+    }
+
+    /** A spare copy that could not be removed must not come back after the newer text was saved. */
+    @Test fun leftoverOfADiscardIsNotRestored() {
+        assertTrue(doc.checkpoint("mine"))
+        disk.files["$id.spare.draft"] = disk.files.getValue("$id.draft")
+        val open = WorkingVault(disk).read("a.md").document!!
+        assertTrue(open.checkpoint("newer"))
+        assertTrue(open.save("newer").success)
+        val again = WorkingVault(disk).read("a.md").document!!
+        assertEquals("newer", again.initial)
+        assertFalse(again.hasDraft)
+        assertTrue(disk.files.keys.none { it.endsWith(".draft") })
+    }
+
+    /** Leaving the editor writes the draft and then the file. The draft must outlive an edit that comes in between. */
+    @Test fun editWhileTheTextIsSavedKeepsBothTexts() {
+        for (step in listOf(".0", "log", "/a.md")) {
+            val disk = Disk(visible = true)
+            val vault = WorkingVault(disk)
+            assertEquals(Status.OK, vault.initialize(null).status)
+            val doc = vault.create("a.md", prefix).document!!
+            assertTrue(doc.checkpoint("mine"))
+            var met = false
+            disk.intrude = { name, _ ->
+                if (name.endsWith(step) && !met) {
+                    met = true
+                    disk.files["/a.md"] = "external"
+                }
+            }
+            assertFalse(doc.save("mine").success, step)
+            assertTrue(met, step)
+            assertEquals("external", disk.files["/a.md"], step)
+            val again = vault.read("a.md").document!!
+            assertTrue(again.conflict, step)
+            assertEquals("mine", again.initial, step)
         }
     }
 

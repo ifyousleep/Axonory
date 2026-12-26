@@ -40,6 +40,10 @@ interface Document {
     /** Properties of the registered text behind the editor. Unsaved changes do not count. */
     fun describe(): KnowledgeNote?
     fun checkpoint(value: String): Boolean
+
+    /** An edit that may go to its file without a question: nobody else has changed the file, and the header does not lose its sense.
+     * Plain files are never written unasked. */
+    fun finished(value: String): Boolean = false
     fun save(value: String): Outcome
 
     /** Drop the draft and register the bytes that are on disk now. */

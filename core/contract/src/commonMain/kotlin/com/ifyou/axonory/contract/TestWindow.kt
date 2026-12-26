@@ -36,12 +36,13 @@ class Disk(override val identity: String = Uuid.random().toString()) : WorkingFi
     override val visible = false
     val files = mutableMapOf<String, String>()
     var full = false
+    var refuses: (String) -> Boolean = { false }
     override fun mkdir(path: String) = Status.OK
     override fun digest(text: String) = text.hashCode().toString()
     override fun fetch(name: String) = FileValue(files[name])
     override fun put(name: String, expected: String?, value: String?) = when {
         files[name] != expected -> Status.CONFLICT
-        full -> Status.ACCESS
+        full || refuses(name) -> Status.ACCESS
         else -> Status.OK.also { if (value == null) files.remove(name) else files[name] = value }
     }
 }

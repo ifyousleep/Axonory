@@ -100,7 +100,7 @@ internal class Readings(private val files: RowFiles) {
 
     /** Whether a note has a draft. Asked for many notes, it looks into the folder only once. */
     fun drafts(): (Entry) -> Boolean {
-        val names = files.stamped?.drafts()?.toSet() ?: return { files.get(it.draft) != null }
+        val names = files.drafts() ?: return { files.get(it.draft) != null }
         return { it.draft in names }
     }
 

@@ -137,10 +137,11 @@ import VaultCore
 
     // An unsaved draft of the record stops the command. The keyboard stays with the kept fields.
     editor.inbox.reviews[queue[2]] = Review(project: Exact("Двор"), title: "С черновиком")
-    editor.navigator.reveal(queue[2])
-    rest(editor)
-    let original = editor.writer.draft
-    type(original + "правка", editor)
+    var original = ""
+    try leaveDraft(editor.session.board!.note(id: queue[2])!.path) {
+        original = $0
+        return $0 + "правка"
+    }
     editor.navigator.go(.inbox, .card(queue[2]))
     rest(editor)
     editor.navigator.focused()
