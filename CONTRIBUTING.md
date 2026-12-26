@@ -5,7 +5,7 @@ Thank you for your interest in contributing to Axonory!
 ## Prerequisites
 
 - JDK 21 (or Android Studio bundled JBR)
-- Android SDK Platform 37 (`ANDROID_HOME` or `sdk.dir` in `local.properties`)
+- Android SDK Platform 37.1 (`ANDROID_HOME` or `sdk.dir` in `local.properties`)
 - macOS on Apple Silicon with full Xcode selected via `xcode-select` (required for `macosArm64` KMP targets and `macosApp`)
 
 ## Project Layout
