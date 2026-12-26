@@ -50,7 +50,7 @@ For a faster debug build, use the commands below.
 
 ```sh
 # Gradle boundaries, Detekt, KMP tests (JVM + macOS arm64), Android tests, lint, and debug build
-./gradlew --parallel checkBoundaries :detekt :shared:allTests :androidApp:testDebugUnitTest :androidApp:lintDebug :androidApp:assembleDebug
+./gradlew --parallel spotlessCheck checkBoundaries :detekt :shared:allTests :androidApp:testDebugUnitTest :androidApp:lintDebug :androidApp:assembleDebug
 
 # macOS app build (Swift 6) + Swift adapter and editor contract tests
 ./macosApp/build.sh test
@@ -65,6 +65,8 @@ For a faster debug build, use the commands below.
 ## Source hygiene and JVM coverage
 
 Run `python3 scripts/format.py` from the repository root to check trailing whitespace and final newlines in tracked Kotlin and Swift files. Use `--write` to normalize them and review the diff, especially multiline literals.
+
+Kotlin and Gradle scripts are formatted with Spotless + ktlint (`1.8.0`, configured via `axonory.spotless` and `.editorconfig`): run `./gradlew spotlessApply` to format and `./gradlew spotlessCheck` to verify. Swift sources are formatted with Apple `swift-format` (`.swift-format`): run `swift format --configuration .swift-format -i -r macosApp/Sources macosApp/Tests` to format and `swift format lint --strict --configuration .swift-format -r macosApp/Sources macosApp/Tests` to verify. Detekt (`config/detekt/detekt.yml`) enforces `naming` (ignoring `@Composable` functions), `WildcardImport`, `BracesOnIfStatements`, `LongMethod`, and `LargeClass` alongside complexity and bug checks.
 
 Run `./gradlew -Pcoverage coreCoverage` to produce per-module JaCoCo HTML and XML under `build/reports/jacoco/coreCoverage/` (configured via `axonory.coverage` in `build-logic/`). CI uploads these reports. Each report counts only the module's own JVM tests. It excludes coverage from downstream modules, native tests and Android tests.
 

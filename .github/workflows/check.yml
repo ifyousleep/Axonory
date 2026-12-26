@@ -26,8 +26,8 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
       - run: python3 scripts/format.py
-      - name: Boundaries, Detekt, core on JVM, Android tests, lint, and release APK
-        run: ./gradlew --parallel --continue -Pcoverage coreCoverage checkBoundaries :detekt :shared:jvmTest :androidApp:testDebugUnitTest :android:designsystem:lintDebug :android:storage:lintDebug :androidApp:lintDebug :androidApp:assembleRelease
+      - name: Boundaries, Spotless, Detekt, core on JVM, Android tests, lint, and release APK
+        run: ./gradlew --parallel --continue -Pcoverage coreCoverage spotlessCheck checkBoundaries :detekt :shared:jvmTest :androidApp:testDebugUnitTest :android:designsystem:lintDebug :android:storage:lintDebug :androidApp:lintDebug :androidApp:assembleRelease
       - uses: actions/upload-artifact@v7
         with:
           name: core-coverage
@@ -56,6 +56,8 @@ jobs:
           cd macosApp
           swift package dump-package > /dev/null
           plutil -lint Sources/Axonory/Resources/en.lproj/Localizable.strings Sources/Axonory/Resources/ru.lproj/Localizable.strings
+          cd ..
+          swift format lint --strict --configuration .swift-format -r macosApp/Sources macosApp/Tests
       - name: macOS app (Swift 6) and contract tests
         run: macosApp/build.sh test
       - name: Swift Testing navigation checks
