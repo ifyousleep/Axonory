@@ -25,9 +25,8 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
-      - run: python3 scripts/format.py
-      - name: Boundaries, Spotless, Detekt, core on JVM, Android tests, lint, and release APK
-        run: ./gradlew --parallel --continue -Pcoverage coreCoverage spotlessCheck checkBoundaries :detekt :shared:jvmTest :androidApp:testDebugUnitTest :android:designsystem:lintDebug :android:storage:lintDebug :androidApp:lintDebug :androidApp:assembleRelease
+      - name: Verify architecture, coverage, formatting, Android tests, lint and APK
+        run: ./scripts/check.sh android
       - uses: actions/upload-artifact@v7
         with:
           name: core-coverage
@@ -49,16 +48,5 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
-      - name: Core tests on Apple Silicon
-        run: ./gradlew --parallel :core:domain:checkKotlinAbi :shared:macosArm64Test
-      - name: Validate SwiftPM manifest and localization tables
-        run: |
-          cd macosApp
-          swift package dump-package > /dev/null
-          plutil -lint Sources/Axonory/Resources/en.lproj/Localizable.strings Sources/Axonory/Resources/ru.lproj/Localizable.strings
-          cd ..
-          swift format lint --strict --configuration .swift-format -r macosApp/Sources macosApp/Tests
-      - name: macOS app (Swift 6) and contract tests
-        run: macosApp/build.sh test
-      - name: Swift Testing navigation checks
-        run: swift test --package-path macosApp
+      - name: Check Kotlin ABI, native tests, resources, Swift formatting and contracts
+        run: ./scripts/check.sh mac

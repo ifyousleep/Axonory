@@ -1,0 +1,104 @@
+// Klib ABI Dump
+// Targets: [macosArm64]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <Axonory.feature:editor>
+final enum class com.ifyou.axonory.editor/EditorPhase : kotlin/Enum<com.ifyou.axonory.editor/EditorPhase> { // com.ifyou.axonory.editor/EditorPhase|null[0]
+    enum entry CHANGED // com.ifyou.axonory.editor/EditorPhase.CHANGED|null[0]
+    enum entry DRAFT // com.ifyou.axonory.editor/EditorPhase.DRAFT|null[0]
+    enum entry RESTORED // com.ifyou.axonory.editor/EditorPhase.RESTORED|null[0]
+    enum entry SAVED // com.ifyou.axonory.editor/EditorPhase.SAVED|null[0]
+    enum entry SAVING // com.ifyou.axonory.editor/EditorPhase.SAVING|null[0]
+    enum entry WRITING // com.ifyou.axonory.editor/EditorPhase.WRITING|null[0]
+
+    final val entries // com.ifyou.axonory.editor/EditorPhase.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ifyou.axonory.editor/EditorPhase> // com.ifyou.axonory.editor/EditorPhase.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ifyou.axonory.editor/EditorPhase // com.ifyou.axonory.editor/EditorPhase.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ifyou.axonory.editor/EditorPhase> // com.ifyou.axonory.editor/EditorPhase.values|values#static(){}[0]
+}
+
+final enum class com.ifyou.axonory.editor/EditorTrouble : kotlin/Enum<com.ifyou.axonory.editor/EditorTrouble> { // com.ifyou.axonory.editor/EditorTrouble|null[0]
+    enum entry CONFLICT // com.ifyou.axonory.editor/EditorTrouble.CONFLICT|null[0]
+    enum entry DRAFT // com.ifyou.axonory.editor/EditorTrouble.DRAFT|null[0]
+    enum entry SAVE // com.ifyou.axonory.editor/EditorTrouble.SAVE|null[0]
+
+    final val entries // com.ifyou.axonory.editor/EditorTrouble.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ifyou.axonory.editor/EditorTrouble> // com.ifyou.axonory.editor/EditorTrouble.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ifyou.axonory.editor/EditorTrouble // com.ifyou.axonory.editor/EditorTrouble.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ifyou.axonory.editor/EditorTrouble> // com.ifyou.axonory.editor/EditorTrouble.values|values#static(){}[0]
+}
+
+final class com.ifyou.axonory.editor/EditorState { // com.ifyou.axonory.editor/EditorState|null[0]
+    final val conflict // com.ifyou.axonory.editor/EditorState.conflict|{}conflict[0]
+        final fun <get-conflict>(): kotlin/Boolean // com.ifyou.axonory.editor/EditorState.conflict.<get-conflict>|<get-conflict>(){}[0]
+    final val failure // com.ifyou.axonory.editor/EditorState.failure|{}failure[0]
+        final fun <get-failure>(): com.ifyou.axonory.editor/SaveFailure? // com.ifyou.axonory.editor/EditorState.failure.<get-failure>|<get-failure>(){}[0]
+    final val leaving // com.ifyou.axonory.editor/EditorState.leaving|{}leaving[0]
+        final fun <get-leaving>(): kotlin/Boolean // com.ifyou.axonory.editor/EditorState.leaving.<get-leaving>|<get-leaving>(){}[0]
+    final val missing // com.ifyou.axonory.editor/EditorState.missing|{}missing[0]
+        final fun <get-missing>(): kotlin/Boolean // com.ifyou.axonory.editor/EditorState.missing.<get-missing>|<get-missing>(){}[0]
+    final val own // com.ifyou.axonory.editor/EditorState.own|{}own[0]
+        final fun <get-own>(): kotlin/Boolean // com.ifyou.axonory.editor/EditorState.own.<get-own>|<get-own>(){}[0]
+    final val phase // com.ifyou.axonory.editor/EditorState.phase|{}phase[0]
+        final fun <get-phase>(): com.ifyou.axonory.editor/EditorPhase // com.ifyou.axonory.editor/EditorState.phase.<get-phase>|<get-phase>(){}[0]
+    final val trouble // com.ifyou.axonory.editor/EditorState.trouble|{}trouble[0]
+        final fun <get-trouble>(): com.ifyou.axonory.editor/EditorTrouble? // com.ifyou.axonory.editor/EditorState.trouble.<get-trouble>|<get-trouble>(){}[0]
+    final val unwritten // com.ifyou.axonory.editor/EditorState.unwritten|{}unwritten[0]
+        final fun <get-unwritten>(): kotlin/Boolean // com.ifyou.axonory.editor/EditorState.unwritten.<get-unwritten>|<get-unwritten>(){}[0]
+
+    final fun checkpointed(com.ifyou.axonory.notes/Document, kotlin/String): com.ifyou.axonory.editor/EditorState // com.ifyou.axonory.editor/EditorState.checkpointed|checkpointed(com.ifyou.axonory.notes.Document;kotlin.String){}[0]
+    final fun clearFailure(): com.ifyou.axonory.editor/EditorState // com.ifyou.axonory.editor/EditorState.clearFailure|clearFailure(){}[0]
+    final fun component1(): com.ifyou.axonory.editor/EditorPhase // com.ifyou.axonory.editor/EditorState.component1|component1(){}[0]
+    final fun component2(): kotlin/Boolean // com.ifyou.axonory.editor/EditorState.component2|component2(){}[0]
+    final fun component3(): kotlin/Boolean // com.ifyou.axonory.editor/EditorState.component3|component3(){}[0]
+    final fun component4(): kotlin/Boolean // com.ifyou.axonory.editor/EditorState.component4|component4(){}[0]
+    final fun component5(): kotlin/Boolean // com.ifyou.axonory.editor/EditorState.component5|component5(){}[0]
+    final fun component6(): kotlin/Boolean // com.ifyou.axonory.editor/EditorState.component6|component6(){}[0]
+    final fun component7(): com.ifyou.axonory.editor/SaveFailure? // com.ifyou.axonory.editor/EditorState.component7|component7(){}[0]
+    final fun confirmed(com.ifyou.axonory.notes/Document, kotlin/Boolean): com.ifyou.axonory.editor/EditorState // com.ifyou.axonory.editor/EditorState.confirmed|confirmed(com.ifyou.axonory.notes.Document;kotlin.Boolean){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ifyou.axonory.editor/EditorState.equals|equals(kotlin.Any?){}[0]
+    final fun finished(com.ifyou.axonory.notes/Outcome, kotlin/Boolean): com.ifyou.axonory.editor/EditorState // com.ifyou.axonory.editor/EditorState.finished|finished(com.ifyou.axonory.notes.Outcome;kotlin.Boolean){}[0]
+    final fun hashCode(): kotlin/Int // com.ifyou.axonory.editor/EditorState.hashCode|hashCode(){}[0]
+    final fun rejected(kotlin/Boolean = ...): com.ifyou.axonory.editor/EditorState // com.ifyou.axonory.editor/EditorState.rejected|rejected(kotlin.Boolean){}[0]
+    final fun saving(): com.ifyou.axonory.editor/EditorState // com.ifyou.axonory.editor/EditorState.saving|saving(){}[0]
+    final fun settled(com.ifyou.axonory.notes/Outcome, kotlin/String? = ...): com.ifyou.axonory.editor/EditorState // com.ifyou.axonory.editor/EditorState.settled|settled(com.ifyou.axonory.notes.Outcome;kotlin.String?){}[0]
+    final fun toString(): kotlin/String // com.ifyou.axonory.editor/EditorState.toString|toString(){}[0]
+    final fun typed(): com.ifyou.axonory.editor/EditorState // com.ifyou.axonory.editor/EditorState.typed|typed(){}[0]
+    final fun writing(): com.ifyou.axonory.editor/EditorState // com.ifyou.axonory.editor/EditorState.writing|writing(){}[0]
+
+    final object Companion { // com.ifyou.axonory.editor/EditorState.Companion|null[0]
+        final fun empty(): com.ifyou.axonory.editor/EditorState // com.ifyou.axonory.editor/EditorState.Companion.empty|empty(){}[0]
+        final fun opened(com.ifyou.axonory.notes/Document): com.ifyou.axonory.editor/EditorState // com.ifyou.axonory.editor/EditorState.Companion.opened|opened(com.ifyou.axonory.notes.Document){}[0]
+    }
+}
+
+final class com.ifyou.axonory.editor/EditorWrites { // com.ifyou.axonory.editor/EditorWrites|null[0]
+    constructor <init>() // com.ifyou.axonory.editor/EditorWrites.<init>|<init>(){}[0]
+
+    final fun begin() // com.ifyou.axonory.editor/EditorWrites.begin|begin(){}[0]
+    final fun checkpoint(com.ifyou.axonory.notes/Document, kotlin/String, kotlin/Boolean): kotlin/Boolean // com.ifyou.axonory.editor/EditorWrites.checkpoint|checkpoint(com.ifyou.axonory.notes.Document;kotlin.String;kotlin.Boolean){}[0]
+    final fun resolve(com.ifyou.axonory.notes/Document, kotlin/String, kotlin/Boolean): com.ifyou.axonory.notes/Outcome // com.ifyou.axonory.editor/EditorWrites.resolve|resolve(com.ifyou.axonory.notes.Document;kotlin.String;kotlin.Boolean){}[0]
+    final fun save(com.ifyou.axonory.notes/Document, kotlin/String): com.ifyou.axonory.notes/Outcome // com.ifyou.axonory.editor/EditorWrites.save|save(com.ifyou.axonory.notes.Document;kotlin.String){}[0]
+    final fun target(com.ifyou.axonory.notes/Document, kotlin/Boolean): com.ifyou.axonory.notes/Document // com.ifyou.axonory.editor/EditorWrites.target|target(com.ifyou.axonory.notes.Document;kotlin.Boolean){}[0]
+}
+
+final class com.ifyou.axonory.editor/SaveFailure { // com.ifyou.axonory.editor/SaveFailure|null[0]
+    constructor <init>(com.ifyou.axonory.notes/SaveReply, kotlin/Boolean) // com.ifyou.axonory.editor/SaveFailure.<init>|<init>(com.ifyou.axonory.notes.SaveReply;kotlin.Boolean){}[0]
+
+    final val draftLeft // com.ifyou.axonory.editor/SaveFailure.draftLeft|{}draftLeft[0]
+        final fun <get-draftLeft>(): kotlin/Boolean // com.ifyou.axonory.editor/SaveFailure.draftLeft.<get-draftLeft>|<get-draftLeft>(){}[0]
+    final val reply // com.ifyou.axonory.editor/SaveFailure.reply|{}reply[0]
+        final fun <get-reply>(): com.ifyou.axonory.notes/SaveReply // com.ifyou.axonory.editor/SaveFailure.reply.<get-reply>|<get-reply>(){}[0]
+
+    final fun component1(): com.ifyou.axonory.notes/SaveReply // com.ifyou.axonory.editor/SaveFailure.component1|component1(){}[0]
+    final fun component2(): kotlin/Boolean // com.ifyou.axonory.editor/SaveFailure.component2|component2(){}[0]
+    final fun copy(com.ifyou.axonory.notes/SaveReply = ..., kotlin/Boolean = ...): com.ifyou.axonory.editor/SaveFailure // com.ifyou.axonory.editor/SaveFailure.copy|copy(com.ifyou.axonory.notes.SaveReply;kotlin.Boolean){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ifyou.axonory.editor/SaveFailure.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ifyou.axonory.editor/SaveFailure.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ifyou.axonory.editor/SaveFailure.toString|toString(){}[0]
+}

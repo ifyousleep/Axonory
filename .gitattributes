@@ -1,2 +1,4 @@
 # Kotlin ABI dumps end with a generated separator.
 core/domain/api/domain.api whitespace=-blank-at-eof
+feature/editor/api/editor.api whitespace=-blank-at-eof
+feature/inbox/api/inbox.api whitespace=-blank-at-eof

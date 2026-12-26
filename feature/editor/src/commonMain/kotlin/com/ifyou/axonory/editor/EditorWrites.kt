@@ -8,33 +8,33 @@ import com.ifyou.axonory.notes.Outcome
  * Only the worker touches this state. A late draft belongs to the revision returned by
  * the operation, even when its completion has not reached the UI yet.
  */
-class EditorWrites {
+public class EditorWrites {
     private var successor: Document? = null
     private var resolved = false
 
     /** Start a queued command, clearing any previous save or conflict decision. */
-    fun begin() {
+    public fun begin() {
         successor = null
         resolved = false
     }
 
-    fun save(document: Document, text: String): Outcome {
+    public fun save(document: Document, text: String): Outcome {
         val result = document.save(text)
         successor = result.document
         return result
     }
 
-    fun resolve(document: Document, text: String, keepMine: Boolean): Outcome {
+    public fun resolve(document: Document, text: String, keepMine: Boolean): Outcome {
         val result = if (keepMine) document.saveCopy(text) else document.acceptDisk()
         successor = result.document
         resolved = result.success
         return result
     }
 
-    fun target(document: Document, duringWrite: Boolean): Document = if (duringWrite) successor ?: document else document
+    public fun target(document: Document, duringWrite: Boolean): Document = if (duringWrite) successor ?: document else document
 
     /** Never restore a discarded draft after a successful conflict decision. */
-    fun checkpoint(document: Document, text: String, duringWrite: Boolean): Boolean {
+    public fun checkpoint(document: Document, text: String, duringWrite: Boolean): Boolean {
         if (duringWrite && resolved) return true
         return target(document, duringWrite).checkpoint(text)
     }

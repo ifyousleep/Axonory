@@ -427,7 +427,7 @@ let composed = "\u{439}"
 let decomposed = "\u{438}\u{306}"
 precondition(composed == decomposed && Exact(composed) != Exact(decomposed))
 precondition(Set([Exact(composed), Exact(decomposed), Exact(composed)]).count == 2)
-let suite = "com.ifyou.axonory.test.place"
+let suite = ProcessInfo.processInfo.environment["AXONORY_TEST_SUITE"] ?? "com.ifyou.axonory.test.place.\(UUID())"
 let settings = UserDefaults(suiteName: suite)!
 defer { settings.removePersistentDomain(forName: suite) }
 let places = [

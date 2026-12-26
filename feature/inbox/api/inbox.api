@@ -1,0 +1,175 @@
+public abstract interface class com/ifyou/axonory/inbox/InboxContext {
+	public abstract fun getBoard ()Lcom/ifyou/axonory/views/Backlog;
+	public abstract fun getPortable ()Z
+	public fun getReceivers ()Ljava/util/List;
+	public abstract fun getScope ()Ljava/lang/String;
+	public fun receiving (Ljava/lang/String;)Lcom/ifyou/axonory/vault/Version;
+}
+
+public final class com/ifyou/axonory/inbox/InboxContext$DefaultImpls {
+	public static fun getReceivers (Lcom/ifyou/axonory/inbox/InboxContext;)Ljava/util/List;
+	public static fun receiving (Lcom/ifyou/axonory/inbox/InboxContext;Ljava/lang/String;)Lcom/ifyou/axonory/vault/Version;
+}
+
+public abstract interface class com/ifyou/axonory/inbox/InboxIntent {
+}
+
+public final class com/ifyou/axonory/inbox/InboxIntent$Capture : com/ifyou/axonory/inbox/InboxIntent {
+	public static final field INSTANCE Lcom/ifyou/axonory/inbox/InboxIntent$Capture;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ifyou/axonory/inbox/InboxIntent$Check : com/ifyou/axonory/inbox/InboxIntent {
+	public static final field INSTANCE Lcom/ifyou/axonory/inbox/InboxIntent$Check;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ifyou/axonory/inbox/InboxIntent$Checked : com/ifyou/axonory/inbox/InboxIntent {
+	public static final field INSTANCE Lcom/ifyou/axonory/inbox/InboxIntent$Checked;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ifyou/axonory/inbox/InboxIntent$Compose : com/ifyou/axonory/inbox/InboxIntent {
+	public fun <init> (Z)V
+	public final fun getOpen ()Z
+}
+
+public final class com/ifyou/axonory/inbox/InboxIntent$Drop : com/ifyou/axonory/inbox/InboxIntent {
+	public static final field INSTANCE Lcom/ifyou/axonory/inbox/InboxIntent$Drop;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ifyou/axonory/inbox/InboxIntent$Edit : com/ifyou/axonory/inbox/InboxIntent {
+	public fun <init> (Ljava/lang/String;Lcom/ifyou/axonory/inbox/Review;)V
+	public final fun getId ()Ljava/lang/String;
+	public final fun getReview ()Lcom/ifyou/axonory/inbox/Review;
+}
+
+public final class com/ifyou/axonory/inbox/InboxIntent$File : com/ifyou/axonory/inbox/InboxIntent {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getId ()Ljava/lang/String;
+}
+
+public final class com/ifyou/axonory/inbox/InboxIntent$GiveUp : com/ifyou/axonory/inbox/InboxIntent {
+	public static final field INSTANCE Lcom/ifyou/axonory/inbox/InboxIntent$GiveUp;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ifyou/axonory/inbox/InboxIntent$Type : com/ifyou/axonory/inbox/InboxIntent {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getText ()Ljava/lang/String;
+}
+
+public abstract interface class com/ifyou/axonory/inbox/InboxLabel {
+}
+
+public final class com/ifyou/axonory/inbox/InboxLabel$Captured : com/ifyou/axonory/inbox/InboxLabel {
+	public static final field INSTANCE Lcom/ifyou/axonory/inbox/InboxLabel$Captured;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ifyou/axonory/inbox/InboxLabel$Filed : com/ifyou/axonory/inbox/InboxLabel {
+	public fun <init> (ZLjava/lang/String;)V
+	public final fun getProject ()Ljava/lang/String;
+	public final fun getTask ()Z
+}
+
+public final class com/ifyou/axonory/inbox/InboxLabel$Uncaptured : com/ifyou/axonory/inbox/InboxLabel {
+	public fun <init> (Z)V
+	public final fun getHidden ()Z
+}
+
+public final class com/ifyou/axonory/inbox/InboxLabel$Unfiled : com/ifyou/axonory/inbox/InboxLabel {
+	public fun <init> (ZZ)V
+	public final fun getGone ()Z
+	public final fun getUnread ()Z
+}
+
+public final class com/ifyou/axonory/inbox/InboxState {
+	public fun <init> ()V
+	public fun <init> (Lcom/ifyou/axonory/inbox/Thought;Ljava/util/Map;Ljava/lang/String;)V
+	public synthetic fun <init> (Lcom/ifyou/axonory/inbox/Thought;Ljava/util/Map;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lcom/ifyou/axonory/inbox/Thought;
+	public final fun component2 ()Ljava/util/Map;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Lcom/ifyou/axonory/inbox/Thought;Ljava/util/Map;Ljava/lang/String;)Lcom/ifyou/axonory/inbox/InboxState;
+	public static synthetic fun copy$default (Lcom/ifyou/axonory/inbox/InboxState;Lcom/ifyou/axonory/inbox/Thought;Ljava/util/Map;Ljava/lang/String;ILjava/lang/Object;)Lcom/ifyou/axonory/inbox/InboxState;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getReceiver ()Ljava/lang/String;
+	public final fun getReviews ()Ljava/util/Map;
+	public final fun getThought ()Lcom/ifyou/axonory/inbox/Thought;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ifyou/axonory/inbox/Review {
+	public fun <init> ()V
+	public fun <init> (Lcom/ifyou/axonory/workflow/Classification;Ljava/lang/String;Ljava/lang/String;Lcom/ifyou/axonory/knowledge/Priority;Ljava/lang/String;)V
+	public synthetic fun <init> (Lcom/ifyou/axonory/workflow/Classification;Ljava/lang/String;Ljava/lang/String;Lcom/ifyou/axonory/knowledge/Priority;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lcom/ifyou/axonory/workflow/Classification;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Lcom/ifyou/axonory/knowledge/Priority;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun copy (Lcom/ifyou/axonory/workflow/Classification;Ljava/lang/String;Ljava/lang/String;Lcom/ifyou/axonory/knowledge/Priority;Ljava/lang/String;)Lcom/ifyou/axonory/inbox/Review;
+	public static synthetic fun copy$default (Lcom/ifyou/axonory/inbox/Review;Lcom/ifyou/axonory/workflow/Classification;Ljava/lang/String;Ljava/lang/String;Lcom/ifyou/axonory/knowledge/Priority;Ljava/lang/String;ILjava/lang/Object;)Lcom/ifyou/axonory/inbox/Review;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getKind ()Lcom/ifyou/axonory/workflow/Classification;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getPriority ()Lcom/ifyou/axonory/knowledge/Priority;
+	public final fun getProject ()Ljava/lang/String;
+	public final fun getTitle ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ifyou/axonory/inbox/Sorting {
+	public fun <init> (Lcom/ifyou/axonory/inbox/InboxContext;Lcom/ifyou/axonory/inbox/InboxState;)V
+	public final fun command (Ljava/lang/String;)Lcom/ifyou/axonory/workflow/Triage;
+	public final fun flaw (Lcom/ifyou/axonory/views/InboxRow;)Lcom/ifyou/axonory/forms/PathFlaw;
+	public final fun name (Lcom/ifyou/axonory/views/InboxRow;)Ljava/lang/String;
+	public final fun review (Ljava/lang/String;)Lcom/ifyou/axonory/inbox/Review;
+}
+
+public final class com/ifyou/axonory/inbox/Thought {
+	public fun <init> ()V
+	public fun <init> (ZLjava/lang/String;Lcom/ifyou/axonory/inbox/Unsent;ZI)V
+	public synthetic fun <init> (ZLjava/lang/String;Lcom/ifyou/axonory/inbox/Unsent;ZIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Z
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Lcom/ifyou/axonory/inbox/Unsent;
+	public final fun component4 ()Z
+	public final fun component5 ()I
+	public final fun copy (ZLjava/lang/String;Lcom/ifyou/axonory/inbox/Unsent;ZI)Lcom/ifyou/axonory/inbox/Thought;
+	public static synthetic fun copy$default (Lcom/ifyou/axonory/inbox/Thought;ZLjava/lang/String;Lcom/ifyou/axonory/inbox/Unsent;ZIILjava/lang/Object;)Lcom/ifyou/axonory/inbox/Thought;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAttempts ()I
+	public final fun getBlank ()Z
+	public final fun getChecking ()Z
+	public final fun getOpen ()Z
+	public final fun getRepeating ()Z
+	public final fun getText ()Ljava/lang/String;
+	public final fun getUnsent ()Lcom/ifyou/axonory/inbox/Unsent;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ifyou/axonory/inbox/Unsent {
+	public fun <init> (Ljava/lang/String;Lcom/ifyou/axonory/views/BoardResult;Z)V
+	public final fun getPresent ()Z
+	public final fun getResult ()Lcom/ifyou/axonory/views/BoardResult;
+	public final fun getText ()Ljava/lang/String;
+}
+

@@ -40,6 +40,8 @@ abstract class CheckBoundariesTask : DefaultTask() {
 
     @get:Input abstract val declaredDependencies: MapProperty<String, Set<String>>
 
+    @get:Input abstract val unregisteredModules: SetProperty<String>
+
     @get:Input abstract val appSourcesMissing: SetProperty<String>
 
     @get:InputFiles
@@ -60,6 +62,21 @@ abstract class CheckBoundariesTask : DefaultTask() {
         val layerMap = allowedLayers.get()
         val problems = mutableListOf<String>()
 
+        for (path in unregisteredModules.get()) problems += "$path has no boundary policy"
+
+        // A cycle in the allowlist would permit mutual dependencies before both edges are used.
+        val checked = mutableSetOf<String>()
+        fun checkPath(path: String, parents: List<String>) {
+            if (path in parents) {
+                problems += "Cyclic module policy: " + (parents + path).joinToString(" -> ")
+            } else if (checked.add(path)) {
+                for (dependency in layerMap.getValue(path)) {
+                    if (dependency in layerMap) checkPath(dependency, parents + path)
+                }
+            }
+        }
+        for (path in layerMap.keys) checkPath(path, emptyList())
+
         for ((path, found) in declaredDependencies.get()) {
             for (extra in found - layerMap.getValue(path)) {
                 problems += "$path must not depend on $extra"
@@ -68,6 +85,7 @@ abstract class CheckBoundariesTask : DefaultTask() {
 
         val wordless = setOf(":core:domain", ":core:application", ":core:presentation", ":feature:editor", ":feature:inbox")
         val words = Regex("\"[^\"\\n]*[а-яёА-ЯЁ]")
+        val platformImport = Regex("""(?m)^\s*import\s+(androidx?|java|javax|platform|kotlinx\.cinterop)\.""")
         val classes = mutableMapOf<String, String>()
         for (file in coreSources.files) {
             val invariant = file.invariantSeparatorsPath
@@ -79,7 +97,9 @@ abstract class CheckBoundariesTask : DefaultTask() {
                 problems += "$modulePath must not have platform code: ${file.name}"
             }
             if (!common) continue
-            if (modulePath in wordless && file.readText().contains(words)) {
+            val source = file.readText()
+            platformImport.find(source)?.let { problems += "$rel has a platform import: ${it.value.trim()}" }
+            if (modulePath in wordless && source.contains(words)) {
                 problems += "$modulePath must not have texts for the user: ${file.name}"
             }
             // Two such files make one JVM class, which breaks the Android build.
@@ -140,6 +160,10 @@ val checkBoundaries = tasks.register<CheckBoundariesTask>("checkBoundaries") {
     description = "Fails when a layer of the core or a screen reaches for something that belongs to another layer."
     rootPath.set(rootDir.absolutePath)
     allowedLayers.set(layers + adapterDependencies)
+    unregisteredModules.set(
+        rootProject.subprojects.filter { it.childProjects.isEmpty() }.map { it.path }.toSet() -
+            layers.keys - adapterDependencies.keys,
+    )
     declaredDependencies.set(
         provider {
             val adapters = adapterDependencies.keys.associateWith { path ->

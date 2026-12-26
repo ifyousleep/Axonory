@@ -3,9 +3,10 @@ import VaultCore
 
 // The window model on the real core. build.sh gives this process its own home and bundle ID.
 let disk = FileManager.default
-let home = URL(fileURLWithPath: ProcessInfo.processInfo.environment["CFFIXED_USER_HOME"]!)
+// Foundation can spell the same temporary directory as either /var or /private/var.
+let home = URL(fileURLWithPath: ProcessInfo.processInfo.environment["CFFIXED_USER_HOME"]!).resolvingSymlinksInPath()
 let support = try disk.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-precondition(support.path.hasPrefix(home.path), "Tests must not touch the real home")
+precondition(support.resolvingSymlinksInPath().path.hasPrefix(home.path + "/"), "Tests must not touch the real home")
 let app = support.appendingPathComponent(Bundle.main.bundleIdentifier!)
 
 /// Stands in for the app itself, which has its own entry point.
