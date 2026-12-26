@@ -29,9 +29,9 @@ private final class PendingDraft: Sendable {
     private let state = OSAllocatedUnfairLock<UncheckedBox<Value>?>(initialState: nil)
     func put(_ next: Value) { state.withLock { $0 = UncheckedBox(value: next) } }
     func take() -> Value? {
-        state.withLock {
-            defer { $0 = nil }
-            return $0?.value
+        state.withLock { pending in
+            defer { pending = nil }
+            return pending?.value
         }
     }
 }
