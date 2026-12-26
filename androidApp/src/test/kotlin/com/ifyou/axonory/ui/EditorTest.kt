@@ -312,7 +312,7 @@ class EditorTest {
         type("Мой текст")
         did { notes.save() }
         assertEquals(session, editor.notes.opened)
-        assertEquals(NoteStatus(), editor.notes.status)
+        assertEquals(NoteStatus.empty(), editor.notes.status)
         assertTrue(editor.notes.card != null)
         assertTrue(file(editor.notes.document!!.version!!.noteId).readText().endsWith("Мой текст"))
         did { notes.edit(session - 1, TextFieldValue("Чужое поле")) }
@@ -382,7 +382,7 @@ class EditorTest {
         assertTrue(editor.notes.status.conflict)
         did { notes.acceptDisk() }
         assertEquals("Другая правка", editor.notes.draft.text)
-        assertEquals(NoteStatus(), editor.notes.status)
+        assertEquals(NoteStatus.empty(), editor.notes.status)
     }
 
     @Test fun removedFileClosesItsEditorAfterTheChoice() {

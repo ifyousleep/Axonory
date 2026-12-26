@@ -1,5 +1,6 @@
 package com.ifyou.axonory.texts
 
+import com.ifyou.axonory.editor.SaveFailure
 import com.ifyou.axonory.forms.PathFlaw
 import com.ifyou.axonory.knowledge.*
 import com.ifyou.axonory.notes.*
@@ -90,7 +91,11 @@ private fun part(title: String, list: List<Problem>) = if (list.isEmpty()) "" el
 
 val OpenNotice.text get() = AxonoryTexts.current.openNotice(this)
 
-val Outcome.message get() = AxonoryTexts.current.saveReply(reply) + if (draftLeft) AxonoryTexts.current.deletedDraftFailed else ""
+private fun saveMessage(reply: SaveReply, draftLeft: Boolean) =
+    AxonoryTexts.current.saveReply(reply) + if (draftLeft) AxonoryTexts.current.deletedDraftFailed else ""
+
+val Outcome.message get() = saveMessage(reply, draftLeft)
+val SaveFailure.message get() = saveMessage(reply, draftLeft)
 
 val STILL_READING: String get() = AxonoryTexts.current.stillReading
 

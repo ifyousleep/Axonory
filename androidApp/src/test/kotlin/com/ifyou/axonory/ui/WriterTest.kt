@@ -198,7 +198,7 @@ class WriterTest {
         threads.show()
         assertEquals(Phase.SAVING, writer.status.phase)
         threads.settle()
-        assertEquals(NoteStatus(), writer.status)
+        assertEquals(NoteStatus.empty(), writer.status)
     }
 
     @Test fun failedSaveKeepsTheTextAsDraft() {
@@ -217,7 +217,7 @@ class WriterTest {
         writer.type(writer.draft.copy(selection = TextRange(2)))
         threads.settle()
         assertEquals(TextRange(2), writer.draft.selection)
-        assertEquals(NoteStatus(), writer.status)
+        assertEquals(NoteStatus.empty(), writer.status)
         assertTrue(drafts.isEmpty())
     }
 
