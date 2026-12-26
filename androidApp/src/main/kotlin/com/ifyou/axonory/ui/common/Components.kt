@@ -68,10 +68,10 @@ internal fun ErrorBanner(text: String, modifier: Modifier = Modifier) {
 @Composable
 internal fun StatusPill(
     text: String,
+    modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.secondaryContainer,
     contentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
     iconRes: Int? = null,
-    modifier: Modifier = Modifier,
 ) {
     Surface(
         modifier = modifier,
@@ -133,8 +133,8 @@ internal fun SectionCard(
 internal fun EmptyState(
     iconRes: Int,
     title: String,
-    subtitle: String? = null,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
 ) {
     Column(
         modifier = modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 36.dp),

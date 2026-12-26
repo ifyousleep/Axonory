@@ -19,7 +19,7 @@ import androidx.navigation3.scene.SceneStrategyScope
 /**
  * Navigation 3 [Scene] rendering the home list on the left (360dp) and the active note editor on the right.
  */
-internal class TwoPaneScene<T : Any>(
+internal data class TwoPaneScene<T : Any>(
     override val key: Any,
     override val previousEntries: List<NavEntry<T>>,
     val listEntry: NavEntry<T>,

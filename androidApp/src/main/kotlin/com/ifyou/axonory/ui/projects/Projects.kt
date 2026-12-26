@@ -322,7 +322,7 @@ private fun NotesPage(editor: Editor, board: Backlog, project: String) {
                 EmptyState(
                     R.drawable.file,
                     stringResource(R.string.projects_no_notes),
-                    if (board.destination != null) stringResource(R.string.projects_no_notes_add).trim() else null,
+                    subtitle = if (board.destination != null) stringResource(R.string.projects_no_notes_add).trim() else null,
                 )
             }
             end()

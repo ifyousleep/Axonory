@@ -45,7 +45,6 @@
     <string name="vault_default_name">Мои заметки</string>
     <string name="vault_choose_cd">Выбрать хранилище</string>
     <string name="vault_new_thought_cd">Новая мысль</string>
-    <string name="vault_select_note_prompt">Выберите заметку в списке</string>
     <string name="vault_files_desc">Все папки и Markdown-файлы</string>
     <string name="vault_trash">Корзина</string>
     <string name="vault_trash_desc">Удалённые заметки, задачи и проекты</string>
