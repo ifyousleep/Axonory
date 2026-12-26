@@ -174,6 +174,23 @@ class ScreenTest {
         )
     }
 
+    /** Both cards of the task are on the screen while one replaces the other. */
+    @Test fun taskMovedToAnotherProjectStaysOpenThere() {
+        openProject()
+        rule.onNode(hasText("Plant cedar") and hasClickAction()).performClick()
+        settle()
+        val before = editor.session.task!!
+        rule.onNode(hasText("Forest") and hasClickAction()).performClick()
+        rule.onNode(hasText("Garden") and hasClickAction()).performClick()
+        settle()
+        val after = editor.session.board!!.note(before.version.noteId)!!
+        assertEquals("Garden", after.project)
+        assertEquals(before.title to before.priority, after.title to after.priority)
+        assertEquals(before.status, after.status)
+        rule.onNodeWithText("Close task").assertIsDisplayed()
+        rule.onNode(hasText("Garden") and hasClickAction()).assertIsDisplayed()
+    }
+
     @Test fun taskCardBackStackNavigatesCardToBacklogToProjects() {
         openProject()
         rule.onNode(hasText("Plant cedar") and hasClickAction()).performClick()

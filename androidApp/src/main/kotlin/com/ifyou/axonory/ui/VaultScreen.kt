@@ -197,7 +197,7 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
                     ProjectScreen(editor, lists, key.projectName)
                 }
                 entry<ScreenKey.TaskCard> { key ->
-                    TaskCardScreen(editor, lists, key.projectName, key.noteId)
+                    TaskCardScreen(editor, key.projectName, key.noteId)
                 }
                 entry<ScreenKey.Review> { key ->
                     ReviewScreen(editor, key.entryId)
