@@ -6,8 +6,8 @@ There is no shared code and no token generator: the domain and application layer
 
 | | Android | macOS |
 | --- | --- | --- |
-| Tokens | `android/designsystem`: `Theme.kt`, `Tokens.kt` | `macosApp/Sources/Axonory/ui/common`: `Colors.swift`, `Tokens.swift` |
-| Components | `android/designsystem`: `Blocks.kt`; with app resources `androidApp/ui/common`: `Components.kt`, `Status.kt` | `macosApp/Sources/Axonory/ui/common`: `Notice.swift`, `Rows.swift`, `Flow.swift` |
+| Tokens | `android/designsystem` (`com.ifyou.axonory.designsystem`): `Theme.kt`, `Tokens.kt` | `macosApp/Sources/Axonory/ui/common`: `Colors.swift`, `Tokens.swift` |
+| Components | `android/designsystem` (`com.ifyou.axonory.designsystem`): `Blocks.kt`; with app resources `androidApp/ui/common`: `Components.kt`, `Status.kt` | `macosApp/Sources/Axonory/ui/common`: `Notice.swift`, `Rows.swift`, `Flow.swift` |
 | Contrast tests | `ThemeTest.kt` | `TintTests.swift` |
 
 ## Colour
@@ -116,7 +116,7 @@ The roles for the coming Markdown view. The editor highlights a part of them tod
 
 ## Screens
 
-Sample vault, Russian interface. The macOS pictures show the list and the work area; the sidebar is the one of the system.
+Historical reference captures below show the Russian interface prior to switching default `Demo`/`Example` fixtures to English-first. Fresh English screenshots are tracked as a release-readiness follow-up. The macOS pictures show the list and the work area; the sidebar is the one of the system.
 
 | | Before | After |
 | --- | --- | --- |
