@@ -3,7 +3,6 @@ package com.ifyou.axonory.storage
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
-import kotlin.test.fail
 
 class NoteTest {
     private class MemoryFile(var disk: String) : NoteFile {

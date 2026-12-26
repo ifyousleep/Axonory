@@ -75,7 +75,7 @@ class FeatureWindow internal constructor(private val window: WindowSteps) {
         val reader = window.reader() ?: return
         val project = now.place?.project
         if (busy) return
-        window.desk.run(Attempt.READ_LISTS, { reader.glance(project)!! }) { result ->
+        window.desk.run(Attempt.READ_LISTS, { checkNotNull(reader.glance(project)) }) { result ->
             window.see(Seen.Accepted(result))
             done(result)
         }
@@ -97,7 +97,7 @@ class FeatureWindow internal constructor(private val window: WindowSteps) {
             val first = scenarios.show(place.project ?: scope, command)
             if (first.captured) scenarios.keepThoughtDraft(null)
             val files = (place.route as? Route.Folder)?.let { runCatching { reader.files(it.path) }.getOrNull() }
-            Triple(first.captured, if (first.board == null) reader.glance(place.project)!! else first, files)
+            Triple(first.captured, if (first.board == null) checkNotNull(reader.glance(place.project)) else first, files)
         }) { (captured, result, files) ->
             if (captured) {
                 scenarios.acknowledgeCapture(command.noteId)

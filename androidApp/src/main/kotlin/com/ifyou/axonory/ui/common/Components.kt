@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -61,7 +60,6 @@ import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.aboveBar
 import com.ifyou.axonory.designsystem.attention
-import com.ifyou.axonory.designsystem.end
 import com.ifyou.axonory.knowledge.Priority
 
 internal val inset = Modifier.padding(horizontal = Space.l)

@@ -57,7 +57,7 @@ internal class Names(private val files: RowFiles, rows: List<Entry> = emptyList(
                 taken = e
             }
         }
-        throw taken!!
+        throw checkNotNull(taken)
     }
 
     /** Different names may become the same one. The later gets a number. */

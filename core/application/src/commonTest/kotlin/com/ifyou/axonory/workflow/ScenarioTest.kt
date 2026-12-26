@@ -8,7 +8,6 @@ import com.ifyou.axonory.knowledge.Property
 import com.ifyou.axonory.knowledge.TaskStatus
 import com.ifyou.axonory.knowledge.cards
 import com.ifyou.axonory.knowledge.knowledgeIndex
-import com.ifyou.axonory.knowledge.projects
 import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.vault.Reason
 import com.ifyou.axonory.vault.Status

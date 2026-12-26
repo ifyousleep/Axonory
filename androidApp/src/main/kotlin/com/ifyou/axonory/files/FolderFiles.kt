@@ -83,7 +83,7 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
         missed.forEach { (key, node) -> follow(key, node) }
         coming = null
         missed.clear()
-        return kept!!.values
+        return checkNotNull(kept).values
     }
 
     private fun prepare() {
@@ -270,7 +270,7 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
                 Status.CONFLICT
             }
         }
-        if (kept != null && leaf !in kept!!) return@watched make()
+        if (kept?.containsKey(leaf) == false) return@watched make()
         try {
             docs.write(key, value)
             Status.OK

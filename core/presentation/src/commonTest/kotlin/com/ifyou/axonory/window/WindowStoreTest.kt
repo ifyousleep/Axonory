@@ -6,7 +6,6 @@ import com.ifyou.axonory.knowledge.TaskStatus
 import com.ifyou.axonory.presentation.Attempt
 import com.ifyou.axonory.workflow.AssignProject
 import com.ifyou.axonory.workflow.ChangeStatus
-import com.ifyou.axonory.workflow.Written
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

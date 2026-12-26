@@ -6,13 +6,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.test.fail
 
 /** The registry is two files: all rows, and what has changed since they were written. */
 class RegistryTest {
     private val disk = WorkingTest.Disk(visible = true)
     private val vault = WorkingVault(disk).also { assertEquals(Status.OK, it.initialize(null).status) }
-    private fun number(name: String) = disk.files[name]!!.lines()[1].split('\t')[3].toInt()
+    private fun number(name: String) = disk.files.getValue(name).lines()[1].split('\t')[3].toInt()
     private fun WorkingVault.paths() = buildSet { assertEquals(Status.OK, scan { add(it.path) }.status) }
     private fun fill(count: Int) = repeat(count) { assertEquals(Status.OK, vault.create("$it.md", "$it").status) }
 
@@ -23,7 +22,7 @@ class RegistryTest {
         assertEquals(1, number("index"))
         fill1("200.md")
         assertEquals(2 to 2, number("index") to number("log"))
-        assertEquals(3, disk.files["log"]!!.lines().size)
+        assertEquals(3, disk.files.getValue("log").lines().size)
         assertEquals(201, WorkingVault(disk).paths().size)
     }
     private fun fill1(path: String) = assertEquals(Status.OK, vault.create(path, path).status)

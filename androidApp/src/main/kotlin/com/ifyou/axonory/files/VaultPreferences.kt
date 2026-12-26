@@ -109,8 +109,9 @@ internal class DataStoreVaultPreferences(private val dataStore: DataStore<Prefer
             }
             val failure = attempt.failure
             val values = attempt.values
-            if (failure != null || values == null) {
-                throw failure ?: IllegalStateException("Vault preferences load did not complete")
+            if (failure != null) throw failure
+            if (values == null) {
+                error("Vault preferences load did not complete")
             }
             cache = values
             isLoaded = true
@@ -181,8 +182,9 @@ internal class DataStoreVaultPreferences(private val dataStore: DataStore<Prefer
                 throw e
             }
             val failure = attempt.failure
-            if (failure != null || !attempt.committed) {
-                throw failure ?: IllegalStateException("Vault preferences write did not complete")
+            if (failure != null) throw failure
+            if (!attempt.committed) {
+                error("Vault preferences write did not complete")
             }
             cache = nextCache
         }

@@ -3,13 +3,11 @@ package com.ifyou.axonory.presentation
 import com.ifyou.axonory.cards.CardStore
 import com.ifyou.axonory.contract.TestWindow
 import com.ifyou.axonory.trash.TrashStore
-import com.ifyou.axonory.window.Go
 import com.ifyou.axonory.window.Place
 import com.ifyou.axonory.window.Route
 import com.ifyou.axonory.window.WindowIntent
 import com.ifyou.axonory.window.WindowLabel
 import com.ifyou.axonory.window.WindowState
-import com.ifyou.axonory.window.without
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull

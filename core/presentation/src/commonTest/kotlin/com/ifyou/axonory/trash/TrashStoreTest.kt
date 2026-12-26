@@ -12,9 +12,6 @@ import com.ifyou.axonory.window.WindowLabel
 import com.ifyou.axonory.window.rows
 import com.ifyou.axonory.window.run
 import com.ifyou.axonory.workflow.ChangeStatus
-import com.ifyou.axonory.workflow.Delete
-import com.ifyou.axonory.workflow.Purge
-import com.ifyou.axonory.workflow.Restore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

@@ -3,7 +3,6 @@ package com.ifyou.axonory.notes
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.vault.DocumentId
 import com.ifyou.axonory.vault.Item
-import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.vault.Problem
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.vault.Version

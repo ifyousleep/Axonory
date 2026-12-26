@@ -151,7 +151,7 @@ class InboxStoreTest {
             // Every next entry takes one step: its title and project are there.
             repeat(3) {
                 val id = window.place?.card!!
-                assertEquals("Полить ёлку" to "Сад", sorting.review(id).let { it.title to it.project })
+                assertEquals("Полить ёлку" to "Сад", sorting.review(id).let { review -> review.title to review.project })
                 assertFalse(sorting.typed(id))
                 send(InboxIntent.File(id))
             }
@@ -516,7 +516,7 @@ class InboxStoreTest {
 
     @Test fun crashBeforeDraftCleanupWhileReadOnlyStillDoesNotReopen() {
         val disk = Disk()
-        var blockDelete = true
+        val blockDelete = true
         val files = object : WorkingFiles by disk {
             override fun put(name: String, expected: String?, value: String?) =
                 if (name == "thought.draft" && value == null && blockDelete) Status.ACCESS else disk.put(name, expected, value)

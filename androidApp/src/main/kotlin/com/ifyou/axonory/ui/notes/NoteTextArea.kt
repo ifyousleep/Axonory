@@ -15,7 +15,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,7 +24,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.key.key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -40,6 +38,7 @@ import com.ifyou.axonory.designsystem.aboveBar
 import com.ifyou.axonory.designsystem.end
 import com.ifyou.axonory.designsystem.proseKeyboard
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 
 @Composable
@@ -83,7 +82,7 @@ internal fun NoteTextArea(notes: NoteController, note: OpenNote, writable: Boole
                 notes.observeEdits(textFieldState)
             }
             LaunchedEffect(Unit) {
-                val first = snapshotFlow { layout.value }.first { it != null }!!
+                val first = snapshotFlow { layout.value }.filterNotNull().first()
                 val anchor = notes.anchor.coerceAtMost(first.layoutInput.text.length)
                 if (anchor > 0) scroll.scrollTo(first.getLineTop(first.getLineForOffset(anchor)).toInt())
                 if (typing || (notes.draft.text.isEmpty() && notes.status.trouble == null)) focus.requestFocus()

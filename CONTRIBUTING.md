@@ -53,7 +53,7 @@ For a faster debug build, use the commands below.
 
 ```sh
 # Gradle boundaries, Detekt, KMP tests (JVM + macOS arm64), Android tests, lint, and debug build
-./gradlew --parallel spotlessCheck checkBoundaries :detekt :shared:allTests :androidApp:testDebugUnitTest :androidApp:lintDebug :androidApp:assembleDebug
+./gradlew --parallel spotlessCheck checkBoundaries :detekt :detektTyped :shared:allTests :androidApp:testDebugUnitTest :androidApp:lintDebug :androidApp:assembleDebug
 
 # macOS app build (Swift 6) + Swift adapter and editor contract tests
 ./macosApp/build.sh test
@@ -77,6 +77,8 @@ Every preview in `androidApp/src/screenshotTest` is a test. It is drawn in the l
 ## Source hygiene and JVM coverage
 
 Run `python3 scripts/format.py` from the repository root to check trailing whitespace and final newlines in tracked Kotlin and Swift files. Use `--write` to normalize them and review the diff, especially multiline literals.
+
+Run `./gradlew --continue :detekt :detektTyped` for static analysis or `./gradlew :core:domain:detektCompilation` for one module. Apply `axonory.kmp.library`, `axonory.android.library` or `axonory.android.application` to each new module and register its boundary policy. Check [ADR 0004](docs/adr/0004-verification.md#detekt-and-kotlin-compilations) for source coverage, reports, existing exceptions and the negative test. New source sets must be covered by an analysis task.
 
 Kotlin and Gradle scripts are formatted with Spotless + ktlint (`1.8.0`, configured via `axonory.spotless` and `.editorconfig`): run `./gradlew spotlessApply` to format and `./gradlew spotlessCheck` to verify. Swift sources are formatted with Apple `swift-format` (`.swift-format`): run `swift format --configuration .swift-format -i -r macosApp/Sources macosApp/Tests` to format and `swift format lint --strict --configuration .swift-format -r macosApp/Sources macosApp/Tests` to verify. Detekt (`config/detekt/detekt.yml`) enforces `naming` (ignoring `@Composable` functions), `WildcardImport`, `BracesOnIfStatements`, `LongMethod`, and `LargeClass` alongside complexity and bug checks.
 

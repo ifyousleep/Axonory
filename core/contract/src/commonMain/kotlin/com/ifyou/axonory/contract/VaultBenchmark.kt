@@ -2,7 +2,6 @@ package com.ifyou.axonory.contract
 
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.knowledge.TaskStatus
-import com.ifyou.axonory.knowledge.projects
 import com.ifyou.axonory.storage.WorkingVault
 import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.views.Backlog

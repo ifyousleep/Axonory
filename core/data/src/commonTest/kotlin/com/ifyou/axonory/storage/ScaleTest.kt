@@ -15,7 +15,6 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.test.fail
 
 /** How much of a large vault one step touches. Counts do not depend on the machine, unlike times. */
 class ScaleTest {
@@ -44,7 +43,7 @@ class ScaleTest {
             touch(name)
         }
         override fun stamps(names: List<String>) =
-            names.filter { it in disk.files }.associateWith { "${changes[it]}:${disk.files[it]!!.length}" }
+            names.filter { it in disk.files }.associateWith { "${changes[it]}:${disk.files.getValue(it).length}" }
         override fun drafts() = disk.files.keys.filter { it.endsWith(".draft") }
         override fun recall() = copy
         override fun remember(data: String) {
@@ -156,7 +155,7 @@ class ScaleTest {
         val shown = board.show(null, null).board!!
         val task = shown.openTasks.first().change
         val name = "/" + task.expected.address.path
-        val edited = disk.files[name]!!.replace("\n---\n", "\n---\r")
+        val edited = disk.files.getValue(name).replace("\n---\n", "\n---\r")
         disk.files[name] = edited
         assertFalse(board.show(shown.project, task).confirmed)
         assertEquals(edited, disk.files[name])
@@ -284,7 +283,7 @@ class ScaleTest {
             override fun load(path: String, binary: Boolean) = ""
         }
         assertEquals(Status.OK, WorkingVault(large).initialize(source).status)
-        assertTrue(large.files["index"]!!.encodeToByteArray().size > 4 * 1024 * 1024)
+        assertTrue(large.files.getValue("index").encodeToByteArray().size > 4 * 1024 * 1024)
         assertEquals(Status.OK, WorkingVault(large).create(folder.joinToString("/") + "/ещё.md", "").status)
     }
 }

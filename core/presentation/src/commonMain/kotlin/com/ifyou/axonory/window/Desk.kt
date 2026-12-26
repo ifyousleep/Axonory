@@ -7,7 +7,6 @@ import com.ifyou.axonory.notes.VaultResult
 import com.ifyou.axonory.presentation.Attempt
 import com.ifyou.axonory.presentation.Queue
 import com.ifyou.axonory.presentation.Then
-import com.ifyou.axonory.presentation.store
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.views.BoardResult
 import com.ifyou.axonory.workflow.NoteStore

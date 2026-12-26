@@ -20,7 +20,6 @@ import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.ui.common.AppIcon
-import com.ifyou.axonory.ui.projects.projects
 import com.ifyou.axonory.ui.tabs
 import com.ifyou.axonory.ui.titleRes
 import com.ifyou.axonory.window.Area

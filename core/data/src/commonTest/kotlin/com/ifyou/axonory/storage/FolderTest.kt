@@ -18,7 +18,6 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.test.fail
 
 /** A vault whose notes are ordinary files in a folder of the user. */
 class FolderTest {
@@ -65,7 +64,7 @@ class FolderTest {
         val private = WorkingTest.Disk()
         WorkingVault(private).initialize(null)
         for (index in listOf(null, "", "a\nb", "a\nSBV3\tfolder\tb\t1", private.files["index"])) assertNull(VaultFolder.identity(index))
-        disk.files["log"] = disk.files["log"]!!.replace("a.md", "b.md")
+        disk.files["log"] = disk.files.getValue("log").replace("a.md", "b.md")
         assertEquals(Status.FAILED, WorkingVault(disk).list("").status)
         assertEquals("text", disk.files["/a.md"])
     }
@@ -148,8 +147,8 @@ class FolderTest {
         assertNotEquals(stale, refused.board!!.openTasks.single().change)
         val fresh = board.show("Сад", null).board!!.openTasks.single().change
         assertEquals(1, board.show("Сад", fresh).board!!.doneTasks.size)
-        assertContains(disk.files["/Полив.md"]!!, "строка")
-        assertContains(disk.files["/Полив.md"]!!, "status: done")
+        assertContains(disk.files.getValue("/Полив.md"), "строка")
+        assertContains(disk.files.getValue("/Полив.md"), "status: done")
     }
 
     @Test fun refusedCommandTellsTheReasonAndKeepsTheLists() {

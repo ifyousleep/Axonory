@@ -381,7 +381,7 @@ class BoardController(private val store: NoteStore) {
         val index = workspace.index
         return when {
             workspace.stopped -> BoardResult(null, BoardReply.PENDING, status)
-            status == Status.OK && before != null && index!!.same(before) && workspace.skipped == skipped -> null
+            status == Status.OK && before != null && checkNotNull(index).same(before) && workspace.skipped == skipped -> null
             else -> read(project, status)
         }
     }

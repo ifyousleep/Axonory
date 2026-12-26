@@ -134,7 +134,7 @@ internal class Saf(private val resolver: ContentResolver, val tree: Uri) : Docs 
     init {
         require(
             tree.authority == "com.android.externalstorage.documents" &&
-                tree == DC.buildTreeDocumentUri(tree.authority!!, root) &&
+                tree == DC.buildTreeDocumentUri(checkNotNull(tree.authority), root) &&
                 root.length > 8 && root.startsWith("primary:") && Paths.validFolder(root.removePrefix("primary:")),
         )
     }
@@ -235,11 +235,12 @@ internal class Saf(private val resolver: ContentResolver, val tree: Uri) : Docs 
             check(out.channel.size() == data.size.toLong())
             if (data.isNotEmpty()) {
                 val checked = runCatching { verifyFd(descriptor.fileDescriptor, data) }
-                if (checked.isSuccess) {
+                val failure = checked.exceptionOrNull()
+                if (failure == null) {
                     verified = true
                     matches = checked.getOrThrow()
-                } else if (checked.exceptionOrNull() !is ErrnoException) {
-                    throw checked.exceptionOrNull()!!
+                } else if (failure !is ErrnoException) {
+                    throw failure
                 }
             }
         }

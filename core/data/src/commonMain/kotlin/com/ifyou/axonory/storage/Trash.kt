@@ -78,7 +78,7 @@ internal class Trash(
         for (row in rows) {
             visit(
                 row.version(files.identity),
-                row.removed!!,
+                checkNotNull(row.removed),
                 read[row.id]?.takeIf {
                     it.hash == row.hash
                 }?.note?.at(row, files.identity),

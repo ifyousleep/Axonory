@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.ifyou.axonory.R
 import com.ifyou.axonory.cards.Asking
-import com.ifyou.axonory.knowledge.projects
 import com.ifyou.axonory.texts.assignHint
 import com.ifyou.axonory.texts.displayTitle
 import com.ifyou.axonory.ui.common.Picker

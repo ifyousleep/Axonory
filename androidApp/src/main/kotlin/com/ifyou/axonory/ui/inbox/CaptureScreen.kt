@@ -21,7 +21,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -67,7 +66,6 @@ import com.ifyou.axonory.designsystem.end
 import com.ifyou.axonory.designsystem.proseKeyboard
 import com.ifyou.axonory.designsystem.reading
 import com.ifyou.axonory.inbox.Thought
-import com.ifyou.axonory.texts.text
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.Lasting
 import com.ifyou.axonory.ui.LocalVisualBusy

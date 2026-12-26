@@ -2,7 +2,6 @@ package com.ifyou.axonory.window
 
 import com.ifyou.axonory.presentation.Attempt
 import com.ifyou.axonory.presentation.run
-import com.ifyou.axonory.presentation.store
 import com.ifyou.axonory.views.BoardController
 
 /** What reads and changes the open vault. Scenarios are missing for the demo. */

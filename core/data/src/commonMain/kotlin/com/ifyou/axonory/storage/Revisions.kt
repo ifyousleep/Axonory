@@ -72,7 +72,7 @@ internal class Revisions(private val files: RowFiles, private val ledger: Ledger
     fun create(id: String, path: String, text: String): VaultResult = attempt {
         require(validId(id) && text.encodeToByteArray(throwOnInvalidSequence = true).size <= NOTE_LIMIT)
         val index = ledger.current()
-        require(Paths.document(files.identity, path) != null)
+        requireNotNull(Paths.document(files.identity, path))
         ensure(index.entries.none { it.id == id })
         val row = Entry(id, uuid(), "md", files.digest(text), "-", path)
         val next = index.replace(row)
@@ -98,7 +98,7 @@ internal class Revisions(private val files: RowFiles, private val ledger: Ledger
         files.ensureOwn(version)
         val index = ledger.current()
         val row = index.find(version)
-        require(Paths.document(files.identity, path) != null)
+        requireNotNull(Paths.document(files.identity, path))
         ensure(files.get(row.draft) == null && path != row.path)
         Names(files, index.entries - row).ensureFree(path)
         val text = files.content(row)

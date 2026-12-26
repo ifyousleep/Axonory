@@ -309,9 +309,9 @@ class FolderFilesTest {
             "children" to docs.count("children"),
             "sync" to docs.count("sync"),
         )
-        assertTrue("close counts: $closeCounts", closeCounts["read"]!! <= 6)
-        assertTrue("close counts: $closeCounts", closeCounts["write"]!! <= 6)
-        assertTrue("close counts: $closeCounts", closeCounts["sync"]!! <= 6)
+        assertTrue("close counts: $closeCounts", closeCounts.getValue("read") <= 6)
+        assertTrue("close counts: $closeCounts", closeCounts.getValue("write") <= 6)
+        assertTrue("close counts: $closeCounts", closeCounts.getValue("sync") <= 6)
         assertEquals("close counts: $closeCounts", 0, closeCounts["find"])
         assertEquals("close counts: $closeCounts", 0, closeCounts["children"])
 
@@ -332,9 +332,9 @@ class FolderFilesTest {
             "children" to docs.count("children"),
             "sync" to docs.count("sync"),
         )
-        assertTrue("priority counts: $prioCounts", prioCounts["read"]!! <= 6)
-        assertTrue("priority counts: $prioCounts", prioCounts["write"]!! <= 6)
-        assertTrue("priority counts: $prioCounts", prioCounts["sync"]!! <= 6)
+        assertTrue("priority counts: $prioCounts", prioCounts.getValue("read") <= 6)
+        assertTrue("priority counts: $prioCounts", prioCounts.getValue("write") <= 6)
+        assertTrue("priority counts: $prioCounts", prioCounts.getValue("sync") <= 6)
         assertEquals("priority counts: $prioCounts", 0, prioCounts["find"])
         assertEquals("priority counts: $prioCounts", 0, prioCounts["children"])
     }

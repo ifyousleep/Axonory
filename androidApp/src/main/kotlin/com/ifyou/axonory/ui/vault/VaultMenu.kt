@@ -38,7 +38,6 @@ import com.ifyou.axonory.ui.common.Heading
 import com.ifyou.axonory.ui.common.Notice
 import com.ifyou.axonory.ui.common.icon
 import com.ifyou.axonory.ui.common.tint
-import com.ifyou.axonory.ui.projects.projects
 import com.ifyou.axonory.window.Area
 
 /** The vaults of this device and what can be done with the open one. */

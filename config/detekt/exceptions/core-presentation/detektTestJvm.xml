@@ -1,0 +1,11 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>StringShouldBeRawString:FeatureWindowTest.kt:FeatureWindowTest$"---\ntype: note\nstatus: inbox\n---\nмысль"</ID>
+    <ID>StringShouldBeRawString:FormStoreTest.kt:FormStoreTest$"---\nproject: Сад\n---\nтекст"</ID>
+    <ID>StringShouldBeRawString:WindowStoreTest.kt:WindowStoreTest$"---\nproject: Сад\n---\nгвозди"</ID>
+    <ID>StringShouldBeRawString:WindowStoreTest.kt:WindowStoreTest$"---\nproject: Сад\n---\nтропа"</ID>
+    <ID>StringShouldBeRawString:WindowStoreTest.kt:WindowStoreTest$"---\nproject: Ящик\n---\nгвозди"</ID>
+  </CurrentIssues>
+</SmellBaseline>

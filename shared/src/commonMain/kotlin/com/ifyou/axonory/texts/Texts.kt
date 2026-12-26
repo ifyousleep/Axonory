@@ -6,7 +6,6 @@ import com.ifyou.axonory.knowledge.FileNames
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.knowledge.NoteKind
 import com.ifyou.axonory.knowledge.TitleFlaw
-import com.ifyou.axonory.knowledge.cards
 import com.ifyou.axonory.notes.OpenNotice
 import com.ifyou.axonory.notes.Outcome
 import com.ifyou.axonory.notes.SaveReply

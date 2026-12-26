@@ -20,7 +20,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Space
-import com.ifyou.axonory.designsystem.path
 import com.ifyou.axonory.notes.Document
 
 @Composable

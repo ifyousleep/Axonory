@@ -94,7 +94,7 @@ public fun IconPlate(accent: Boolean, modifier: Modifier = Modifier, icon: @Comp
 @Preview(name = "Light", showBackground = true)
 @Preview(name = "Dark", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
 @Composable
-private fun DesignSystemBlocksPreview() {
+internal fun DesignSystemBlocksPreview() {
     AxonoryTheme {
         Surface {
             Column(Modifier.padding(Space.l), verticalArrangement = Arrangement.spacedBy(Space.m)) {

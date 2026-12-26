@@ -9,7 +9,7 @@ case "$mode" in
 esac
 if [[ "$mode" != mac ]]; then
     python3 scripts/format.py
-    ./gradlew --continue -Pcoverage verifyCoreCoverage spotlessCheck checkBoundaries :detekt :shared:jvmTest \
+    ./gradlew --continue -Pcoverage verifyCoreCoverage spotlessCheck checkBoundaries :detekt :detektTyped :shared:jvmTest \
         :androidApp:testDebugUnitTest :android:designsystem:lintDebug :android:storage:lintDebug \
         :androidApp:lintDebug :androidApp:assembleRelease
     for module in core/{domain,application,data,presentation} feature/{editor,inbox} shared; do

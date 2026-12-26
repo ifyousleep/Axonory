@@ -43,7 +43,6 @@ import com.ifyou.axonory.ui.common.AppIcon
 import com.ifyou.axonory.ui.common.Banner
 import com.ifyou.axonory.ui.common.RowText
 import com.ifyou.axonory.ui.common.icon
-import com.ifyou.axonory.ui.projects.projects
 
 /** The first launch, and every launch that finds no vault to open. */
 @Composable

@@ -6,7 +6,6 @@ import com.ifyou.axonory.knowledge.Property
 import com.ifyou.axonory.knowledge.Resolution
 import com.ifyou.axonory.knowledge.TaskStatus
 import com.ifyou.axonory.knowledge.WikiLink
-import com.ifyou.axonory.knowledge.projects
 import com.ifyou.axonory.sample.Example
 import com.ifyou.axonory.sample.Sample
 import com.ifyou.axonory.vault.Status
@@ -23,7 +22,6 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.test.fail
 
 class KnowledgeTest {
     private val disk = WorkingTest.Disk()

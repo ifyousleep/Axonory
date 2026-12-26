@@ -82,7 +82,7 @@ internal class MarkdownStore(
         val header = parseHeader(source)?.takeIf { it.values == note.properties } ?: return null
         var text = source
         for ((field, target) in fields) {
-            val current = if (text === source) header else parseHeader(text) ?: return null
+            val current = if (text == source) header else parseHeader(text) ?: return null
             text = current.patch(text, field.key, target) ?: return null
         }
         return text

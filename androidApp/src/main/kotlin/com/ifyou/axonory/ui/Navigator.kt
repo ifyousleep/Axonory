@@ -6,7 +6,6 @@ import com.ifyou.axonory.ui.notes.NoteController
 import com.ifyou.axonory.vault.Item
 import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.window.Area
-import com.ifyou.axonory.window.Go
 import com.ifyou.axonory.window.Pick
 import com.ifyou.axonory.window.Place
 import com.ifyou.axonory.window.Relocated
