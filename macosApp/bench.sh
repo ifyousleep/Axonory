@@ -8,6 +8,6 @@ kind=${BUILD:-Release}
 mkdir -p macosApp/build
 lower=$(tr '[:upper:]' '[:lower:]' <<< "$kind")
 xcrun swiftc -O -target arm64-apple-macos14.0 -F "core/contract/build/bin/macosArm64/${lower}Framework" -framework VaultCore \
-    macosApp/files/{DemoFile,LocalVault,PrivateFiles,FolderFiles}.swift macosApp/ui/{Localize,Place}.swift macosApp/tests/bench/main.swift -o macosApp/build/Bench
+    macosApp/Sources/Axonory/files/{DemoFile,LocalVault,PrivateFiles,FolderFiles}.swift macosApp/Sources/Axonory/ui/{Localize,Place}.swift macosApp/tests/bench/main.swift -o macosApp/build/Bench
 if [[ "$rounds" == 0 ]]; then exit; fi
 for notes in "${@:-1000}"; do macosApp/build/Bench "$notes" "$rounds"; done

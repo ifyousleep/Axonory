@@ -110,7 +110,7 @@ abstract class CheckBoundariesTask : DefaultTask() {
 
         val bypass = Regex("\\b(own|store|browser)[?!]?\\.vault\\b")
         val queues = Regex("\\bExecutors\\.|\\bDispatchQueue\\(label")
-        val writers = setOf("macosApp/ui/Writer.swift")
+        val writers = setOf("macosApp/Sources/Axonory/ui/Writer.swift")
         val commands = Regex("\\bRunsCommands\\b|\\bnotes[?!]*\\.(create|rename)\\(")
         val orders = Regex("\\beditor\\.session\\.(?!home\\()\\w+\\(|\\beditor\\.session\\.(window|desk)\\b")
 
@@ -147,10 +147,9 @@ val androidScreens = fileTree("androidApp/src/main/kotlin") {
     include("**/*.kt", "**/*.swift")
     exclude("**/files/**", "tests/**", "build/**", "Package.swift")
 }
-val macosScreens = fileTree("macosApp") {
-    exclude(".build/**", ".swiftpm/**")
-    include("**/*.kt", "**/*.swift")
-    exclude("**/files/**", "tests/**", "build/**", "Package.swift")
+val macosScreens = fileTree("macosApp/Sources/Axonory") {
+    include("**/*.swift")
+    exclude("**/files/**")
 }
 
 val checkBoundaries = tasks.register<CheckBoundariesTask>("checkBoundaries") {

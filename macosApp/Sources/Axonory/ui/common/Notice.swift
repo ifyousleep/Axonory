@@ -21,3 +21,17 @@ struct Notice<Actions: View>: View {
         .accessibilityElement(children: .contain)
     }
 }
+
+#Preview("Attention & Danger") {
+    VStack(spacing: Space.m) {
+        Notice(title: "File modified on disk", text: "Your text remains in the editor.") {
+            Button("Save Copy") {}
+            Button("Use Disk") {}
+        }
+        Notice(title: "Write failed", text: "Check folder access and retry.", tone: .danger) {
+            Button("Retry") {}
+        }
+    }
+    .padding(Space.l)
+    .frame(width: 420)
+}

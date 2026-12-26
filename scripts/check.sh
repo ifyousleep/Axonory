@@ -8,7 +8,7 @@ python3 scripts/format.py
     :androidApp:lintDebug :androidApp:assembleRelease
 if [[ "$(uname -s)" == Darwin && "$(uname -m)" == arm64 ]]; then
     ./gradlew :core:domain:checkKotlinAbi :shared:macosArm64Test
-    plutil -lint macosApp/Resources/{en,ru}.lproj/Localizable.strings
+    plutil -lint macosApp/Sources/Axonory/Resources/{en,ru}.lproj/Localizable.strings
     ./macosApp/build.sh test
     swift test --package-path macosApp
 else

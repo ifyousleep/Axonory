@@ -55,7 +55,7 @@ jobs:
         run: |
           cd macosApp
           swift package dump-package > /dev/null
-          plutil -lint Resources/en.lproj/Localizable.strings Resources/ru.lproj/Localizable.strings
+          plutil -lint Sources/Axonory/Resources/en.lproj/Localizable.strings Sources/Axonory/Resources/ru.lproj/Localizable.strings
       - name: macOS app (Swift 6) and contract tests
         run: macosApp/build.sh test
       - name: Swift Testing navigation checks

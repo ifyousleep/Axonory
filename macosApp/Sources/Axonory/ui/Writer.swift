@@ -7,6 +7,11 @@ enum Keeping { case settled, writing, written, restored, failed }
 
 private struct DraftError: Error {}
 
+/// Bounded transfer wrapper for crossing the Kotlin/ObjC non-Sendable boundary onto the serial vault queue.
+private struct UncheckedBox<T>: @unchecked Sendable {
+    let value: T
+}
+
 /// Only this queue can touch the Kotlin session, including during synchronous shutdown.
 private final class SerialWrites: @unchecked Sendable {
     private let queue: DispatchQueue
@@ -19,12 +24,11 @@ private final class SerialWrites: @unchecked Sendable {
 }
 
 /** Only the newest draft waits for the disk. Older ones are replaced before they are written. */
-private final class PendingDraft: @unchecked Sendable {
+private final class PendingDraft: Sendable {
     typealias Value = (doc: VaultCore.Document, text: String, revision: Int)
-    private let lock = NSLock()
-    private var value: Value?
-    func put(_ next: Value) { lock.withLock { value = next } }
-    func take() -> Value? { lock.withLock { defer { value = nil }; return value } }
+    private let state = OSAllocatedUnfairLock<UncheckedBox<Value>?>(initialState: nil)
+    func put(_ next: Value) { state.withLock { $0 = UncheckedBox(value: next) } }
+    func take() -> Value? { state.withLock { defer { $0 = nil }; return $0?.value } }
 }
 
 /// Set on one queue and read on another.
@@ -113,6 +117,7 @@ final class Flag: Sendable {
     private let queue: DispatchQueue
     @ObservationIgnored private var revision = 0
     @ObservationIgnored private var strokes = 0
+    @ObservationIgnored private var slowTask: Task<Void, Never>?
 
     /// VoiceOver says it. Tests listen instead.
     @ObservationIgnored var speaks:(String) -> Void = { AccessibilityNotification.Announcement($0).post() }
@@ -130,7 +135,10 @@ final class Flag: Sendable {
         }
     }
 
-    isolated deinit { quitting.map(NotificationCenter.default.removeObserver) }
+    isolated deinit {
+        slowTask?.cancel()
+        quitting.map(NotificationCenter.default.removeObserver)
+    }
 
     func announce(_ text: String) {
         spoken = true
@@ -171,24 +179,29 @@ final class Flag: Sendable {
         parted = false
         revision += 1
         let turn = revision
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            if self.busy, self.revision == turn { self.slow = true }
+        slowTask?.cancel()
+        slowTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled, let self, self.busy, self.revision == turn else { return }
+            self.slow = true
         }
         wanted.up = true
-        nonisolated(unsafe) let run = work
-        nonisolated(unsafe) let onFail = failed
-        nonisolated(unsafe) let onApply = apply
+        let workBox = UncheckedBox(value: work)
+        let failBox = UncheckedBox(value: failed)
+        let applyBox = UncheckedBox(value: apply)
         queue.async {
             self.worker.writes.begin()
-            nonisolated(unsafe) let result = Result { try run() }
+            let resultBox = UncheckedBox(value: Result { try workBox.value() })
             DispatchQueue.main.async {
+                self.slowTask?.cancel()
+                self.slowTask = nil
                 self.busy = false
                 self.slow = false
                 self.saving = false
                 self.capturing = false
                 self.spoken = false
-                switch result {
-                case .success(let value): onApply(value)
+                switch resultBox.value {
+                case .success(let value): applyBox.value(value)
                 case .failure(let error):
                     if error is DraftError {
                         self.lose()
@@ -199,7 +212,7 @@ final class Flag: Sendable {
                     } else {
                         self.message = localized("Check permissions, filename, UTF-8 encoding, and draft. Write not confirmed.")
                     }
-                    onFail()
+                    failBox.value()
                 }
                 if !self.message.isEmpty, !self.spoken { self.announce(self.message) } // the window shows it as text only
                 let next = self.waiting
@@ -224,12 +237,12 @@ final class Flag: Sendable {
         idling = true
         wanted.up = false
         let turn = idles
-        nonisolated(unsafe) let run = work
+        let workBox = UncheckedBox(value: work)
         queue.async { [wanted] in
-            nonisolated(unsafe) let end = run { !wanted.up }
+            let endBox = UncheckedBox(value: workBox.value { !wanted.up })
             DispatchQueue.main.async {
                 self.idling = false
-                if let end, !self.busy, self.idles == turn {
+                if let end = endBox.value, !self.busy, self.idles == turn {
                     self.idler = nil
                     end()
                 }
@@ -249,12 +262,12 @@ final class Flag: Sendable {
     func read<T>(_ work: @escaping () -> T?, apply: @escaping (T) -> Void) {
         let from = vault
         wanted.up = true
-        nonisolated(unsafe) let run = work
-        nonisolated(unsafe) let onApply = apply
+        let workBox = UncheckedBox(value: work)
+        let applyBox = UncheckedBox(value: apply)
         queue.async {
-            nonisolated(unsafe) let found = run()
-            guard let found else { return }
-            DispatchQueue.main.async { if self.vault == from { onApply(found) } }
+            guard let found = workBox.value() else { return }
+            let foundBox = UncheckedBox(value: found)
+            DispatchQueue.main.async { if self.vault == from { applyBox.value(foundBox.value) } }
         }
     }
 
@@ -279,7 +292,7 @@ final class Flag: Sendable {
     func transition<T>(_ work: @escaping () throws -> T, failed: @escaping () -> Void = {},
                        apply: @escaping (T) -> Void) {
         guard !busy else { return }
-        MainActor.assumeIsolated { PlainText.finish() }
+        PlainText.finish()
         // A text without edits and without a draft has nothing to lose, even if the disk is out of reach.
         let old = clean && !stored && keeping == .settled ? nil : doc, text = draft
         var kept = old == nil
@@ -300,7 +313,7 @@ final class Flag: Sendable {
     /// The last chance to write the newest text. Waits for the vault queue, never for the main one,
     /// which may be busy with quitting itself.
     func leave() -> Bool {
-        MainActor.assumeIsolated { PlainText.finish() }
+        PlainText.finish()
         // A clean text may still have a draft on the disk, which would bring the old edits back.
         guard let doc, !clean || saving || stuck || stored || keeping == .writing else { return true }
         let text = draft, late = busy
@@ -374,7 +387,7 @@ final class Flag: Sendable {
     /// Around is read on the queue after the save, applied comes before the window learns about the text.
     func save<T>(around: @escaping () -> T, applied: @escaping (Outcome, T) -> Void) {
         guard !busy else { return }
-        MainActor.assumeIsolated { PlainText.finish() }
+        PlainText.finish()
         guard let doc, !clean, !doc.conflict else { return }
         let text = draft
         saving = true
@@ -402,7 +415,7 @@ final class Flag: Sendable {
     /// One of the two ways out of a conflict. The choice itself decides about the draft.
     func settle<T>(keepMine: Bool, around: @escaping () -> T, applied: @escaping (Outcome, T) -> Void) {
         guard !busy else { return }
-        MainActor.assumeIsolated { PlainText.finish() }
+        PlainText.finish()
         guard let doc else { return }
         let text = draft
         perform({ () -> (Outcome, T) in
