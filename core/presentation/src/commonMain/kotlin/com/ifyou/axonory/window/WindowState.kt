@@ -127,7 +127,7 @@ internal fun Backlog.rows(route: Route, tag: String?): List<String> = when (rout
     Route.Loose -> loose.map { it.version.noteId }
     is Route.Notes -> (if (tag != null && tag in tags) filed(tag).flatMap { it.notes } else about + filed(null).flatMap { it.notes })
         .map { it.version.noteId }
-    else -> (openTasks + doneTasks).map { it.change.expected.noteId }
+    else -> (openTasks + doneTasks).map { it.note.version.noteId }
 }
 
 internal fun WindowState.rows(route: Route): List<String> =

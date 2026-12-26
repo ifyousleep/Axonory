@@ -12,7 +12,7 @@ final class Lists {
     lazy var problems = board?.problems ?? []
     lazy var receivers = (board?.destinations ?? []).compactMap { $0.project.map(Exact.init) }
     lazy var tasks: [(title: String, notes: [KnowledgeNote])] = [(localized("Open"), board?.openTasks ?? []), (localized("Done"), board?.doneTasks ?? [])].map { title, rows in
-        (title, rows.compactMap { self.board?.note(id: $0.change.expected.noteId) })
+        (title, rows.map { $0.note })
     }
     /// Titles that several tasks have.
     lazy var twins = Set(Dictionary(grouping: tasks.flatMap(\.notes).map { Exact($0.displayTitle) }, by: { $0 }).filter { $1.count > 1 }.keys)
