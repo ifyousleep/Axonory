@@ -3,10 +3,10 @@ package com.ifyou.axonory.vault
 import com.ifyou.axonory.knowledge.FileNames
 import com.ifyou.axonory.knowledge.KnowledgeNote
 
-enum class Status { OK, CONFLICT, FAILED, ACCESS }
+public enum class Status { OK, CONFLICT, FAILED, ACCESS }
 
 /** Why a file was refused, left out or renamed. The words for the user belong to the outer layer. */
-enum class Reason {
+public enum class Reason {
     FOLDER_MISSING, FOLDER_UNREADABLE, FILE_MISSING, FILE_UNREADABLE, FILE_CHANGED, HAS_DRAFT, DRAFT_DIFFERS,
     PATH_TAKEN, FILE_EXISTS, BAD_NAME, LONG_NAME, NOT_PORTABLE, CASE_COLLISION, TOO_DEEP,
     NOT_A_FILE, BAD_TEXT, BAD_ATTACHMENT, NOT_COPIED, NOT_EXPORTED, NOT_ERASED,
@@ -16,40 +16,40 @@ enum class Reason {
     STOPPED
 }
 
-data class Problem(val path: String, val reason: Reason, val target: String? = null) {
+public data class Problem(val path: String, val reason: Reason, val target: String? = null) {
     /** For logs and tests only. */
-    override fun toString() = "$path · $reason"
+    override fun toString(): String = "$path · $reason"
 }
 
 @ConsistentCopyVisibility
-data class DocumentId internal constructor(val vault: String, val path: String) {
-    val folder get() = path.substringBeforeLast('/', "")
-    val name get() = path.substringAfterLast('/')
-    val directoryKey get() = Paths.directoryKey(vault, folder)
-    val draftName get() = name.encodeToByteArray().toHexString() + ".draft"
+public data class DocumentId internal constructor(val vault: String, val path: String) {
+    public val folder: String get() = path.substringBeforeLast('/', "")
+    public val name: String get() = path.substringAfterLast('/')
+    public val directoryKey: String get() = Paths.directoryKey(vault, folder)
+    public val draftName: String get() = name.encodeToByteArray().toHexString() + ".draft"
 }
 
 /** Unsupported marks links and special files, which an import skips and reports.
  * The note is null when it could not be read or described. Its links are left out. */
-class Item(
-    val name: String, val directory: Boolean, val hasDraft: Boolean = false, val unsupported: Boolean = false,
-    val note: KnowledgeNote? = null
+public class Item(
+    public val name: String, public val directory: Boolean, public val hasDraft: Boolean = false, public val unsupported: Boolean = false,
+    public val note: KnowledgeNote? = null
 ) {
     /** What a note calls itself, null when it has nothing but a technical name. */
-    val heading get() = if (directory) null else if (note == null) FileNames.readable(name) else note.heading
+    public val heading: String? get() = if (directory) null else if (note == null) FileNames.readable(name) else note.heading
 }
 
-object Paths {
-    fun directoryKey(vault: String, folder: String) = "${vault.length}:$vault$folder"
+public object Paths {
+    public fun directoryKey(vault: String, folder: String): String = "${vault.length}:$vault$folder"
 
-    fun validName(name: String): Boolean =
+    public fun validName(name: String): Boolean =
         name.isNotBlank() && name != "." && name != ".." &&
             name.none { it.isISOControl() || it == '/' || it == '\\' } &&
             name.encodeToByteArray().decodeToString() == name
 
-    fun validFolder(path: String) = path.isEmpty() || path.split('/').all(::validName)
+    public fun validFolder(path: String): Boolean = path.isEmpty() || path.split('/').all(::validName)
 
-    fun document(vault: String, path: String): DocumentId? {
+    public fun document(vault: String, path: String): DocumentId? {
         val name = path.substringAfterLast('/')
         val invalidRoot = vault.isBlank() || !validFolder(path)
         val invalidFile = !name.endsWith(".md", true) || name.encodeToByteArray().size > 120 || path.count { it == '/' } >= 64
@@ -57,16 +57,16 @@ object Paths {
         return DocumentId(vault, path)
     }
 
-    fun child(folder: String, name: String) = if (folder.isEmpty()) name else "$folder/$name"
-    fun parent(path: String) = path.substringBeforeLast('/', "")
+    public fun child(folder: String, name: String): String = if (folder.isEmpty()) name else "$folder/$name"
+    public fun parent(path: String): String = path.substringBeforeLast('/', "")
 
-    fun fromDraft(filename: String): String? = runCatching {
+    public fun fromDraft(filename: String): String? = runCatching {
         if (!filename.endsWith(".draft")) return null
         filename.removeSuffix(".draft").hexToByteArray().decodeToString(throwOnInvalidSequence = true)
             .takeIf { validName(it) && it.endsWith(".md", true) }
     }.getOrNull()
 
-    fun listing(entries: List<Item>, drafts: List<String>): List<Item>? {
+    public fun listing(entries: List<Item>, drafts: List<String>): List<Item>? {
         val names = entries.map { it.name.lowercase() }
         if (names.distinct().size != names.size) return null
         val files = entries.filter { validName(it.name) && (it.directory || it.name.endsWith(".md", true)) }
@@ -81,12 +81,12 @@ object Paths {
 }
 
 /** Names in a folder that other programs and systems see too. */
-object FolderNames {
+public object FolderNames {
     /** Names that every supported system keeps as they are. Hidden names are left to the system and the service folder. */
-    fun valid(name: String) = Paths.validName(name) && portable(name) == name
+    public fun valid(name: String): Boolean = Paths.validName(name) && portable(name) == name
 
     /** The closest name that a visible vault accepts. */
-    fun portable(name: String): String {
+    public fun portable(name: String): String {
         val clean = name.map { if (it in "\"*/:<>?\\|" || it.isISOControl()) '-' else it }.joinToString("").trim()
         val end = clean.trimEnd('.', ' ')
         return (if (end.length < clean.length) end + "-".repeat(clean.length - end.length) else clean)
@@ -94,4 +94,4 @@ object FolderNames {
     }
 }
 
-data class Version(val address: DocumentId, val noteId: String, val revision: String)
+public data class Version(val address: DocumentId, val noteId: String, val revision: String)

@@ -63,3 +63,7 @@ Run `python3 scripts/format.py` from the repository root to check trailing white
 Run `./gradlew -Pcoverage coreCoverage` to produce per-module JaCoCo HTML and XML under `build/reports/jacoco/coreCoverage/`. CI uploads these reports. Each report counts only the module's own JVM tests. It excludes coverage from downstream modules, native tests and Android tests.
 
 Initial line coverage on 2026-12-26 was 92/157 for domain, 446/524 for application, 1340/1370 for data, 1149/1219 for presentation and 226/392 for shared.
+
+## Domain API review
+
+The domain module uses strict Kotlin explicit API mode. On Apple Silicon run `./gradlew :core:domain:checkKotlinAbi` to compare JVM and Kotlin/Native signatures with `core/domain/api`. For intentional public changes run `./gradlew :core:domain:updateKotlinAbi`, review both generated diffs and include them with the change. The macOS CI job checks both targets.

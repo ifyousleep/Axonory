@@ -49,7 +49,7 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
       - name: Core tests on Apple Silicon
-        run: ./gradlew --parallel :shared:macosArm64Test
+        run: ./gradlew --parallel :core:domain:checkKotlinAbi :shared:macosArm64Test
       - name: Validate SwiftPM manifest and localization tables
         run: |
           cd macosApp
