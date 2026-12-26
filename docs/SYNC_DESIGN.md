@@ -1,6 +1,8 @@
 # Self-Hosted Sync Design
 
-> **Status:** Design document. No sync code or network dependencies exist yet.
+> **Status:** Design document with a tested, internal KMP comparison model in [Reconciliation.kt](../core/application/src/commonMain/kotlin/com/ifyou/axonory/sync/Reconciliation.kt). No network client, server, background sync or storage migration is active.
+
+The caller must validate the server cursor before comparing revisions. A changed epoch, different vault or lower sequence requires full reconciliation. Normalize remote addresses to the local vault identity first. Read snapshots on the writer queue and recheck versions before any future write. An unexpectedly missing local file or an unsaved draft blocks automatic action. An explicit tombstone participates in comparison like any other revision. A merge decision requests conflict handling and never authorizes an overwrite.
 
 ## Summary
 
