@@ -1,22 +1,40 @@
 package com.ifyou.axonory.cards
 
-import com.ifyou.axonory.knowledge.*
-import com.ifyou.axonory.presentation.*
+import com.ifyou.axonory.knowledge.KnowledgeNote
+import com.ifyou.axonory.knowledge.NoteKind
+import com.ifyou.axonory.knowledge.Priority
+import com.ifyou.axonory.knowledge.TaskStatus
+import com.ifyou.axonory.knowledge.projects
+import com.ifyou.axonory.presentation.Attempt
+import com.ifyou.axonory.presentation.Feature
+import com.ifyou.axonory.presentation.run
+import com.ifyou.axonory.presentation.store
 import com.ifyou.axonory.vault.Version
-import com.ifyou.axonory.views.*
-import com.ifyou.axonory.window.*
-import com.ifyou.axonory.workflow.*
+import com.ifyou.axonory.views.Backlog
+import com.ifyou.axonory.views.BoardResult
+import com.ifyou.axonory.window.Blame
+import com.ifyou.axonory.window.Column
+import com.ifyou.axonory.window.Pick
+import com.ifyou.axonory.window.Place
+import com.ifyou.axonory.window.Relocated
+import com.ifyou.axonory.window.Route
+import com.ifyou.axonory.window.Seen
+import com.ifyou.axonory.window.VaultSteps
+import com.ifyou.axonory.window.WindowState
+import com.ifyou.axonory.window.WindowSteps
+import com.ifyou.axonory.window.WindowStore
+import com.ifyou.axonory.window.above
+import com.ifyou.axonory.window.without
+import com.ifyou.axonory.workflow.AssignProject
+import com.ifyou.axonory.workflow.ChangePriority
+import com.ifyou.axonory.workflow.ChangeStatus
+import com.ifyou.axonory.workflow.WorkflowCommand
 
 /** The question which project a note belongs to. */
 class Asking(val note: KnowledgeNote, val board: Backlog)
 
 /** Unconfirmed card edits shown immediately while the single writer commits them in order. */
-data class PendingCard(
-    val id: String,
-    val status: TaskStatus? = null,
-    val priority: Priority? = null,
-    val project: String? = null,
-) {
+data class PendingCard(val id: String, val status: TaskStatus? = null, val priority: Priority? = null, val project: String? = null) {
     val active: Boolean get() = status != null || priority != null || project != null
 }
 
@@ -25,8 +43,10 @@ data class CardState(val asking: Asking? = null, val pending: PendingCard? = nul
 sealed interface CardIntent {
     class Status(val note: KnowledgeNote, val status: TaskStatus) : CardIntent
     class Urgency(val note: KnowledgeNote, val priority: Priority) : CardIntent
+
     /** The same command for the card, the menus and a drop on a project. */
     class Assign(val id: String, val project: String) : CardIntent
+
     /** The projects are read before the question. */
     class Ask(val version: Version) : CardIntent
     data object Keep : CardIntent
@@ -34,32 +54,37 @@ sealed interface CardIntent {
 
 sealed interface CardLabel {
     data object Saved : CardLabel
+
     /** Blamed: the reason stands on the card itself. */
     class Unsaved(val blamed: Boolean) : CardLabel
+
     /** Told in words because the note did not leave a list. */
     class Assigned(val project: String, val bare: Boolean) : CardLabel
     data object Unassigned : CardLabel
     class Read(val result: BoardResult) : CardLabel
+
     /** The note is not the one that the user has seen. */
     data object Changed : CardLabel
 }
 
 /** Tasks and the projects that take them. */
-class CardStore private constructor(internal val steps: CardSteps) : Feature<CardIntent, CardState, CardLabel>(
-    store("Cards", CardState(), { steps }) { message ->
-        when (message) {
-            is CardMessage.Asked -> copy(asking = message.asking)
-            is CardMessage.Pending -> copy(pending = message.pending)
-            CardMessage.Reset -> CardState()
-        }
-    }
-) {
+class CardStore private constructor(internal val steps: CardSteps) :
+    Feature<CardIntent, CardState, CardLabel>(
+        store("Cards", CardState(), { steps }) { message ->
+            when (message) {
+                is CardMessage.Asked -> copy(asking = message.asking)
+                is CardMessage.Pending -> copy(pending = message.pending)
+                CardMessage.Reset -> CardState()
+            }
+        },
+    ) {
     constructor(window: WindowStore) : this(CardSteps(window.steps))
 }
 
 internal sealed interface CardMessage {
     /** Null takes the question away. */
     class Asked(val asking: Asking?) : CardMessage
+
     /** Null clears unconfirmed pending edits. */
     class Pending(val pending: PendingCard?) : CardMessage
     data object Reset : CardMessage
@@ -80,12 +105,16 @@ internal class CardSteps(window: WindowSteps) : VaultSteps<CardIntent, CardState
 
     override fun executeIntent(intent: CardIntent) = when (intent) {
         is CardIntent.Status -> onStatus(intent.note, intent.status)
+
         is CardIntent.Urgency -> onUrgency(intent.note, intent.priority)
+
         is CardIntent.Assign -> {
             dispatch(CardMessage.Asked(null))
             assign(intent.id, intent.project)
         }
+
         is CardIntent.Ask -> ask(intent.version)
+
         CardIntent.Keep -> dispatch(CardMessage.Asked(null))
     }
 
@@ -101,9 +130,7 @@ internal class CardSteps(window: WindowSteps) : VaultSteps<CardIntent, CardState
         if (note.priority != priority) change(note, ChangePriority(note.version, priority), pending = PendingCard(id, priority = priority))
     }
 
-    private fun enqueue(
-        id: String, status: TaskStatus? = null, priority: Priority? = null, project: String? = null, to: Place? = null
-    ) {
+    private fun enqueue(id: String, status: TaskStatus? = null, priority: Priority? = null, project: String? = null, to: Place? = null) {
         val base = queued?.takeIf { it.id == id } ?: PendingCard(id)
         queued = base.copy(
             status = status ?: base.status,
@@ -163,11 +190,14 @@ internal class CardSteps(window: WindowSteps) : VaultSteps<CardIntent, CardState
         val task = note.kind == NoteKind.TASK
         when {
             !columns -> if (!task || explicit != null) publish(CardLabel.Assigned(project, note.bare))
+
             // In a folder the file stays where it is.
             origin.route is Route.Folder -> publish(CardLabel.Assigned(project, note.bare))
+
             // A list is gone together with its last row, unless it is a project with a description.
             window.now.place?.route != origin.route ->
                 window.go(Place(if (task) Route.Project(project) else Route.Notes(project), Pick.Card(id)), Column.LIST)
+
             else -> {
                 window.see(Seen.Told(Relocated(id, project, task, note.bare)))
                 window.focus(Column.LIST)
@@ -187,12 +217,15 @@ internal class CardSteps(window: WindowSteps) : VaultSteps<CardIntent, CardState
                 if (queued == null) queuedPlace = null
                 change(fresh, ChangeStatus(fresh.version, next.status), pending = PendingCard(id, status = next.status))
             }
+
             next.priority != null && fresh.priority != next.priority -> {
                 queued = next.copy(priority = null).takeIf { it.active }
                 if (queued == null) queuedPlace = null
                 change(fresh, ChangePriority(fresh.version, next.priority), pending = PendingCard(id, priority = next.priority))
             }
+
             next.project != null && fresh.project != next.project -> drainProject(fresh, next.project, to)
+
             else -> clearPending()
         }
     }
@@ -217,7 +250,11 @@ internal class CardSteps(window: WindowSteps) : VaultSteps<CardIntent, CardState
     }
 
     private fun change(
-        note: KnowledgeNote, command: WorkflowCommand, to: Place? = null, pending: PendingCard? = null, done: () -> Unit = {}
+        note: KnowledgeNote,
+        command: WorkflowCommand,
+        to: Place? = null,
+        pending: PendingCard? = null,
+        done: () -> Unit = {},
     ) {
         if (desk.busy) return clearPending()
         val id = note.version.noteId
@@ -227,7 +264,10 @@ internal class CardSteps(window: WindowSteps) : VaultSteps<CardIntent, CardState
         window.see(Seen.Blamed(null))
         window.quiet()
         window.commands.run(
-            command, to, if (command is AssignProject) Attempt.ASSIGN else Attempt.CHANGE, stays = !window.now.columns,
+            command,
+            to,
+            if (command is AssignProject) Attempt.ASSIGN else Attempt.CHANGE,
+            stays = !window.now.columns,
             // A refusal only means that nothing was confirmed. The lists may show that the file was written after all.
             proof = { project != null && it.note(id)?.project == project },
             failed = { clearPending() },

@@ -1,23 +1,44 @@
 package com.ifyou.axonory.contract
 
-import com.ifyou.axonory.knowledge.*
-import com.ifyou.axonory.vault.*
-import com.ifyou.axonory.workflow.*
+import com.ifyou.axonory.knowledge.KnowledgeNote
+import com.ifyou.axonory.knowledge.Property
+import com.ifyou.axonory.knowledge.leadLine
+import com.ifyou.axonory.vault.Paths
+import com.ifyou.axonory.vault.Problem
+import com.ifyou.axonory.vault.Reason
+import com.ifyou.axonory.vault.Status
+import com.ifyou.axonory.vault.Version
+import com.ifyou.axonory.vault.nfc
+import com.ifyou.axonory.workflow.NewNote
+import com.ifyou.axonory.workflow.NoteField
+import com.ifyou.axonory.workflow.NoteStore
+import com.ifyou.axonory.workflow.Scan
+import com.ifyou.axonory.workflow.Written
 
 /** Notes in memory, without files and without Markdown. */
 class MemoryStore : NoteStore {
     override val identity = "memory"
     val notes = linkedMapOf<String, KnowledgeNote>()
     val bin = linkedMapOf<String, KnowledgeNote>()
+
     /** Refuses a step before anything changes. */
     var refuse: (path: String) -> Status? = { null }
     private var clock = 0L
 
     private fun version(id: String, path: String) = Version(Paths.document(identity, path)!!, id, (++clock).toString())
     private fun taken(path: String) = notes.values.any { nfc(it.path).lowercase() == nfc(path).lowercase() }
-    private fun put(id: String, path: String, fields: Map<String, String>, preview: String?, lead: String? = preview?.let(::leadLine)) = Written(Status.OK,
-        KnowledgeNote(version(id, path), fields.mapValues { Property.Scalar(it.value) }, false, emptyList(),
-            preview.takeIf { fields["type"] == "note" && fields["status"] == "inbox" }, lead).also { notes[id] = it })
+    private fun put(id: String, path: String, fields: Map<String, String>, preview: String?, lead: String? = preview?.let(::leadLine)) =
+        Written(
+            Status.OK,
+            KnowledgeNote(
+                version(id, path),
+                fields.mapValues { Property.Scalar(it.value) },
+                false,
+                emptyList(),
+                preview.takeIf { fields["type"] == "note" && fields["status"] == "inbox" },
+                lead,
+            ).also { notes[id] = it },
+        )
 
     override fun recall(visit: (KnowledgeNote) -> Unit) = refuse("") == null && scan(null, visit).status == Status.OK
     override fun scan(watch: ((Int, Int) -> Boolean)?, visit: (KnowledgeNote) -> Unit): Scan {
@@ -46,10 +67,32 @@ class MemoryStore : NoteStore {
         if (noteId in notes || noteId in bin || taken(path)) return Written(Status.CONFLICT)
         return when (content) {
             is NewNote.Project -> put(noteId, path, mapOf("type" to "project", "project" to content.name), null)
-            is NewNote.Task -> put(noteId, path, mapOf("type" to "task", "title" to content.title,
-                "project" to content.project, "status" to "open", "priority" to content.priority.token), null)
-            is NewNote.Filed -> put(noteId, path, mapOf("type" to "note", "title" to content.title,
-                "project" to content.project, "status" to "filed"), content.title)
+
+            is NewNote.Task -> put(
+                noteId,
+                path,
+                mapOf(
+                    "type" to "task",
+                    "title" to content.title,
+                    "project" to content.project,
+                    "status" to "open",
+                    "priority" to content.priority.token,
+                ),
+                null,
+            )
+
+            is NewNote.Filed -> put(
+                noteId,
+                path,
+                mapOf(
+                    "type" to "note",
+                    "title" to content.title,
+                    "project" to content.project,
+                    "status" to "filed",
+                ),
+                content.title,
+            )
+
             is NewNote.Thought -> put(noteId, path, mapOf("type" to "note", "status" to "inbox"), content.text)
         }
     }

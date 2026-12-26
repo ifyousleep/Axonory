@@ -48,9 +48,7 @@ internal data class TwoPaneScene<T : Any>(
 }
 
 /** Activates [TwoPaneScene] when [enabled] is true and the last two entries are list + detail panes. */
-internal class TwoPaneSceneStrategy<T : Any>(
-    private val enabled: Boolean,
-) : SceneStrategy<T> {
+internal class TwoPaneSceneStrategy<T : Any>(private val enabled: Boolean) : SceneStrategy<T> {
     override fun SceneStrategyScope<T>.calculateScene(entries: List<NavEntry<T>>): Scene<T>? {
         if (!enabled || entries.size < 2) return null
         val listEntry = entries[entries.lastIndex - 1]

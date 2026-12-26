@@ -1,22 +1,33 @@
 package com.ifyou.axonory.files
 
-import com.ifyou.axonory.android.storage.DemoFile
-
 import android.content.ContentResolver
 import android.database.Cursor
 import android.net.Uri
-import android.provider.DocumentsContract as DC
-import android.provider.DocumentsContract.Document as D
 import android.system.ErrnoException
 import android.system.Os
-import com.ifyou.axonory.notes.*
-import com.ifyou.axonory.storage.*
-import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.android.storage.DemoFile
+import com.ifyou.axonory.notes.Document
+import com.ifyou.axonory.notes.Notes
+import com.ifyou.axonory.notes.VaultResult
+import com.ifyou.axonory.storage.ExportTarget
+import com.ifyou.axonory.storage.FileValue
+import com.ifyou.axonory.storage.ImportSource
+import com.ifyou.axonory.storage.Note
+import com.ifyou.axonory.storage.StoredDocument
+import com.ifyou.axonory.storage.Vault
+import com.ifyou.axonory.storage.VaultFolder
+import com.ifyou.axonory.vault.DocumentId
+import com.ifyou.axonory.vault.Item
+import com.ifyou.axonory.vault.Paths
+import com.ifyou.axonory.vault.Status
+import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.window.Browser
 import java.io.File
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.Base64
+import android.provider.DocumentsContract as DC
+import android.provider.DocumentsContract.Document as D
 
 private fun folderFor(root: File, directoryKey: String): File {
     val key = MessageDigest.getInstance("SHA-256").digest(directoryKey.encodeToByteArray()).toHexString()
@@ -36,7 +47,9 @@ private class PlainNotes(private val files: Storage) : Notes {
     override fun rename(version: Version, path: String) = refused
 }
 
-abstract class Storage(private val drafts: File, final override val identity: String) : Vault, Browser {
+abstract class Storage(private val drafts: File, final override val identity: String) :
+    Vault,
+    Browser {
     final override val key get() = identity
     final override val notes: Notes = PlainNotes(this)
     final override val portable get() = false
@@ -91,8 +104,7 @@ class Demo(private val root: File, drafts: File) : Storage(drafts, "demo") {
 
     override fun read(id: DocumentId) = file(id).diskText()
     override fun replace(id: DocumentId, base: Note, text: String) = file(id).replace(base, text)
-    override fun createCopy(id: DocumentId, text: String, conflict: Boolean) =
-        runCatching { file(id).conflictCopy(text).name }.getOrNull()
+    override fun createCopy(id: DocumentId, text: String, conflict: Boolean) = runCatching { file(id).conflictCopy(text).name }.getOrNull()
 }
 
 internal class Node(val name: String, val key: String, val directory: Boolean, val flags: Int = -1, val stamp: Stamp? = null)
@@ -105,8 +117,10 @@ internal interface Docs {
     fun children(parent: String): List<Node>
     fun find(key: String): Node
     fun read(key: String): ByteArray
+
     /** Never overwrites. Null data makes a directory. The provider may choose another name, so check the result. */
     fun create(parent: String, name: String, data: ByteArray?): Node
+
     /** In place, so a stop may leave a part of the data. The document must exist. */
     fun write(key: String, data: ByteArray, sync: Boolean = true)
     fun rename(key: String, name: String): Node
@@ -118,17 +132,25 @@ internal class Saf(private val resolver: ContentResolver, val tree: Uri) : Docs 
     val root: String = DC.getTreeDocumentId(tree)
 
     init {
-        require(tree.authority == "com.android.externalstorage.documents" &&
-            tree == DC.buildTreeDocumentUri(tree.authority!!, root) &&
-            root.length > 8 && root.startsWith("primary:") && Paths.validFolder(root.removePrefix("primary:")))
+        require(
+            tree.authority == "com.android.externalstorage.documents" &&
+                tree == DC.buildTreeDocumentUri(tree.authority!!, root) &&
+                root.length > 8 && root.startsWith("primary:") && Paths.validFolder(root.removePrefix("primary:")),
+        )
     }
 
     private fun uri(key: String) = DC.buildDocumentUriUsingTree(tree, key)
 
     override fun children(parent: String): List<Node> {
         val rows = mutableListOf<Node>()
-        val columns = arrayOf(D.COLUMN_DISPLAY_NAME, D.COLUMN_DOCUMENT_ID, D.COLUMN_MIME_TYPE, D.COLUMN_FLAGS,
-            D.COLUMN_LAST_MODIFIED, D.COLUMN_SIZE)
+        val columns = arrayOf(
+            D.COLUMN_DISPLAY_NAME,
+            D.COLUMN_DOCUMENT_ID,
+            D.COLUMN_MIME_TYPE,
+            D.COLUMN_FLAGS,
+            D.COLUMN_LAST_MODIFIED,
+            D.COLUMN_SIZE,
+        )
         val query = DC.buildChildDocumentsUriUsingTree(tree, parent)
         checkNotNull(resolver.query(query, columns, null, null, null)).use { cursor ->
             while (cursor.moveToNext()) {
@@ -136,16 +158,20 @@ internal class Saf(private val resolver: ContentResolver, val tree: Uri) : Docs 
                 val key = cursor.getString(1)
                 // A folder of the user may hold any names. Whoever needs a file checks its name.
                 check(key == "$parent/$name")
-                rows += Node(name, key, cursor.getString(2) == D.MIME_TYPE_DIR, cursor.getInt(3),
-                    cursor.stamp(4))
+                rows += Node(
+                    name,
+                    key,
+                    cursor.getString(2) == D.MIME_TYPE_DIR,
+                    cursor.getInt(3),
+                    cursor.stamp(4),
+                )
             }
             check(!cursor.extras.getBoolean(DC.EXTRA_LOADING) && !cursor.extras.containsKey(DC.EXTRA_ERROR))
         }
         return rows
     }
 
-    private fun Cursor.stamp(column: Int) =
-        if (isNull(column) || isNull(column + 1)) null else Stamp(getLong(column), getLong(column + 1))
+    private fun Cursor.stamp(column: Int) = if (isNull(column) || isNull(column + 1)) null else Stamp(getLong(column), getLong(column + 1))
 
     override fun read(key: String): ByteArray = checkNotNull(resolver.openInputStream(uri(key))).use { input ->
         val output = java.io.ByteArrayOutputStream()
@@ -185,8 +211,10 @@ internal class Saf(private val resolver: ContentResolver, val tree: Uri) : Docs 
             }
         }
         val node = find(key)
-        check(document == uri(key) && Paths.validName(node.name) && key == "$parent/${node.name}" &&
-            node.directory == (data == null))
+        check(
+            document == uri(key) && Paths.validName(node.name) && key == "$parent/${node.name}" &&
+                node.directory == (data == null),
+        )
         if (data != null) {
             check(node.flags and D.FLAG_SUPPORTS_WRITE != 0 && read(key).isEmpty())
             writeFd(key, data, sync = true, expectEmpty = false)
@@ -253,15 +281,19 @@ internal class Saf(private val resolver: ContentResolver, val tree: Uri) : Docs 
     override fun delete(key: String) = check(DC.deleteDocument(resolver, uri(key)))
 }
 
-class Tree(resolver: ContentResolver, val tree: Uri, private val drafts: File) : ImportSource, ExportTarget {
+class Tree(resolver: ContentResolver, val tree: Uri, private val drafts: File) :
+    ImportSource,
+    ExportTarget {
     private val docs = Saf(resolver, tree)
 
     // One instance serves one import or export, so a listing is requested only once per folder.
     private val listings = mutableMapOf<String, Map<String, Node>>()
+
     /** Folders by their paths, once found. */
     private val folders = mutableMapOf("" to docs.root)
     private val created = mutableMapOf("" to docs.root)
     private val writable = mutableMapOf<String, Boolean>()
+
     /** Exported entries whose names the provider had to change, for example because of a question mark. */
     val renamed = mutableListOf<String>()
 
@@ -289,8 +321,11 @@ class Tree(resolver: ContentResolver, val tree: Uri, private val drafts: File) :
         val parent = folder(Paths.parent(path))
         val node = checkNotNull(children(parent)[path.substringAfterLast('/')]?.takeIf { !it.directory })
         val bytes = docs.read(node.key)
-        return if (binary) Base64.getEncoder().encodeToString(bytes)
-        else bytes.decodeToString(throwOnInvalidSequence = true)
+        return if (binary) {
+            Base64.getEncoder().encodeToString(bytes)
+        } else {
+            bytes.decodeToString(throwOnInvalidSequence = true)
+        }
     }
 
     override fun add(path: String, binary: Boolean, data: String?): Status {
@@ -299,9 +334,13 @@ class Tree(resolver: ContentResolver, val tree: Uri, private val drafts: File) :
         val parent = checkNotNull(created[Paths.parent(path)])
         val name = path.substringAfterLast('/')
         if (!writable.getOrPut(parent) { docs.find(parent).flags and D.FLAG_DIR_SUPPORTS_CREATE != 0 }) return Status.ACCESS
-        val node = docs.create(parent, name, data?.let {
-            if (binary) Base64.getDecoder().decode(it) else it.encodeToByteArray(throwOnInvalidSequence = true)
-        })
+        val node = docs.create(
+            parent,
+            name,
+            data?.let {
+                if (binary) Base64.getDecoder().decode(it) else it.encodeToByteArray(throwOnInvalidSequence = true)
+            },
+        )
         created[path] = node.key
         if (node.name != name) renamed += "$path → ${node.name}"
         return Status.OK

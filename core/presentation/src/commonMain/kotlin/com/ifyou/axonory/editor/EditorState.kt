@@ -23,7 +23,7 @@ data class EditorState private constructor(
     val unwritten: Boolean = false,
     /** The user tried to leave with an unwritten draft. */
     val leaving: Boolean = false,
-    val failure: SaveFailure? = null
+    val failure: SaveFailure? = null,
 ) {
     val trouble get() = when {
         unwritten -> EditorTrouble.DRAFT
@@ -47,8 +47,15 @@ data class EditorState private constructor(
             phase == EditorPhase.RESTORED -> EditorPhase.RESTORED
             else -> EditorPhase.DRAFT
         }
-        return copy(phase = confirmed, conflict = doc.conflict, missing = doc.missing,
-            own = !clean || doc.hasDraft, unwritten = false, leaving = false, failure = failure.takeUnless { clean })
+        return copy(
+            phase = confirmed,
+            conflict = doc.conflict,
+            missing = doc.missing,
+            own = !clean || doc.hasDraft,
+            unwritten = false,
+            leaving = false,
+            failure = failure.takeUnless { clean },
+        )
     }
 
     fun rejected(leaving: Boolean = false) =
@@ -59,8 +66,15 @@ data class EditorState private constructor(
         val doc = outcome.document
         return when {
             outcome.success -> EditorState(if (latest) EditorPhase.SAVED else EditorPhase.CHANGED, own = !latest)
-            else -> copy(phase = if (latest && outcome.drafted) EditorPhase.DRAFT else EditorPhase.CHANGED, conflict = doc.conflict,
-                missing = doc.missing, own = true, unwritten = !outcome.drafted, failure = SaveFailure(outcome.reply, outcome.draftLeft))
+
+            else -> copy(
+                phase = if (latest && outcome.drafted) EditorPhase.DRAFT else EditorPhase.CHANGED,
+                conflict = doc.conflict,
+                missing = doc.missing,
+                own = true,
+                unwritten = !outcome.drafted,
+                failure = SaveFailure(outcome.reply, outcome.draftLeft),
+            )
         }
     }
 
@@ -79,8 +93,12 @@ data class EditorState private constructor(
 
         fun opened(doc: Document): EditorState {
             val restored = doc.initial != doc.body
-            return EditorState(if (restored) EditorPhase.RESTORED else EditorPhase.SAVED, doc.conflict, doc.missing,
-                own = restored || doc.hasDraft)
+            return EditorState(
+                if (restored) EditorPhase.RESTORED else EditorPhase.SAVED,
+                doc.conflict,
+                doc.missing,
+                own = restored || doc.hasDraft,
+            )
         }
     }
 }

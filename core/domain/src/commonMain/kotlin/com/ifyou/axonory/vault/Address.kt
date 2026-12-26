@@ -7,13 +7,32 @@ public enum class Status { OK, CONFLICT, FAILED, ACCESS }
 
 /** Why a file was refused, left out or renamed. The words for the user belong to the outer layer. */
 public enum class Reason {
-    FOLDER_MISSING, FOLDER_UNREADABLE, FILE_MISSING, FILE_UNREADABLE, FILE_CHANGED, HAS_DRAFT, DRAFT_DIFFERS,
-    PATH_TAKEN, FILE_EXISTS, BAD_NAME, LONG_NAME, NOT_PORTABLE, CASE_COLLISION, TOO_DEEP,
-    NOT_A_FILE, BAD_TEXT, BAD_ATTACHMENT, NOT_COPIED, NOT_EXPORTED, NOT_ERASED,
+    FOLDER_MISSING,
+    FOLDER_UNREADABLE,
+    FILE_MISSING,
+    FILE_UNREADABLE,
+    FILE_CHANGED,
+    HAS_DRAFT,
+    DRAFT_DIFFERS,
+    PATH_TAKEN,
+    FILE_EXISTS,
+    BAD_NAME,
+    LONG_NAME,
+    NOT_PORTABLE,
+    CASE_COLLISION,
+    TOO_DEEP,
+    NOT_A_FILE,
+    BAD_TEXT,
+    BAD_ATTACHMENT,
+    NOT_COPIED,
+    NOT_EXPORTED,
+    NOT_ERASED,
+
     /** The note exists under another path. */
     RENAMED,
+
     /** The user did not want to wait for the end of a long reading. */
-    STOPPED
+    STOPPED,
 }
 
 public data class Problem(val path: String, val reason: Reason, val target: String? = null) {
@@ -32,20 +51,28 @@ public data class DocumentId internal constructor(val vault: String, val path: S
 /** Unsupported marks links and special files, which an import skips and reports.
  * The note is null when it could not be read or described. Its links are left out. */
 public class Item(
-    public val name: String, public val directory: Boolean, public val hasDraft: Boolean = false, public val unsupported: Boolean = false,
-    public val note: KnowledgeNote? = null
+    public val name: String,
+    public val directory: Boolean,
+    public val hasDraft: Boolean = false,
+    public val unsupported: Boolean = false,
+    public val note: KnowledgeNote? = null,
 ) {
     /** What a note calls itself, null when it has nothing but a technical name. */
-    public val heading: String? get() = if (directory) null else if (note == null) FileNames.readable(name) else note.heading
+    public val heading: String? get() = if (directory) {
+        null
+    } else if (note == null) {
+        FileNames.readable(name)
+    } else {
+        note.heading
+    }
 }
 
 public object Paths {
     public fun directoryKey(vault: String, folder: String): String = "${vault.length}:$vault$folder"
 
-    public fun validName(name: String): Boolean =
-        name.isNotBlank() && name != "." && name != ".." &&
-            name.none { it.isISOControl() || it == '/' || it == '\\' } &&
-            name.encodeToByteArray().decodeToString() == name
+    public fun validName(name: String): Boolean = name.isNotBlank() && name != "." && name != ".." &&
+        name.none { it.isISOControl() || it == '/' || it == '\\' } &&
+        name.encodeToByteArray().decodeToString() == name
 
     public fun validFolder(path: String): Boolean = path.isEmpty() || path.split('/').all(::validName)
 
@@ -90,7 +117,15 @@ public object FolderNames {
         val clean = name.map { if (it in "\"*/:<>?\\|" || it.isISOControl()) '-' else it }.joinToString("").trim()
         val end = clean.trimEnd('.', ' ')
         return (if (end.length < clean.length) end + "-".repeat(clean.length - end.length) else clean)
-            .let { if (it.equals(".md", true)) "-$it" else if (it.startsWith('.')) "-" + it.drop(1) else it }
+            .let {
+                if (it.equals(".md", true)) {
+                    "-$it"
+                } else if (it.startsWith('.')) {
+                    "-" + it.drop(1)
+                } else {
+                    it
+                }
+            }
     }
 }
 

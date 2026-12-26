@@ -1,11 +1,20 @@
 package com.ifyou.axonory.forms
 
 import com.ifyou.axonory.contract.MemoryStore
-import com.ifyou.axonory.knowledge.*
-import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.knowledge.TitleFlaw
+import com.ifyou.axonory.knowledge.validProject
+import com.ifyou.axonory.vault.Paths
+import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.views.BoardController
-import com.ifyou.axonory.workflow.*
-import kotlin.test.*
+import com.ifyou.axonory.workflow.Capture
+import com.ifyou.axonory.workflow.CreateProject
+import com.ifyou.axonory.workflow.captureAgain
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 class CardRulesTest {
     private val store = MemoryStore()
@@ -18,13 +27,16 @@ class CardRulesTest {
         CardRules.pathFlaw(store.identity, value, strict, portable, board, moving)
 
     @Test fun titleIsExplainedBeforeTheCommandRefusesIt() {
-        val flaws = mapOf("" to null, " " to TitleFlaw.BLANK, "x".repeat(1025) to TitleFlaw.LONG, "a\nb" to TitleFlaw.SEVERAL_LINES,
+        val flaws = mapOf(
+            "" to null, " " to TitleFlaw.BLANK, "x".repeat(1025) to TitleFlaw.LONG, "a\nb" to TitleFlaw.SEVERAL_LINES,
             "a\u2028b" to TitleFlaw.SEVERAL_LINES, "a\uFEFFb" to TitleFlaw.BAD_SYMBOL, "a\uD83Db" to TitleFlaw.BAD_SYMBOL,
-            "a/b" to TitleFlaw.SEPARATOR, ".." to TitleFlaw.BAD_NAME, " ДОМ " to TitleFlaw.PROJECT_EXISTS, " Сад " to null)
+            "a/b" to TitleFlaw.SEPARATOR, ".." to TitleFlaw.BAD_NAME, " ДОМ " to TitleFlaw.PROJECT_EXISTS, " Сад " to null,
+        )
         for ((value, flaw) in flaws) {
             assertEquals(flaw, title(value), value)
-            if (value.isNotEmpty() && flaw != TitleFlaw.PROJECT_EXISTS)
+            if (value.isNotEmpty() && flaw != TitleFlaw.PROJECT_EXISTS) {
                 assertEquals(flaw == null, validProject(CardRules.label(value)), value)
+            }
         }
         assertNull(title("a/b", project = false))
         assertNull(title("Дом", project = false))
@@ -34,8 +46,10 @@ class CardRulesTest {
         assertEquals("", CardRules.suggestedName("  ", "Дом"))
         assertEquals("Дом — Проверить - фонарь.md", CardRules.suggestedName("  Проверить / фонарь ", "Дом"))
         val family = "👨\u200D👩\u200D👧\u200D👦"
-        for (title in listOf("a?", ".скрытое", "конец.", "a\u2028b", "x".repeat(1000), "слово ".repeat(60), "ё".repeat(200),
-            "е\u0308".repeat(80), family.repeat(9), "e" + "\u0301".repeat(300))) {
+        for (title in listOf(
+            "a?", ".скрытое", "конец.", "a\u2028b", "x".repeat(1000), "слово ".repeat(60), "ё".repeat(200),
+            "е\u0308".repeat(80), family.repeat(9), "e" + "\u0301".repeat(300),
+        )) {
             for (project in listOf(null, "Дом", "я".repeat(300))) {
                 val name = CardRules.suggestedName(title, project)
                 assertNull(path(name), name)
@@ -75,16 +89,31 @@ class CardRulesTest {
         assertNull(flaw("план .md")) // it may be older than the rules
         assertNull(flaw("Новый план"))
         assertNull(flaw(""))
-        for ((name, flaw) in mapOf("а/б" to PathFlaw.SEPARATOR, "дом" to PathFlaw.TAKEN, "а?" to PathFlaw.NOT_PORTABLE,
-            "ё".repeat(60) to PathFlaw.LONG_NAME, ".md" to PathFlaw.NO_NAME)) assertEquals(flaw, flaw(name), name)
+        for ((name, flaw) in mapOf(
+            "а/б" to PathFlaw.SEPARATOR,
+            "дом" to PathFlaw.TAKEN,
+            "а?" to PathFlaw.NOT_PORTABLE,
+            "ё".repeat(60) to PathFlaw.LONG_NAME,
+            ".md" to PathFlaw.NO_NAME,
+        )) {
+            assertEquals(flaw, flaw(name), name)
+        }
         assertEquals(listOf("а.md", "а.MD", ""), listOf(" а ", "а.MD", " ").map(CardRules::fileName))
     }
 
     @Test fun pathNamesItsFlaw() {
-        val flaws = mapOf("" to null, "Лес/" to PathFlaw.NO_NAME, "Лес/.md" to PathFlaw.NO_NAME, "ё".repeat(60) + ".md" to PathFlaw.LONG_NAME,
-            "Лес/план" to PathFlaw.NOT_A_PATH, "ab" to PathFlaw.NOT_A_PATH, "../a.md" to PathFlaw.NOT_A_PATH, "a\\b.md" to PathFlaw.BAD_NAME,
+        val flaws = mapOf(
+            "" to null,
+            "Лес/" to PathFlaw.NO_NAME,
+            "Лес/.md" to PathFlaw.NO_NAME,
+            "ё".repeat(60) + ".md" to PathFlaw.LONG_NAME,
+            "Лес/план" to PathFlaw.NOT_A_PATH,
+            "ab" to PathFlaw.NOT_A_PATH,
+            "../a.md" to PathFlaw.NOT_A_PATH,
+            "a\\b.md" to PathFlaw.BAD_NAME,
             "a .md" to PathFlaw.TRAILING_SPACE, " a.md" to PathFlaw.BAD_NAME, "a?.md" to PathFlaw.NOT_PORTABLE,
-            "дом.MD" to PathFlaw.TAKEN, "Лес/Дом.md" to null)
+            "дом.MD" to PathFlaw.TAKEN, "Лес/Дом.md" to null,
+        )
         for ((value, flaw) in flaws) assertEquals(flaw, path(value), value)
         assertNull(path("a .md", strict = false))
         assertNull(path("a?.md", portable = false))

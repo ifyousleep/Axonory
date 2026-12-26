@@ -1,11 +1,16 @@
 package com.ifyou.axonory.storage
 
-import com.ifyou.axonory.knowledge.*
-import com.ifyou.axonory.notes.*
-import com.ifyou.axonory.vault.*
-import com.ifyou.axonory.views.*
-import com.ifyou.axonory.workflow.*
-import kotlin.test.*
+import com.ifyou.axonory.vault.DocumentId
+import com.ifyou.axonory.vault.Item
+import com.ifyou.axonory.vault.Paths
+import com.ifyou.axonory.views.Backlog
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class VaultTest {
     private val december = "Projects/Axonory/2026/12/backlog.md"
@@ -38,13 +43,14 @@ class VaultTest {
             return copy
         }
 
-        fun open(path: String, text: String?) =
-            StoredDocument.open(this, Paths.document(identity, path)!!, text, drafts[path])!!
+        fun open(path: String, text: String?) = StoredDocument.open(this, Paths.document(identity, path)!!, text, drafts[path])!!
     }
 
     @Test fun pathsRejectTraversalAndAmbiguity() {
-        for (path in listOf("", "/a.md", "a//b.md", "x/../a.md", "./a.md", "a\\b.md",
-            "x\u0000.md", "a\n.md", "x.md/", "x.md.draft", "x".repeat(120) + ".md")) {
+        for (path in listOf(
+            "", "/a.md", "a//b.md", "x/../a.md", "./a.md", "a\\b.md",
+            "x\u0000.md", "a\n.md", "x.md/", "x.md.draft", "x".repeat(120) + ".md",
+        )) {
             assertNull(Paths.document("A", path), path)
         }
         val id = Paths.document("A", "папка/🌱.MD")!!
@@ -87,8 +93,10 @@ class VaultTest {
         assertEquals(edit, restored.initial)
         store.result = SaveResult.SAVED
         assertTrue(restored.save(edit).success)
-        assertContentEquals((prefix + "[[Сад]]  \r\n[link](../a)\r\n").encodeToByteArray(),
-            store.written!!.encodeToByteArray())
+        assertContentEquals(
+            (prefix + "[[Сад]]  \r\n[link](../a)\r\n").encodeToByteArray(),
+            store.written!!.encodeToByteArray(),
+        )
         assertTrue(store.drafts.isEmpty())
     }
 

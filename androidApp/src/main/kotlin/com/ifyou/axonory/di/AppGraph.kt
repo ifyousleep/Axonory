@@ -18,11 +18,11 @@ import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactory
 import dev.zacsweers.metrox.viewmodel.MetroViewModelFactory
 import dev.zacsweers.metrox.viewmodel.ViewModelAssistedFactory
 import dev.zacsweers.metrox.viewmodel.ViewModelGraph
-import kotlin.reflect.KClass
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlin.reflect.KClass
 
 abstract class AppScope private constructor()
 
@@ -59,36 +59,27 @@ internal interface AppGraph : ViewModelGraph {
     @Provides
     @SingleIn(AppScope::class)
     @AppCoroutineScope
-    fun provideAppCoroutineScope(): CoroutineScope =
-        CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    fun provideAppCoroutineScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Provides
     @SingleIn(AppScope::class)
     @VaultPrefsScope
-    fun provideVaultPrefsScope(): CoroutineScope =
-        CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+    fun provideVaultPrefsScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 
     @Provides
     @SingleIn(AppScope::class)
-    fun provideVaultPreferences(
-        appContext: Context,
-        @VaultPrefsScope scope: CoroutineScope,
-    ): VaultPreferences = DataStoreVaultPreferences(appContext, scope)
+    fun provideVaultPreferences(appContext: Context, @VaultPrefsScope scope: CoroutineScope): VaultPreferences =
+        DataStoreVaultPreferences(appContext, scope)
 
     @Provides
     @SingleIn(AppScope::class)
-    fun provideVaults(
-        appContext: Context,
-        prefs: VaultPreferences,
-        strings: AppStringResolver,
-    ): Vaults = Vaults.create(appContext, prefs, strings)
+    fun provideVaults(appContext: Context, prefs: VaultPreferences, strings: AppStringResolver): Vaults =
+        Vaults.create(appContext, prefs, strings)
 
     @Provides
     @SingleIn(AppScope::class)
-    fun provideAppearancePreferences(
-        appContext: Context,
-        @AppCoroutineScope scope: CoroutineScope,
-    ): AppearancePreferences = AppearancePreferences(appContext, scope)
+    fun provideAppearancePreferences(appContext: Context, @AppCoroutineScope scope: CoroutineScope): AppearancePreferences =
+        AppearancePreferences(appContext, scope)
 
     @Provides
     @SingleIn(AppScope::class)
@@ -98,8 +89,7 @@ internal interface AppGraph : ViewModelGraph {
     @Provides
     @SingleIn(AppScope::class)
     @WriterScope
-    fun provideWriterScope(@WriterDispatcher dispatcher: CoroutineDispatcher): CoroutineScope =
-        CoroutineScope(SupervisorJob() + dispatcher)
+    fun provideWriterScope(@WriterDispatcher dispatcher: CoroutineDispatcher): CoroutineScope = CoroutineScope(SupervisorJob() + dispatcher)
 
     @DependencyGraph.Factory
     fun interface Factory {

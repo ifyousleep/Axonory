@@ -1,9 +1,17 @@
 package com.ifyou.axonory.window
 
-import com.ifyou.axonory.knowledge.*
+import com.ifyou.axonory.knowledge.TaskStatus
 import com.ifyou.axonory.presentation.Attempt
-import com.ifyou.axonory.workflow.*
-import kotlin.test.*
+import com.ifyou.axonory.workflow.AssignProject
+import com.ifyou.axonory.workflow.ChangeStatus
+import com.ifyou.axonory.workflow.Written
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class WindowStoreTest {
     private val garden = Route.Project("Сад")

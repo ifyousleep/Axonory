@@ -1,6 +1,9 @@
 package com.ifyou.axonory.storage
 
-import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.vault.Problem
+import com.ifyou.axonory.vault.Reason
+import com.ifyou.axonory.vault.Status
+import com.ifyou.axonory.vault.Version
 
 /** Files of a vault by the rows of its registry. No filesystem paths supplied by the editor reach private I/O. */
 internal class RowFiles(private val files: WorkingFiles) : WorkingFiles by files {
@@ -31,8 +34,7 @@ internal class RowFiles(private val files: WorkingFiles) : WorkingFiles by files
 
     fun remains(row: Entry) = listOf("${row.id}.0", "${row.id}.1", name(row))
 
-    fun problem(row: Entry, missing: Boolean) =
-        Problem(row.path, if (missing) Reason.FILE_MISSING else Reason.FILE_CHANGED)
+    fun problem(row: Entry, missing: Boolean) = Problem(row.path, if (missing) Reason.FILE_MISSING else Reason.FILE_CHANGED)
 
     fun content(row: Entry): String {
         val text = files.get(name(row))
@@ -41,8 +43,11 @@ internal class RowFiles(private val files: WorkingFiles) : WorkingFiles by files
     }
 
     /** An attachment has no editor that would accept an edit from outside, and a folder of the user is what it holds. */
-    fun outgoing(row: Entry) = if (!visible) content(row)
-        else files.get(name(row)) ?: throw Rejected(Status.CONFLICT, problem(row, true))
+    fun outgoing(row: Entry) = if (!visible) {
+        content(row)
+    } else {
+        files.get(name(row)) ?: throw Rejected(Status.CONFLICT, problem(row, true))
+    }
 
     /** The row of a file that was edited outside. */
     fun renewed(row: Entry, data: String) = digest(data).let { if (it == row.hash) row else row.copy(hash = it, revision = uuid()) }

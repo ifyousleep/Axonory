@@ -1,7 +1,10 @@
 package com.ifyou.axonory.storage
 
-import com.ifyou.axonory.knowledge.*
-import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.knowledge.KnowledgeNote
+import com.ifyou.axonory.knowledge.Property
+import com.ifyou.axonory.knowledge.WikiLink
+import com.ifyou.axonory.vault.Paths
+import com.ifyou.axonory.vault.Version
 
 /** What a file said when it was read last. Without a stamp a check reads it again. The version inside the note is that of the reading, not of the registry. */
 internal class Known(val hash: String, val stamp: String?, val note: KnowledgeNote)
@@ -47,25 +50,46 @@ internal object NoteCache {
         fun text(value: String?) {
             if (value == null) out.append('-') else out.append(value.length).append(':').append(value)
         }
-        private fun number(value: Int) { out.append(value).append(':') }
+        private fun number(value: Int) {
+            out.append(value).append(':')
+        }
         private fun property(value: Property) {
             when (value) {
                 Property.Missing, Property.Invalid -> out.append('!')
-                is Property.Scalar -> { out.append('s'); text(value.value) }
-                is Property.Sequence -> { out.append('q'); number(value.values.size); value.values.forEach(::text) }
-                is Property.Mapping -> { out.append('m'); properties(value.values) }
+
+                is Property.Scalar -> {
+                    out.append('s')
+                    text(value.value)
+                }
+
+                is Property.Sequence -> {
+                    out.append('q')
+                    number(value.values.size)
+                    value.values.forEach(::text)
+                }
+
+                is Property.Mapping -> {
+                    out.append('m')
+                    properties(value.values)
+                }
             }
         }
         private fun properties(values: Map<String, Property>) {
             number(values.size)
-            for ((key, value) in values) { text(key); property(value) }
+            for ((key, value) in values) {
+                text(key)
+                property(value)
+            }
         }
         fun note(note: KnowledgeNote) {
             text(note.path)
             out.append(if (note.invalidHeader) '!' else '.')
             properties(note.properties)
             number(note.links.size)
-            for (link in note.links) { text(link.target); text(link.alias) }
+            for (link in note.links) {
+                text(link.target)
+                text(link.alias)
+            }
             text(note.inboxPreview)
             text(note.lead)
         }
@@ -80,7 +104,10 @@ internal object NoteCache {
             return data.substring(pos, end).toInt().also { pos = end + 1 }
         }
         fun text(): String? {
-            if (data[pos] == '-') { pos++; return null }
+            if (data[pos] == '-') {
+                pos++
+                return null
+            }
             val size = number()
             return data.substring(pos, pos + size).also { pos += size }
         }

@@ -3,7 +3,7 @@ package com.ifyou.axonory.ui.notes
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import com.ifyou.axonory.R
-import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.vault.Paths
 
 internal typealias Phase = com.ifyou.axonory.editor.EditorPhase
 internal typealias Trouble = com.ifyou.axonory.editor.EditorTrouble
@@ -23,10 +23,14 @@ internal fun TextFieldValue.withText(next: String): TextFieldValue {
     val shift = next.length - text.length
     val same = if (shift > 0) next.endsWith(text) else text.endsWith(next)
     if (!same) return TextFieldValue(next)
-    return TextFieldValue(next, TextRange((selection.start + shift).coerceAtLeast(0),
-        (selection.end + shift).coerceAtLeast(0)))
+    return TextFieldValue(
+        next,
+        TextRange(
+            (selection.start + shift).coerceAtLeast(0),
+            (selection.end + shift).coerceAtLeast(0),
+        ),
+    )
 }
 
 /** From the nearest folder up to the root. */
-internal fun ancestors(folder: String) =
-    generateSequence(folder) { if (it.isEmpty()) null else Paths.parent(it) }.drop(1).toList()
+internal fun ancestors(folder: String) = generateSequence(folder) { if (it.isEmpty()) null else Paths.parent(it) }.drop(1).toList()

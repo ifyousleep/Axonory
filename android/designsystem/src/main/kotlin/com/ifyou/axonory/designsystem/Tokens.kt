@@ -17,15 +17,18 @@ import androidx.compose.ui.unit.sp
 @Immutable
 public data class Attention(val color: Color, val container: Color, val onContainer: Color)
 
-public fun axonoryAttention(dark: Boolean): Attention =
-    if (dark) Attention(Color(0xFFF5BF6B), Color(0xFF42300E), Color(0xFFFFDDA8))
-    else Attention(Color(0xFF8A5300), Color(0xFFFFEED0), Color(0xFF6B4000))
+public fun axonoryAttention(dark: Boolean): Attention = if (dark) {
+    Attention(Color(0xFFF5BF6B), Color(0xFF42300E), Color(0xFFFFDDA8))
+} else {
+    Attention(Color(0xFF8A5300), Color(0xFFFFEED0), Color(0xFF6B4000))
+}
 
 internal val LocalAttention = staticCompositionLocalOf { axonoryAttention(false) }
 
 /** Material has no such role. It keeps its colour under Material You, as its meaning must not change with a wallpaper. */
 public val MaterialTheme.attention: Attention
-    @Composable @ReadOnlyComposable get() = LocalAttention.current
+    @Composable @ReadOnlyComposable
+    get() = LocalAttention.current
 
 /** Distances. A value of its own needs a reason next to it. */
 public object Space {

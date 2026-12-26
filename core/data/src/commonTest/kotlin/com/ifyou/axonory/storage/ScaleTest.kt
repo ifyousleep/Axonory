@@ -1,16 +1,28 @@
 package com.ifyou.axonory.storage
 
 import com.ifyou.axonory.contract.LargeVault
-import com.ifyou.axonory.knowledge.*
-import com.ifyou.axonory.vault.*
-import com.ifyou.axonory.views.*
-import com.ifyou.axonory.workflow.*
-import kotlin.test.*
+import com.ifyou.axonory.vault.Item
+import com.ifyou.axonory.vault.Status
+import com.ifyou.axonory.views.Backlog
+import com.ifyou.axonory.views.BoardController
+import com.ifyou.axonory.views.BoardReply
+import com.ifyou.axonory.workflow.Delete
+import com.ifyou.axonory.workflow.Restore
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.fail
 
 /** How much of a large vault one step touches. Counts do not depend on the machine, unlike times. */
 class ScaleTest {
     /** Has stamps, as real folders do, and counts what is read. */
-    internal class Stamped(val disk: WorkingTest.Disk) : WorkingFiles by disk, StampedFiles {
+    internal class Stamped(val disk: WorkingTest.Disk) :
+        WorkingFiles by disk,
+        StampedFiles {
         private val changes = mutableMapOf<String, Int>()
         var copy: String? = null
         var notes = 0
@@ -20,18 +32,28 @@ class ScaleTest {
             if (name.startsWith("/") || name.endsWith(".trash")) notes++
             return disk.fetch(name)
         }
-        override fun put(name: String, expected: String?, value: String?) =
-            disk.put(name, expected, value).also { touch(name); writes++ }
-        fun touch(name: String) { changes[name] = (changes[name] ?: 0) + 1 }
+        override fun put(name: String, expected: String?, value: String?) = disk.put(name, expected, value).also {
+            touch(name)
+            writes++
+        }
+        fun touch(name: String) {
+            changes[name] = (changes[name] ?: 0) + 1
+        }
         fun edit(name: String, text: String?) {
             if (text == null) disk.files.remove(name) else disk.files[name] = text
             touch(name)
         }
-        override fun stamps(names: List<String>) = names.filter { it in disk.files }.associateWith { "${changes[it]}:${disk.files[it]!!.length}" }
+        override fun stamps(names: List<String>) =
+            names.filter { it in disk.files }.associateWith { "${changes[it]}:${disk.files[it]!!.length}" }
         override fun drafts() = disk.files.keys.filter { it.endsWith(".draft") }
         override fun recall() = copy
-        override fun remember(data: String) { copy = data }
-        fun <T> reads(action: () -> T): Pair<T, Int> { notes = 0; return action() to notes }
+        override fun remember(data: String) {
+            copy = data
+        }
+        fun <T> reads(action: () -> T): Pair<T, Int> {
+            notes = 0
+            return action() to notes
+        }
     }
 
     private val size = 600
@@ -108,11 +130,20 @@ class ScaleTest {
         val good = files.copy!!
         files.edit("/Архив/новое.md", "неизвестный файл")
         val paths = disk.files.keys.filter { it.startsWith("/Архив/") && it != "/Архив/новое.md" }.sorted()
-        files.edit(paths[0], "---\ntype: task\ntitle: 'Правка: снаружи'\nproject: Сад\nstatus: open\nlist: [а, б]\nmap:\n  a: b\n---\n[[Лес|x]]")
+        files.edit(
+            paths[0],
+            "---\ntype: task\ntitle: 'Правка: снаружи'\nproject: Сад\nstatus: open\nlist: [а, б]\nmap:\n  a: b\n---\n[[Лес|x]]",
+        )
         files.edit(paths[1], null)
         files.edit(paths[2], "---\nx: |\n---\nнечитаемые свойства")
-        for ((step, copy) in listOf("good" to good, "none" to null, "empty" to "", "cut" to good.dropLast(5),
-            "damaged" to good.replaceFirst("task", "note"), "foreign" to good.replace(disk.identity, "0f8fad5b-d9cb-469f-a165-70867728950e"))) {
+        for ((step, copy) in listOf(
+            "good" to good,
+            "none" to null,
+            "empty" to "",
+            "cut" to good.dropLast(5),
+            "damaged" to good.replaceFirst("task", "note"),
+            "foreign" to good.replace(disk.identity, "0f8fad5b-d9cb-469f-a165-70867728950e"),
+        )) {
             files.copy = copy
             val found = notes(files)
             assertEquals(reference(), found, step)
@@ -243,11 +274,13 @@ class ScaleTest {
         val large = WorkingTest.Disk(visible = true)
         val source = object : ImportSource {
             override fun legacy(path: String) = FileValue(null)
-            override fun childrenAt(folder: String): List<Item> = folder.count { it == '/' }.let { depth -> when {
-                folder.isEmpty() -> listOf(Item("д".repeat(60), true))
-                depth < 5 -> listOf(Item("д".repeat(60), true))
-                else -> List(6000) { Item("$it.md", false) }
-            } }
+            override fun childrenAt(folder: String): List<Item> = folder.count { it == '/' }.let { depth ->
+                when {
+                    folder.isEmpty() -> listOf(Item("д".repeat(60), true))
+                    depth < 5 -> listOf(Item("д".repeat(60), true))
+                    else -> List(6000) { Item("$it.md", false) }
+                }
+            }
             override fun load(path: String, binary: Boolean) = ""
         }
         assertEquals(Status.OK, WorkingVault(large).initialize(source).status)

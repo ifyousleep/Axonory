@@ -3,10 +3,26 @@ package com.ifyou.axonory.contract
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.presentation.Attempt
 import com.ifyou.axonory.presentation.Then
-import com.ifyou.axonory.storage.*
-import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.storage.FileValue
+import com.ifyou.axonory.storage.ImportSource
+import com.ifyou.axonory.storage.Note
+import com.ifyou.axonory.storage.WorkingFiles
+import com.ifyou.axonory.storage.WorkingVault
+import com.ifyou.axonory.vault.Item
+import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.views.BoardResult
-import com.ifyou.axonory.window.*
+import com.ifyou.axonory.window.Arrival
+import com.ifyou.axonory.window.Browser
+import com.ifyou.axonory.window.Desk
+import com.ifyou.axonory.window.Door
+import com.ifyou.axonory.window.Found
+import com.ifyou.axonory.window.Go
+import com.ifyou.axonory.window.Idle
+import com.ifyou.axonory.window.Pick
+import com.ifyou.axonory.window.Place
+import com.ifyou.axonory.window.Route
+import com.ifyou.axonory.window.WindowIntent
+import com.ifyou.axonory.window.WindowStore
 import kotlin.random.Random
 
 /** The writer of an app with its open note and the shared store of the window, put together as in the app itself.
@@ -14,16 +30,21 @@ import kotlin.random.Random
 interface WriterBench {
     val window: WindowStore
     val desk: Desk
+
     /** The draft could not be written, and the user is told so. */
     val stuck: Boolean
     fun type(text: String)
     fun save()
+
     /** The choice in a conflict: a copy with the text of the user, or the file as it is. */
     fun settle(mine: Boolean)
+
     /** The queue does everything that it was given. The main thread has not heard of it yet. */
     fun work()
+
     /** The main thread takes what has come from the queue. */
     fun show()
+
     /** The process is told to end. Later it is gone, whatever the main thread still had to do. */
     fun quit()
 }
@@ -65,7 +86,10 @@ object WriterContract {
             bench.type("правка")
             var failed = 0
             var ran = 0
-            desk.step(Attempt.CHANGE, { ran++; then {} }) { failed++ }
+            desk.step(Attempt.CHANGE, {
+                ran++
+                then {}
+            }) { failed++ }
             rest()
             same(listOf(0, 1), listOf(ran, failed), "steps and refusals")
             check(bench.stuck) { "the user has to know" }
@@ -344,7 +368,10 @@ object WriterContract {
         "a step beside the text" to {
             bench.type("правка")
             var ran = 0
-            desk.beside(Attempt.CAPTURE, { ran++; then {} }) {}
+            desk.beside(Attempt.CAPTURE, {
+                ran++
+                then {}
+            }) {}
             check(desk.busy) { "the step has begun" }
             rest()
             same(listOf(1, "правка", "правка"), listOf(ran, desk.text(), draft()), "steps, text and draft")
@@ -366,13 +393,15 @@ object WriterContract {
             rest()
             same("правка", draft(), "the draft")
             check("shown" !in idle.log) { "${idle.log}" }
-        }
+        },
     )
 
     /** Idle reading that tells what was done with it. */
     private class Reading : Idle {
         val log = mutableListOf<String>()
-        override fun prepare() { log += "begun" }
+        override fun prepare() {
+            log += "begun"
+        }
         override fun read(go: Go): Then? {
             log += if (go.on()) "read" else "stopped"
             return if (log.last() == "read") then { log += "shown" } else null
@@ -390,9 +419,14 @@ object WriterContract {
     }
 
     /** A vault in a folder of the user, unless it is a private one. */
-    private class Files(override val identity: String, override val visible: Boolean, val names: MutableMap<String, String> = mutableMapOf()) : WorkingFiles {
+    private class Files(
+        override val identity: String,
+        override val visible: Boolean,
+        val names: MutableMap<String, String> = mutableMapOf(),
+    ) : WorkingFiles {
         var refuses: (String) -> Boolean = { false }
         var drafts = 0
+
         /** The last attempt to write a draft was refused. */
         var unwritten = false
         override fun mkdir(path: String) = Status.OK
@@ -407,6 +441,7 @@ object WriterContract {
             if (value == null) names.remove(name) else names[name] = value
             return Status.OK
         }
+
         /** What another start of the app would find. Looking changes nothing here. */
         fun copy() = WorkingVault(Files(identity, visible, names.toMutableMap()))
     }
@@ -433,35 +468,48 @@ object WriterContract {
             same("альфа", desk.text(), "the open note")
         }
 
-        fun check(right: Boolean, message: () -> String) { if (!right) error("$name: ${message()}") }
+        fun check(right: Boolean, message: () -> String) {
+            if (!right) error("$name: ${message()}")
+        }
         fun same(expected: Any?, found: Any?, what: String) = check(expected == found) { "$what: expected $expected, found $found" }
 
         fun rest() = repeat(8) {
             bench.work()
             bench.show()
         }
-        fun step(work: () -> Unit) = desk.step(Attempt.CHANGE, { work(); then {} }) {}
+        fun step(work: () -> Unit) = desk.step(Attempt.CHANGE, {
+            work()
+            then {}
+        }) {}
 
         fun enter(next: Files) {
             files = next
             val shelf = Shelf(next)
             if (next.names.isEmpty()) same(Status.OK, shelf.vault.initialize(Notes).status, "a new vault")
-            window.accept(WindowIntent.Enter(object : Door {
-                override fun open() = Found(Arrival(shelf, shelf.vault.store, Place(Route.Folder("")), emptyList(), emptySet(), whole = false, greeting = null))
-                override fun leaving() = Unit
-                override fun entered(arrival: Arrival?, lists: BoardResult?) = Unit
-                override fun failed() = error("$name: the vault does not open")
-            }))
+            window.accept(
+                WindowIntent.Enter(object : Door {
+                    override fun open() = Found(
+                        Arrival(shelf, shelf.vault.store, Place(Route.Folder("")), emptyList(), emptySet(), whole = false, greeting = null),
+                    )
+                    override fun leaving() = Unit
+                    override fun entered(arrival: Arrival?, lists: BoardResult?) = Unit
+                    override fun failed() = error("$name: the vault does not open")
+                }),
+            )
         }
         fun open(path: String) = window.accept(WindowIntent.Go(Place(Route.Folder(""), Pick.Note(path)), null))
 
         private fun rows() = files.copy().list("").items.filter { !it.directory }.map { it.name }
         private fun id(path: String) = files.copy().read(path).document!!.version!!.noteId
         fun name(path: String) = if (visible) "/$path" else id(path) + ".md"
-        fun outside(text: String, path: String = NOTE) { files.names[name(path)] = text }
+        fun outside(text: String, path: String = NOTE) {
+            files.names[name(path)] = text
+        }
+
         /** The committed file, whatever the app knows about it. */
         fun file(path: String = NOTE) = files.names[name(path)]
         fun draft(path: String = NOTE, files: Files = this.files) = files.copy().read(path).document!!.takeIf { it.hasDraft }?.initial
+
         /** Every text of the vault: notes and drafts. */
         fun texts() = rows().flatMap { listOf(file(it), draft(it)) }.filterNotNull()
 
@@ -479,6 +527,7 @@ object WriterContract {
             rest()
             conflict("моё", "чужое")
         }
+
         /** The lists show the vault as a new start would. */
         fun agree(after: String = "", unreadable: Boolean = false) {
             fun KnowledgeNote.facts() = listOf(path, lead, properties)
@@ -494,6 +543,7 @@ object WriterContract {
         fun chance(random: Random) {
             /** The newest text of the user that must be somewhere. */
             var mine: String? = null
+
             /** The newest edit from outside that the window has not shown yet. Nothing may be written over it. */
             var theirs: String? = null
             var asked = 0
@@ -506,7 +556,9 @@ object WriterContract {
             }
             fun prove() {
                 theirs?.let { check(file() == it) { "an edit from outside is lost: $it became ${file()} after $log" } }
-                mine?.let { check(desk.text() == it || it in texts()) { "a text is lost: $it is not in ${desk.text()} and ${texts()} after $log" } }
+                mine?.let {
+                    check(desk.text() == it || it in texts()) { "a text is lost: $it is not in ${desk.text()} and ${texts()} after $log" }
+                }
             }
             for (i in 1..40) {
                 when (random.nextInt(16)) {
@@ -517,55 +569,75 @@ object WriterContract {
                         if (desk.text() == text) mine = text
                         log += if (mine == text) "typed $i" else "refused $i"
                     }
+
                     3, 4 -> {
                         bench.save()
                         log += "save"
                     }
+
                     5 -> {
                         if (file() == mine) mine = null // it was saved, and the other program has seen it
                         theirs = "чужое $i"
                         outside("чужое $i")
                         log += "outside $i"
                     }
+
                     6 -> {
                         window.accept(WindowIntent.Look(returned = true))
                         log += "look"
                     }
+
                     7 -> {
                         window.accept(WindowIntent.Reload)
                         log += "reload"
                     }
+
                     8 -> {
                         if (!desk.busy) asked++
-                        desk.step(Attempt.CHANGE, { ran++; then {} }) { failed++ }
+                        desk.step(Attempt.CHANGE, {
+                            ran++
+                            then {}
+                        }) { failed++ }
                         log += "step"
                     }
+
                     9 -> if (desk.document?.conflict == true && !desk.busy) {
                         val copies = random.nextBoolean()
                         if (!copies) mine = null
                         bench.settle(copies)
                         log += "settle $copies"
                     }
+
                     10 -> {
                         open(if (random.nextInt(3) == 0) OTHER else NOTE)
                         log += "open"
                     }
+
                     11 -> {
                         bench.work()
                         log += "work"
                     }
+
                     12 -> {
                         bench.work()
                         bench.show()
                         log += "show"
                     }
+
                     13 -> {
                         // The disk is full, or only drafts cannot be written, until it is well again.
                         val drafts = random.nextBoolean()
                         val well = random.nextBoolean()
                         files.refuses = { !well && (!drafts || it.endsWith(".draft")) }
-                        log += if (well) "well" else if (drafts) "no drafts" else "full"
+                        log += if (well) {
+                            "well"
+                        } else if (drafts) {
+                            "no drafts"
+                        } else {
+                            "full"
+                        }
                     }
+
                     else -> {
                         rest()
                         log += "rest"

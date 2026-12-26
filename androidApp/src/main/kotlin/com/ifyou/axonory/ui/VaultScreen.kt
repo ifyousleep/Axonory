@@ -7,14 +7,32 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -43,24 +61,7 @@ import com.ifyou.axonory.ui.vault.VaultLossDialog
 import com.ifyou.axonory.window.Route
 import kotlinx.serialization.Serializable
 
-@Serializable
-internal sealed interface ScreenKey : NavKey {
-    @Serializable data object Home : ScreenKey
-    @Serializable data class Project(val projectName: String?) : ScreenKey
-    @Serializable data class Review(val entryId: String) : ScreenKey
-    @Serializable data class NoteEditor(val path: String, val sessionId: Int) : ScreenKey
-    @Serializable data object Trash : ScreenKey
-    @Serializable data class Form(val kind: String) : ScreenKey
-    @Serializable data object Capture : ScreenKey
-    @Serializable data object NewVault : ScreenKey
-}
-
-internal fun buildBackStack(
-    projectOpen: Boolean,
-    projectName: String?,
-    panes: Boolean,
-    active: ScreenKey,
-): List<ScreenKey> = buildList {
+internal fun buildBackStack(projectOpen: Boolean, projectName: String?, panes: Boolean, active: ScreenKey): List<ScreenKey> = buildList {
     add(ScreenKey.Home)
     val isChildScreen = active !is ScreenKey.Home && active !is ScreenKey.Project
     if (projectOpen && !panes && isChildScreen) {
@@ -98,7 +99,9 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
             copying = copy
             newVault = defaultVault
         },
-        open = { folderPicker.launch(DOCUMENTS_TREE_URI) }, import = { picker.launch(null) }, export = { exportPicker.launch(null) }
+        open = { folderPicker.launch(DOCUMENTS_TREE_URI) },
+        import = { picker.launch(null) },
+        export = { exportPicker.launch(null) },
     )
     editor.trash.state.removing?.let { RemovalDialog(it, enabled, editor.trash::send) }
     editor.projects.asking?.let { ProjectQuestion(editor, it) }
@@ -112,15 +115,17 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
     val wide = windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
     // Each screen decides what stands above the system bar at the bottom. The keyboard shortens all of them.
     // Otherwise a text field takes the first Back to drop its selection or focus. Escape never leaves the app.
-    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
-        .imePadding().onPreviewKeyEvent {
-        if (it.key != Key.Back && (it.key != Key.Escape || back?.hasEnabledCallbacks() != true)) return@onPreviewKeyEvent false
-        // A release alone belongs to a menu or dialog that has just closed.
-        val released = pressed && it.type == KeyEventType.KeyUp && !it.nativeKeyEvent.isCanceled
-        pressed = it.type == KeyEventType.KeyDown
-        if (released) back?.onBackPressed()
-        true
-    }) {
+    Column(
+        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
+            .imePadding().onPreviewKeyEvent {
+                if (it.key != Key.Back && (it.key != Key.Escape || back?.hasEnabledCallbacks() != true)) return@onPreviewKeyEvent false
+                // A release alone belongs to a menu or dialog that has just closed.
+                val released = pressed && it.type == KeyEventType.KeyUp && !it.nativeKeyEvent.isCanceled
+                pressed = it.type == KeyEventType.KeyDown
+                if (released) back?.onBackPressed()
+                true
+            },
+    ) {
         if (!enabled && !editor.notes.saving) LinearProgressIndicator(Modifier.fillMaxWidth())
         val thought = editor.inbox.thought
         val form = editor.forms.form

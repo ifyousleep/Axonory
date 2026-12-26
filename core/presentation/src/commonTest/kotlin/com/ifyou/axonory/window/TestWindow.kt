@@ -1,14 +1,22 @@
 package com.ifyou.axonory.window
 
 import com.arkivanov.mvikotlin.core.utils.isAssertOnMainThreadEnabled
-import com.ifyou.axonory.knowledge.*
-import com.ifyou.axonory.notes.*
-import com.ifyou.axonory.presentation.*
-import com.ifyou.axonory.storage.*
-import com.ifyou.axonory.vault.*
-import com.ifyou.axonory.views.*
-import com.ifyou.axonory.workflow.*
-import kotlin.test.*
+import com.ifyou.axonory.notes.Document
+import com.ifyou.axonory.notes.Notes
+import com.ifyou.axonory.presentation.Attempt
+import com.ifyou.axonory.presentation.Then
+import com.ifyou.axonory.presentation.run
+import com.ifyou.axonory.presentation.store
+import com.ifyou.axonory.storage.FileValue
+import com.ifyou.axonory.storage.ImportSource
+import com.ifyou.axonory.storage.WorkingFiles
+import com.ifyou.axonory.storage.WorkingVault
+import com.ifyou.axonory.vault.Item
+import com.ifyou.axonory.vault.Status
+import com.ifyou.axonory.vault.Version
+import com.ifyou.axonory.views.BoardResult
+import com.ifyou.axonory.workflow.WorkflowCommand
+import kotlin.test.assertEquals
 import kotlin.uuid.Uuid
 
 /** The files of a private vault in memory. */
@@ -44,7 +52,9 @@ internal class Shelf(val disk: Disk) : Browser {
 /** The writer of a window, run by hand. It keeps the text of the open note as an app does. */
 internal class TestDesk : Desk {
     // A test has no main thread of its own.
-    init { isAssertOnMainThreadEnabled = false }
+    init {
+        isAssertOnMainThreadEnabled = false
+    }
 
     override var busy = false
         private set
@@ -55,6 +65,7 @@ internal class TestDesk : Desk {
     override var message = ""
     val failures = mutableListOf<Attempt>()
     val steps = mutableListOf<Attempt>()
+
     /** Reading beside the steps, once a test wants to end it by itself. */
     var beside: MutableList<() -> Unit>? = null
     private var waiting: (() -> Unit)? = null
@@ -78,7 +89,9 @@ internal class TestDesk : Desk {
             if (then.cause != null) {
                 failures += attempt
                 failed()
-            } else then.show()
+            } else {
+                then.show()
+            }
         }
     }
     override fun beside(attempt: Attempt, work: () -> Then, failed: () -> Unit) = step(attempt, work, failed)
@@ -86,8 +99,12 @@ internal class TestDesk : Desk {
         val then = work()
         beside?.add(then.show) ?: then.show()
     }
-    override fun next(step: () -> Unit) { if (!busy) step() }
-    override fun whenIdle(work: Idle?) { idle = work }
+    override fun next(step: () -> Unit) {
+        if (!busy) step()
+    }
+    override fun whenIdle(work: Idle?) {
+        idle = work
+    }
     override fun post(change: () -> Unit) = change()
 
     fun settle() {
@@ -95,7 +112,9 @@ internal class TestDesk : Desk {
             waiting?.also { waiting = null }?.invoke() ?: run {
                 val work = idle ?: return
                 work.prepare()
-                val then = work.read(object : Go { override fun on() = true }) ?: return
+                val then = work.read(object : Go {
+                    override fun on() = true
+                }) ?: return
                 idle = null
                 then.show()
             }
@@ -118,18 +137,26 @@ internal class TestWindow(columns: Boolean, private val shelf: Shelf = Shelf(Dis
         if (disk.files.isEmpty()) assertEquals(Status.OK, vault.initialize(Forest).status)
     }
 
-    fun enter(place: Place = Place(Route.Inbox), others: List<Place> = emptyList(), atNotes: Set<String> = emptySet(), shelf: Shelf = this.shelf) = send(WindowIntent.Enter(object : Door {
-        override fun open() = Found(Arrival(shelf, shelf.vault.store, place, others, atNotes, whole = false, greeting = null))
-        override fun leaving() = Unit
-        override fun entered(arrival: Arrival?, lists: BoardResult?) = Unit
-        override fun failed() = Unit
-    }))
+    fun enter(
+        place: Place = Place(Route.Inbox),
+        others: List<Place> = emptyList(),
+        atNotes: Set<String> = emptySet(),
+        shelf: Shelf = this.shelf,
+    ) = send(
+        WindowIntent.Enter(object : Door {
+            override fun open() = Found(Arrival(shelf, shelf.vault.store, place, others, atNotes, whole = false, greeting = null))
+            override fun leaving() = Unit
+            override fun entered(arrival: Arrival?, lists: BoardResult?) = Unit
+            override fun failed() = Unit
+        }),
+    )
 
     fun send(intent: WindowIntent) {
         store.accept(intent)
         desk.settle()
     }
-    fun go(route: Route, pick: Pick? = null, source: Boolean = false, from: Place? = null) = send(WindowIntent.Go(Place(route, pick, source, from), null))
+    fun go(route: Route, pick: Pick? = null, source: Boolean = false, from: Place? = null) =
+        send(WindowIntent.Go(Place(route, pick, source, from), null))
     fun back() = send(WindowIntent.Back)
     fun run(command: WorkflowCommand, to: Place? = null) {
         store.steps.commands.run(command, to)
@@ -137,13 +164,17 @@ internal class TestWindow(columns: Boolean, private val shelf: Shelf = Shelf(Dis
     }
 
     /** Another start of the app. Only the files and the place are left. */
-    fun restart(columns: Boolean = state.columns) = TestWindow(columns, Shelf(disk)).also { it.enter(place!!, state.last.values.toList(), state.atNotes) }
+    fun restart(columns: Boolean = state.columns) =
+        TestWindow(columns, Shelf(disk)).also { it.enter(place!!, state.last.values.toList(), state.atNotes) }
 
     fun note(path: String, text: String): Version = vault.create(path, text).document!!.version!!.also { fresh() }
     fun project(name: String) = note("$name.md", "---\ntype: project\nproject: $name\n---\n")
-    fun task(title: String, project: String) = note("$title.md", "---\ntype: task\ntitle: $title\nproject: $project\nstatus: open\n---\n# $title\nтекст $title")
+    fun task(title: String, project: String) =
+        note("$title.md", "---\ntype: task\ntitle: $title\nproject: $project\nstatus: open\n---\n# $title\nтекст $title")
     fun thought(text: String) = note("$text.md", "---\ntype: note\nstatus: inbox\n---\n$text")
-    private fun fresh() { if (state.vault != null) desk.settle() }
+    private fun fresh() {
+        if (state.vault != null) desk.settle()
+    }
 
     /** Another program changes the file behind the note. */
     fun outside(version: Version, change: (String) -> String?) {

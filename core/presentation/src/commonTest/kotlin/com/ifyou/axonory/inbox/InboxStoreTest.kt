@@ -3,9 +3,17 @@ package com.ifyou.axonory.inbox
 import com.ifyou.axonory.forms.PathFlaw
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.views.BoardController
-import com.ifyou.axonory.window.*
+import com.ifyou.axonory.window.Pick
+import com.ifyou.axonory.window.Place
+import com.ifyou.axonory.window.Route
+import com.ifyou.axonory.window.TestWindow
 import com.ifyou.axonory.workflow.Classification
-import kotlin.test.*
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class InboxStoreTest {
     private lateinit var window: TestWindow
@@ -14,7 +22,12 @@ class InboxStoreTest {
     private val state get() = inbox.state
 
     private fun open(columns: Boolean = true, fill: TestWindow.() -> Unit = {}) {
-        window = TestWindow(columns).apply { project("Дом"); project("Сад"); fill(); enter() }
+        window = TestWindow(columns).apply {
+            project("Дом")
+            project("Сад")
+            fill()
+            enter()
+        }
         inbox = InboxStore(window.store)
         inbox.watch({}, { labels += it })
     }
@@ -87,7 +100,10 @@ class InboxStoreTest {
 
     @Test fun filedThoughtGivesWayToTheNext() {
         for (columns in listOf(true, false)) {
-            open(columns) { thought("полить"); thought("купить") }
+            open(columns) {
+                thought("полить")
+                thought("купить")
+            }
             val (first, second) = window.board.inbox.map { it.expected.noteId }
             window.go(Route.Inbox, Pick.Card(first))
             assertNull(sorting.command(first))
@@ -131,7 +147,10 @@ class InboxStoreTest {
     }
 
     @Test fun projectAndNameAreCheckedWithTheLists() {
-        open { thought("полить"); note("Занято.md", "текст") }
+        open {
+            thought("полить")
+            note("Занято.md", "текст")
+        }
         val row = window.board.inbox.single()
         val id = row.expected.noteId
         send(InboxIntent.Edit(id, Review(project = "Нет такого", title = "Полить")))

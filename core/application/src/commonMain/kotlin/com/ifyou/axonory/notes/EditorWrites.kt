@@ -28,8 +28,7 @@ class EditorWrites {
         return result
     }
 
-    fun target(document: Document, duringWrite: Boolean): Document =
-        if (duringWrite) successor ?: document else document
+    fun target(document: Document, duringWrite: Boolean): Document = if (duringWrite) successor ?: document else document
 
     /** Never restore a discarded draft after a successful conflict decision. */
     fun checkpoint(document: Document, text: String, duringWrite: Boolean): Boolean {

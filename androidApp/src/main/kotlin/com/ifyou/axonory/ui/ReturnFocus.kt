@@ -1,8 +1,11 @@
 package com.ifyou.axonory.ui
 
 import android.view.accessibility.AccessibilityManager
-import androidx.compose.foundation.lazy.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalContext
@@ -21,9 +24,7 @@ internal fun ReturnFocus(editor: Editor, list: LazyListState, focus: FocusReques
 
 /** The place counts everything in the list, not only its rows. */
 @Composable
-internal fun ReturnFocus(
-    editor: Editor, list: LazyListState, focus: FocusRequester, key: (String) -> Any, place: (String) -> Int?
-) {
+internal fun ReturnFocus(editor: Editor, list: LazyListState, focus: FocusRequester, key: (String) -> Any, place: (String) -> Int?) {
     val name = editor.session.origin.takeIf { editor.notes.document == null }
     val input = LocalInputModeManager.current
     val keyboard = LocalSoftwareKeyboardController.current

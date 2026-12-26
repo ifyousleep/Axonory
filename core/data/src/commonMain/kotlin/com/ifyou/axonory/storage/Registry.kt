@@ -1,7 +1,11 @@
 package com.ifyou.axonory.storage
 
 import com.ifyou.axonory.notes.VaultResult
-import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.vault.Paths
+import com.ifyou.axonory.vault.Problem
+import com.ifyou.axonory.vault.Status
+import com.ifyou.axonory.vault.Version
+import com.ifyou.axonory.vault.nfc
 import kotlin.uuid.Uuid
 
 internal class Rejected(val status: Status, val problem: Problem? = null) : Exception()
@@ -24,6 +28,7 @@ internal const val VISIBLE = "folder"
 
 /** In the trash. The text waits in the service folder, or under its old private name. */
 internal const val DELETED = "del"
+
 /** Removed for good. The mark keeps the UUID taken and will tell other devices about the deletion. */
 internal const val GONE = "gone"
 
@@ -33,18 +38,25 @@ internal fun validId(value: String) = Uuid.parse(value).toString() == value
 internal fun nameKey(path: String) = nfc(path).lowercase()
 
 internal data class Entry(
-    val id: String, val revision: String, val kind: String, val hash: String,
-    val backup: String, val path: String,
+    val id: String,
+    val revision: String,
+    val kind: String,
+    val hash: String,
+    val backup: String,
+    val path: String,
     /** When the note was deleted, in milliseconds. */
-    val removed: Long? = null
+    val removed: Long? = null,
 ) {
     val draft get() = "$id.draft"
     private var lower: String? = null
+
     /** Unique among the live rows. */
     val key get() = lower ?: path.lowercase().also { lower = it }
     private var composed: String? = null
+
     /** What a new name is compared with. Remembered, because every new name looks at all the rows. */
     val name get() = composed ?: nameKey(path).also { composed = it }
+
     /** The row alone has passed the check, which costs more than all the comparisons between rows. */
     var sound = false
     val live get() = removed == null
@@ -103,6 +115,7 @@ internal class Registry(private val files: WorkingFiles, kind: String) {
 
     private class Base(val number: Int, val digest: String, val rows: Map<String, Entry>)
     private var base: Base? = null
+
     /** The log as it was read or written last, and what both files say together. */
     private var snapshot: String? = null
     private var state: Index? = null
@@ -137,13 +150,18 @@ internal class Registry(private val files: WorkingFiles, kind: String) {
         val number = head[3].toInt()
         val from = base?.takeIf { it.number == number && it.digest == head[4] } ?: readBase()
         // The index is renewed only between two steps, so such a log has no intent.
-        val index = if (number == from.number - 1 && lines[1].isEmpty()) Index(from.rows.values.toList()) else {
+        val index = if (number == from.number - 1 && lines[1].isEmpty()) {
+            Index(from.rows.values.toList())
+        } else {
             require(number == from.number && head[4] == from.digest)
             val rows = LinkedHashMap(from.rows)
             for (i in 2 until lines.size) {
                 val line = lines[i]
-                if (line.startsWith(LEFT)) requireNotNull(rows.remove(line.removePrefix(LEFT)))
-                else Entry.decode(line).let { rows[it.id] = it }
+                if (line.startsWith(LEFT)) {
+                    requireNotNull(rows.remove(line.removePrefix(LEFT)))
+                } else {
+                    Entry.decode(line).let { rows[it.id] = it }
+                }
             }
             Index(rows.values.toList(), lines[1].takeIf { it.isNotEmpty() }?.let(Entry::decode))
         }
@@ -156,17 +174,21 @@ internal class Registry(private val files: WorkingFiles, kind: String) {
         return index
     }
 
-    private fun log(on: Base, changed: List<Entry>, left: Collection<String>, pending: Entry?) = sealed(buildString {
-        append(title).append('\t').append(on.number).append('\t').append(on.digest).append('\n')
-        if (pending != null) append(pending.encode())
-        for (row in changed) append('\n').append(row.encode())
-        for (id in left) append('\n').append(LEFT).append(id)
-    })
+    private fun log(on: Base, changed: List<Entry>, left: Collection<String>, pending: Entry?) = sealed(
+        buildString {
+            append(title).append('\t').append(on.number).append('\t').append(on.digest).append('\n')
+            if (pending != null) append(pending.encode())
+            for (row in changed) append('\n').append(row.encode())
+            for (id in left) append('\n').append(LEFT).append(id)
+        },
+    )
 
-    private fun encode(number: Int, rows: List<Entry>) = sealed(buildString {
-        append(title).append('\t').append(number)
-        for (row in rows) append('\n').append(row.encode())
-    })
+    private fun encode(number: Int, rows: List<Entry>) = sealed(
+        buildString {
+            append(title).append('\t').append(number)
+            for (row in rows) append('\n').append(row.encode())
+        },
+    )
 
     fun create(index: Index) {
         forget()
@@ -208,8 +230,11 @@ internal class Registry(private val files: WorkingFiles, kind: String) {
             }
         }
         val changed = index.entries.filter { on.rows[it.id] != it }
-        val left = if (index.entries.size - changed.count { it.id !in on.rows } == on.rows.size) emptyList()
-            else on.rows.keys - index.entries.mapTo(HashSet()) { it.id }
+        val left = if (index.entries.size - changed.count { it.id !in on.rows } == on.rows.size) {
+            emptyList()
+        } else {
+            on.rows.keys - index.entries.mapTo(HashSet()) { it.id }
+        }
         return changed to left
     }
 
@@ -245,6 +270,7 @@ internal class Registry(private val files: WorkingFiles, kind: String) {
 
     private companion object {
         const val LEFT = "-\t"
+
         /** A log of this size is written as fast as a note. */
         const val LOG_ROWS = 200
     }

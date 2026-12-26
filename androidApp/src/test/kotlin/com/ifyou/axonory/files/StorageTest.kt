@@ -1,8 +1,12 @@
 package com.ifyou.axonory.files
 
-import com.ifyou.axonory.storage.*
-import com.ifyou.axonory.vault.*
-import org.junit.Assert.*
+import com.ifyou.axonory.storage.Note
+import com.ifyou.axonory.storage.SaveResult
+import com.ifyou.axonory.vault.DocumentId
+import com.ifyou.axonory.vault.Item
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder

@@ -1,7 +1,15 @@
 package com.ifyou.axonory.forms
 
-import com.ifyou.axonory.knowledge.*
-import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.knowledge.FileNames
+import com.ifyou.axonory.knowledge.TitleFlaw
+import com.ifyou.axonory.knowledge.UNSUPPORTED
+import com.ifyou.axonory.knowledge.cards
+import com.ifyou.axonory.knowledge.labelFlaw
+import com.ifyou.axonory.knowledge.validLabel
+import com.ifyou.axonory.vault.FolderNames
+import com.ifyou.axonory.vault.Paths
+import com.ifyou.axonory.vault.Version
+import com.ifyou.axonory.vault.nfc
 import com.ifyou.axonory.views.Backlog
 import kotlin.native.HiddenFromObjC
 
@@ -18,6 +26,7 @@ object CardRules {
 
     fun titleFlaw(title: String, project: Boolean, board: Backlog?): TitleFlaw? = when {
         title.isEmpty() -> null
+
         else -> labelFlaw(label(title), project)
             ?: TitleFlaw.PROJECT_EXISTS.takeIf { project && board?.hasDescription(label(title)) == true }
     }
@@ -41,13 +50,16 @@ object CardRules {
         fun free(name: String) = Paths.child(note.address.folder, name).let {
             same(it, note.address.path) || board?.containsPath(it) != true
         }
-        return if (free(name)) name else generateSequence(2) { it + 1 }.map { " $it.md" }
-            .map { cut(name.dropLast(3), STEM + 3 - it.length).trim() + it }.first(::free)
+        return if (free(name)) {
+            name
+        } else {
+            generateSequence(2) { it + 1 }.map { " $it.md" }
+                .map { cut(name.dropLast(3), STEM + 3 - it.length).trim() + it }.first(::free)
+        }
     }
 
     /** The name as it was typed, with the extension that people leave out. */
-    fun fileName(typed: String) =
-        typed.trim().let { if (it.isEmpty() || it.endsWith(".md", ignoreCase = true)) it else "$it.md" }
+    fun fileName(typed: String) = typed.trim().let { if (it.isEmpty() || it.endsWith(".md", ignoreCase = true)) it else "$it.md" }
 
     /** Why a note cannot get this name in its own folder. The present name is always fine. */
     fun nameFlaw(typed: String, note: Version, portable: Boolean, board: Backlog?): PathFlaw? {
@@ -79,9 +91,7 @@ object CardRules {
     /** Strict names are the ones that the commands for cards accept. Portable names suit a folder of the user.
      * Without the board a taken path is found only by the vault. A moved note may change the case of its own name,
      * but not in a folder of the user: most disks take both names for one file. */
-    fun pathFlaw(
-        vault: String, path: String, strict: Boolean, portable: Boolean, board: Backlog?, moving: Version?
-    ): PathFlaw? {
+    fun pathFlaw(vault: String, path: String, strict: Boolean, portable: Boolean, board: Backlog?, moving: Version?): PathFlaw? {
         if (path.isEmpty()) return null
         val name = path.substringAfterLast('/')
         val stem = name.dropLast(3)
@@ -102,9 +112,7 @@ object CardRules {
         else -> null
     }
 
-    private fun collisionPathFlaw(
-        path: String, name: String, portable: Boolean, board: Backlog?, moving: Version?
-    ): PathFlaw? {
+    private fun collisionPathFlaw(path: String, name: String, portable: Boolean, board: Backlog?, moving: Version?): PathFlaw? {
         val isTaken = board?.containsPath(path) == true && (moving == null || !same(moving.address.path, path))
         val isOnlyCaseChange = portable && moving != null && moving.address.path != path && same(moving.address.path, path)
         return when {

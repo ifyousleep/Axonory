@@ -1,7 +1,21 @@
 package com.ifyou.axonory.workflow
 
-import com.ifyou.axonory.knowledge.*
-import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.knowledge.KnowledgeIndex
+import com.ifyou.axonory.knowledge.KnowledgeNote
+import com.ifyou.axonory.knowledge.NoteKind
+import com.ifyou.axonory.knowledge.Property
+import com.ifyou.axonory.knowledge.cards
+import com.ifyou.axonory.knowledge.knowledgeIndex
+import com.ifyou.axonory.knowledge.projectName
+import com.ifyou.axonory.knowledge.projects
+import com.ifyou.axonory.knowledge.validLabel
+import com.ifyou.axonory.knowledge.validProject
+import com.ifyou.axonory.vault.DocumentId
+import com.ifyou.axonory.vault.Paths
+import com.ifyou.axonory.vault.Problem
+import com.ifyou.axonory.vault.Reason
+import com.ifyou.axonory.vault.Status
+import com.ifyou.axonory.vault.Version
 import kotlin.native.HiddenFromObjC
 
 /** Confined with its store to one serial worker. Hand immutable projections to the UI. */
@@ -12,6 +26,7 @@ class Workspace(private val store: NoteStore) {
         private set
     var problem: Problem? = null
         private set
+
     /** Notes that the last scan could not read while the rest of the vault stayed usable. */
     var skipped = emptyList<Problem>()
         private set
@@ -68,7 +83,7 @@ class Workspace(private val store: NoteStore) {
     private fun prepare(project: Version? = null, note: Version? = null): Status {
         val status = refresh()
         if (status != Status.OK) return status
-        val known = (project == null || resolve(project) != null && store.holds(project)) &&
+        val known = (project == null || (resolve(project) != null && store.holds(project))) &&
             (note == null || index!!.get(note.noteId)?.version == note)
         return if (known) status else rebuild()
     }
@@ -119,7 +134,7 @@ class Workspace(private val store: NoteStore) {
 
     fun execute(command: Triage): WriteResult {
         val task = command.kind == Classification.TASK
-        if (!validLabel(command.title) || !task && command.priority != null) return WriteResult(Status.FAILED)
+        if (!validLabel(command.title) || (!task && command.priority != null)) return WriteResult(Status.FAILED)
         val status = prepare(command.project, command.expected)
         if (status != Status.OK) return WriteResult(status)
         val project = resolve(command.project) ?: return WriteResult(Status.CONFLICT)
@@ -143,15 +158,19 @@ class Workspace(private val store: NoteStore) {
         return replace(renamed, changes)
     }
 
-    private fun validPath(path: String) =
-        Paths.document(store.identity, path)?.let { validLabel(it.name.dropLast(3)) } == true
+    private fun validPath(path: String) = Paths.document(store.identity, path)?.let { validLabel(it.name.dropLast(3)) } == true
 
     fun execute(command: Removal): RemovalResult = when (command) {
         is Delete -> delete(command)
+
         is Restore -> restore(command)
+
         is Purge -> store.purge(command.expected).let {
-            if (it.status == Status.OK) RemovalResult(Status.OK, RemovalOutcome.Purged)
-            else RemovalResult(it.status, RemovalOutcome.NotPurged(it.problem))
+            if (it.status == Status.OK) {
+                RemovalResult(Status.OK, RemovalOutcome.Purged)
+            } else {
+                RemovalResult(it.status, RemovalOutcome.NotPurged(it.problem))
+            }
         }
     }
 
@@ -170,8 +189,12 @@ class Workspace(private val store: NoteStore) {
             val cards = index!!.cards(name)
             for ((done, card) in cards.withIndex()) {
                 val result = replace(card, mapOf(NoteField.PROJECT to destination))
-                if (result.status != Status.OK) return RemovalResult(result.status,
-                    RemovalOutcome.CardNotMoved(card.path, done, cards.size))
+                if (result.status != Status.OK) {
+                    return RemovalResult(
+                        result.status,
+                        RemovalOutcome.CardNotMoved(card.path, done, cards.size),
+                    )
+                }
             }
             if (cards.isEmpty()) null else Moved(destination, cards.size)
         }
@@ -180,8 +203,11 @@ class Workspace(private val store: NoteStore) {
             index = null
             lastChange = null
         }
-        return if (result.status == Status.OK) RemovalResult(Status.OK, RemovalOutcome.Deleted(moved))
-            else RemovalResult(result.status, RemovalOutcome.NotDeleted(result.problem, moved))
+        return if (result.status == Status.OK) {
+            RemovalResult(Status.OK, RemovalOutcome.Deleted(moved))
+        } else {
+            RemovalResult(result.status, RemovalOutcome.NotDeleted(result.problem, moved))
+        }
     }
 
     /** Reads the vault only, the index stays as it is. */
@@ -195,7 +221,13 @@ class Workspace(private val store: NoteStore) {
         // Whether the note describes a project is known only from the trash.
         val items = trash().items ?: return RemovalResult(Status.FAILED, RemovalOutcome.NamesUnread)
         val project = items.find { it.version == command.expected }?.project
-        val status = if (project == null) Status.OK else if (unread()) Status.FAILED else rebuild()
+        val status = if (project == null) {
+            Status.OK
+        } else if (unread()) {
+            Status.FAILED
+        } else {
+            rebuild()
+        }
         if (status != Status.OK) return RemovalResult(status, RemovalOutcome.NamesUnread)
         if (project != null && index!!.projects(project).isNotEmpty()) {
             return RemovalResult(Status.CONFLICT, RemovalOutcome.ProjectExists(project))
@@ -207,8 +239,10 @@ class Workspace(private val store: NoteStore) {
         }
         val path = result.note?.path
         if (result.status != Status.OK || path == null) {
-            return RemovalResult(result.status.takeIf { it != Status.OK } ?: Status.FAILED,
-                RemovalOutcome.NotRestored(result.problem, command.expected.address.folder))
+            return RemovalResult(
+                result.status.takeIf { it != Status.OK } ?: Status.FAILED,
+                RemovalOutcome.NotRestored(result.problem, command.expected.address.folder),
+            )
         }
         return RemovalResult(Status.OK, RemovalOutcome.Restored(path, path != command.expected.address.path))
     }
@@ -248,7 +282,7 @@ class Workspace(private val store: NoteStore) {
     }
 
     private fun KnowledgeNote.canEdit(field: NoteField, target: String): Boolean {
-        val fits = taskSnapshot != null || field == NoteField.PROJECT && assignable
+        val fits = taskSnapshot != null || (field == NoteField.PROJECT && assignable)
         val unchanged = property(field.key) == Property.Scalar(target)
         val badPriority = field == NoteField.PRIORITY && priority == null && property(field.key) != Property.Missing
         val badProject = field == NoteField.PROJECT && oddProject

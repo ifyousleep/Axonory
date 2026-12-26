@@ -2,9 +2,12 @@ package com.ifyou.axonory.ui.trash
 
 import com.ifyou.axonory.texts.STILL_READING
 import com.ifyou.axonory.texts.message
-import com.ifyou.axonory.trash.*
-import com.ifyou.axonory.ui.StoreHolder
+import com.ifyou.axonory.trash.TrashIntent
+import com.ifyou.axonory.trash.TrashLabel
+import com.ifyou.axonory.trash.TrashState
+import com.ifyou.axonory.trash.TrashStore
 import com.ifyou.axonory.ui.Session
+import com.ifyou.axonory.ui.StoreHolder
 
 internal typealias TrashHeld = StoreHolder<TrashIntent, TrashState, TrashLabel>
 

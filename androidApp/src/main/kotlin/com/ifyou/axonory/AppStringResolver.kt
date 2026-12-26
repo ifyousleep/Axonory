@@ -145,15 +145,19 @@ internal class ResourceAppStrings(private val context: Context) : AppStringResol
     override fun folderNameTaken(name: String) = context.getString(R.string.folder_name_taken, name)
     override fun folderNoAccess(path: String) = context.getString(R.string.folder_no_access, path)
     override fun folderVaultInSubfolder(name: String) = context.getString(R.string.folder_vault_in_subfolder, name)
-    override fun vaultLossLinked(path: String, drafts: Int) =
-        if (drafts == 0) context.getString(R.string.vault_loss_linked, path)
-        else context.getString(R.string.vault_loss_linked_with_drafts, path, drafts)
+    override fun vaultLossLinked(path: String, drafts: Int) = if (drafts == 0) {
+        context.getString(R.string.vault_loss_linked, path)
+    } else {
+        context.getString(R.string.vault_loss_linked_with_drafts, path, drafts)
+    }
     override val vaultLossUnreadable get() = context.getString(R.string.vault_loss_unreadable)
     override fun vaultLossPrivate(notes: Int, drafts: Int, attachments: Int, trashed: Int) =
         context.getString(R.string.vault_loss_private, notes, drafts, attachments, trashed)
     override fun vaultWrongFolder(path: String) = context.getString(R.string.vault_wrong_folder, path)
     override fun vaultCopyAlreadyConnected(path: String) = context.getString(R.string.vault_copy_already_connected, path)
-    override fun vaultExportRenamed(count: Int, preview: String, more: Boolean) =
-        if (more) context.getString(R.string.vault_export_renamed_more, count, preview)
-        else context.getString(R.string.vault_export_renamed, count, preview)
+    override fun vaultExportRenamed(count: Int, preview: String, more: Boolean) = if (more) {
+        context.getString(R.string.vault_export_renamed_more, count, preview)
+    } else {
+        context.getString(R.string.vault_export_renamed, count, preview)
+    }
 }

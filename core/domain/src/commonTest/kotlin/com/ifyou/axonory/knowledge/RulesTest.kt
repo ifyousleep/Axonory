@@ -1,12 +1,24 @@
 package com.ifyou.axonory.knowledge
 
-import com.ifyou.axonory.vault.*
-import kotlin.test.*
+import com.ifyou.axonory.vault.FolderNames
+import com.ifyou.axonory.vault.Paths
+import com.ifyou.axonory.vault.Version
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 class RulesTest {
     private fun note(id: String, path: String, vararg fields: Pair<String, String>) = KnowledgeNote(
-        Version(Paths.document("vault", path)!!, id, "1"), fields.associate { (key, value) -> key to Property.Scalar(value) },
-        false, emptyList())
+        Version(Paths.document("vault", path)!!, id, "1"),
+        fields.associate { (key, value) -> key to Property.Scalar(value) },
+        false,
+        emptyList(),
+    )
 
     @Test fun labelsHoldOneTrimmedLine() {
         for (good in listOf("Чай", "a: 'b' # [c] 🍵", "я".repeat(1024))) assertTrue(validLabel(good), good)
@@ -47,10 +59,12 @@ class RulesTest {
     }
 
     @Test fun leadIsTheFirstLineThatSaysSomething() {
-        val leads = mapOf("" to null, " \n---\n***\n" to null, "\n\n## Маршрут на озеро\nтекст" to "Маршрут на озеро",
+        val leads = mapOf(
+            "" to null, " \n---\n***\n" to null, "\n\n## Маршрут на озеро\nтекст" to "Маршрут на озеро",
             "- [ ] **Купить** `лампу`" to "Купить лампу", "> 1. пункт\r\nещё" to "пункт", "#тег" to "#тег", "🌿" to "🌿",
             "см. [[Лес/План|план]], [[Сад]] и [карту](https://a.b/c)" to "см. план, Сад и карту",
-            "```\nкод" to "код", "2026 год" to "2026 год", "a_b * c" to "a_b * c")
+            "```\nкод" to "код", "2026 год" to "2026 год", "a_b * c" to "a_b * c",
+        )
         for ((text, lead) in leads) assertEquals(lead, leadLine(text), text)
         assertEquals("я".repeat(120), leadLine("я".repeat(5000)))
         assertEquals("a".repeat(119), leadLine("a".repeat(119) + "🌿"))
@@ -72,9 +86,12 @@ class RulesTest {
         assertEquals(NoteKind.TASK, task.kind)
         assertEquals(Issue.STATUS, task.issue)
         assertFalse(task.isCard)
-        val repair = task.copy(properties = task.properties + mapOf(
-            "status" to Property.Scalar("open"), "priority" to Property.Scalar("custom")
-        ))
+        val repair = task.copy(
+            properties = task.properties + mapOf(
+                "status" to Property.Scalar("open"),
+                "priority" to Property.Scalar("custom"),
+            ),
+        )
         assertTrue(repair.isCard)
         assertEquals(Issue.PRIORITY, repair.issue)
         assertEquals(Issue.HEADER, repair.copy(invalidHeader = true).issue)

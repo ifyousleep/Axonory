@@ -79,7 +79,10 @@ class Benchmark : Instrumentation() {
         val place = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
         runOnMainSync {
             @Suppress("DEPRECATION")
-            activity.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).putExtra(DocumentsContract.EXTRA_INITIAL_URI, place), 99)
+            activity.startActivityForResult(
+                Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).putExtra(DocumentsContract.EXTRA_INITIAL_URI, place),
+                99,
+            )
         }
     }
 

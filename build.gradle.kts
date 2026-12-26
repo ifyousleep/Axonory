@@ -8,6 +8,7 @@ plugins {
     alias(libs.plugins.detekt)
     id("axonory.boundaries")
     id("axonory.coverage")
+    id("axonory.spotless")
 }
 
 detekt {
@@ -26,6 +27,6 @@ detekt {
             "androidApp/src/main/kotlin",
             "android/designsystem/src/main/kotlin",
             "android/storage/src/main/kotlin",
-        )
+        ),
     )
 }

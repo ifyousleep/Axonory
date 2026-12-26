@@ -1,0 +1,23 @@
+package com.ifyou.axonory.ui
+
+import androidx.navigation3.runtime.NavKey
+import kotlinx.serialization.Serializable
+
+@Serializable
+internal sealed interface ScreenKey : NavKey {
+    @Serializable data object Home : ScreenKey
+
+    @Serializable data class Project(val projectName: String?) : ScreenKey
+
+    @Serializable data class Review(val entryId: String) : ScreenKey
+
+    @Serializable data class NoteEditor(val path: String, val sessionId: Int) : ScreenKey
+
+    @Serializable data object Trash : ScreenKey
+
+    @Serializable data class Form(val kind: String) : ScreenKey
+
+    @Serializable data object Capture : ScreenKey
+
+    @Serializable data object NewVault : ScreenKey
+}

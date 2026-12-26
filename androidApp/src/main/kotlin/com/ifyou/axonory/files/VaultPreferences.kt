@@ -8,12 +8,12 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.util.concurrent.CountDownLatch
 
 /** Key-value store for vault metadata (active vault and folder links). Accessed on the writer worker. */
 internal interface VaultPreferences {
@@ -33,10 +33,8 @@ internal interface VaultPreferences {
  * read failures never turn into an empty first launch, and the cache is updated only after
  * DataStore commits durably to disk.
  */
-internal class DataStoreVaultPreferences(
-    private val dataStore: DataStore<Preferences>,
-    private val scope: CoroutineScope,
-) : VaultPreferences {
+internal class DataStoreVaultPreferences(private val dataStore: DataStore<Preferences>, private val scope: CoroutineScope) :
+    VaultPreferences {
     constructor(context: Context, scope: CoroutineScope) : this(
         dataStore = PreferenceDataStoreFactory.create(
             migrations = listOf(SharedPreferencesMigration(context, "vault")),
@@ -47,16 +45,20 @@ internal class DataStoreVaultPreferences(
 
     private class LoadAttempt(val latch: CountDownLatch = CountDownLatch(1)) {
         @Volatile var values: Map<String, Any>? = null
+
         @Volatile var failure: Throwable? = null
     }
 
     private class WriteAttempt(val latch: CountDownLatch = CountDownLatch(1)) {
         @Volatile var committed = false
+
         @Volatile var failure: Throwable? = null
     }
 
     private val stateLock = Any()
+
     @Volatile private var cache: Map<String, Any> = emptyMap()
+
     @Volatile private var isLoaded = false
     private var initialLoad: LoadAttempt? = null
     private var lastWriteJob: Job? = null

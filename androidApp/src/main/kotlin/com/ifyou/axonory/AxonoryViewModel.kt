@@ -38,8 +38,7 @@ class AxonoryViewModel internal constructor(
     @ViewModelAssistedFactoryKey(AxonoryViewModel::class)
     @ContributesIntoMap(AppScope::class)
     fun interface Factory : ViewModelAssistedFactory {
-        override fun create(extras: CreationExtras): AxonoryViewModel =
-            create(extras.createSavedStateHandle())
+        override fun create(extras: CreationExtras): AxonoryViewModel = create(extras.createSavedStateHandle())
 
         fun create(@Assisted savedStateHandle: SavedStateHandle): AxonoryViewModel
     }

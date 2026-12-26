@@ -1,11 +1,16 @@
 package com.ifyou.axonory.storage
 
-import com.ifyou.axonory.knowledge.*
-import com.ifyou.axonory.notes.*
-import com.ifyou.axonory.vault.*
-import com.ifyou.axonory.views.*
-import com.ifyou.axonory.workflow.*
-import kotlin.test.*
+import com.ifyou.axonory.notes.SaveReply
+import com.ifyou.axonory.vault.Item
+import com.ifyou.axonory.vault.Status
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.uuid.Uuid
 
 class WorkingTest {
@@ -70,8 +75,10 @@ class WorkingTest {
         vault.create("в.md", "---\nx: |\n---\nбез свойств")
         val lost = vault.create("г.md", "Вода").document!!.version!!
         disk.files.remove(if (visible) "/г.md" else "${lost.noteId}.md")
-        assertEquals(listOf("Лес" to null, "я.md" to "Арка", "б.md" to "б", "в.md" to "без свойств", "г.md" to "г", id to null),
-            vault.list("").items.map { it.name to it.heading })
+        assertEquals(
+            listOf("Лес" to null, "я.md" to "Арка", "б.md" to "б", "в.md" to "без свойств", "г.md" to "г", id to null),
+            vault.list("").items.map { it.name to it.heading },
+        )
         assertEquals(listOf("Лес"), vault.folders())
     }
 
@@ -367,8 +374,13 @@ class WorkingTest {
             override fun legacy(path: String) = FileValue(null)
         }
         val copy = WorkingVault(Disk())
-        val result = copy.initialize(source(Item("a.md", false), Item("big.png", false),
-            Item("link", false, unsupported = true)) { if (it == "big.png") error("large") else "A" })
+        val result = copy.initialize(
+            source(
+                Item("a.md", false),
+                Item("big.png", false),
+                Item("link", false, unsupported = true),
+            ) { if (it == "big.png") error("large") else "A" },
+        )
         assertEquals(Status.OK, result.status)
         assertEquals(listOf("big.png", "link"), result.skipped.map { it.path })
         assertEquals("A", copy.read("a.md").document!!.body)

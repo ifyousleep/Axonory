@@ -7,17 +7,22 @@ import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.files.checked
 import com.ifyou.axonory.files.list
 import com.ifyou.axonory.files.open
-import com.ifyou.axonory.notes.*
+import com.ifyou.axonory.notes.Document
 import com.ifyou.axonory.sample.Sample
-import com.ifyou.axonory.storage.*
-import com.ifyou.axonory.vault.*
-import java.io.File
-import java.util.UUID
-import org.junit.Assert.*
+import com.ifyou.axonory.storage.WorkingFiles
+import com.ifyou.axonory.storage.WorkingVault
+import com.ifyou.axonory.vault.Status
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.util.UUID
 
 class NoteStateTest {
     @get:Rule val folder = TemporaryFolder()
@@ -31,10 +36,12 @@ class NoteStateTest {
     @Before fun init() {
         root = folder.newFolder(UUID.randomUUID().toString()).canonicalFile
         val disk = PrivateFiles(root)
-        store = WorkingBrowser(WorkingVault(object : WorkingFiles by disk {
-            override fun put(name: String, expected: String?, value: String?) =
-                if (refused(name)) Status.ACCESS else disk.put(name, expected, value)
-        }))
+        store = WorkingBrowser(
+            WorkingVault(object : WorkingFiles by disk {
+                override fun put(name: String, expected: String?, value: String?) =
+                    if (refused(name)) Status.ACCESS else disk.put(name, expected, value)
+            }),
+        )
         store.vault.initialize(Sample).checked()
         doc = store.open(path)
     }

@@ -1,21 +1,31 @@
 package com.ifyou.axonory.storage
 
-import com.ifyou.axonory.notes.*
-import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.notes.Document
+import com.ifyou.axonory.notes.OpenNotice
+import com.ifyou.axonory.notes.Outcome
+import com.ifyou.axonory.notes.SaveReply
+import com.ifyou.axonory.notes.VaultResult
+import com.ifyou.axonory.vault.Status
+import com.ifyou.axonory.vault.Version
 import kotlin.concurrent.Volatile
 
 /** A note of a working vault, tied to the revision it was read from. */
 internal class WorkingDocument(
-    binding: Binding, note: Note, override val initial: String, override val notice: OpenNotice?,
-    conflict: Boolean, missing: Boolean = false
+    binding: Binding,
+    note: Note,
+    override val initial: String,
+    override val notice: OpenNotice?,
+    conflict: Boolean,
+    missing: Boolean = false,
 ) : Document {
     /** The window reads the document while the worker changes it, so what belongs together is replaced at once. */
     private data class State(val binding: Binding, val note: Note, val conflict: Boolean, val missing: Boolean) {
         // During a conflict the draft may hold the only copy of the registered text, so never drop it.
-        fun payload(value: String) =
-            if (value == note.body && (!conflict || binding.data == null)) null else note.checkpoint(value)
+        fun payload(value: String) = if (value == note.body && (!conflict || binding.data == null)) null else note.checkpoint(value)
     }
+
     @Volatile private var state = State(binding, note, conflict, missing)
+
     /** The text of a save that has failed. Used on the worker only. */
     private var unconfirmed: String? = null
 
@@ -61,8 +71,14 @@ internal class WorkingDocument(
 
     override fun save(value: String): Outcome {
         if (value == body) return Outcome(this, if (conflict) SaveReply.CONFLICT else SaveReply.UNCHANGED, false)
-        if (!checkpoint(value)) return Outcome(this, SaveReply.DRAFT_FAILED, false,
-            drafted = false)
+        if (!checkpoint(value)) {
+            return Outcome(
+                this,
+                SaveReply.DRAFT_FAILED,
+                false,
+                drafted = false,
+            )
+        }
         val now = state
         val (binding, note) = now
         // The way there may have finished an earlier save of the same text.
@@ -71,15 +87,22 @@ internal class WorkingDocument(
         if (text.encodeToByteArray().size > NOTE_LIMIT) return Outcome(this, SaveReply.TOO_LARGE, false)
         val result = binding.revisions.update(binding.version, note, text, requireNotNull(binding.data))
         if (result.status != Status.OK) unconfirmed = value
-        if (result.status == Status.CONFLICT) binding.revisions.disk(binding.version)?.let { disk ->
-            if (disk.text?.let(note::matches) != true) state = now.copy(conflict = true, missing = disk.text == null)
+        if (result.status == Status.CONFLICT) {
+            binding.revisions.disk(binding.version)?.let { disk ->
+                if (disk.text?.let(note::matches) != true) state = now.copy(conflict = true, missing = disk.text == null)
+            }
         }
-        return Outcome(result.document ?: this, when (result.status) {
-            Status.OK -> SaveReply.SAVED
-            Status.CONFLICT -> if (conflict) SaveReply.CONFLICT else SaveReply.REJECTED
-            Status.ACCESS -> SaveReply.NO_ACCESS
-            Status.FAILED -> SaveReply.UNCONFIRMED
-        }, result.status == Status.OK, result.status)
+        return Outcome(
+            result.document ?: this,
+            when (result.status) {
+                Status.OK -> SaveReply.SAVED
+                Status.CONFLICT -> if (conflict) SaveReply.CONFLICT else SaveReply.REJECTED
+                Status.ACCESS -> SaveReply.NO_ACCESS
+                Status.FAILED -> SaveReply.UNCONFIRMED
+            },
+            result.status == Status.OK,
+            result.status,
+        )
     }
 
     override fun acceptDisk(): Outcome {
@@ -96,14 +119,23 @@ internal class WorkingDocument(
         val kept = checkpoint(value)
         val copy = state.let { it.binding.revisions.createCopy(id, it.note.render(value)) }
         val document = copy.document
-            ?: return Outcome(this, SaveReply.NOT_COPIED, false, copy.status,
-                drafted = kept)
+            ?: return Outcome(
+                this,
+                SaveReply.NOT_COPIED,
+                false,
+                copy.status,
+                drafted = kept,
+            )
         val settled = if (kept) adopt() else null
-        return Outcome(document, when {
-            settled?.status != Status.OK -> SaveReply.COPIED_UNSETTLED
-            settled.document == null -> SaveReply.COPIED_REMOVED
-            else -> SaveReply.COPIED
-        }, true)
+        return Outcome(
+            document,
+            when {
+                settled?.status != Status.OK -> SaveReply.COPIED_UNSETTLED
+                settled.document == null -> SaveReply.COPIED_REMOVED
+                else -> SaveReply.COPIED
+            },
+            true,
+        )
     }
 }
 

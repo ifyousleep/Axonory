@@ -15,7 +15,10 @@ public sealed class Property {
 public enum class NoteKind { PROJECT, TASK, NOTE }
 
 public enum class TaskStatus(public val token: String) {
-    OPEN("open"), ACTIVE("in-progress"), BLOCKED("blocked"), DONE("done")
+    OPEN("open"),
+    ACTIVE("in-progress"),
+    BLOCKED("blocked"),
+    DONE("done"),
 }
 
 public enum class Priority(public val token: String) { HIGH("P1"), MEDIUM("P2"), LOW("P3") }
@@ -54,12 +57,13 @@ public data class KnowledgeNote(
     val links: List<WikiLink>,
     val inboxPreview: String? = null,
     /** The first line that says something, see leadLine. */
-    val lead: String? = null
+    val lead: String? = null,
 ) {
     public val path: String get() = version.address.path
     public fun property(key: String): Property = if (invalidHeader) Property.Invalid else properties[key] ?: Property.Missing
     private fun scalar(key: String) = (property(key) as? Property.Scalar)?.value?.takeUnless { it.isBlank() }
     public val type: String? = scalar("type")
+
     /** The raw type is retained for custom YAML queries and lossless edits. */
     public val kind: NoteKind = when (type) {
         "task" -> NoteKind.TASK
@@ -83,14 +87,16 @@ public data class KnowledgeNote(
 
     /** What to call the note wherever a person sees it. Null when it has no title, no text and only a technical name.
      * It is neither an address nor an identity: several notes may share it. */
-    public val heading: String? get() = title ?: project?.takeIf { kind == NoteKind.PROJECT } ?: lead ?: FileNames.readable(version.address.name)
+    public val heading: String? get() = title ?: project?.takeIf { kind == NoteKind.PROJECT } ?: lead
+        ?: FileNames.readable(version.address.name)
 
     /** Neither a thing of its own list nor a file that cannot be understood. An unknown type is a note, too. */
     public val plain: Boolean get() = kind == NoteKind.NOTE && inboxPreview == null && !invalidHeader
 
     /** The header has a project that is not one line of text, or spells the key in another case.
      * No command replaces it, only the user may. */
-    public val oddProject: Boolean get() = project == null && (invalidHeader || properties.keys.any { it.equals("project", ignoreCase = true) })
+    public val oddProject: Boolean get() = project == null &&
+        (invalidHeader || properties.keys.any { it.equals("project", ignoreCase = true) })
 
     /** AssignProject takes it. A task has the same choice in its card. */
     public val assignable: Boolean get() = plain && !oddProject
@@ -111,8 +117,10 @@ public data class KnowledgeNote(
 public enum class Issue { HEADER, PROJECT, STATUS, PRIORITY }
 
 public data class NoteQuery(
-    val project: String? = null, val type: String? = null,
-    val status: TaskStatus? = null, val priority: Priority? = null
+    val project: String? = null,
+    val type: String? = null,
+    val status: TaskStatus? = null,
+    val priority: Priority? = null,
 )
 
 public enum class Resolution { FOUND, MISSING, AMBIGUOUS }
@@ -138,10 +146,12 @@ public class KnowledgeIndex internal constructor(private val notes: Map<String, 
         val name = link.target.removePrefix("/")
         val path = if (name.endsWith(".md", true)) name else "$name.md"
         val key = nfc(path).lowercase()
-        return LinkResult(notes.values.filter {
-            val candidate = if ('/' in link.target) it.path else it.version.address.name
-            nfc(candidate).lowercase() == key
-        }.sortedBy { it.path }.map { it.version })
+        return LinkResult(
+            notes.values.filter {
+                val candidate = if ('/' in link.target) it.path else it.version.address.name
+                nfc(candidate).lowercase() == key
+            }.sortedBy { it.path }.map { it.version },
+        )
     }
 
     /** The version alone does not tell: a note with a draft keeps it although its file has another text by now. */
@@ -149,8 +159,11 @@ public class KnowledgeIndex internal constructor(private val notes: Map<String, 
     public fun same(other: KnowledgeIndex): Boolean = notes == other.notes
 
     @HiddenFromObjC
-    public fun updated(changed: List<KnowledgeNote>, gone: Set<String>): KnowledgeIndex = if (changed.isEmpty() && gone.isEmpty()) this
-        else KnowledgeIndex(notes - gone + changed.associateBy { it.version.noteId })
+    public fun updated(changed: List<KnowledgeNote>, gone: Set<String>): KnowledgeIndex = if (changed.isEmpty() && gone.isEmpty()) {
+        this
+    } else {
+        KnowledgeIndex(notes - gone + changed.associateBy { it.version.noteId })
+    }
 }
 
 @HiddenFromObjC

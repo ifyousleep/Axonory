@@ -10,11 +10,14 @@ sealed interface Route {
     data object Inbox : Route
     data object Problems : Route
     data object Trash : Route
+
     /** All projects. A window with columns has them in sight anyway. */
     data object Projects : Route
     data class Project(val name: String) : Route
+
     /** The notes of a project next to its tasks. */
     data class Notes(val name: String) : Route
+
     /** The notes that name no project. */
     data object Loose : Route
     data class Folder(val path: String) : Route
@@ -35,11 +38,12 @@ sealed interface Pick {
 
 /** Where the window is. Text comes back from the draft, never from here. */
 data class Place(
-    val route: Route, val pick: Pick? = null,
+    val route: Route,
+    val pick: Pick? = null,
     /** The text of the file behind a card instead of the card. */
     val source: Boolean = false,
     /** The way back when it is not the list: the file that a card was opened from, or what the trash covers. */
-    val from: Place? = null
+    val from: Place? = null,
 ) {
     val project get() = when (route) {
         is Route.Project -> route.name
@@ -51,6 +55,7 @@ data class Place(
     /** Rows of notes open their text at once, they have no card. */
     val opensText get() = route is Route.Notes || route == Route.Loose
     val whole get() = if (opensText) copy(source = pick != null) else this
+
     /** The same list without a row. */
     val list get() = Place(route, from = from.takeIf { route == Route.Trash })
 
@@ -60,7 +65,7 @@ data class Place(
         from != null -> from
         pick != null -> list
         route is Route.Folder && route.path.isNotEmpty() -> Place(Route.Folder(Paths.parent(route.path)))
-        route is Route.Folder && !working || route == Route.Inbox -> null
+        (route is Route.Folder && !working) || route == Route.Inbox -> null
         project != null || route == Route.Loose -> Place(Route.Projects)
         else -> Place(Route.Inbox)
     }

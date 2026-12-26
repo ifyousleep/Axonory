@@ -33,12 +33,21 @@ internal abstract class Steps<Intent : Any, State : Any, Message : Any, Label : 
     protected fun dispatch(message: Message) = callbacks.onMessage(message)
     protected fun publish(label: Label) = callbacks.onLabel(label)
 
-    final override fun init(callbacks: Executor.Callbacks<State, Message, Nothing, Label>) { this.callbacks = callbacks }
+    final override fun init(callbacks: Executor.Callbacks<State, Message, Nothing, Label>) {
+        this.callbacks = callbacks
+    }
     final override fun executeAction(action: Nothing) = Unit
     override fun dispose() = Unit
 }
 
 internal fun <Intent : Any, State : Any, Message : Any, Label : Any> store(
-    name: String, start: State, steps: () -> Steps<Intent, State, Message, Label>, reducer: Reducer<State, Message>
+    name: String,
+    start: State,
+    steps: () -> Steps<Intent, State, Message, Label>,
+    reducer: Reducer<State, Message>,
 ): Store<Intent, State, Label> = DefaultStoreFactory().create<Intent, Nothing, Message, State, Label>(
-    name = name, initialState = start, executorFactory = steps, reducer = reducer)
+    name = name,
+    initialState = start,
+    executorFactory = steps,
+    reducer = reducer,
+)

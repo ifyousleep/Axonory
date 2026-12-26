@@ -3,31 +3,39 @@ package com.ifyou.axonory.ui
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import com.ifyou.axonory.TestAppStrings
+import com.ifyou.axonory.android.storage.PrivateFiles
 import com.ifyou.axonory.contract.WriterBench
 import com.ifyou.axonory.contract.WriterContract
-import com.ifyou.axonory.android.storage.PrivateFiles
 import com.ifyou.axonory.files.Refusal
 import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.files.checked
 import com.ifyou.axonory.files.open
 import com.ifyou.axonory.sample.Sample
-import com.ifyou.axonory.storage.*
+import com.ifyou.axonory.storage.WorkingFiles
+import com.ifyou.axonory.storage.WorkingVault
 import com.ifyou.axonory.ui.notes.NoteController
 import com.ifyou.axonory.ui.notes.NoteStatus
 import com.ifyou.axonory.ui.notes.Phase
-import com.ifyou.axonory.vault.*
-import java.util.UUID
-import kotlin.coroutines.CoroutineContext
+import com.ifyou.axonory.vault.Status
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
-import org.junit.Assert.*
+import kotlinx.coroutines.cancel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.util.UUID
+import kotlin.coroutines.CoroutineContext
 
 /** The worker and the main thread, run by hand. Whatever may happen between them can be put there. */
 internal class Threads {
@@ -42,9 +50,18 @@ internal class Threads {
     val scope = CoroutineScope(mainDispatcher)
     val workerScope = CoroutineScope(SupervisorJob() + workerDispatcher)
 
-    fun work() { while (worker.isNotEmpty()) worker.removeFirst().run() }
-    fun show() { while (main.isNotEmpty()) main.removeFirst().run() }
-    fun settle() { while (worker.isNotEmpty() || main.isNotEmpty()) { work(); show() } }
+    fun work() {
+        while (worker.isNotEmpty()) worker.removeFirst().run()
+    }
+    fun show() {
+        while (main.isNotEmpty()) main.removeFirst().run()
+    }
+    fun settle() {
+        while (worker.isNotEmpty() || main.isNotEmpty()) {
+            work()
+            show()
+        }
+    }
 }
 
 class WriterTest {
@@ -58,12 +75,14 @@ class WriterTest {
 
     @Before fun init() {
         val disk = PrivateFiles(folder.newFolder(UUID.randomUUID().toString()).canonicalFile)
-        store = WorkingBrowser(WorkingVault(object : WorkingFiles by disk {
-            override fun put(name: String, expected: String?, value: String?): Status {
-                if (name.endsWith(".draft")) drafts += value
-                return if (refused(name)) Status.ACCESS else disk.put(name, expected, value)
-            }
-        }))
+        store = WorkingBrowser(
+            WorkingVault(object : WorkingFiles by disk {
+                override fun put(name: String, expected: String?, value: String?): Status {
+                    if (name.endsWith(".draft")) drafts += value
+                    return if (refused(name)) Status.ACCESS else disk.put(name, expected, value)
+                }
+            }),
+        )
         store.vault.initialize(Sample).checked()
         val doc = store.open(path)
         writer.open(doc, TextFieldValue(doc.initial))
@@ -88,8 +107,16 @@ class WriterTest {
 
     @Test fun closingWindowDropsQueuedReadsButPersistsTheDraft() {
         var reads = 0
-        writer.whenIdle { { _ -> reads++; { fail("stale idle result") } } }
-        writer.aside { reads++; { fail("stale auxiliary result") } }
+        writer.whenIdle {
+            { _ ->
+                reads++;
+                { fail("stale idle result") }
+            }
+        }
+        writer.aside {
+            reads++;
+            { fail("stale auxiliary result") }
+        }
         threads.show()
         type("keep after close")
         threads.scope.cancel()
@@ -100,10 +127,24 @@ class WriterTest {
 
     @Test fun supersededReadingCannotDeliverItsResult() {
         val events = mutableListOf<String>()
-        writer.whenIdle { { _ -> { events.add("old"); Unit } } }
+        writer.whenIdle {
+            { _ ->
+                {
+                    events.add("old")
+                    Unit
+                }
+            }
+        }
         threads.show()
         threads.work()
-        writer.whenIdle { { _ -> { events.add("new"); Unit } } }
+        writer.whenIdle {
+            { _ ->
+                {
+                    events.add("new")
+                    Unit
+                }
+            }
+        }
         threads.settle()
         assertEquals(listOf("new"), events)
     }
@@ -259,6 +300,7 @@ class WriterTest {
             override fun settle(mine: Boolean) = if (mine) notes.saveCopy() else notes.acceptDisk()
             override fun work() = threads.work()
             override fun show() = threads.show()
+
             // The worker belongs to the process and writes everything that it has been given.
             override fun quit() = threads.work()
         }

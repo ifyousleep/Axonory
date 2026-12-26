@@ -2,7 +2,7 @@ package com.ifyou.axonory.ui.forms
 
 import com.ifyou.axonory.TestAppStrings
 import com.ifyou.axonory.vault.Item
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class FormControllerTest {

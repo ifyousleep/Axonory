@@ -2,7 +2,9 @@ package com.ifyou.axonory.storage
 
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.notes.VaultResult
-import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.vault.Problem
+import com.ifyou.axonory.vault.Reason
+import com.ifyou.axonory.vault.Status
 
 /** Committed notes for the scenarios: all of them, or only what has changed since the last time. */
 internal class Scanner(private val files: RowFiles, private val ledger: Ledger, private val readings: Readings) {
@@ -18,10 +20,12 @@ internal class Scanner(private val files: RowFiles, private val ledger: Ledger, 
         val read = readings.survey(index.entries.filter { it.kind == "md" }, watch = watch)
         shown = null
         if (files.visible) return@attempt scanFolder(index, read, visit)
-        for (row in index.entries) if (row.kind == "md") {
-            val reading = read[row.id] ?: throw Rejected(Status.FAILED, Problem(row.path, Reason.FILE_UNREADABLE))
-            if (reading.hash != row.hash) throw Rejected(Status.CONFLICT, files.problem(row, reading.hash == null))
-            visit(reading.note!!.at(row, files.identity))
+        for (row in index.entries) {
+            if (row.kind == "md") {
+                val reading = read[row.id] ?: throw Rejected(Status.FAILED, Problem(row.path, Reason.FILE_UNREADABLE))
+                if (reading.hash != row.hash) throw Rejected(Status.CONFLICT, files.problem(row, reading.hash == null))
+                visit(reading.note!!.at(row, files.identity))
+            }
         }
         shown = Shown(index)
         readings.trim(index)
@@ -44,8 +48,11 @@ internal class Scanner(private val files: RowFiles, private val ledger: Ledger, 
                 skipped[row.id] = files.problem(row, true)
                 return@map row
             }
-            val next = if (reading.hash == row.hash || files.get(row.draft) != null) row
-                else row.copy(hash = reading.hash, revision = uuid())
+            val next = if (reading.hash == row.hash || files.get(row.draft) != null) {
+                row
+            } else {
+                row.copy(hash = reading.hash, revision = uuid())
+            }
             next.also { found.add(it to reading.note!!) }
         }
         // A folder that cannot be written stays readable. The old revisions then refuse every change.
@@ -69,11 +76,16 @@ internal class Scanner(private val files: RowFiles, private val ledger: Ledger, 
             val reading = read[row.id]
             when {
                 reading != null && reading.hash == row.hash -> reading.note!!.at(row, files.identity)
+
                 !files.visible -> return false
+
                 // As in scanFolder: one file must not hide the others, and a draft waits for the user.
                 reading == null -> null.also { skipped[row.id] = Problem(row.path, Reason.FILE_UNREADABLE) }
+
                 reading.hash == null -> null.also { skipped[row.id] = files.problem(row, true) }
+
                 files.get(row.draft) != null -> reading.note!!.at(row, files.identity)
+
                 else -> return false
             }
         }

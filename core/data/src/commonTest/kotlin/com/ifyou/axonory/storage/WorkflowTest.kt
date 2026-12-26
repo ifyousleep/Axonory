@@ -1,13 +1,26 @@
 package com.ifyou.axonory.storage
 
 import com.ifyou.axonory.contract.StoreContract
-import com.ifyou.axonory.knowledge.*
-import com.ifyou.axonory.notes.*
-import com.ifyou.axonory.vault.*
-import com.ifyou.axonory.views.*
-import com.ifyou.axonory.workflow.*
+import com.ifyou.axonory.knowledge.NoteQuery
+import com.ifyou.axonory.knowledge.Priority
+import com.ifyou.axonory.knowledge.TaskStatus
 import com.ifyou.axonory.sample.Sample
-import kotlin.test.*
+import com.ifyou.axonory.vault.Paths
+import com.ifyou.axonory.vault.Status
+import com.ifyou.axonory.views.Backlog
+import com.ifyou.axonory.workflow.AssignProject
+import com.ifyou.axonory.workflow.ChangePriority
+import com.ifyou.axonory.workflow.ChangeStatus
+import com.ifyou.axonory.workflow.CreateProject
+import com.ifyou.axonory.workflow.CreateTask
+import com.ifyou.axonory.workflow.Workspace
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.fail
 
 class WorkflowTest {
     private val disk = WorkingTest.Disk()
@@ -30,8 +43,15 @@ class WorkflowTest {
     }
 
     @Test fun projectIsAddedAboveTheTextAsItWas() {
-        val texts = listOf("# Лук\nхранить в сухом\n", "", "одна строка", "\uFEFFстрока\r\nвторая\r\n", "\n\n--- \nне заголовок",
-            "---\ntags: [еда]\n# слово\n---\nтекст", "---\n---\nтекст")
+        val texts = listOf(
+            "# Лук\nхранить в сухом\n",
+            "",
+            "одна строка",
+            "\uFEFFстрока\r\nвторая\r\n",
+            "\n\n--- \nне заголовок",
+            "---\ntags: [еда]\n# слово\n---\nтекст",
+            "---\n---\nтекст",
+        )
         texts.forEachIndexed { i, text ->
             assertEquals(Status.OK, vault.create("$i.md", text).status)
             assertEquals(Status.OK, ws.rebuild())
@@ -81,8 +101,12 @@ class WorkflowTest {
         assertTrue(board(name).doneTasks.isEmpty())
         assertEquals(ws.index!!.query(), restart().index!!.query())
         for ((file, text) in before) {
-            val expected = if (file != "${v.noteId}.md") text else text.replace("P3", "P1")
-                .replace("status: open", "status: done").replace(yamlString(name), "'Дом'")
+            val expected = if (file != "${v.noteId}.md") {
+                text
+            } else {
+                text.replace("P3", "P1")
+                    .replace("status: open", "status: done").replace(yamlString(name), "'Дом'")
+            }
             assertContentEquals(expected.encodeToByteArray(), disk.files.getValue(file).encodeToByteArray())
         }
     }
@@ -98,8 +122,13 @@ class WorkflowTest {
             val target = Priority.entries[(i + 1) % 3]
             val saved = ws.execute(ChangePriority(v, target)).saved!!
             val final = ws.execute(AssignProject(saved, a)).saved!!
-            val expected = (if (token == null) raw.replaceFirst("\r\n", "\r\npriority: ${target.token}\r\n")
-                else raw.replaceFirst("'$token'", "'${target.token}'"))
+            val expected = (
+                if (token == null) {
+                    raw.replaceFirst("\r\n", "\r\npriority: ${target.token}\r\n")
+                } else {
+                    raw.replaceFirst("'$token'", "'${target.token}'")
+                }
+                )
                 .replaceFirst("\r\n", "\r\nproject: ${yamlString(name)}\r\n")
             assertEquals(expected, disk.files["${final.noteId}.md"])
         }
@@ -113,8 +142,11 @@ class WorkflowTest {
         assertEquals(raw.replace("open", "done"), disk.files["${v.noteId}.md"])
         val high = ws.execute(ChangePriority(done, Priority.HIGH)).saved!!
         val moved = ws.execute(AssignProject(high, a)).saved!!
-        assertEquals(raw.replace("open", "done").replaceFirst("\n", "\npriority: P1\n")
-            .replace("project: Дом", "project: ${yamlString(name)}"), disk.files["${moved.noteId}.md"])
+        assertEquals(
+            raw.replace("open", "done").replaceFirst("\n", "\npriority: P1\n")
+                .replace("project: Дом", "project: ${yamlString(name)}"),
+            disk.files["${moved.noteId}.md"],
+        )
         val empty = vault.create("priority.md", raw.replace("due:", "priority:")).document!!.version!!
         ws.rebuild()
         assertEquals(Status.FAILED, ws.execute(ChangePriority(empty, Priority.HIGH)).status)
@@ -130,10 +162,16 @@ class WorkflowTest {
             assertNull(ws.execute(CreateProject(path("x.md"), bad)).saved)
         }
         val foreign = Paths.document("foreign", "a.md")!!
-        for (bad in listOf(create.copy(destination = foreign), create.copy(destination = path("Е\u0308Ж.md")),
-            create.copy(destination = path("missing/t.md")), create.copy(destination = path(".md")),
-            create.copy(project = a.copy(address = foreign)), create.copy(project = a.copy(noteId = "missing")),
-            create.copy(noteId = b.noteId), create.copy(noteId = "../x"))) {
+        for (bad in listOf(
+            create.copy(destination = foreign),
+            create.copy(destination = path("Е\u0308Ж.md")),
+            create.copy(destination = path("missing/t.md")),
+            create.copy(destination = path(".md")),
+            create.copy(project = a.copy(address = foreign)),
+            create.copy(project = a.copy(noteId = "missing")),
+            create.copy(noteId = b.noteId),
+            create.copy(noteId = "../x"),
+        )) {
             assertNull(ws.execute(bad).saved)
         }
         assertEquals(before, disk.files)

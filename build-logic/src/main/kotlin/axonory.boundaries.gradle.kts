@@ -27,17 +27,29 @@ private val layers = mapOf(
     ":core:data" to setOf(":core:application"),
     ":shared" to setOf(":core:domain", ":core:application", ":core:presentation", ":core:data"),
     // For tests only. The Mac framework of the contract holds the whole core.
-    ":core:contract" to setOf(":core:application", ":shared")
+    ":core:contract" to setOf(":core:application", ":shared"),
 )
 
 abstract class CheckBoundariesTask : DefaultTask() {
     @get:Input abstract val rootPath: Property<String>
+
     @get:Input abstract val allowedLayers: MapProperty<String, Set<String>>
+
     @get:Input abstract val declaredDependencies: MapProperty<String, Set<String>>
+
     @get:Input abstract val appSourcesMissing: SetProperty<String>
-    @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val coreSources: ConfigurableFileCollection
-    @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val androidScreenSources: ConfigurableFileCollection
-    @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val macosScreenSources: ConfigurableFileCollection
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val coreSources: ConfigurableFileCollection
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val androidScreenSources: ConfigurableFileCollection
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val macosScreenSources: ConfigurableFileCollection
 
     @TaskAction
     fun verify() {
@@ -84,10 +96,10 @@ abstract class CheckBoundariesTask : DefaultTask() {
 
         val androidDisk = Regex(
             "\\b(WorkingVault|WorkingFiles|PrivateFiles|FolderFiles|AndroidViewModel|ContentResolver|contentResolver|" +
-                "DocumentsContract|SharedPreferences|getSharedPreferences|java\\.io|java\\.nio|com\\.ifyou\\.axonory\\.(storage|sample|android\\.storage))\\b"
+                "DocumentsContract|SharedPreferences|getSharedPreferences|java\\.io|java\\.nio|com\\.ifyou\\.axonory\\.(storage|sample|android\\.storage))\\b",
         )
         val macosDisk = Regex(
-            "\\b(WorkingVault|WorkingFiles|PrivateFiles|FolderFiles|FileManager|FileHandle|LocalVault|contentsOf(File)?|write\\(to)\\b"
+            "\\b(WorkingVault|WorkingFiles|PrivateFiles|FolderFiles|FileManager|FileHandle|LocalVault|contentsOf(File)?|write\\(to)\\b",
         )
 
         fun scan(files: Set<File>, disk: Regex) {
@@ -143,7 +155,7 @@ val checkBoundaries = tasks.register<CheckBoundariesTask>("checkBoundaries") {
                     .filter { it != "org.jetbrains.kotlin:kotlin-stdlib" }
                     .toSet()
             }
-        }
+        },
     )
     appSourcesMissing.set(
         provider {
@@ -151,7 +163,7 @@ val checkBoundaries = tasks.register<CheckBoundariesTask>("checkBoundaries") {
                 if (androidScreens.isEmpty) add("androidApp/src/main/kotlin")
                 if (macosScreens.isEmpty) add("macosApp")
             }
-        }
+        },
     )
     for (path in layers.keys) {
         coreSources.from(project(path).fileTree("src") { include("*Main/**/*.kt") })

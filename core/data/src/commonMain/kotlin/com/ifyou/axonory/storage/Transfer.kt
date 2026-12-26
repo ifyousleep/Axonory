@@ -1,7 +1,10 @@
 package com.ifyou.axonory.storage
 
 import com.ifyou.axonory.notes.VaultResult
-import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.vault.Paths
+import com.ifyou.axonory.vault.Problem
+import com.ifyou.axonory.vault.Reason
+import com.ifyou.axonory.vault.Status
 
 /** Fills a new vault and copies a vault out. */
 internal class Transfer(private val files: RowFiles, private val ledger: Ledger) {
@@ -15,27 +18,41 @@ internal class Transfer(private val files: RowFiles, private val ledger: Ledger)
         val names = Names(files)
         val folders = mutableMapOf("" to "")
         // Folders come before what is in them, and names that need no change before those that could take them.
-        for (row in other.ledger.current().entries.sortedWith(compareBy({ it.path.count { c -> c == '/' } }, { it.portable != it.path.substringAfterLast('/') }))) {
+        for (row in other.ledger.current().entries.sortedWith(
+            compareBy({ it.path.count { c -> c == '/' } }, {
+                it.portable !=
+                    it.path.substringAfterLast('/')
+            }),
+        )) {
             if (row.kind == GONE) {
                 rows += row
                 continue
             }
             val path = if (files.visible) names.place(row, folders) else row.path
-            val data = if (row.kind == "dir") "" else try {
-                other.files.outgoing(row)
-            } catch (e: Exception) {
-                skipped += (e as? Rejected)?.problem ?: Problem(row.path, Reason.FILE_UNREADABLE)
-                continue
+            val data = if (row.kind == "dir") {
+                ""
+            } else {
+                try {
+                    other.files.outgoing(row)
+                } catch (e: Exception) {
+                    skipped += (e as? Rejected)?.problem ?: Problem(row.path, Reason.FILE_UNREADABLE)
+                    continue
+                }
             }
             val next = row.copy(path = path, backup = "-")
             try {
                 if (row.live) names.ensureFree(path)
                 ledger.checkAlone(next)
-                if (row.kind != "dir") files.write(files.name(next), null, data)
-                else if (files.visible) files.mkdir(path).let { ensure(it == Status.OK, it) }
+                if (row.kind != "dir") {
+                    files.write(files.name(next), null, data)
+                } else if (files.visible) {
+                    files.mkdir(path).let { ensure(it == Status.OK, it) }
+                }
             } catch (e: Exception) {
-                throw Rejected((e as? Rejected)?.status ?: Status.FAILED,
-                    (e as? Rejected)?.problem ?: Problem(row.path, Reason.NOT_COPIED))
+                throw Rejected(
+                    (e as? Rejected)?.status ?: Status.FAILED,
+                    (e as? Rejected)?.problem ?: Problem(row.path, Reason.NOT_COPIED),
+                )
             }
             if (row.kind == "dir") folders[row.path] = path
             if (path != row.path && row.live) renamed += Problem(row.path, Reason.RENAMED, path)
@@ -46,17 +63,18 @@ internal class Transfer(private val files: RowFiles, private val ledger: Ledger)
         VaultResult(Status.OK, skipped = skipped, renamed = renamed)
     }
 
-    private fun readEntryData(source: ImportSource, path: String, kind: String, skipped: MutableList<Problem>): String? =
-        when (kind) {
-            "dir" -> ""
-            "md" -> guardedTransfer(path, Reason.BAD_TEXT) { source.load(path, false) }
-            else -> try {
-                source.load(path, true)
-            } catch (_: Exception) {
-                skipped += Problem(path, Reason.BAD_ATTACHMENT)
-                null
-            }
+    private fun readEntryData(source: ImportSource, path: String, kind: String, skipped: MutableList<Problem>): String? = when (kind) {
+        "dir" -> ""
+
+        "md" -> guardedTransfer(path, Reason.BAD_TEXT) { source.load(path, false) }
+
+        else -> try {
+            source.load(path, true)
+        } catch (_: Exception) {
+            skipped += Problem(path, Reason.BAD_ATTACHMENT)
+            null
         }
+    }
 
     private fun restoreLegacyDraft(source: ImportSource, path: String, data: String, draftName: String) {
         source.legacy(path).text?.let { checkpoint ->
@@ -74,12 +92,7 @@ internal class Transfer(private val files: RowFiles, private val ledger: Ledger)
         throw Rejected(Status.FAILED, Problem(path, reason))
     }
 
-    private fun visitImportFolder(
-        source: ImportSource,
-        folder: String,
-        rows: MutableList<Entry>,
-        skipped: MutableList<Problem>,
-    ) {
+    private fun visitImportFolder(source: ImportSource, folder: String, rows: MutableList<Entry>, skipped: MutableList<Problem>) {
         val shown = folder.ifEmpty { "/" }
         guardedTransfer(shown, Reason.TOO_DEEP) { require(folder.count { it == '/' } < 63) }
         val children = guardedTransfer(shown, Reason.FOLDER_UNREADABLE) { source.childrenAt(folder) }
@@ -93,12 +106,21 @@ internal class Transfer(private val files: RowFiles, private val ledger: Ledger)
                 continue
             }
             guardedTransfer(path, Reason.BAD_NAME) { require(Paths.validName(item.name)) }
-            val kind = if (item.directory) "dir" else if (path.endsWith(".md", true)) "md" else "bin"
+            val kind = if (item.directory) {
+                "dir"
+            } else if (path.endsWith(".md", true)) {
+                "md"
+            } else {
+                "bin"
+            }
             if (kind == "md") guardedTransfer(path, Reason.LONG_NAME) { requireNotNull(Paths.document(files.identity, path)) }
             val data = readEntryData(source, path, kind, skipped) ?: continue
             val row = Entry(uuid(), uuid(), kind, files.digest(data), "-", path)
-            if (!item.directory) files.write(files.name(row), null, data)
-            else if (files.visible) files.mkdir(path).let { ensure(it == Status.OK, it) }
+            if (!item.directory) {
+                files.write(files.name(row), null, data)
+            } else if (files.visible) {
+                files.mkdir(path).let { ensure(it == Status.OK, it) }
+            }
             if (kind == "md") restoreLegacyDraft(source, path, data, row.draft)
             rows += row
             if (item.directory) visitImportFolder(source, path, rows, skipped)
@@ -118,11 +140,15 @@ internal class Transfer(private val files: RowFiles, private val ledger: Ledger)
     fun exportTo(target: ExportTarget): VaultResult = attempt {
         val skipped = mutableListOf<Problem>()
         for (row in ledger.current().entries.filter { it.live }.sortedBy { it.path.count { c -> c == '/' } }) {
-            val data = if (row.kind == "dir") null else try {
-                files.outgoing(row)
-            } catch (e: Exception) {
-                skipped += (e as? Rejected)?.problem ?: Problem(row.path, Reason.FILE_UNREADABLE)
-                continue
+            val data = if (row.kind == "dir") {
+                null
+            } else {
+                try {
+                    files.outgoing(row)
+                } catch (e: Exception) {
+                    skipped += (e as? Rejected)?.problem ?: Problem(row.path, Reason.FILE_UNREADABLE)
+                    continue
+                }
             }
             val status = try {
                 target.add(row.path, row.kind == "bin", data)

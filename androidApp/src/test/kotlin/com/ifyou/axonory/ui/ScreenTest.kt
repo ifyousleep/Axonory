@@ -9,16 +9,32 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.*
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import com.ifyou.axonory.TestAppStrings
+import com.ifyou.axonory.designsystem.AxonoryTheme
 import com.ifyou.axonory.files.Demo
 import com.ifyou.axonory.files.Vaults
 import com.ifyou.axonory.files.WorkingBrowser
-import com.ifyou.axonory.designsystem.AxonoryTheme
 import com.ifyou.axonory.window.Area
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -32,6 +48,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], qualifiers = "w411dp-h891dp")
 class ScreenTest {
     @get:Rule val folder = TemporaryFolder()
+
     @get:Rule val rule = createComposeRule()
     private val threads = Threads()
     private var scale by mutableFloatStateOf(1f)
@@ -133,7 +150,7 @@ class ScreenTest {
         rule.onNodeWithText("Reopen").assertIsDisplayed()
         assertTrue(
             rule.onNode(hasText("Reopen") and hasClickAction())
-                .fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription) == "Saving…"
+                .fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription) == "Saving…",
         )
         // Priority chip stays enabled during pending close so rapid follow-up edits aren't lost.
         rule.onNode(hasText("P1") and hasClickAction()).assertIsEnabled().performClick()
@@ -147,7 +164,7 @@ class ScreenTest {
         assertNull(editor.projects.pending)
         assertNull(
             rule.onNode(hasText("Reopen") and hasClickAction())
-                .fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
+                .fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
         )
     }
 }

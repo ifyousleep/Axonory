@@ -1,14 +1,21 @@
 package com.ifyou.axonory.files
 
-import com.ifyou.axonory.android.storage.PrivateFiles
-
 import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
 import com.ifyou.axonory.AppStringResolver
-import com.ifyou.axonory.storage.*
+import com.ifyou.axonory.android.storage.PrivateFiles
+import com.ifyou.axonory.storage.BatchFiles
+import com.ifyou.axonory.storage.FileValue
+import com.ifyou.axonory.storage.StampedFiles
+import com.ifyou.axonory.storage.UncheckedSlots
+import com.ifyou.axonory.storage.VaultFolder
+import com.ifyou.axonory.storage.WorkingFiles
+import com.ifyou.axonory.storage.WorkingVault
 import com.ifyou.axonory.texts.report
-import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.vault.FolderNames
+import com.ifyou.axonory.vault.Paths
+import com.ifyou.axonory.vault.Status
 import java.io.File
 import java.text.Normalizer
 import java.util.Base64
@@ -25,6 +32,7 @@ class Refusal(message: String) : Exception(message)
 /** Where a vault lies. The tree is the granted folder, the key is the vault in it or the same folder. */
 data class FolderLink(val tree: String, val key: String) {
     val name get() = key.substringAfterLast('/').substringAfterLast(':')
+
     /** Relative location inside internal storage, suitable for formatting with a localized prefix. */
     val relativePath: String get() = key.substringAfter(':')
     fun displayPath(prefix: String): String = prefix + relativePath
@@ -61,6 +69,7 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
      * So it is listed once and then followed, and listed again after a write that has failed. This is asked only about a file
      * that could not be read. When somebody else has just added it, the provider refuses to take its name. */
     private var kept: HashMap<String, Node>? = null
+
     /** The same listing on its way, so that the first write does not have to wait for all of it, and what has changed since. */
     private var coming: FutureTask<Collection<Node>>? = null
     private val missed = mutableListOf<Pair<String, Node?>>()
@@ -92,7 +101,10 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
 
     private fun create(parent: String, name: String, value: ByteArray) = docs.create(parent, name, value).also { follow(it.key, it) }
     private fun delete(key: String) = docs.delete(key).also { follow(key, null) }
-    private fun rename(key: String, name: String) = docs.rename(key, name).also { follow(key, null); follow(it.key, it) }
+    private fun rename(key: String, name: String) = docs.rename(key, name).also {
+        follow(key, null)
+        follow(it.key, it)
+    }
     private fun follow(key: String, node: Node?) {
         if (key.substringBeforeLast('/') != service) return
         val names = kept ?: return if (coming != null) missed += key to node else Unit
@@ -136,9 +148,11 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
         val leaf = leaf(name)
         val parent = parent(name)
         val key = "$parent/$leaf"
-        if (recover) missing(name)?.let {
-            seen(it.nodes)
-            return null
+        if (recover) {
+            missing(name)?.let {
+                seen(it.nodes)
+                return null
+            }
         }
         return try {
             docs.read(key).let { if (name == VaultFolder.LOG && recover) whole(key, it) else it }
@@ -181,6 +195,7 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
     /** A stop between the last two writes of a log leaves a spare file that would once replace a newer log.
      * Only an earlier process can have left it, so it is looked for once. */
     private var spared = false
+
     /** Exact bytes last written to log.next when it still holds an uncommitted intent from this process. */
     private var spareHolds: ByteArray? = null
     private fun dropSpare(key: String) {
@@ -248,7 +263,9 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
         val leaf = leaf(name)
         val key = "$service/$leaf"
         fun make(): Status = create(service, leaf, value).let {
-            if (it.key == key) Status.OK else {
+            if (it.key == key) {
+                Status.OK
+            } else {
                 delete(it.key)
                 Status.CONFLICT
             }
@@ -267,10 +284,14 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
     private fun writeSlot(name: String, expected: ByteArray?, value: ByteArray): Status {
         val key = "$service/${leaf(name)}"
         if (!read(name).same(expected)) return Status.CONFLICT
-        if (expected != null) docs.write(key, value) else create(service, leaf(name), value).let {
-            if (it.key != key) {
-                delete(it.key)
-                return Status.CONFLICT
+        if (expected != null) {
+            docs.write(key, value)
+        } else {
+            create(service, leaf(name), value).let {
+                if (it.key != key) {
+                    delete(it.key)
+                    return Status.CONFLICT
+                }
             }
         }
         return Status.OK
@@ -290,16 +311,21 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
         if (groups.any { it.first != service }) prepare()
         val listings = together(groups) { (parent, some) ->
             // The trash lies among the previous versions, so a few files are asked for one by one.
-            if (parent != service || some.size > FEW) docs.children(parent)
-            else some.mapNotNull { runCatching { docs.find("$parent/${leaf(it)}") }.getOrNull() }
+            if (parent != service || some.size > FEW) {
+                docs.children(parent)
+            } else {
+                some.mapNotNull { runCatching { docs.find("$parent/${leaf(it)}") }.getOrNull() }
+            }
         }
         return buildMap {
             for ((group, nodes) in groups.zip(listings)) {
                 val found = nodes.getOrNull()?.associateBy { it.name } ?: continue
                 // The next write in this folder need not list it again.
                 if (group.first != service && group.first !in swept) swept[group.first] = found.values.unfinished()
-                for (name in group.second) found[leaf(name)]?.stamp?.takeIf { it.modified < settled }
-                    ?.let { put(name, "${it.modified}:${it.size}") }
+                for (name in group.second) {
+                    found[leaf(name)]?.stamp?.takeIf { it.modified < settled }
+                        ?.let { put(name, "${it.modified}:${it.size}") }
+                }
             }
         }
     }
@@ -355,12 +381,16 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
             delete(stage.key)
             return Status.CONFLICT
         }
-        if (expected != null) try {
-            delete("$parent/$leaf")
-        } catch (e: Exception) {
-            // A deletion that did happen is finished from the stage later.
-            if (runCatching { read(name, recover = false) }.getOrNull() != null) { val _ = runCatching { delete(stage.key) } }
-            return Status.ACCESS
+        if (expected != null) {
+            try {
+                delete("$parent/$leaf")
+            } catch (e: Exception) {
+                // A deletion that did happen is finished from the stage later.
+                if (runCatching { read(name, recover = false) }.getOrNull() != null) {
+                    val _ = runCatching { delete(stage.key) }
+                }
+                return Status.ACCESS
+            }
         }
         val result = rename(stage.key, leaf)
         if (result.name != leaf) {
@@ -405,29 +435,40 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
 }
 
 /** Drafts are private to the device: they are written with every pause in typing and are not confirmed text. */
-internal class FolderFiles(private val store: FolderStore, private val drafts: PrivateFiles) : WorkingFiles, BatchFiles,
-    UncheckedSlots, StampedFiles by drafts {
+internal class FolderFiles(private val store: FolderStore, private val drafts: PrivateFiles) :
+    WorkingFiles,
+    BatchFiles,
+    UncheckedSlots,
+    StampedFiles by drafts {
     override val identity = drafts.identity
     override val visible = true
     override fun digest(text: String) = drafts.digest(text)
 
     private fun local(name: String) = name.endsWith(".draft") && !name.startsWith('/')
     private fun binary(name: String) = name.startsWith('/') && !name.endsWith(".md", true)
-    private fun encode(name: String, value: String) = if (binary(name)) Base64.getDecoder().decode(value)
-        else value.encodeToByteArray(throwOnInvalidSequence = true)
+    private fun encode(name: String, value: String) = if (binary(name)) {
+        Base64.getDecoder().decode(value)
+    } else {
+        value.encodeToByteArray(throwOnInvalidSequence = true)
+    }
 
     override fun fetch(name: String): FileValue {
         if (local(name)) return drafts.fetch(name)
         return value(name, store.read(name))
     }
 
-    private fun value(name: String, bytes: ByteArray?) = FileValue(when {
-        bytes == null -> null
-        binary(name) -> Base64.getEncoder().encodeToString(bytes)
-        // It may have been cut in the middle of a letter, and must not stand in the way of the next one.
-        VaultFolder.previous(name) -> bytes.decodeToString()
-        else -> bytes.decodeToString(throwOnInvalidSequence = true)
-    })
+    private fun value(name: String, bytes: ByteArray?) = FileValue(
+        when {
+            bytes == null -> null
+
+            binary(name) -> Base64.getEncoder().encodeToString(bytes)
+
+            // It may have been cut in the middle of a letter, and must not stand in the way of the next one.
+            VaultFolder.previous(name) -> bytes.decodeToString()
+
+            else -> bytes.decodeToString(throwOnInvalidSequence = true)
+        },
+    )
 
     override fun stamps(names: List<String>) = store.stamps(names)
 
@@ -438,8 +479,11 @@ internal class FolderFiles(private val store: FolderStore, private val drafts: P
     override fun put(name: String, expected: String?, value: String?): Status {
         if (local(name)) return drafts.put(name, expected, value)
         val before = expected?.let { encode(name, it) }?.let { text ->
-            if (!VaultFolder.previous(name)) text
-            else store.read(name)?.takeIf { it.decodeToString() == expected } ?: return Status.CONFLICT
+            if (!VaultFolder.previous(name)) {
+                text
+            } else {
+                store.read(name)?.takeIf { it.decodeToString() == expected } ?: return Status.CONFLICT
+            }
         }
         if (value == null) {
             require(!VaultFolder.registry(name) && before != null)
@@ -491,7 +535,7 @@ internal class Folders(
         val free = taken?.directory == true && docs.children(taken.key).isEmpty()
         if (taken != null && !free) throw Refusal(strings.folderNameTaken(taken.name))
         // An empty folder made for this very vault is the vault, not a place for another folder.
-        val made = if (taken != null || here.isEmpty() && own.key() == name.key()) null else docs.create(root, name, null)
+        val made = if (taken != null || (here.isEmpty() && own.key() == name.key())) null else docs.create(root, name, null)
         val key = made?.key ?: taken?.key ?: root
         val id = java.util.UUID.randomUUID().toString()
         try {
@@ -517,8 +561,13 @@ internal class Folders(
         }
         if (nodes.service()?.directory != true) {
             val inside = nodes.take(64).find { it.directory && runCatching { docs.children(it.key).service() }.getOrNull() != null }
-            throw Refusal(if (inside != null) strings.folderVaultInSubfolder(inside.name)
-                else strings.folderNoVaultFound)
+            throw Refusal(
+                if (inside != null) {
+                    strings.folderVaultInSubfolder(inside.name)
+                } else {
+                    strings.folderNoVaultFound
+                },
+            )
         }
         val index = try {
             FolderStore(docs, key, ::sha).read(VaultFolder.INDEX)?.decodeToString()

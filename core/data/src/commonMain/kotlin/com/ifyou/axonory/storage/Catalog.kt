@@ -2,7 +2,9 @@ package com.ifyou.axonory.storage
 
 import com.ifyou.axonory.notes.Contents
 import com.ifyou.axonory.notes.VaultResult
-import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.vault.Item
+import com.ifyou.axonory.vault.Paths
+import com.ifyou.axonory.vault.Status
 
 /** What a person sees in the folders of a vault. */
 internal class Catalog(private val files: RowFiles, private val ledger: Ledger, private val readings: Readings) {
@@ -18,8 +20,14 @@ internal class Catalog(private val files: RowFiles, private val ledger: Ledger, 
             // A note that cannot be read stays in the list under the name of its file.
             if (it.kind == "dir") Item(name, true) else Item(name, false, drafts(it), note = read[it.id]?.note?.at(it, files.identity))
         }
-        VaultResult(Status.OK, items = requireNotNull(Paths.listing(items, emptyList())).sortedWith(
-            compareBy({ !it.directory }, { !it.directory && it.heading == null }, { it.heading?.lowercase().orEmpty() })))
+        VaultResult(
+            Status.OK,
+            items = requireNotNull(Paths.listing(items, emptyList())).sortedWith(
+                compareBy({
+                    !it.directory
+                }, { !it.directory && it.heading == null }, { it.heading?.lowercase().orEmpty() }),
+            ),
+        )
     }
 
     fun folders(): List<String>? = runCatching {
@@ -30,7 +38,11 @@ internal class Catalog(private val files: RowFiles, private val ledger: Ledger, 
     fun contents(): Contents? = runCatching {
         val rows = ledger.current().entries
         val notes = rows.filter { it.kind == "md" }
-        Contents(notes.size, notes.count(readings.drafts()), rows.count { it.kind == DELETED },
-            rows.count { it.kind == "bin" })
+        Contents(
+            notes.size,
+            notes.count(readings.drafts()),
+            rows.count { it.kind == DELETED },
+            rows.count { it.kind == "bin" },
+        )
     }.getOrNull()
 }

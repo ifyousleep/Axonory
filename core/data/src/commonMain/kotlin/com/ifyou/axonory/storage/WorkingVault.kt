@@ -1,7 +1,9 @@
 package com.ifyou.axonory.storage
 
-import com.ifyou.axonory.notes.*
-import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.notes.Contents
+import com.ifyou.axonory.notes.Notes
+import com.ifyou.axonory.notes.VaultResult
+import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.workflow.NoteStore
 
 /** One writer per managed vault. The work is done by the parts below, which share one registry and one memory of notes. */
@@ -19,16 +21,20 @@ class WorkingVault(files: WorkingFiles) : Notes {
     /** The same notes for the scenarios, which know nothing of files. */
     val store: NoteStore = MarkdownStore(identity, revisions, Scanner(own, ledger, readings), trash)
 
-    init { require(validId(identity)) }
+    init {
+        require(validId(identity))
+    }
 
     /** Fill a new vault with committed notes of another one. Notes keep their UUIDs, the other vault stays as it is. */
     fun initializeFrom(other: WorkingVault): VaultResult = transfer.initializeFrom(other.transfer)
     fun initialize(source: ImportSource?): VaultResult = transfer.initialize(source)
+
     /** A damaged source entry is skipped and reported. A failing target stops the export. The trash stays here. */
     fun exportTo(target: ExportTarget): VaultResult = transfer.exportTo(target)
 
     override fun list(folder: String): VaultResult = catalog.list(folder)
     override fun folders(): List<String>? = catalog.folders()
+
     /** Null when the registry cannot be read. */
     fun contents(): Contents? = catalog.contents()
 
@@ -40,8 +46,10 @@ class WorkingVault(files: WorkingFiles) : Notes {
 
     /** Move a note to the trash of this vault. A draft must be settled before. A repeated command succeeds. */
     fun delete(version: Version): VaultResult = trash.delete(version)
+
     /** Bring a note back with its UUID and history. A taken name gets an addition, no other file is replaced. */
     fun restore(version: Version): VaultResult = trash.restore(version)
+
     /** Remove a note from the trash for good, together with its previous versions. */
     fun purge(version: Version): VaultResult = trash.purge(version)
 }

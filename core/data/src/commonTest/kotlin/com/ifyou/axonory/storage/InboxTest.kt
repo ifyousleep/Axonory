@@ -1,12 +1,29 @@
 package com.ifyou.axonory.storage
 
 import com.ifyou.axonory.forms.CardRules
-import com.ifyou.axonory.knowledge.*
-import com.ifyou.axonory.notes.*
-import com.ifyou.axonory.vault.*
-import com.ifyou.axonory.views.*
-import com.ifyou.axonory.workflow.*
-import kotlin.test.*
+import com.ifyou.axonory.knowledge.Priority
+import com.ifyou.axonory.knowledge.WikiLink
+import com.ifyou.axonory.vault.Paths
+import com.ifyou.axonory.vault.Reason
+import com.ifyou.axonory.vault.Status
+import com.ifyou.axonory.vault.Version
+import com.ifyou.axonory.views.Backlog
+import com.ifyou.axonory.views.BoardController
+import com.ifyou.axonory.views.BoardReply
+import com.ifyou.axonory.views.Obstacle
+import com.ifyou.axonory.workflow.Capture
+import com.ifyou.axonory.workflow.Classification
+import com.ifyou.axonory.workflow.CreateProject
+import com.ifyou.axonory.workflow.Triage
+import com.ifyou.axonory.workflow.Workspace
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.fail
 
 class InboxTest {
     private val disk = WorkingTest.Disk()
@@ -72,8 +89,16 @@ class InboxTest {
     }
 
     @Test fun unsafeHeadersAndTargets() {
-        for ((i, field) in listOf("Status: inbox", "x: |", "x: [", "project: [a]", "title: [x]",
-            "priority: unknown", "Title: keep", "custom:").withIndex()) {
+        for ((i, field) in listOf(
+            "Status: inbox",
+            "x: |",
+            "x: [",
+            "project: [a]",
+            "title: [x]",
+            "priority: unknown",
+            "Title: keep",
+            "custom:",
+        ).withIndex()) {
             val v = vault.create("$i.md", source.replaceFirst("type:", "$field\ntype:")).document!!.version!!
             val before = disk.files.toMap()
             assertNull(ws.execute(task(v)).saved)
@@ -84,9 +109,15 @@ class InboxTest {
         val v = ws.execute(capture).saved!!
         val command = task(v)
         val snapshot = disk.files.toMap()
-        for (bad in listOf(command.copy(title = " "), command.copy(title = "x\ny"), command.copy(project = v),
-            command.copy(project = project.copy(noteId = "missing")), command.copy(kind = Classification.NOTE),
-            command.copy(expected = v.copy(revision = "old")), command.copy(project = project.copy(revision = "old")))) {
+        for (bad in listOf(
+            command.copy(title = " "),
+            command.copy(title = "x\ny"),
+            command.copy(project = v),
+            command.copy(project = project.copy(noteId = "missing")),
+            command.copy(kind = Classification.NOTE),
+            command.copy(expected = v.copy(revision = "old")),
+            command.copy(project = project.copy(revision = "old")),
+        )) {
             assertNull(ws.execute(bad).saved)
             assertEquals(snapshot, disk.files)
         }

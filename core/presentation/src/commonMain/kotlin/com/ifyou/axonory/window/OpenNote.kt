@@ -1,8 +1,10 @@
 package com.ifyou.axonory.window
 
-import com.ifyou.axonory.knowledge.NoteKind
 import com.ifyou.axonory.knowledge.KnowledgeNote
-import com.ifyou.axonory.notes.*
+import com.ifyou.axonory.knowledge.NoteKind
+import com.ifyou.axonory.notes.Document
+import com.ifyou.axonory.notes.Notes
+import com.ifyou.axonory.notes.Outcome
 import com.ifyou.axonory.views.BoardResult
 
 /** Lists around the open note after its file has changed. Failure to read them does not undo the change.
@@ -17,8 +19,9 @@ class Around internal constructor(private val reader: Reader, private val docume
         result = reader.glance(project)
         // The text may have taken the last note of a project away. Then the lists of its new project are needed.
         val board = result?.board
-        if (project != null && board != null && project !in board.projects)
+        if (project != null && board != null && project !in board.projects) {
             document.version?.let { board.note(it.noteId) }?.project?.let { result = reader.glance(it) }
+        }
         files = runCatching { reader.files(document.id.folder) }.getOrNull()
     }
 }
@@ -53,8 +56,9 @@ internal class OpenNote(private val window: WindowSteps) {
         // The text may have named another project, and the old one may be gone with it.
         if (place.route !is Route.Folder && board != null && note != null) {
             val here = next.project
-            if (here != null && here !in board.projects) home(note)?.let { next = next.copy(route = it) }
-            else if (window.now.columns && note.relocatedFrom(here, next.route)) {
+            if (here != null && here !in board.projects) {
+                home(note)?.let { next = next.copy(route = it) }
+            } else if (window.now.columns && note.relocatedFrom(here, next.route)) {
                 window.see(Seen.Told(Relocated(id, note.project!!, note.kind == NoteKind.TASK, bare = false)))
             }
         }

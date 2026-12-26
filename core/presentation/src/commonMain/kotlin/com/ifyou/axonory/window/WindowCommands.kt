@@ -1,17 +1,30 @@
 package com.ifyou.axonory.window
 
-import com.ifyou.axonory.presentation.*
-import com.ifyou.axonory.trash.*
-import com.ifyou.axonory.views.*
-import com.ifyou.axonory.workflow.*
+import com.ifyou.axonory.presentation.Attempt
+import com.ifyou.axonory.presentation.run
+import com.ifyou.axonory.trash.Removing
+import com.ifyou.axonory.views.Backlog
+import com.ifyou.axonory.views.BoardResult
+import com.ifyou.axonory.workflow.AssignProject
+import com.ifyou.axonory.workflow.ChangePriority
+import com.ifyou.axonory.workflow.ChangeStatus
+import com.ifyou.axonory.workflow.Purge
+import com.ifyou.axonory.workflow.Removal
+import com.ifyou.axonory.workflow.Restore
+import com.ifyou.axonory.workflow.WorkflowCommand
 
 /** Commands of the core and where the window goes after them. The stores of all functions run them here. */
 internal class WindowCommands(private val window: WindowSteps) {
     /** Runs one command. The window moves to the next place only when the core has confirmed it.
      * Proof finds what an unconfirmed command has done after all. An open text stays although its row leaves the list. */
     fun run(
-        change: WorkflowCommand, to: Place? = null, attempt: Attempt = Attempt.CHANGE, stays: Boolean = false,
-        proof: (Backlog) -> Boolean = { false }, failed: () -> Unit = {}, done: (refused: BoardResult?) -> Unit = {}
+        change: WorkflowCommand,
+        to: Place? = null,
+        attempt: Attempt = Attempt.CHANGE,
+        stays: Boolean = false,
+        proof: (Backlog) -> Boolean = { false },
+        failed: () -> Unit = {},
+        done: (refused: BoardResult?) -> Unit = {},
     ) {
         val place = window.now.place ?: return
         val scenarios = window.scenarios ?: return
@@ -36,17 +49,24 @@ internal class WindowCommands(private val window: WindowSteps) {
         change is ChangeStatus || change is ChangePriority || change is AssignProject
 
     private fun applyRunResult(
-        change: WorkflowCommand, result: BoardResult, rejected: Boolean, screen: Screen?,
-        samePlace: Boolean, stays: Boolean, done: (refused: BoardResult?) -> Unit
+        change: WorkflowCommand,
+        result: BoardResult,
+        rejected: Boolean,
+        screen: Screen?,
+        samePlace: Boolean,
+        stays: Boolean,
+        done: (refused: BoardResult?) -> Unit,
     ) {
-        if (rejected && window.desk.document != null) window.see(Seen.Accepted(result)) // the open note stays as it is, together with its cursor
-        else if (screen != null) window.show(
-            screen,
-            again = rejected || result.pending,
-            kept = window.desk.document != null && samePlace,
-            stays = stays,
-        )
-        else {
+        if (rejected && window.desk.document != null) {
+            window.see(Seen.Accepted(result)) // the open note stays as it is, together with its cursor
+        } else if (screen != null) {
+            window.show(
+                screen,
+                again = rejected || result.pending,
+                kept = window.desk.document != null && samePlace,
+                stays = stays,
+            )
+        } else {
             window.see(Seen.Accepted(result))
             window.tell(WindowLabel.Unread)
         }
@@ -75,9 +95,11 @@ internal class WindowCommands(private val window: WindowSteps) {
             val removed = scenarios.remove(next.project ?: scope, command)
             removed to reader.again(removed.result, if (removed.done) next else place)
         }) { (removed, screen) ->
-            if (!removed.done && window.desk.document != null) window.see(Seen.Accepted(removed.result))
-            else if (screen != null) window.show(screen)
-            else {
+            if (!removed.done && window.desk.document != null) {
+                window.see(Seen.Accepted(removed.result))
+            } else if (screen != null) {
+                window.show(screen)
+            } else {
                 window.desk.show(null, false)
                 window.see(Seen.Accepted(removed.result))
                 window.see(Seen.Placed(place.copy(pick = null, source = false)))
@@ -90,10 +112,16 @@ internal class WindowCommands(private val window: WindowSteps) {
     private fun after(removing: Removing, place: Place): Place {
         val impact = removing.impact
         return when {
-            impact != null && place.project == impact.project -> if (!window.now.columns) Place(Route.Projects) else
+            impact != null && place.project == impact.project -> if (!window.now.columns) {
+                Place(Route.Projects)
+            } else {
                 Place(Route.Project(impact.targets.find { it.version == removing.target }?.project ?: impact.project))
+            }
+
             place.card == removing.version.noteId -> place.from?.takeIf { place.route != Route.Trash }?.list ?: window.now.without(place)
+
             place.pick == Pick.Note(removing.version.address.path) -> place.list
+
             else -> place
         }
     }

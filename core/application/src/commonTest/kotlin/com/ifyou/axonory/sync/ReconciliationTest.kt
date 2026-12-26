@@ -2,7 +2,11 @@ package com.ifyou.axonory.sync
 
 import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.vault.Version
-import kotlin.test.*
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class ReconciliationTest {
     private val base = Revision(Version(Paths.document("vault", "a.md")!!, "a", "1"), RevisionKind.LIVE, "first")
@@ -38,10 +42,12 @@ class ReconciliationTest {
     }
 
     @Test fun draftsAndMissingFilesBlockEitherDirection() {
-        for (local in listOf(null, base, move, edit)) for (remote in listOf(null, base, move, edit)) {
-            val comparison = Comparison(base, local, remote)
-            assertEquals(Decision.WAIT_FOR_EDITOR, comparison.decide(true, false))
-            assertEquals(Decision.WAIT_FOR_EDITOR, comparison.decide(false, true))
+        for (local in listOf(null, base, move, edit)) {
+            for (remote in listOf(null, base, move, edit)) {
+                val comparison = Comparison(base, local, remote)
+                assertEquals(Decision.WAIT_FOR_EDITOR, comparison.decide(true, false))
+                assertEquals(Decision.WAIT_FOR_EDITOR, comparison.decide(false, true))
+            }
         }
     }
 

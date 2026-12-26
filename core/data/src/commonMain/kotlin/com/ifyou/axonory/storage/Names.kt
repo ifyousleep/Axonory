@@ -1,13 +1,19 @@
 package com.ifyou.axonory.storage
 
 import com.ifyou.axonory.forms.CardRules
-import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.vault.FolderNames
+import com.ifyou.axonory.vault.Paths
+import com.ifyou.axonory.vault.Problem
+import com.ifyou.axonory.vault.Reason
+import com.ifyou.axonory.vault.Status
 
 /** Names that are in use. Filled once, so that many new ones can be checked against it. */
 internal class Names(private val files: RowFiles, rows: List<Entry> = emptyList()) {
     private val paths = mutableMapOf<String, String>()
     private val folders = mutableSetOf<String>()
-    init { rows.forEach(::add) }
+    init {
+        rows.forEach(::add)
+    }
     fun add(row: Entry) {
         if (!row.live) return
         if (row.name !in paths) paths[row.name] = row.path
@@ -34,8 +40,12 @@ internal class Names(private val files: RowFiles, rows: List<Entry> = emptyList(
 
     fun vacant(path: String): String {
         val stem = path.substringAfterLast('/').dropLast(3)
-        val names = listOf(path.substringAfterLast('/'), "$stem (restored).md", "$stem (${uuid().take(8)}).md",
-            "restored-${uuid().take(8)}.md")
+        val names = listOf(
+            path.substringAfterLast('/'),
+            "$stem (restored).md",
+            "$stem (${uuid().take(8)}).md",
+            "restored-${uuid().take(8)}.md",
+        )
         var taken: Rejected? = null
         for (name in names) {
             val next = Paths.child(Paths.parent(path), name)

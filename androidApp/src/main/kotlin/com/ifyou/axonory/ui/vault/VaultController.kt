@@ -14,18 +14,26 @@ import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.files.checked
 import com.ifyou.axonory.texts.summary
 import com.ifyou.axonory.ui.Request
-import com.ifyou.axonory.ui.WindowSnapshot
 import com.ifyou.axonory.ui.Session
+import com.ifyou.axonory.ui.WindowSnapshot
 import com.ifyou.axonory.ui.joined
 import com.ifyou.axonory.ui.notes.Mark
 import com.ifyou.axonory.ui.notes.NoteController
 import com.ifyou.axonory.views.BoardResult
-import com.ifyou.axonory.window.*
+import com.ifyou.axonory.window.Arrival
+import com.ifyou.axonory.window.Door
+import com.ifyou.axonory.window.Found
+import com.ifyou.axonory.window.Place
+import com.ifyou.axonory.window.Route
+import com.ifyou.axonory.window.WindowIntent
 
 /** The choice of a vault and the place that a new process returns to. */
 @Stable
 internal class VaultController(
-    private val session: Session, private val notes: NoteController, private val device: Vaults, start: WindowSnapshot?
+    private val session: Session,
+    private val notes: NoteController,
+    private val device: Vaults,
+    start: WindowSnapshot?,
 ) {
     private val writer = session.writer
     val busy get() = writer.busy
@@ -33,6 +41,7 @@ internal class VaultController(
     /** Private vaults by UUID. */
     var ids by mutableStateOf(emptyList<String>())
         private set
+
     /** Vaults in folders of the user by UUID. Only the way to a folder is kept here, everything else lies in it. */
     var links by mutableStateOf(emptyMap<String, FolderLink>())
         private set
@@ -74,7 +83,11 @@ internal class VaultController(
     }
 
     /** The way into the chosen vault. Before is the place that the last process was in. */
-    private inner class VaultOpener(private val found: Boolean, private val before: WindowSnapshot?, private val find: () -> Vaults.Entered?) : Door {
+    private inner class VaultOpener(
+        private val found: Boolean,
+        private val before: WindowSnapshot?,
+        private val find: () -> Vaults.Entered?,
+    ) : Door {
         // The list of vaults is worth showing even when the chosen one does not open.
         private var known: Vaults.Known? = null
         private var report = ""
@@ -93,9 +106,19 @@ internal class VaultController(
             val working = next as? WorkingBrowser
             back = before?.takeIf { it.vault == next.key }
             val place = back?.place ?: Place(if (working == null) Route.Folder("") else Route.Inbox)
-            return Found(Arrival(next, working?.store, place,
-                listOfNotNull(back?.let { Place(Route.Folder(it.folder)) }), back?.atNotes.orEmpty(), back?.whole == true,
-                working?.location?.displayPath(session.strings.internalStoragePrefix)?.takeIf { found }?.let { session.strings.vaultOpened(it) }))
+            return Found(
+                Arrival(
+                    next,
+                    working?.store,
+                    place,
+                    listOfNotNull(back?.let { Place(Route.Folder(it.folder)) }),
+                    back?.atNotes.orEmpty(),
+                    back?.whole == true,
+                    working?.location?.displayPath(session.strings.internalStoragePrefix)?.takeIf {
+                        found
+                    }?.let { session.strings.vaultOpened(it) },
+                ),
+            )
         }
 
         override fun leaving() {
@@ -119,8 +142,16 @@ internal class VaultController(
         }
     }
 
-    val place get() = start ?: WindowSnapshot(session.storage?.key, session.state.chosen, session.folder, session.atNotes,
-        notes.document?.source == true, notes.mark?.selection?.start ?: 0, notes.mark?.selection?.end ?: 0, notes.mark?.anchor ?: 0)
+    val place get() = start ?: WindowSnapshot(
+        session.storage?.key,
+        session.state.chosen,
+        session.folder,
+        session.atNotes,
+        notes.document?.source == true,
+        notes.mark?.selection?.start ?: 0,
+        notes.mark?.selection?.end ?: 0,
+        notes.mark?.anchor ?: 0,
+    )
 
     fun export(tree: Uri) {
         if (writer.busy) return writer.later(Request.EXPORT) { export(tree) }
@@ -143,14 +174,20 @@ internal class VaultController(
 
     fun remove() {
         val form = loss ?: return
-        writer.perform(session.strings.vaultRemoveFailed, { device.remove(form.id, form.link) },
-            failed = { loss = null }) {
+        writer.perform(
+            session.strings.vaultRemoveFailed,
+            { device.remove(form.id, form.link) },
+            failed = { loss = null },
+        ) {
             loss = null
             ids = it.ids
             links = it.links
             if (form.open) leave()
-            writer.message = if (form.link == null) session.strings.vaultDeleted
-                else session.strings.vaultDisconnected(form.link.displayPath(session.strings.internalStoragePrefix))
+            writer.message = if (form.link == null) {
+                session.strings.vaultDeleted
+            } else {
+                session.strings.vaultDisconnected(form.link.displayPath(session.strings.internalStoragePrefix))
+            }
         }
     }
 

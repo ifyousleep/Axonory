@@ -1,7 +1,13 @@
 package com.ifyou.axonory.storage
 
-import com.ifyou.axonory.notes.*
-import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.notes.OpenNotice
+import com.ifyou.axonory.notes.VaultResult
+import com.ifyou.axonory.vault.DocumentId
+import com.ifyou.axonory.vault.Paths
+import com.ifyou.axonory.vault.Problem
+import com.ifyou.axonory.vault.Reason
+import com.ifyou.axonory.vault.Status
+import com.ifyou.axonory.vault.Version
 
 /** A text of a note in bytes. */
 internal const val NOTE_LIMIT = 4 * 1024 * 1024
@@ -30,8 +36,11 @@ internal class Revisions(private val files: RowFiles, private val ledger: Ledger
             if (runCatching { ledger.commit(index.replace(next)) }.isSuccess) row = next
         }
         val changed = disk == null || files.digest(disk) != row.hash
-        val session = if (changed && data == null) Note(disk.orEmpty(), source).let { EditingSession(it, it.body, true) }
-            else requireNotNull(Recovery.open(if (changed) null else disk, data, source))
+        val session = if (changed && data == null) {
+            Note(disk.orEmpty(), source).let { EditingSession(it, it.body, true) }
+        } else {
+            requireNotNull(Recovery.open(if (changed) null else disk, data, source))
+        }
         require(!session.damagedDraft)
         var binding = Binding(this, row.version(files.identity), data)
         val notice = resolveNotice(disk, changed, session.conflict, session.recovered)
@@ -51,8 +60,10 @@ internal class Revisions(private val files: RowFiles, private val ledger: Ledger
         val next = index.replace(row)
         Names(files, index.entries).ensureFree(path)
         ledger.validate(next.entries)
-        ensure((listOf(row.draft, "$id.0", "$id.1") + if (files.visible) emptyList() else listOf("$id.md", "$id.bin"))
-            .all { files.get(it) == null })
+        ensure(
+            (listOf(row.draft, "$id.0", "$id.1") + if (files.visible) emptyList() else listOf("$id.md", "$id.bin"))
+                .all { files.get(it) == null },
+        )
         ledger.commit(Index(index.entries, row))
         val status = files.put(files.name(row), null, text)
         if (files.visible && status == Status.CONFLICT) {
@@ -135,11 +146,22 @@ internal class Revisions(private val files: RowFiles, private val ledger: Ledger
         ensure(files.get(file) == draft)
         val row = index.entries.singleOrNull { it.id == version.noteId }
         val disk = row?.let { files.get(files.name(it)) }
-        val done = draft != null && (row == null || row.kind == "md" && row.path == version.address.path &&
-            row.revision != version.revision && disk != null && files.digest(disk) == row.hash)
-        if (!done) index.find(version).let {
-            ledger.commit(if (disk == null) Index(index.entries - it)
-                else index.replace(it.copy(revision = uuid(), hash = files.digest(disk))))
+        val done = draft != null && (
+            row == null || (
+                row.kind == "md" && row.path == version.address.path &&
+                    row.revision != version.revision && disk != null && files.digest(disk) == row.hash
+                )
+            )
+        if (!done) {
+            index.find(version).let {
+                ledger.commit(
+                    if (disk == null) {
+                        Index(index.entries - it)
+                    } else {
+                        index.replace(it.copy(revision = uuid(), hash = files.digest(disk)))
+                    },
+                )
+            }
         }
         if (draft != null) files.write(file, draft, null)
         if (disk == null) VaultResult(Status.OK) else read(version.address.path)
@@ -175,9 +197,7 @@ internal class Revisions(private val files: RowFiles, private val ledger: Ledger
         publish(index, row, before, after, source = false, checkDraft = false)
     }
 
-    private fun publish(
-        index: Index, row: Entry, before: String, text: String, source: Boolean, checkDraft: Boolean = true
-    ): VaultResult {
+    private fun publish(index: Index, row: Entry, before: String, text: String, source: Boolean, checkDraft: Boolean = true): VaultResult {
         require(text.encodeToByteArray(throwOnInvalidSequence = true).size <= NOTE_LIMIT)
         val slot = if (row.backup == "0") "1" else "0"
         val backup = "${row.id}.$slot"

@@ -1,12 +1,29 @@
 package com.ifyou.axonory.storage
 
-import com.ifyou.axonory.knowledge.*
-import com.ifyou.axonory.notes.*
-import com.ifyou.axonory.vault.*
-import com.ifyou.axonory.views.*
-import com.ifyou.axonory.workflow.*
-import com.ifyou.axonory.sample.*
-import kotlin.test.*
+import com.ifyou.axonory.knowledge.NoteQuery
+import com.ifyou.axonory.knowledge.Priority
+import com.ifyou.axonory.knowledge.Property
+import com.ifyou.axonory.knowledge.Resolution
+import com.ifyou.axonory.knowledge.TaskStatus
+import com.ifyou.axonory.knowledge.WikiLink
+import com.ifyou.axonory.knowledge.projects
+import com.ifyou.axonory.sample.Example
+import com.ifyou.axonory.sample.Sample
+import com.ifyou.axonory.vault.Status
+import com.ifyou.axonory.views.Backlog
+import com.ifyou.axonory.views.BoardController
+import com.ifyou.axonory.views.BoardReply
+import com.ifyou.axonory.workflow.ChangeStatus
+import com.ifyou.axonory.workflow.Workspace
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.fail
 
 class KnowledgeTest {
     private val disk = WorkingTest.Disk()
@@ -67,10 +84,13 @@ class KnowledgeTest {
     }
 
     @Test fun unsupportedOrMalformed() {
-        for (bad in listOf("Status: done", "x".repeat(1025) + ": 1",
+        for (bad in listOf(
+            "Status: done", "x".repeat(1025) + ": 1",
             "x" + " ".repeat(1024) + ": 1", "status: done", "other: [", "other: \"x", "other: {x: 1", "other: &a open", "other: [a}",
-            "other: *x", "other: |x\n  text", "other: [x,,y]", "other: \"\\q\"", "\tother: x", "other:\n    x: a\n  y: b", "- x", "broken", "  status: x", "other: 'x'#bad",
-            "other: a: b", "other: a\rb", "other:\n  x: a\n  x: b", "other: [one, 'two]")) {
+            "other: *x", "other: |x\n  text", "other: [x,,y]", "other: \"\\q\"", "\tother: x",
+            "other:\n    x: a\n  y: b", "- x", "broken", "  status: x", "other: 'x'#bad",
+            "other: a: b", "other: a\rb", "other:\n  x: a\n  x: b", "other: [one, 'two]",
+        )) {
             assertNull(parseHeader("---\ntype: task\nstatus: open\n$bad\n---\n"), bad)
         }
         assertEquals(Property.Scalar("null"), parseHeader("---\nproject: 'null'\n---")!!.values["project"])
@@ -84,9 +104,14 @@ class KnowledgeTest {
     }
 
     @Test fun plainAndQuotedValues() {
-        for ((raw, value) in listOf("Починить поиск, фильтры" to "Починить поиск, фильтры",
-            "Fix [bug] in {list}  # note" to "Fix [bug] in {list}", "C# notes" to "C# notes",
-            "'it''s'" to "it's", "\"a \\\"b\\\" \\\\\"" to "a \"b\" \\", "''" to "")) {
+        for ((raw, value) in listOf(
+            "Починить поиск, фильтры" to "Починить поиск, фильтры",
+            "Fix [bug] in {list}  # note" to "Fix [bug] in {list}",
+            "C# notes" to "C# notes",
+            "'it''s'" to "it's",
+            "\"a \\\"b\\\" \\\\\"" to "a \"b\" \\",
+            "''" to "",
+        )) {
             assertEquals(Property.Scalar(value), parseHeader("---\ntitle: $raw\n---")?.values?.get("title"), raw)
         }
         for (bad in listOf("[a]b", "]a", ", a", "\"a\\\"", "'a''", "[a, b c]d", "[a #b]")) {
@@ -113,20 +138,24 @@ class KnowledgeTest {
             "n: \"\\u0436\\x41\\U0001F331\"" to Property.Scalar("жA🌱"), "n: https://a.b/c#d" to Property.Scalar("https://a.b/c#d"),
             "title: >-\n  длинное\n  название" to Property.Scalar("длинное название"),
             "title: длинное\n  название" to Property.Scalar("длинное название"),
-            "map:\n    a: 1\n    b: x" to Property.Mapping(mapOf("a" to Property.Scalar("1"), "b" to Property.Scalar("x"))))) {
+            "map:\n    a: 1\n    b: x" to Property.Mapping(mapOf("a" to Property.Scalar("1"), "b" to Property.Scalar("x"))),
+        )) {
             assertEquals(expected, value(text), text)
         }
         // The app has no use for these. Only the property itself is lost for it.
-        for (text in listOf("due: null", "due: ~", "due:", "x: {a: 1, b: '}'}", "up: [[Лес]]", "up: [[Лес|я]] # x", "x: {{title}}",
+        for (text in listOf(
+            "due: null", "due: ~", "due:", "x: {a: 1, b: '}'}", "up: [[Лес]]", "up: [[Лес|я]] # x", "x: {{title}}",
             "x: |\n  status: done\n\n  # не комментарий\n    глубже", "x: |-\n  одна", "x: >\n  a\n\n  b", "x: \"a\\nb\"",
             "x: \"\\ud83c\"", "x:\n  - a: 1\n    b: 2\n  - a: 3", "x:\n  - - a", "x:\n  a:\n    b: 1\n  c: 2",
-            "x:\n  - |\n    status: done", "x: \"a\\\n  b\"")) {
+            "x:\n  - |\n    status: done", "x: \"a\\\n  b\"",
+        )) {
             assertEquals(Property.Invalid, value(text), text)
         }
     }
 
     @Test fun changesLeaveForeignPropertiesAsTheyWere() {
-        val card = "---\nтеги:\n- дом\ntype: task\ntitle: >-\n  длинное\n  название\nписьмо: |\n  status: open\n\ndue: null\nup: [[Лес]]\nstatus: open\n---\nтекст"
+        val card = "---\nтеги:\n- дом\ntype: task\ntitle: >-\n  длинное\n  название\n" +
+            "письмо: |\n  status: open\n\ndue: null\nup: [[Лес]]\nstatus: open\n---\nтекст"
         val header = parseHeader(card)!!
         assertEquals(card.replace("\nstatus: open", "\nstatus: done"), header.patch(card, "status", "done"))
         assertEquals(card.replaceFirst("---\n", "---\nproject: 'Сад'\n"), header.patch(card, "project", "Сад"))
@@ -146,7 +175,12 @@ class KnowledgeTest {
 
     @Test fun summaryCountsEveryNoteOnce() {
         val vault = WorkingVault(WorkingTest.Disk()).also { it.initialize(null) }
-        listOf("---\ntype: project\nproject: Дом\n---\n", "---\ntype: project\n---\n", "---\ntype: task\nproject: Дом\nstatus: open\n---\n", "мысль")
+        listOf(
+            "---\ntype: project\nproject: Дом\n---\n",
+            "---\ntype: project\n---\n",
+            "---\ntype: task\nproject: Дом\nstatus: open\n---\n",
+            "мысль",
+        )
             .forEachIndexed { i, text -> assertEquals(Status.OK, vault.create("$i.md", text).status) }
         val ws = com.ifyou.axonory.workflow.Workspace(vault.store).also { it.rebuild() }
         val board = com.ifyou.axonory.views.Backlog(ws.index!!, null)
@@ -177,8 +211,14 @@ class KnowledgeTest {
     }
 
     @Test fun missingAndWrongFields() {
-        for (header in listOf("type: task", "type: task\nstatus: [open]", "type: task\nstatus: other",
-            "type: idea\nstatus: open", "status: open", "type: task\nstatus:")) {
+        for (header in listOf(
+            "type: task",
+            "type: task\nstatus: [open]",
+            "type: task\nstatus: other",
+            "type: idea\nstatus: open",
+            "status: open",
+            "type: task\nstatus:",
+        )) {
             val v = vault.create("a${disk.files.size}.md", "---\n$header\n---").document!!.version!!
             workspace.rebuild()
             assertEquals(Property.Missing, workspace.index!!.get(v.noteId)!!.property("priority"))

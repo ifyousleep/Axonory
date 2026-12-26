@@ -1,12 +1,16 @@
 package com.ifyou.axonory.window
 
 import com.ifyou.axonory.notes.Document
-import com.ifyou.axonory.presentation.*
+import com.ifyou.axonory.presentation.Attempt
+import com.ifyou.axonory.presentation.Steps
+import com.ifyou.axonory.presentation.run
+import com.ifyou.axonory.presentation.store
 import com.ifyou.axonory.vault.Paths
 
 /** Steps to another place. What does not choose a place belongs to one of the parts. */
 internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Seen, WindowLabel>() {
     val now get() = state
+
     /** The open vault itself. The state has only facts about it. */
     var services: Services? = null
     val scenarios get() = services?.scenarios
@@ -18,25 +22,48 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
 
     override fun executeIntent(intent: WindowIntent) = when (intent) {
         is WindowIntent.Go -> go(intent.place, intent.focus)
+
         WindowIntent.Back -> back()
+
         is WindowIntent.Turn -> state.start(intent.area)?.let { go(it, Column.LIST) } ?: Unit
+
         is WindowIntent.Open -> open(intent.path)
-        WindowIntent.Flip -> state.place?.takeIf { state.flips && !desk.busy }?.let { go(it.copy(source = !it.source), Column.DETAIL) } ?: Unit
+
+        WindowIntent.Flip -> state.place?.takeIf { state.flips && !desk.busy }?.let { go(it.copy(source = !it.source), Column.DETAIL) }
+            ?: Unit
+
         is WindowIntent.Reveal -> reveal(intent.path)
-        WindowIntent.CloseFiles -> if (state.place?.route !is Route.Folder) see(Seen.Hidden)
-            else go(state.last[Area.PROJECTS] ?: Place(Route.Inbox), Column.LIST) { see(Seen.Hidden) }
+
+        WindowIntent.CloseFiles -> if (state.place?.route !is Route.Folder) {
+            see(Seen.Hidden)
+        } else {
+            go(state.last[Area.PROJECTS] ?: Place(Route.Inbox), Column.LIST) { see(Seen.Hidden) }
+        }
+
         WindowIntent.Reload -> reload()
+
         WindowIntent.Discard -> discard()
+
         is WindowIntent.Expand -> see(Seen.Expanded(intent.folder, intent.open))
+
         is WindowIntent.Filter -> see(Seen.Tagged(intent.tag))
+
         is WindowIntent.Focus -> focus(intent.column)
+
         WindowIntent.Quiet -> quiet()
+
         WindowIntent.Returned -> see(Seen.Returned)
+
         is WindowIntent.Look -> checks.look(intent.returned)
+
         WindowIntent.Stop -> checks.stop()
+
         WindowIntent.Resume -> checks.resume()
+
         is WindowIntent.Enter -> entrance.enter(intent.door)
+
         WindowIntent.Leave -> entrance.leave()
+
         is WindowIntent.Written -> note.written(intent.outcome, intent.around)
     }
 
@@ -46,11 +73,13 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
         checks.forget()
         guests.forEach { it() }
     }
+
     /** What comes back takes the guest away again. */
     fun whenParted(forget: () -> Unit): () -> Unit {
         guests += forget
         return { guests -= forget }
     }
+
     /** The writer may outlive the window and must not read for it any more. */
     override fun dispose() = desk.whenIdle(null)
 
@@ -64,17 +93,12 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
     /** The file that a card was opened from was shown with its header. */
     private var header = false
 
-    private fun readAndShow(
-        reader: Reader,
-        next: Place,
-        here: Place?,
-        open: Document?,
-        returns: Boolean,
-        shown: (Screen) -> Unit,
-    ) {
+    private fun readAndShow(reader: Reader, next: Place, here: Place?, open: Document?, returns: Boolean, shown: (Screen) -> Unit) {
         // Entering a list shows it at once and then looks for edits from outside. Moving inside it does not.
-        val look = if (next.route is Route.Folder || state.columns && here?.route == next.route) Look.NONE else Look.GLANCE
-        desk.run(attempt(next), { reader.read(next, look, whole = returns && header, leaving = !state.columns && open != null) }, done = shown)
+        val look = if (next.route is Route.Folder || (state.columns && here?.route == next.route)) Look.NONE else Look.GLANCE
+        desk.run(attempt(next), {
+            reader.read(next, look, whole = returns && header, leaving = !state.columns && open != null)
+        }, done = shown)
     }
 
     fun go(place: Place, focus: Column? = null, revealed: String? = null, then: () -> Unit = {}) = desk.next {
@@ -112,8 +136,11 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
         if (!sameContext || !sameProject) return false
         return when (next.route) {
             Route.Inbox -> here.route == Route.Inbox && !next.source
-            Route.Projects, is Route.Project, is Route.Notes, Route.Loose -> next.pick == null &&
-                (here.back(true) == next || here.pick == null && project != null && here.project == project)
+
+            Route.Projects, is Route.Project, is Route.Notes, Route.Loose ->
+                next.pick == null &&
+                    (here.back(true) == next || (here.pick == null && project != null && here.project == project))
+
             else -> false
         }
     }
@@ -143,14 +170,23 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
     private fun open(path: String) {
         if (path == desk.document?.id?.path) return
         val place = state.place
-        val id = if (place?.project != null || place?.route == Route.Loose)
-            state.board?.let { board -> board.rows(if (place.opensText) place.route else Route.Notes(place.project!!), null).find { board.note(it)?.path == path } }
-        else null
-        go(when {
-            id == null || place == null -> Place(Route.Folder(Paths.parent(path)), Pick.Note(path))
-            place.opensText -> Place(place.route, Pick.Card(id))
-            else -> Place(Route.Notes(place.project!!), Pick.Card(id))
-        })
+        val id = if (place?.project != null || place?.route == Route.Loose) {
+            state.board?.let { board ->
+                board.rows(if (place.opensText) place.route else Route.Notes(place.project!!), null).find {
+                    board.note(it)?.path ==
+                        path
+                }
+            }
+        } else {
+            null
+        }
+        go(
+            when {
+                id == null || place == null -> Place(Route.Folder(Paths.parent(path)), Pick.Note(path))
+                place.opensText -> Place(place.route, Pick.Card(id))
+                else -> Place(Route.Notes(place.project!!), Pick.Card(id))
+            },
+        )
     }
 
     private fun reveal(path: String) {
@@ -159,7 +195,14 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
     }
 
     /** Again looks for edits from outside, which a check has just done. */
-    fun show(screen: Screen, again: Boolean = true, origin: String? = null, revealed: String? = null, kept: Boolean = false, stays: Boolean = false) {
+    fun show(
+        screen: Screen,
+        again: Boolean = true,
+        origin: String? = null,
+        revealed: String? = null,
+        kept: Boolean = false,
+        stays: Boolean = false,
+    ) {
         see(Seen.Shown(screen, origin, revealed, stays))
         val place = state.place
         val page = screen.page.takeIf { place?.pick != null }
@@ -175,7 +218,7 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
         }
         if (miss != null) publish(WindowLabel.Missed(miss, screen.path))
         // Lists that cannot be read have just been tried with every file. Another look would fail and lead here again.
-        val unreadable = result != null && (again && result.board != null || result.pending)
+        val unreadable = result != null && ((again && result.board != null) || result.pending)
         if (unreadable) checks.look()
     }
 
@@ -223,9 +266,8 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
 }
 
 /** The steps of a function that works in the vault of the window. Its questions and forms do not outlive that vault. */
-internal abstract class VaultSteps<Intent : Any, State : Any, Message : Any, Label : Any>(
-    protected val window: WindowSteps
-) : Steps<Intent, State, Message, Label>() {
+internal abstract class VaultSteps<Intent : Any, State : Any, Message : Any, Label : Any>(protected val window: WindowSteps) :
+    Steps<Intent, State, Message, Label>() {
     private val leave = window.whenParted { forget() }
     override fun dispose() = leave()
     protected abstract fun forget()

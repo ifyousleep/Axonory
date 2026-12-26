@@ -1,7 +1,9 @@
 package com.ifyou.axonory.sample
 
-import com.ifyou.axonory.storage.*
-import com.ifyou.axonory.vault.*
+import com.ifyou.axonory.storage.FileValue
+import com.ifyou.axonory.storage.ImportSource
+import com.ifyou.axonory.vault.Item
+import com.ifyou.axonory.vault.Paths
 
 /** A fresh managed import for exercising the same workflow in both shells. */
 object Sample : ImportSource {
@@ -28,11 +30,14 @@ object Sample : ImportSource {
         "Лес/План.md" to card("Лес", "Посадить кедр", "high", "open"),
         "Лес/Полив.md" to card("Лес", "Полить клён", "low", "in-progress"),
         "Лес/Семена.md" to card("Лес", "Купить семена", "medium", "done"),
-        "Сад/План.md" to card("Сад", "Собрать яблоки", "medium", "open")
+        "Сад/План.md" to card("Сад", "Собрать яблоки", "medium", "open"),
     )
     override fun legacy(path: String) = FileValue(null)
-    override fun childrenAt(folder: String) = if (folder.isEmpty()) listOf(Item("Лес", true), Item("Сад", true))
-        else data.keys.filter { Paths.parent(it) == folder }.map { Item(it.substringAfterLast('/'), false) }
+    override fun childrenAt(folder: String) = if (folder.isEmpty()) {
+        listOf(Item("Лес", true), Item("Сад", true))
+    } else {
+        data.keys.filter { Paths.parent(it) == folder }.map { Item(it.substringAfterLast('/'), false) }
+    }
     override fun load(path: String, binary: Boolean) = data.getValue(path)
 }
 
@@ -85,13 +90,14 @@ object Example : ImportSource {
             ---
             Ask neighbors about saplings
             They promised to share cherry cuttings.
-        """.trimIndent()
+        """.trimIndent(),
     )
 
     override fun legacy(path: String) = FileValue(null)
     override fun childrenAt(folder: String) = when (folder) {
         "" -> listOf(Item("Forest", true), Item("Garden", true)) +
             data.keys.filter { '/' !in it }.map { Item(it, false) }
+
         else -> data.keys.filter { Paths.parent(it) == folder }.map { Item(it.substringAfterLast('/'), false) }
     }
     override fun load(path: String, binary: Boolean) = data.getValue(path)
