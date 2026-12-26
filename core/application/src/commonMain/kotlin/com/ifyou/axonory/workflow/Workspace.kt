@@ -20,12 +20,17 @@ class Workspace(private val store: NoteStore) {
     var stopped = false
         private set
 
+    /** The last single-note change applied by finish(), bound to its predecessor index for safe incremental views. */
+    internal class SingleChange(val from: KnowledgeIndex, val previous: KnowledgeNote?, val current: KnowledgeNote)
+    internal var lastChange: SingleChange? = null
+
     fun rebuild(watch: ((done: Int, total: Int) -> Boolean)? = null): Status {
         val notes = mutableListOf<KnowledgeNote>()
         val result = store.scan(watch) { notes += it }
         stopped = result.problem?.reason == Reason.STOPPED
         if (stopped) return result.status
         begun = true
+        lastChange = null
         index = if (result.status == Status.OK) knowledgeIndex(notes) else null
         problem = result.problem
         skipped = result.skipped
@@ -40,6 +45,7 @@ class Workspace(private val store: NoteStore) {
         val notes = mutableListOf<KnowledgeNote>()
         if (!store.recall { notes += it }) return true
         begun = true
+        lastChange = null
         index = knowledgeIndex(notes)
         return false
     }
@@ -52,6 +58,7 @@ class Workspace(private val store: NoteStore) {
         val gone = mutableSetOf<String>()
         val result = store.update({ changed += it }, { gone += it })
         if (result.status != Status.OK) return rebuild()
+        lastChange = null
         index = snapshot.updated(changed, gone)
         skipped = result.skipped
         return Status.OK
@@ -169,7 +176,10 @@ class Workspace(private val store: NoteStore) {
             if (cards.isEmpty()) null else Moved(destination, cards.size)
         }
         val result = store.delete(command.expected)
-        if (result.status != Status.OK) index = null
+        if (result.status != Status.OK) {
+            index = null
+            lastChange = null
+        }
         return if (result.status == Status.OK) RemovalResult(Status.OK, RemovalOutcome.Deleted(moved))
             else RemovalResult(result.status, RemovalOutcome.NotDeleted(result.problem, moved))
     }
@@ -191,7 +201,10 @@ class Workspace(private val store: NoteStore) {
             return RemovalResult(Status.CONFLICT, RemovalOutcome.ProjectExists(project))
         }
         val result = store.restore(command.expected)
-        if (result.status != Status.OK) index = null
+        if (result.status != Status.OK) {
+            index = null
+            lastChange = null
+        }
         val path = result.note?.path
         if (result.status != Status.OK || path == null) {
             return RemovalResult(result.status.takeIf { it != Status.OK } ?: Status.FAILED,
@@ -215,8 +228,11 @@ class Workspace(private val store: NoteStore) {
         return edit(command.expected, NoteField.PROJECT, target)
     }
 
+    private fun ensureKnown(expected: Version): Status =
+        if (index?.get(expected.noteId)?.version == expected) Status.OK else prepare(note = expected)
+
     fun execute(command: ChangePriority): WriteResult {
-        val status = prepare(note = command.expected)
+        val status = ensureKnown(command.expected)
         if (status != Status.OK) return WriteResult(status)
         val note = index?.get(command.expected.noteId)
         if (note?.version == command.expected && note.priority == command.target) return WriteResult(Status.FAILED)
@@ -224,7 +240,7 @@ class Workspace(private val store: NoteStore) {
     }
 
     fun execute(command: ChangeStatus): StatusChangeResult {
-        val status = prepare(note = command.expected)
+        val status = ensureKnown(command.expected)
         if (status != Status.OK) return StatusChangeResult(status)
         val previous = index?.get(command.expected.noteId)?.status
         val result = edit(command.expected, NoteField.STATUS, command.target.token)
@@ -255,11 +271,19 @@ class Workspace(private val store: NoteStore) {
         if (result.status != Status.OK || note == null) {
             // Publication may have stopped halfway, so nothing read before counts any more.
             index = null
+            lastChange = null
             problem = result.problem
             return WriteResult(if (result.status == Status.OK) Status.FAILED else result.status)
         }
         // The write is confirmed, whether or not the lists can follow it.
-        if (begun) refresh()
+        val current = index
+        val prev = current?.get(note.version.noteId)
+        if (begun && current != null && prev != null) {
+            index = current.updated(listOf(note), emptySet())
+            lastChange = SingleChange(current, prev, note)
+        } else if (begun) {
+            refresh()
+        }
         return WriteResult(Status.OK, note.version)
     }
 }

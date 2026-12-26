@@ -215,6 +215,7 @@
     <string name="task_project_label">Project</string>
     <string name="task_draft_locked">Draft present. Save changes in the editor before changing properties.</string>
     <string name="task_body_heading">Card text</string>
+    <string name="task_saving">Saving…</string>
     <string name="task_reopen">Reopen</string>
     <string name="task_close">Close task</string>
 

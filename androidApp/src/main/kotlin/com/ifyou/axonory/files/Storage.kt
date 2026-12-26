@@ -5,6 +5,8 @@ import android.database.Cursor
 import android.net.Uri
 import android.provider.DocumentsContract as DC
 import android.provider.DocumentsContract.Document as D
+import android.system.ErrnoException
+import android.system.Os
 import com.ifyou.axonory.notes.*
 import com.ifyou.axonory.storage.*
 import com.ifyou.axonory.vault.*
@@ -104,7 +106,7 @@ internal interface Docs {
     /** Never overwrites. Null data makes a directory. The provider may choose another name, so check the result. */
     fun create(parent: String, name: String, data: ByteArray?): Node
     /** In place, so a stop may leave a part of the data. The document must exist. */
-    fun write(key: String, data: ByteArray)
+    fun write(key: String, data: ByteArray, sync: Boolean = true)
     fun rename(key: String, name: String): Node
     fun delete(key: String)
 }
@@ -173,24 +175,58 @@ internal class Saf(private val resolver: ContentResolver, val tree: Uri) : Docs 
         // The provider never overwrites. It replaces characters that FAT forbids, so trust the returned document.
         val document = checkNotNull(DC.createDocument(resolver, uri(parent), mime, name))
         val key = DC.getDocumentId(document)
+        if (data != null && key.startsWith("$parent/")) {
+            val actual = key.removePrefix("$parent/")
+            if ('/' !in actual && Paths.validName(actual) && document == uri(key)) {
+                writeFd(key, data, sync = true, expectEmpty = true)
+                return Node(actual, key, directory = false)
+            }
+        }
         val node = find(key)
         check(document == uri(key) && Paths.validName(node.name) && key == "$parent/${node.name}" &&
             node.directory == (data == null))
         if (data != null) {
             check(node.flags and D.FLAG_SUPPORTS_WRITE != 0 && read(key).isEmpty())
-            write(key, data)
+            writeFd(key, data, sync = true, expectEmpty = false)
         }
         return node
     }
 
-    override fun write(key: String, data: ByteArray) {
+    override fun write(key: String, data: ByteArray, sync: Boolean) = writeFd(key, data, sync, expectEmpty = false)
+
+    private fun writeFd(key: String, data: ByteArray, sync: Boolean, expectEmpty: Boolean) {
         val descriptor = checkNotNull(resolver.openFileDescriptor(uri(key), "rw"))
-        android.os.ParcelFileDescriptor.AutoCloseOutputStream(descriptor).use {
-            it.channel.truncate(0)
-            it.write(data)
-            descriptor.fileDescriptor.sync()
+        var verified = data.isEmpty()
+        var matches = true
+        android.os.ParcelFileDescriptor.AutoCloseOutputStream(descriptor).use { out ->
+            if (expectEmpty) check(out.channel.size() == 0L) else out.channel.truncate(0)
+            if (data.isNotEmpty()) out.write(data)
+            if (sync) descriptor.fileDescriptor.sync()
+            check(out.channel.size() == data.size.toLong())
+            if (data.isNotEmpty()) {
+                val checked = runCatching { verifyFd(descriptor.fileDescriptor, data) }
+                if (checked.isSuccess) {
+                    verified = true
+                    matches = checked.getOrThrow()
+                } else if (checked.exceptionOrNull() !is ErrnoException) {
+                    throw checked.exceptionOrNull()!!
+                }
+            }
         }
-        check(read(key).contentEquals(data))
+        if (verified) check(matches) else check(read(key).contentEquals(data))
+    }
+
+    private fun verifyFd(fd: java.io.FileDescriptor, expected: ByteArray): Boolean {
+        val buf = ByteArray(minOf(expected.size, 8192))
+        var offset = 0
+        while (offset < expected.size) {
+            val want = minOf(buf.size, expected.size - offset)
+            val n = Os.pread(fd, buf, 0, want, offset.toLong())
+            if (n <= 0) return false
+            for (i in 0 until n) if (buf[i] != expected[offset + i]) return false
+            offset += n
+        }
+        return true
     }
 
     override fun rename(key: String, name: String): Node {
@@ -202,6 +238,12 @@ internal class Saf(private val resolver: ContentResolver, val tree: Uri) : Docs 
             val nodes = runCatching { children(parent) }.getOrElse { throw e }
             if (nodes.any { it.key == key }) throw e
             (nodes.find { it.name == name } ?: throw e).key
+        }
+        if (renamed.startsWith("$parent/")) {
+            val actual = renamed.removePrefix("$parent/")
+            if ('/' !in actual && actual.isNotEmpty() && Paths.validName(actual)) {
+                return Node(actual, renamed, directory = false)
+            }
         }
         return find(renamed).also { check(it.key == "$parent/${it.name}") }
     }

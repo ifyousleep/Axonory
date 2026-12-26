@@ -43,15 +43,22 @@ internal class Ledger(private val files: RowFiles) {
     }
 
     fun commit(index: Index) {
-        validate(index.entries)
+        if (index.validated) {
+            index.pending?.let(::checkAlone)
+            index.replacedEntry?.let(::checkAlone)
+        } else {
+            validate(index.entries)
+            index.validated = true
+        }
         registry.write(index)
     }
 
     fun current(): Index {
         val index = registry.read { validate(it.entries) }
-        val next = index.pending ?: return index
+        val next = index.pending ?: return index.also { it.validated = true }
         val settled = settlement.settle(index, next)
         validate(settled.entries)
+        settled.validated = true
         // A folder that cannot be written stays readable. The intent then waits there and is met again the next time.
         if (files.visible) try { registry.write(settled) } catch (_: Exception) {} else registry.write(settled)
         return settled

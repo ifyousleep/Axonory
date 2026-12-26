@@ -172,27 +172,36 @@ internal class Revisions(private val files: RowFiles, private val ledger: Ledger
         ensure(files.get(row.draft) == null)
         val before = files.content(row)
         val after = transform(before) ?: return@attempt VaultResult(Status.FAILED)
-        publish(index, row, before, after, false)
+        publish(index, row, before, after, source = false, checkDraft = false)
     }
 
-    private fun publish(index: Index, row: Entry, before: String, text: String, source: Boolean): VaultResult {
+    private fun publish(
+        index: Index, row: Entry, before: String, text: String, source: Boolean, checkDraft: Boolean = true
+    ): VaultResult {
         require(text.encodeToByteArray(throwOnInvalidSequence = true).size <= NOTE_LIMIT)
         val slot = if (row.backup == "0") "1" else "0"
         val backup = "${row.id}.$slot"
-        files.write(backup, files.get(backup), before)
+        files.writeSlot(backup, before)
         val next = row.copy(revision = uuid(), hash = files.digest(text), backup = slot)
-        ledger.commit(Index(index.entries, next))
+        ledger.commit(Index(index.entries, next).also { it.validated = index.validated })
         files.write(files.name(row), before, text)
-        ledger.commit(index.replace(next))
-        return confirmed(next, text, source)
+        val committed = index.replace(next).also { it.validated = index.validated }
+        ledger.commit(committed)
+        return confirmed(next, text, source, checkDraft = checkDraft)
     }
 
-    private fun confirmed(row: Entry, text: String, source: Boolean): VaultResult {
-        ensure(files.content(row) == text)
+    private fun confirmed(row: Entry, text: String, source: Boolean, checkDraft: Boolean = true): VaultResult {
         readings.remember(row, text)
-        val result = open(row.path, source)
-        ensure(result.status == Status.OK, result.status)
-        ensure(result.document?.let { it.version == row.version(files.identity) && it.notice == null } == true)
-        return result
+        val data = if (checkDraft) files.get(row.draft) else null
+        val session = requireNotNull(Recovery.open(text, data, source))
+        require(!session.damagedDraft)
+        var binding = Binding(this, row.version(files.identity), data)
+        val notice = resolveNotice(text, changed = false, conflict = session.conflict, recovered = session.recovered)
+        ensure(notice == null && !session.conflict)
+        val staleCleanDraft = !session.conflict && !session.recovered
+        if (staleCleanDraft && data != null) {
+            binding = binding.checkpoint(null) ?: throw Rejected(Status.FAILED)
+        }
+        return VaultResult(Status.OK, WorkingDocument(binding, session.note, session.draft, notice, session.conflict, false))
     }
 }

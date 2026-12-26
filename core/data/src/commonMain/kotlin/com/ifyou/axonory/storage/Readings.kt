@@ -4,8 +4,10 @@ import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.vault.*
 
 /** Files that are read before the reader may be stopped, and those that are only looked at. */
-private const val PORTION = 256
-private const val GLANCES = 1024
+private const val PORTION = 24
+private const val GLANCES = 128
+private const val FAMILIAR = 128
+private const val CACHE_FLUSH = 64
 
 /** What the file of a note says now. Null hash and note mean that there is no file. */
 internal class Reading(val hash: String?, val note: KnowledgeNote?)
@@ -86,7 +88,7 @@ internal class Readings(private val files: RowFiles) {
     /** Whether the copy on the device describes nearly all of these notes as they are registered. */
     fun familiar(rows: List<Entry>): Boolean {
         remind()
-        return rows.count { known[it.id]?.hash != it.hash } <= PORTION / 2
+        return rows.count { known[it.id]?.hash != it.hash } <= FAMILIAR
     }
 
     /** A text that was just written and compared. */
@@ -120,6 +122,6 @@ internal class Readings(private val files: RowFiles) {
     fun trim(index: Index) {
         val rows = index.entries.filter { it.kind == "md" || it.kind == DELETED }
         known.keys.retainAll(rows.mapTo(HashSet()) { it.id })
-        if (fresh.size > minOf(PORTION / 4, rows.size / 50)) keep()
+        if (fresh.size > minOf(CACHE_FLUSH, rows.size / 50)) keep()
     }
 }

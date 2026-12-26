@@ -9,6 +9,7 @@ internal class RowFiles(private val files: WorkingFiles) : WorkingFiles by files
     override val visible = files.visible
     val stamped = files as? StampedFiles
     val batch = files as? BatchFiles
+    val uncheckedSlots = files as? UncheckedSlots
 
     fun ensureOwn(version: Version) = ensure(version.address.vault == identity)
 
@@ -20,6 +21,11 @@ internal class RowFiles(private val files: WorkingFiles) : WorkingFiles by files
 
     fun write(name: String, expected: String?, value: String?) {
         val status = files.put(name, expected, value)
+        ensure(status == Status.OK, status)
+    }
+
+    fun writeSlot(name: String, value: String) {
+        val status = uncheckedSlots?.putSlot(name, value) ?: files.put(name, files.get(name), value)
         ensure(status == Status.OK, status)
     }
 

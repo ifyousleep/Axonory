@@ -215,6 +215,7 @@
     <string name="task_project_label">Проект</string>
     <string name="task_draft_locked">Есть черновик. Сохраните изменения в редакторе перед сменой свойств.</string>
     <string name="task_body_heading">Текст карточки</string>
+    <string name="task_saving">Сохранение…</string>
     <string name="task_reopen">Вернуть в открытые</string>
     <string name="task_close">Закрыть задачу</string>
 

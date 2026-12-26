@@ -112,4 +112,32 @@ class ScreenTest {
         assertEquals("Спор.md", editor.notes.document?.id?.path)
         rule.onNode(hasSetTextAction()).assertTextContains("Текст")
     }
+
+    @Test fun taskCardShowsPendingImmediatelyAndAcceptsRapidPriorityChange() {
+        openProject()
+        rule.onNode(hasText("Посадить кедр") and hasClickAction()).performClick()
+        settle()
+        // Tap Close without settling the worker yet: pending UI must appear immediately.
+        rule.onNode(hasText("Close task") and hasClickAction()).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Reopen").assertIsDisplayed()
+        assertTrue(
+            rule.onNode(hasText("Reopen") and hasClickAction())
+                .fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription) == "Saving…"
+        )
+        // Priority chip stays enabled during pending close so rapid follow-up edits aren't lost.
+        rule.onNode(hasText("P1") and hasClickAction()).assertIsEnabled().performClick()
+        rule.onNode(hasText("P3 · Low") and hasClickAction()).performClick()
+        rule.waitForIdle()
+        rule.onNode(hasText("P3") and hasClickAction()).assertIsDisplayed()
+        // Settle the worker and verify both changes committed and pending cleared.
+        settle()
+        rule.onNodeWithText("Reopen").assertIsDisplayed()
+        rule.onNode(hasText("P3") and hasClickAction()).assertIsDisplayed()
+        assertNull(editor.projects.pending)
+        assertNull(
+            rule.onNode(hasText("Reopen") and hasClickAction())
+                .fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
+        )
+    }
 }

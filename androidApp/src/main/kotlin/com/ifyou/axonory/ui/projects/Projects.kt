@@ -484,15 +484,23 @@ private fun TaskCard(editor: Editor, note: KnowledgeNote, board: Backlog) {
     val locked = details?.obstacle != null
     val status = requireNotNull(note.status)
     val project = requireNotNull(note.project)
-    val enabled = !editor.busy && !locked
-    var field by remember(note.version) { mutableStateOf<Field?>(null) }
+    val pending = projects.pending?.takeIf { it.id == note.version.noteId }
+    val statusPending = pending?.status != null
+    val priorityPending = pending?.priority != null
+    val projectPending = pending?.project != null
+    val displayStatus = pending?.status ?: status
+    val displayPriority = pending?.priority ?: note.priority
+    val displayProject = pending?.project ?: project
+    val enabled = !locked && (!editor.busy || pending != null)
+    val savingText = stringResource(R.string.task_saving)
+    var field by remember(note.version.noteId) { mutableStateOf<Field?>(null) }
     val dismiss = { field = null }
     val statusLabels = TaskStatus.entries.associateWith { stringResource(it.captionRes) }
     val priorityLabels = Priority.entries.associateWith { "${it.token} · ${stringResource(it.captionRes)}" }
     when (field) {
-        Field.STATUS -> Picker(stringResource(R.string.task_status_label), TaskStatus.entries, status, { statusLabels.getValue(it) }, dismiss) { projects.set(note, it) }
-        Field.PRIORITY -> Picker(stringResource(R.string.task_priority_label), Priority.entries, note.priority, { priorityLabels.getValue(it) }, dismiss) { projects.set(note, it) }
-        Field.PROJECT -> Picker(stringResource(R.string.task_project_label), board.receivers, project, { it }, dismiss) { projects.assign(note.version.noteId, it) }
+        Field.STATUS -> Picker(stringResource(R.string.task_status_label), TaskStatus.entries, displayStatus, { statusLabels.getValue(it) }, dismiss) { projects.set(note, it) }
+        Field.PRIORITY -> Picker(stringResource(R.string.task_priority_label), Priority.entries, displayPriority, { priorityLabels.getValue(it) }, dismiss) { projects.set(note, it) }
+        Field.PROJECT -> Picker(stringResource(R.string.task_project_label), board.receivers, displayProject, { it }, dismiss) { projects.assign(note.version.noteId, it) }
         null -> Unit
     }
     Column(Modifier.fillMaxSize()) {
@@ -506,18 +514,26 @@ private fun TaskCard(editor: Editor, note: KnowledgeNote, board: Backlog) {
             // Interactive property pills for one-tap editing.
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
-                    selected = status == TaskStatus.DONE,
+                    selected = displayStatus == TaskStatus.DONE,
                     onClick = { field = Field.STATUS },
                     enabled = enabled,
-                    label = { Text(statusLabels.getValue(status)) },
-                    leadingIcon = { Icon(painterResource(status.icon), null, modifier = Modifier.size(16.dp)) },
+                    modifier = Modifier.semantics { if (statusPending) stateDescription = savingText },
+                    label = { Text(statusLabels.getValue(displayStatus)) },
+                    leadingIcon = {
+                        if (statusPending) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        else Icon(painterResource(displayStatus.icon), null, modifier = Modifier.size(16.dp))
+                    },
                 )
                 FilterChip(
-                    selected = note.priority == Priority.HIGH,
+                    selected = displayPriority == Priority.HIGH,
                     onClick = { field = Field.PRIORITY },
                     enabled = enabled,
-                    label = { Text(note.priority?.token ?: stringResource(R.string.task_priority_unset)) },
-                    leadingIcon = { Icon(painterResource(R.drawable.flag), null, modifier = Modifier.size(16.dp)) },
+                    modifier = Modifier.semantics { if (priorityPending) stateDescription = savingText },
+                    label = { Text(displayPriority?.token ?: stringResource(R.string.task_priority_unset)) },
+                    leadingIcon = {
+                        if (priorityPending) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        else Icon(painterResource(R.drawable.flag), null, modifier = Modifier.size(16.dp))
+                    },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
                         selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer,
@@ -527,8 +543,12 @@ private fun TaskCard(editor: Editor, note: KnowledgeNote, board: Backlog) {
                 AssistChip(
                     onClick = { field = Field.PROJECT },
                     enabled = enabled,
-                    label = { Text(project) },
-                    leadingIcon = { Icon(painterResource(R.drawable.projects), null, modifier = Modifier.size(16.dp)) },
+                    modifier = Modifier.semantics { if (projectPending) stateDescription = savingText },
+                    label = { Text(displayProject) },
+                    leadingIcon = {
+                        if (projectPending) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        else Icon(painterResource(R.drawable.projects), null, modifier = Modifier.size(16.dp))
+                    },
                 )
             }
 
@@ -573,22 +593,23 @@ private fun TaskCard(editor: Editor, note: KnowledgeNote, board: Backlog) {
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
         }
-        val done = status == TaskStatus.DONE
+        val done = displayStatus == TaskStatus.DONE
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
             Box(Modifier.fillMaxWidth().aboveBar().padding(horizontal = 16.dp, vertical = 10.dp), Alignment.Center) {
+                val buttonModifier = Modifier.widthIn(max = 420.dp).fillMaxWidth().heightIn(min = 48.dp)
+                    .semantics { if (statusPending) stateDescription = savingText }
+                val label: @Composable RowScope.() -> Unit = {
+                    if (statusPending) {
+                        CircularProgressIndicator(Modifier.size(16.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(stringResource(if (done) R.string.task_reopen else R.string.task_close))
+                }
                 if (done) {
-                    FilledTonalButton(
-                        { projects.set(note, TaskStatus.OPEN) },
-                        Modifier.widthIn(max = 420.dp).fillMaxWidth().heightIn(min = 48.dp),
-                        enabled = enabled,
-                    ) { Text(stringResource(R.string.task_reopen)) }
+                    FilledTonalButton({ projects.set(note, TaskStatus.OPEN) }, buttonModifier, enabled = enabled, content = label)
                 } else {
-                    Button(
-                        { projects.set(note, TaskStatus.DONE) },
-                        Modifier.widthIn(max = 420.dp).fillMaxWidth().heightIn(min = 48.dp),
-                        enabled = enabled,
-                    ) { Text(stringResource(R.string.task_close)) }
+                    Button({ projects.set(note, TaskStatus.DONE) }, buttonModifier, enabled = enabled, content = label)
                 }
             }
         }

@@ -19,22 +19,39 @@ internal class WindowCommands(private val window: WindowSteps) {
         val next = to ?: place
         val whole = window.desk.document?.source == true && next == place
         val scope = window.now.scope
+        val currentDetails = window.now.details.takeIf { preservesCard(change) && it?.obstacle == null }
         window.desk.run(attempt, {
             val first = scenarios.show(next.project ?: scope, change)
             val result = if (first.board == null) scenarios.glance(place.project ?: scope) else first
             val rejected = !first.confirmed && result.board?.let(proof) != true
             // The command is over by now. Trouble with the lists must not look like its failure.
-            Triple(result, rejected, reader.again(result, if (rejected) place else next, whole))
+            val keep = currentDetails.takeIf { !rejected && first.confirmed }
+            Triple(result, rejected, reader.again(result, if (rejected) place else next, whole, keepDetails = keep))
         }, failed) { (result, rejected, screen) ->
-            if (rejected && window.desk.document != null) window.see(Seen.Accepted(result)) // the open note stays as it is, together with its cursor
-            else if (screen != null) window.show(screen, kept = window.desk.document != null && next == place, stays = stays)
-            else {
-                window.see(Seen.Accepted(result))
-                window.tell(WindowLabel.Unread)
-            }
-            if (rejected) window.tell(WindowLabel.Refused(change, result))
-            done(result.takeIf { rejected })
+            applyRunResult(change, result, rejected, screen, next == place, stays, done)
         }
+    }
+
+    private fun preservesCard(change: WorkflowCommand): Boolean =
+        change is ChangeStatus || change is ChangePriority || change is AssignProject
+
+    private fun applyRunResult(
+        change: WorkflowCommand, result: BoardResult, rejected: Boolean, screen: Screen?,
+        samePlace: Boolean, stays: Boolean, done: (refused: BoardResult?) -> Unit
+    ) {
+        if (rejected && window.desk.document != null) window.see(Seen.Accepted(result)) // the open note stays as it is, together with its cursor
+        else if (screen != null) window.show(
+            screen,
+            again = rejected || result.pending,
+            kept = window.desk.document != null && samePlace,
+            stays = stays,
+        )
+        else {
+            window.see(Seen.Accepted(result))
+            window.tell(WindowLabel.Unread)
+        }
+        if (rejected) window.tell(WindowLabel.Refused(change, result))
+        done(result.takeIf { rejected })
     }
 
     /** Something was written while the window stayed where it is. */
