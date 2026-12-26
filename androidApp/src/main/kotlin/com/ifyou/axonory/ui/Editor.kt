@@ -1,5 +1,6 @@
 package com.ifyou.axonory.ui
 
+import androidx.compose.runtime.Stable
 import com.ifyou.axonory.AppStringResolver
 import com.ifyou.axonory.di.WriterDispatcher
 import com.ifyou.axonory.di.WriterScope
@@ -17,6 +18,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 
 /** Everything behind the window, put together. Files are touched by the writer's worker dispatcher only. */
+@Stable
 @AssistedInject
 internal class Editor(
     @Assisted uiScope: CoroutineScope,

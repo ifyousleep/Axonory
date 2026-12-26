@@ -1,5 +1,6 @@
 package com.ifyou.axonory.ui.common
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -14,6 +15,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
 import com.ifyou.axonory.knowledge.Priority
@@ -291,4 +293,27 @@ internal fun ConfirmLeave(text: String, stay: () -> Unit, leave: () -> Unit) {
         text = { Text(text) },
         confirmButton = { TextButton(leave) { Text(stringResource(R.string.action_close)) } },
         dismissButton = { TextButton(stay) { Text(stringResource(R.string.confirm_leave_stay)) } })
+}
+
+@Preview(name = "Components Light", showBackground = true)
+@Preview(name = "Components Dark", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
+@Composable
+private fun ComponentsPreview() {
+    AxonoryTheme {
+        Surface {
+            Column(Modifier.padding(bottom = Space.l), verticalArrangement = Arrangement.spacedBy(Space.m)) {
+                ScreenTopBar("Projects", enabled = true, back = {})
+                PageTitle("Inbox", count = 3)
+                Banner("File modified on disk", inset, tone = Tone.ATTENTION)
+                Banner("Write failed", inset, tone = Tone.DANGER)
+                Row(inset, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                    PriorityBadge(Priority.HIGH, "high priority")
+                    PriorityBadge(Priority.MEDIUM, "medium priority")
+                    PriorityBadge(Priority.LOW, "low priority")
+                    StatusPill("Draft saved", iconRes = R.drawable.write)
+                }
+                EmptyState(R.drawable.inbox, "Everything is triaged", subtitle = "Capture a new thought here.")
+            }
+        }
+    }
 }

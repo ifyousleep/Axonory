@@ -1,11 +1,13 @@
 package com.ifyou.axonory.ui
 
+import androidx.compose.runtime.Stable
 import com.ifyou.axonory.ui.notes.NoteController
 import com.ifyou.axonory.vault.Item
 import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.window.*
 
 /** What the screens ask the window for. */
+@Stable
 internal class Navigator(private val session: Session, private val notes: NoteController) {
     fun go(place: Place) = session.send(WindowIntent.Go(place, null))
     fun back() = session.send(WindowIntent.Back)

@@ -1,5 +1,6 @@
 package com.ifyou.axonory.ui
 
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -43,6 +44,7 @@ internal enum class Request { IMPORT, FOLDER, EXPORT }
 /** The single writer of the window together with the text it must not lose.
  * Every operation runs on one worker, and the draft of the open note is written before it.
  * The state belongs to the main thread, that is to the scope. */
+@Stable
 internal class Writer(
     private val uiScope: CoroutineScope,
     private val workerDispatcher: CoroutineDispatcher,

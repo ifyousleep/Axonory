@@ -1,5 +1,6 @@
 package com.ifyou.axonory.ui
 
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -7,6 +8,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import com.ifyou.axonory.presentation.Feature
 
 /** A shared store wrapper for Compose screens: reads state and dispatches intents. */
+@Stable
 internal class StoreHolder<Intent : Any, State : Any, Label : Any>(
     private val feature: Feature<Intent, State, Label>,
     label: (Label) -> Unit,

@@ -1,5 +1,6 @@
 package com.ifyou.axonory.ui.inbox
 
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -14,6 +15,7 @@ import com.ifyou.axonory.window.Route
 import com.ifyou.axonory.window.WindowIntent
 
 /** Thoughts: writing them down and filing them from the Inbox. The commands belong to the shared store. */
+@Stable
 internal class InboxController(private val session: Session) {
     private val writer = session.writer
     val store = InboxStore(session.window)

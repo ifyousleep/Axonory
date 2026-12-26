@@ -1,5 +1,6 @@
 package com.ifyou.axonory.ui
 
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import com.ifyou.axonory.AppStringResolver
@@ -15,6 +16,7 @@ import com.ifyou.axonory.workflow.Triage
 internal fun joined(vararg parts: String) = parts.filter { it.isNotBlank() }.joinToString("\n")
 
 /** What the parts of the window share, as the shared store keeps it. A screen is drawn again only by the parts that it reads. */
+@Stable
 internal class Session(val writer: Writer) {
     val strings: AppStringResolver get() = writer.strings
     val desk = WindowDesk(writer)
