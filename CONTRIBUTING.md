@@ -19,7 +19,7 @@ All Kotlin source and test directories follow the standard package hierarchy `sr
 - `:core:contract` — Shared contract tests run against in-memory, Android, and macOS storage adapters.
 - `:shared` — Single entry point for apps; exports `VaultCore.framework` for Swift.
 - `androidApp` — Jetpack Compose UI and Android file adapters (`.../files/`).
-- `macosApp` — SwiftUI/AppKit UI and macOS file adapters (`macosApp/files/`).
+- `macosApp` — SwiftUI/AppKit UI and macOS file adapters (`macosApp/Sources/Axonory/files/`).
 
 Dependencies are managed centrally in `gradle/libs.versions.toml`.
 

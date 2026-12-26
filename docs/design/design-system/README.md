@@ -6,8 +6,8 @@ There is no shared code and no token generator: the domain and application layer
 
 | | Android | macOS |
 | --- | --- | --- |
-| Tokens | `android/designsystem`: `Theme.kt`, `Tokens.kt` | `macosApp/ui/common`: `Colors.swift`, `Tokens.swift` |
-| Components | `android/designsystem`: `Blocks.kt`; with app resources `androidApp/ui/common`: `Components.kt`, `Status.kt` | `macosApp/ui/common`: `Notice.swift`, `Rows.swift`, `Flow.swift` |
+| Tokens | `android/designsystem`: `Theme.kt`, `Tokens.kt` | `macosApp/Sources/Axonory/ui/common`: `Colors.swift`, `Tokens.swift` |
+| Components | `android/designsystem`: `Blocks.kt`; with app resources `androidApp/ui/common`: `Components.kt`, `Status.kt` | `macosApp/Sources/Axonory/ui/common`: `Notice.swift`, `Rows.swift`, `Flow.swift` |
 | Contrast tests | `ThemeTest.kt` | `TintTests.swift` |
 
 ## Colour

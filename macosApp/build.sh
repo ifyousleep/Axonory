@@ -13,21 +13,21 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/Demo"
 cp fixtures/*.md "$app/Contents/Resources/Demo/"
 mkdir -p "$app/Contents/Resources/en.lproj" "$app/Contents/Resources/ru.lproj"
-if [[ -f macosApp/Resources/en.lproj/Localizable.strings ]]; then cp macosApp/Resources/en.lproj/Localizable.strings "$app/Contents/Resources/en.lproj/"; fi
-if [[ -f macosApp/Resources/ru.lproj/Localizable.strings ]]; then cp macosApp/Resources/ru.lproj/Localizable.strings "$app/Contents/Resources/ru.lproj/"; fi
+if [[ -f macosApp/Sources/Axonory/Resources/en.lproj/Localizable.strings ]]; then cp macosApp/Sources/Axonory/Resources/en.lproj/Localizable.strings "$app/Contents/Resources/en.lproj/"; fi
+if [[ -f macosApp/Sources/Axonory/Resources/ru.lproj/Localizable.strings ]]; then cp macosApp/Sources/Axonory/Resources/ru.lproj/Localizable.strings "$app/Contents/Resources/ru.lproj/"; fi
 cp macosApp/Info.plist "$app/Contents/"
 cp macosApp/icon/Axonory.icns "$app/Contents/Resources/"
 core=shared
 compile() { xcrun swiftc -swift-version 6 -warnings-as-errors -target arm64-apple-macos14.0 ${fast[@]+"${fast[@]}"} \
     -F "$core/build/bin/macosArm64/$(tr DR dr <<< "$kind")Framework" -framework VaultCore "$@"; }
-# Everything but the tests, whatever folder it lies in.
+# Everything under Sources/Axonory, whatever folder it lies in.
 sources=()
-while IFS= read -r file; do sources+=("$file"); done < <(find macosApp -name '*.swift' -not -path 'macosApp/build/*' -not -path 'macosApp/.build/*' -not -path 'macosApp/.swiftpm/*' -not -path 'macosApp/tests/*' -not -name 'Package.swift' | sort)
+while IFS= read -r file; do sources+=("$file"); done < <(find macosApp/Sources/Axonory -name '*.swift' | sort)
 compile -parse-as-library "${sources[@]}" -o "$app/Contents/MacOS/Axonory" & jobs=($!)
 if [[ "${1:-}" == test ]]; then
     # Independent programs, so they compile at the same time. They also need the contracts, which the app does not have.
     core=core/contract
-    compile macosApp/files/{DemoFile,LocalVault,PrivateFiles,FolderFiles}.swift macosApp/ui/{Place,Localize}.swift macosApp/tests/main.swift \
+    compile macosApp/Sources/Axonory/files/{DemoFile,LocalVault,PrivateFiles,FolderFiles}.swift macosApp/Sources/Axonory/ui/{Place,Localize}.swift macosApp/tests/main.swift \
         -o macosApp/build/FileTest & jobs+=($!)
     model=()
     for file in "${sources[@]}"; do [[ "$file" == */Axonory.swift ]] || model+=("$file"); done

@@ -18,15 +18,6 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "Axonory",
-            path: ".",
-            exclude: [
-                "tests",
-                "build",
-                "icon",
-                "Info.plist",
-                "build.sh",
-                "bench.sh",
-            ],
             resources: [.process("Resources")],
             swiftSettings: [
                 .unsafeFlags([
@@ -43,7 +34,6 @@ let package = Package(
         .testTarget(
             name: "AxonoryTests",
             dependencies: ["Axonory"],
-            path: "tests/package",
             swiftSettings: [.unsafeFlags(["-F", frameworkPath])],
             linkerSettings: [.unsafeFlags(["-F", frameworkPath, "-framework", "VaultCore"])]
         ),

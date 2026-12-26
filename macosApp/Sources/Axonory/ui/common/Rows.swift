@@ -241,3 +241,17 @@ struct Segments: NSViewRepresentable {
         return CGSize(width: wide ? max(size.width, proposal.width ?? 0) : size.width, height: size.height)
     }
 }
+
+#Preview("Form Rows") {
+    VStack(spacing: 0) {
+        TextRow(title: "Title", text: .constant("Plant cedar"), submit: {})
+        Divider()
+        ValueRow(title: "Status") {
+            Text("In progress").foregroundStyle(.secondary)
+        }
+        Complaint(text: "Filename is already taken.")
+    }
+    .grouped()
+    .padding(Space.l)
+    .frame(width: 360)
+}
