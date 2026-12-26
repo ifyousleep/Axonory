@@ -18,6 +18,7 @@ import com.ifyou.axonory.vault.*
 import java.util.UUID
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -82,6 +83,28 @@ class WriterTest {
         assertNull(writer.document)
         assertFalse(writer.busy)
         assertEquals(1, drafts.size)
+    }
+
+    @Test fun closingWindowDropsQueuedReadsButPersistsTheDraft() {
+        var reads = 0
+        writer.whenIdle { { _ -> reads++; { fail("stale idle result") } } }
+        writer.aside { reads++; { fail("stale auxiliary result") } }
+        threads.show()
+        type("keep after close")
+        threads.scope.cancel()
+        threads.settle()
+        assertEquals(0, reads)
+        assertEquals("keep after close", stored())
+    }
+
+    @Test fun supersededReadingCannotDeliverItsResult() {
+        val events = mutableListOf<String>()
+        writer.whenIdle { { _ -> { events.add("old"); Unit } } }
+        threads.show()
+        threads.work()
+        writer.whenIdle { { _ -> { events.add("new"); Unit } } }
+        threads.settle()
+        assertEquals(listOf("new"), events)
     }
 
     @Test fun onlyTheLatestTextIsWritten() {

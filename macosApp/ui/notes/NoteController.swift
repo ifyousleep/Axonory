@@ -2,6 +2,7 @@ import SwiftUI
 import VaultCore
 
 /// The open note in its text view.
+@MainActor
 @Observable final class NoteController {
     private let session: Session
     private let writer: Writer

@@ -1,4 +1,5 @@
 import Foundation
+import os
 import VaultCore
 
 /// A vault of this Mac as the shared stores see it.
@@ -40,13 +41,18 @@ private final class Going: Go {
 }
 
 /// The writer and the text of the open note as the shared stores see them.
-final class WindowDesk: Desk {
+@MainActor
+final class WindowDesk: @preconcurrency Desk {
     private let writer: Writer
     weak var notes: NoteController?
     /// Tests switch it off, because the queue would be faster than they are.
     var idles = true
     /// What the platform itself has to say about the step that has just failed. Belongs to the vault queue.
-    var trouble: Error?
+    private let failure = OSAllocatedUnfairLock<Error?>(initialState: nil)
+    nonisolated var trouble: Error? {
+        get { failure.withLock { $0 } }
+        set { failure.withLock { $0 = newValue } }
+    }
 
     init(_ writer: Writer) { self.writer = writer }
 
@@ -72,7 +78,7 @@ final class WindowDesk: Desk {
         else { show(page: page, kept: true) }
     }
 
-    private func checked(_ work: () -> Then) throws -> Then {
+    nonisolated private func checked(_ work: () -> Then) throws -> Then {
         trouble = nil
         let then = work()
         guard let cause = then.cause else { return then }
@@ -99,10 +105,19 @@ final class WindowDesk: Desk {
         guard idles else { return }
         writer.whenIdle {
             work.prepare()
-            return { go in work.read(go: Going(go)).map { then in { then.show() } } }
+            return Self.reading(work)
         }
     }
-    func post(change: @escaping () -> Void) {
+
+    // Kotlin calls go on the serial worker. Build the callback outside MainActor
+    // so Swift does not impose UI isolation on work.read or its result mapping.
+    nonisolated private static func reading(_ work: Idle) -> Writer.Idle {
+        { go in
+            guard let then = work.read(go: Going(go)) else { return nil }
+            return { then.show() }
+        }
+    }
+    nonisolated func post(change: @escaping () -> Void) {
         nonisolated(unsafe) let run = change
         DispatchQueue.main.async { run() }
     }

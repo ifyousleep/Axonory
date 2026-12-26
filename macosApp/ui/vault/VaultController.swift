@@ -2,6 +2,7 @@ import SwiftUI
 import VaultCore
 
 /// The choice of a vault. The files themselves are the business of VaultFiles.
+@MainActor
 @Observable final class VaultController {
     private let session: Session
     private let notes: NoteController
@@ -35,13 +36,15 @@ import VaultCore
     }
 
     /// The way into the chosen vault.
-    private final class VaultDoor: Door {
+    private final class VaultDoor: @preconcurrency Door {
         private let vaults: VaultController
+        private let desk: WindowDesk
         private let selection: Selection, old: Browser?
         private var known: [String]?
         private var next: Connection?
 
-        init(_ vaults: VaultController, _ selection: Selection, from old: Browser?) {
+        @MainActor init(_ vaults: VaultController, _ selection: Selection, from old: Browser?) {
+            desk = vaults.session.desk
             (self.vaults, self.selection, self.old) = (vaults, selection, old)
         }
 
@@ -51,7 +54,7 @@ import VaultCore
                 next = try VaultFiles.connect(selection, from: old)
                 known = try VaultFiles.ids()
             } catch {
-                vaults.session.desk.trouble = error
+                desk.trouble = error
                 throw error
             }
             guard let next else { return Found(arrival: nil) }
@@ -67,11 +70,11 @@ import VaultCore
             return localized("Vault opened: %@.", (folder.path as NSString).abbreviatingWithTildeInPath)
         }
 
-        func leaving() {
+        @MainActor func leaving() {
             vaults.leave(for: next?.key)
         }
 
-        func entered(arrival: Arrival?, lists: BoardResult?) {
+        @MainActor func entered(arrival: Arrival?, lists: BoardResult?) {
             vaults.know(known ?? [])
             guard let next else { return }
             vaults.inbox.entered()
@@ -85,7 +88,7 @@ import VaultCore
             }
         }
 
-        func failed() {
+        @MainActor func failed() {
             vaults.know(known)
             if case .restore = selection, vaults.writer.message.isEmpty || vaults.links[VaultFiles.last ?? ""] == nil {
                 vaults.writer.message = localized("Could not open the last vault. Choose another one.")

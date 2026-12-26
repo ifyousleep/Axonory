@@ -4,6 +4,7 @@ import VaultCore
 typealias FormHeld = StoreHolder<any FormIntent, FormState, any FormLabel>
 
 /// The sheet for a new task, project or note and for moving the open one.
+@MainActor
 @Observable final class FormController {
     private let session: Session
     private let notes: NoteController

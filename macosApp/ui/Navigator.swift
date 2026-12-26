@@ -2,6 +2,7 @@ import SwiftUI
 import VaultCore
 
 /// What the views and the menus ask the window for.
+@MainActor
 final class Navigator {
     private let session: Session
     private let writer: Writer

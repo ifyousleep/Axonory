@@ -2,6 +2,7 @@ import Observation
 import VaultCore
 
 /// Everything behind the window, put together. A view is updated only by the values that it has read.
+@MainActor
 final class Editor {
     let writer = Writer()
     let session: Session

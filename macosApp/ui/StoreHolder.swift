@@ -2,6 +2,7 @@ import SwiftUI
 import VaultCore
 
 /// A shared store for the views: they read the state and send intents.
+@MainActor
 @Observable final class StoreHolder<Intent: AnyObject, State: AnyObject, Label: AnyObject> {
     private(set) var state: State
     @ObservationIgnored private let feature: Feature<Intent, State, Label>
