@@ -1,17 +1,34 @@
 #!/bin/bash
-# Run from any directory. The macOS checks require Xcode on Apple Silicon.
+# CI runs the same two halves separately. A requested native run must never silently skip.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-python3 scripts/format.py
-./gradlew --continue -Pcoverage coreCoverage spotlessCheck checkBoundaries :detekt :shared:jvmTest \
-    :androidApp:testDebugUnitTest :android:designsystem:lintDebug :android:storage:lintDebug \
-    :androidApp:lintDebug :androidApp:assembleRelease
-if [[ "$(uname -s)" == Darwin && "$(uname -m)" == arm64 ]]; then
-    ./gradlew :core:domain:checkKotlinAbi :shared:macosArm64Test
-    plutil -lint macosApp/Sources/Axonory/Resources/{en,ru}.lproj/Localizable.strings
-    swift format lint --strict --configuration .swift-format -r macosApp/Sources macosApp/Tests
-    ./macosApp/build.sh test
-    swift test --package-path macosApp
-else
-    echo "Skipped native checks (require Apple Silicon and Xcode)."
+mode=${1:-all}
+case "$mode" in
+    all|android|mac) ;;
+    *) echo "Usage: $0 [android|mac]" >&2; exit 2 ;;
+esac
+if [[ "$mode" != mac ]]; then
+    python3 scripts/format.py
+    ./gradlew --continue -Pcoverage verifyCoreCoverage spotlessCheck checkBoundaries :detekt :shared:jvmTest \
+        :androidApp:testDebugUnitTest :android:designsystem:lintDebug :android:storage:lintDebug \
+        :androidApp:lintDebug :androidApp:assembleRelease
+    for module in core/{domain,application,data,presentation} feature/{editor,inbox} shared; do
+        report="$module/build/reports/jacoco/coreCoverage/coreCoverage.xml"
+        if ! grep -q 'counter type="LINE"' "$report"; then
+            echo "Missing line coverage in $report" >&2
+            exit 1
+        fi
+    done
 fi
+if [[ "$mode" == android ]]; then exit 0; fi
+if [[ "$(uname -s)" != Darwin || "$(uname -m)" != arm64 ]]; then
+    echo "Native checks require Apple Silicon and Xcode." >&2
+    if [[ "$mode" == mac ]]; then exit 1; fi
+    exit 0
+fi
+./gradlew :core:domain:checkKotlinAbi :feature:editor:checkKotlinAbi :feature:inbox:checkKotlinAbi :shared:macosArm64Test
+swift package --package-path macosApp dump-package > /dev/null
+plutil -lint macosApp/Sources/Axonory/Resources/{en,ru}.lproj/Localizable.strings
+swift format lint --strict --configuration .swift-format -r macosApp/Sources macosApp/Tests tools/ios-smoke/Probe.swift
+./macosApp/build.sh test
+swift test --package-path macosApp

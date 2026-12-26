@@ -1,0 +1,81 @@
+public final class com/ifyou/axonory/editor/EditorPhase : java/lang/Enum {
+	public static final field CHANGED Lcom/ifyou/axonory/editor/EditorPhase;
+	public static final field DRAFT Lcom/ifyou/axonory/editor/EditorPhase;
+	public static final field RESTORED Lcom/ifyou/axonory/editor/EditorPhase;
+	public static final field SAVED Lcom/ifyou/axonory/editor/EditorPhase;
+	public static final field SAVING Lcom/ifyou/axonory/editor/EditorPhase;
+	public static final field WRITING Lcom/ifyou/axonory/editor/EditorPhase;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ifyou/axonory/editor/EditorPhase;
+	public static fun values ()[Lcom/ifyou/axonory/editor/EditorPhase;
+}
+
+public final class com/ifyou/axonory/editor/EditorState {
+	public static final field Companion Lcom/ifyou/axonory/editor/EditorState$Companion;
+	public final fun checkpointed (Lcom/ifyou/axonory/notes/Document;Ljava/lang/String;)Lcom/ifyou/axonory/editor/EditorState;
+	public final fun clearFailure ()Lcom/ifyou/axonory/editor/EditorState;
+	public final fun component1 ()Lcom/ifyou/axonory/editor/EditorPhase;
+	public final fun component2 ()Z
+	public final fun component3 ()Z
+	public final fun component4 ()Z
+	public final fun component5 ()Z
+	public final fun component6 ()Z
+	public final fun component7 ()Lcom/ifyou/axonory/editor/SaveFailure;
+	public final fun confirmed (Lcom/ifyou/axonory/notes/Document;Z)Lcom/ifyou/axonory/editor/EditorState;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun finished (Lcom/ifyou/axonory/notes/Outcome;Z)Lcom/ifyou/axonory/editor/EditorState;
+	public final fun getConflict ()Z
+	public final fun getFailure ()Lcom/ifyou/axonory/editor/SaveFailure;
+	public final fun getLeaving ()Z
+	public final fun getMissing ()Z
+	public final fun getOwn ()Z
+	public final fun getPhase ()Lcom/ifyou/axonory/editor/EditorPhase;
+	public final fun getTrouble ()Lcom/ifyou/axonory/editor/EditorTrouble;
+	public final fun getUnwritten ()Z
+	public fun hashCode ()I
+	public final fun rejected (Z)Lcom/ifyou/axonory/editor/EditorState;
+	public static synthetic fun rejected$default (Lcom/ifyou/axonory/editor/EditorState;ZILjava/lang/Object;)Lcom/ifyou/axonory/editor/EditorState;
+	public final fun saving ()Lcom/ifyou/axonory/editor/EditorState;
+	public final fun settled (Lcom/ifyou/axonory/notes/Outcome;Ljava/lang/String;)Lcom/ifyou/axonory/editor/EditorState;
+	public static synthetic fun settled$default (Lcom/ifyou/axonory/editor/EditorState;Lcom/ifyou/axonory/notes/Outcome;Ljava/lang/String;ILjava/lang/Object;)Lcom/ifyou/axonory/editor/EditorState;
+	public fun toString ()Ljava/lang/String;
+	public final fun typed ()Lcom/ifyou/axonory/editor/EditorState;
+	public final fun writing ()Lcom/ifyou/axonory/editor/EditorState;
+}
+
+public final class com/ifyou/axonory/editor/EditorState$Companion {
+	public final fun empty ()Lcom/ifyou/axonory/editor/EditorState;
+	public final fun opened (Lcom/ifyou/axonory/notes/Document;)Lcom/ifyou/axonory/editor/EditorState;
+}
+
+public final class com/ifyou/axonory/editor/EditorTrouble : java/lang/Enum {
+	public static final field CONFLICT Lcom/ifyou/axonory/editor/EditorTrouble;
+	public static final field DRAFT Lcom/ifyou/axonory/editor/EditorTrouble;
+	public static final field SAVE Lcom/ifyou/axonory/editor/EditorTrouble;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ifyou/axonory/editor/EditorTrouble;
+	public static fun values ()[Lcom/ifyou/axonory/editor/EditorTrouble;
+}
+
+public final class com/ifyou/axonory/editor/EditorWrites {
+	public fun <init> ()V
+	public final fun begin ()V
+	public final fun checkpoint (Lcom/ifyou/axonory/notes/Document;Ljava/lang/String;Z)Z
+	public final fun resolve (Lcom/ifyou/axonory/notes/Document;Ljava/lang/String;Z)Lcom/ifyou/axonory/notes/Outcome;
+	public final fun save (Lcom/ifyou/axonory/notes/Document;Ljava/lang/String;)Lcom/ifyou/axonory/notes/Outcome;
+	public final fun target (Lcom/ifyou/axonory/notes/Document;Z)Lcom/ifyou/axonory/notes/Document;
+}
+
+public final class com/ifyou/axonory/editor/SaveFailure {
+	public fun <init> (Lcom/ifyou/axonory/notes/SaveReply;Z)V
+	public final fun component1 ()Lcom/ifyou/axonory/notes/SaveReply;
+	public final fun component2 ()Z
+	public final fun copy (Lcom/ifyou/axonory/notes/SaveReply;Z)Lcom/ifyou/axonory/editor/SaveFailure;
+	public static synthetic fun copy$default (Lcom/ifyou/axonory/editor/SaveFailure;Lcom/ifyou/axonory/notes/SaveReply;ZILjava/lang/Object;)Lcom/ifyou/axonory/editor/SaveFailure;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDraftLeft ()Z
+	public final fun getReply ()Lcom/ifyou/axonory/notes/SaveReply;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+

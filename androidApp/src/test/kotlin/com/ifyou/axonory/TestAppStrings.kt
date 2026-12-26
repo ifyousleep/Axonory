@@ -74,7 +74,8 @@ internal object TestAppStrings : AppStringResolver {
             if (drafts == 0) "" else " Unsaved drafts ($drafts) stay inside the app and reappear with it."
     override val vaultLossUnreadable = "Contents cannot be read, so it is unknown what will be erased. This cannot be undone."
     override fun vaultLossPrivate(notes: Int, drafts: Int, attachments: Int, trashed: Int) =
-        "The following will be erased: $notes notes, $drafts unsaved drafts, $attachments attachments, $trashed trash entries. " +
+        "Deleting this vault will erase all notes ($notes), unsaved drafts ($drafts), " +
+            "attachments ($attachments) and trash entries ($trashed). " +
             "This cannot be undone. Folders you imported from or exported to will not be modified."
     override fun vaultWrongFolder(path: String) =
         """Folder "$path" now holds a different vault. Tap "Open existing" and select the right folder."""

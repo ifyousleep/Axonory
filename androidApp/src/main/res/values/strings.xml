@@ -340,7 +340,7 @@
     <string name="vault_loss_linked">This vault will be removed from the list. Files remain unchanged in \"%1$s\". To reconnect it, tap \"Open existing\" and select that folder.</string>
     <string name="vault_loss_linked_with_drafts">This vault will be removed from the list. Files remain unchanged in \"%1$s\". To reconnect it, tap \"Open existing\" and select that folder. Unsaved drafts (%2$d) stay inside the app and reappear with it.</string>
     <string name="vault_loss_unreadable">Contents cannot be read, so it is unknown what will be erased. This cannot be undone.</string>
-    <string name="vault_loss_private">The following will be erased: %1$d notes, %2$d unsaved drafts, %3$d attachments, %4$d trash entries. This cannot be undone. Folders you imported from or exported to will not be modified.</string>
+    <string name="vault_loss_private">Deleting this vault will erase all notes (%1$d), unsaved drafts (%2$d), attachments (%3$d) and trash entries (%4$d). This cannot be undone. Folders you imported from or exported to will not be modified.</string>
     <string name="vault_wrong_folder">Folder \"%1$s\" now holds a different vault. Tap \"Open existing\" and select the right folder.</string>
     <string name="vault_copy_already_connected">This is a copy of an already connected vault: %1$s. The copy was not opened or modified.</string>
     <string name="vault_export_renamed">System renamed entries: %1$d. %2$s</string>

@@ -31,9 +31,10 @@ if [[ "${1:-}" == test ]]; then
         -o macosApp/build/FileTest & jobs+=($!)
     model=()
     for file in "${sources[@]}"; do [[ "$file" == */Axonory.swift ]] || model+=("$file"); done
+    test_id="com.ifyou.axonory.test.$(uuidgen)"
     plist=macosApp/build/EditorTest.plist
     cp macosApp/Info.plist "$plist"
-    plutil -replace CFBundleIdentifier -string com.ifyou.axonory.test "$plist"
+    plutil -replace CFBundleIdentifier -string "$test_id" "$plist"
     compile -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker "$plist" \
         "${model[@]}" macosApp/tests/editor/{Bench,main}.swift -o macosApp/build/EditorTest & jobs+=($!)
 fi
@@ -43,14 +44,16 @@ codesign --force --options runtime --sign - "$app"
 if [[ "${1:-}" == test ]]; then
     # Tests run in a home of their own, outside the user's data. Only the settings need cleaning by name.
     clean() {
-        for id in com.ifyou.axonory.test com.ifyou.axonory.test.place; do
+        for id in "$test_id" "$test_id.place"; do
             defaults delete "$id" 2>/dev/null || true
             rm -f "$HOME/Library/Preferences/$id.plist"
         done
     }
-    clean
-    home=$(mktemp -d "$PWD/macosApp/build/home.XXXXXX")
+    # The refusal contract creates a mode-000 directory. Keep it outside Gradle's source scan.
+    # Foundation shortens /private/var to /var, a symlink rejected by the vault adapter.
+    home=$(mktemp -d "$HOME/Library/Caches/axonory-test.XXXXXX")
+    home=$(cd "$home" && pwd -P)
     trap 'chmod -R u+rwx "$home"; rm -rf "$home"; clean' EXIT
-    CFFIXED_USER_HOME="$home" macosApp/build/FileTest
+    AXONORY_TEST_SUITE="$test_id.place" CFFIXED_USER_HOME="$home" macosApp/build/FileTest
     CFFIXED_USER_HOME="$home" macosApp/build/EditorTest
 fi

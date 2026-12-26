@@ -45,7 +45,7 @@ Axonory enforces module and layer boundaries via the Gradle task `checkBoundarie
 
 ## Running Checks Before a PR
 
-Run `./scripts/check.sh` for the local verification suite with JDK 21 or the Android Studio JBR. It runs JVM coverage, Android checks and unsigned release packaging on all hosts. On Apple Silicon it also checks the domain ABI, Kotlin/Native tests, localization tables and both Swift test suites. See [ADR 0001](docs/adr/0001-editor-and-boundaries.md) before changing save or conflict handling.
+Run `./scripts/check.sh` for the local verification suite with JDK 21 or the Android Studio JBR. It runs JVM coverage, Android checks and unsigned release packaging on all hosts. On Apple Silicon it also checks the domain, editor and inbox ABIs, Kotlin/Native tests, localization tables and both Swift test suites. See [ADR 0001](docs/adr/0001-editor-and-boundaries.md) before changing save or conflict handling.
 
 For a faster debug build, use the commands below.
 
@@ -69,8 +69,8 @@ Run `python3 scripts/format.py` from the repository root to check trailing white
 
 Kotlin and Gradle scripts are formatted with Spotless + ktlint (`1.8.0`, configured via `axonory.spotless` and `.editorconfig`): run `./gradlew spotlessApply` to format and `./gradlew spotlessCheck` to verify. Swift sources are formatted with Apple `swift-format` (`.swift-format`): run `swift format --configuration .swift-format -i -r macosApp/Sources macosApp/Tests` to format and `swift format lint --strict --configuration .swift-format -r macosApp/Sources macosApp/Tests` to verify. Detekt (`config/detekt/detekt.yml`) enforces `naming` (ignoring `@Composable` functions), `WildcardImport`, `BracesOnIfStatements`, `LongMethod`, and `LargeClass` alongside complexity and bug checks.
 
-Run `./gradlew -Pcoverage coreCoverage` to produce per-module JaCoCo HTML and XML under `build/reports/jacoco/coreCoverage/` (configured via `axonory.coverage` in `build-logic/`). CI uploads these reports. Each report counts only the module's own JVM tests. It excludes coverage from downstream modules, native tests and Android tests.
+Run `./gradlew -Pcoverage verifyCoreCoverage` to enforce the [per-module line coverage floors](docs/adr/0004-verification.md) and produce per-module JaCoCo HTML and XML under `build/reports/jacoco/coreCoverage/` (configured via `axonory.coverage` in `build-logic/`). CI uploads these reports. Each report counts only the module's own JVM tests. It excludes coverage from downstream modules, native tests and Android tests.
 
-## Domain API review
+## Domain and feature API review
 
-The domain module uses strict Kotlin explicit API mode. On Apple Silicon run `./gradlew :core:domain:checkKotlinAbi` to compare JVM and Kotlin/Native signatures with `core/domain/api`. For intentional public changes run `./gradlew :core:domain:updateKotlinAbi`, review both generated diffs and include them with the change. The macOS CI job checks both targets.
+Domain, editor and inbox use strict Kotlin explicit API mode. On Apple Silicon run `./gradlew :core:domain:checkKotlinAbi :feature:editor:checkKotlinAbi :feature:inbox:checkKotlinAbi` to compare JVM and Kotlin/Native signatures with each module’s `api/` directory. For intentional public changes run the affected module’s update task, such as `./gradlew :feature:editor:updateKotlinAbi`, review both generated diffs and include them with the change. The macOS CI job checks both targets.

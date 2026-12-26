@@ -1,0 +1,208 @@
+// Klib ABI Dump
+// Targets: [macosArm64]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <Axonory.feature:inbox>
+abstract interface com.ifyou.axonory.inbox/InboxContext { // com.ifyou.axonory.inbox/InboxContext|null[0]
+    abstract val board // com.ifyou.axonory.inbox/InboxContext.board|{}board[0]
+        abstract fun <get-board>(): com.ifyou.axonory.views/Backlog? // com.ifyou.axonory.inbox/InboxContext.board.<get-board>|<get-board>(){}[0]
+    abstract val portable // com.ifyou.axonory.inbox/InboxContext.portable|{}portable[0]
+        abstract fun <get-portable>(): kotlin/Boolean // com.ifyou.axonory.inbox/InboxContext.portable.<get-portable>|<get-portable>(){}[0]
+    abstract val scope // com.ifyou.axonory.inbox/InboxContext.scope|{}scope[0]
+        abstract fun <get-scope>(): kotlin/String? // com.ifyou.axonory.inbox/InboxContext.scope.<get-scope>|<get-scope>(){}[0]
+    open val receivers // com.ifyou.axonory.inbox/InboxContext.receivers|{}receivers[0]
+        open fun <get-receivers>(): kotlin.collections/List<kotlin/String> // com.ifyou.axonory.inbox/InboxContext.receivers.<get-receivers>|<get-receivers>(){}[0]
+
+    open fun receiving(kotlin/String): com.ifyou.axonory.vault/Version? // com.ifyou.axonory.inbox/InboxContext.receiving|receiving(kotlin.String){}[0]
+}
+
+sealed interface com.ifyou.axonory.inbox/InboxIntent { // com.ifyou.axonory.inbox/InboxIntent|null[0]
+    final class Compose : com.ifyou.axonory.inbox/InboxIntent { // com.ifyou.axonory.inbox/InboxIntent.Compose|null[0]
+        constructor <init>(kotlin/Boolean) // com.ifyou.axonory.inbox/InboxIntent.Compose.<init>|<init>(kotlin.Boolean){}[0]
+
+        final val open // com.ifyou.axonory.inbox/InboxIntent.Compose.open|{}open[0]
+            final fun <get-open>(): kotlin/Boolean // com.ifyou.axonory.inbox/InboxIntent.Compose.open.<get-open>|<get-open>(){}[0]
+    }
+
+    final class Edit : com.ifyou.axonory.inbox/InboxIntent { // com.ifyou.axonory.inbox/InboxIntent.Edit|null[0]
+        constructor <init>(kotlin/String, com.ifyou.axonory.inbox/Review?) // com.ifyou.axonory.inbox/InboxIntent.Edit.<init>|<init>(kotlin.String;com.ifyou.axonory.inbox.Review?){}[0]
+
+        final val id // com.ifyou.axonory.inbox/InboxIntent.Edit.id|{}id[0]
+            final fun <get-id>(): kotlin/String // com.ifyou.axonory.inbox/InboxIntent.Edit.id.<get-id>|<get-id>(){}[0]
+        final val review // com.ifyou.axonory.inbox/InboxIntent.Edit.review|{}review[0]
+            final fun <get-review>(): com.ifyou.axonory.inbox/Review? // com.ifyou.axonory.inbox/InboxIntent.Edit.review.<get-review>|<get-review>(){}[0]
+    }
+
+    final class File : com.ifyou.axonory.inbox/InboxIntent { // com.ifyou.axonory.inbox/InboxIntent.File|null[0]
+        constructor <init>(kotlin/String) // com.ifyou.axonory.inbox/InboxIntent.File.<init>|<init>(kotlin.String){}[0]
+
+        final val id // com.ifyou.axonory.inbox/InboxIntent.File.id|{}id[0]
+            final fun <get-id>(): kotlin/String // com.ifyou.axonory.inbox/InboxIntent.File.id.<get-id>|<get-id>(){}[0]
+    }
+
+    final class Type : com.ifyou.axonory.inbox/InboxIntent { // com.ifyou.axonory.inbox/InboxIntent.Type|null[0]
+        constructor <init>(kotlin/String) // com.ifyou.axonory.inbox/InboxIntent.Type.<init>|<init>(kotlin.String){}[0]
+
+        final val text // com.ifyou.axonory.inbox/InboxIntent.Type.text|{}text[0]
+            final fun <get-text>(): kotlin/String // com.ifyou.axonory.inbox/InboxIntent.Type.text.<get-text>|<get-text>(){}[0]
+    }
+
+    final object Capture : com.ifyou.axonory.inbox/InboxIntent { // com.ifyou.axonory.inbox/InboxIntent.Capture|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ifyou.axonory.inbox/InboxIntent.Capture.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ifyou.axonory.inbox/InboxIntent.Capture.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ifyou.axonory.inbox/InboxIntent.Capture.toString|toString(){}[0]
+    }
+
+    final object Check : com.ifyou.axonory.inbox/InboxIntent { // com.ifyou.axonory.inbox/InboxIntent.Check|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ifyou.axonory.inbox/InboxIntent.Check.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ifyou.axonory.inbox/InboxIntent.Check.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ifyou.axonory.inbox/InboxIntent.Check.toString|toString(){}[0]
+    }
+
+    final object Checked : com.ifyou.axonory.inbox/InboxIntent { // com.ifyou.axonory.inbox/InboxIntent.Checked|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ifyou.axonory.inbox/InboxIntent.Checked.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ifyou.axonory.inbox/InboxIntent.Checked.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ifyou.axonory.inbox/InboxIntent.Checked.toString|toString(){}[0]
+    }
+
+    final object Drop : com.ifyou.axonory.inbox/InboxIntent { // com.ifyou.axonory.inbox/InboxIntent.Drop|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ifyou.axonory.inbox/InboxIntent.Drop.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ifyou.axonory.inbox/InboxIntent.Drop.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ifyou.axonory.inbox/InboxIntent.Drop.toString|toString(){}[0]
+    }
+
+    final object GiveUp : com.ifyou.axonory.inbox/InboxIntent { // com.ifyou.axonory.inbox/InboxIntent.GiveUp|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ifyou.axonory.inbox/InboxIntent.GiveUp.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ifyou.axonory.inbox/InboxIntent.GiveUp.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ifyou.axonory.inbox/InboxIntent.GiveUp.toString|toString(){}[0]
+    }
+}
+
+sealed interface com.ifyou.axonory.inbox/InboxLabel { // com.ifyou.axonory.inbox/InboxLabel|null[0]
+    final class Filed : com.ifyou.axonory.inbox/InboxLabel { // com.ifyou.axonory.inbox/InboxLabel.Filed|null[0]
+        constructor <init>(kotlin/Boolean, kotlin/String) // com.ifyou.axonory.inbox/InboxLabel.Filed.<init>|<init>(kotlin.Boolean;kotlin.String){}[0]
+
+        final val project // com.ifyou.axonory.inbox/InboxLabel.Filed.project|{}project[0]
+            final fun <get-project>(): kotlin/String // com.ifyou.axonory.inbox/InboxLabel.Filed.project.<get-project>|<get-project>(){}[0]
+        final val task // com.ifyou.axonory.inbox/InboxLabel.Filed.task|{}task[0]
+            final fun <get-task>(): kotlin/Boolean // com.ifyou.axonory.inbox/InboxLabel.Filed.task.<get-task>|<get-task>(){}[0]
+    }
+
+    final class Uncaptured : com.ifyou.axonory.inbox/InboxLabel { // com.ifyou.axonory.inbox/InboxLabel.Uncaptured|null[0]
+        constructor <init>(kotlin/Boolean) // com.ifyou.axonory.inbox/InboxLabel.Uncaptured.<init>|<init>(kotlin.Boolean){}[0]
+
+        final val hidden // com.ifyou.axonory.inbox/InboxLabel.Uncaptured.hidden|{}hidden[0]
+            final fun <get-hidden>(): kotlin/Boolean // com.ifyou.axonory.inbox/InboxLabel.Uncaptured.hidden.<get-hidden>|<get-hidden>(){}[0]
+    }
+
+    final class Unfiled : com.ifyou.axonory.inbox/InboxLabel { // com.ifyou.axonory.inbox/InboxLabel.Unfiled|null[0]
+        constructor <init>(kotlin/Boolean, kotlin/Boolean) // com.ifyou.axonory.inbox/InboxLabel.Unfiled.<init>|<init>(kotlin.Boolean;kotlin.Boolean){}[0]
+
+        final val gone // com.ifyou.axonory.inbox/InboxLabel.Unfiled.gone|{}gone[0]
+            final fun <get-gone>(): kotlin/Boolean // com.ifyou.axonory.inbox/InboxLabel.Unfiled.gone.<get-gone>|<get-gone>(){}[0]
+        final val unread // com.ifyou.axonory.inbox/InboxLabel.Unfiled.unread|{}unread[0]
+            final fun <get-unread>(): kotlin/Boolean // com.ifyou.axonory.inbox/InboxLabel.Unfiled.unread.<get-unread>|<get-unread>(){}[0]
+    }
+
+    final object Captured : com.ifyou.axonory.inbox/InboxLabel { // com.ifyou.axonory.inbox/InboxLabel.Captured|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ifyou.axonory.inbox/InboxLabel.Captured.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ifyou.axonory.inbox/InboxLabel.Captured.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ifyou.axonory.inbox/InboxLabel.Captured.toString|toString(){}[0]
+    }
+}
+
+final class com.ifyou.axonory.inbox/InboxState { // com.ifyou.axonory.inbox/InboxState|null[0]
+    constructor <init>(com.ifyou.axonory.inbox/Thought = ..., kotlin.collections/Map<kotlin/String, com.ifyou.axonory.inbox/Review> = ..., kotlin/String? = ...) // com.ifyou.axonory.inbox/InboxState.<init>|<init>(com.ifyou.axonory.inbox.Thought;kotlin.collections.Map<kotlin.String,com.ifyou.axonory.inbox.Review>;kotlin.String?){}[0]
+
+    final val receiver // com.ifyou.axonory.inbox/InboxState.receiver|{}receiver[0]
+        final fun <get-receiver>(): kotlin/String? // com.ifyou.axonory.inbox/InboxState.receiver.<get-receiver>|<get-receiver>(){}[0]
+    final val reviews // com.ifyou.axonory.inbox/InboxState.reviews|{}reviews[0]
+        final fun <get-reviews>(): kotlin.collections/Map<kotlin/String, com.ifyou.axonory.inbox/Review> // com.ifyou.axonory.inbox/InboxState.reviews.<get-reviews>|<get-reviews>(){}[0]
+    final val thought // com.ifyou.axonory.inbox/InboxState.thought|{}thought[0]
+        final fun <get-thought>(): com.ifyou.axonory.inbox/Thought // com.ifyou.axonory.inbox/InboxState.thought.<get-thought>|<get-thought>(){}[0]
+
+    final fun component1(): com.ifyou.axonory.inbox/Thought // com.ifyou.axonory.inbox/InboxState.component1|component1(){}[0]
+    final fun component2(): kotlin.collections/Map<kotlin/String, com.ifyou.axonory.inbox/Review> // com.ifyou.axonory.inbox/InboxState.component2|component2(){}[0]
+    final fun component3(): kotlin/String? // com.ifyou.axonory.inbox/InboxState.component3|component3(){}[0]
+    final fun copy(com.ifyou.axonory.inbox/Thought = ..., kotlin.collections/Map<kotlin/String, com.ifyou.axonory.inbox/Review> = ..., kotlin/String? = ...): com.ifyou.axonory.inbox/InboxState // com.ifyou.axonory.inbox/InboxState.copy|copy(com.ifyou.axonory.inbox.Thought;kotlin.collections.Map<kotlin.String,com.ifyou.axonory.inbox.Review>;kotlin.String?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ifyou.axonory.inbox/InboxState.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ifyou.axonory.inbox/InboxState.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ifyou.axonory.inbox/InboxState.toString|toString(){}[0]
+}
+
+final class com.ifyou.axonory.inbox/Review { // com.ifyou.axonory.inbox/Review|null[0]
+    constructor <init>(com.ifyou.axonory.workflow/Classification = ..., kotlin/String? = ..., kotlin/String = ..., com.ifyou.axonory.knowledge/Priority? = ..., kotlin/String? = ...) // com.ifyou.axonory.inbox/Review.<init>|<init>(com.ifyou.axonory.workflow.Classification;kotlin.String?;kotlin.String;com.ifyou.axonory.knowledge.Priority?;kotlin.String?){}[0]
+
+    final val kind // com.ifyou.axonory.inbox/Review.kind|{}kind[0]
+        final fun <get-kind>(): com.ifyou.axonory.workflow/Classification // com.ifyou.axonory.inbox/Review.kind.<get-kind>|<get-kind>(){}[0]
+    final val name // com.ifyou.axonory.inbox/Review.name|{}name[0]
+        final fun <get-name>(): kotlin/String? // com.ifyou.axonory.inbox/Review.name.<get-name>|<get-name>(){}[0]
+    final val priority // com.ifyou.axonory.inbox/Review.priority|{}priority[0]
+        final fun <get-priority>(): com.ifyou.axonory.knowledge/Priority? // com.ifyou.axonory.inbox/Review.priority.<get-priority>|<get-priority>(){}[0]
+    final val project // com.ifyou.axonory.inbox/Review.project|{}project[0]
+        final fun <get-project>(): kotlin/String? // com.ifyou.axonory.inbox/Review.project.<get-project>|<get-project>(){}[0]
+    final val title // com.ifyou.axonory.inbox/Review.title|{}title[0]
+        final fun <get-title>(): kotlin/String // com.ifyou.axonory.inbox/Review.title.<get-title>|<get-title>(){}[0]
+
+    final fun component1(): com.ifyou.axonory.workflow/Classification // com.ifyou.axonory.inbox/Review.component1|component1(){}[0]
+    final fun component2(): kotlin/String? // com.ifyou.axonory.inbox/Review.component2|component2(){}[0]
+    final fun component3(): kotlin/String // com.ifyou.axonory.inbox/Review.component3|component3(){}[0]
+    final fun component4(): com.ifyou.axonory.knowledge/Priority? // com.ifyou.axonory.inbox/Review.component4|component4(){}[0]
+    final fun component5(): kotlin/String? // com.ifyou.axonory.inbox/Review.component5|component5(){}[0]
+    final fun copy(com.ifyou.axonory.workflow/Classification = ..., kotlin/String? = ..., kotlin/String = ..., com.ifyou.axonory.knowledge/Priority? = ..., kotlin/String? = ...): com.ifyou.axonory.inbox/Review // com.ifyou.axonory.inbox/Review.copy|copy(com.ifyou.axonory.workflow.Classification;kotlin.String?;kotlin.String;com.ifyou.axonory.knowledge.Priority?;kotlin.String?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ifyou.axonory.inbox/Review.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ifyou.axonory.inbox/Review.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ifyou.axonory.inbox/Review.toString|toString(){}[0]
+}
+
+final class com.ifyou.axonory.inbox/Sorting { // com.ifyou.axonory.inbox/Sorting|null[0]
+    constructor <init>(com.ifyou.axonory.inbox/InboxContext, com.ifyou.axonory.inbox/InboxState) // com.ifyou.axonory.inbox/Sorting.<init>|<init>(com.ifyou.axonory.inbox.InboxContext;com.ifyou.axonory.inbox.InboxState){}[0]
+
+    final fun command(kotlin/String): com.ifyou.axonory.workflow/Triage? // com.ifyou.axonory.inbox/Sorting.command|command(kotlin.String){}[0]
+    final fun flaw(com.ifyou.axonory.views/InboxRow): com.ifyou.axonory.forms/PathFlaw? // com.ifyou.axonory.inbox/Sorting.flaw|flaw(com.ifyou.axonory.views.InboxRow){}[0]
+    final fun name(com.ifyou.axonory.views/InboxRow): kotlin/String // com.ifyou.axonory.inbox/Sorting.name|name(com.ifyou.axonory.views.InboxRow){}[0]
+    final fun review(kotlin/String): com.ifyou.axonory.inbox/Review // com.ifyou.axonory.inbox/Sorting.review|review(kotlin.String){}[0]
+}
+
+final class com.ifyou.axonory.inbox/Thought { // com.ifyou.axonory.inbox/Thought|null[0]
+    constructor <init>(kotlin/Boolean = ..., kotlin/String = ..., com.ifyou.axonory.inbox/Unsent? = ..., kotlin/Boolean = ..., kotlin/Int = ...) // com.ifyou.axonory.inbox/Thought.<init>|<init>(kotlin.Boolean;kotlin.String;com.ifyou.axonory.inbox.Unsent?;kotlin.Boolean;kotlin.Int){}[0]
+
+    final val attempts // com.ifyou.axonory.inbox/Thought.attempts|{}attempts[0]
+        final fun <get-attempts>(): kotlin/Int // com.ifyou.axonory.inbox/Thought.attempts.<get-attempts>|<get-attempts>(){}[0]
+    final val blank // com.ifyou.axonory.inbox/Thought.blank|{}blank[0]
+        final fun <get-blank>(): kotlin/Boolean // com.ifyou.axonory.inbox/Thought.blank.<get-blank>|<get-blank>(){}[0]
+    final val checking // com.ifyou.axonory.inbox/Thought.checking|{}checking[0]
+        final fun <get-checking>(): kotlin/Boolean // com.ifyou.axonory.inbox/Thought.checking.<get-checking>|<get-checking>(){}[0]
+    final val open // com.ifyou.axonory.inbox/Thought.open|{}open[0]
+        final fun <get-open>(): kotlin/Boolean // com.ifyou.axonory.inbox/Thought.open.<get-open>|<get-open>(){}[0]
+    final val repeating // com.ifyou.axonory.inbox/Thought.repeating|{}repeating[0]
+        final fun <get-repeating>(): kotlin/Boolean // com.ifyou.axonory.inbox/Thought.repeating.<get-repeating>|<get-repeating>(){}[0]
+    final val text // com.ifyou.axonory.inbox/Thought.text|{}text[0]
+        final fun <get-text>(): kotlin/String // com.ifyou.axonory.inbox/Thought.text.<get-text>|<get-text>(){}[0]
+    final val unsent // com.ifyou.axonory.inbox/Thought.unsent|{}unsent[0]
+        final fun <get-unsent>(): com.ifyou.axonory.inbox/Unsent? // com.ifyou.axonory.inbox/Thought.unsent.<get-unsent>|<get-unsent>(){}[0]
+
+    final fun component1(): kotlin/Boolean // com.ifyou.axonory.inbox/Thought.component1|component1(){}[0]
+    final fun component2(): kotlin/String // com.ifyou.axonory.inbox/Thought.component2|component2(){}[0]
+    final fun component3(): com.ifyou.axonory.inbox/Unsent? // com.ifyou.axonory.inbox/Thought.component3|component3(){}[0]
+    final fun component4(): kotlin/Boolean // com.ifyou.axonory.inbox/Thought.component4|component4(){}[0]
+    final fun component5(): kotlin/Int // com.ifyou.axonory.inbox/Thought.component5|component5(){}[0]
+    final fun copy(kotlin/Boolean = ..., kotlin/String = ..., com.ifyou.axonory.inbox/Unsent? = ..., kotlin/Boolean = ..., kotlin/Int = ...): com.ifyou.axonory.inbox/Thought // com.ifyou.axonory.inbox/Thought.copy|copy(kotlin.Boolean;kotlin.String;com.ifyou.axonory.inbox.Unsent?;kotlin.Boolean;kotlin.Int){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ifyou.axonory.inbox/Thought.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ifyou.axonory.inbox/Thought.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ifyou.axonory.inbox/Thought.toString|toString(){}[0]
+}
+
+final class com.ifyou.axonory.inbox/Unsent { // com.ifyou.axonory.inbox/Unsent|null[0]
+    constructor <init>(kotlin/String, com.ifyou.axonory.views/BoardResult?, kotlin/Boolean) // com.ifyou.axonory.inbox/Unsent.<init>|<init>(kotlin.String;com.ifyou.axonory.views.BoardResult?;kotlin.Boolean){}[0]
+
+    final val present // com.ifyou.axonory.inbox/Unsent.present|{}present[0]
+        final fun <get-present>(): kotlin/Boolean // com.ifyou.axonory.inbox/Unsent.present.<get-present>|<get-present>(){}[0]
+    final val result // com.ifyou.axonory.inbox/Unsent.result|{}result[0]
+        final fun <get-result>(): com.ifyou.axonory.views/BoardResult? // com.ifyou.axonory.inbox/Unsent.result.<get-result>|<get-result>(){}[0]
+    final val text // com.ifyou.axonory.inbox/Unsent.text|{}text[0]
+        final fun <get-text>(): kotlin/String // com.ifyou.axonory.inbox/Unsent.text.<get-text>|<get-text>(){}[0]
+}
