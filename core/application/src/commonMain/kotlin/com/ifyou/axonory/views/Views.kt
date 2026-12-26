@@ -39,7 +39,7 @@ internal class Overview private constructor(
     val taskCount: Int,
     val noteCount: Int,
     val projectNotes: List<KnowledgeNote>,
-    val byName: Map<String, List<KnowledgeNote>>,
+    val byName: Map<ProjectKey, List<KnowledgeNote>>,
     val destinations: List<KnowledgeNote>,
     private val pathSet: Lazy<Set<String>>,
     val invalid: List<KnowledgeNote>,
@@ -57,8 +57,8 @@ internal class Overview private constructor(
     private constructor(index: KnowledgeIndex, notes: List<KnowledgeNote>) : this(
         index = index,
         notes = notes,
-        projectNotes = notes.filter { it.type == "project" && it.project != null },
-        tasks = notes.filter { it.type == "task" },
+        projectNotes = notes.filter { it.kind == NoteKind.PROJECT && it.project != null },
+        tasks = notes.filter { it.kind == NoteKind.TASK },
     )
 
     private constructor(
@@ -80,7 +80,7 @@ internal class Overview private constructor(
         notes: List<KnowledgeNote>,
         projectNotes: List<KnowledgeNote>,
         tasks: List<KnowledgeNote>,
-        byName: Map<String, List<KnowledgeNote>>,
+        byName: Map<ProjectKey, List<KnowledgeNote>>,
         plain: Map<String?, List<KnowledgeNote>>,
     ) : this(
         index = index,
@@ -101,7 +101,7 @@ internal class Overview private constructor(
     )
 
     private fun canUpdateTask(previous: KnowledgeNote?, current: KnowledgeNote): Boolean {
-        if (previous == null || previous.type != "task" || current.type != "task") return false
+        if (previous == null || previous.kind != NoteKind.TASK || current.kind != NoteKind.TASK) return false
         if (previous.issue != null || current.issue != null) return false
         if (previous.inboxPreview != null || current.inboxPreview != null) return false
         return previous.project != null && previous.project == current.project && previous.path == current.path
@@ -156,10 +156,10 @@ class Backlog internal constructor(private val all: Overview, selected: String?,
     val destinations get() = all.destinations
     /** Null for everything but the only description of a project. Deleting one of several leaves the project. */
     fun impact(noteId: String): Impact? {
-        val note = index.get(noteId)?.takeIf { it.type == "project" } ?: return null
+        val note = index.get(noteId)?.takeIf { it.kind == NoteKind.PROJECT } ?: return null
         val project = note.project?.takeIf { byName[projectKey(it)]?.size == 1 } ?: return null
         val cards = index.cards(project)
-        val tasks = cards.count { it.type == "task" }
+        val tasks = cards.count { it.kind == NoteKind.TASK }
         return Impact(project, tasks, cards.size - tasks, destinations.filter { it.version != note.version }.sortedBy { it.project })
     }
     /** The description that a deletion of the project removes. */

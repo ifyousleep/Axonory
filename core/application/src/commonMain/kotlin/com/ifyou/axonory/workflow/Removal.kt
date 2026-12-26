@@ -29,17 +29,15 @@ sealed interface RemovalOutcome {
 }
 class Moved(val project: String, val cards: Int)
 
-enum class NoteKind { PROJECT, TASK, NOTE }
-
 /** A deleted note. It is damaged when its text is gone or was changed outside, then it cannot be restored. */
 class Trashed internal constructor(val version: Version, val removed: Long, note: KnowledgeNote?) {
     val path get() = version.address.path
     val damaged = note == null
     /** The project that this note describes. */
-    val project = note?.takeIf { it.type == "project" }?.project
+    val project = note?.takeIf { it.kind == NoteKind.PROJECT }?.project
     val type = when {
         project != null -> NoteKind.PROJECT
-        note?.type == "task" -> NoteKind.TASK
+        note?.kind == NoteKind.TASK -> NoteKind.TASK
         else -> NoteKind.NOTE
     }
     /** As KnowledgeNote.heading. */

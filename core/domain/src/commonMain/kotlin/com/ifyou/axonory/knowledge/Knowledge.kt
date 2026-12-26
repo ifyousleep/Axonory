@@ -11,6 +11,8 @@ sealed class Property {
     data class Mapping(val values: Map<String, Property>) : Property()
 }
 
+enum class NoteKind { PROJECT, TASK, NOTE }
+
 enum class TaskStatus(val token: String) {
     OPEN("open"), ACTIVE("in-progress"), BLOCKED("blocked"), DONE("done")
 }
@@ -32,10 +34,18 @@ data class KnowledgeNote(
     fun property(key: String) = if (invalidHeader) Property.Invalid else properties[key] ?: Property.Missing
     private fun scalar(key: String) = (property(key) as? Property.Scalar)?.value?.takeUnless { it.isBlank() }
     val type = scalar("type")
+    /** The raw type is retained for custom YAML queries and lossless edits. */
+    val kind = when (type) {
+        "task" -> NoteKind.TASK
+        "project" -> NoteKind.PROJECT
+        else -> NoteKind.NOTE
+    }
     val title = scalar("title")
     val project = scalar("project")
     val status = TaskStatus.entries.find { it.token == scalar("status") }
     val priority = Priority.entries.find { it.token == scalar("priority") || it.name.lowercase() == scalar("priority") }
+    /** A malformed priority is reported separately and does not hide the card. */
+    val isCard get() = kind == NoteKind.TASK && project != null && status != null
     val tags = when (val tags = property("tags")) {
         is Property.Sequence -> tags.values
         is Property.Scalar -> listOf(tags.value)
@@ -44,10 +54,10 @@ data class KnowledgeNote(
 
     /** What to call the note wherever a person sees it. Null when it has no title, no text and only a technical name.
      * It is neither an address nor an identity: several notes may share it. */
-    val heading get() = title ?: project?.takeIf { type == "project" } ?: lead ?: FileNames.readable(version.address.name)
+    val heading get() = title ?: project?.takeIf { kind == NoteKind.PROJECT } ?: lead ?: FileNames.readable(version.address.name)
 
     /** Neither a thing of its own list nor a file that cannot be understood. An unknown type is a note, too. */
-    val plain get() = type != "project" && type != "task" && inboxPreview == null && !invalidHeader
+    val plain get() = kind == NoteKind.NOTE && inboxPreview == null && !invalidHeader
 
     /** The header has a project that is not one line of text, or spells the key in another case.
      * No command replaces it, only the user may. */
@@ -62,9 +72,9 @@ data class KnowledgeNote(
     /** The first property that keeps the note out of the lists or makes them wrong. */
     val issue: Issue? get() = when {
         invalidHeader -> Issue.HEADER
-        (type == "project" || type == "task") && project == null -> Issue.PROJECT
-        type == "task" && status == null -> Issue.STATUS
-        type == "task" && priority == null && property("priority") != Property.Missing -> Issue.PRIORITY
+        kind != NoteKind.NOTE && project == null -> Issue.PROJECT
+        kind == NoteKind.TASK && status == null -> Issue.STATUS
+        kind == NoteKind.TASK && priority == null && property("priority") != Property.Missing -> Issue.PRIORITY
         else -> null
     }
 }

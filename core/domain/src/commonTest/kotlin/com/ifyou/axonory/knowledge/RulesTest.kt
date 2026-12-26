@@ -62,4 +62,27 @@ class RulesTest {
         assertTrue(FolderNames.valid("Заметка.md"))
         for (bad in listOf("a?.md", ".md", "a.", "")) assertFalse(FolderNames.valid(bad), bad)
     }
+
+    @Test fun classificationPreservesUnknownTypesAndRepairableTasks() {
+        val custom = note("a", "a.md", "type" to "recipe")
+        assertEquals(NoteKind.NOTE, custom.kind)
+        assertTrue(custom.plain)
+        assertEquals("recipe", custom.type)
+        val task = note("b", "b.md", "type" to "task", "project" to "P")
+        assertEquals(NoteKind.TASK, task.kind)
+        assertEquals(Issue.STATUS, task.issue)
+        assertFalse(task.isCard)
+        val repair = task.copy(properties = task.properties + mapOf(
+            "status" to Property.Scalar("open"), "priority" to Property.Scalar("custom")
+        ))
+        assertTrue(repair.isCard)
+        assertEquals(Issue.PRIORITY, repair.issue)
+        assertEquals(Issue.HEADER, repair.copy(invalidHeader = true).issue)
+    }
+
+    @Test fun projectKeysNormalizeCaseAndUnicodeWithoutChangingNames() {
+        assertEquals(projectKey("École"), projectKey("e\u0301cole"))
+        assertEquals(1, setOf(projectKey("École"), projectKey("e\u0301cole")).size)
+        assertNotEquals(projectKey("École"), projectKey("Ecole"))
+    }
 }

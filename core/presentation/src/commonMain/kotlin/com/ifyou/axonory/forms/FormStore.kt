@@ -176,7 +176,7 @@ private class FormSteps(
             // A technical name gives way to a proposal, which the user sees before anything is renamed.
             val note = desk.document?.takeIf { it.version == version }?.describe() ?: now.board?.note(version.noteId)
             val name = note?.let {
-                CardRules.filedName(it.heading ?: untitled, it.project.takeIf { _ -> it.type == "task" }, version, now.board)
+                CardRules.filedName(it.heading ?: untitled, it.project.takeIf { _ -> it.kind == NoteKind.TASK }, version, now.board)
             } ?: version.address.name
             val folder = version.address.folder
             form = if (form.path) form.copy(custom = Paths.child(folder, name)) else form.copy(folder = folder, custom = name)
@@ -259,7 +259,7 @@ private class FormSteps(
         // The project was asked for by a note that wants to be in it.
         if (waiting != null) return assign(waiting, project)
         window.go(Place(if (note.plain) Route.Notes(project) else Route.Project(project),
-            Pick.Card(note.version.noteId).takeIf { note.type != "project" }), Column.LIST)
+            Pick.Card(note.version.noteId).takeIf { note.kind != NoteKind.PROJECT }), Column.LIST)
     }
 
     /** What came of a file: a place to show, or the reason why it was not written, or the note as somebody else has left it. */

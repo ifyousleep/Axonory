@@ -161,7 +161,7 @@ class Workspace(private val store: NoteStore) {
             if (status != Status.OK) return RemovalResult(status, RemovalOutcome.CardsUnread)
             // A project that is gone was deleted by this very command, or the vault will refuse.
             val listed = index!!.get(command.expected.noteId) ?: return@let null
-            val project = listed.takeIf { it.version == command.expected && it.type == "project" }
+            val project = listed.takeIf { it.version == command.expected && it.kind == NoteKind.PROJECT }
             val destination = resolve(target)
             val name = project?.project
             if (name == null || destination == null || destination == name) {
@@ -248,7 +248,7 @@ class Workspace(private val store: NoteStore) {
     }
 
     private fun KnowledgeNote.canEdit(field: NoteField, target: String): Boolean {
-        val fits = type == "task" && status != null || field == NoteField.PROJECT && assignable
+        val fits = kind == NoteKind.TASK && status != null || field == NoteField.PROJECT && assignable
         val unchanged = property(field.key) == Property.Scalar(target)
         val badPriority = field == NoteField.PRIORITY && priority == null && property(field.key) != Property.Missing
         val badProject = field == NoteField.PROJECT && oddProject

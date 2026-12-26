@@ -1,5 +1,6 @@
 package com.ifyou.axonory.window
 
+import com.ifyou.axonory.knowledge.NoteKind
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.vault.*
 import com.ifyou.axonory.views.*
@@ -91,7 +92,7 @@ data class WindowState(
     fun receiving(project: String): Version? = board?.destinations?.find { it.project == project }?.version
     /** The core offers the project and takes the note. */
     fun assignable(id: String, project: String) = board?.note(id)
-        ?.let { (it.type == "task" || it.assignable) && it.project != project && receiving(project) != null } == true
+        ?.let { (it.kind == NoteKind.TASK || it.assignable) && it.project != project && receiving(project) != null } == true
 
     /** The row has both a card and the text of its file. */
     val flips get() = working && place?.let {

@@ -150,7 +150,7 @@ internal class CardSteps(window: WindowSteps) : VaultSteps<CardIntent, CardState
         val busyOther = desk.busy && running?.id != id
         val canAssign = !busyOther && note != null && target != null && now.assignable(id, project)
         if (!canAssign) return publish(CardLabel.Unassigned)
-        val next = to ?: assignDestination(place, now, id, note.type == "task", project)
+        val next = to ?: assignDestination(place, now, id, note.kind == NoteKind.TASK, project)
         if (running?.id == id) return enqueue(id, project = project, to = to)
         val columns = now.columns
         change(note, AssignProject(note.version, target), next, pending = PendingCard(id, project = project)) {
@@ -160,7 +160,7 @@ internal class CardSteps(window: WindowSteps) : VaultSteps<CardIntent, CardState
 
     private fun afterAssign(note: KnowledgeNote, project: String, origin: Place, columns: Boolean, explicit: Place?) {
         val id = note.version.noteId
-        val task = note.type == "task"
+        val task = note.kind == NoteKind.TASK
         when {
             !columns -> if (!task || explicit != null) publish(CardLabel.Assigned(project, note.bare))
             // In a folder the file stays where it is.
@@ -210,7 +210,7 @@ internal class CardSteps(window: WindowSteps) : VaultSteps<CardIntent, CardState
             return
         }
         val columns = now.columns
-        val next = to ?: assignDestination(origin, now, id, fresh.type == "task", project)
+        val next = to ?: assignDestination(origin, now, id, fresh.kind == NoteKind.TASK, project)
         change(fresh, AssignProject(fresh.version, target), next, pending = PendingCard(id, project = project)) {
             afterAssign(fresh, project, origin, columns, to)
         }

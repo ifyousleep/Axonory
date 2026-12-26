@@ -23,13 +23,13 @@ val Trashed.displayTitle get() = heading ?: UNTITLED
 fun fileTitle(name: String) = FileNames.readable(name) ?: UNTITLED
 
 /** What a file is. A person who looks for a card in the folders sees which one it is. */
-private val KnowledgeNote.kind: String? get() {
+private val KnowledgeNote.kindLabel: String? get() {
     val t = AxonoryTexts.current
     return when {
         invalidHeader -> null
-        type == "project" -> t.kindProject
+        kind == NoteKind.PROJECT -> t.kindProject
         inboxPreview != null -> t.kindInbox
-        else -> (if (type == "task") t.kindTaskPrefix else t.kindNotePrefix) + (project ?: t.noProject)
+        else -> (if (kind == NoteKind.TASK) t.kindTaskPrefix else t.kindNotePrefix) + (project ?: t.noProject)
     }
 }
 
@@ -45,7 +45,7 @@ fun fileRows(items: List<Item>): List<FileRow> {
     val twins = items.indices.filter { !items[it].directory }.groupingBy { titles[it] }.eachCount()
     return items.mapIndexed { i, item ->
         val told = item.directory || twins.getValue(titles[i]) == 1 && tells(titles[i], item.name)
-        FileRow(item, titles[i], listOfNotNull(item.name.takeUnless { told }, item.note?.kind).joinToString(" · ").ifEmpty { null })
+        FileRow(item, titles[i], listOfNotNull(item.name.takeUnless { told }, item.note?.kindLabel).joinToString(" · ").ifEmpty { null })
     }
 }
 
