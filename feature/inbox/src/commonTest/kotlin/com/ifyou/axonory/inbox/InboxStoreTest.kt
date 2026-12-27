@@ -169,14 +169,70 @@ class InboxStoreTest {
 
     /** The lists are always read for some project, but one tap must not send an entry to a project that nobody chose. */
     @Test fun onlyAnOpenedProjectIsProposed() {
-        open(columns = false) { thought("полить") }
-        val id = window.board.inbox.single().expected.noteId
-        window.go(Route.Inbox, Pick.Card(id))
-        assertNull(sorting.review(id).project)
-        window.go(Route.Notes("Сад"))
-        window.go(Route.Projects)
-        window.go(Route.Inbox, Pick.Card(id))
-        assertEquals("Сад", sorting.review(id).project)
+        for (columns in listOf(false, true)) {
+            open(columns) { thought("полить") }
+            val id = window.board.inbox.single().expected.noteId
+            window.go(Route.Inbox, Pick.Card(id))
+            assertNull(sorting.review(id).project)
+            window.go(Route.Project("Сад"))
+            window.go(Route.Inbox, Pick.Card(id))
+            assertEquals("Сад", sorting.review(id).project)
+            window.go(Route.Notes("Дом"))
+            window.go(Route.Projects)
+            window.go(Route.Inbox, Pick.Card(id))
+            assertEquals("Дом", sorting.review(id).project)
+        }
+    }
+
+    @Test fun chosenAndFiledProjectTakePrecedenceOverVisits() {
+        for (columns in listOf(false, true)) {
+            open(columns) {
+                thought("полить")
+                thought("купить")
+            }
+            val (first, second) = window.board.inbox.map { it.expected.noteId }
+            window.go(Route.Inbox, Pick.Card(first))
+            send(InboxIntent.Edit(first, sorting.review(first).copy(project = "Дом")))
+            window.go(Route.Project("Сад"))
+            window.go(Route.Inbox, Pick.Card(first))
+            assertEquals("Дом", sorting.review(first).project)
+            send(InboxIntent.File(first))
+            assertEquals("Дом", state.receiver)
+            assertEquals("Дом", sorting.review(second).project)
+
+            // Both names exist in the other vault too.
+            val other = Shelf(Disk())
+            val next = TestWindow(columns, other).apply {
+                project("Дом")
+                project("Сад")
+            }.thought("новое")
+            window.enter(shelf = other)
+            assertEquals(2, window.state.receivers.size)
+            assertNull(sorting.review(next.noteId).project)
+        }
+    }
+
+    @OptIn(RunsCommands::class)
+    @Test
+    fun removedProjectIsNoLongerProposed() {
+        for (columns in listOf(false, true)) {
+            open(columns) {
+                project("Луг")
+                task("Купить семена", "Сад")
+                thought("полить")
+            }
+            val id = window.board.inbox.single().expected.noteId
+            window.go(Route.Project("Сад"))
+            window.go(Route.Inbox, Pick.Card(id))
+            assertEquals("Сад", sorting.review(id).project)
+            val project = requireNotNull(window.state.receiving("Сад"))
+            assertEquals(Status.OK, window.vault.store.delete(project).status)
+            window.send(WindowIntent.Reload)
+            assertEquals(setOf("Дом", "Луг"), window.state.receivers.toSet())
+            assertNull(window.state.recent)
+            assertNull(sorting.review(id).project)
+            assertNull(sorting.command(id))
+        }
     }
 
     @Test fun lastEntryGivesWayToTheOneBefore() {

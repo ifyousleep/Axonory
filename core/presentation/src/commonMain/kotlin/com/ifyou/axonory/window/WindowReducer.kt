@@ -27,6 +27,7 @@ internal fun WindowState.reduce(seen: Seen): WindowState = when (seen) {
 
 private fun WindowState.accepted(result: BoardResult) = copy(
     board = result.board,
+    recent = recent?.takeIf { name -> result.board?.destinations?.any { it.project == name } != false },
     refusal = result.refusal,
     failure = result.takeIf { it.board == null && !it.pending },
     reading = if (result.pending) reading ?: Reading() else null,
@@ -65,8 +66,8 @@ private fun WindowState.placed(to: Place) = copy(
 
 /** How a list was left decides how it opens again. */
 private fun WindowState.visited(route: Route) = when (route) {
-    is Route.Notes -> copy(atNotes = atNotes + route.name, recent = route.name.takeUnless { columns })
-    is Route.Project -> copy(atNotes = atNotes - route.name, recent = route.name.takeUnless { columns })
+    is Route.Notes -> copy(atNotes = atNotes + route.name, recent = route.name)
+    is Route.Project -> copy(atNotes = atNotes - route.name, recent = route.name)
     is Route.Folder -> copy(browsing = true, expanded = expanded + above(route.path))
     else -> this
 }

@@ -55,8 +55,7 @@ data class WindowState(
     val board: Backlog? = null,
     /** The project that the lists were read for. */
     val scope: String? = null,
-    /** The project that the user has opened last. Without columns only: there no list tells which one it was.
-     * Unlike the scope it is never a guess. */
+    /** The last project opened in this vault, regardless of layout. The default scope is not a visit. */
     val recent: String? = null,
     /** Why there are no lists. */
     val failure: BoardResult? = null,
