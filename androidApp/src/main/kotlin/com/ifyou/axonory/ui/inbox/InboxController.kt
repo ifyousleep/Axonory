@@ -14,8 +14,12 @@ import com.ifyou.axonory.inbox.Review
 import com.ifyou.axonory.inbox.Sorting
 import com.ifyou.axonory.texts.STILL_READING
 import com.ifyou.axonory.texts.message
+import com.ifyou.axonory.texts.returnedText
+import com.ifyou.axonory.texts.unreturnedText
 import com.ifyou.axonory.ui.Session
 import com.ifyou.axonory.ui.StoreHolder
+import com.ifyou.axonory.window.Place
+import com.ifyou.axonory.window.Relocated
 import com.ifyou.axonory.window.Route
 import com.ifyou.axonory.window.WindowIntent
 
@@ -62,6 +66,7 @@ internal class InboxController(private val session: Session) {
     /** The window is gone. */
     fun end() {
         watch.stop()
+        stay.stop()
         held.close()
     }
 
@@ -100,6 +105,21 @@ internal class InboxController(private val session: Session) {
     }
     fun file(id: String) = held.send(InboxIntent.File(id))
 
+    /** The notice about a filed entry can also take the filing back. */
+    fun undoes(moved: Relocated) = held.state.undoes(moved)
+    fun undo() = held.send(InboxIntent.Undo)
+
+    /** Where an entry has just come back. */
+    private var back by mutableStateOf<Place?>(null)
+
+    /** The notice about it ends by itself, or as soon as the window goes elsewhere. */
+    val returned get() = back != null
+    private val stay = session.window.watch({ if (it.place != back) back = null }, {})
+
+    fun finishReturned() {
+        back = null
+    }
+
     /** The entry stays in the Inbox, what was typed for it does not. */
     fun leave(id: String) {
         held.send(InboxIntent.Edit(id, null))
@@ -115,7 +135,14 @@ internal class InboxController(private val session: Session) {
 
             is InboxLabel.Unfiled -> if (label.gone) writer.message = session.strings.missEntry
 
-            InboxLabel.Captured, is InboxLabel.Filed -> Unit // a notice tells it
+            is InboxLabel.Returned -> {
+                val name = label.name
+                if (name == null) back = session.window.state.place else writer.message = returnedText(name)
+            }
+
+            is InboxLabel.Unreturned -> writer.message = unreturnedText(label.refused, label.again)
+
+            InboxLabel.Captured, is InboxLabel.Filed -> back = null // a notice of its own tells it
         }
     }
 }

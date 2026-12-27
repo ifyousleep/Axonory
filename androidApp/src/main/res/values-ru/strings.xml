@@ -153,6 +153,7 @@
     <string name="inbox_triage_action">Разобрать</string>
     <string name="inbox_added">Добавлено в Inbox</string>
     <string name="inbox_open_action">Открыть</string>
+    <string name="inbox_undo_action">Отменить</string>
     <string name="inbox_check_title">Проверить Inbox</string>
     <string name="inbox_empty">В Inbox нет записей</string>
     <string name="inbox_add_button">В Inbox</string>

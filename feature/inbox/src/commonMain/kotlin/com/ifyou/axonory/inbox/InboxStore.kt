@@ -1,11 +1,15 @@
 package com.ifyou.axonory.inbox
 
 import com.ifyou.axonory.presentation.Feature
+import com.ifyou.axonory.vault.Reason
+import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.views.BoardResult
 import com.ifyou.axonory.window.Blame
 import com.ifyou.axonory.window.Column
 import com.ifyou.axonory.window.FeatureSteps
 import com.ifyou.axonory.window.FeatureWindow
+import com.ifyou.axonory.window.Pick
+import com.ifyou.axonory.window.Place
 import com.ifyou.axonory.window.Relocated
 import com.ifyou.axonory.window.Route
 import com.ifyou.axonory.window.WindowLabel
@@ -14,6 +18,7 @@ import com.ifyou.axonory.window.engine
 import com.ifyou.axonory.workflow.Capture
 import com.ifyou.axonory.workflow.Classification
 import com.ifyou.axonory.workflow.Delete
+import com.ifyou.axonory.workflow.UndoTriage
 
 /** Thoughts: writing them down and filing them from the Inbox. */
 public class InboxStore(window: WindowStore) :
@@ -30,6 +35,8 @@ public class InboxStore(window: WindowStore) :
                     reviews = if (it.review == null) reviews - it.id else reviews + (it.id to it.review),
                     receiver = it.receiver ?: receiver,
                 )
+
+                is Noted.Settled -> copy(filed = it.filed)
 
                 is Noted.Entered -> InboxState(it.thought)
             }
@@ -60,6 +67,7 @@ public class InboxStore(window: WindowStore) :
 private sealed interface Noted {
     class Thinks(val thought: Thought) : Noted
     class Reviewed(val id: String, val review: Review?, val receiver: String? = null) : Noted
+    class Settled(val filed: Filed?) : Noted
     class Entered(val thought: Thought) : Noted
 }
 
@@ -94,6 +102,8 @@ private class InboxSteps(private val window: FeatureWindow) : FeatureSteps<Inbox
         is InboxIntent.Edit -> dispatch(Noted.Reviewed(intent.id, intent.review))
 
         is InboxIntent.File -> file(intent.id)
+
+        InboxIntent.Undo -> undo()
 
         InboxIntent.GiveUp -> given = thought.text
     }
@@ -168,13 +178,17 @@ private class InboxSteps(private val window: FeatureWindow) : FeatureSteps<Inbox
         val canFile = !window.busy && !window.locked && place.route == Route.Inbox && place.card == id
         if (!canFile) return
         val task = command.kind == Classification.TASK
-        val project = checkNotNull(sorting.review(id).project)
+        val review = sorting.review(id)
+        val project = checkNotNull(review.project)
         window.blame(null)
         window.quiet()
         window.run(command, to = window.after(place)) { refused ->
             if (refused == null) {
                 dispatch(Noted.Reviewed(id, null, receiver = project))
-                window.relocated(Relocated(id, project, task, bare = false))
+                val moved = Relocated(id, project, task, bare = false)
+                val filed = window.now.board?.note(id)?.version
+                dispatch(Noted.Settled(filed?.let { Filed(UndoTriage(it, command.expected.address.path), review, moved) }))
+                window.relocated(moved)
                 window.focus(if (window.now.place?.pick == null) Column.LIST else Column.DETAIL)
                 return@run publish(InboxLabel.Filed(task, project))
             }
@@ -188,6 +202,43 @@ private class InboxSteps(private val window: FeatureWindow) : FeatureSteps<Inbox
                 window.focus(Column.DETAIL)
             }
             publish(InboxLabel.Unfiled(gone, unread))
+        }
+    }
+
+    /** Lists that could not be read tell only about the note that is in their way. A later attempt meets the rest. */
+    private fun changed(refused: BoardResult, expected: Version): Boolean {
+        val board = refused.board ?: return refused.problem.let {
+            it?.path == expected.address.path && (it.reason == Reason.FILE_CHANGED || it.reason == Reason.FILE_MISSING)
+        }
+        return board.note(expected.noteId)?.version != expected
+    }
+
+    /** The entry comes back with its fields, so that the mistake can be corrected at once. */
+    private fun undo() {
+        val filed = state.filed ?: return
+        if (window.busy || window.locked || !state.undoes(window.now.moved)) return
+        val expected = filed.command.expected
+        val id = expected.noteId
+        window.blame(null)
+        window.run(
+            filed.command,
+            to = Place(Route.Inbox, Pick.Card(id)),
+            proof = { board -> board.inbox.any { it.expected.noteId == id } },
+        ) { refused ->
+            window.quiet()
+            if (refused == null) {
+                dispatch(Noted.Settled(null))
+                dispatch(Noted.Reviewed(id, filed.review))
+                window.focus(Column.DETAIL)
+                val path = window.now.board?.note(id)?.path
+                return@run publish(InboxLabel.Returned(path?.takeIf { it != filed.command.path }))
+            }
+            val again = !changed(refused, expected)
+            // The notice comes anew with its action. Without a chance it would only repeat the refusal.
+            val moved = filed.moved.run { Relocated(id, project, task, bare) }
+            dispatch(Noted.Settled(if (again) Filed(filed.command, filed.review, moved) else null))
+            if (again) window.relocated(moved)
+            publish(InboxLabel.Unreturned(refused, again))
         }
     }
 }

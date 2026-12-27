@@ -132,6 +132,10 @@ typealias InboxHeld = StoreHolder<any InboxIntent, InboxState, any InboxLabel>
     /// Files the thought and moves on to the next one.
     func triage(_ id: String) { held.send(InboxIntentFile(id: id)) }
 
+    /// The notice about the entry that was filed last can also take the filing back.
+    var canUndo: Bool { state.undoes(moved: session.state.moved) }
+    func undo() { held.send(InboxIntentUndo.shared) }
+
     private func tell(_ label: any InboxLabel) {
         switch label {
         case is InboxLabelCaptured:
@@ -144,6 +148,13 @@ typealias InboxHeld = StoreHolder<any InboxIntent, InboxState, any InboxLabel>
             }
             writer.announce(localized("Entry Not Confirmed"))
         case let filed as InboxLabelFiled: writer.announce(TextsKt.filedText(task: filed.task, project: filed.project, bare: false))
+        case let back as InboxLabelReturned:
+            let text = TextsKt.returnedText(name: back.name)
+            writer.message = back.name == nil ? "" : text
+            writer.announce(text)
+        case let kept as InboxLabelUnreturned:
+            writer.message = TextsKt.unreturnedText(refused: kept.refused, again: kept.again)
+            writer.announce(writer.message)
         case let unfiled as InboxLabelUnfiled:
             if unfiled.unread {
                 writer.message = localized("Entry not triaged. Fields kept.")

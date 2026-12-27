@@ -67,6 +67,8 @@
 "Project" = "Проект";
 "Open" = "Открыта";
 "Open It" = "Открыть";
+"Undo" = "Отменить";
+"Return the entry to Inbox" = "Вернуть запись в Inbox";
 "In Progress" = "В работе";
 "Blocked" = "Заблокирована";
 "Done" = "Готово";

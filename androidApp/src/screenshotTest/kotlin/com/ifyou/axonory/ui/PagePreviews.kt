@@ -23,6 +23,7 @@ import com.ifyou.axonory.inbox.Review
 import com.ifyou.axonory.inbox.Thought
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.texts.fileRows
+import com.ifyou.axonory.texts.filedText
 import com.ifyou.axonory.trash.Removing
 import com.ifyou.axonory.ui.common.Banner
 import com.ifyou.axonory.ui.common.EmptyState
@@ -38,6 +39,7 @@ import com.ifyou.axonory.ui.forms.FormActions
 import com.ifyou.axonory.ui.forms.PathPage
 import com.ifyou.axonory.ui.inbox.CaptureActions
 import com.ifyou.axonory.ui.inbox.CapturePage
+import com.ifyou.axonory.ui.inbox.FiledSnackbar
 import com.ifyou.axonory.ui.inbox.ReviewActions
 import com.ifyou.axonory.ui.inbox.ReviewPage
 import com.ifyou.axonory.ui.inbox.ReviewState
@@ -217,6 +219,24 @@ fun UnsavedTaskPreview() = PreviewPage {
         enabled = true,
         TaskActions(),
     )
+}
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun FiledReviewPreview() = PreviewPage {
+    val state = ReviewState(
+        Samples.forest.inbox.first(),
+        Review(project = "Garden", title = "Call the nursery"),
+        Samples.projects,
+        name = "Call the nursery",
+        flaw = null,
+        filled = false,
+        complete = true,
+        message = "",
+    )
+    val notice = @Composable { FiledSnackbar(filedText(task = true, "Garden: beds and paths"), undo = {}, open = {}) }
+    ReviewPage(state, enabled = true, ReviewActions(), notice = notice) {}
 }
 
 @PreviewTest

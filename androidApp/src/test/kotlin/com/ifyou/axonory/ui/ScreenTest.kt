@@ -498,6 +498,25 @@ class ScreenTest {
         assertEquals(id, editor.session.task?.version?.noteId)
     }
 
+    @Test fun filedEntryComesBackFromTheNotice() {
+        openExample()
+        review("Купить лейку")
+        val id = editor.inbox.entry!!
+        tap("Project · Select project")
+        tap("Garden")
+        file()
+        assertTrue(editor.inbox.entry != id)
+        rule.onNodeWithText("Task in \"Garden\"").assertIsDisplayed()
+        rule.onNode(hasText("Open") and hasClickAction()).assertIsDisplayed()
+        tap("Undo")
+        assertEquals(id, editor.inbox.entry)
+        assertTrue(editor.session.board!!.inbox.any { it.expected.noteId == id })
+        rule.onNode(hasSetTextAction() and hasText("Купить лейку")).assertExists()
+        rule.onNodeWithText("Project · Garden").assertIsDisplayed()
+        rule.onNodeWithText("Entry is back in Inbox").assertIsDisplayed()
+        rule.onNodeWithText("Undo").assertDoesNotExist()
+    }
+
     @Test fun projectIsCreatedDuringTheReview() {
         openExample()
         review("Купить лейку")

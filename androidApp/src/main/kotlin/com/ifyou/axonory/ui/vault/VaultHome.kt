@@ -124,7 +124,7 @@ internal fun VaultHome(
                 }
                 if (managed) AreaFab(editor, area)
                 Box(Modifier.align(Alignment.BottomCenter).aboveBar().padding(bottom = 84.dp)) {
-                    InboxNotices(editor.session.captured, editor.session.moved, editor.navigator)
+                    InboxNotices(editor, editor.session.captured)
                 }
             }
             if (bar) AreaBar(area, enabled, editor.navigator::turn)

@@ -30,6 +30,9 @@ interface TextBundle {
     val boardUnreadSuffix: String
     val statusAccessHint: String
     val statusConflictHint: String
+    val changedSince: String
+    val filesUnwritten: String
+    val listsUnread: String
     val deletedToTrash: String
     val notDeleted: String
     val cardsUnread: String
@@ -55,6 +58,8 @@ interface TextBundle {
     fun assignHint(bare: Boolean): String
     fun assigned(project: String, bare: Boolean): String
     fun filed(task: Boolean, project: String, bare: Boolean): String
+    fun returned(name: String?): String
+    fun unreturned(reason: String): String
     fun openNotice(notice: OpenNotice): String
     fun saveReply(reply: SaveReply): String
     fun reading(done: Int, total: Int, stopped: Boolean): String
@@ -94,6 +99,9 @@ object EnglishTextBundle : TextBundle {
     override val boardUnreadSuffix = ". Open this note and choose a version."
     override val statusAccessHint = "Access to files denied. "
     override val statusConflictHint = "Files have changed. "
+    override val changedSince = "the entry has been changed or deleted since"
+    override val filesUnwritten = "files could not be written"
+    override val listsUnread = "lists could not be read"
     override val deletedToTrash = "Moved to trash."
     override val notDeleted = "Not deleted"
     override val cardsUnread = "Could not read project cards. Nothing changed."
@@ -158,6 +166,11 @@ object EnglishTextBundle : TextBundle {
     override fun assigned(project: String, bare: Boolean) = "Moved to project \"$project\"" + added(bare)
 
     override fun filed(task: Boolean, project: String, bare: Boolean) = (if (task) "Task" else "Note") + " in \"$project\"" + added(bare)
+
+    override fun returned(name: String?) = "Entry is back in Inbox" +
+        if (name == null) "" else ". Its file could not be renamed and is still \"$name\"."
+
+    override fun unreturned(reason: String) = "Triage not undone: $reason. The entry has not been moved to Inbox."
 
     override fun openNotice(notice: OpenNotice) = when (notice) {
         OpenNotice.DRAFT_RESTORED -> "Draft restored"
@@ -278,6 +291,9 @@ object RussianTextBundle : TextBundle {
     override val boardUnreadSuffix = ". Откройте заметку и выберите версию."
     override val statusAccessHint = "Нет доступа к файлам. "
     override val statusConflictHint = "Файлы изменились. "
+    override val changedSince = "запись с тех пор изменена или удалена"
+    override val filesUnwritten = "не удалось записать файлы"
+    override val listsUnread = "не удалось прочитать списки"
     override val deletedToTrash = "Перемещено в корзину."
     override val notDeleted = "Не удалено"
     override val cardsUnread = "Не удалось прочитать карточки проекта. Ничего не изменилось."
@@ -353,6 +369,11 @@ object RussianTextBundle : TextBundle {
     override fun assigned(project: String, bare: Boolean) = "Перенесено в проект «$project»" + added(bare)
 
     override fun filed(task: Boolean, project: String, bare: Boolean) = (if (task) "Задача" else "Заметка") + " в «$project»" + added(bare)
+
+    override fun returned(name: String?) = "Запись возвращена в Inbox" +
+        if (name == null) "" else ". Файл не удалось переименовать, он по-прежнему называется «$name»."
+
+    override fun unreturned(reason: String) = "Разбор не отменён: $reason. Запись не перенесена в Inbox."
 
     override fun openNotice(notice: OpenNotice) = when (notice) {
         OpenNotice.DRAFT_RESTORED -> "Черновик восстановлен"

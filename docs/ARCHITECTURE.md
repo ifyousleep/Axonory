@@ -52,6 +52,8 @@ The editor owns draft and save transitions. Each platform owns its text buffer a
 
 Triage starts from proposals. `suggestedTitle` takes the heading of the entry, `WindowState.recent` holds the project that was actually opened last, and a typed value always wins over a proposal. A project form that is opened for an entry keeps the window at that entry and answers with `WindowLabel.Founded`, from which `InboxStore` chooses the project and leaves the other fields alone. After an entry has been filed `FeatureWindow.after` names the next one, and the previous one after the last.
 
+`InboxIntent.Undo` takes the last triage back. `InboxStore` keeps one `Filed` with the `UndoTriage` command and the form, and offers it only while the window shows the notice (`Relocated`) of that very filing. The command names the revision that the triage has left. For this revision the backup slot holds the text from before the triage, so `NoteStore.unfile` publishes those bytes instead of working out the properties. It refuses a draft, a taken name, and a backup that is no Inbox entry or differs in more than the fields of `NoteField`. All of this is checked before the first write. The text goes back first and the name second: if the rename fails, the entry is already in the Inbox under its later name, and the notice says so. After a refusal the notice returns with its action, also when another note keeps the lists from being read. An entry that is known to have changed loses it.
+
 The native interfaces observe the stores in `:core:presentation` and `:feature:inbox`.
 
 ```

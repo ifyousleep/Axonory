@@ -147,6 +147,22 @@ class TextsTest {
         )
     }
 
+    @Test fun undoTellsWhatHasBecomeOfTheEntry() {
+        val board = Backlog(knowledgeIndex(emptyList()), null, emptyList())
+        fun message(again: Boolean, refusal: Problem? = null, lists: Backlog? = board) =
+            unreturnedText(BoardResult(lists, BoardReply.REFUSED, Status.CONFLICT, refusal = refusal), again)
+        assertEquals("Entry is back in Inbox", returnedText(null))
+        assertTrue("\"Чай.md\"" in returnedText("Чай.md"))
+        assertEquals(
+            "Triage not undone: a.md · path already taken. The entry has not been moved to Inbox.",
+            message(true, Problem("a.md", Reason.PATH_TAKEN)),
+        )
+        assertTrue("since" in message(false))
+        assertTrue("written" in message(true))
+        assertTrue("lists could not be read" in message(true, lists = null))
+        assertTrue("since" in message(false, lists = null))
+    }
+
     @Test fun problemsNameTheFileToOpen() {
         val unread = listOf(Problem("Лес/б.md", Reason.BAD_TEXT), Problem("Нет", Reason.FOLDER_MISSING))
         val odd = note("План", "task", "Дом").let { it.copy(properties = it.properties + ("status" to Property.Scalar("куда-то"))) }

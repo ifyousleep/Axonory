@@ -877,6 +877,44 @@ class EditorTest {
         }
     }
 
+    @Test fun sortedThoughtComesBackUnlessItHasChanged() {
+        project("Река")
+        did { navigator.back() }
+        did { navigator.turn(Area.INBOX) }
+        val note = capture("Лодка")
+        val before = file(note).readText()
+        did { navigator.finishCaptured(note, open = true) }
+        fun sort() {
+            review(note) { it.copy(title = "Лодка", project = "Река") }
+            did { inbox.file(note) }
+            assertTrue(editor.inbox.undoes(requireNotNull(editor.session.moved)))
+        }
+        sort()
+        did { inbox.undo() }
+        assertEquals(before, file(note).readText())
+        assertEquals(note, editor.inbox.entry)
+        assertTrue(editor.inbox.returned)
+        assertEquals("", editor.message)
+        // The notice does not wait for the user on another page.
+        did { navigator.openText(requireNotNull(session.board!!.note(note))) }
+        assertFalse(editor.inbox.returned)
+        did { navigator.back() }
+        assertEquals(note, editor.inbox.entry)
+        assertFalse(editor.inbox.returned)
+
+        sort()
+        did { inbox.undo() }
+        assertTrue(editor.inbox.returned)
+        sort()
+        assertFalse(editor.inbox.returned)
+        file(note).appendText("Чужая правка")
+        did { inbox.undo() }
+        assertTrue(file(note).readText().endsWith("Чужая правка"))
+        assertTrue(editor.message, editor.message.startsWith("Triage not undone"))
+        assertFalse(editor.inbox.returned)
+        assertNull(editor.session.moved)
+    }
+
     @Test fun trashOpenedFromProjectsRefreshesThem() {
         did { navigator.openProject("Сад") }
         did { navigator.openTask("Сад", session.board!!.openTasks.single().change.expected.noteId) }

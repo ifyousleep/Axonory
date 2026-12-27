@@ -67,6 +67,8 @@
 "Project" = "Project";
 "Open" = "Open";
 "Open It" = "Open";
+"Undo" = "Undo";
+"Return the entry to Inbox" = "Return the entry to Inbox";
 "In Progress" = "In Progress";
 "Blocked" = "Blocked";
 "Done" = "Done";

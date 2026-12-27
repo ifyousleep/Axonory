@@ -89,6 +89,21 @@ internal class MarkdownStore(
     }
 
     override fun move(version: Version, path: String) = revisions.rename(version, path).let { it.written(it.session?.registered) }
+    override fun unfile(version: Version, path: String): Written {
+        var text: String? = null
+        val result = revisions.takeBack(version, path) { now, previous ->
+            text = previous
+            describe(version, previous).inboxPreview != null && sameBesidesFields(now, previous)
+        }
+        return result.written(text)
+    }
+
+    private fun sameBesidesFields(now: String, previous: String): Boolean {
+        val (after, before) = listOf(now, previous).map { parseHeader(it) ?: return false }
+        val fields = NoteField.entries.map { it.key }.toSet()
+        return after.values - fields == before.values - fields && now.substring(after.body) == previous.substring(before.body)
+    }
+
     override fun delete(version: Version) = trash.delete(version).written()
     override fun restore(version: Version) = trash.restore(version).let { it.written(it.session?.registered) }
     override fun purge(version: Version) = trash.purge(version).written()

@@ -153,6 +153,7 @@
     <string name="inbox_triage_action">Triage</string>
     <string name="inbox_added">Added to Inbox</string>
     <string name="inbox_open_action">Open</string>
+    <string name="inbox_undo_action">Undo</string>
     <string name="inbox_check_title">Check Inbox</string>
     <string name="inbox_empty">No entries in Inbox</string>
     <string name="inbox_add_button">Add to Inbox</string>

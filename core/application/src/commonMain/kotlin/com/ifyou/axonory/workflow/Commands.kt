@@ -47,4 +47,8 @@ data class Triage(
     val priority: Priority? = null,
     val path: String? = null,
 ) : WorkflowCommand
+
+/** The entry goes back to the Inbox as it was before its Triage. Expected is what the Triage has left, path is where the entry was.
+ * Whatever has changed since then stays, and the command is refused. */
+data class UndoTriage(val expected: Version, val path: String) : WorkflowCommand
 data class WriteResult(val status: Status, val saved: Version? = null)

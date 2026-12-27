@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Inbox triage proposes a title from the first line of the thought and a file name from the title. The file name is shown when it needs attention or on request. The project that was opened last is proposed, and nothing is guessed when no project has been opened.
+- Triage can be undone from the notice about the filed entry. The entry returns to Inbox with its former text, properties, file name and place, and its form keeps what was entered. A file that has changed since, or a former name that is taken, stops the undo and nothing is changed. A project created during triage stays.
 - A project can be created during triage, also in a vault without projects. The entry stays open with everything that has been entered, and the new project is chosen.
 - Android: filing an entry opens the next one, as on macOS, with a link to the created record. The project stands next to the button that files the entry, in both orientations. The second tap of a double tap does not file the next entry.
 - Notes with unsaved changes are marked in every list and pointed out after a restart. A task card or an Inbox entry offers to continue, save or discard them, and the editor can discard them too.

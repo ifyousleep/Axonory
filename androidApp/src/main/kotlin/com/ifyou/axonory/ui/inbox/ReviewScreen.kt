@@ -103,7 +103,7 @@ internal fun ReviewScreen(editor: Editor, id: String) {
     val draft = remember(editor, note) { note?.let(editor::draftActions) ?: DraftActions() }
     val visualBusy = LocalVisualBusy.current
     Lasting(current.takeIf { editor.inbox.entry == id }) { state, live ->
-        val notice: @Composable () -> Unit = { if (live) InboxNotices(null, editor.session.moved, editor.navigator) }
+        val notice: @Composable () -> Unit = { if (live) InboxNotices(editor) }
         ReviewPage(state, live && !visualBusy, actions, writable = live && !editor.busy, draft = draft, notice = notice) {
             // A retry waits until the running command has ended.
             if (editor.session.reading != null || !editor.busy) Unread(editor.session.reading, !visualBusy, editor.navigator)
