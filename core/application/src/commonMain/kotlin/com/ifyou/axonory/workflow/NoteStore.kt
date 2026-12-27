@@ -98,6 +98,11 @@ interface NoteStore {
     @RunsCommands @HiddenFromObjC
     fun move(version: Version, path: String): Written
 
+    /** The thought as it was before the last change filed it. Only the properties that commands may change can differ.
+     * The path is where the note is going to move next. A taken one is a conflict before anything is written. */
+    @RunsCommands @HiddenFromObjC
+    fun unfile(version: Version, path: String): Written
+
     /** To the trash. A repeated step succeeds, as do the two below. */
     @RunsCommands @HiddenFromObjC
     fun delete(version: Version): Written

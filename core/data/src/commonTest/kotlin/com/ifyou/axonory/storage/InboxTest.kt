@@ -14,7 +14,9 @@ import com.ifyou.axonory.views.Obstacle
 import com.ifyou.axonory.workflow.Capture
 import com.ifyou.axonory.workflow.Classification
 import com.ifyou.axonory.workflow.CreateProject
+import com.ifyou.axonory.workflow.Delete
 import com.ifyou.axonory.workflow.Triage
+import com.ifyou.axonory.workflow.UndoTriage
 import com.ifyou.axonory.workflow.Workspace
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -198,6 +200,84 @@ class InboxTest {
         }
         if (visible) assertEquals(setOf("/Дом.md", "/Ёлка.md", "/Ёлка 2.md"), disk.files.keys.filter { it.startsWith("/") }.toSet())
         assertEquals(listOf("Дом", "Ёлка", "Ёлка"), vault.list("").items.map { it.heading })
+    }
+
+    /** Quotes, comments, the order of the fields and the absence of a field come back too,
+     * and so does a name that would not do for a new note. */
+    @Test fun undoRestoresEveryByte() = listOf(false, true).forEach { visible ->
+        val disk = WorkingTest.Disk(visible)
+        val vault = WorkingVault(disk).also { it.initialize(null) }
+        val ws = Workspace(vault.store)
+        val home = ws.execute(CreateProject(Paths.document(vault.identity, "Дом.md")!!, "Дом")).saved!!
+        val header =
+            listOf("---", "type: 'note' # keep", """status: "inbox"""", "custom:", "  title: 🐾", "title: 'old'  # untouched", "...")
+        val raw = "\uFEFF" + (header + body).joinToString("\r\n")
+        for (kind in Classification.entries) {
+            val old = vault.create("мысль .md", raw).document!!.version!!
+            val file = if (visible) "/мысль .md" else "${old.noteId}.md"
+            val priority = Priority.HIGH.takeIf { kind == Classification.TASK }
+            val filed = ws.execute(Triage(old, home, kind, "Чай", priority, "Чай.md")).saved!!
+            assertEquals("Чай.md", filed.address.path)
+            // Neither a new session nor a restart is needed to know what was there, only the files.
+            val next = Workspace(WorkingVault(disk).store)
+            val back = next.execute(UndoTriage(filed, "мысль .md")).saved!!
+            assertEquals(old.address to old.noteId, back.address to back.noteId)
+            assertEquals(raw, disk.files[file])
+            if (visible) assertFalse("/Чай.md" in disk.files)
+            assertEquals(Status.OK, WorkingVault(disk).read("мысль .md").status)
+            assertEquals(Status.OK, ws.execute(Delete(back)).status)
+        }
+    }
+
+    @Test fun undoIsRefusedWithoutALoss() {
+        val disk = WorkingTest.Disk(true)
+        val vault = WorkingVault(disk).also { it.initialize(null) }
+        val ui = BoardController(vault.store)
+        val home = ui.show(null, CreateProject(Paths.document(vault.identity, "Дом.md")!!, "Дом")).board!!.destination!!
+        val old = ui.show("Дом", ui.capture(body)).board!!.inbox.single().expected
+        val filed = ui.show("Дом", Triage(old, home, Classification.TASK, "Чай", path = "Чай.md")).board!!.note(old.noteId)!!.version
+        val undo = UndoTriage(filed, old.address.path)
+        val text = disk.files.getValue("/Чай.md")
+        fun refused(reason: Reason?, change: () -> Unit) {
+            change()
+            val result = ui.show("Дом", undo)
+            assertEquals(BoardReply.REFUSED to reason, result.reply to result.refusal?.reason)
+            assertTrue(result.board!!.inbox.isEmpty())
+        }
+        // Another program has taken the old name.
+        refused(Reason.FILE_EXISTS) { disk.files["/${old.address.path}"] = "чужое" }
+        assertEquals("чужое", disk.files.remove("/${old.address.path}"))
+        assertEquals(text, disk.files["/Чай.md"])
+        refused(null) { disk.fail = { it == "/Чай.md" } }
+        disk.fail = { false }
+        assertEquals(text, disk.files["/Чай.md"])
+        // An edit from outside is newer.
+        refused(Reason.FILE_CHANGED) { disk.files["/Чай.md"] = text + "правка" }
+        refused(null) {}
+        assertEquals(text + "правка", disk.files["/Чай.md"])
+    }
+
+    /** Whatever stops the undo, the file holds one of the two texts and the lists agree with it. */
+    @Test fun interruptedUndoIsSettled() = listOf(false, true).forEach { visible ->
+        for (step in 1..12) {
+            val disk = WorkingTest.Disk(visible)
+            val vault = WorkingVault(disk).also { it.initialize(null) }
+            val ws = Workspace(vault.store)
+            val home = ws.execute(CreateProject(Paths.document(vault.identity, "Дом.md")!!, "Дом")).saved!!
+            val old = ws.execute(Capture(vault.identity, body)).saved!!
+            val filed = ws.execute(Triage(old, home, Classification.TASK, "Чай", path = "Чай.md")).saved!!
+            var writes = 0
+            disk.fail = { ++writes >= step }
+            val _ = ws.execute(UndoTriage(filed, old.address.path))
+            disk.fail = { false }
+            val next = Workspace(WorkingVault(disk).store).also { assertEquals(Status.OK, it.rebuild()) }
+            val note = next.index!!.get(old.noteId)!!
+            assertEquals(note.inboxPreview == null, note.type == "task", "$visible $step")
+            assertTrue(note.path in listOf("Чай.md", old.address.path))
+            val file = if (visible) "/${note.path}" else "${old.noteId}.md"
+            assertEquals(body, disk.files.getValue(file).substringAfter("\n---\n"))
+            if (visible) assertEquals(2, disk.files.keys.count { it.startsWith("/") }, "$step")
+        }
     }
 
     @Test fun controllerTrimsTitle() {

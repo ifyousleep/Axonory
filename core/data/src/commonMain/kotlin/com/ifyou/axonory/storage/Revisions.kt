@@ -250,6 +250,19 @@ internal class Revisions(private val files: RowFiles, private val ledger: Ledger
         publish(index, row, before, after, source = false, checkDraft = false)
     }
 
+    /** Publishes the text that the last change has replaced, if fits accepts it. The revision vouches that nothing came later. */
+    fun takeBack(version: Version, path: String, fits: (now: String, previous: String) -> Boolean): VaultResult = attempt {
+        files.ensureOwn(version)
+        val index = ledger.current()
+        val row = index.find(version)
+        if (files.get(row.draft) != null) throw Rejected(Status.CONFLICT, Problem(row.path, Reason.HAS_DRAFT))
+        if (path != row.path) Names(files, index.entries - row).ensureFree(path)
+        val now = files.content(row)
+        val previous = if (row.backup == "-") null else files.get("${row.id}.${row.backup}")
+        if (previous == null || !fits(now, previous)) return@attempt VaultResult(Status.FAILED)
+        publish(index, row, now, previous, source = false, checkDraft = false)
+    }
+
     private fun publish(index: Index, row: Entry, before: String, text: String, source: Boolean, checkDraft: Boolean = true): VaultResult {
         require(text.encodeToByteArray(throwOnInvalidSequence = true).size <= NOTE_LIMIT)
         val slot = if (row.backup == "0") "1" else "0"

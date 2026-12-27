@@ -141,6 +141,59 @@ class ScenarioTest {
         assertEquals("Лампа" to null, note(filed.noteId).let { it.title to it.inboxPreview })
     }
 
+    @Test fun filedThoughtGoesBackToTheInbox() {
+        val home = project("Дом")
+        for (kind in Classification.entries) {
+            val saved = ws.execute(Capture(store.identity, "Купить лампу")).saved!!
+            val before = note(saved.noteId)
+            val filing = Triage(saved, home, kind, "Лампа", Priority.HIGH.takeIf { kind == Classification.TASK }, "Лампа.md")
+            val filed = ws.execute(filing).saved!!
+            val undo = UndoTriage(filed, saved.address.path)
+            for (bad in listOf("Лампа", "../Лампа.md", "")) assertEquals(Status.FAILED, ws.execute(undo.copy(path = bad)).status, bad)
+
+            // A taken name and a refused write change nothing, and the same command works later.
+            val refused = BoardController(store).show("Дом", undo.copy(path = "дом.md"))
+            assertEquals(BoardReply.REFUSED to Reason.PATH_TAKEN, refused.reply to refused.refusal?.reason)
+            store.refuse = { if (it == "Лампа.md") Status.ACCESS else null }
+            assertEquals(Status.ACCESS, ws.execute(undo).status)
+            store.refuse = { null }
+            assertEquals(filed, note(filed.noteId).version)
+
+            val back = ws.execute(undo).saved!!
+            assertEquals(before.copy(version = back), note(saved.noteId))
+            assertEquals(saved.address, back.address)
+            assertEquals(Status.CONFLICT, ws.execute(undo).status)
+            assertEquals(Status.FAILED, ws.execute(undo.copy(expected = back)).status)
+            assertEquals(home, note(home.noteId).version)
+            assertNotNull(ws.execute(filing.copy(expected = back, path = "Лампа $kind.md")).saved)
+        }
+    }
+
+    @Test fun thoughtIsBackEvenIfItsNameIsNot() {
+        val home = project("Дом")
+        val saved = ws.execute(Capture(store.identity, "Купить лампу")).saved!!
+        val filed = ws.execute(Triage(saved, home, Classification.NOTE, "Лампа", path = "Лампа.md")).saved!!
+        store.refuse = { if (it == saved.address.path) Status.ACCESS else null }
+        val result = ws.execute(UndoTriage(filed, saved.address.path))
+        assertEquals(Status.OK, result.status)
+        val back = ws.index!!.get(saved.noteId)!!
+        assertEquals(result.saved, back.version)
+        assertEquals("Лампа.md" to "Купить лампу", back.path to back.inboxPreview)
+    }
+
+    /** Whatever was done to the note after its filing is newer than the wish to take the filing back. */
+    @Test fun changedNoteIsNotTakenBack() {
+        val home = project("Дом")
+        val saved = ws.execute(Capture(store.identity, "Купить лампу")).saved!!
+        val filed = ws.execute(Triage(saved, home, Classification.TASK, "Лампа")).saved!!
+        val done = ws.execute(ChangeStatus(filed, TaskStatus.DONE)).event!!.saved
+        assertEquals(Status.CONFLICT, ws.execute(UndoTriage(filed, saved.address.path)).status)
+        assertEquals(Status.FAILED, ws.execute(UndoTriage(done, saved.address.path)).status)
+        assertEquals(done, note(saved.noteId).version)
+        ws.execute(Delete(done))
+        assertEquals(Status.CONFLICT, ws.execute(UndoTriage(done, saved.address.path)).status)
+    }
+
     private fun import(id: String, path: String, vararg fields: Pair<String, Property>) {
         store.notes[id] =
             KnowledgeNote(Version(path(path), id, "1"), mapOf(*fields), false, emptyList(), lead = path.substringAfterLast('/').dropLast(3))

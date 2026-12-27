@@ -316,13 +316,42 @@ struct ProjectNotes: View {
 
     var body: some View {
         if let moved = editor.session.moved {
+            let text = Text(verbatim: TextsKt.filedText(task: moved.task, project: moved.project.text, bare: moved.bare))
+            let open = Button("Open It") {
+                editor.navigator.go(moved.task ? .project(moved.project) : .notes(moved.project), .card(moved.id), focus: .list)
+            }
+            let hide = Button("Hide", systemImage: "xmark") { editor.navigator.hideMoved() }
+                .labelStyle(.iconOnly).buttonStyle(.borderless)
             strip {
-                Text(verbatim: TextsKt.filedText(task: moved.task, project: moved.project.text, bare: moved.bare)).lineLimit(2)
-                Spacer(minLength: 4)
-                Button("Open It") {
-                    editor.navigator.go(moved.task ? .project(moved.project) : .notes(moved.project), .card(moved.id), focus: .list)
+                if editor.inbox.canUndo {
+                    let undo = Button("Undo") { editor.inbox.undo() }.help("Return the entry to Inbox")
+                        .disabled(editor.busy || editor.writer.locked)
+                    ViewThatFits(in: .horizontal) {  // a narrow list has no room for two buttons next to the text
+                        HStack(spacing: Space.s) {
+                            text.lineLimit(1)
+                            Spacer(minLength: 4)
+                            undo
+                            open
+                            hide
+                        }
+                        VStack(alignment: .leading, spacing: Space.xs) {
+                            HStack(spacing: Space.s) {
+                                text.lineLimit(2)
+                                Spacer(minLength: 4)
+                                hide
+                            }
+                            HStack(spacing: Space.s) {
+                                undo
+                                open
+                            }
+                        }
+                    }
+                } else {
+                    text.lineLimit(2)
+                    Spacer(minLength: 4)
+                    open
+                    hide
                 }
-                Button("Hide", systemImage: "xmark") { editor.navigator.hideMoved() }.labelStyle(.iconOnly).buttonStyle(.borderless)
             }
         } else if let board = editor.session.listed, let name = editor.session.place?.project, board.destination == nil {
             strip {

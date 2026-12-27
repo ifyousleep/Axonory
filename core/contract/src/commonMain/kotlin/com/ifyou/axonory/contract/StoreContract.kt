@@ -101,16 +101,14 @@ object StoreContract {
         same(Status.CONFLICT, store.delete(card.version).status, "a deletion of an old version")
         same(done.version, all().getValue(task).version, "a note after refused steps")
         same(text.inboxPreview, all().getValue(thought).inboxPreview, "an untouched note")
-        val filed = store.change(
-            text,
-            mapOf(
-                NoteField.TYPE to "task",
-                NoteField.STATUS to "open",
-                NoteField.TITLE to "Мысль",
-                NoteField.PROJECT to "Дом: 'ёж' # 1",
-                NoteField.PRIORITY to Priority.HIGH.token,
-            ),
-        ).ok("new properties")
+        val choice = mapOf(
+            NoteField.TYPE to "task",
+            NoteField.STATUS to "open",
+            NoteField.TITLE to "Мысль",
+            NoteField.PROJECT to "Дом: 'ёж' # 1",
+            NoteField.PRIORITY to Priority.HIGH.token,
+        )
+        val filed = store.change(text, choice).ok("new properties")
         same(
             listOf("task", "Мысль", Priority.HIGH, null),
             listOf(filed.type, filed.title, filed.priority, filed.inboxPreview),
@@ -118,15 +116,32 @@ object StoreContract {
         )
         restart("changes")
 
-        // Another path changes neither the note nor its id. The old version and a taken path are refused.
-        val moved = store.move(filed.version, "Мысль о доме.md").ok("a move")
+        // What was filed goes back as it was, once and only from the version that the filing has left.
+        same(Status.CONFLICT, store.unfile(text.version, "Мысль.md").status, "a return of an old version")
+        same(Status.CONFLICT, store.unfile(filed.version, "дом.md").status, "a return to a taken path")
+        same(filed.version, all().getValue(thought).version, "a note after refused returns")
+        val unfiled = store.unfile(filed.version, "Мысль.md").ok("a return")
         same(
-            listOf(thought, "Мысль о доме.md", filed.properties, filed.lead),
+            listOf(thought, "Мысль.md", text.properties, text.inboxPreview, text.lead),
+            listOf(unfiled.version.noteId, unfiled.path, unfiled.properties, unfiled.inboxPreview, unfiled.lead),
+            "a return",
+        )
+        check(unfiled.version.revision != filed.version.revision) { "a return must give a new revision" }
+        same(Status.FAILED, store.unfile(unfiled.version, "Мысль.md").status, "a return of a thought that is back")
+        same(Status.FAILED, store.unfile(done.version, "Чай.md").status, "a return of a task that was no thought")
+        restart("a return")
+        val again = store.change(unfiled, choice).ok("a second filing")
+        same(filed.properties, again.properties, "a second filing")
+
+        // Another path changes neither the note nor its id. The old version and a taken path are refused.
+        val moved = store.move(again.version, "Мысль о доме.md").ok("a move")
+        same(
+            listOf(thought, "Мысль о доме.md", again.properties, again.lead),
             listOf(moved.version.noteId, moved.path, moved.properties, moved.lead),
             "a move",
         )
-        check(moved.version.revision != filed.version.revision) { "a move must give a new revision" }
-        same(Status.CONFLICT, store.move(filed.version, "Ещё.md").status, "a move of an old version")
+        check(moved.version.revision != again.version.revision) { "a move must give a new revision" }
+        same(Status.CONFLICT, store.move(again.version, "Ещё.md").status, "a move of an old version")
         same(Status.CONFLICT, store.move(moved.version, "дом.md").status, "a move to a taken path")
         same(moved.version, all().getValue(thought).version, "a note after refused moves")
         restart("a move")

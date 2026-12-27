@@ -115,6 +115,9 @@ import VaultCore
     editor.inbox.triage(queue[0])
     rest(editor)
     precondition(rows() == queue)
+    let former = editor.session.board!.note(id: queue[0])!.path
+    let own = app.appendingPathComponent("Working/\(first)/\(queue[0]).md")
+    let bytes = try Data(contentsOf: own)
     editor.inbox.reviews[queue[0]] = Review(project: Exact("Огород"), title: "Первая задача ", priority: .high)
     editor.inbox.reviews[queue[1]] = Review(kind: .note, project: Exact("Огород"), title: "Заметка", priority: .low)
     editor.inbox.triage(queue[0])
@@ -126,6 +129,31 @@ import VaultCore
     let task = editor.session.board!.note(id: queue[0])!
     precondition(task.type == "task" && task.title == "Первая задача" && task.priority == .high && task.project == "Огород")
     precondition(task.path == "Огород — Первая задача.md" && task.version.noteId == queue[0])
+
+    // The filing is taken back: the same bytes and name, the same fields, and the next entry keeps its own.
+    precondition(editor.inbox.canUndo)
+    editor.inbox.undo()
+    rest(editor)
+    precondition(rows() == queue && editor.session.place?.pick == .card(queue[0]) && editor.session.wanted == .detail)
+    let back = editor.session.board!.note(id: queue[0])!
+    precondition(back.path == former && back.type == "note" && back.title == nil && back.project == nil && back.priority == nil)
+    let restored = try Data(contentsOf: own)
+    precondition(restored == bytes)
+    precondition(editor.inbox.review(queue[0]).title == "Первая задача " && editor.inbox.review(queue[0]).priority == .high)
+    precondition(editor.inbox.review(queue[1]).title == "Заметка" && !editor.inbox.canUndo && editor.session.moved == nil)
+    editor.inbox.triage(queue[0])
+    rest(editor)
+
+    // A refused write leaves the task and the way back. Hiding the notice ends it.
+    try disk.setAttributes([.posixPermissions: 0o500], ofItemAtPath: index.path)
+    editor.inbox.undo()
+    rest(editor)
+    try disk.setAttributes([.posixPermissions: 0o700], ofItemAtPath: index.path)
+    precondition(editor.inbox.canUndo && rows() == Array(queue[1...]) && editor.writer.message.hasPrefix("Triage not undone"))
+    editor.navigator.hideMoved()
+    precondition(!editor.inbox.canUndo)
+    editor.navigator.go(.inbox, .card(queue[1]))
+    rest(editor)
 
     // The record changed after it was shown: nothing is written, the fields stay, the next attempt works.
     core = (editor.session.store as! WorkingBrowser).vault

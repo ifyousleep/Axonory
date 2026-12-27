@@ -159,6 +159,24 @@ class Workspace(private val store: NoteStore) {
         return replace(renamed, changes)
     }
 
+    fun execute(command: UndoTriage): WriteResult {
+        // The note already had this name, so the stricter rules for new names do not apply.
+        if (Paths.document(store.identity, command.path) == null) return WriteResult(Status.FAILED)
+        val status = prepare(note = command.expected)
+        if (status != Status.OK) return WriteResult(status)
+        val note = currentIndex.get(command.expected.noteId)
+        if (note?.version != command.expected) return WriteResult(Status.CONFLICT)
+        // The text goes first. A refusal leaves the filed note as it was, and the same command can be sent again.
+        val result = finish(store.unfile(note.version, command.path))
+        val saved = result.saved ?: return result
+        if (saved.address.path == command.path) return result
+        val moved = finish(store.move(saved, command.path))
+        if (moved.status == Status.OK) return moved
+        // The thought is back in the Inbox, only its file has kept the later name.
+        val _ = rebuild()
+        return WriteResult(Status.OK, index?.get(saved.noteId)?.version ?: saved)
+    }
+
     private fun validPath(path: String) = Paths.document(store.identity, path)?.let { validLabel(it.name.dropLast(3)) } == true
 
     fun execute(command: Removal): RemovalResult = when (command) {

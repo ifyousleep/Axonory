@@ -6,6 +6,7 @@ import com.ifyou.axonory.presentation.FeatureModule
 import com.ifyou.axonory.presentation.run
 import com.ifyou.axonory.presentation.safely
 import com.ifyou.axonory.presentation.store
+import com.ifyou.axonory.views.Backlog
 import com.ifyou.axonory.views.BoardResult
 import com.ifyou.axonory.workflow.Capture
 import com.ifyou.axonory.workflow.WorkflowCommand
@@ -67,8 +68,10 @@ class FeatureWindow internal constructor(private val window: WindowSteps) {
     fun relocated(moved: Relocated) = window.see(Seen.Told(moved))
     fun captured(id: String) = window.see(Seen.Captured(id))
 
-    /** Runs one command. The window moves to the next place only when it is confirmed. */
-    fun run(change: WorkflowCommand, to: Place, done: (refused: BoardResult?) -> Unit) = window.commands.run(change, to, done = done)
+    /** Runs one command. The window moves to the next place only when it is confirmed.
+     * Proof finds in the lists what an unconfirmed command has done after all. */
+    fun run(change: WorkflowCommand, to: Place, proof: (Backlog) -> Boolean = { false }, done: (refused: BoardResult?) -> Unit) =
+        window.commands.run(change, to, proof = proof, done = done)
 
     /** Reads the lists again, and the window stays where it is. */
     fun look(done: (BoardResult) -> Unit) {

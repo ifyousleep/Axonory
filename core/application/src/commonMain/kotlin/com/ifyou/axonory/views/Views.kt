@@ -28,6 +28,7 @@ import com.ifyou.axonory.workflow.RunsCommands
 import com.ifyou.axonory.workflow.ThoughtDraft
 import com.ifyou.axonory.workflow.TrashList
 import com.ifyou.axonory.workflow.Triage
+import com.ifyou.axonory.workflow.UndoTriage
 import com.ifyou.axonory.workflow.WorkflowCommand
 import com.ifyou.axonory.workflow.Workspace
 import com.ifyou.axonory.workflow.captureAgain
@@ -407,6 +408,8 @@ class BoardController(private val store: NoteStore) {
 
         // Keyboards append a space after a suggestion. The command itself accepts trimmed titles only.
         is Triage -> workspace.execute(change.copy(title = change.title.trim())).status
+
+        is UndoTriage -> workspace.execute(change).status
 
         is CreateTask -> workspace.execute(change).status
 

@@ -7,9 +7,11 @@ import com.ifyou.axonory.knowledge.validLabel
 import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.views.BoardResult
 import com.ifyou.axonory.views.InboxRow
+import com.ifyou.axonory.window.Relocated
 import com.ifyou.axonory.window.WindowState
 import com.ifyou.axonory.workflow.Classification
 import com.ifyou.axonory.workflow.Triage
+import com.ifyou.axonory.workflow.UndoTriage
 
 /** An unconfirmed capture. The text stays in the form. */
 public class Unsent(
@@ -48,13 +50,25 @@ public data class Review(
     public val proposed: String = "",
 )
 
+/** The entry that was filed last. It can go back to the Inbox for as long as the window tells where it has gone. */
+public class Filed internal constructor(
+    internal val command: UndoTriage,
+    /** The fields come back together with the entry. */
+    internal val review: Review,
+    internal val moved: Relocated,
+)
+
 public data class InboxState(
     public val thought: Thought = Thought(),
     /** Kept for every row until it leaves the Inbox. */
     public val reviews: Map<String, Review> = emptyMap(),
     /** The project of the previous record is the likely one for the next. */
     public val receiver: String? = null,
-)
+    public val filed: Filed? = null,
+) {
+    /** The notice is about an entry that has just been filed, and that can be undone. */
+    public fun undoes(moved: Relocated?): Boolean = moved != null && filed?.moved === moved
+}
 
 public sealed interface InboxIntent {
     public class Compose(public val open: Boolean) : InboxIntent
@@ -72,6 +86,9 @@ public sealed interface InboxIntent {
     public class Edit(public val id: String, public val review: Review?) : InboxIntent
     public class File(public val id: String) : InboxIntent
 
+    /** Brings the entry that was filed last back to the Inbox. */
+    public data object Undo : InboxIntent
+
     /** The user has chosen another vault and gives up the present text. What is typed until the vault opens stays. */
     public data object GiveUp : InboxIntent
 }
@@ -85,6 +102,12 @@ public sealed interface InboxLabel {
 
     /** Gone: another program or window was faster. */
     public class Unfiled(public val gone: Boolean, public val unread: Boolean) : InboxLabel
+
+    /** The entry is in the Inbox again. Name: its file could not get the former one and is still called so. */
+    public class Returned(public val name: String?) : InboxLabel
+
+    /** The task or note stays where it was filed. Again: no change of it is known, so another attempt may work. */
+    public class Unreturned(public val refused: BoardResult, public val again: Boolean) : InboxLabel
 }
 
 /** The rows of the Inbox with what the user has chosen for them. */

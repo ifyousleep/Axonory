@@ -96,6 +96,20 @@ fun assignedText(project: String, bare: Boolean = false) = AxonoryTexts.current.
 val NOT_ASSIGNED: String get() = AxonoryTexts.current.notAssigned
 fun filedText(task: Boolean, project: String, bare: Boolean = false) = AxonoryTexts.current.filed(task, project, bare)
 
+/** Name: the file is back in the Inbox under it, because the former one could not be restored. */
+fun returnedText(name: String?) = AxonoryTexts.current.returned(name)
+
+/** Why an entry could not go back to the Inbox. Again: no change of it is known, so the files were the obstacle. */
+fun unreturnedText(refused: BoardResult, again: Boolean): String {
+    val t = AxonoryTexts.current
+    val reason = refused.refusal?.text ?: when {
+        !again -> t.changedSince
+        refused.board == null -> t.listsUnread
+        else -> t.filesUnwritten
+    }
+    return t.unreturned(reason)
+}
+
 /** What an import, export or copy has left out or renamed. Empty when there is nothing to tell. */
 val VaultResult.report: String get() {
     val t = AxonoryTexts.current

@@ -66,6 +66,12 @@ sealed interface com.ifyou.axonory.inbox/InboxIntent { // com.ifyou.axonory.inbo
         final fun hashCode(): kotlin/Int // com.ifyou.axonory.inbox/InboxIntent.GiveUp.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // com.ifyou.axonory.inbox/InboxIntent.GiveUp.toString|toString(){}[0]
     }
+
+    final object Undo : com.ifyou.axonory.inbox/InboxIntent { // com.ifyou.axonory.inbox/InboxIntent.Undo|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // com.ifyou.axonory.inbox/InboxIntent.Undo.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // com.ifyou.axonory.inbox/InboxIntent.Undo.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // com.ifyou.axonory.inbox/InboxIntent.Undo.toString|toString(){}[0]
+    }
 }
 
 sealed interface com.ifyou.axonory.inbox/InboxLabel { // com.ifyou.axonory.inbox/InboxLabel|null[0]
@@ -76,6 +82,13 @@ sealed interface com.ifyou.axonory.inbox/InboxLabel { // com.ifyou.axonory.inbox
             final fun <get-project>(): kotlin/String // com.ifyou.axonory.inbox/InboxLabel.Filed.project.<get-project>|<get-project>(){}[0]
         final val task // com.ifyou.axonory.inbox/InboxLabel.Filed.task|{}task[0]
             final fun <get-task>(): kotlin/Boolean // com.ifyou.axonory.inbox/InboxLabel.Filed.task.<get-task>|<get-task>(){}[0]
+    }
+
+    final class Returned : com.ifyou.axonory.inbox/InboxLabel { // com.ifyou.axonory.inbox/InboxLabel.Returned|null[0]
+        constructor <init>(kotlin/String?) // com.ifyou.axonory.inbox/InboxLabel.Returned.<init>|<init>(kotlin.String?){}[0]
+
+        final val name // com.ifyou.axonory.inbox/InboxLabel.Returned.name|{}name[0]
+            final fun <get-name>(): kotlin/String? // com.ifyou.axonory.inbox/InboxLabel.Returned.name.<get-name>|<get-name>(){}[0]
     }
 
     final class Uncaptured : com.ifyou.axonory.inbox/InboxLabel { // com.ifyou.axonory.inbox/InboxLabel.Uncaptured|null[0]
@@ -94,6 +107,15 @@ sealed interface com.ifyou.axonory.inbox/InboxLabel { // com.ifyou.axonory.inbox
             final fun <get-unread>(): kotlin/Boolean // com.ifyou.axonory.inbox/InboxLabel.Unfiled.unread.<get-unread>|<get-unread>(){}[0]
     }
 
+    final class Unreturned : com.ifyou.axonory.inbox/InboxLabel { // com.ifyou.axonory.inbox/InboxLabel.Unreturned|null[0]
+        constructor <init>(com.ifyou.axonory.views/BoardResult, kotlin/Boolean) // com.ifyou.axonory.inbox/InboxLabel.Unreturned.<init>|<init>(com.ifyou.axonory.views.BoardResult;kotlin.Boolean){}[0]
+
+        final val again // com.ifyou.axonory.inbox/InboxLabel.Unreturned.again|{}again[0]
+            final fun <get-again>(): kotlin/Boolean // com.ifyou.axonory.inbox/InboxLabel.Unreturned.again.<get-again>|<get-again>(){}[0]
+        final val refused // com.ifyou.axonory.inbox/InboxLabel.Unreturned.refused|{}refused[0]
+            final fun <get-refused>(): com.ifyou.axonory.views/BoardResult // com.ifyou.axonory.inbox/InboxLabel.Unreturned.refused.<get-refused>|<get-refused>(){}[0]
+    }
+
     final object Captured : com.ifyou.axonory.inbox/InboxLabel { // com.ifyou.axonory.inbox/InboxLabel.Captured|null[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // com.ifyou.axonory.inbox/InboxLabel.Captured.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // com.ifyou.axonory.inbox/InboxLabel.Captured.hashCode|hashCode(){}[0]
@@ -101,9 +123,13 @@ sealed interface com.ifyou.axonory.inbox/InboxLabel { // com.ifyou.axonory.inbox
     }
 }
 
-final class com.ifyou.axonory.inbox/InboxState { // com.ifyou.axonory.inbox/InboxState|null[0]
-    constructor <init>(com.ifyou.axonory.inbox/Thought = ..., kotlin.collections/Map<kotlin/String, com.ifyou.axonory.inbox/Review> = ..., kotlin/String? = ...) // com.ifyou.axonory.inbox/InboxState.<init>|<init>(com.ifyou.axonory.inbox.Thought;kotlin.collections.Map<kotlin.String,com.ifyou.axonory.inbox.Review>;kotlin.String?){}[0]
+final class com.ifyou.axonory.inbox/Filed // com.ifyou.axonory.inbox/Filed|null[0]
 
+final class com.ifyou.axonory.inbox/InboxState { // com.ifyou.axonory.inbox/InboxState|null[0]
+    constructor <init>(com.ifyou.axonory.inbox/Thought = ..., kotlin.collections/Map<kotlin/String, com.ifyou.axonory.inbox/Review> = ..., kotlin/String? = ..., com.ifyou.axonory.inbox/Filed? = ...) // com.ifyou.axonory.inbox/InboxState.<init>|<init>(com.ifyou.axonory.inbox.Thought;kotlin.collections.Map<kotlin.String,com.ifyou.axonory.inbox.Review>;kotlin.String?;com.ifyou.axonory.inbox.Filed?){}[0]
+
+    final val filed // com.ifyou.axonory.inbox/InboxState.filed|{}filed[0]
+        final fun <get-filed>(): com.ifyou.axonory.inbox/Filed? // com.ifyou.axonory.inbox/InboxState.filed.<get-filed>|<get-filed>(){}[0]
     final val receiver // com.ifyou.axonory.inbox/InboxState.receiver|{}receiver[0]
         final fun <get-receiver>(): kotlin/String? // com.ifyou.axonory.inbox/InboxState.receiver.<get-receiver>|<get-receiver>(){}[0]
     final val reviews // com.ifyou.axonory.inbox/InboxState.reviews|{}reviews[0]
@@ -114,10 +140,12 @@ final class com.ifyou.axonory.inbox/InboxState { // com.ifyou.axonory.inbox/Inbo
     final fun component1(): com.ifyou.axonory.inbox/Thought // com.ifyou.axonory.inbox/InboxState.component1|component1(){}[0]
     final fun component2(): kotlin.collections/Map<kotlin/String, com.ifyou.axonory.inbox/Review> // com.ifyou.axonory.inbox/InboxState.component2|component2(){}[0]
     final fun component3(): kotlin/String? // com.ifyou.axonory.inbox/InboxState.component3|component3(){}[0]
-    final fun copy(com.ifyou.axonory.inbox/Thought = ..., kotlin.collections/Map<kotlin/String, com.ifyou.axonory.inbox/Review> = ..., kotlin/String? = ...): com.ifyou.axonory.inbox/InboxState // com.ifyou.axonory.inbox/InboxState.copy|copy(com.ifyou.axonory.inbox.Thought;kotlin.collections.Map<kotlin.String,com.ifyou.axonory.inbox.Review>;kotlin.String?){}[0]
+    final fun component4(): com.ifyou.axonory.inbox/Filed? // com.ifyou.axonory.inbox/InboxState.component4|component4(){}[0]
+    final fun copy(com.ifyou.axonory.inbox/Thought = ..., kotlin.collections/Map<kotlin/String, com.ifyou.axonory.inbox/Review> = ..., kotlin/String? = ..., com.ifyou.axonory.inbox/Filed? = ...): com.ifyou.axonory.inbox/InboxState // com.ifyou.axonory.inbox/InboxState.copy|copy(com.ifyou.axonory.inbox.Thought;kotlin.collections.Map<kotlin.String,com.ifyou.axonory.inbox.Review>;kotlin.String?;com.ifyou.axonory.inbox.Filed?){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ifyou.axonory.inbox/InboxState.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ifyou.axonory.inbox/InboxState.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ifyou.axonory.inbox/InboxState.toString|toString(){}[0]
+    final fun undoes(com.ifyou.axonory.window/Relocated?): kotlin/Boolean // com.ifyou.axonory.inbox/InboxState.undoes|undoes(com.ifyou.axonory.window.Relocated?){}[0]
 }
 
 final class com.ifyou.axonory.inbox/InboxStore : com.ifyou.axonory.presentation/Feature<com.ifyou.axonory.inbox/InboxIntent, com.ifyou.axonory.inbox/InboxState, com.ifyou.axonory.inbox/InboxLabel> { // com.ifyou.axonory.inbox/InboxStore|null[0]

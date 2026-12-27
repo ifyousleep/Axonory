@@ -22,13 +22,17 @@ class MemoryStore : NoteStore {
     val notes = linkedMapOf<String, KnowledgeNote>()
     val bin = linkedMapOf<String, KnowledgeNote>()
 
+    /** What the last change of every note has replaced. */
+    private val previous = mutableMapOf<String, KnowledgeNote>()
+
     /** Refuses a step before anything changes. */
     var refuse: (path: String) -> Status? = { null }
     private var thought: ThoughtDraft? = null
     private var clock = 0L
 
     private fun version(id: String, path: String) = Version(checkNotNull(Paths.document(identity, path)), id, (++clock).toString())
-    private fun taken(path: String) = notes.values.any { nfc(it.path).lowercase() == nfc(path).lowercase() }
+    private fun samePath(one: String, other: String) = nfc(one).lowercase() == nfc(other).lowercase()
+    private fun taken(path: String) = notes.values.any { samePath(it.path, path) }
     private fun put(id: String, path: String, fields: Map<String, String>, preview: String?, lead: String? = preview?.let(::leadLine)) =
         Written(
             Status.OK,
@@ -103,7 +107,19 @@ class MemoryStore : NoteStore {
         refuse(note.path)?.let { return Written(it) }
         val old = notes[note.version.noteId]?.takeIf { it.version == note.version } ?: return Written(Status.CONFLICT)
         val values = old.properties.mapValues { (it.value as Property.Scalar).value } + fields.mapKeys { it.key.key }
+        previous[old.version.noteId] = old
         return put(note.version.noteId, note.path, values, old.inboxPreview, old.lead)
+    }
+
+    override fun unfile(version: Version, path: String): Written {
+        val now = notes[version.noteId]?.takeIf { it.version == version } ?: return Written(Status.CONFLICT)
+        refuse(now.path)?.let { return Written(it) }
+        if (notes.values.any { it !== now && samePath(it.path, path) }) {
+            return Written(Status.CONFLICT, problem = Problem(path, Reason.PATH_TAKEN))
+        }
+        val old = previous[version.noteId]?.takeIf { it.inboxPreview != null } ?: return Written(Status.FAILED)
+        previous[version.noteId] = now
+        return Written(Status.OK, old.copy(version = version(version.noteId, now.path)).also { notes[version.noteId] = it })
     }
 
     override fun accepts(note: KnowledgeNote, fields: Map<NoteField, String>) = holds(note.version)
