@@ -38,9 +38,10 @@ class ThemeTest {
     /** The letter tells projects apart, and the tint only helps. */
     @Test fun lettersOfProjectsAreReadable() {
         for (dark in listOf(false, true)) {
-            for ((index, tint) in axonoryProjectTints(dark).withIndex()) {
+            for (tone in ProjectTone.entries) {
+                val tint = axonoryProjectTint(tone, dark)
                 val value = contrast(tint.onContainer, tint.container)
-                assertTrue("tint $index, dark $dark: $value", value >= 4.5f)
+                assertTrue("tone $tone, dark $dark: $value", value >= 4.5f)
             }
         }
     }
@@ -57,14 +58,25 @@ class ThemeTest {
                     "caption of a chosen row" to (onSurfaceVariant to secondaryContainer),
                     "blocked" to (attention.color to surfaceContainerLow),
                     "attention" to (attention.onContainer to attention.container),
+                    "attention on ground" to (attention.color to surface),
                     "danger" to (error to surfaceContainerLow),
                     "medium" to (onPrimaryContainer to primaryContainer),
+                    "link on card" to (primary to surfaceContainerLow),
+                    "link on raised" to (primary to surfaceContainerHigh),
+                    "code on raised" to (onSurface to surfaceContainerHigh),
                 )
                 for ((name, pair) in text) {
                     assertTrue("$name, dark $dark: ${contrast(pair.first, pair.second)}", contrast(pair.first, pair.second) >= 4.5f)
                 }
-                val glyphs = mapOf("open" to outline, "active" to primary, "blocked" to attention.color, "done" to onSurfaceVariant)
+                val glyphs = mapOf(
+                    "open" to outline,
+                    "active" to primary,
+                    "blocked" to attention.color,
+                    "done" to onSurfaceVariant,
+                    "check outline on card" to outline,
+                )
                 for ((name, color) in glyphs) assertTrue("$name, dark $dark", contrast(color, surfaceContainerLow) >= 3f)
+                assertTrue("progress track, dark $dark", contrast(primary, surfaceContainerHighest) >= 3f)
                 assertTrue("sign of attention, dark $dark", contrast(attention.color, attention.container) >= 3f)
             }
         }

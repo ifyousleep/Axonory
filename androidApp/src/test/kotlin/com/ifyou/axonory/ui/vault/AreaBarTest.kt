@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -50,7 +51,7 @@ class AreaBarTest {
     @Config(qualifiers = "ru-w600dp-h891dp")
     fun countAndNamesFitInRussian() = checkFit("Inbox", "Проекты")
 
-    /** Real letters are measured here, so that a count that wraps or lies on the name is found, and a name that is cut off. */
+    /** Real letters are measured here, so that a count that wraps, clips, or lies on the name is found, and a name that is cut off. */
     private fun checkFit(inbox: String, projects: String) {
         var screen by mutableStateOf(400.dp to 1f)
         var waiting by mutableStateOf(1)
@@ -66,9 +67,17 @@ class AreaBarTest {
             }
         }
         fun bounds(text: String) = rule.onNodeWithText(text, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        fun barBounds() = rule.onNodeWithTag(AREA_BAR_TAG, useUnmergedTree = true).getUnclippedBoundsInRoot()
         fun widths() = listOf(inbox, projects).map { name -> bounds(name).run { (right - left).value } }
-        val sizes = listOf(1f to listOf(411, 400, 399, 360, 345, 344, 320), 1.2f to listOf(480, 411), 1.3f to listOf(520, 449, 411, 360))
+        val sizes = listOf(
+            1f to listOf(411, 400, 399, 360, 345, 344, 320),
+            1.2f to listOf(480, 411),
+            1.3f to listOf(520, 449, 411, 360),
+            1.5f to listOf(411, 360),
+            2.0f to listOf(411, 360),
+        )
         for (next in sizes.flatMap { (scale, widths) -> widths.map { it.dp to scale } }) {
+            val checkFullWidth = next.second <= 1.3f || (next.second == 1.5f && next.first >= 411.dp)
             // Here is more than enough room.
             screen = 600.dp to next.second
             waiting = 0
@@ -82,10 +91,15 @@ class AreaBarTest {
             rule.waitForIdle()
             val count = bounds("99+")
             val name = bounds(inbox)
+            val bar = barBounds()
             assertEquals("$next: one line", line.value, (count.bottom - count.top).value, 0.5f)
+            assertTrue("$next: $count clipped by $bar", count.top >= bar.top && count.bottom <= bar.bottom)
+            assertTrue("$next: $count escapes $bar horizontally", count.left >= bar.left && count.right <= bar.right)
             val apart = count.left >= name.right || count.right <= name.left || count.bottom <= name.top
             assertTrue("$next: $count lies on $name", apart)
-            widths().zip(whole).forEach { (now, full) -> assertEquals("$next: a name is cut off", full, now, 1f) }
+            if (checkFullWidth) {
+                widths().zip(whole).forEach { (now, full) -> assertEquals("$next: a name is cut off", full, now, 1f) }
+            }
         }
     }
 }

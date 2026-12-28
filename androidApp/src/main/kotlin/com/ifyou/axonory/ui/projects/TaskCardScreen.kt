@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -44,6 +45,7 @@ import com.ifyou.axonory.cards.PendingCard
 import com.ifyou.axonory.designsystem.Panel
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.attention
+import com.ifyou.axonory.designsystem.path
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.knowledge.ProjectTask
@@ -67,6 +69,7 @@ import com.ifyou.axonory.ui.common.ScreenTopBar
 import com.ifyou.axonory.ui.common.captionRes
 import com.ifyou.axonory.ui.common.content
 import com.ifyou.axonory.ui.common.icon
+import com.ifyou.axonory.ui.common.spokenRes
 import com.ifyou.axonory.ui.common.tint
 import com.ifyou.axonory.ui.drafts.DraftActions
 import com.ifyou.axonory.ui.drafts.DraftPanel
@@ -209,8 +212,14 @@ internal fun TaskCard(
             }
 
             // Each pill opens a choice, so it is a button and not a filter.
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                CardPill(statusLabels.getValue(displayStatus), statusPending, editable, { field = Field.STATUS }) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                CardPill(
+                    label = stringResource(R.string.task_status_label),
+                    text = statusLabels.getValue(displayStatus),
+                    saving = statusPending,
+                    enabled = editable,
+                    onClick = { field = Field.STATUS },
+                ) {
                     Icon(
                         painterResource(displayStatus.icon),
                         null,
@@ -219,13 +228,21 @@ internal fun TaskCard(
                     )
                 }
                 CardPill(
-                    displayPriority?.token ?: stringResource(R.string.task_priority_unset),
-                    priorityPending,
-                    editable,
-                    { field = Field.PRIORITY },
+                    label = stringResource(R.string.task_priority_label),
+                    text = displayPriority?.token ?: stringResource(R.string.task_priority_unset),
+                    saving = priorityPending,
+                    enabled = editable,
+                    onClick = { field = Field.PRIORITY },
                     urgent = displayPriority == Priority.HIGH,
+                    spokenValue = stringResource(displayPriority.spokenRes),
                 ) { Icon(painterResource(R.drawable.flag), null, Modifier.size(18.dp)) }
-                CardPill(displayProject, projectPending, editable, { field = Field.PROJECT }) { ProjectPlate(displayProject, 24.dp) }
+                CardPill(
+                    label = stringResource(R.string.task_project_label),
+                    text = displayProject,
+                    saving = projectPending,
+                    enabled = editable,
+                    onClick = { field = Field.PROJECT },
+                ) { ProjectPlate(displayProject, 24.dp) }
             }
 
             // The text with the way to the editor.
@@ -258,6 +275,12 @@ internal fun TaskCard(
                     )
                 }
             }
+            Text(
+                note.path,
+                style = MaterialTheme.typography.path,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = Space.xs),
+            )
         }
         val done = displayStatus == TaskStatus.DONE
         BottomAction { wide ->
@@ -284,22 +307,29 @@ internal fun TaskCard(
 /** What the card says about the task. While a new value is written, a ring stands for its sign. */
 @Composable
 private fun CardPill(
+    label: String,
     text: String,
     saving: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
     urgent: Boolean = false,
+    spokenValue: String? = null,
     sign: @Composable () -> Unit,
 ) {
     val spoken = stringResource(R.string.task_saving)
+    val state = listOfNotNull(spokenValue, spoken.takeIf { saving }).joinToString(", ")
     Pill(
         text,
         onClick,
-        Modifier.semantics { if (saving) stateDescription = spoken },
+        Modifier.semantics {
+            contentDescription = label
+            if (state.isNotEmpty()) stateDescription = state
+        },
         enabled,
         if (urgent) MaterialTheme.attention.container else MaterialTheme.colorScheme.surfaceContainerLow,
         if (urgent) MaterialTheme.attention.onContainer else MaterialTheme.colorScheme.onSurface,
         weight = FontWeight.SemiBold,
         leading = { if (saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else sign() },
+        trailing = R.drawable.expand,
     )
 }

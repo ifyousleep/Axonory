@@ -101,27 +101,20 @@ public fun IconPlate(accent: Boolean, modifier: Modifier = Modifier, icon: @Comp
 }
 
 /**
- * The plate of a project: the first letter of its [name] on the tint that its [key] chooses.
+ * The plate of a project: its precomputed [letter] on the tint chosen by [tone].
  * The name always stands next to it, so a screen reader skips the letter, and large text leaves its size alone.
  */
 @Composable
-public fun ProjectPlate(name: String, key: Int, modifier: Modifier = Modifier, size: Dp = PLATE) {
-    val tints = MaterialTheme.projectTints
-    val tint = tints[key.mod(tints.size)]
+public fun ProjectPlate(letter: String, tone: ProjectTone, modifier: Modifier = Modifier, size: Dp = PLATE) {
+    val tint = MaterialTheme.projectTints.getValue(tone)
     // A corner of a third of the side, as on a plate of the usual size.
     val shape = if (size == PLATE) PlateShape else RoundedCornerShape(size * 0.32f)
     Surface(modifier.size(size).clearAndSetSemantics {}, shape, tint.container, tint.onContainer) {
         Box(contentAlignment = Alignment.Center) {
-            val letter = with(LocalDensity.current) { (size * 0.45f).toSp() }
-            Text(initial(name), style = MaterialTheme.typography.titleLarge.copy(fontSize = letter, lineHeight = letter))
+            val fontSize = with(LocalDensity.current) { (size * 0.45f).toSp() }
+            Text(letter, style = MaterialTheme.typography.titleLarge.copy(fontSize = fontSize, lineHeight = fontSize))
         }
     }
-}
-
-/** A symbol outside the basic plane takes two chars and must not be torn apart. */
-internal fun initial(name: String): String {
-    val text = name.trim()
-    return if (text.isEmpty()) "" else text.substring(0, text.offsetByCodePoints(0, 1)).uppercase()
 }
 
 @Preview(name = "Light", showBackground = true)
@@ -137,7 +130,7 @@ internal fun DesignSystemBlocksPreview() {
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(Space.joint)) {
                     BlockRow(0, 2, onClick = {}) {
-                        ProjectPlate("Forest", key = 0)
+                        ProjectPlate("F", ProjectTone.TEAL)
                         Text("Forest", style = MaterialTheme.typography.titleMedium)
                     }
                     BlockRow(1, 2, onClick = {}) {

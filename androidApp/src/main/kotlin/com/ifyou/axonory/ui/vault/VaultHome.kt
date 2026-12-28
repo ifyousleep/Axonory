@@ -31,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -90,12 +91,13 @@ internal fun VaultHome(
     if (settings && appearance != null) SettingsSheet(appearance) { settings = false }
     val managed = store is WorkingBrowser
     val area = editor.session.area
+    val waiting = editor.session.board?.inbox?.size ?: 0
     val reviewing = LocalListPane.current && area == Area.INBOX
     val rail = !reviewing && !beside && currentWindowAdaptiveInfoV2().windowSizeClass
         .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
-    val bar = managed && !rail && !reviewing
+    val bar = managed && !rail && !reviewing && area != Area.FILES
     Row(Modifier.fillMaxSize()) {
-        if (managed && rail) AreaRail(area, enabled, editor.navigator::turn)
+        if (managed && rail) AreaRail(area, waiting, enabled, editor.navigator::turn)
         val alone = !reviewing && (!beside || editor.notes.document == null)
         Column(Modifier.weight(1f)) {
             if (!reviewing) {
@@ -104,6 +106,11 @@ internal fun VaultHome(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Space.xs),
                 ) {
+                    if (managed && area == Area.FILES) {
+                        IconButton(editor.navigator::back, enabled = enabled) {
+                            Icon(painterResource(R.drawable.back), stringResource(R.string.action_back))
+                        }
+                    }
                     val vaultLabel = if (store is Demo) stringResource(R.string.vault_demo) else store.label
                     Box(Modifier.weight(1f)) { VaultButton(vaultLabel, enabled) { menu = true } }
                     if (managed && area != Area.INBOX && alone) {
@@ -139,12 +146,19 @@ internal fun VaultHome(
                 }
                 val action = if (managed && !reviewing) areaAction(editor, area) else null
                 if (bar) {
-                    AreaBar(area, editor.session.board?.inbox?.size ?: 0, enabled, form, editor.navigator::turn, action)
+                    AreaBar(area, waiting, enabled, form, editor.navigator::turn, action)
                 } else if (action != null) {
-                    CreateFab(action.label, action.icon, action.run)
+                    CreateFab(action.label, action.icon, enabled = enabled, action = action.run)
                 }
                 // With the names under the icons the bar is higher.
-                if (!reviewing) PageInboxNotices(editor, above = if (bar && form == AreaBarForm.STACKED) BEHIND_FAB else 84.dp)
+                if (!reviewing) {
+                    val noticeGap = when {
+                        bar && form == AreaBarForm.STACKED -> BEHIND_FAB
+                        bar -> 96.dp
+                        else -> 84.dp
+                    }
+                    PageInboxNotices(editor, above = noticeGap)
+                }
             }
         }
     }
@@ -162,7 +176,9 @@ private fun welcomeActions(editor: Editor, actions: VaultActions) = WelcomeActio
 /** The first thing to add to each area. */
 @Composable
 private fun areaAction(editor: Editor, area: Area): AreaAction? = when (area) {
-    Area.INBOX -> AreaAction(stringResource(R.string.inbox_write), R.drawable.capture, editor.inbox::startThought)
+    Area.INBOX -> AreaAction(stringResource(R.string.inbox_write), R.drawable.capture) {
+        if (!editor.busy) editor.inbox.startThought()
+    }
 
     Area.PROJECTS -> AreaAction(stringResource(R.string.projects_add_label), R.drawable.plus) {
         if (!editor.busy) editor.forms.propose(FormKind.Project)
@@ -172,6 +188,8 @@ private fun areaAction(editor: Editor, area: Area): AreaAction? = when (area) {
         if (!editor.busy) editor.forms.createNote()
     }
 }
+
+private const val DISABLED = 0.38f
 
 /** The open vault. It leads to the menu with all of them, and leaves the first look to the page. */
 @Composable
@@ -190,7 +208,7 @@ private fun VaultButton(label: String, enabled: Boolean, open: () -> Unit) {
         },
     ) {
         Row(
-            Modifier.heightIn(min = 48.dp).padding(horizontal = Space.m),
+            Modifier.heightIn(min = 48.dp).padding(horizontal = Space.m).alpha(if (enabled) 1f else DISABLED),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.s),
         ) {

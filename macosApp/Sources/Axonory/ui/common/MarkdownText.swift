@@ -2,27 +2,43 @@ import SwiftUI
 import VaultCore
 
 /// A text for reading. It is only shown, the file keeps its signs. Android has the same blocks.
-struct MarkdownText: View {
+struct MarkdownText: View, Equatable {
     let source: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.s) {
-            ForEach(Array(MarkdownKt.markdown(source: source).enumerated()), id: \.offset) { part($0.element) }
+        let blocks = MarkdownKt.markdown(source: source)
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
+                let previous = index > 0 ? blocks[index - 1] : nil
+                part(block).padding(.top, Self.gapBefore(previous, block))
+            }
         }
         .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private static func isListItem(_ kind: MarkdownKind) -> Bool {
+        kind == .bullet || kind == .number || kind == .check
+    }
+
+    private static func gapBefore(_ previous: MarkdownBlock?, _ current: MarkdownBlock) -> Double {
+        guard let previous else { return 0 }
+        if current.kind == .heading { return Space.m }
+        if previous.kind == .heading { return Space.xs }
+        if isListItem(previous.kind) && isListItem(current.kind) { return Space.xs }
+        return Space.m
     }
 
     @ViewBuilder private func part(_ block: MarkdownBlock) -> some View {
         switch block.kind {
         case .heading:
-            Text(letters(block)).font(block.level < 3 ? .title3.weight(.semibold) : .headline)
-                .padding(.top, Space.xs).accessibilityAddTraits(.isHeader)
+            Text(letters(block)).role(block.level < 3 ? .heading : .subheading)
+                .accessibilityAddTraits(.isHeader)
         case .bullet: item(block) { Text(verbatim: "•") }
         case .number: item(block) { Text(verbatim: block.number).monospacedDigit() }
         case .check:
             item(block) {
                 Image(systemName: block.done ? "checkmark.square.fill" : "square")
-                    .foregroundStyle(block.done ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                    .font(.system(size: 13))
                     .accessibilityLabel(block.done ? localized("Done") : localized("Open"))
             }
         case .quote:
@@ -51,8 +67,13 @@ struct MarkdownText: View {
             if run.strong { intent.insert(.stronglyEmphasized) }
             if run.emphasis { intent.insert(.emphasized) }
             if run.struck { intent.insert(.strikethrough) }
-            if run.code { intent.insert(.code) }
-            if run.link { part.foregroundColor = .accentColor }
+            if run.code {
+                intent.insert(.code)
+                part.backgroundColor = Color.primary.opacity(0.08)
+            }
+            if run.link != nil {
+                part.backgroundColor = Color.accentColor.opacity(0.12)
+            }
             if !intent.isEmpty { part.inlinePresentationIntent = intent }
             result += part
         }

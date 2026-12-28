@@ -107,7 +107,6 @@
 "Disconnect “%@”…" = "Отключить «%@»…";
 "Delete" = "Удалить";
 "Delete “%@”…" = "Удалить «%@»…";
-"Open tasks" = "Открытые";
 "Entries: %d" = "Записей: %d";
 "Cancel" = "Отмена";
 "Close" = "Закрыть";
@@ -135,7 +134,6 @@
 "Unread" = "Не прочитано";
 "Reading" = "Чтение";
 "Reading…" = "Чтение…";
-"No entries" = "Нет записей";
 "Please wait…" = "Подождите…";
 "Demo mode. To work with tasks, create a sample vault or import a folder." = "Демо-режим. Для работы с задачами создайте пример хранилища или импортируйте папку.";
 "No tasks in this project yet" = "В этом проекте пока нет задач";

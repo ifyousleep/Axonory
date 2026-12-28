@@ -49,6 +49,7 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -70,6 +71,7 @@ import com.ifyou.axonory.files.Vaults
 import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.files.open
 import com.ifyou.axonory.forms.FormKind
+import com.ifyou.axonory.ui.vault.AREA_BAR_TAG
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.window.Area
 import com.ifyou.axonory.window.WindowIntent
@@ -1387,5 +1389,28 @@ class ScreenTest {
             .fetchSemanticsNode().config.getOrNull(SemanticsProperties.IsEditable)
         assertEquals(false, formEditable)
         settle()
+    }
+
+    @Test fun filesHidesAreaBarAndShowsBackButton() {
+        openExample()
+        tap("Projects")
+        val projects = editor.session.place
+        openFilesFromMenu()
+        rule.onNodeWithTag(AREA_BAR_TAG).assertDoesNotExist()
+        rule.onNodeWithContentDescription("Note").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Back").performClick()
+        settle()
+        assertEquals(projects, editor.session.place)
+        rule.onNodeWithText("Garden").assertIsDisplayed()
+    }
+
+    @Test fun taskCardShowsPathAndPropertyLabels() {
+        openProject()
+        val task = editor.session.board!!.openTasks.first { it.note.title == "Plant cedar" }.note
+        tap("Plant cedar")
+        rule.onNodeWithText(task.path).assertIsDisplayed()
+        rule.onNodeWithContentDescription("Status").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Priority").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Project").assertIsDisplayed()
     }
 }

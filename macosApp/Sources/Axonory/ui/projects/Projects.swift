@@ -117,9 +117,11 @@ struct TaskLine: View {
                 Text(verbatim: note.displayTitle).role(.row).lineLimit(1).help(Text(verbatim: note.displayTitle))
                     .foregroundStyle(note.status == .done && !selected ? .secondary : .primary)
                 // An open and a closed task are told by the glyph and by their place.
-                if let detail = twin ? note.path : note.status == .active || note.status == .blocked ? note.status?.caption : nil {
-                    Text(verbatim: detail).role(.caption)
-                        .foregroundStyle(twin || selected ? AnyShapeStyle(.secondary) : AnyShapeStyle(note.status?.tint ?? .secondary))
+                let state = note.status == .active || note.status == .blocked ? note.status?.caption : nil
+                let detail = [state, twin ? note.path : nil].compactMap { $0 }.joined(separator: " · ")
+                if !detail.isEmpty {
+                    let tint = selected || state == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(note.status?.tint ?? .secondary)
+                    Text(verbatim: detail).role(.caption).foregroundStyle(tint)
                         .lineLimit(1).truncationMode(.middle)
                 }
             }.frame(minHeight: 34)  // all rows are equally high, with one line or two
@@ -287,7 +289,7 @@ private struct ProjectProgress: View {
 
     var body: some View {
         let done = board.doneTasks.count
-        let total = done + board.openTasks.count
+        let total = Int(board.totalTasks)
         HStack(spacing: Space.m) {
             ProjectPlate(name: name, size: 32)
             VStack(alignment: .leading, spacing: 2) {
@@ -459,7 +461,7 @@ struct TaskCard: View {
                             .buttonStyle(.bordered).controlSize(.small)
                     }
                     if let text = details?.text, !text.isEmpty {
-                        MarkdownText(source: text)
+                        MarkdownText(source: text).equatable()
                     } else {
                         Text(details == nil ? localized("Text not read") : localized("No text yet")).foregroundStyle(.secondary)
                     }
@@ -515,7 +517,11 @@ struct TaskCard: View {
                 ) { editor.projects.set(note, priority: $0 < priorities.count ? priorities[$0] : nil) }
             }
             propertyField(localized("Project")) {
-                if let name = note.project { ProjectPlate(name: name) }
+                if let name = note.project {
+                    ProjectPlate(name: name, size: 18)
+                } else {
+                    Image(systemName: "square.grid.2x2").foregroundStyle(.secondary)
+                }
             } control: {
                 PopUp(
                     label: localized("Project"),
@@ -533,7 +539,7 @@ struct TaskCard: View {
             Label {
                 Text(title).foregroundStyle(.secondary)
             } icon: {
-                icon()
+                icon().frame(width: 18)
             }
             .font(.callout.weight(.medium))
             control()

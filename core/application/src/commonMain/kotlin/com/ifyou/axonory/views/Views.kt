@@ -57,16 +57,6 @@ class InboxRow(note: KnowledgeNote) {
 /** Notes of a project that lie in one folder, by what they call themselves. */
 class NoteGroup(val folder: String, val notes: List<KnowledgeNote>)
 
-/**
- * Which of [count] tints a project has. Both apps give it the same one, whatever the case and the Unicode form of its name.
- * The hash of a string is not the same on every platform, so it is worked out here.
- */
-fun projectShade(project: String, count: Int): Int {
-    val hash = nfc(project).lowercase().fold(0) { hash, char -> 31 * hash + char.code }
-    // The low bits alone tell little about a short name.
-    return (hash xor (hash ushr 20)).mod(count)
-}
-
 /** Tasks that are still to be done, and notes. */
 class Extent(val open: Int, val notes: Int)
 
@@ -254,6 +244,7 @@ class Backlog internal constructor(private val all: Overview, selected: String?,
     }
     val openTasks: List<TaskRow>
     val doneTasks: List<TaskRow>
+    val totalTasks: Int get() = openTasks.size + doneTasks.size
 
     init {
         val open = mutableListOf<TaskRow>()

@@ -19,9 +19,7 @@ import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -32,7 +30,7 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.isSpecified
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -45,7 +43,7 @@ import androidx.compose.ui.unit.dp
 
 /**
  * One line of a form. The fill shows the field, and a ring shows the focus or a mistake.
- * [hint] stands below the field. With [isError] it says what is wrong, and TalkBack reads it when it appears.
+ * [hint] stands below the field outside the ring. With [isError] it says what is wrong, and TalkBack reads it when it appears.
  */
 @Composable
 public fun Field(
@@ -53,21 +51,22 @@ public fun Field(
     onValueChange: (String) -> Unit,
     label: String,
     modifier: Modifier = Modifier,
+    fieldModifier: Modifier = Modifier,
     enabled: Boolean = true,
     readOnly: Boolean = false,
     hint: String? = null,
     isError: Boolean = false,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
-): Unit = FieldFrame(hint, isError) { frame, supporting, source, shape, colors ->
+): Unit = FieldFrame(modifier, fieldModifier, hint, isError) { target, source, shape, colors ->
     TextField(
         value,
         onValueChange,
-        modifier.fillMaxWidth().then(frame),
+        target,
         enabled = enabled,
         readOnly = readOnly,
         label = { Text(label) },
-        supportingText = supporting,
+        supportingText = null,
         isError = isError,
         keyboardOptions = keyboardOptions,
         keyboardActions = keyboardActions,
@@ -85,21 +84,22 @@ public fun Field(
     onValueChange: (TextFieldValue) -> Unit,
     label: String,
     modifier: Modifier = Modifier,
+    fieldModifier: Modifier = Modifier,
     enabled: Boolean = true,
     readOnly: Boolean = false,
     hint: String? = null,
     isError: Boolean = false,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
-): Unit = FieldFrame(hint, isError) { frame, supporting, source, shape, colors ->
+): Unit = FieldFrame(modifier, fieldModifier, hint, isError) { target, source, shape, colors ->
     TextField(
         value,
         onValueChange,
-        modifier.fillMaxWidth().then(frame),
+        target,
         enabled = enabled,
         readOnly = readOnly,
         label = { Text(label) },
-        supportingText = supporting,
+        supportingText = null,
         isError = isError,
         keyboardOptions = keyboardOptions,
         keyboardActions = keyboardActions,
@@ -111,15 +111,21 @@ public fun Field(
 }
 
 @Composable
-private fun Hint(text: String, isError: Boolean, modifier: Modifier) =
-    Text(text, if (isError) modifier.semantics { liveRegion = LiveRegionMode.Polite } else modifier)
+private fun Hint(text: String, isError: Boolean, modifier: Modifier) = Text(
+    text,
+    if (isError) modifier.semantics { liveRegion = LiveRegionMode.Polite } else modifier,
+    color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+    style = MaterialTheme.typography.bodySmall,
+)
 
-/** What both fields share: the fill without a line under it, and the ring around it. */
+/** What both fields share: the fill without a line under it, the ring strictly around the TextField, and the hint below. */
 @Composable
 private fun FieldFrame(
+    modifier: Modifier,
+    fieldModifier: Modifier,
     hint: String?,
     isError: Boolean,
-    content: @Composable (Modifier, (@Composable () -> Unit)?, MutableInteractionSource, Shape, TextFieldColors) -> Unit,
+    content: @Composable (Modifier, MutableInteractionSource, Shape, TextFieldColors) -> Unit,
 ) {
     val shape = MaterialTheme.shapes.medium
     val fill = MaterialTheme.colorScheme.surfaceContainerLow
@@ -140,29 +146,24 @@ private fun FieldFrame(
         disabledIndicatorColor = Color.Transparent,
         errorIndicatorColor = Color.Transparent,
     )
-    var hintHeight by remember { mutableIntStateOf(0) }
-    val supporting: (@Composable () -> Unit)? = hint?.let {
-        { Hint(it, isError, Modifier.onSizeChanged { size -> hintHeight = size.height }) }
+    Column(modifier.fillMaxWidth()) {
+        content(Modifier.fillMaxWidth().then(fieldModifier).fieldRing(ring, shape), source, shape, colors)
+        if (hint != null) Hint(hint, isError, Modifier.padding(start = Space.l, end = Space.l, top = Space.xs))
     }
-    content(Modifier.fieldRing(ring, shape) { if (hint == null) 0 else hintHeight }, supporting, source, shape, colors)
 }
 
-/** The hint lies below the fill and outside the ring. The fill grows with the letters, so the ring is as high as all but the hint. */
-private fun Modifier.fieldRing(color: Color, shape: Shape, hintHeight: () -> Int) = drawWithContent {
+private fun Modifier.fieldRing(color: Color, shape: Shape) = drawWithContent {
     drawContent()
     if (color.isSpecified && color != Color.Transparent) {
         val width = 2.dp.toPx()
-        val hint = hintHeight()
-        val height = size.height - if (hint == 0) 0f else hint + HINT_GAP.toPx()
-        val inner = Size(size.width - width, height - width)
-        translate(width / 2, width / 2) {
-            drawOutline(shape.createOutline(inner, layoutDirection, this), color, style = Stroke(width))
+        if (size.width > width && size.height > width) {
+            val inner = Size(size.width - width, size.height - width)
+            translate(width / 2, width / 2) {
+                drawOutline(shape.createOutline(inner, layoutDirection, this), color, style = Stroke(width))
+            }
         }
     }
 }
-
-/** What Material leaves between a field and its hint. */
-private val HINT_GAP = 4.dp
 
 /** A field whose value is chosen elsewhere: in a sheet or on another page. */
 @Composable
@@ -172,13 +173,14 @@ public fun ChoiceField(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    /** A bar has the colour of a field, so a field on a bar needs another one. */
+    /** Card-colored containers can supply an alternate fill so the field stays distinct from its surface. */
     color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     leading: (@Composable () -> Unit)? = null,
     trailing: @Composable () -> Unit,
 ) {
     val content = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else DISABLED)
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else DISABLED)
+    val maxLines = if (LocalDensity.current.fontScale > 1.3f) 2 else 1
     Surface(onClick, modifier.semantics { role = Role.Button }, enabled, MaterialTheme.shapes.medium, color, content) {
         Row(
             Modifier.heightIn(min = TextFieldDefaults.MinHeight).padding(horizontal = Space.l, vertical = Space.s),
@@ -188,7 +190,7 @@ public fun ChoiceField(
             leading?.invoke()
             Column(Modifier.weight(1f)) {
                 Text(label, color = quiet, style = MaterialTheme.typography.bodySmall)
-                Text(value, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+                Text(value, maxLines = maxLines, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
             }
             trailing()
         }
@@ -207,7 +209,7 @@ internal fun FieldsPreview() {
             Column(Modifier.padding(Space.l), verticalArrangement = Arrangement.spacedBy(Space.m)) {
                 Field("Call the nursery", {}, "Title")
                 Field("Call: the nursery", {}, "File name", hint = "The name has a symbol that files cannot have", isError = true)
-                ChoiceField("Project", "Garden", {}, leading = { ProjectPlate("Garden", key = 1) }) { Text("›") }
+                ChoiceField("Project", "Garden", {}, leading = { ProjectPlate("G", ProjectTone.PLUM) }) { Text("›") }
             }
         }
     }

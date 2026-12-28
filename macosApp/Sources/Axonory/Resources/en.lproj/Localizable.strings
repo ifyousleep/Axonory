@@ -107,7 +107,6 @@
 "Disconnect “%@”…" = "Disconnect “%@”…";
 "Delete" = "Delete";
 "Delete “%@”…" = "Delete “%@”…";
-"Open tasks" = "Open";
 "Entries: %d" = "Entries: %d";
 "Cancel" = "Cancel";
 "Close" = "Close";
@@ -135,7 +134,6 @@
 "Unread" = "Unread";
 "Reading" = "Reading";
 "Reading…" = "Reading…";
-"No entries" = "No entries";
 "Please wait…" = "Please wait…";
 "Demo mode. To work with tasks, create a sample vault or import a folder." = "Demo mode. To work with tasks, create a sample vault or import a folder.";
 "No tasks in this project yet" = "No tasks in this project yet";

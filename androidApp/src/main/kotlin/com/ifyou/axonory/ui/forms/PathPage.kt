@@ -80,7 +80,7 @@ internal fun PathPage(
                 state.path,
                 type,
                 stringResource(R.string.form_path_label),
-                Modifier.focusRequester(focus),
+                fieldModifier = Modifier.focusRequester(focus),
                 readOnly = !writable,
                 hint = problem,
                 isError = problem != null,

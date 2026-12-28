@@ -12,7 +12,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -20,6 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
+import com.ifyou.axonory.designsystem.Field
 import com.ifyou.axonory.designsystem.Panel
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.aboveBar
@@ -49,13 +49,12 @@ internal fun NewVaultScreen(name: String, copy: Boolean, busy: Boolean, change: 
             Modifier.widthIn(max = 580.dp).verticalScroll(rememberScrollState()).padding(Space.l),
             Arrangement.spacedBy(Space.l),
         ) {
-            OutlinedTextField(
-                name, change, Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.vault_name_label)) },
-                singleLine = true,
-                shape = MaterialTheme.shapes.medium,
+            Field(
+                name,
+                change,
+                stringResource(R.string.vault_name_label),
+                hint = problem,
                 isError = problem != null,
-                supportingText = { problem?.let { Text(it) } },
                 keyboardOptions = proseKeyboard.copy(imeAction = ImeAction.Next),
                 keyboardActions = KeyboardActions { if (ready) choose() },
             )

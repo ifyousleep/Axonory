@@ -29,9 +29,7 @@ struct Shell: View {
         if editor.session.failure != nil, !editor.session.showsFiles { return localized("Unread") }
         if editor.session.reading != nil, !editor.session.showsFiles, editor.session.place?.route != .trash { return localized("Reading") }
         switch editor.session.place?.route {
-        case .inbox:
-            return editor.session.lists.inbox.isEmpty
-                ? localized("No entries") : TextsKt.waitingCount(n: Int32(editor.session.lists.inbox.count))
+        case .inbox: return TextsKt.waitingCount(n: Int32(editor.session.lists.inbox.count))
         case .problems: return localized("Notes: %d", editor.session.lists.problems.count)
         case .trash: return localized("Entries: %d", editor.session.trash?.count ?? 0)
         case .project:

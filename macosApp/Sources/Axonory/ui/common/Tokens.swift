@@ -26,6 +26,8 @@ enum TextRole {
     case title
     /// A part of a screen.
     case section
+    case heading
+    case subheading
     case row
     case reading
     case caption
@@ -39,6 +41,8 @@ enum TextRole {
         case .screen: .largeTitle.weight(.semibold)
         case .title: .title.weight(.semibold)
         case .section: .headline
+        case .heading: .title3.weight(.semibold)
+        case .subheading: .system(size: Self.readingSize, weight: .semibold)
         case .row: .body.weight(.medium)
         case .reading: .system(size: Self.readingSize)
         case .caption: .callout

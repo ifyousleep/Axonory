@@ -63,7 +63,12 @@ internal fun FilterBar(controls: BacklogControls, rows: BacklogRows) {
     val levels = Priority.entries.associateWith { "${it.token} · ${stringResource(it.captionRes)}" }
     var showStatus by remember { mutableStateOf(false) }
     var showPriority by remember { mutableStateOf(false) }
-    FlowRow(inset, Arrangement.spacedBy(Space.s), itemVerticalAlignment = Alignment.CenterVertically) {
+    FlowRow(
+        inset,
+        Arrangement.spacedBy(Space.s),
+        Arrangement.spacedBy(Space.s),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
         ChoicePill(
             statuses[filters.status] ?: status,
             filters.status != null,
