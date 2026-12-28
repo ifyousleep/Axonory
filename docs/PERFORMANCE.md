@@ -105,7 +105,7 @@ Single `ChangeStatus` / `ChangePriority` on a warm vault (backup slots `.0`/`.1`
 | `rename with links` | — | 181.9 / 251.9 |
 | `take the rename back` | — | 179.1 / 249.6 |
 
-The last five steps are new and work on a note with three incoming links. Opening, saving, triage and the lists do not compute links or views. `capture a thought` was 1 to 6 ms slower in five of six pairs, less than one run differs from the next. What is new for them is the search for Markdown links while a changed note is read.
+The last five steps are new and work on a note with three incoming links. Opening, saving, triage and the lists do not compute links or views. What is new for them is the search for Markdown links while a changed note is read. `capture a thought` was 1 to 6 ms slower in five of the six pairs. Runs of one version differ by up to 8 ms, so this may be noise.
 
 A full reading alone, 12 times in a row, takes 390 ms before and 340 ms after (medians of six runs in turns). Links are looked for with a plain search now, and a regular expression only checks what it finds. This pays for the search of Markdown links and of literal text. `KnowledgeScaleTest` renames a note with 20 incoming links among 10,000. The plan reads at most these 20 notes, and exactly 21 files differ afterwards.
 
