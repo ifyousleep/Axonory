@@ -1,5 +1,7 @@
 package com.ifyou.axonory.ui.inbox
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ButtonDefaults
@@ -14,14 +16,25 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Space
+import com.ifyou.axonory.designsystem.aboveBar
 import com.ifyou.axonory.texts.filedText
 import com.ifyou.axonory.texts.returnedText
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.window.Relocated
+
+/** Keep the notice above the primary action on the page. */
+@Composable
+internal fun BoxScope.PageInboxNotices(editor: Editor) {
+    Box(Modifier.align(Alignment.BottomCenter).aboveBar().padding(bottom = 84.dp)) {
+        InboxNotices(editor, editor.session.captured)
+    }
+}
 
 /** What has just happened to a thought. The notice leads to what it has become, or takes that back. */
 @Composable

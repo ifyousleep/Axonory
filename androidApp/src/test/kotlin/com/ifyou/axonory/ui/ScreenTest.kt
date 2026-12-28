@@ -302,6 +302,63 @@ class ScreenTest {
         settle()
     }
 
+    @Test fun captureFromScrolledBacklogKeepsTheSameRowInPlace() {
+        fill(60)
+        val list = rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Row", substring = true)))
+        list.performScrollToNode(hasText("Row 0030"))
+        fun top() = rule.onNode(hasText("Row 0030") and hasClickAction()).getUnclippedBoundsInRoot().top
+        val before = top()
+        val project = editor.session.place
+        val count = editor.session.board!!.inbox.size
+        button("New thought").performClick()
+        val thought = rule.onNodeWithContentDescription("Thought")
+        thought.checkKeyboard(sentences = true, multiline = true)
+        thought.performTextInput("Check seedlings")
+        tap("Add to Inbox")
+        assertNull(editor.inbox.thought)
+        assertEquals(count + 1, editor.session.board!!.inbox.size)
+        assertEquals(project, editor.session.place)
+        assertEquals(before.value, top().value, 2f)
+        rule.onNodeWithText("Added to Inbox").assertIsDisplayed()
+    }
+
+    @Test fun captureBackRevealsTheSameNotesTab() {
+        openProject()
+        tap("Notes · 0")
+        button("New thought").performClick()
+        rule.waitForIdle()
+        swipe()
+        rule.onNodeWithText("Forest.md").assertExists()
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertNull(editor.inbox.thought)
+        rule.onNodeWithText("Forest.md").assertIsDisplayed()
+    }
+
+    @Test fun cancelledCaptureBackKeepsTheThoughtAboveItsCard() {
+        openProject()
+        tap("Plant cedar")
+        val card = editor.session.place
+        button("New thought").performClick()
+        rule.waitForIdle()
+        swipe()
+        rule.onNodeWithText("Close task").assertExists()
+        rule.runOnIdle { back.dispatchOnBackCancelled() }
+        settle()
+        rule.onNodeWithContentDescription("Thought").performTextInput("Check soil")
+        rule.runOnIdle { back.onBackPressed() }
+        rule.waitForIdle()
+        tap("Stay")
+        assertEquals("Check soil", editor.inbox.input.text.toString())
+        tap("Add to Inbox")
+        assertEquals(card, editor.session.place)
+        rule.onNodeWithText("Close task").assertIsDisplayed()
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        rule.onNodeWithText("Plant cedar").assertIsDisplayed()
+        rule.onNodeWithText("Close task").assertDoesNotExist()
+    }
+
     @Test fun listStaysWhereItIsWhenItsFirstRowGoes() {
         fill(60)
         val list = rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Row", substring = true)))
@@ -729,6 +786,96 @@ class ScreenTest {
             rule.onNodeWithText("They promised to share cherry cuttings.", substring = true).assertExists()
         }
         assertTrue(editor.session.board!!.inbox.none { it.expected.noteId == id })
+    }
+
+    private fun openFilesFromMenu() {
+        rule.onNodeWithContentDescription("Choose vault").performClick()
+        rule.waitForIdle()
+        tap("Files")
+        assertEquals(Area.FILES, editor.session.area)
+    }
+
+    @Config(sdk = [34])
+    @Test
+    fun filesFromProjectsReturnToProjectsOnSystemBack() {
+        openExample()
+        tap("Projects")
+        val projects = editor.session.place
+        openFilesFromMenu()
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertEquals(projects, editor.session.place)
+        rule.onNodeWithText("Garden").assertIsDisplayed()
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertEquals(Area.INBOX, editor.session.area)
+        openFilesFromMenu()
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertEquals(Area.INBOX, editor.session.area)
+    }
+
+    @Test fun filesFromProjectsKeepTheirOriginThroughEditorAndTrash() {
+        openExample()
+        tap("Projects")
+        val projects = editor.session.place
+        openFilesFromMenu()
+        rule.runOnIdle { editor.navigator.browse("Forest") }
+        settle()
+        val folderPlace = editor.session.place
+        rule.runOnIdle { editor.navigator.open("Forest/Plan.md") }
+        settle()
+        swipe()
+        rule.runOnIdle { back.dispatchOnBackCancelled() }
+        settle()
+        assertEquals("Forest/Plan.md", editor.notes.document?.id?.path)
+        swipe()
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertEquals(folderPlace, editor.session.place)
+        rule.runOnIdle { editor.navigator.openTrash() }
+        settle()
+        swipe()
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertEquals(folderPlace, editor.session.place)
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertEquals(Area.FILES, editor.session.area)
+        assertEquals("", editor.session.folder)
+        swipe()
+        rule.runOnIdle { back.dispatchOnBackCancelled() }
+        settle()
+        assertEquals(Area.FILES, editor.session.area)
+        swipe()
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertEquals(projects, editor.session.place)
+    }
+
+    @Test fun trashBackCanBeCancelledThenReturnsToTheSameFolder() {
+        openExample()
+        rule.runOnIdle { editor.navigator.browse("Forest") }
+        settle()
+        val folderPlace = editor.session.place
+        rule.runOnIdle { editor.navigator.openTrash() }
+        settle()
+        swipe()
+        rule.runOnIdle { back.dispatchOnBackCancelled() }
+        settle()
+        rule.onNodeWithText("Trash is empty.").assertIsDisplayed()
+        swipe()
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertEquals(folderPlace, editor.session.place)
+        assertEquals("Forest", editor.session.folder)
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertEquals(Area.FILES, editor.session.area)
+        assertEquals("", editor.session.folder)
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertEquals(Area.INBOX, editor.session.area)
     }
 
     @Test fun trashStaysWholeWhileItGoesAway() {

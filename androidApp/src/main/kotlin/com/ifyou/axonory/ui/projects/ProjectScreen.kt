@@ -26,6 +26,7 @@ import com.ifyou.axonory.ui.Unread
 import com.ifyou.axonory.ui.common.CardMenu
 import com.ifyou.axonory.ui.common.MessageBanner
 import com.ifyou.axonory.ui.common.ScreenTopBar
+import com.ifyou.axonory.ui.inbox.CaptureButton
 import com.ifyou.axonory.ui.projectListKey
 import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.views.Backlog
@@ -73,6 +74,7 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder, project: 
             enabled = enabled,
             heading = false,
             actions = {
+                if (project != null && editor.session.own != null) CaptureButton(enabled, editor.inbox::startThought)
                 val description = project?.let { board?.description(it) }
                 if (description != null) {
                     CardMenu(
