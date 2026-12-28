@@ -302,6 +302,74 @@ class ScreenTest {
         settle()
     }
 
+    @Test fun doneGroupAndStatusFollowReopenAndUndo() {
+        openProject()
+        val heading = rule.onNodeWithText("Done · 1")
+        assertEquals("Collapsed", heading.state())
+        rule.onNodeWithText("Buy seeds").assertDoesNotExist()
+        heading.performClick()
+        assertEquals("Expanded", heading.state())
+        heading.performClick()
+        tap("Status")
+        tap("Done")
+        rule.onNodeWithText("Open · 2").assertDoesNotExist()
+        button("Reopen task: Buy seeds").performClick()
+        settle()
+        heading.assertDoesNotExist()
+        rule.onNodeWithText("Tasks · 0 of 3").assertIsDisplayed()
+        tap("Undo")
+        rule.onNodeWithText("Tasks · 1 of 3").assertIsDisplayed()
+        button("Reopen task: Buy seeds").assertIsDisplayed()
+    }
+
+    @Test fun filteredPriorityCanDisappearAndReturn() {
+        openProject()
+        tap("Priority")
+        tap("P1 · High")
+        button("Change priority: Plant cedar").performClick()
+        tap("No priority")
+        rule.onNodeWithText("No tasks match these filters.").assertIsDisplayed()
+        tap("Undo")
+        button("Close task: Plant cedar").performClick()
+        settle()
+        rule.onNodeWithText("Done · 1").assertIsDisplayed()
+        rule.onNodeWithText("Plant cedar").assertDoesNotExist()
+        tap("Undo")
+        rule.onNodeWithText("Plant cedar").assertIsDisplayed()
+    }
+
+    @Test fun filtersWrapAndResetAtDoubleFontScale() {
+        openProject()
+        scale = 2f
+        rule.waitForIdle()
+        tap("Status")
+        tap("Blocked")
+        tap("Priority")
+        tap("No priority")
+        rule.onNodeWithText("Tasks · 0 of 3").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Reset").performScrollTo().performClick()
+        rule.onNodeWithText("Tasks · 3 of 3").assertIsDisplayed()
+        rule.onNodeWithText("Reset").assertDoesNotExist()
+    }
+
+    @Test fun filteredListKeepsPositionWhenReturningFromTask() {
+        fill(60)
+        tap("Priority")
+        tap("P2 · Medium")
+        val list = rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Row", substring = true)))
+        list.performScrollToNode(hasText("Row 0030"))
+        val row = rule.onNode(hasText("Row 0030") and hasClickAction())
+        val top = row.getUnclippedBoundsInRoot().top
+        row.performClick()
+        settle()
+        rule.onNodeWithText("Close task").assertExists()
+        rule.runOnIdle { editor.navigator.back() }
+        settle()
+        assertEquals(top.value, row.getUnclippedBoundsInRoot().top.value, 2f)
+        list.performScrollToNode(hasText("Reset"))
+        rule.onNodeWithText("Tasks · 61 of 63").assertExists()
+    }
+
     @Test fun captureFromScrolledBacklogKeepsTheSameRowInPlace() {
         fill(60)
         val list = rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Row", substring = true)))

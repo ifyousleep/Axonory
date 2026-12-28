@@ -229,6 +229,12 @@
     <string name="backlog_priority_set">%1$s приоритет: %2$s</string>
     <string name="backlog_priority_cleared">Приоритет убран: %1$s</string>
     <string name="backlog_draft_locked">У задачи есть несохранённая правка. Откройте задачу, чтобы сначала сохранить или отменить её.</string>
+    <string name="backlog_all">Все</string>
+    <string name="backlog_reset">Сбросить</string>
+    <string name="backlog_count">Задач · %1$d из %2$d</string>
+    <string name="backlog_expanded">Развёрнуто</string>
+    <string name="backlog_collapsed">Свёрнуто</string>
+    <string name="backlog_no_matches">Нет задач с такими фильтрами.</string>
     <string name="projects_no_tasks">Здесь пока нет задач.</string>
     <string name="picker_empty">Сначала создайте проект с единственным описанием.</string>
     <string name="picker_new_project">Новый проект…</string>

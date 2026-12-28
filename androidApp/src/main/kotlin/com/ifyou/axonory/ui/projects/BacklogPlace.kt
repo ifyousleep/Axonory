@@ -25,14 +25,21 @@ import kotlinx.coroutines.launch
 internal const val TABS = "/tabs"
 
 /** The keys of everything in the list from top to bottom, in the order of BacklogPage. */
-internal fun backlogKeys(board: Backlog): List<String> = buildList {
+internal fun backlogKeys(board: Backlog, rows: BacklogRows, expanded: Boolean): List<String> = buildList {
     add("/title")
     add(TABS)
     if (board.destination == null) add("/hint")
-    add("/heading/open")
-    board.openTasks.forEach { add(it.note.version.noteId) }
-    add("/heading/done")
-    board.doneTasks.forEach { add(it.note.version.noteId) }
+    if (rows.total > 0) add("/filters")
+    if (rows.open.isNotEmpty()) {
+        add("/heading/open")
+        rows.open.forEach { add(it.note.version.noteId) }
+    }
+    if (rows.done.isNotEmpty()) {
+        add("/heading/done")
+        if (expanded) rows.done.forEach { add(it.note.version.noteId) }
+    }
+    if (rows.count == 0) add("/empty")
+    add("/end")
 }
 
 /**
@@ -106,9 +113,10 @@ internal class BacklogPlace(val list: LazyListState, private val scope: Coroutin
     /** Once the last change is confirmed, the focus goes to where the user goes on. A refused one leaves its row in place. */
     suspend fun settle(pending: Set<String>) {
         val done = step?.takeIf { it.id !in pending } ?: return
-        if (keys.getOrNull(keys.indexOf(done.id) + 1) != done.after) {
+        val index = keys.indexOf(done.id)
+        if (index < 0 || done.from < 0 || keys.getOrNull(index + 1) != done.after) {
             withFrameNanos {} // the rows get their new places
-            val name = if (done.back) done.id else done.next
+            val name = (if (done.back) done.id else done.next)?.takeIf { it in keys }
             returning = Returning(name, name.takeIf { done.back }) { returning = Returning() }
         }
         step = null // the effect that runs this starts anew, so it comes last
@@ -119,12 +127,12 @@ internal class BacklogPlace(val list: LazyListState, private val scope: Coroutin
 }
 
 @Composable
-internal fun rememberBacklogPlace(board: Backlog, pending: Set<String>): BacklogPlace {
+internal fun rememberBacklogPlace(board: Backlog, rows: BacklogRows, expanded: Boolean, pending: Set<String>): BacklogPlace {
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val doubleTap = LocalViewConfiguration.current.doubleTapTimeoutMillis
     val place = remember(list, scope, doubleTap) { BacklogPlace(list, scope, doubleTap) }
-    val keys = remember(board) { backlogKeys(board) }
+    val keys = remember(board, rows, expanded) { backlogKeys(board, rows, expanded) }
     SideEffect { place.update(keys, pending) }
     LaunchedEffect(place, keys, pending, place.awaited) { place.settle(pending) }
     ReturnFocus(

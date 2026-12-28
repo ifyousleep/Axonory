@@ -52,7 +52,10 @@ internal fun BacklogPage(
         (board.openTasks + board.doneTasks).map { it.note.displayTitle }
             .groupingBy { it }.eachCount().filterValues { it > 1 }.keys
     }
-    val place = rememberBacklogPlace(board, pending.keys)
+    val filters = rememberBacklogFilters()
+    val result = remember(board, filters.status, filters.priority) { BacklogRows(board, filters.status, filters.priority) }
+    val expanded = filters.expanded
+    val place = rememberBacklogPlace(board, result, expanded, pending.keys)
     val editable = live && (enabled || pending.isNotEmpty())
     var choosing by rememberSaveable { mutableStateOf<String?>(null) }
     choosing?.let { board.note(it) }?.let { note ->
@@ -72,8 +75,8 @@ internal fun BacklogPage(
             verticalArrangement = Arrangement.spacedBy(Space.joint),
         ) {
             projectHead(board, project, notes = false, enabled, actions)
-            fun group(keyPrefix: String, titleRes: Int, rows: List<TaskRow>) {
-                item(key = "/heading/$keyPrefix", contentType = "heading") { Heading("${stringResource(titleRes)} · ${rows.size}") }
+            if (result.total > 0) item(key = "/filters") { FilterBar(filters, result) }
+            fun tasks(rows: List<TaskRow>) {
                 itemsIndexed(rows, key = { _, row -> row.note.version.noteId }, contentType = { _, _ -> "task" }) { index, row ->
                     val note = row.note
                     val id = note.version.noteId
@@ -97,11 +100,20 @@ internal fun BacklogPage(
                     )
                 }
             }
-            group("open", R.string.projects_group_open, board.openTasks)
-            group("done", R.string.projects_group_done, board.doneTasks)
-            if (board.openTasks.isEmpty() && board.doneTasks.isEmpty()) {
+            if (result.open.isNotEmpty()) {
+                item(key = "/heading/open") { Heading("${stringResource(R.string.projects_group_open)} · ${result.open.size}") }
+                tasks(result.open)
+            }
+            if (result.done.isNotEmpty()) {
+                item(key = "/heading/done") {
+                    DoneHeading("${stringResource(R.string.projects_group_done)} · ${result.done.size}", filters)
+                }
+                if (expanded) tasks(result.done)
+            }
+            if (result.count == 0) {
                 item(key = "/empty", contentType = "empty") {
-                    EmptyState(R.drawable.projects, stringResource(R.string.projects_no_tasks))
+                    val message = if (result.total == 0) R.string.projects_no_tasks else R.string.backlog_no_matches
+                    EmptyState(R.drawable.projects, stringResource(message))
                 }
             }
             end()
