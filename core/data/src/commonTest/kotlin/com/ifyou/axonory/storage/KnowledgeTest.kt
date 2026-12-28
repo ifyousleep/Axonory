@@ -151,6 +151,25 @@ class KnowledgeTest {
         }
     }
 
+    @Test fun onlyTheLineOfThePriorityGoes() {
+        fun drop(source: String, key: String = "priority") = parseHeader(source)!!.drop(source, key)
+        for (end in listOf("\n", "\r\n")) {
+            for (value in listOf("P1", "'P2'", "\"high\" # mine", "whatever")) {
+                val rest = listOf("\uFEFF---$end", "type: task$end# above$end", "tags:$end- a$end---${end}priority: P1$end")
+                val source = rest[0] + rest[1] + "priority: $value$end" + rest[2]
+                assertEquals(rest.joinToString(""), drop(source))
+            }
+        }
+        fun lines(vararg lines: String) = lines.joinToString("\n")
+        assertEquals(lines("---", "---", "текст"), drop(lines("---", "priority: P1", "---", "текст")))
+        // Other properties, values in several lines and a missing one.
+        assertNull(drop(lines("---", "status: open", "priority: P1", "---", ""), "status"))
+        assertNull(drop(lines("---", "priority: >-", "  P1", "---", "")))
+        assertNull(drop(lines("---", "priority:", "  P1: 1", "---", "")))
+        assertNull(drop(lines("---", "type: task", "---", "priority: P1", "")))
+        assertNull(drop(lines("priority: P1", "")))
+    }
+
     @Test fun changesLeaveForeignPropertiesAsTheyWere() {
         val card = "---\nтеги:\n- дом\ntype: task\ntitle: >-\n  длинное\n  название\n" +
             "письмо: |\n  status: open\n\ndue: null\nup: [[Лес]]\nstatus: open\n---\nтекст"

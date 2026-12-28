@@ -69,21 +69,21 @@ internal class MarkdownStore(
     }
 
     // Validate each scalar against the preceding patch, then publish the whole document once.
-    override fun change(note: KnowledgeNote, fields: Map<NoteField, String>): Written {
+    override fun change(note: KnowledgeNote, fields: Map<NoteField, String?>): Written {
         var patched: String? = null
         val result = revisions.replace(note.version) { source -> patch(source, note, fields).also { patched = it } }
         return result.written(patched)
     }
 
-    override fun accepts(note: KnowledgeNote, fields: Map<NoteField, String>) =
+    override fun accepts(note: KnowledgeNote, fields: Map<NoteField, String?>) =
         revisions.disk(note.version)?.text?.let { patch(it, note, fields) }.let { it != null && it.encodeToByteArray().size <= NOTE_LIMIT }
 
-    private fun patch(source: String, note: KnowledgeNote, fields: Map<NoteField, String>): String? {
+    private fun patch(source: String, note: KnowledgeNote, fields: Map<NoteField, String?>): String? {
         val header = parseHeader(source)?.takeIf { it.values == note.properties } ?: return null
         var text = source
         for ((field, target) in fields) {
             val current = if (text == source) header else parseHeader(text) ?: return null
-            text = current.patch(text, field.key, target) ?: return null
+            text = (if (target == null) current.drop(text, field.key) else current.patch(text, field.key, target)) ?: return null
         }
         return text
     }

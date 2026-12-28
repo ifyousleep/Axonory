@@ -191,6 +191,7 @@
     <string name="priority_high">Высокий</string>
     <string name="priority_medium">Средний</string>
     <string name="priority_low">Низкий</string>
+    <string name="priority_none">Без приоритета</string>
     <string name="priority_high_spoken">высокий приоритет</string>
     <string name="priority_medium_spoken">средний приоритет</string>
     <string name="priority_low_spoken">низкий приоритет</string>
@@ -220,6 +221,14 @@
     <string name="projects_open_task_cd">Открыть задачу</string>
     <string name="projects_group_open">Открытые</string>
     <string name="projects_group_done">Готово</string>
+    <string name="backlog_close_cd">Закрыть задачу: %1$s</string>
+    <string name="backlog_reopen_cd">Вернуть в открытые: %1$s</string>
+    <string name="backlog_priority_cd">Изменить приоритет: %1$s</string>
+    <string name="backlog_closed">Задача закрыта: %1$s</string>
+    <string name="backlog_reopened">Задача снова открыта: %1$s</string>
+    <string name="backlog_priority_set">%1$s приоритет: %2$s</string>
+    <string name="backlog_priority_cleared">Приоритет убран: %1$s</string>
+    <string name="backlog_draft_locked">У задачи есть несохранённая правка. Откройте задачу, чтобы сначала сохранить или отменить её.</string>
     <string name="projects_no_tasks">Здесь пока нет задач.</string>
     <string name="picker_empty">Сначала создайте проект с единственным описанием.</string>
     <string name="picker_new_project">Новый проект…</string>

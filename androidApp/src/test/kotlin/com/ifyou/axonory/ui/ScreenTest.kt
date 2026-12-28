@@ -13,7 +13,11 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -22,11 +26,14 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -36,11 +43,16 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.TestAppStrings
 import com.ifyou.axonory.designsystem.AxonoryTheme
 import com.ifyou.axonory.files.Demo
@@ -48,6 +60,7 @@ import com.ifyou.axonory.files.Vaults
 import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.files.open
 import com.ifyou.axonory.forms.FormKind
+import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.window.Area
 import com.ifyou.axonory.window.WindowIntent
 import org.junit.Assert.assertEquals
@@ -74,6 +87,7 @@ class ScreenTest {
     private val threads = Threads()
     private var scale by mutableFloatStateOf(1f)
     private lateinit var view: View
+    private lateinit var input: InputModeManager
     private lateinit var back: OnBackPressedDispatcher
     private lateinit var editor: Editor
 
@@ -91,6 +105,7 @@ class ScreenTest {
         )
         rule.setContent {
             view = LocalView.current
+            input = LocalInputModeManager.current
             back = requireNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
                 AxonoryTheme { Surface { VaultScreen(editor) } }
@@ -195,15 +210,171 @@ class ScreenTest {
         assertNull(editor.inbox.thought)
     }
 
-    @Test fun taskIsOneTargetAndClosesFromItsCard() {
+    private fun button(description: String) = rule.onNode(hasContentDescription(description) and hasClickAction())
+    private fun SemanticsNodeInteraction.state() = fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
+    private fun openTasks() = editor.session.board!!.openTasks.map { it.note.title }
+
+    @Test fun rowOpensTheCardBesideItsOwnTargets() {
         openProject()
         val row = rule.onNode(hasText("Plant cedar") and hasClickAction())
-        assertEquals(listOf("high priority"), row.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription))
         assertEquals("Open task", row.fetchSemanticsNode().config.getOrNull(SemanticsActions.OnClick)?.label)
+        assertEquals("Open", button("Close task: Plant cedar").state())
+        assertEquals("high priority", button("Change priority: Plant cedar").state())
+        for (part in listOf("Close task: Plant cedar", "Change priority: Plant cedar")) {
+            val bounds = button(part).getUnclippedBoundsInRoot()
+            assertTrue(bounds.right - bounds.left >= 48.dp && bounds.bottom - bounds.top >= 48.dp)
+        }
         row.performClick()
         settle()
         tap("Close task")
         rule.onNodeWithText("Reopen").assertIsDisplayed()
+    }
+
+    @Test fun taskClosesFromTheListAndComesBack() {
+        openProject()
+        val before = openTasks()
+        button("Close task: Plant cedar").performClick()
+        rule.waitForIdle()
+        assertEquals("Done, Saving…", button("Reopen task: Plant cedar").state())
+        settle()
+        assertNull(editor.session.task)
+        assertEquals(before - "Plant cedar", openTasks())
+        rule.onNodeWithText("Task closed: Plant cedar").assertIsDisplayed()
+        tap("Undo")
+        assertEquals(before, openTasks())
+        rule.onNodeWithText("Undo").assertDoesNotExist()
+        assertEquals("Open", button("Close task: Plant cedar").assertIsDisplayed().state())
+    }
+
+    @Test fun priorityChangesFromTheListAndCanBeTakenAway() {
+        openProject()
+        button("Change priority: Plant cedar").performClick()
+        tap("No priority")
+        assertEquals("no priority", button("Change priority: Plant cedar").state())
+        rule.onNodeWithText("Priority removed: Plant cedar").assertIsDisplayed()
+        tap("Undo")
+        assertEquals("high priority", button("Change priority: Plant cedar").state())
+        // The card offers the same.
+        tap("Plant cedar")
+        tap("P1")
+        tap("No priority")
+        rule.onNode(hasText("Not set") and hasClickAction()).assertIsDisplayed()
+    }
+
+    @Test fun rowWithUnsavedTextTellsWhyItStays() {
+        openProject()
+        val note = editor.session.board!!.openTasks.first { it.note.title == "Plant cedar" }.note
+        rule.runOnIdle {
+            assertTrue((editor.session.storage as WorkingBrowser).vault.read(note.path).document!!.checkpoint("half a thought"))
+            editor.session.send(WindowIntent.Reload)
+        }
+        settle()
+        assertEquals("Open, Has unsaved changes", button("Close task: Plant cedar").state())
+        for (part in listOf("Close task: Plant cedar", "Change priority: Plant cedar")) {
+            button(part).performClick()
+            settle()
+            rule.onNodeWithText("This task has unsaved changes. Open the task to save or discard them first.").assertIsDisplayed()
+            rule.runOnIdle { editor.showMessage("") }
+        }
+        assertEquals(note.version, editor.session.board!!.note(note.version.noteId)?.version)
+    }
+
+    private fun fill(count: Int) {
+        openProject()
+        rule.runOnIdle {
+            val vault = (editor.session.storage as WorkingBrowser).vault
+            repeat(count) {
+                val title = "Row ${it.toString().padStart(4, '0')}"
+                val text = listOf(
+                    "---",
+                    "type: task",
+                    "title: $title",
+                    "project: Forest",
+                    "status: open",
+                    "priority: P2",
+                    "---",
+                    "",
+                ).joinToString("\n")
+                assertEquals(Status.OK, vault.create("$title.md", text).status)
+            }
+            editor.session.send(WindowIntent.Reload)
+        }
+        settle()
+    }
+
+    @Test fun listStaysWhereItIsWhenItsFirstRowGoes() {
+        fill(60)
+        val list = rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Row", substring = true)))
+        list.performScrollToNode(hasText("Row 0030"))
+        val visible = (0 until 60).map { "Row ${it.toString().padStart(4, '0')}" }
+            .filter { rule.onAllNodes(hasText(it)).fetchSemanticsNodes().isNotEmpty() }
+        fun top(title: String) = rule.onNode(hasText(title) and hasClickAction()).getUnclippedBoundsInRoot().top
+        // The list holds on to the first of them. It is half under the tabs, so a click cannot be aimed at its middle.
+        for (title in visible.take(3)) {
+            val next = visible[visible.indexOf(title) + 1]
+            val place = top(title)
+            button("Close task: $title").performSemanticsAction(SemanticsActions.OnClick)
+            settle()
+            assertTrue(title !in openTasks())
+            assertEquals("$next after $title", place.value, top(next).value, 2f)
+            rule.mainClock.advanceTimeBy(1_000)
+        }
+        // The last one comes back into sight, below the tabs.
+        val last = visible[2]
+        tap("Undo")
+        assertTrue(last in openTasks())
+        val tabs = rule.onNodeWithText("Notes", substring = true).getUnclippedBoundsInRoot()
+        assertTrue(top(last) >= tabs.bottom)
+        rule.onNode(hasText(last) and hasClickAction()).assertIsDisplayed()
+    }
+
+    @Test fun secondHalfOfADoubleTapSparesTheNextRow() {
+        fill(5)
+        val before = openTasks()
+        val (first, second) = before
+        rule.mainClock.autoAdvance = false
+        button("Close task: $first").performClick()
+        rule.runOnUiThread { threads.settle() }
+        rule.mainClock.advanceTimeBy(50)
+        button("Close task: $second").performClick()
+        rule.runOnUiThread { threads.settle() }
+        rule.mainClock.advanceTimeBy(1_000)
+        assertEquals(before - first, openTasks())
+        button("Close task: $second").performClick()
+        rule.mainClock.autoAdvance = true
+        settle()
+        assertEquals(before - first - second, openTasks())
+    }
+
+    @Test fun rowsClosedOneAfterAnotherDoNotWaitForTheDisk() {
+        fill(5)
+        val before = openTasks()
+        val rows = listOf(before[0], before[2], before[3])
+        for (title in rows) {
+            button("Close task: $title").performClick()
+            rule.waitForIdle()
+        }
+        for (title in rows) assertEquals("Done, Saving…", button("Reopen task: $title").state())
+        settle()
+        assertEquals(before - rows.toSet(), openTasks())
+    }
+
+    @Test fun keyboardFocusGoesToTheNextRow() {
+        fill(5)
+        val (first, second) = openTasks()
+        rule.runOnIdle { assertTrue(input.requestInputMode(InputMode.Keyboard)) }
+        button("Close task: $first").requestFocus()
+        button("Close task: $first").performKeyInput { pressKey(Key.Enter) }
+        settle()
+        assertTrue(first !in openTasks())
+        println(
+            "DBG ${input.inputMode} ${rule.onAllNodes(
+                SemanticsMatcher.expectValue(SemanticsProperties.Focused, true),
+            ).fetchSemanticsNodes().map {
+                it.config
+            }}",
+        )
+        button("Close task: $second").assertIsFocused()
     }
 
     @Test fun unsavedTextIsMarkedAndGivenUpFromTheCard() {
@@ -291,7 +462,7 @@ class ScreenTest {
         settle()
         rule.onNodeWithText("Reopen").assertIsDisplayed()
         rule.onNode(hasText("P3") and hasClickAction()).assertIsDisplayed()
-        assertNull(editor.projects.pending)
+        assertTrue(editor.projects.pending.isEmpty())
         assertNull(
             rule.onNode(hasText("Reopen") and hasClickAction())
                 .fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),

@@ -289,7 +289,7 @@ class Workspace(private val store: NoteStore) {
         if (status != Status.OK) return WriteResult(status)
         val note = index?.get(command.expected.noteId)
         if (note?.version == command.expected && note.priority == command.target) return WriteResult(Status.FAILED)
-        return edit(command.expected, NoteField.PRIORITY, command.target.token)
+        return edit(command.expected, NoteField.PRIORITY, command.target?.token)
     }
 
     fun execute(command: ChangeStatus): StatusChangeResult {
@@ -300,15 +300,15 @@ class Workspace(private val store: NoteStore) {
         return StatusChangeResult(result.status, result.saved?.let { StatusChanged(command, checkNotNull(previous), it) })
     }
 
-    private fun KnowledgeNote.canEdit(field: NoteField, target: String): Boolean {
+    private fun KnowledgeNote.canEdit(field: NoteField, target: String?): Boolean {
         val fits = taskSnapshot != null || (field == NoteField.PROJECT && assignable)
-        val unchanged = property(field.key) == Property.Scalar(target)
+        val unchanged = property(field.key) == (target?.let { Property.Scalar(it) } ?: Property.Missing)
         val badPriority = field == NoteField.PRIORITY && priority == null && property(field.key) != Property.Missing
         val badProject = field == NoteField.PROJECT && oddProject
         return fits && !unchanged && !badPriority && !badProject
     }
 
-    private fun edit(expected: Version, field: NoteField, target: String): WriteResult {
+    private fun edit(expected: Version, field: NoteField, target: String?): WriteResult {
         val snapshot = index ?: return WriteResult(Status.FAILED)
         val note = snapshot.get(expected.noteId)
         if (note?.version != expected) return WriteResult(Status.CONFLICT)
@@ -317,7 +317,7 @@ class Workspace(private val store: NoteStore) {
         return replace(note, mapOf(field to target))
     }
 
-    private fun replace(note: KnowledgeNote, changes: Map<NoteField, String>) = finish(store.change(note, changes))
+    private fun replace(note: KnowledgeNote, changes: Map<NoteField, String?>) = finish(store.change(note, changes))
 
     private fun finish(result: Written): WriteResult {
         val note = result.note

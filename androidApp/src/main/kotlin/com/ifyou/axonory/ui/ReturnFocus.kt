@@ -7,6 +7,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalContext
@@ -17,10 +18,17 @@ import kotlinx.coroutines.flow.first
 
 /**
  * Back from a note or a folder continues at its row. Touch input without a screen reader shows no focus.
- * The place counts everything in the list, not only its rows.
+ * The place counts everything in the list, not only its rows. Above is the height of what covers the top of the list.
  */
 @Composable
-internal fun ReturnFocus(back: Returning, list: LazyListState, focus: FocusRequester, key: (String) -> Any, place: (String) -> Int?) {
+internal fun ReturnFocus(
+    back: Returning,
+    list: LazyListState,
+    focus: FocusRequester,
+    key: (String) -> Any,
+    above: () -> Int = { 0 },
+    place: (String) -> Int?,
+) {
     val name = back.origin
     val input = LocalInputModeManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -36,8 +44,12 @@ internal fun ReturnFocus(back: Returning, list: LazyListState, focus: FocusReque
         if (keys || name == back.revealed) {
             // A row outside the screen does not exist yet.
             val visible = snapshotFlow { list.layoutInfo.visibleItemsInfo }.first { it.isNotEmpty() }
-            if (visible.none { it.key == key(name) }) list.scrollToItem(row)
-            if (keys) focus.requestFocus()
+            val top = above()
+            if (visible.none { it.key == key(name) && (top == 0 || it.offset >= top) }) list.scrollToItem(row, -top)
+            if (keys) {
+                withFrameNanos {} // a row that is already on the screen gets the requester only now
+                focus.requestFocus()
+            }
         }
         back.done()
     }

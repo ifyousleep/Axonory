@@ -15,6 +15,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.ifyou.axonory.R
 import com.ifyou.axonory.forms.FormKind
+import com.ifyou.axonory.knowledge.KnowledgeNote
+import com.ifyou.axonory.knowledge.Priority
+import com.ifyou.axonory.knowledge.TaskStatus
 import com.ifyou.axonory.trash.TrashIntent
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.Lasting
@@ -26,6 +29,7 @@ import com.ifyou.axonory.ui.common.ScreenTopBar
 import com.ifyou.axonory.ui.projectListKey
 import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.views.Backlog
+import com.ifyou.axonory.window.Altered
 import com.ifyou.axonory.window.Route
 
 @Immutable
@@ -39,13 +43,19 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder, project: 
     val enabled = !LocalVisualBusy.current
     val back = editor.returning
     val drafts = editor.drafted
-    val actions = remember(editor) {
+    val draftLocked = stringResource(R.string.backlog_draft_locked)
+    val actions = remember(editor, draftLocked) {
         ProjectActions(
             prefer = navigator::prefer,
             openTask = navigator::openTask,
             openNote = navigator::open,
             propose = { kind, title -> if (!editor.busy) editor.forms.propose(kind, title) },
             askProject = { version -> if (!editor.busy) editor.projects.askProject(version) },
+            status = editor.projects::set,
+            priority = editor.projects::set,
+            explainDraft = { editor.showMessage(draftLocked) },
+            undo = editor.projects::undo,
+            finishAltered = navigator::finishAltered,
         )
     }
     val showNotes = if (place?.project == project) {
@@ -92,7 +102,16 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder, project: 
                             }
                         } else {
                             lists.SaveableStateProvider(projectListKey(project, notes = false)) {
-                                BacklogPage(state.board, project, interactive, actions, drafts)
+                                BacklogPage(
+                                    state.board,
+                                    project,
+                                    interactive,
+                                    actions,
+                                    drafts,
+                                    editor.projects.pending,
+                                    editor.session.altered,
+                                    live,
+                                )
                             }
                         }
                     }
@@ -112,4 +131,9 @@ internal class ProjectActions(
     val openNote: (path: String) -> Unit = {},
     val propose: (kind: FormKind, title: String) -> Unit = { _, _ -> },
     val askProject: (Version) -> Unit = {},
+    val status: (KnowledgeNote, TaskStatus) -> Unit = { _, _ -> },
+    val priority: (KnowledgeNote, Priority?) -> Unit = { _, _ -> },
+    val explainDraft: () -> Unit = {},
+    val undo: () -> Unit = {},
+    val finishAltered: (Altered) -> Unit = {},
 )

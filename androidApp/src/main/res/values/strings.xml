@@ -191,6 +191,7 @@
     <string name="priority_high">High</string>
     <string name="priority_medium">Medium</string>
     <string name="priority_low">Low</string>
+    <string name="priority_none">No priority</string>
     <string name="priority_high_spoken">high priority</string>
     <string name="priority_medium_spoken">medium priority</string>
     <string name="priority_low_spoken">low priority</string>
@@ -220,6 +221,14 @@
     <string name="projects_open_task_cd">Open task</string>
     <string name="projects_group_open">Open</string>
     <string name="projects_group_done">Done</string>
+    <string name="backlog_close_cd">Close task: %1$s</string>
+    <string name="backlog_reopen_cd">Reopen task: %1$s</string>
+    <string name="backlog_priority_cd">Change priority: %1$s</string>
+    <string name="backlog_closed">Task closed: %1$s</string>
+    <string name="backlog_reopened">Task reopened: %1$s</string>
+    <string name="backlog_priority_set">%1$s priority: %2$s</string>
+    <string name="backlog_priority_cleared">Priority removed: %1$s</string>
+    <string name="backlog_draft_locked">This task has unsaved changes. Open the task to save or discard them first.</string>
     <string name="projects_no_tasks">No tasks here yet.</string>
     <string name="picker_empty">Create a project with a single description first.</string>
     <string name="picker_new_project">New project…</string>

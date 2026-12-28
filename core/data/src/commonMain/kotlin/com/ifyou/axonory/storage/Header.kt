@@ -42,6 +42,13 @@ internal class Header(val values: Map<String, Property>, val body: Int, private 
         return changed.takeIf { parseHeader(it)?.values == values + (key to Property.Scalar(value)) }
     }
 
+    /** The line of the property goes as a whole. A value in several lines belongs to the user and stays. */
+    fun drop(source: String, key: String): String? {
+        val span = ranges[key]?.takeIf { key == "priority" } ?: return null
+        val changed = source.removeRange(source.lastIndexOf('\n', span.first) + 1, source.indexOf('\n', span.last) + 1)
+        return changed.takeIf { parseHeader(it)?.values == values - key }
+    }
+
     /** The text without a header follows its first one as it was, to the last sign. */
     private fun headed(source: String, start: Int, key: String, value: String): String? {
         val end = source.indexOf('\n')

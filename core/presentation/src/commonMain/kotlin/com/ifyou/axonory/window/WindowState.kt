@@ -32,6 +32,9 @@ class Blame(val id: String, val refusal: Problem?)
 /** A task or note that has just left the list, and its new project. Bare: the file had no properties before. */
 class Relocated(val id: String, val project: String, val task: Boolean, val bare: Boolean)
 
+/** A task that has just been changed from its list. Note is what the change has left, so nothing newer is ever taken back. */
+class Altered(val note: KnowledgeNote, val before: KnowledgeNote)
+
 /** The facts about an open vault. What reads and changes it stays with the steps of the window. */
 class Opened(
     /** Tells the vaults apart, the demo included. */
@@ -74,6 +77,8 @@ data class WindowState(
     val moved: Relocated? = null,
     /** The thought that has just been written down. */
     val captured: String? = null,
+    /** Gone as soon as the lists know a newer revision of the note. */
+    val altered: Altered? = null,
     /** Projects that were left at their notes and open there again. */
     val atNotes: Set<String> = emptySet(),
     /** Only the notes with this tag are listed. */

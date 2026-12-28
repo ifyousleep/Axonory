@@ -164,6 +164,9 @@ struct TaskLine: View {
             ForEach(Priority.all.filter { $0 != note.priority }, id: \.token) { priority in
                 Button(localized("Priority: %@", priority.caption)) { editor.projects.set(note, priority: priority) }
             }
+            if note.priority != nil {
+                Button("No Priority") { editor.projects.set(note, priority: nil) }
+            }
         }
     }
 }
@@ -205,6 +208,8 @@ struct TaskItems: View {
                             })
                     ).keyboardShortcut(key(KeyEquivalent(priority.token.last!), [.command, .control]))
                 }
+                Divider()
+                Toggle("No Priority", isOn: Binding(get: { note.priority == nil }, set: { _ in editor.projects.set(note, priority: nil) }))
             }
             Menu("Project") {
                 ForEach(editor.projects.receivers, id: \.self) { project in
@@ -470,9 +475,9 @@ struct TaskCard: View {
                 PopUp(
                     label: localized("Priority"),
                     titles: priorities.map { $0.token + " · " + $0.caption }
-                        + (note.priority == nil ? [unreadable ? localized("Unrecognized") : localized("Not set")] : []),
+                        + [note.priority == nil && unreadable ? localized("Unrecognized") : localized("No Priority")],
                     selected: note.priority.flatMap(priorities.firstIndex) ?? priorities.count
-                ) { if $0 < priorities.count { editor.projects.set(note, priority: priorities[$0]) } }
+                ) { editor.projects.set(note, priority: $0 < priorities.count ? priorities[$0] : nil) }
             }
             propertyField(localized("Project"), systemImage: "square.grid.2x2") {
                 PopUp(

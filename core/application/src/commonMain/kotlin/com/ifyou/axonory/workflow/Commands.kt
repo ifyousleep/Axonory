@@ -26,7 +26,9 @@ data class CreateTask(
 /** An empty note of a project, ready to be written. */
 data class CreateNote(val destination: DocumentId, val project: Version, val title: String, val noteId: String = Uuid.random().toString()) :
     WorkflowCommand
-data class ChangePriority(val expected: Version, val target: Priority) : WorkflowCommand
+
+/** Null takes the priority away. */
+data class ChangePriority(val expected: Version, val target: Priority?) : WorkflowCommand
 
 /** For tasks and notes. A thought from the Inbox needs a Triage. */
 data class AssignProject(val expected: Version, val project: Version) : WorkflowCommand

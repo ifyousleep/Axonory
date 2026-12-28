@@ -91,6 +91,9 @@ internal class Session(val writer: Writer) {
     /** What an entry of the Inbox has just become, until the notice about it is gone. */
     val moved by part { it.moved }
 
+    /** What has just been changed in a list, until the notice about it is gone. */
+    val altered by part { it.altered }
+
     private fun tell(label: WindowLabel) {
         when (label) {
             is WindowLabel.Read -> if (label.result.board == null && !label.text) writer.message = label.result.message
