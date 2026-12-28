@@ -240,17 +240,19 @@ internal fun CreationPage(
                     )
                 }
                 if (compact) submit(Modifier)
-                Notice(
-                    stringResource(
-                        when {
-                            task -> R.string.form_task_footer
-                            note -> R.string.form_note_footer
-                            form.assign != null -> R.string.form_project_assign_footer
-                            form.entry != null -> R.string.form_project_entry_footer
-                            else -> R.string.form_project_footer
-                        },
-                    ),
-                )
+                if (!isProject || advanced || form.assign != null || form.entry != null) {
+                    Notice(
+                        stringResource(
+                            when {
+                                task -> R.string.form_task_footer
+                                note -> R.string.form_note_footer
+                                form.assign != null -> R.string.form_project_assign_footer
+                                form.entry != null -> R.string.form_project_entry_footer
+                                else -> R.string.form_project_footer
+                            },
+                        ),
+                    )
+                }
             }
             if (!compact) BottomAction { submit(it) }
         }
