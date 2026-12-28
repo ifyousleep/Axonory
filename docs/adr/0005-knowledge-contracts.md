@@ -106,7 +106,7 @@ statuses:
   review: in-progress
 ```
 
-Each name stands for one of the four built-in statuses, so `Backlog`, progress and older versions need no other rules. An app without this feature shows `waiting` as it does today: the task is listed as one that needs repair, and its file stays as it is. The priority stays a fixed scale of three. A finer one is a property of the user, which a view can sort by. There will be no conditions, transitions or typed schemas.
+Each name stands for one of the four built-in statuses, so `Backlog`, progress and older versions need no other rules. An app without this feature shows `waiting` as it does today: the task is listed as one that needs repair, and its file stays as it is. The priority stays a fixed scale, `P0` to `P3`. A finer one is a property of the user, which a view can sort by. There will be no conditions, transitions or typed schemas.
 
 ## 5. Derived index
 
@@ -149,7 +149,7 @@ group: status
 - `filter`: every key has to match, and one of its values is enough. `[]` finds notes without the property. A property with several values matches by any of them.
 - `sort`: keys in their order, `-` for descending. Notes without a value are last in both directions. A list sorts by its first value.
 - `group`: a note stands in the group of each of its values. Notes without one come last.
-- `high` and `P1` are the same priority. Projects are compared like names.
+- `high` and `P1` are the same priority. `P0` stands above them and has no word: `urgent` stays an unknown value. Projects are compared like names.
 - Other keys, such as a layout or colors, belong to the user or to a later version and stay untouched.
 
 Keys that begin with `file.` and values that begin with `<`, `>`, `=`, `!` or `~` are **reserved** for properties of files and for comparisons (`due: "<= today"`). A version that does not know them refuses the whole view. A wrong list that looks right is worse than none.

@@ -58,7 +58,7 @@ struct ProjectTint {
 }
 
 extension Color {
-    /// P1, a blocked task, a conflict: something to look at that has not failed.
+    /// P0, P1, a blocked task, a conflict: something to look at that has not failed.
     static let attention = Tint.attention.color
     static let attentionSoft = Tint.attentionSoft.color
     /// A known failure or a deletion for good.

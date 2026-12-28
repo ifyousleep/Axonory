@@ -70,7 +70,7 @@ struct BacklogControls: View {
 
     private var priority: some View {
         let selected = settings.filter.priority
-        let choices: [PriorityFilter] = [.all, .high, .medium, .low, .none]
+        let choices: [PriorityFilter] = [.all, .urgent, .high, .medium, .low, .none]
         return Menu {
             ForEach(choices, id: \.self) { value in
                 Toggle(title(value), isOn: Binding(get: { selected == value }, set: { _ in settings.select(priority: value) }))

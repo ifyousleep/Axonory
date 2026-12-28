@@ -131,14 +131,15 @@ class WorkflowTest {
     }
 
     @Test fun legacyAndMissingScalars() {
+        val words = listOf(Priority.HIGH, Priority.MEDIUM, Priority.LOW)
         for ((i, token) in listOf("high", "medium", "low", "P1", "P2", "P3", null).withIndex()) {
             val line = token?.let { "priority: '$it' # keep\r\n" }.orEmpty()
             val raw = "\uFEFF---\r\ntype: task\r\nstatus: blocked\r\n${line}custom:\r\n  priority: low\r\n" +
                 "  project: old\r\ntags: [x, y]\r\n...\r\n# 🌿  \npriority: high"
             val v = vault.create("test$i.md", raw).document!!.version!!
             ws.rebuild()
-            if (token != null) assertEquals(Priority.entries[i % 3], ws.index!!.get(v.noteId)!!.priority)
-            val target = Priority.entries[(i + 1) % 3]
+            if (token != null) assertEquals(words[i % 3], ws.index!!.get(v.noteId)!!.priority)
+            val target = words[(i + 1) % 3]
             val saved = ws.execute(ChangePriority(v, target)).saved!!
             val final = ws.execute(AssignProject(saved, a)).saved!!
             val expected = (

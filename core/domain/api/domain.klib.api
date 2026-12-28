@@ -46,6 +46,7 @@ final enum class com.ifyou.axonory.knowledge/Priority : kotlin/Enum<com.ifyou.ax
     enum entry HIGH // com.ifyou.axonory.knowledge/Priority.HIGH|null[0]
     enum entry LOW // com.ifyou.axonory.knowledge/Priority.LOW|null[0]
     enum entry MEDIUM // com.ifyou.axonory.knowledge/Priority.MEDIUM|null[0]
+    enum entry URGENT // com.ifyou.axonory.knowledge/Priority.URGENT|null[0]
 
     final val entries // com.ifyou.axonory.knowledge/Priority.entries|#static{}entries[0]
         final fun <get-entries>(): kotlin.enums/EnumEntries<com.ifyou.axonory.knowledge/Priority> // com.ifyou.axonory.knowledge/Priority.entries.<get-entries>|<get-entries>#static(){}[0]

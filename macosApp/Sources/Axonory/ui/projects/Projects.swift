@@ -31,12 +31,30 @@ extension TaskStatus {
 }
 
 extension Priority {
-    static var all: [Priority] { [.high, .medium, .low] }
+    static var all: [Priority] { [.urgent, .high, .medium, .low] }
     var caption: String {
         switch self {
+        case .urgent: localized("Urgent")
         case .high: localized("High")
         case .medium: localized("Medium")
         default: localized("Low")
+        }
+    }
+    /// P0 has the colours of P1 the other way round, so the two differ at a glance and nothing looks like a failure.
+    fileprivate var letter: AnyShapeStyle {
+        switch self {
+        case .urgent: AnyShapeStyle(Color.attentionSoft)
+        case .high: AnyShapeStyle(Color.attention)
+        case .medium: AnyShapeStyle(Color.accentColor)
+        default: AnyShapeStyle(.secondary)
+        }
+    }
+    fileprivate var plate: AnyShapeStyle {
+        switch self {
+        case .urgent: AnyShapeStyle(Color.attention)
+        case .high: AnyShapeStyle(Color.attentionSoft)
+        case .medium: AnyShapeStyle(Color.accentColor.opacity(0.12))
+        default: AnyShapeStyle(.quaternary)
         }
     }
 }
@@ -129,26 +147,9 @@ struct TaskLine: View {
             if draft { DraftMark(chosen: selected) }
             if let priority = note.priority {
                 Text(priority.token).font(.caption.weight(.semibold))
-                    .foregroundStyle(
-                        selected
-                            ? AnyShapeStyle(.primary)
-                            : priority == .high
-                                ? AnyShapeStyle(Color.attention)
-                                : priority == .medium
-                                    ? AnyShapeStyle(Color.accentColor)
-                                    : AnyShapeStyle(.secondary)
-                    )
+                    .foregroundStyle(selected ? AnyShapeStyle(.primary) : priority.letter)
                     .padding(.horizontal, Space.s).padding(.vertical, 2)
-                    .background(
-                        selected
-                            ? AnyShapeStyle(.white.opacity(0.22))
-                            : priority == .high
-                                ? AnyShapeStyle(Color.attentionSoft)
-                                : priority == .medium
-                                    ? AnyShapeStyle(Color.accentColor.opacity(0.12))
-                                    : AnyShapeStyle(.quaternary),
-                        in: Capsule()
-                    )
+                    .background(selected ? AnyShapeStyle(.white.opacity(0.22)) : priority.plate, in: Capsule())
             }
         }
         .padding(.vertical, Space.row).contentShape(Rectangle())

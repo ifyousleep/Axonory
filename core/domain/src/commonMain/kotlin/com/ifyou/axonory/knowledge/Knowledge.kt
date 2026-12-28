@@ -20,12 +20,16 @@ public enum class TaskStatus(public val token: String) {
     DONE("done"),
 }
 
-public enum class Priority(public val token: String) { HIGH("P1"), MEDIUM("P2"), LOW("P3") }
+/** From the most to the least urgent: the order of the entries is the order of the lists. */
+public enum class Priority(public val token: String) { URGENT("P0"), HIGH("P1"), MEDIUM("P2"), LOW("P3") }
 
-/** Older notes spell the priority as a word in lower case. */
+/** Older notes spell the priority as a word in lower case. P0 came later and never had one. */
 @HiddenFromObjC
-public fun priorityOf(raw: String): Priority? = Priority.entries.find {
-    it.token == raw || (it.name.equals(raw, ignoreCase = true) && raw == raw.lowercase())
+public fun priorityOf(raw: String): Priority? = when (raw) {
+    "high" -> Priority.HIGH
+    "medium" -> Priority.MEDIUM
+    "low" -> Priority.LOW
+    else -> Priority.entries.find { it.token == raw }
 }
 
 /** A task with a recognized status. A missing project still allows repair in the raw editor. */

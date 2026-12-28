@@ -6,6 +6,7 @@ import com.ifyou.axonory.knowledge.TaskStatus
 /** ALL includes unassigned tasks. NONE selects only those tasks. */
 enum class PriorityFilter(val level: Priority?) {
     ALL(null),
+    URGENT(Priority.URGENT),
     HIGH(Priority.HIGH),
     MEDIUM(Priority.MEDIUM),
     LOW(Priority.LOW),

@@ -378,6 +378,7 @@ fun ComponentsPreview() = PreviewPage {
         Banner("File modified on disk", inset, tone = Tone.ATTENTION)
         Banner("Write failed", inset, tone = Tone.DANGER)
         Row(inset, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+            PriorityBadge(Priority.URGENT, "urgent priority")
             PriorityBadge(Priority.HIGH, "high priority")
             PriorityBadge(Priority.MEDIUM, "medium priority")
             PriorityBadge(Priority.LOW, "low priority")

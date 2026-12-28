@@ -233,7 +233,7 @@ internal fun TaskCard(
                     saving = priorityPending,
                     enabled = editable,
                     onClick = { field = Field.PRIORITY },
-                    urgent = displayPriority == Priority.HIGH,
+                    urgent = displayPriority == Priority.URGENT || displayPriority == Priority.HIGH,
                     spokenValue = stringResource(displayPriority.spokenRes),
                 ) { Icon(painterResource(R.drawable.flag), null, Modifier.size(18.dp)) }
                 CardPill(

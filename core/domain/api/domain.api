@@ -160,6 +160,7 @@ public final class com/ifyou/axonory/knowledge/Priority : java/lang/Enum {
 	public static final field HIGH Lcom/ifyou/axonory/knowledge/Priority;
 	public static final field LOW Lcom/ifyou/axonory/knowledge/Priority;
 	public static final field MEDIUM Lcom/ifyou/axonory/knowledge/Priority;
+	public static final field URGENT Lcom/ifyou/axonory/knowledge/Priority;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public final fun getToken ()Ljava/lang/String;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ifyou/axonory/knowledge/Priority;

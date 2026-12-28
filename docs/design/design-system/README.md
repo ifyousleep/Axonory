@@ -23,7 +23,7 @@ Tokens and drawing stay per platform without a token generator: each app renders
 | selection | The chosen row | `#DCE5FF` | `#253A70` | `secondaryContainer` | selection of the system |
 | line | Between parts | `#DFE3EE` | `#333A4C` | `outlineVariant` | `Color.line` |
 | outline | The border of a control, an open task | `#6E778B` | `#828BA0` | `outline` | drawn by the control |
-| attention | Look at it, nothing has failed: P1, blocked, draft, conflict, an unreadable note | `#8A5300` on `#FFEED0` | `#F5BF6B` on `#42300E` | `MaterialTheme.attention` | `Color.attention`, `attentionSoft` |
+| attention | Look at it, nothing has failed: P0, P1, blocked, draft, conflict, an unreadable note | `#8A5300` on `#FFEED0` | `#F5BF6B` on `#42300E` | `MaterialTheme.attention` | `Color.attention`, `attentionSoft` |
 | danger | A known failure, deletion for good | `#B3261E` on `#FBE3E1` | `#FFB4AB` on `#5A1B18` | `error`, `errorContainer` | `Color.danger`, `dangerSoft` |
 
 - The colour never speaks alone: a status has a glyph and a word, a message has a sign and a title.
@@ -54,6 +54,7 @@ A project is recognised by a plate with its first letter. The plate has one of f
 | In progress | clock | accent, the word too |
 | Blocked | circle with a bar | attention, the word too |
 | Done | circle with a check | quiet, the title too |
+| P0 | badge | attention, filled: the colours of P1 the other way round |
 | P1 / P2 / P3 | badge | attention / accent / raised |
 | No priority | flag | outline |
 
