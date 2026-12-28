@@ -22,8 +22,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -87,6 +91,16 @@ internal fun CreationPage(
     val made = filling.made
     val flaws = filling.flaws
     val enabled = !busy && made == null
+    val project = form.kind == FormKind.Project
+    val titleFocus = remember(form.id) { FocusRequester() }
+    var advanced by rememberSaveable(form.id) { mutableStateOf(form.custom != null) }
+    val conflict = flaws.file != null || flaws.title != null || refused.isNotEmpty()
+    LaunchedEffect(form.id) {
+        if (project && enabled && writable) titleFocus.requestFocus()
+    }
+    LaunchedEffect(form.id, conflict) {
+        if (project && conflict) advanced = true
+    }
     var choose by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     if (choose) {
@@ -185,6 +199,7 @@ internal fun CreationPage(
                     stringResource(if (task || note) R.string.inbox_title_label else R.string.vault_name_label),
                     enabled = enabled,
                     readOnly = !writable,
+                    modifier = Modifier.focusRequester(titleFocus),
                     hint = flaws.title?.text,
                     isError = flaws.title != null,
                     keyboardOptions = proseKeyboard,
@@ -200,16 +215,26 @@ internal fun CreationPage(
                         actions.edit { it.copy(priority = Priority.entries[index]) }
                     }
                 }
-                Field(
-                    form.name,
-                    { text -> actions.edit { it.copy(custom = text) } },
-                    stringResource(R.string.form_path_label),
-                    enabled = enabled,
-                    readOnly = !writable,
-                    hint = flaws.file?.text,
-                    isError = flaws.file != null,
-                    keyboardOptions = pathKeyboard,
-                )
+                if (project) {
+                    val description = stringResource(if (advanced) R.string.backlog_expanded else R.string.backlog_collapsed)
+                    TextButton(
+                        { advanced = !advanced },
+                        Modifier.semantics { stateDescription = description },
+                        enabled = enabled,
+                    ) { Text(stringResource(R.string.form_advanced)) }
+                }
+                if (!project || advanced) {
+                    Field(
+                        form.name,
+                        { text -> actions.edit { it.copy(custom = text) } },
+                        stringResource(R.string.form_path_label),
+                        enabled = enabled,
+                        readOnly = !writable,
+                        hint = flaws.file?.text,
+                        isError = flaws.file != null,
+                        keyboardOptions = pathKeyboard,
+                    )
+                }
                 if (compact) submit(Modifier)
                 Notice(
                     stringResource(

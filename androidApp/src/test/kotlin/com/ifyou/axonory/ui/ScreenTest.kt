@@ -189,6 +189,30 @@ class ScreenTest {
         rule.onNode(hasSetTextAction()).checkKeyboard(sentences = false, action = EditorInfo.IME_ACTION_DONE)
     }
 
+    @Test fun projectStartsWithFocusedNameAndRevealsCollisionsAtDoubleScale() {
+        openExample()
+        scale = 2f
+        rule.runOnIdle { editor.forms.propose(FormKind.Project) }
+        settle()
+        rule.onNodeWithText("Path from root").assertDoesNotExist()
+        rule.onNodeWithText("Name").assertIsFocused().performTextInput("Forest")
+        rule.onNodeWithText("Create project").assertIsNotEnabled()
+        val path = rule.onNodeWithText("Path from root")
+        path.performScrollTo().assertIsDisplayed().assertTextContains("Forest.md")
+        path.performTextClearance()
+        path.performTextInput("Alternate.md")
+        rule.onNodeWithText("Create project").assertIsNotEnabled()
+        rule.runOnIdle { back.onBackPressed() }
+        rule.waitForIdle()
+        tap("Stay")
+        path.assertTextContains("Alternate.md")
+        rule.runOnIdle { back.onBackPressed() }
+        rule.waitForIdle()
+        tap("Close")
+        assertNull(editor.forms.form)
+        assertTrue(!editor.session.board!!.containsPath("Alternate.md"))
+    }
+
     @Test fun taskTitleAndPathRequestDifferentKeyboards() {
         openExample()
         rule.runOnIdle { editor.forms.propose(FormKind.Task) }
