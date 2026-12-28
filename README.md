@@ -10,10 +10,33 @@
 Axonory is a second brain that keeps your notes, projects and tasks in plain Markdown files. It works offline, needs no account and has a native app for each platform: Jetpack Compose on **Android**, SwiftUI and AppKit on **macOS**. Both share one **Kotlin Multiplatform** core.
 
 <p align="center">
-  <img src="docs/images/android-inbox.png" width="24%" alt="Inbox on Android with one entry to sort out">
-  <img src="docs/images/android-project.png" width="24%" alt="Backlog of a project with open and done tasks">
-  <img src="docs/images/android-task.png" width="24%" alt="Card of a task with its status, priority and project">
-  <img src="docs/images/android-editor.png" width="24%" alt="Markdown editor with highlighted syntax">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/macos-task-dark.png">
+    <img src="docs/images/macos-task.png" width="49%" alt="Backlog of a project and the card of a task on macOS">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/macos-editor-dark.png">
+    <img src="docs/images/macos-editor.png" width="49%" alt="The same task in the Markdown editor on macOS">
+  </picture>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/android-inbox-dark.png">
+    <img src="docs/images/android-inbox.png" width="24%" alt="Inbox on Android with one entry to sort out">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/android-project-dark.png">
+    <img src="docs/images/android-project.png" width="24%" alt="Backlog of a project with open and done tasks">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/android-task-dark.png">
+    <img src="docs/images/android-task.png" width="24%" alt="Card of a task with its status, priority and project">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/android-editor-dark.png">
+    <img src="docs/images/android-editor.png" width="24%" alt="Markdown editor with highlighted syntax">
+  </picture>
 </p>
 
 > **Status:** early development. The formats on disk are versioned, but keep a copy of notes you care about. English and Russian are complete.

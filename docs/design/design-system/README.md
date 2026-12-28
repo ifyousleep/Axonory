@@ -116,13 +116,12 @@ The roles for the coming Markdown view. The editor highlights a part of them tod
 
 ## Screens
 
-Historical reference captures below show the Russian interface from an earlier design-system pass. See the [README](../../../README.md) for current English screenshots. The macOS pictures show the list and the work area; the sidebar is the one of the system.
+Taken from builds of both apps with the sample vault, in English, on 2026-12-28.
 
-| | Before | After |
-| --- | --- | --- |
-| Android, light | ![](screens/android-before-light.png) | ![](screens/android-after-light.png) |
-| Android, dark | ![](screens/android-before-dark.png) | ![](screens/android-after-dark.png) |
-| macOS | ![](screens/macos-before.png) | ![](screens/macos-after.png) |
+Android, light and dark: projects, backlog, card of a task, editor.
+
+![](screens/android-light.png)
+![](screens/android-dark.png)
 
 Android: blocked task, its card, triage, files, choice of a vault.
 
@@ -132,7 +131,11 @@ Android at 200 % text.
 
 ![](screens/android-font-200.png)
 
-macOS: blocked task, draft; the dark look below.
+macOS, light and dark: card of a task, editor.
+
+![](screens/macos-light.png)
+![](screens/macos-dark.png)
+
+macOS: blocked task, draft.
 
 ![](screens/macos-states.png)
-![](screens/macos-dark.png)
