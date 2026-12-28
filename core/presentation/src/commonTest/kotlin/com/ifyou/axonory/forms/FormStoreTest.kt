@@ -48,13 +48,15 @@ class FormStoreTest {
             propose(FormKind.Task, " Полить / грядку ")
             assertEquals("Сад", form.project)
             assertEquals("Сад — Полить - грядку.md", form.target)
-            assertFalse(ready)
+            assertTrue(ready)
             edit { copy(priority = Priority.MEDIUM) }
+            if (!columns) edit { copy(priority = null) }
             assertTrue(ready)
             val id = form.id
             submit()
             assertNull(forms.state.form)
             assertEquals("Полить / грядку", window.board.note(id)?.title)
+            assertEquals(Priority.MEDIUM.takeIf { columns }, window.board.note(id)?.priority)
             assertEquals(Place(Route.Project("Сад"), Pick.Card(id).takeIf { columns }), window.place)
         }
     }

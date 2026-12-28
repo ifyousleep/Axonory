@@ -9,6 +9,9 @@ import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.views.Backlog
+import com.ifyou.axonory.views.BacklogFilter
+import com.ifyou.axonory.views.BacklogRows
+import com.ifyou.axonory.views.PriorityFilter
 import com.ifyou.axonory.workflow.AssignProject
 import com.ifyou.axonory.workflow.ChangePriority
 import com.ifyou.axonory.workflow.ChangeStatus
@@ -76,6 +79,22 @@ class WorkflowTest {
         assertEquals(Status.OK, vault.create("x.md", "---\nкак есть\n---\nтекст").status)
         assertEquals(Status.OK, ws.rebuild())
         assertEquals(Status.FAILED, ws.execute(AssignProject(ws.index!!.query().single { it.path == "x.md" }.version, a)).status)
+    }
+
+    @Test fun optionalPrioritySurvivesReopeningAndFiltering() {
+        val priorities = listOf(null) + Priority.entries
+        val tasks = priorities.mapIndexed { index, priority ->
+            val saved = assertNotNull(ws.execute(CreateTask(path("Task$index.md"), a, title, priority)).saved)
+            val text = disk.files.getValue("${saved.noteId}.md")
+            val lines = text.lines().filter { it.startsWith("priority:") }
+            assertEquals(listOfNotNull(priority?.let { "priority: ${it.token}" }), lines)
+            saved.noteId
+        }
+        val index = restart().index!!
+        assertEquals(priorities, tasks.map { assertNotNull(index.get(it)).priority })
+        val rows = BacklogRows(Backlog(index, name), BacklogFilter(priority = PriorityFilter.NONE))
+        assertEquals(tasks.size, rows.total)
+        assertEquals(tasks.first(), rows.groups(true).single().rows.single().note.version.noteId)
     }
 
     @Test fun projectsAndCards() {
