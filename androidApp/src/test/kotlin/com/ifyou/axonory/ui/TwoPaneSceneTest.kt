@@ -20,7 +20,7 @@ class TwoPaneSceneTest {
         val file = ScreenKey.NoteEditor("Forest/Plan.md", 2)
         val card = ScreenKey.TaskCard("Forest", "t1")
         val form = ScreenKey.Form("rename")
-        fun stack(active: ScreenKey) = buildBackStack(true, "Forest", false, active, "t1", sourceFile = file)
+        fun stack(active: ScreenKey) = buildBackStack(true, "Forest", active, "t1", sourceFile = file)
         assertEquals(listOf(ScreenKey.Home, file, card), stack(card))
         assertEquals(listOf(ScreenKey.Home, file, card, form), stack(form))
     }
@@ -28,14 +28,13 @@ class TwoPaneSceneTest {
     @Test fun backStackPreservesProjectLayerBeneathEditorAndForms() {
         assertEquals(
             listOf(ScreenKey.Home),
-            buildBackStack(projectOpen = false, projectName = null, panes = false, active = ScreenKey.Home),
+            buildBackStack(projectOpen = false, projectName = null, active = ScreenKey.Home),
         )
         assertEquals(
             listOf(ScreenKey.Home, ScreenKey.Project("Forest"), ScreenKey.NoteEditor("Forest/Plan.md", 3)),
             buildBackStack(
                 projectOpen = true,
                 projectName = "Forest",
-                panes = false,
                 active = ScreenKey.NoteEditor("Forest/Plan.md", 3),
             ),
         )
@@ -44,7 +43,6 @@ class TwoPaneSceneTest {
             buildBackStack(
                 projectOpen = false,
                 projectName = null,
-                panes = true,
                 active = ScreenKey.NoteEditor("Forest/Plan.md", 3),
             ),
         )
@@ -53,7 +51,6 @@ class TwoPaneSceneTest {
             buildBackStack(
                 projectOpen = true,
                 projectName = "Forest",
-                panes = false,
                 active = ScreenKey.Project("Forest"),
             ),
         )
@@ -62,7 +59,6 @@ class TwoPaneSceneTest {
             buildBackStack(
                 projectOpen = true,
                 projectName = "Forest",
-                panes = false,
                 active = ScreenKey.TaskCard("Forest", "t1"),
                 taskCardId = "t1",
             ),
@@ -77,7 +73,6 @@ class TwoPaneSceneTest {
             buildBackStack(
                 projectOpen = true,
                 projectName = "Forest",
-                panes = false,
                 active = ScreenKey.NoteEditor("Forest/Task.md", 1),
                 taskCardId = "t1",
             ),
@@ -87,7 +82,6 @@ class TwoPaneSceneTest {
             buildBackStack(
                 projectOpen = true,
                 projectName = "Forest",
-                panes = false,
                 active = ScreenKey.NoteEditor("Forest/Note.md", 2),
                 taskCardId = null,
             ),
@@ -101,7 +95,6 @@ class TwoPaneSceneTest {
             buildBackStack(
                 projectOpen = false,
                 projectName = null,
-                panes = false,
                 active = note,
                 reviewEntryId = "e1",
                 openNote = note,
@@ -117,7 +110,6 @@ class TwoPaneSceneTest {
             buildBackStack(
                 projectOpen = true,
                 projectName = "Forest",
-                panes = false,
                 active = form,
                 openNote = note,
             ),
@@ -127,7 +119,6 @@ class TwoPaneSceneTest {
             buildBackStack(
                 projectOpen = false,
                 projectName = null,
-                panes = true,
                 active = form,
                 openNote = note,
             ),

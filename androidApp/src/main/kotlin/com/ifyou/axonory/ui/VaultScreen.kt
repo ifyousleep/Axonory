@@ -75,7 +75,6 @@ import com.ifyou.axonory.window.Route
 internal fun buildBackStack(
     projectOpen: Boolean,
     projectName: String?,
-    panes: Boolean,
     active: ScreenKey,
     taskCardId: String? = null,
     sourceFile: ScreenKey.NoteEditor? = null,
@@ -84,7 +83,7 @@ internal fun buildBackStack(
 ): List<ScreenKey> = buildList {
     add(ScreenKey.Home)
     if (active == ScreenKey.Home) return@buildList
-    addProjectLayers(projectOpen, projectName, panes, active, taskCardId, sourceFile)
+    addProjectLayers(projectOpen, projectName, active, taskCardId, sourceFile)
     if (reviewEntryId != null && active !is ScreenKey.Review) {
         add(ScreenKey.Review(reviewEntryId))
     }
@@ -97,7 +96,6 @@ internal fun buildBackStack(
 private fun MutableList<ScreenKey>.addProjectLayers(
     projectOpen: Boolean,
     projectName: String?,
-    panes: Boolean,
     active: ScreenKey,
     taskCardId: String?,
     sourceFile: ScreenKey.NoteEditor?,
@@ -105,12 +103,12 @@ private fun MutableList<ScreenKey>.addProjectLayers(
     val isBelowProject = active !is ScreenKey.Project
     if (sourceFile != null && isBelowProject) {
         add(sourceFile)
-    } else if (projectOpen && !panes && isBelowProject) {
+    } else if (projectOpen && isBelowProject) {
         add(ScreenKey.Project(projectName))
     }
     val hasTaskCard = projectOpen && projectName != null && taskCardId != null
     val isBelowTaskCard = isBelowProject && active !is ScreenKey.TaskCard
-    if (hasTaskCard && !panes && isBelowTaskCard) {
+    if (hasTaskCard && isBelowTaskCard) {
         add(ScreenKey.TaskCard(projectName, taskCardId))
     }
 }
@@ -235,7 +233,7 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
             val thought = editor.inbox.thought
             val form = editor.forms.form
             val entry = editor.inbox.entry
-            val panes = tall && wide && place?.route is Route.Folder
+            val folderPanes = tall && wide && place?.route is Route.Folder
             val projectOpen = place?.project != null || place?.route == Route.Loose
             val projectName = place?.project
             val taskCardId = if (projectName != null && !place.opensText) place.card else null
@@ -259,11 +257,10 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
             } else {
                 null
             }
-            val rawBackStack = remember(projectOpen, projectName, taskCardId, panes, active, sourceFile, entry, openNote) {
+            val rawBackStack = remember(projectOpen, projectName, taskCardId, active, sourceFile, entry, openNote) {
                 buildBackStack(
                     projectOpen,
                     projectName,
-                    panes,
                     active,
                     taskCardId,
                     sourceFile,
@@ -279,33 +276,34 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
             val backStack = remember(rawBackStack, optimisticPop) {
                 if (optimisticPop) rawBackStack.dropLast(1) else rawBackStack
             }
-            val twoPaneStrategy = rememberTwoPaneSceneStrategy<ScreenKey>(enabled = panes)
+            val paired = folderPanes || (tall && wide && (entry != null || (taskCardId != null && sourceFile == null)))
+            val twoPaneStrategy = rememberTwoPaneSceneStrategy<ScreenKey>(enabled = paired)
             val saveableDecorator = rememberSaveableStateHolderNavEntryDecorator<ScreenKey>()
             val entryDecorators = remember(saveableDecorator) { listOf(saveableDecorator, opaquePage()) }
-            val panesState = rememberUpdatedState(panes)
+            val folderPanesState = rememberUpdatedState(folderPanes)
             val sourceFileState = rememberUpdatedState(sourceFile)
             val taskCardIdState = rememberUpdatedState(taskCardId)
             val entryProvider = remember(editor, lists, actions, appearance, newVaultState, copyingState, placePicker) {
                 entryProvider<ScreenKey> {
-                    entry<ScreenKey.Home>(metadata = TwoPaneScene.listPane()) {
-                        VaultHome(editor, lists, actions, appearance, beside = panesState.value)
+                    entry<ScreenKey.Home>(metadata = TwoPaneScene.listPane(PaneList.HOME)) {
+                        VaultHome(editor, lists, actions, appearance, beside = folderPanesState.value)
                     }
-                    entry<ScreenKey.Project> { key ->
+                    entry<ScreenKey.Project>(metadata = TwoPaneScene.listPane(PaneList.PROJECT)) { key ->
                         ProjectScreen(editor, lists, key.projectName)
                     }
-                    entry<ScreenKey.TaskCard> { key ->
+                    entry<ScreenKey.TaskCard>(metadata = TwoPaneScene.detailPane(PaneList.PROJECT)) { key ->
                         TaskCardScreen(editor, key.noteId)
                     }
-                    entry<ScreenKey.Review> { key ->
+                    entry<ScreenKey.Review>(metadata = TwoPaneScene.detailPane(PaneList.HOME)) { key ->
                         ReviewScreen(editor, key.entryId)
                     }
-                    entry<ScreenKey.NoteEditor>(metadata = TwoPaneScene.detailPane()) { key ->
+                    entry<ScreenKey.NoteEditor>(metadata = TwoPaneScene.detailPane(PaneList.HOME)) { key ->
                         NoteOrPreview(
                             editor,
                             key,
                             isSourcePreview = key == sourceFileState.value,
                             cardId = taskCardIdState.value,
-                            beside = panesState.value,
+                            beside = folderPanesState.value,
                         )
                     }
                     entry<ScreenKey.Trash> { TrashScreen(editor) }
