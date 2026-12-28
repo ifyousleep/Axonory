@@ -80,34 +80,34 @@ Single `ChangeStatus` / `ChangePriority` on a warm vault (backup slots `.0`/`.1`
 
 ## Links and Views
 
-`VaultBenchmark` on a JVM with 10,000 notes of `LargeVault` in memory (Linux cloud container, JDK 21, SHA-256, `-Xmx2g`, 15 rounds, two warm-up runs). There is no disk in these numbers, so they show the cost of the core and nothing else. Baseline and change ran in turns, three times each. The median of the three runs is shown as median / p95, ms.
+`VaultBenchmark` on a JVM with 10,000 notes of `LargeVault` in memory (Linux cloud container, JDK 21, SHA-256, `-Xmx2g`, 15 rounds, two warm-up runs). There is no disk in these numbers, so they show the cost of the core and nothing else. Baseline and change ran in turns, six times each. The median of the six runs is shown as median / p95, ms.
 
 | Step | Baseline (`main`) | With links and views |
 | --- | ---: | ---: |
-| `reading everything` | 396.7 / 396.7 | 376.4 / 376.4 |
-| `check for outside edits` | 33.6 / 53.4 | 33.8 / 39.9 |
-| `open a note` | 0.2 / 0.3 | 0.2 / 0.2 |
-| `save a note` | 1.6 / 2.2 | 1.6 / 1.8 |
-| `lists after a save` | 21.9 / 42.5 | 22.0 / 23.7 |
-| `capture a thought` | 37.5 / 46.7 | 37.3 / 41.0 |
-| `sort out a thought` | 20.6 / 24.8 | 20.3 / 24.1 |
-| `create a task` | 39.7 / 59.0 | 38.4 / 60.6 |
-| `change priority` | 2.9 / 3.5 | 2.9 / 3.2 |
-| `close a task` | 2.1 / 2.6 | 2.2 / 2.8 |
-| `rapid priority + close` | 6.3 / 7.2 | 6.3 / 7.3 |
-| `delete a task` | 28.9 / 48.7 | 29.0 / 31.3 |
-| `restore a task` | 34.3 / 57.8 | 34.5 / 38.5 |
-| `first lists after a restart` | 111.4 / 123.9 | 114.8 / 124.5 |
-| `first check after a restart` | 51.6 / 71.1 | 50.3 / 55.6 |
-| `links of the whole vault` | — | 20.9 / 30.5 |
-| `a page of a saved view` | — | 17.4 / 24.5 |
-| `plan a rename with links` | — | 72.2 / 99.4 |
-| `rename with links` | — | 177.5 / 213.2 |
-| `take the rename back` | — | 177.2 / 219.2 |
+| `reading everything` | 411.4 / 411.4 | 378.8 / 378.8 |
+| `check for outside edits` | 35.5 / 58.3 | 36.6 / 64.7 |
+| `open a note` | 0.2 / 0.5 | 0.2 / 0.3 |
+| `save a note` | 1.7 / 2.8 | 1.7 / 2.2 |
+| `lists after a save` | 22.3 / 31.5 | 22.7 / 28.2 |
+| `capture a thought` | 38.3 / 65.2 | 40.4 / 53.9 |
+| `sort out a thought` | 22.0 / 36.1 | 22.5 / 32.8 |
+| `create a task` | 40.6 / 60.7 | 42.5 / 69.7 |
+| `change priority` | 3.2 / 4.3 | 3.3 / 4.7 |
+| `close a task` | 2.3 / 3.5 | 2.5 / 3.5 |
+| `rapid priority + close` | 6.5 / 9.1 | 6.8 / 9.2 |
+| `delete a task` | 30.0 / 42.3 | 30.7 / 43.0 |
+| `restore a task` | 36.9 / 54.5 | 37.2 / 48.4 |
+| `first lists after a restart` | 118.0 / 143.9 | 118.3 / 166.0 |
+| `first check after a restart` | 53.6 / 73.9 | 54.4 / 73.8 |
+| `links of the whole vault` | — | 22.4 / 31.0 |
+| `a page of a saved view` | — | 17.9 / 19.9 |
+| `plan a rename with links` | — | 74.0 / 112.0 |
+| `rename with links` | — | 181.9 / 251.9 |
+| `take the rename back` | — | 179.1 / 249.6 |
 
-The last five steps are new and work on a note with three incoming links. Opening, saving, triage and the lists do not compute links or views. What is new for them is the search for Markdown links while a changed note is read.
+The last five steps are new and work on a note with three incoming links. Opening, saving, triage and the lists do not compute links or views. `capture a thought` was 1 to 6 ms slower in five of six pairs, less than one run differs from the next. What is new for them is the search for Markdown links while a changed note is read.
 
-A full reading alone, 12 times in a row, takes 396 ms before and 401 ms after (medians of nine runs that differ by up to 15% among themselves). `KnowledgeScaleTest` renames a note with 20 incoming links among 10,000. The plan reads at most these 20 notes, and exactly 21 files differ afterwards.
+A full reading alone, 12 times in a row, takes 390 ms before and 340 ms after (medians of six runs in turns). Links are looked for with a plain search now, and a regular expression only checks what it finds. This pays for the search of Markdown links and of literal text. `KnowledgeScaleTest` renames a note with 20 incoming links among 10,000. The plan reads at most these 20 notes, and exactly 21 files differ afterwards.
 
 Real folders have not been measured with this change. Run `androidApp/bench.sh` and `macosApp/bench.sh` for them, the new steps are included.
 

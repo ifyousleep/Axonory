@@ -40,7 +40,8 @@ The ID is not written into the file. A copied file would bring a second note wit
 - A wiki link may leave out `.md`. An attachment always needs its ending. A Markdown link always gives the whole name.
 - Markdown targets may be in `<…>`, may have a title and are decoded (`%20`, `\)`). A target with a scheme or `//`, and a link to a heading of the same note, do not lead to a file of the vault.
 - An **alias** (`[[Name|alias]]`, `[alias](…)`) is only shown. Names in a property `aliases` do not take part yet.
-- Links inside code are text. So is everything that is not closed in its line.
+- **Literal text** has no links: inline code, blocks of code between fences or with an indent, HTML comments, and brackets behind a backslash (`\[[Name]]`, `\[text](Name.md)`). An indent counts from the quote or the list item around it and never makes code of the line that goes on with a paragraph. A comment that opens a block and is not closed goes on to the end of its quote, item or text. What stands behind `-->` in the same line is text again.
+- A link that is not closed in its line is only text, too.
 - **Missing**: no file has the name, or the path leaves the vault. **Ambiguous**: several files fit. Both are results, not errors. All candidates are returned in the order of their paths, and nobody chooses for the user, not even the file next door.
 
 Not read as links: `[[…]]` in properties, reference links (`[text][label]`), autolinks and HTML. A rename neither changes nor counts them.
@@ -57,7 +58,7 @@ The rule: **every link that leads to exactly one file before still leads to it a
 - Only the targets change. The alias, the heading after `#`, the title, properties, comments, BOM and line endings stay byte for byte. After each edit the text is read again, and any other difference refuses it.
 - A target stays in its form and as short as it was, if that is enough. Own links that would break get a path from the root, because it is right in both folders.
 - The plan is refused if a version differs, a touched note has a draft, the path is taken, a note cannot be read (it could have links to anything), or a link could not say the new name (`C#` in a wiki link).
-- Links to files that the registry does not know look like any broken link. The preview lists those of the moved note that would say another path (`strays`). They are not rewritten, because `f[0](x)` in a text looks the same.
+- Links to files that the registry does not know, or that are gone, look like any broken link. The preview lists those of the moved note that would say another path (`strays`). They are not rewritten, because `f[0](x)` in a text looks the same.
 
 A vault has no transaction across files. Every note goes through the usual intent, publish, commit, so each file is always whole. Links are written first and the move is last. A stop in between leaves some links with a new target and the note at its old path. A refusal returns the undo for what was written, and the same rename can be planned again and does the rest.
 
@@ -118,7 +119,7 @@ Everything computed is **derived**: it can be deleted at any time and comes back
 | `LinkIndex`, `ViewRows` | Memory, on request | One `KnowledgeIndex` |
 
 - **Freshness.** A `KnowledgeIndex` is an immutable state of the vault. Links and views belong to one state and cannot go stale. `Workspace` makes the next state after its own writes, and a check compares stamps and reads only changed files.
-- **Rebuild.** A damaged, foreign or older cache is ignored and the files are read. A new description of the same text raises the format number (`SBK4` came with this record).
+- **Rebuild.** A damaged, foreign or older cache is ignored and the files are read. A new description of the same text raises the format number (`SBK5` came with this record).
 - **Cancellation.** A scan reports its progress and stops when the caller says so. What has been read stays valid. Links and views of 10,000 notes take tens of milliseconds, run on the worker and are not interrupted.
 - **Pages.** `ViewRows.page(from, size)` gives up to 500 rows of one state. Pages of one answer fit together. After a change the caller asks again, so no cursor can point into a vault that no longer exists.
 - **Memory.** Indexes hold references to the notes of their state. Bodies are never kept in memory.
@@ -156,7 +157,7 @@ Keys that begin with `file.` and values that begin with `<`, `>`, `=`, `!` or `~
 ## 7. Attachments
 
 - **Identity and metadata.** An attachment is a registry row with an ID, a relative path and a hash. Size and media type come from the file and its ending and are not stored twice. There are no sidecar files. A description belongs into the note that shows the picture.
-- **Links** follow section 2. `LinkIndex.backlinks(id)` works for attachments. A link to a file that is gone is still found in the registry, and reading the file reports the loss.
+- **Links** follow section 2. `LinkIndex.backlinks(id)` works for attachments. A registered file that was deleted past the app keeps its row, but a link to it is missing until the file is back. A look into the folder tells that, and no attachment is read for it. A file that cannot be looked at does not count as gone.
 - **Import** will copy into the folder that the user chooses, by default `Attachments` next to the notes. The stages are the usual ones: copy to a private place while counting bytes and computing the hash, check it, publish without overwriting, commit the row, then write the link. A name that is taken gets a number. The same content under the same path is not copied again. Symbolic links, paths out of the vault, reserved names and names that the system would change are refused, as for notes. A failure before the commit leaves nothing visible.
 - **Deletion** will go through the trash only, by version, with the notes that still link to the file shown first. The trash cannot keep attachments yet, therefore there is no command for it. Nothing removes files without links on its own: a link may be in a property, in a draft, in HTML or in a note that cannot be read.
 - **Preview** will decode raster images only, with bounds on the pixels before the bitmap is allocated. SVG, HTML and PDF are shown as a file with a name and a size and are opened by another app on request. No script runs and no HTML of a note is rendered. An image with a remote address is shown as a link. The network is used only after the user asks for this one address.
@@ -165,10 +166,10 @@ Keys that begin with `file.` and values that begin with `<`, `>`, `=`, `!` or `~
 
 ## Pilot
 
-The pilot changes the shared core only. The writer, the registry and the visible files keep their format.
+The pilot changes the shared core and gives the adapters of the apps one question that reads no file: which of these files are gone (`ListedFiles`). The writer, the registry and the visible files keep their format.
 
 - `NoteStore` got `vacant`, `relink` and `attachments`. `StoreContract` checks them against the real store and the one in memory.
-- `RenameTest` renames, moves, undoes, stops at every single write, edits from outside, and compares the texts byte for byte, in a private vault and in a folder of the user.
+- `RenameTest` renames, moves, undoes, stops at every single write, edits from outside, deletes an attachment, mixes links with literal text, and compares the texts byte for byte, in a private vault and in a folder of the user.
 - `SavedViewTest` reads views over unknown properties, reopens the vault and compares a view with `Backlog`.
 - `LinkIndexTest` and `LinkSpansTest` cover Cyrillic, NFC and NFD, namesakes, broken and foreign links.
 - `KnowledgeScaleTest` counts the files that a rename touches among 10,000 notes. Times are in [PERFORMANCE.md](../PERFORMANCE.md#links-and-views).
