@@ -44,6 +44,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -92,6 +93,7 @@ class ScreenTest {
     @get:Rule val folder = TemporaryFolder()
 
     @get:Rule val rule = createComposeRule()
+    private val restoration = StateRestorationTester(rule)
     private val threads = Threads()
     private var window by mutableStateOf<DpSize?>(null)
     private var scale by mutableFloatStateOf(1f)
@@ -112,7 +114,7 @@ class ScreenTest {
             threads.workerScope,
             TestAppStrings,
         )
-        rule.setContent {
+        restoration.setContent {
             view = LocalView.current
             input = LocalInputModeManager.current
             back = requireNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
@@ -448,6 +450,7 @@ class ScreenTest {
         assertTrue(row.getUnclippedBoundsInRoot().right <= title.getUnclippedBoundsInRoot().left)
         val top = row.getUnclippedBoundsInRoot().top
         resize(410, 900)
+        restoration.emulateSavedInstanceStateRestore()
         row.assertDoesNotExist()
         title.assertIsDisplayed()
         resize(900, 410)
@@ -476,6 +479,7 @@ class ScreenTest {
         title.performTextClearance()
         title.performTextInput("Spring planting")
         resize(700, 1000)
+        restoration.emulateSavedInstanceStateRestore()
         row.assertDoesNotExist()
         title.assertTextContains("Spring planting")
         rule.runOnIdle { scale = 2f }
@@ -496,7 +500,7 @@ class ScreenTest {
     fun emptyFilterKeepsCardAndAnotherSelectionReplacesIt() {
         openProject()
         tap("Plant cedar")
-        val other = openTasks().first { it != "Plant cedar" }
+        val other = openTasks().filterNotNull().first { it != "Plant cedar" }
         tap(other)
         rule.onNode(hasText(other) and isHeading()).assertIsDisplayed()
         tap("Status")
