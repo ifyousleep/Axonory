@@ -56,6 +56,7 @@ import com.ifyou.axonory.texts.displayTitle
 import com.ifyou.axonory.ui.drafts.DiscardDialog
 import com.ifyou.axonory.ui.forms.FormScreen
 import com.ifyou.axonory.ui.inbox.CaptureScreen
+import com.ifyou.axonory.ui.inbox.PageInboxNotices
 import com.ifyou.axonory.ui.inbox.ReviewScreen
 import com.ifyou.axonory.ui.notes.FilePreview
 import com.ifyou.axonory.ui.notes.NoteScreen
@@ -368,6 +369,9 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
                 },
                 entryProvider = entryProvider,
             )
+            if ((active is ScreenKey.Project || active is ScreenKey.TaskCard) && editor.session.captured != null) {
+                PageInboxNotices(editor)
+            }
             BusyIndicatorOverlay(Modifier.align(Alignment.TopCenter))
         }
     }

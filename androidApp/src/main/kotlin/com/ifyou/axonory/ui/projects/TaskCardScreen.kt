@@ -69,6 +69,7 @@ import com.ifyou.axonory.ui.common.tint
 import com.ifyou.axonory.ui.drafts.DraftActions
 import com.ifyou.axonory.ui.drafts.DraftPanel
 import com.ifyou.axonory.ui.drafts.draftActions
+import com.ifyou.axonory.ui.inbox.CaptureButton
 import com.ifyou.axonory.window.Details
 import com.ifyou.axonory.window.Hindrance
 
@@ -90,6 +91,7 @@ internal fun TaskCardScreen(editor: Editor, projectName: String, noteId: String)
             heading = false,
             actions = {
                 if (task != null) {
+                    if (editor.session.own != null) CaptureButton(enabled, editor.inbox::startThought)
                     CardMenu(
                         stringResource(R.string.projects_delete_task),
                         enabled,

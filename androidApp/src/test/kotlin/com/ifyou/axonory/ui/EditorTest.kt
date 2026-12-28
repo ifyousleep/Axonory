@@ -1004,6 +1004,25 @@ class EditorTest {
         assertNull(editor.session.storage)
     }
 
+    @Test fun restoredThoughtKeepsTheCardAndItsSourceFile() {
+        openPlan()
+        did { navigator.openCard() }
+        val card = requireNotNull(editor.session.place)
+        did { inbox.startThought() }
+        editor.inbox.type("Проверить саженцы")
+        threads.work()
+        restart()
+        assertEquals(card, editor.session.place)
+        assertEquals("Проверить саженцы", editor.inbox.input.text.toString())
+        did { inbox.capture() }
+        assertNull(editor.inbox.thought)
+        assertEquals(card, editor.session.place)
+        assertEquals(1, editor.session.board!!.inbox.size)
+        did { navigator.back() }
+        assertEquals(card.from, editor.session.place)
+        assertEquals("Лес/План.md", editor.notes.document?.id?.path)
+    }
+
     @Test fun unsentThoughtSurvivesProcessDeathAndClearsAfterCaptureOrDrop() {
         val vaultId = id
         val draftFile = home.resolve("Working/$vaultId/thought.draft")

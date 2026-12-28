@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -33,18 +31,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Space
-import com.ifyou.axonory.designsystem.aboveBar
 import com.ifyou.axonory.files.AppearancePreferences
 import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.forms.FormKind
@@ -55,7 +50,8 @@ import com.ifyou.axonory.ui.common.CreateFab
 import com.ifyou.axonory.ui.common.MessageBanner
 import com.ifyou.axonory.ui.common.tint
 import com.ifyou.axonory.ui.drafts.UnsavedNotice
-import com.ifyou.axonory.ui.inbox.InboxNotices
+import com.ifyou.axonory.ui.inbox.CaptureButton
+import com.ifyou.axonory.ui.inbox.PageInboxNotices
 import com.ifyou.axonory.window.Area
 
 @Composable
@@ -99,9 +95,7 @@ internal fun VaultHome(
             ) {
                 VaultButton(store.label, enabled, Modifier.weight(1f)) { menu = true }
                 if (managed && area != Area.INBOX && alone) {
-                    FilledTonalIconButton(editor.inbox::startThought, enabled = enabled) {
-                        Icon(painterResource(R.drawable.write), stringResource(R.string.vault_new_thought_cd))
-                    }
+                    CaptureButton(enabled, editor.inbox::startThought)
                 }
             }
             // Outside the list, so that a scrolled list cannot hide it.
@@ -123,9 +117,7 @@ internal fun VaultHome(
                     }
                 }
                 if (managed) AreaFab(editor, area)
-                Box(Modifier.align(Alignment.BottomCenter).aboveBar().padding(bottom = 84.dp)) {
-                    InboxNotices(editor, editor.session.captured)
-                }
+                PageInboxNotices(editor)
             }
             if (bar) AreaBar(area, enabled, editor.navigator::turn)
         }
