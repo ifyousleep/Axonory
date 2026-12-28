@@ -36,20 +36,39 @@ import VaultCore
     let savedAfter = String(decoding: try Data(contentsOf: beta), as: UTF8.self)
     precondition(savedAfter == "сохранено до сбоя 2", savedAfter)
 
-    // Quitting during a save waits for it and writes what was typed meanwhile. The main queue is not needed.
+    // The main thread can still accept an edit while the vault queue is blocked.
     type("перед выходом", editor)
     editor.notes.save()
     editor.notes.edit("перед самым выходом", session: editor.notes.opened)
-    precondition(editor.writer.saving && editor.writer.leave())
+    precondition(editor.writer.saving)
+    let quit = Termination()
+    var replies = [Bool]()
+    let gate = DispatchSemaphore(value: 0)
+    editor.writer.keepAside {
+        precondition(gate.wait(timeout: .now() + 5) == .success, "Quit blocked the main thread")
+        return nil
+    }
+    precondition(quit.request(editor) { replies.append($0) } == .terminateLater)
+    precondition(quit.request(editor) { _ in preconditionFailure("duplicate reply") } == .terminateLater)
+    precondition(replies.isEmpty)
+    editor.notes.edit("последний ввод", session: editor.notes.opened)
+    gate.signal()
+    spin { !replies.isEmpty }
+    precondition(replies == [true])
     rest(editor)
     editor = start()
     precondition(
-        editor.writer.draft == "перед самым выходом" && editor.writer.doc?.body == "перед выходом" && editor.writer.keeping == .restored)
+        editor.writer.draft == "последний ввод" && editor.writer.doc?.body == "перед выходом" && editor.writer.keeping == .restored)
+
+    lateEditsDuringFinalWrite()
 
     // Quitting without a written draft is refused, whatever was tried before it.
     try disk.setAttributes([.posixPermissions: 0o500], ofItemAtPath: index.path)
     editor.notes.edit("только в окне", session: editor.notes.opened)
-    precondition(!editor.writer.leave() && editor.writer.stuck && editor.writer.draft == "только в окне")
+    let retry = Termination()
+    precondition(retry.request(editor) { replies.append($0) } == .terminateLater)
+    spin { replies.count == 2 }
+    precondition(replies == [true, false] && editor.writer.stuck && editor.writer.draft == "только в окне")
     editor.notes.retryDraft()
     rest(editor)
     editor.notes.settle(keepMine: true, session: editor.notes.opened)
@@ -58,7 +77,10 @@ import VaultCore
     try disk.setAttributes([.posixPermissions: 0o700], ofItemAtPath: index.path)
     editor.notes.retryDraft()
     rest(editor)
-    precondition(editor.writer.keeping == .written && editor.writer.leave())
+    precondition(editor.writer.keeping == .written)
+    precondition(retry.request(editor) { replies.append($0) } == .terminateLater)
+    spin { replies.count == 3 }
+    precondition(replies == [true, false, true])
     // The text is back, but its old draft cannot be removed: it would return after a restart.
     try disk.setAttributes([.posixPermissions: 0o500], ofItemAtPath: index.path)
     editor.notes.edit(editor.writer.doc!.body, session: editor.notes.opened)
@@ -184,4 +206,52 @@ import VaultCore
     editor.inbox.forget()
     rest(editor)
     precondition(!disk.fileExists(atPath: thoughtDraft.path))
+}
+
+/// Pause inside Writer.leave, after the first thought is on disk and before the matching note checkpoint.
+@MainActor private func lateEditsDuringFinalWrite() {
+    editor.inbox.composing = true
+    editor.inbox.thought = "первая мысль"
+    type("первая заметка", editor)
+    let writing = Flag()
+    let resume = DispatchSemaphore(value: 0)
+    var snapshots = [String]()
+    var replies = [Bool]()
+    let quit = Termination()
+    quit.thoughtWrite = { inbox in
+        let write = inbox.thoughtWrite()
+        snapshots.append(inbox.thought)
+        let first = snapshots.count == 1
+        return {
+            let saved = write()
+            if first {
+                writing.up = true
+                precondition(resume.wait(timeout: .now() + 5) == .success)
+            }
+            return saved
+        }
+    }
+    precondition(quit.request(editor) { replies.append($0) } == .terminateLater)
+    spin { writing.up }
+    precondition(!editor.busy && replies.isEmpty)
+    editor.notes.edit("поздняя заметка", session: editor.notes.opened)
+    editor.inbox.thought = "поздняя мысль"
+    resume.signal()
+    spin { !replies.isEmpty }
+    precondition(replies == [true] && snapshots == ["первая мысль", "поздняя мысль"])
+    editor = start()
+    precondition(editor.writer.draft == "поздняя заметка" && editor.writer.keeping == .restored)
+    precondition(editor.inbox.composing && editor.inbox.thought == "поздняя мысль")
+    editor.inbox.forget()
+    rest(editor)
+}
+
+// Older window contract scenarios wait for a result by pumping the test run loop.
+extension Writer {
+    func leave() -> Bool {
+        var result: Bool?
+        leave(completion: { saved, _ in result = saved })
+        spin { result != nil }
+        return result == true
+    }
 }
