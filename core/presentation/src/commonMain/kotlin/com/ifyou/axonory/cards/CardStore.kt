@@ -202,11 +202,11 @@ internal class CardSteps(window: WindowSteps) : VaultSteps<CardIntent, CardState
         if (running?.id == id) return enqueue(PendingCard(id, project = project), note.version, to)
         val columns = now.columns
         change(note, AssignProject(note.version, target), next, pending = PendingCard(id, project = project)) {
-            afterAssign(note, project, place, columns, to)
+            afterAssign(note, project, place, next, columns, to)
         }
     }
 
-    private fun afterAssign(note: KnowledgeNote, project: String, origin: Place, columns: Boolean, explicit: Place?) {
+    private fun afterAssign(note: KnowledgeNote, project: String, origin: Place, next: Place, columns: Boolean, explicit: Place?) {
         val id = note.version.noteId
         val task = note.kind == NoteKind.TASK
         when {
@@ -216,7 +216,7 @@ internal class CardSteps(window: WindowSteps) : VaultSteps<CardIntent, CardState
             origin.route is Route.Folder -> publish(CardLabel.Assigned(project, note.bare))
 
             // A list is gone together with its last row, unless it is a project with a description.
-            window.now.place?.route != origin.route ->
+            window.now.place?.route != next.route ->
                 window.go(Place(if (task) Route.Project(project) else Route.Notes(project), Pick.Card(id)), Column.LIST)
 
             else -> {
@@ -276,7 +276,7 @@ internal class CardSteps(window: WindowSteps) : VaultSteps<CardIntent, CardState
         val columns = now.columns
         val next = to ?: assignDestination(origin, now, id, fresh.kind == NoteKind.TASK, project)
         change(fresh, AssignProject(fresh.version, target), next, pending = PendingCard(id, project = project)) {
-            afterAssign(fresh, project, origin, columns, to)
+            afterAssign(fresh, project, origin, next, columns, to)
         }
     }
 

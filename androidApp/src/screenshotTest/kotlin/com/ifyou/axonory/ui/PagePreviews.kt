@@ -37,10 +37,12 @@ import com.ifyou.axonory.texts.filedText
 import com.ifyou.axonory.trash.Removing
 import com.ifyou.axonory.ui.common.Banner
 import com.ifyou.axonory.ui.common.EmptyState
+import com.ifyou.axonory.ui.common.MarkdownText
 import com.ifyou.axonory.ui.common.PageTitle
 import com.ifyou.axonory.ui.common.PriorityBadge
 import com.ifyou.axonory.ui.common.ScreenTopBar
 import com.ifyou.axonory.ui.common.StatusPill
+import com.ifyou.axonory.ui.common.TextLinks
 import com.ifyou.axonory.ui.common.Tone
 import com.ifyou.axonory.ui.common.inset
 import com.ifyou.axonory.ui.drafts.UnsavedNotice
@@ -209,11 +211,21 @@ fun TaskCardPreview() = PreviewPage {
     TaskCard(
         requireNotNull(Samples.plan.projectTask),
         Samples.projects,
-        Details(Samples.plan.version.noteId, Samples.text.substringAfter("\n\n"), null),
+        Details(Samples.plan.version.noteId, Samples.text.substringAfter("\n\n"), null, Samples.ways),
         pending = null,
         enabled = true,
         TaskActions(),
     )
+}
+
+/** A link to a note and all links that open nothing. */
+@PreviewTest
+@ThemePreviews
+@Composable
+fun LinkedCardPreview() = PreviewPage {
+    Column(Modifier.padding(Space.l)) {
+        MarkdownText(Samples.links, TextLinks({ Samples.way(it.note?.target ?: "https") }, {}))
+    }
 }
 
 /** One task is being closed, another one loses its priority. */
@@ -267,7 +279,7 @@ fun UnsavedTaskPreview() = PreviewPage {
     TaskCard(
         requireNotNull(Samples.plan.projectTask),
         Samples.projects,
-        Details(Samples.plan.version.noteId, Samples.text.substringAfter("\n\n"), Hindrance.DRAFT),
+        Details(Samples.plan.version.noteId, Samples.text.substringAfter("\n\n"), Hindrance.DRAFT, Samples.ways),
         pending = null,
         enabled = true,
         TaskActions(),

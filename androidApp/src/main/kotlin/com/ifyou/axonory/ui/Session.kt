@@ -8,6 +8,8 @@ import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.texts.NOT_ASSIGNED
 import com.ifyou.axonory.texts.fileRows
 import com.ifyou.axonory.texts.message
+import com.ifyou.axonory.texts.noSectionText
+import com.ifyou.axonory.texts.obstacle
 import com.ifyou.axonory.texts.summary
 import com.ifyou.axonory.window.Area
 import com.ifyou.axonory.window.Miss
@@ -62,6 +64,9 @@ internal class Session(val writer: Writer) {
     val task by part { it.task }
     val details by part { it.details }
 
+    /** The part of a card that a link has asked for, until the card shows it. */
+    val landing by part { it.landing }
+
     /** Projects that were left at their notes and open there again. */
     val atNotes by part { it.atNotes }
 
@@ -111,6 +116,10 @@ internal class Session(val writer: Writer) {
                     Miss.NOTE -> s.missNote
                 }
             }
+
+            is WindowLabel.Unfollowed -> writer.message = label.way.obstacle(label.name)
+
+            is WindowLabel.Unlanded -> writer.message = noSectionText(label.heading)
 
             is WindowLabel.Refused -> writer.message = when {
                 label.change is AssignProject -> NOT_ASSIGNED

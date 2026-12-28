@@ -5,7 +5,7 @@ import VaultCore
 @MainActor @Observable final class BacklogSettings {
     var filter = BacklogFilter(status: nil, priority: .all)
     var expanded = false
-    let position = BacklogPosition()
+    let position = ScrollOffset()
 
     func select(status: TaskStatus?) {
         filter = BacklogFilter(status: status, priority: filter.priority)

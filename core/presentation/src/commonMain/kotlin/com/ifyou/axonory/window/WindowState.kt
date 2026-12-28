@@ -8,6 +8,9 @@ import com.ifyou.axonory.vault.Problem
 import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.views.Backlog
 import com.ifyou.axonory.views.BoardResult
+import com.ifyou.axonory.views.LinkWay
+import com.ifyou.axonory.views.LinkWays
+import com.ifyou.axonory.views.MarkdownLink
 import com.ifyou.axonory.workflow.TrashList
 
 /** A column that should receive the keyboard once the window shows the new state. */
@@ -23,8 +26,18 @@ class Listing(val items: List<Item>?)
 class Tree(val children: Map<String, List<String>>)
 
 /** The text behind a task card. Properties wait while the file has something unresolved. */
-class Details(val id: String, val text: String, val obstacle: Hindrance?)
+class Details(val id: String, val text: String, val obstacle: Hindrance?, private val ways: LinkWays = LinkWays()) {
+    /** Where a link of the text leads. */
+    fun way(link: MarkdownLink): LinkWay = ways.way(link)
+}
 enum class Hindrance { DRAFT, CONFLICT }
+
+/** A link has asked for this part of the card. */
+class Landing(
+    val id: String,
+    /** The place among the blocks of its text. */
+    val block: Int,
+)
 
 /** The last command of a card was not confirmed. The refusal is known only sometimes. */
 class Blame(val id: String, val refusal: Problem?)
@@ -70,6 +83,10 @@ data class WindowState(
     /** The folders are in the sidebar only while the user works with files. */
     val browsing: Boolean = false,
     val details: Details? = null,
+    /** The texts of the cards that links have led away from. They are still on the screen while the window returns to them. */
+    val behind: Map<String, Details> = emptyMap(),
+    /** Null once the card shows the part that a link has asked for. */
+    val landing: Landing? = null,
     /** Null until the trash is opened. */
     val trash: TrashList? = null,
     /** Set while the notes are read for the first time. There are no lists until all of them are. */
@@ -107,6 +124,16 @@ data class WindowState(
 
     /** The selected task. */
     val task: KnowledgeNote? get() = if (place?.route is Route.Project) place.card?.let { board?.note(it) } else null
+
+    /** The text of the open card, or of one on the way back to it. */
+    fun details(id: String): Details? = details?.takeIf { it.id == id } ?: behind[id]
+
+    /** Where a link to the note leads: to its card or its text in the list that has it, and to its folder when no list does. */
+    internal fun target(note: KnowledgeNote): Place {
+        val route = home(note)?.takeIf { it !is Route.Project || note.isCard }
+            ?: return Place(Route.Folder(Paths.parent(note.path)), Pick.Note(note.path))
+        return Place(route, Pick.Card(note.version.noteId)).whole
+    }
 
     /** The notes with unsaved text that the lists know, in the order of their paths. */
     val unsaved: List<KnowledgeNote> get() = drafts.mapNotNull { board?.note(it) }.sortedBy { it.path }
@@ -184,8 +211,10 @@ internal fun WindowState.settled(place: Place): Place {
     return if (id in here) place else place.list
 }
 
-/** The place without a row that is about to leave the list. With columns its neighbour is next. */
+/** The place without a row that is about to leave the list. With columns its neighbour is next.
+ * A link returns to the card that it stands in. */
 internal fun WindowState.without(place: Place, neighbour: Boolean = columns): Place {
+    place.linked?.let { return it }
     val id = place.card
     val rows = if (neighbour) rows(place.route) else emptyList()
     val index = rows.indexOf(id).takeIf { it >= 0 } ?: rows.size

@@ -17,7 +17,7 @@ androidApp, macosApp ──► :shared ──► :core:data ──────�
 | `:core:application` | Commands, `Workspace`, `BoardController`, `Backlog`, `SavedView`, `CardRules`, ports `NoteStore`, `Notes`, `Document`, `@RunsCommands` guard | `:core:domain` |
 | `:feature:editor` | `EditorState` transitions and `EditorWrites` revision tracking | `:core:application` |
 | `:feature:inbox` | `InboxStore`: capture state, intents, labels, receiver selection and triage validation. Reaches the window only through the `FeatureWindow` port | `:core:presentation` |
-| `:core:presentation` | The window and its unidirectional stores (`WindowStore`, `CardStore`, `FormStore`, `TrashStore`, `DraftStore`), `FeatureWindow` port, `ProjectShade` (`projectShade`, `projectInitial`), and read-only `Markdown` (`markdown`, `MarkdownBlock`, `MarkdownRun`, `MarkdownLink`). MVIKotlin stays encapsulated inside this module | `:core:application` |
+| `:core:presentation` | The window and its unidirectional stores (`WindowStore`, `CardStore`, `FormStore`, `TrashStore`, `DraftStore`), `FeatureWindow` port, `ProjectShade` (`projectShade`, `projectInitial`), and read-only `Markdown` (`markdown`, `MarkdownBlock`, `MarkdownRun`), whose links come from `textLinks` of `:core:application`. MVIKotlin stays encapsulated inside this module | `:core:application` |
 | `:core:data` | `WorkingVault`, SBV registry, Markdown/YAML frontmatter parser and patcher, SB1/SB2 draft recovery, import/export, sample vault generator | `:core:application`, `:core:domain` |
 | `:shared` | Aggregates core layers and features, exports `VaultCore.framework` for Swift, holds localized string mappings | core and feature modules |
 | `:core:contract` | Test-only contracts (`StoreContract`, `WriterContract`, `MemoryStore`, `VaultBenchmark`) | `:core:application`, `:shared` |
@@ -35,7 +35,7 @@ All Kotlin sources follow the standard directory structure `src/<sourceSet>/kotl
 
 ### Links and views
 
-`LinkIndex` and `ViewRows` are worked out from one immutable `KnowledgeIndex` on request and stored nowhere. `Workspace.plan(version, path)` shows which links a rename would change, and `Workspace.execute(plan)` writes exactly these or refuses. Its result has the plan that takes everything back. The windows do not use them yet: the rename in the forms moves only the note itself.
+`LinkIndex` and `ViewRows` are worked out from one immutable `KnowledgeIndex` on request and stored nowhere. `Workspace.plan(version, path)` shows which links a rename would change, and `Workspace.execute(plan)` writes exactly these or refuses. Its result has the plan that takes everything back. The windows use `LinkIndex` to follow the links of a task card (`WindowIntent.Follow`, `LinkWays`). They do not plan renames yet: the rename in the forms moves only the note itself.
 
 ### `WorkingVault` Internals
 

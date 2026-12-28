@@ -66,7 +66,8 @@ private fun way(folder: String, path: String): String {
 private fun hex(text: String, at: Int): Int? = text.getOrNull(at)?.digitToIntOrNull(16)
 
 /** What a Markdown target says. Signs that are no valid escape stay as they are. */
-private fun decoded(target: String): String {
+@HiddenFromObjC
+public fun decodedTarget(target: String): String {
     if ('%' !in target && '\\' !in target) return target
     val bytes = mutableListOf<Byte>()
     var i = 0
@@ -104,7 +105,7 @@ public class LinkIndex(private val index: KnowledgeIndex, attachments: List<File
     public fun place(link: NoteLink, from: String): String? {
         val markdown = link.form == LinkForm.MARKDOWN
         if (!markdown && '/' !in link.target) return null
-        val way = if (markdown) decoded(link.target) else link.target
+        val way = if (markdown) decodedTarget(link.target) else link.target
         val near = if (markdown) !way.startsWith('/') else way.startsWith("./") || way.startsWith("../")
         return walk(if (near) Paths.parent(from) else "", way)
     }

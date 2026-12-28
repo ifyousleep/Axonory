@@ -5,6 +5,7 @@ import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.ui.notes.NoteController
 import com.ifyou.axonory.vault.Item
 import com.ifyou.axonory.vault.Paths
+import com.ifyou.axonory.views.MarkdownLink
 import com.ifyou.axonory.window.Altered
 import com.ifyou.axonory.window.Area
 import com.ifyou.axonory.window.Pick
@@ -51,8 +52,14 @@ internal class Navigator(private val session: Session, private val notes: NoteCo
         go(Place(Route.Project(note.project ?: return), Pick.Card(note.version.noteId), from = session.place))
     }
 
-    /** The text behind the open card or entry. */
-    fun openFile() = if (session.place?.from != null) back() else session.send(WindowIntent.Flip)
+    /** The text behind the open card or entry. A card that was opened from its file returns there. */
+    fun openFile() = if (session.place?.from?.pick is Pick.Note) back() else session.send(WindowIntent.Flip)
+
+    /** Where a link in the text of the open card leads. */
+    fun follow(link: MarkdownLink) = session.send(WindowIntent.Follow(link))
+
+    /** The card shows the part that a link has asked for. */
+    fun landed() = session.send(WindowIntent.Landed)
 
     /** The unsaved text of a note. */
     fun openText(note: KnowledgeNote) = go(session.state.text(note))

@@ -74,6 +74,7 @@ class KnowledgeIndexTest {
         fun rated(value: String) = note("7", "P.md", props = mapOf("type" to Property.Scalar("task"), "priority" to Property.Scalar(value)))
         assertEquals(Priority.URGENT, rated("P0").priority)
         assertEquals(Priority.URGENT, Priority.entries.first())
+        assertEquals(listOf(Priority.HIGH, Priority.MEDIUM, Priority.LOW), listOf("high", "medium", "low").map { rated(it).priority })
         for (value in listOf("urgent", "p0", "P00", "HIGH")) assertNull(rated(value).priority, value)
 
         val taggedSeq = note(

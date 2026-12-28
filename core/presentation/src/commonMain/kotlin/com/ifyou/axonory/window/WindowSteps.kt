@@ -21,6 +21,7 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
     internal val stayed = mutableListOf<() -> Unit>()
     val commands = WindowCommands(this)
     val note = OpenNote(this)
+    private val links = Links(this)
     private val checks = Checks(this)
     private val entrance = Entrance(this, checks)
 
@@ -35,6 +36,10 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
 
         WindowIntent.Flip -> state.place?.takeIf { state.flips && !desk.busy }?.let { go(it.copy(source = !it.source), Column.DETAIL) }
             ?: Unit
+
+        is WindowIntent.Follow -> links.follow(intent.link)
+
+        WindowIntent.Landed -> see(Seen.Landed(null))
 
         is WindowIntent.Reveal -> reveal(intent.path)
 
@@ -127,8 +132,9 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
     }
 
     fun go(place: Place, focus: Column? = null, revealed: String? = null, then: () -> Unit = {}) = desk.next {
-        val next = place.whole
         val here = state.place
+        // With columns the row of the list may be chosen again. That is no other way to it.
+        val next = place.whole.let { if (state.columns && it.from == null && it == here?.copy(from = null)) here else it }
         val reader = reader() ?: return@next
         val open = desk.document
         if (next == here && (state.columns || open != null)) {
@@ -136,7 +142,7 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
             return@next then()
         }
         val returns = here?.from == next
-        if (next.from == here && here != null) header = open?.source == true
+        if (next.from == here && open != null) header = open.source
         if (!state.columns) quiet()
         val origin = if (next.source || next.pick is Pick.Note) null else revealed ?: origin(here, next, open)
         fun shown(screen: Screen) {
@@ -286,7 +292,10 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
         if (desk.busy) return
         val place = state.place
         // Behind the text there is a card, unless the row is a note.
-        if (place != null) see(Seen.Placed(if (!place.source || place.opensText) place.list else place.copy(source = false)))
+        if (place != null) {
+            val left = if (!place.source || place.opensText) place.linked ?: place.list else place.copy(source = false)
+            see(Seen.Placed(left))
+        }
         desk.show(null, false)
         reload()
     }

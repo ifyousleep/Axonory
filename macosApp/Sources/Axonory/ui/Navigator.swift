@@ -17,6 +17,15 @@ final class Navigator {
 
     func go(_ next: Place, focus: Column?) { session.send(WindowIntentGo(place: next.core, focus: focus)) }
 
+    /// Where a link in the text of the open card leads.
+    func follow(_ link: MarkdownLink) { session.send(WindowIntentFollow(link: link)) }
+
+    /// The card shows the part that a link has asked for.
+    func landed() { session.send(WindowIntentLanded.shared) }
+
+    /// To the card whose link has led here.
+    func back() { if let card = session.state.place?.linked { session.send(WindowIntentGo(place: card, focus: .detail)) } }
+
     func flip() { session.send(WindowIntentFlip.shared) }
     var flips: Bool { !writer.busy && session.state.flips }
 

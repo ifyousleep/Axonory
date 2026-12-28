@@ -42,7 +42,8 @@ data class Place(
     val pick: Pick? = null,
     /** The text of the file behind a card instead of the card. */
     val source: Boolean = false,
-    /** The file behind a card, the place under Trash, or the list to return to after leaving the Files root. */
+    /** The file behind a card, the place under Trash, the card with the link that has led here,
+     * or the list to return to after leaving the Files root. */
     val from: Place? = null,
 ) {
     val project get() = when (route) {
@@ -56,12 +57,16 @@ data class Place(
     val opensText get() = route is Route.Notes || route == Route.Loose
     val whole get() = if (opensText) copy(source = pick != null) else this
 
+    /** The card whose link has led here. Every such card may have been opened from another one. */
+    val linked get() = from?.takeIf { route != Route.Trash && it.route is Route.Project && it.card != null }
+
     /** The same list without a row. */
     val list get() = Place(route, from = from.takeIf { route == Route.Trash || route is Route.Folder })
 
     /** One step back. Null leaves the app. The demo has no Inbox. */
     fun back(working: Boolean): Place? = when {
         source && !opensText -> copy(source = false)
+        linked != null -> linked
         route is Route.Folder && pick != null -> list
         route is Route.Folder && route.path.isNotEmpty() -> copy(route = Route.Folder(Paths.parent(route.path)))
         route is Route.Folder && !working -> null
@@ -72,6 +77,18 @@ data class Place(
         else -> Place(Route.Inbox)
     }
 }
+
+/** The cards that links have led through, the last one first. */
+val Place.trail get() = generateSequence(linked) { it.linked }
+
+/** The way back may not grow for ever when notes link to each other. */
+internal fun Place.shortened(steps: Int = MAX_TRAIL - 1): Place = when {
+    linked == null -> this
+    steps == 0 -> copy(from = null)
+    else -> copy(from = linked?.shortened(steps - 1))
+}
+
+private const val MAX_TRAIL = 32
 
 /** From the root down to the folder that holds the path, the root itself left out. */
 internal fun above(path: String) = generateSequence(Paths.parent(path)) { Paths.parent(it) }

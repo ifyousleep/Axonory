@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// A List on macOS 14 has no SwiftUI binding for its scroll offset. Observe the enclosing clip view
-/// once per list, without taking over its delegate, selection or keyboard handling.
-@MainActor final class BacklogPosition: NSObject {
+/// Lists and scroll views on macOS 14 have no SwiftUI binding for their offset. Observe the enclosing clip view
+/// once per view, without taking over its delegate, selection or keyboard handling.
+@MainActor final class ScrollOffset: NSObject {
     private weak var clip: NSClipView?
     private var active = false
     private(set) var offset: CGFloat = 0
@@ -37,11 +37,11 @@ import SwiftUI
 }
 
 /// A visible row gives us the native scroll view even when a section header is off screen.
-struct BacklogScrollProbe: NSViewRepresentable {
-    let position: BacklogPosition
+struct ScrollProbe: NSViewRepresentable {
+    let position: ScrollOffset
 
     final class Probe: NSView {
-        weak var position: BacklogPosition?
+        weak var position: ScrollOffset?
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()

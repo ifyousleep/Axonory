@@ -6,6 +6,7 @@ import com.ifyou.axonory.knowledge.TitleFlaw
 import com.ifyou.axonory.notes.OpenNotice
 import com.ifyou.axonory.notes.SaveReply
 import com.ifyou.axonory.vault.Reason
+import com.ifyou.axonory.views.LinkState
 import kotlin.concurrent.Volatile
 
 /** Localized user-facing strings produced by the shared KMP core. */
@@ -75,6 +76,9 @@ internal interface TextBundle {
     fun impactSummary(tasks: Int, notes: Int, hasTargets: Boolean): String
     fun backlogSummary(projects: Int, tasks: Int, notes: Int): String
     fun issueText(issue: Issue?): String
+    fun linkSign(state: LinkState): String?
+    fun linkObstacle(state: LinkState, name: String, paths: String): String
+    fun noSection(heading: String): String
     fun obstacleSeveralDescriptions(paths: String): String
     fun obstacleOtherSpelling(path: String): String
     fun titleFlaw(flaw: TitleFlaw): String
@@ -251,6 +255,27 @@ internal object EnglishTextBundle : TextBundle {
         Issue.PROJECT -> projectUnrecognized
         Issue.STATUS -> statusUnrecognized
         Issue.PRIORITY -> priorityUnrecognized
+    }
+
+    override fun linkSign(state: LinkState) = when (state) {
+        LinkState.NOTE, LinkState.SECTION -> null
+        LinkState.ATTACHMENT -> "attachment"
+        LinkState.MISSING -> "not found"
+        LinkState.AMBIGUOUS -> "several files"
+        LinkState.EXTERNAL -> "outside the vault"
+    }
+
+    override fun linkObstacle(state: LinkState, name: String, paths: String) = when (state) {
+        LinkState.ATTACHMENT -> "$paths is an attachment. Axonory cannot show it yet."
+        LinkState.AMBIGUOUS -> "Several files fit the link \"$name\": $paths. Write the path in the link to choose one."
+        LinkState.EXTERNAL -> "The link leads out of the vault. Axonory opens notes of the vault only."
+        LinkState.MISSING, LinkState.NOTE, LinkState.SECTION -> "No file in the vault fits the link \"$name\"."
+    }
+
+    override fun noSection(heading: String) = if (heading.contains('^')) {
+        "Links to single paragraphs are not supported yet. The note is shown from its beginning."
+    } else {
+        "Section \"$heading\" cannot be shown here. The note is shown from its beginning."
     }
 
     override fun obstacleSeveralDescriptions(paths: String) = "Multiple descriptions found: $paths. Keep only one."
@@ -460,6 +485,27 @@ internal object RussianTextBundle : TextBundle {
         Issue.PROJECT -> projectUnrecognized
         Issue.STATUS -> statusUnrecognized
         Issue.PRIORITY -> priorityUnrecognized
+    }
+
+    override fun linkSign(state: LinkState) = when (state) {
+        LinkState.NOTE, LinkState.SECTION -> null
+        LinkState.ATTACHMENT -> "вложение"
+        LinkState.MISSING -> "не найдено"
+        LinkState.AMBIGUOUS -> "несколько файлов"
+        LinkState.EXTERNAL -> "вне хранилища"
+    }
+
+    override fun linkObstacle(state: LinkState, name: String, paths: String) = when (state) {
+        LinkState.ATTACHMENT -> "$paths — вложение. Axonory пока не умеет его показывать."
+        LinkState.AMBIGUOUS -> "Ссылке «$name» подходит несколько файлов: $paths. Укажите в ссылке путь, чтобы выбрать один."
+        LinkState.EXTERNAL -> "Ссылка ведёт за пределы хранилища. Axonory открывает только его записи."
+        LinkState.MISSING, LinkState.NOTE, LinkState.SECTION -> "Для ссылки «$name» в хранилище нет файла."
+    }
+
+    override fun noSection(heading: String) = if (heading.contains('^')) {
+        "Ссылки на отдельные абзацы пока не поддерживаются. Запись показана с начала."
+    } else {
+        "Раздел «$heading» здесь показать нельзя. Запись показана с начала."
     }
 
     override fun obstacleSeveralDescriptions(paths: String) = "Найдено несколько описаний: $paths. Оставьте одно."

@@ -7,6 +7,7 @@ import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.views.Backlog
 import com.ifyou.axonory.views.BoardController
 import com.ifyou.axonory.views.BoardResult
+import com.ifyou.axonory.views.LinkWays
 import com.ifyou.axonory.workflow.TrashList
 
 /** Why the window does not show the row that was asked for. */
@@ -171,8 +172,13 @@ internal class Reader(
             fresh?.isCard != true || fresh.project != note.project -> miss(Miss.CHANGED)
             columns && document == null -> next
             document == null || (!columns && document.version != fresh.version) -> miss(Miss.FILE)
-            else -> next.copy(details = Details(note.version.noteId, preview(document, note), hindrance(document)))
+            else -> next.copy(details = described(document, fresh))
         }
+    }
+
+    private fun described(document: Document, note: KnowledgeNote): Details {
+        val text = preview(document, note)
+        return Details(note.version.noteId, text, hindrance(document), scenarios?.ways(text, note.path) ?: LinkWays())
     }
 
     private fun hindrance(document: Document): Hindrance? = when {
@@ -187,10 +193,20 @@ internal class Reader(
         val body = document.body.trimStart('\n', '\r')
         val titled = body.lineSequence().first().trim() == "# " + note.title.orEmpty()
         // The indent of the first line may be the depth of a list.
-        return (if (titled) body.substringAfter('\n', "") else body).trimStart('\n', '\r').trimEnd().cut(4000)
+        return (if (titled) body.substringAfter('\n', "") else body).trimStart('\n', '\r').trimEnd().cut(LONG)
     }
 
-    private fun String.cut(limit: Int) = if (length <= limit) this else take(if (this[limit].isLowSurrogate()) limit - 1 else limit) + "…"
+    /** A long text ends with a whole line, so that no link and no sign is cut in two. */
+    private fun String.cut(limit: Int): String {
+        if (length <= limit) return this
+        val line = lastIndexOf('\n', limit).takeIf { it > limit / 2 }
+        return take(line ?: if (this[limit].isLowSurrogate()) limit - 1 else limit).trimEnd() + "\n\n…"
+    }
 
     private fun tree() = Tree(checkNotNull(notes.folders()).groupBy { Paths.parent(it) })
+
+    private companion object {
+        /** A card with more than that is read in its file. */
+        const val LONG = 20_000
+    }
 }

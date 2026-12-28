@@ -1,4 +1,4 @@
-package com.ifyou.axonory.storage
+package com.ifyou.axonory.notes
 
 private const val BLANK = " \t"
 

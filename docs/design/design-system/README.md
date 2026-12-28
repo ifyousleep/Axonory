@@ -2,7 +2,7 @@
 
 One set of roles for two native apps. A role says what a colour, a size or a component means; each platform draws it with its own controls. Approved on 2026-12-26, softened on 2026-12-28. The mark has its own page in [`../branding`](../branding/README.md).
 
-Tokens and drawing stay per platform without a token generator: each app renders with its own controls. Shared deterministic project marks (`ProjectShade`, `projectShade`, `projectInitial`) and read-only Markdown reading blocks (`markdown`, `MarkdownBlock`, `MarkdownRun`, `MarkdownLink`) live in `:core:presentation`. When a role changes, change it on both platforms and in this table.
+Tokens and drawing stay per platform without a token generator: each app renders with its own controls. Shared deterministic project marks (`ProjectShade`, `projectShade`, `projectInitial`) and read-only Markdown reading blocks (`markdown`, `MarkdownBlock`, `MarkdownRun`) live in `:core:presentation`. When a role changes, change it on both platforms and in this table.
 
 | | Android | macOS |
 | --- | --- | --- |
@@ -83,7 +83,8 @@ The editor has a size of its own, chosen by the user. Android text grows with th
 | H1 / H2 | `titleLarge` / `.role(.heading)` |
 | H3+ | `titleMedium` / `.role(.subheading)` |
 | Paragraph, list | reading, ink |
-| Link, wiki link | quiet selection-tinted highlight without underline until link navigation is implemented (`MarkdownLink` keeps the target) |
+| Link to a note or a heading | accent, underlined |
+| Link that opens nothing | the quiet colour of the text, underlined, with a sign behind it: a warning for a missing note, layers for several files (both in the attention colour), a paper or a clip for an attachment, an arrow for an address out of the vault. The sign is read aloud as words |
 | Quote | reading, quiet, with a line on the left |
 | Code | `Typography.path` or monospaced font, on raised background on both platforms |
 | Properties | caption, quiet |

@@ -22,6 +22,12 @@ struct Detail: View {
             }
             .accessibilityElement(children: .contain).accessibilityLabel(localized("Workspace"))
             .toolbar {
+                if editor.session.depth > 0 {
+                    ToolbarItem(placement: .navigation) {
+                        Button("Back to Link", systemImage: "chevron.backward", action: editor.navigator.back)
+                            .help("Back to the card with the link").disabled(editor.busy)
+                    }
+                }
                 ToolbarItem { Spacer() }
                 if editor.session.working, editor.session.place?.route != .trash, editor.session.place?.opensText != true,
                     case .card = editor.session.place?.pick, editor.session.board != nil || editor.writer.doc != nil
@@ -84,7 +90,7 @@ struct Detail: View {
             if let row = editor.session.lists.inbox.first(where: { $0.expected.noteId == id }) {
                 ReviewCard(row: row, editor: editor, column: column).id(id)
             } else if let note = editor.projects.task {
-                TaskCard(note: note, editor: editor, column: column).id(id)
+                TaskCard(note: note, editor: editor, offset: editor.session.offset, column: column).id([id, "\(editor.session.depth)"])
             }
         } else if editor.session.vault == Place.demo, editor.session.files.isEmpty == false {
             ContentUnavailableView {

@@ -314,7 +314,7 @@ struct Middle: View {
             TaskLine(
                 note: note, twin: twins.contains(Exact(note.displayTitle)), draft: drafts.contains(note.version.noteId), editor: editor
             )
-            .background(BacklogScrollProbe(position: settings.position))
+            .background(ScrollProbe(position: settings.position))
             .tag(Pick.card(note.version.noteId))
         }
         if group.done {
@@ -331,7 +331,7 @@ struct Middle: View {
             .buttonStyle(.plain).selectionDisabled()
             .accessibilityValue(settings.expanded ? localized("Expanded") : localized("Collapsed"))
             .accessibilityAddTraits(.isHeader)
-            .background(BacklogScrollProbe(position: settings.position))
+            .background(ScrollProbe(position: settings.position))
             lines
         } else {
             lines

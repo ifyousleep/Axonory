@@ -2,10 +2,12 @@ package com.ifyou.axonory.window
 
 import com.ifyou.axonory.views.BoardResult
 
-internal fun WindowState.reduce(seen: Seen): WindowState = when (seen) {
+internal fun WindowState.reduce(seen: Seen): WindowState = next(seen).leaving(this)
+
+private fun WindowState.next(seen: Seen): WindowState = when (seen) {
     is Seen.Entered -> WindowState(seen.vault, columns = columns, atNotes = seen.atNotes, last = seen.others.associateBy { it.route.area })
     Seen.Left -> WindowState(columns = columns)
-    is Seen.Shown -> shown(seen.screen, seen.stays).copy(origin = seen.origin, revealed = seen.revealed)
+    is Seen.Shown -> shown(seen.screen, seen.stays).copy(origin = seen.origin, revealed = seen.revealed, landing = null)
     is Seen.Took -> took(seen.screen)
     is Seen.Placed -> placed(seen.place)
     is Seen.Settled -> place?.let { copy(place = held(it, seen.open)) } ?: this
@@ -24,6 +26,15 @@ internal fun WindowState.reduce(seen: Seen): WindowState = when (seen) {
     is Seen.Blamed -> copy(trouble = seen.blame)
     is Seen.Preferred -> copy(atNotes = if (seen.notes) atNotes + seen.project else atNotes - seen.project)
     Seen.Returned -> copy(origin = null)
+    is Seen.Landed -> copy(landing = seen.landing)
+}
+
+/** Keeps the texts of the cards that the way back leads through, and of no others. */
+private fun WindowState.leaving(last: WindowState): WindowState {
+    if (place === last.place && details === last.details) return this
+    val cards = place?.trail?.mapNotNull { it.card }?.toSet().orEmpty()
+    if (cards.isEmpty() && behind.isEmpty()) return this
+    return copy(behind = cards.mapNotNull { id -> (details?.takeIf { it.id == id } ?: last.details(id))?.let { id to it } }.toMap())
 }
 
 private fun WindowState.accepted(result: BoardResult) = copy(

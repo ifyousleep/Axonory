@@ -110,6 +110,10 @@ public final class com/ifyou/axonory/knowledge/LinkResult {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ifyou/axonory/knowledge/LinksKt {
+	public static final fun decodedTarget (Ljava/lang/String;)Ljava/lang/String;
+}
+
 public final class com/ifyou/axonory/knowledge/NoteKind : java/lang/Enum {
 	public static final field NOTE Lcom/ifyou/axonory/knowledge/NoteKind;
 	public static final field PROJECT Lcom/ifyou/axonory/knowledge/NoteKind;
