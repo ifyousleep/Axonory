@@ -22,6 +22,12 @@ import VaultCore
     private(set) var expanded = Set<Exact>()
     private(set) var board: Backlog?
     private(set) var lists = Lists(nil)
+    private let backlogs = BacklogPlaces()
+    var backlog: BacklogDisplay? {
+        guard case .project(let project) = place?.route, let vault, listed != nil else { return nil }
+        return lists.backlog(backlogs.settings(vault: vault, project: project))
+    }
+    private(set) var altered: Altered?
     @ObservationIgnored private var lines: [FileRow]?
     /// The rows of the open folder.
     var fileRows: [FileRow] {
@@ -95,6 +101,7 @@ import VaultCore
         if next.failure !== old.failure { failure = next.failure.map { ($0.message, $0.problem?.path) } }
         if next.details !== details { details = next.details }
         if next.trash !== old.trash { trash = next.trash?.items }
+        if next.altered !== old.altered { altered = next.altered }
         if next.moved !== old.moved { moved = next.moved.map { ($0.id, Exact($0.project), $0.task, $0.bare) } }
         set(\.atNotes, Set(next.atNotes.map(Exact.init)))
         set(\.tag, next.tag)

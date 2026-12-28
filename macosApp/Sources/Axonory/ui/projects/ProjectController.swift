@@ -59,6 +59,7 @@ final class ProjectController {
 
     func set(_ note: KnowledgeNote, status: TaskStatus) { store.accept(intent: CardIntentStatus(note: note, status: status)) }
     func set(_ note: KnowledgeNote, priority: Priority?) { store.accept(intent: CardIntentUrgency(note: note, priority: priority)) }
+    func undo() { store.accept(intent: CardIntentUndo.shared) }
     func toggle(_ note: KnowledgeNote) { set(note, status: note.status == .done ? .open : .done) }
 
     /// The same command for the card, the menus and a drop on a project. False when nothing can come of it.

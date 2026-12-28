@@ -9,8 +9,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.ifyou.axonory.R
@@ -66,13 +69,15 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder, project: 
     }
     val current = board?.takeIf { project == null || it.project == project }?.let { ProjectViewState(it, showNotes) }
     val isActive = if (project == null) place?.route == Route.Loose else place?.project == project
+    var titleHidden by remember(lists, project) { mutableStateOf(false) }
+    val pinned = project?.takeIf { !showNotes && titleHidden && current != null }
     val hasShown = remember(project) { BooleanArray(1) }
     if (current != null) hasShown[0] = true
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(
-            stringResource(R.string.area_projects),
+            pinned ?: stringResource(R.string.area_projects),
             enabled = enabled,
-            heading = false,
+            heading = pinned != null,
             actions = {
                 if (project != null && editor.session.own != null) CaptureButton(enabled, editor.inbox::startThought)
                 val description = project?.let { board?.description(it) }
@@ -113,6 +118,7 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder, project: 
                                     editor.projects.pending,
                                     editor.session.altered,
                                     live,
+                                    onTitleHidden = { titleHidden = it },
                                 )
                             }
                         }

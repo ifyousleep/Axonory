@@ -12,10 +12,20 @@ struct Middle: View {
 
     private var pick: Binding<Pick?> {
         let route = editor.session.place?.route  // the list the click belongs to
+        let vault = editor.session.vault
         return .choice(
-            { editor.session.place?.pick },
+            {
+                let current = editor.session.place?.pick
+                if case .card(let id) = current, let backlog = editor.session.backlog, !backlog.visible.contains(id) { return nil }
+                return current
+            },
             { next in
-                guard let route, route == editor.session.place?.route else { return }
+                guard let route, route == editor.session.place?.route, vault == editor.session.vault else { return }
+                // A filter or a collapsed section can hide the selection. The card stays open in the third column.
+                if let backlog = editor.session.backlog {
+                    if case .card(let id) = next, !backlog.visible.contains(id) { return }
+                    if next == nil, case .card(let id) = editor.session.place?.pick, !backlog.visible.contains(id) { return }
+                }
                 editor.navigator.go(route, next)
             }
         )
@@ -24,6 +34,9 @@ struct Middle: View {
     var body: some View {
         VStack(spacing: 0) {
             ProjectTabs(editor: editor)
+            if let backlog = editor.session.backlog, backlog.rows.showFilters {
+                BacklogControls(settings: backlog.settings, rows: backlog.rows)
+            }
             if editor.session.place?.project != nil || editor.session.moved != nil { ProjectNotes(editor: editor) }
             Group {
                 if let failure = editor.session.failure, !editor.session.showsFiles {
@@ -35,7 +48,10 @@ struct Middle: View {
                         // A row inserted at the top keeps the default height, so it must be the real one.
                         .environment(\.defaultMinListRowHeight, low ? 34 : 52)
                         // The same goes for a group title, so every place and every filter gets a list of its own.
-                        .id([editor.session.place?.route, editor.session.tag] as [AnyHashable?])
+                        .id(
+                            [editor.session.place?.route, editor.session.tag, editor.session.backlog.map { ObjectIdentifier($0.settings) }]
+                                as [AnyHashable?]
+                        )
                         .accessibilityLabel("List")
                         .focused(column, equals: .list)
                         .onKeyPress(.return) { enter() }
@@ -142,8 +158,11 @@ struct Middle: View {
 
     private var empty: (String, String)? {
         switch editor.session.place?.route {
-        case .project where editor.session.listed.map({ $0.openTasks.isEmpty && $0.doneTasks.isEmpty }) == true:
-            (localized("No tasks in this project yet"), "square.grid.2x2")
+        case .project where editor.session.backlog?.rows.count == 0:
+            (
+                localized(editor.session.backlog?.rows.filter.active == true ? "No matching tasks" : "No tasks in this project yet"),
+                "square.grid.2x2"
+            )
         case .trash where editor.session.trash == nil: (localized("Could not read Trash"), "exclamationmark.triangle")
         case .trash where editor.session.trash?.isEmpty == true: (localized("Trash is empty"), "trash")
         case .folder where editor.session.files.isEmpty: (localized("No notes in this folder yet"), "folder")
@@ -198,7 +217,6 @@ struct Middle: View {
         let vault = editor.session.vault ?? ""
         let working = editor.session.working
         let open = editor.writer.doc.map { Exact($0.id.path) }
-        let twins = editor.session.lists.twins
         let drafts = editor.drafted
         let chosen: String? = if case .card(let id) = editor.session.place?.pick { id } else { nil }
         switch editor.session.place?.route {
@@ -208,9 +226,11 @@ struct Middle: View {
                     Pick.card(row.expected.noteId))
             }
         case .project:
-            if editor.session.listed != nil {
-                // Only the groups with tasks: an empty one would leave its gap above the next.
-                ForEach(editor.session.lists.tasks.filter { !$0.notes.isEmpty }, id: \.title) { tasks($0.title, $0.notes, twins, drafts) }
+            if let backlog = editor.session.backlog {
+                let twins = editor.session.lists.twins
+                ForEach(backlog.sections, id: \.group.done) { section in
+                    tasks(section, backlog.settings, twins, drafts)
+                }
             }
         case .notes:
             if let board = editor.session.listed { notes(board, drafts, vault) }
@@ -286,13 +306,35 @@ struct Middle: View {
         }
     }
 
-    private func tasks(_ title: String, _ notes: [KnowledgeNote], _ twins: Set<Exact>, _ drafts: Set<String>) -> some View {
-        Section("\(title) · \(notes.count)") {
-            ForEach(notes, id: \.version.noteId) { note in
-                TaskLine(
-                    note: note, twin: twins.contains(Exact(note.displayTitle)), draft: drafts.contains(note.version.noteId), editor: editor
-                ).tag(Pick.card(note.version.noteId))
+    @ViewBuilder private func tasks(
+        _ section: BacklogDisplay.SectionRows, _ settings: BacklogSettings, _ twins: Set<Exact>, _ drafts: Set<String>
+    ) -> some View {
+        let group = section.group
+        let title = localized(group.done ? "Done" : "Open tasks") + " · " + String(group.count)
+        let lines = ForEach(section.notes, id: \.version.noteId) { note in
+            TaskLine(
+                note: note, twin: twins.contains(Exact(note.displayTitle)), draft: drafts.contains(note.version.noteId), editor: editor
+            )
+            .background(BacklogScrollProbe(position: settings.position))
+            .tag(Pick.card(note.version.noteId))
+        }
+        if group.done {
+            Button {
+                settings.expanded.toggle()
+            } label: {
+                HStack {
+                    Text(title).font(.headline)
+                    Spacer()
+                    Image(systemName: settings.expanded ? "chevron.down" : "chevron.right").accessibilityHidden(true)
+                }.contentShape(Rectangle())
             }
+            .buttonStyle(.plain).selectionDisabled()
+            .accessibilityValue(settings.expanded ? localized("Expanded") : localized("Collapsed"))
+            .accessibilityAddTraits(.isHeader)
+            .background(BacklogScrollProbe(position: settings.position))
+            lines
+        } else {
+            Section(title) { lines }
         }
     }
 }

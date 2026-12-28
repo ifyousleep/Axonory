@@ -338,3 +338,11 @@
 "Change Filename" = "Change Filename";
 "Choose Project" = "Choose Project";
 "The entry stays in Inbox. You return to its triage with this project chosen." = "The entry stays in Inbox. You return to its triage with this project chosen.";
+"All statuses" = "All statuses";
+"All priorities" = "All priorities";
+"Reset" = "Reset";
+"Reset filters" = "Reset filters";
+"Tasks: %d of %d" = "Tasks: %d of %d";
+"No matching tasks" = "No matching tasks";
+"Expanded" = "Expanded";
+"Collapsed" = "Collapsed";

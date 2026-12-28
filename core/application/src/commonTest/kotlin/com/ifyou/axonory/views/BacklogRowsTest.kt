@@ -54,6 +54,7 @@ class BacklogRowsTest {
             assertEquals(count, rows.count)
             val collapsed = rows.groups(doneExpanded = false)
             assertEquals(listOf(false, true), collapsed.map { it.done })
+            assertEquals(listOf(rows.openCount, rows.doneCount), collapsed.map { it.count })
             assertEquals(count, collapsed.sumOf { it.count })
             assertTrue(collapsed.last().rows.isEmpty())
             val expanded = rows.groups(doneExpanded = true)

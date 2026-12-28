@@ -35,7 +35,9 @@ class BacklogRows(board: Backlog, val filter: BacklogFilter) {
     private val open = filter.matching(board.openTasks)
     private val done = filter.matching(board.doneTasks)
     val total = board.openTasks.size + board.doneTasks.size
-    val count = open.size + done.size
+    val openCount = open.size
+    val doneCount = done.size
+    val count = openCount + doneCount
     val showFilters = total > 0 || filter.active
 
     /** Folding a group never re-runs the filter. */

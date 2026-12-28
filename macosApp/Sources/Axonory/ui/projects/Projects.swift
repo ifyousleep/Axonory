@@ -114,7 +114,7 @@ struct TaskLine: View {
                     ).contentShape(Rectangle())
             }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).disabled(editor.busy || editor.projects.locks(note))
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: note.displayTitle).role(.row).lineLimit(1)
+                Text(verbatim: note.displayTitle).role(.row).lineLimit(1).help(Text(verbatim: note.displayTitle))
                     .foregroundStyle(note.status == .done && !selected ? .secondary : .primary)
                 Text(verbatim: twin ? note.path : note.status?.caption ?? "").role(.caption)
                     .foregroundStyle(
@@ -359,6 +359,13 @@ struct ProjectNotes: View {
                     open
                     hide
                 }
+            }
+        } else if case .project = editor.session.place?.route, let change = editor.session.altered {
+            strip {
+                Text(verbatim: change.note.displayTitle).lineLimit(1).help(Text(verbatim: change.note.displayTitle))
+                Spacer(minLength: 4)
+                Button("Undo") { editor.projects.undo() }.disabled(editor.busy || editor.projects.locks(change.note))
+                Button("Hide", systemImage: "xmark") { editor.navigator.hideMoved() }.labelStyle(.iconOnly).buttonStyle(.borderless)
             }
         } else if let board = editor.session.listed, let name = editor.session.place?.project, board.destination == nil {
             strip {

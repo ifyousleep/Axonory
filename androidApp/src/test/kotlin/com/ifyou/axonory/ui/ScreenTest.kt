@@ -45,6 +45,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
@@ -371,6 +372,18 @@ class ScreenTest {
         rule.onNodeWithText("Reset").performScrollTo().performClick()
         rule.onNodeWithText("Tasks · 3 of 3").assertIsDisplayed()
         rule.onNodeWithText("Reset").assertDoesNotExist()
+    }
+
+    @Test fun projectTitleStaysAboveScrolledBacklogAtDoubleFontScale() {
+        fill(60)
+        scale = 2f
+        rule.waitForIdle()
+        val list = rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Row", substring = true)))
+        list.performScrollToNode(hasText("Row 0030"))
+        val title = rule.onNodeWithText("Forest").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(title.bottom <= list.getUnclippedBoundsInRoot().top)
+        list.performScrollToIndex(0)
+        rule.onNodeWithText("Projects").assertIsDisplayed()
     }
 
     @Test fun filteredListKeepsPositionWhenReturningFromTask() {

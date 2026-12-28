@@ -34,15 +34,15 @@ struct Shell: View {
                 ? localized("No entries") : "\(localized("Entries")): \(editor.session.lists.inbox.count)"
         case .problems: return localized("Notes: %d", editor.session.lists.problems.count)
         case .trash: return localized("Entries: %d", editor.session.trash?.count ?? 0)
-        case .project: return localized("open: %d · done: %d", counted(0), counted(1))
+        case .project:
+            let rows = editor.session.backlog?.rows
+            return localized("open: %d · done: %d", rows?.openCount ?? 0, rows?.doneCount ?? 0)
         case .notes: return localized("Notes: %d", editor.session.listed?.filedCount ?? 0)
         case .loose: return localized("Notes: %d", editor.session.lists.loose.count)
         case .folder: return localized("Notes: %d", editor.session.files.filter { !$0.directory }.count)
         case nil: return ""
         }
     }
-
-    private func counted(_ group: Int) -> Int { editor.session.listed == nil ? 0 : editor.session.lists.tasks[group].notes.count }
 
     private func requestFocus(_ next: Column) {
         focusRequest = (UUID(), next)
