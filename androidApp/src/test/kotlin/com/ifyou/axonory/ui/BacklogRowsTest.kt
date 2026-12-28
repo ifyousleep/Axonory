@@ -14,6 +14,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class BacklogRowsTest {
+    @Test fun emptyListKeepsTheFilterKeyOnlyWhileFiltering() {
+        val board = Backlog(knowledgeIndex(emptyList()), "Garden")
+        fun keys(status: TaskStatus?, priority: PriorityFilter) = backlogKeys(board, BacklogRows(board, status, priority), expanded = true)
+        val empty = listOf("/title", "/tabs", "/hint", "/empty", "/end")
+        val filtered = listOf("/title", "/tabs", "/hint", "/filters", "/empty", "/end")
+        assertEquals(filtered, keys(TaskStatus.OPEN, PriorityFilter.ALL))
+        assertEquals(filtered, keys(null, PriorityFilter.NONE))
+        assertEquals(empty, keys(null, PriorityFilter.ALL))
+    }
+
     @Test fun largeBoardPreservesKnowledgeOrderAndIndexesOnlyVisibleRows() {
         val notes = List(10_000) { index ->
             val path = "Forest/$index.md"

@@ -338,6 +338,27 @@ class ScreenTest {
         rule.onNodeWithText("Plant cedar").assertIsDisplayed()
     }
 
+    @Test fun filtersCanBeResetAfterDeletingTheLastProjectTask() {
+        openExample()
+        tap("Projects")
+        tap("Garden")
+        tap("Priority")
+        tap("P2 · Medium")
+        rule.runOnIdle {
+            val vault = (editor.session.storage as WorkingBrowser).vault
+            val last = editor.session.board!!.openTasks.single().note
+            assertEquals(Status.OK, vault.delete(last.version).status)
+            editor.session.send(WindowIntent.Reload)
+        }
+        settle()
+        rule.onNodeWithText("Tasks · 0 of 0").assertIsDisplayed()
+        rule.onNodeWithText("No tasks match these filters.").assertIsDisplayed()
+        tap("Reset")
+        rule.onNodeWithText("No tasks here yet.").assertIsDisplayed()
+        rule.onNodeWithText("Reset").assertDoesNotExist()
+        rule.onNodeWithText("Priority").assertDoesNotExist()
+    }
+
     @Test fun filtersWrapAndResetAtDoubleFontScale() {
         openProject()
         scale = 2f

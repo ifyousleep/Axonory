@@ -75,7 +75,7 @@ internal fun BacklogPage(
             verticalArrangement = Arrangement.spacedBy(Space.joint),
         ) {
             projectHead(board, project, notes = false, enabled, actions)
-            if (result.total > 0) item(key = "/filters") { FilterBar(filters, result) }
+            if (result.showFilters) item(key = "/filters") { FilterBar(filters, result) }
             fun tasks(rows: List<TaskRow>) {
                 itemsIndexed(rows, key = { _, row -> row.note.version.noteId }, contentType = { _, _ -> "task" }) { index, row ->
                     val note = row.note
@@ -112,7 +112,7 @@ internal fun BacklogPage(
             }
             if (result.count == 0) {
                 item(key = "/empty", contentType = "empty") {
-                    val message = if (result.total == 0) R.string.projects_no_tasks else R.string.backlog_no_matches
+                    val message = if (result.filtered) R.string.backlog_no_matches else R.string.projects_no_tasks
                     EmptyState(R.drawable.projects, stringResource(message))
                 }
             }

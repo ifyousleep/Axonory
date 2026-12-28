@@ -29,7 +29,7 @@ internal fun backlogKeys(board: Backlog, rows: BacklogRows, expanded: Boolean): 
     add("/title")
     add(TABS)
     if (board.destination == null) add("/hint")
-    if (rows.total > 0) add("/filters")
+    if (rows.showFilters) add("/filters")
     if (rows.open.isNotEmpty()) {
         add("/heading/open")
         rows.open.forEach { add(it.note.version.noteId) }

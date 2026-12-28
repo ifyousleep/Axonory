@@ -71,6 +71,7 @@ internal fun rememberBacklogFilters(): BacklogFilters = rememberSaveable(
 internal class BacklogRows(board: Backlog, private val status: TaskStatus?, private val priority: PriorityFilter) {
     val total = board.openTasks.size + board.doneTasks.size
     val filtered = status != null || priority != PriorityFilter.ALL
+    val showFilters = total > 0 || filtered
 
     private fun matching(rows: List<TaskRow>) = if (!filtered) {
         rows
