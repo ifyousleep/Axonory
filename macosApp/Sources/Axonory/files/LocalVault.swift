@@ -104,6 +104,8 @@ final class LocalVault: NSObject, Vault, Browser, ImportSource, ExportTarget {
     private let drafts: URL
     private let token: String
     private let demo: Bool
+    /// exFAT and FAT know no exclusive rename. There a new file is made under its own name, which never overwrites either.
+    private var renames = true
 
     init(root: URL, drafts: URL, demo: Bool = false) throws {
         if !demo {
@@ -245,18 +247,28 @@ final class LocalVault: NSObject, Vault, Browser, ImportSource, ExportTarget {
             return errno == EEXIST ? .conflict : .access
         }
         guard let payload = binary ? Data(base64Encoded: data) : Data(data.utf8) else { throw denied }
-        let temp = ".\(UUID().uuidString)"
-        let raw = openat(fd, temp, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o644)
-        guard raw >= 0 else { return .access }
-        defer { unlinkat(fd, temp, 0) }
+        if renames {
+            let temp = ".\(UUID().uuidString)"
+            defer { unlinkat(fd, temp, 0) }
+            guard try make(payload, fd, temp) else { return .access }
+            if renameatx_np(fd, temp, fd, name, UInt32(RENAME_EXCL)) == 0 { return try bytes(fd, name) == payload ? .ok : .failed }
+            guard errno == ENOTSUP || errno == EOPNOTSUPP else { return errno == EEXIST ? .conflict : .access }
+            renames = false
+        }
+        // The staged copy is gone by now, so a nearly full disk needs room for one file only.
+        guard try make(payload, fd, name) else { return errno == EEXIST ? .conflict : .access }
+        return try bytes(fd, name) == payload ? .ok : .failed
+    }
+
+    /// Writes a new file through to the disk. False when there is no way to make it, and errno has the reason.
+    private func make(_ payload: Data, _ fd: Int32, _ name: String) throws -> Bool {
+        let raw = openat(fd, name, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o644)
+        guard raw >= 0 else { return false }
         let handle = FileHandle(fileDescriptor: raw, closeOnDealloc: true)
         try handle.write(contentsOf: payload)
         try handle.synchronize()
         try handle.close()
-        guard renameatx_np(fd, temp, fd, name, UInt32(RENAME_EXCL)) == 0 else {
-            return errno == EEXIST ? .conflict : .access
-        }
-        return try bytes(fd, name) == payload ? .ok : .failed
+        return true
     }
 
     private func read(_ fd: Int32, _ name: String) throws -> String? {

@@ -8,6 +8,7 @@
 - Triage can be undone from the notice about the filed entry. The entry returns to Inbox with its former text, properties, file name and place, and its form keeps what was entered. A file that has changed since, or a former name that is taken, stops the undo and nothing is changed. A project created during triage stays.
 - A project can be created during triage, also in a vault without projects. The entry stays open with everything that has been entered, and the new project is chosen.
 - Android: filing an entry opens the next one, as on macOS, with a link to the created record. The project stands next to the button that files the entry, in both orientations. The second tap of a double tap does not file the next entry.
+- Wiki links inside code do not count as links. A block of code may be closed by a longer run of backticks, and inline code may go on in the next line. The notes are read once more after the update.
 - Notes with unsaved changes are marked in every list and pointed out after a restart. A task card or an Inbox entry offers to continue, save or discard them, and the editor can discard them too.
 - The editor saves its text when you leave it for another note, card, list or vault. A conflict, a refused write or unfinished properties leave the text as an unsaved change. Quitting the app keeps a draft.
 - Discarding changes keeps a copy on disk until the file has been compared again. An external edit, a full disk or a crash in between no longer loses the text.

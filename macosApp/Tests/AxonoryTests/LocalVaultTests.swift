@@ -53,3 +53,41 @@ private func makeVaultFixture() throws -> (root: URL, drafts: URL, cleanup: URL)
         _ = try LocalVault(root: base, drafts: drafts)
     }
 }
+
+private func hdiutil(_ arguments: String...) throws {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+    process.arguments = arguments
+    process.standardOutput = FileHandle.nullDevice
+    try process.run()
+    process.waitUntilExit()
+    guard process.terminationStatus == 0 else { throw CocoaError(.fileWriteUnknown) }
+}
+
+/// Memory sticks know no exclusive rename, so only a real volume of each kind tells whether an export gets there.
+@Test(arguments: ["APFS", "ExFAT", "MS-DOS FAT32"])
+func exportReachesEveryVolumeAndNeverOverwrites(system: String) throws {
+    let fixture = try makeVaultFixture()
+    defer { try? FileManager.default.removeItem(at: fixture.cleanup) }
+    let image = fixture.cleanup.appendingPathComponent("disk.dmg").path
+    try hdiutil("create", "-quiet", "-size", "64m", "-fs", system, "-volname", "EXPORT", image)
+    try hdiutil("attach", "-quiet", "-nobrowse", "-mountpoint", fixture.root.path, image)
+    defer { try? hdiutil("detach", "-quiet", "-force", fixture.root.path) }
+
+    let vault = try LocalVault(root: fixture.root, drafts: fixture.drafts)
+    let folder = fixture.root.appendingPathComponent("Лес", isDirectory: true)
+    #expect(try vault.add(path: "Лес", binary: false, data: nil) == .ok)
+    #expect(try vault.add(path: "Лес/Кедр.md", binary: false, data: "кедр") == .ok)
+    #expect(try vault.add(path: "Лес/схема.png", binary: true, data: "AP8=") == .ok)
+    #expect(try vault.add(path: "Лес/Кедр.md", binary: false, data: "другое") == .conflict)
+    if system != "APFS" {
+        // There is room for one more copy of the next file, but not for two.
+        let room = try #require(try FileManager.default.attributesOfFileSystem(forPath: fixture.root.path)[.systemFreeSize] as? Int)
+        try Data(count: room - 5_000_000).write(to: fixture.root.appendingPathComponent("filler"))
+    }
+    #expect(try vault.add(path: "Лес/Большой.md", binary: false, data: String(repeating: "x", count: 3_000_000)) == .ok)
+    #expect(try String(contentsOf: folder.appendingPathComponent("Кедр.md"), encoding: .utf8) == "кедр")
+    #expect(try Data(contentsOf: folder.appendingPathComponent("схема.png")) == Data([0x00, 0xff]))
+    // Nothing unfinished stays beside the files.
+    #expect(try vault.childrenAt(folder: "Лес").filter { !$0.name.hasPrefix("._") }.count == 3)
+}
