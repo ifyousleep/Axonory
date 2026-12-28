@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- New look on both platforms: softer shapes, a plate with a letter and a colour for every project, and the progress of a project above its tasks. The status word stands only next to blocked tasks and tasks in progress.
+- Android: Inbox and Projects are switched in a floating bar within reach of a thumb, with the main action next to it. The appearance settings have a button of their own. Fields and choices are filled and have no borders, the icons are rounder, and the Markdown tools float above the text.
+- The description of a task is shown as formatted text on both platforms: headings, lists, checkboxes, quotes and code. Links show the name of the note and are not yet opened from there.
+- Android: headings in the editor are larger than the text, and the signs of bold text and headings step back.
+- Triage says how many entries wait besides the open one and shows the future file name right under the title on Android.
 - Android: a task is closed, reopened and given another priority from the list, without opening its card. A notice takes the last change back, unless the file has changed since. A task with unsaved text says why it stays. The list keeps its place and the focus when a row moves to another group.
 - A priority can be taken away: "No priority" stands next to P1–P3 on both platforms. A comment beside it stays in the file, and the undo restores the line as it was.
 - Inbox triage proposes a title from the first line of the thought and a file name from the title. The file name is shown when it needs attention or on request. The project that was opened last is proposed, and nothing is guessed when no project has been opened.
