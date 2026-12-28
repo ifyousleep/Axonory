@@ -78,6 +78,10 @@ internal val BEHIND_FAB = 120.dp
 @Composable
 internal fun AppIcon(id: Int, tint: Color = LocalContentColor.current) = Icon(painterResource(id), contentDescription = null, tint = tint)
 
+/** A row that leads further. */
+@Composable
+internal fun Chevron() = Icon(painterResource(R.drawable.next), null, Modifier.size(20.dp), MaterialTheme.colorScheme.outline)
+
 @Composable
 internal fun Heading(title: String) {
     Text(
@@ -189,7 +193,7 @@ internal fun PriorityBadge(priority: Priority?, spoken: String, modifier: Modifi
         Text(
             priority.token,
             modifier = Modifier.padding(horizontal = Space.s, vertical = 3.dp),
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.SemiBold,
         )
     }
@@ -208,19 +212,29 @@ internal fun PageTitle(value: String, summary: String? = null) {
 
 /** What a row says: its name and a quiet line below. */
 @Composable
-internal fun RowScope.RowText(title: String, caption: String?, lines: Int = Int.MAX_VALUE, badge: @Composable () -> Unit = {}) {
+internal fun RowScope.RowText(
+    title: String,
+    caption: String?,
+    lines: Int = Int.MAX_VALUE,
+    weight: FontWeight? = null,
+    badge: @Composable () -> Unit = {},
+) {
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium, maxLines = lines, overflow = TextOverflow.Ellipsis)
-        if (caption != null) Text(caption, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(title, fontWeight = weight, style = MaterialTheme.typography.titleMedium, maxLines = lines, overflow = TextOverflow.Ellipsis)
+        if (caption != null) Text(caption, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         badge()
     }
 }
+
+/** The words on a large button. */
+@Composable
+internal fun ButtonText(text: String) = Text(text, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
 
 /** The main action of a form or a card. It stays below the text and above the system bar. */
 @Composable
 internal fun BottomAction(content: @Composable (Modifier) -> Unit) {
     Box(Modifier.fillMaxWidth().aboveBar().padding(horizontal = Space.l, vertical = Space.m), Alignment.Center) {
-        content(Modifier.widthIn(max = 420.dp).fillMaxWidth().heightIn(min = 56.dp))
+        content(Modifier.widthIn(max = 420.dp).fillMaxWidth().heightIn(min = 60.dp))
     }
 }
 
@@ -295,12 +309,13 @@ internal fun ScreenTopBar(
 internal fun BoxScope.CreateFab(label: String, icon: Int = R.drawable.plus, action: () -> Unit) {
     ExtendedFloatingActionButton(
         onClick = action,
-        modifier = Modifier.align(Alignment.BottomEnd).aboveBar().padding(Space.l).semantics { contentDescription = label },
+        modifier = Modifier.align(Alignment.BottomEnd).aboveBar().padding(Space.l).heightIn(min = 64.dp)
+            .semantics { contentDescription = label },
         shape = MaterialTheme.shapes.large,
         containerColor = MaterialTheme.colorScheme.primary,
         contentColor = MaterialTheme.colorScheme.onPrimary,
         icon = { AppIcon(icon) },
-        text = { Text(label) },
+        text = { ButtonText(label) },
     )
 }
 
@@ -376,7 +391,7 @@ internal fun Options(
             ) {
                 // Tabs are told apart by what lies below them.
                 if (chosen && role != Role.Tab) Icon(painterResource(R.drawable.check), null, Modifier.size(18.dp))
-                Text(labels[i], style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
+                Text(labels[i], fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
             }
         }
     }
@@ -403,6 +418,7 @@ internal fun Pill(
     enabled: Boolean = true,
     color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    weight: FontWeight? = null,
     leading: (@Composable () -> Unit)? = null,
     trailing: Int? = null,
 ) {
@@ -413,7 +429,7 @@ internal fun Pill(
             Alignment.CenterVertically,
         ) {
             leading?.invoke()
-            Text(text, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelLarge)
+            Text(text, Modifier.weight(1f, fill = false), fontWeight = weight, style = MaterialTheme.typography.labelLarge)
             if (trailing != null) Icon(painterResource(trailing), null, Modifier.size(16.dp))
         }
     }
@@ -425,7 +441,8 @@ internal fun ChoicePill(text: String, chosen: Boolean, onClick: () -> Unit, modi
     text,
     onClick,
     modifier,
-    color = with(MaterialTheme.colorScheme) { if (chosen) secondaryContainer else surfaceContainerLow },
+    // A filter is not one of the rows below it, so it has not their colour.
+    color = with(MaterialTheme.colorScheme) { if (chosen) secondaryContainer else surfaceContainerHigh },
     contentColor = with(MaterialTheme.colorScheme) { if (chosen) onSecondaryContainer else onSurface },
     trailing = trailing,
 )

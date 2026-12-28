@@ -61,7 +61,7 @@ public val MaterialTheme.projectTints: List<ProjectTint>
 /** Distances. A value of its own needs a reason next to it. */
 public object Space {
     /** Between the rows of one block. */
-    public val joint: Dp = 2.dp
+    public val joint: Dp = 3.dp
     public val xs: Dp = 4.dp
     public val s: Dp = 8.dp
     public val m: Dp = 12.dp

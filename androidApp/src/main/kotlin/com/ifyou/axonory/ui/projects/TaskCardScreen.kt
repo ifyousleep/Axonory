@@ -15,9 +15,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,6 +36,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
 import com.ifyou.axonory.cards.PendingCard
@@ -52,6 +54,7 @@ import com.ifyou.axonory.ui.Lasting
 import com.ifyou.axonory.ui.LocalVisualBusy
 import com.ifyou.axonory.ui.Unread
 import com.ifyou.axonory.ui.common.BottomAction
+import com.ifyou.axonory.ui.common.ButtonText
 import com.ifyou.axonory.ui.common.CardMenu
 import com.ifyou.axonory.ui.common.MarkdownText
 import com.ifyou.axonory.ui.common.MessageBanner
@@ -186,7 +189,13 @@ internal fun TaskCard(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Space.l, vertical = Space.s),
             verticalArrangement = Arrangement.spacedBy(Space.l),
         ) {
-            Text(note.displayTitle, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+            Text(
+                note.displayTitle,
+                Modifier.padding(horizontal = Space.xs).semantics {
+                    heading()
+                },
+                style = MaterialTheme.typography.headlineMedium,
+            )
             if (locked) {
                 val conflict = details.obstacle == Hindrance.CONFLICT
                 DraftPanel(
@@ -223,15 +232,18 @@ internal fun TaskCard(
                     Text(
                         stringResource(R.string.task_body_heading),
                         Modifier.weight(1f).semantics { heading() },
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    IconButton(actions.openFile, enabled = enabled) {
-                        Icon(
-                            painterResource(R.drawable.write),
-                            stringResource(R.string.action_open_editor),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
+                    FilledIconButton(
+                        actions.openFile,
+                        Modifier.size(48.dp),
+                        enabled = enabled,
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
+                    ) { Icon(painterResource(R.drawable.write), stringResource(R.string.action_open_editor)) }
                 }
                 val text = details?.text.orEmpty()
                 if (text.isNotEmpty()) {
@@ -252,8 +264,11 @@ internal fun TaskCard(
                 if (statusPending) {
                     CircularProgressIndicator(Modifier.size(16.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
                     Spacer(Modifier.width(Space.s))
+                } else if (!done) {
+                    Icon(painterResource(R.drawable.check), null, Modifier.size(22.dp))
+                    Spacer(Modifier.width(Space.s))
                 }
-                Text(stringResource(if (done) R.string.task_reopen else R.string.task_close), style = MaterialTheme.typography.titleMedium)
+                ButtonText(stringResource(if (done) R.string.task_reopen else R.string.task_close))
             }
             if (done) {
                 FilledTonalButton({ actions.status(note, TaskStatus.OPEN) }, buttonModifier, enabled = editable, content = label)
@@ -282,6 +297,7 @@ private fun CardPill(
         enabled,
         if (urgent) MaterialTheme.attention.container else MaterialTheme.colorScheme.surfaceContainerLow,
         if (urgent) MaterialTheme.attention.onContainer else MaterialTheme.colorScheme.onSurface,
+        weight = FontWeight.SemiBold,
         leading = { if (saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else sign() },
     )
 }

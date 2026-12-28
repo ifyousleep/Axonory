@@ -119,9 +119,10 @@ internal fun DoneHeading(title: String, controls: BacklogControls) {
             stateDescription = state
         },
         { controls.expanded = !controls.expanded },
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         AppIcon(R.drawable.done, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        Text(title, Modifier.weight(1f), MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
         AppIcon(if (controls.expanded) R.drawable.collapse else R.drawable.expand, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

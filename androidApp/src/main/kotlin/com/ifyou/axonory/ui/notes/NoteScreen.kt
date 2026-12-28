@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
@@ -281,8 +282,9 @@ private fun NoteLine(status: NoteStatus, path: String, compact: Boolean) {
     val shown = if (compact) trouble == null else !(trouble == Trouble.DRAFT || (trouble == Trouble.CONFLICT && !status.own))
     val saved = status.phase == Phase.SAVED
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalAlignment = Alignment.CenterVertically) {
         if (shown) {
+            if (saved) Icon(painterResource(R.drawable.check), null, Modifier.size(15.dp), quiet)
             Text(
                 stringResource(status.phase.labelRes),
                 if (saved) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,

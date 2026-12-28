@@ -42,6 +42,7 @@ import com.ifyou.axonory.texts.text
 import com.ifyou.axonory.ui.common.AppIcon
 import com.ifyou.axonory.ui.common.Banner
 import com.ifyou.axonory.ui.common.BottomAction
+import com.ifyou.axonory.ui.common.ButtonText
 import com.ifyou.axonory.ui.common.ConfirmLeave
 import com.ifyou.axonory.ui.common.Notice
 import com.ifyou.axonory.ui.common.Options
@@ -96,7 +97,7 @@ internal fun CreationPage(
     val submit: @Composable (Modifier) -> Unit = { modifier ->
         if (made != null) {
             Button({ actions.open(made) }, modifier, enabled = !busy) {
-                Text(
+                ButtonText(
                     stringResource(
                         when {
                             task -> R.string.form_open_task
@@ -106,7 +107,6 @@ internal fun CreationPage(
                             else -> R.string.form_open_project
                         },
                     ),
-                    style = MaterialTheme.typography.titleMedium,
                 )
             }
         } else {
@@ -114,7 +114,7 @@ internal fun CreationPage(
                 focus.clearFocus()
                 actions.submit()
             }, modifier, enabled = enabled && filling.ready) {
-                Text(
+                ButtonText(
                     stringResource(
                         when {
                             task -> R.string.form_create_task
@@ -122,7 +122,6 @@ internal fun CreationPage(
                             else -> R.string.form_create_project
                         },
                     ),
-                    style = MaterialTheme.typography.titleMedium,
                 )
             }
         }
@@ -171,7 +170,7 @@ internal fun CreationPage(
                         { if (writable) choose = true },
                         Modifier.fillMaxWidth(),
                         enabled && receivers.isNotEmpty(),
-                        leading = form.project?.let { { ProjectPlate(it, 36.dp) } },
+                        leading = form.project?.let { { ProjectPlate(it) } },
                     ) { AppIcon(R.drawable.expand, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                     flaws.project?.let {
                         Text(
@@ -193,6 +192,7 @@ internal fun CreationPage(
                 if (task) {
                     Text(
                         stringResource(R.string.inbox_priority_label),
+                        Modifier.padding(start = Space.xs),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

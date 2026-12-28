@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
 import com.ifyou.axonory.cards.PendingCard
@@ -107,7 +108,8 @@ internal fun TaskLine(
                 Text(
                     detail,
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (status == TaskStatus.BLOCKED) status.tint else quiet,
+                    fontWeight = FontWeight.Medium,
+                    color = if (state != null) status.tint else quiet,
                 )
             }
             if (draft) DraftBadge()

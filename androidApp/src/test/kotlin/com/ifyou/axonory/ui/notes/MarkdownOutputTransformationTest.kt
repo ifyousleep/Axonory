@@ -34,7 +34,7 @@ class MarkdownOutputTransformationTest {
         fun textOf(span: MarkdownSpan) = sample.substring(span.start, span.end)
 
         assertTrue(spans.any { it.style.fontFamily == FontFamily.Monospace && textOf(it).startsWith("---") })
-        assertTrue(spans.any { it.style.fontWeight == FontWeight.SemiBold && textOf(it) == "Heading" })
+        assertTrue(spans.any { it.style.fontWeight == FontWeight.Bold && textOf(it) == "Heading" })
         assertTrue(spans.any { it.style.fontFamily == FontFamily.Monospace && textOf(it) == "- [ ]" })
         assertTrue(spans.any { it.style.textDecoration == TextDecoration.Underline && textOf(it) == "[[Link|Alias]]" })
         assertTrue(spans.any { it.style.background == palette.codeBackground && textOf(it) == "`code`" })
@@ -72,6 +72,6 @@ class MarkdownOutputTransformationTest {
         val transformation = MarkdownOutputTransformation(palette)
         val first = transformation.spansFor("# Hello [[World]]")
         assertSame(first, transformation.spansFor("# Hello [[World]]"))
-        assertTrue(transformation.spansFor("# Updated").any { it.style.fontWeight == FontWeight.SemiBold })
+        assertTrue(transformation.spansFor("# Updated").any { it.style.fontWeight == FontWeight.Bold })
     }
 }

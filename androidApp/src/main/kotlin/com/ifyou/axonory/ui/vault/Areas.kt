@@ -37,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Space
@@ -127,7 +128,9 @@ private fun AreaTab(area: Area, chosen: Boolean, waiting: Int, enabled: Boolean,
     if (chosen) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
     with(MaterialTheme.colorScheme) { if (chosen) onSecondaryContainer else onSurfaceVariant },
 ) {
-    val title = @Composable { Text(stringResource(area.titleRes), style = MaterialTheme.typography.titleSmall, maxLines = 1) }
+    val title = @Composable {
+        Text(stringResource(area.titleRes), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+    }
     if (LocalDensity.current.fontScale > 1.3f) {
         Column(Modifier.padding(vertical = Space.s), Arrangement.Center, Alignment.CenterHorizontally) {
             AreaIcon(area)

@@ -56,6 +56,7 @@ import com.ifyou.axonory.ui.Unread
 import com.ifyou.axonory.ui.common.AppIcon
 import com.ifyou.axonory.ui.common.Banner
 import com.ifyou.axonory.ui.common.BottomAction
+import com.ifyou.axonory.ui.common.ButtonText
 import com.ifyou.axonory.ui.common.CardMenu
 import com.ifyou.axonory.ui.common.ConfirmLeave
 import com.ifyou.axonory.ui.common.Options
@@ -197,10 +198,7 @@ internal fun ReviewPage(
     }
     val submit: @Composable (Modifier) -> Unit = { modifier ->
         Button({ if (settled) actions.file() }, modifier, enabled = ready) {
-            Text(
-                stringResource(if (task) R.string.inbox_make_task else R.string.inbox_make_note),
-                style = MaterialTheme.typography.titleMedium,
-            )
+            ButtonText(stringResource(if (task) R.string.inbox_make_task else R.string.inbox_make_note))
         }
     }
     val receivers = state.receivers
@@ -222,7 +220,7 @@ internal fun ReviewPage(
             { if (writable) if (none) actions.createProject() else choose = true },
             modifier,
             enabled && row != null,
-            leading = review.project?.takeUnless { none }?.let { { ProjectPlate(it, 36.dp) } },
+            leading = review.project?.takeUnless { none }?.let { { ProjectPlate(it) } },
         ) { AppIcon(if (none) R.drawable.plus else R.drawable.expand, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -260,7 +258,11 @@ internal fun ReviewPage(
                     return@Column
                 }
                 if (state.unsaved) DraftPanel(stringResource(R.string.inbox_draft_locked), conflict = false, enabled, draft)
-                Text(row.text, Modifier.padding(horizontal = Space.xs, vertical = Space.s), style = MaterialTheme.typography.reading)
+                Text(
+                    row.text.trimEnd(),
+                    Modifier.padding(horizontal = Space.xs, vertical = Space.s),
+                    style = MaterialTheme.typography.reading,
+                )
                 Options(
                     listOf(stringResource(R.string.inbox_kind_task), stringResource(R.string.inbox_kind_note)),
                     if (task) 0 else 1,
@@ -277,20 +279,6 @@ internal fun ReviewPage(
                     hint = if (review.title.isBlank()) stringResource(R.string.inbox_title_missing) else null,
                     keyboardOptions = proseKeyboard,
                 )
-                if (task) {
-                    Text(
-                        stringResource(R.string.inbox_priority_label),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Options(
-                        listOf(stringResource(R.string.priority_none_short)) + Priority.entries.map { it.token },
-                        (review.priority?.ordinal ?: -1) + 1,
-                        enabled,
-                    ) { index ->
-                        edit { it.copy(priority = Priority.entries.getOrNull(index - 1)) }
-                    }
-                }
                 val flaw = state.flaw
                 if (naming || review.name != null || flaw != null) {
                     Field(
@@ -308,9 +296,9 @@ internal fun ReviewPage(
                     )
                 } else if (review.title.isNotBlank()) {
                     val change = stringResource(R.string.inbox_filename_change)
-                    Row(Modifier.padding(start = Space.xs), Arrangement.spacedBy(Space.s), Alignment.CenterVertically) {
+                    Row(Modifier.padding(start = Space.l), Arrangement.spacedBy(Space.s), Alignment.CenterVertically) {
                         Text(
-                            state.name,
+                            if (state.name.endsWith(".md")) state.name else state.name + ".md",
                             Modifier.weight(1f),
                             style = MaterialTheme.typography.path,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -318,6 +306,21 @@ internal fun ReviewPage(
                         TextButton({ naming = true }, Modifier.semantics { contentDescription = change }, enabled) {
                             Text(stringResource(R.string.action_change))
                         }
+                    }
+                }
+                if (task) {
+                    Text(
+                        stringResource(R.string.inbox_priority_label),
+                        Modifier.padding(start = Space.xs),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Options(
+                        listOf(stringResource(R.string.priority_none_short)) + Priority.entries.map { it.token },
+                        (review.priority?.ordinal ?: -1) + 1,
+                        enabled,
+                    ) { index ->
+                        edit { it.copy(priority = Priority.entries.getOrNull(index - 1)) }
                     }
                 }
                 if (receivers.isEmpty()) {
@@ -347,9 +350,9 @@ internal fun ReviewPage(
                             submit(Modifier.weight(1f))
                         }
                     } else {
-                        Column(modifier, Arrangement.spacedBy(Space.s)) {
+                        Column(modifier, Arrangement.spacedBy(Space.m)) {
                             project(Modifier.fillMaxWidth())
-                            submit(Modifier.fillMaxWidth().heightIn(min = 56.dp))
+                            submit(Modifier.fillMaxWidth().heightIn(min = 60.dp))
                         }
                     }
                 }

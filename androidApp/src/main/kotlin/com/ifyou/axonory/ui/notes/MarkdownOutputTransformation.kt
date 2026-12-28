@@ -29,7 +29,7 @@ private val WIKI_LINK_REGEX = Regex("""\[\[[^\]\n]+]]""")
 private val BOLD_REGEX = Regex("""\*\*[^*\n]+\*\*""")
 private val ITALIC_REGEX = Regex("""(?<!\*)\*[^*\n]+\*(?!\*)""")
 
-private val HEADING_SIZES = listOf(1.4.em, 1.2.em)
+private val HEADING_SIZES = listOf(1.5.em, 1.25.em)
 
 /**
  * Finds the syntax of Markdown and never changes the text or its offsets.
@@ -85,6 +85,12 @@ internal class MarkdownHighlighter(private val palette: MarkdownHighlightPalette
             fun outsideCode(range: IntRange) = codeMatches.none { range.first <= it.last && range.last >= it.first }
             addAll(line, WIKI_LINK_REGEX, SpanStyle(color = palette.link, textDecoration = TextDecoration.Underline), ::outsideCode)
             addAll(line, BOLD_REGEX, SpanStyle(fontWeight = FontWeight.Bold), ::outsideCode)
+            // The signs step back behind the text that they change.
+            for (range in BOLD_REGEX.findAll(line).map { it.range }.filter(::outsideCode)) {
+                val quiet = SpanStyle(color = palette.muted, fontWeight = FontWeight.Normal)
+                add(MarkdownSpan(quiet, range.first, range.first + 2))
+                add(MarkdownSpan(quiet, range.last - 1, range.last + 1))
+            }
             addAll(line, ITALIC_REGEX, SpanStyle(fontStyle = FontStyle.Italic), ::outsideCode)
         }
     }
@@ -95,7 +101,7 @@ internal class MarkdownHighlighter(private val palette: MarkdownHighlightPalette
         if (heading != null) {
             val text = heading.last + 1
             add(MarkdownSpan(SpanStyle(color = palette.muted, fontWeight = FontWeight.Medium), 0, text))
-            add(MarkdownSpan(SpanStyle(color = palette.accent, fontWeight = FontWeight.SemiBold), text, line.length))
+            add(MarkdownSpan(SpanStyle(fontWeight = FontWeight.Bold), text, line.length))
             // The sign grows with its heading. The lines keep their height, so nothing jumps while a heading is typed.
             val size = HEADING_SIZES.getOrNull(line.indexOfFirst { it != '#' } - 1)
             if (size != null) add(MarkdownSpan(SpanStyle(fontSize = size), 0, line.length))
@@ -105,6 +111,7 @@ internal class MarkdownHighlighter(private val palette: MarkdownHighlightPalette
         if (task != null) {
             val style = SpanStyle(color = palette.accent, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium)
             add(MarkdownSpan(style, task.first, task.last + 1))
+            if (line[task.last - 1] != ' ') add(MarkdownSpan(SpanStyle(color = palette.muted), task.last + 1, line.length))
             return
         }
         val bullet = BULLET_REGEX.find(line)?.range

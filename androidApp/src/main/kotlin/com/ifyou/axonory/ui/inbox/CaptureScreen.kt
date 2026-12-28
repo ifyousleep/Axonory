@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
@@ -71,6 +72,7 @@ import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.Lasting
 import com.ifyou.axonory.ui.LocalVisualBusy
 import com.ifyou.axonory.ui.common.BottomAction
+import com.ifyou.axonory.ui.common.ButtonText
 import com.ifyou.axonory.ui.common.ConfirmLeave
 import com.ifyou.axonory.ui.common.EmptyState
 import com.ifyou.axonory.ui.common.ScreenTopBar
@@ -81,7 +83,7 @@ import com.ifyou.axonory.views.InboxRow
 
 @Composable
 internal fun CaptureButton(enabled: Boolean, start: () -> Unit) {
-    FilledTonalIconButton(start, enabled = enabled) {
+    FilledTonalIconButton(start, Modifier.size(48.dp), enabled = enabled) {
         Icon(painterResource(R.drawable.capture), stringResource(R.string.vault_new_thought_cd))
     }
 }
@@ -275,7 +277,7 @@ internal fun CapturePage(
             if (!compact) {
                 BottomAction { modifier ->
                     Button(actions.capture, modifier, enabled = ready) {
-                        Text(stringResource(R.string.inbox_add_button), style = MaterialTheme.typography.titleMedium)
+                        ButtonText(stringResource(R.string.inbox_add_button))
                     }
                 }
             }

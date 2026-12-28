@@ -52,14 +52,14 @@ public fun BlockRow(
     onClick: (() -> Unit)? = null,
     enabled: Boolean = true,
     color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
-    padding: PaddingValues = PaddingValues(horizontal = Space.l, vertical = Space.m),
+    padding: PaddingValues = PaddingValues(horizontal = Space.l, vertical = 14.dp),
     spacing: Dp = Space.m,
     content: @Composable RowScope.() -> Unit,
 ) {
     val shape = blockShape(index, count)
     val row = @Composable {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(padding),
+            Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(padding),
             horizontalArrangement = Arrangement.spacedBy(spacing),
             verticalAlignment = Alignment.CenterVertically,
             content = content,
@@ -82,7 +82,7 @@ public fun Panel(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(modifier.fillMaxWidth(), MaterialTheme.shapes.large, color, contentColor) {
-        Column(Modifier.padding(Space.l), spacing, content = content)
+        Column(Modifier.padding(horizontal = 20.dp, vertical = Space.l), spacing, content = content)
     }
 }
 

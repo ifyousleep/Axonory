@@ -77,7 +77,7 @@
     <string name="first_step_folder">Заметки сохраняются в папке %1$s</string>
     <string name="first_step_create_project">Создать первый проект</string>
     <string name="first_step_capture">Записать мысль</string>
-    <string name="vault_problems_heading">Проблемы хранилища</string>
+    <string name="vault_problems_heading">Нужно поправить</string>
     <string name="selection_canceled">Выбор отменён</string>
 
     <!-- Notes & Editor -->
@@ -181,7 +181,7 @@
     <string name="inbox_filename_label">Имя файла</string>
     <string name="inbox_filename_change">Изменить имя файла</string>
     <string name="action_change">Изменить</string>
-    <string name="inbox_more">Ещё %1$d</string>
+    <string name="inbox_more">ещё %1$d</string>
     <string name="inbox_triage_footer">Запись уйдёт из Inbox. Её текст сохранится.</string>
 
     <!-- Projects & Tasks -->

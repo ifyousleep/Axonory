@@ -141,16 +141,16 @@ public fun axonoryColors(dark: Boolean): ColorScheme = if (dark) DarkColorScheme
 private val defaultType = Typography()
 public val AxonoryTypography: Typography = defaultType.copy(
     headlineLarge = defaultType.headlineLarge.copy(
-        fontSize = 32.sp,
-        lineHeight = 38.sp,
-        fontWeight = FontWeight.SemiBold,
+        fontSize = 34.sp,
+        lineHeight = 40.sp,
+        fontWeight = FontWeight.Bold,
         letterSpacing = (-0.5).sp,
     ),
     headlineMedium = defaultType.headlineMedium.copy(
-        fontSize = 26.sp,
-        lineHeight = 32.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-0.3).sp,
+        fontSize = 30.sp,
+        lineHeight = 36.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.4).sp,
     ),
     headlineSmall = defaultType.headlineSmall.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Medium),
     titleLarge = defaultType.titleLarge.copy(
@@ -164,7 +164,7 @@ public val AxonoryTypography: Typography = defaultType.copy(
     bodyLarge = defaultType.bodyLarge.copy(fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = 0.1.sp),
     bodyMedium = defaultType.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.1.sp),
     bodySmall = defaultType.bodySmall.copy(fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.1.sp),
-    labelLarge = defaultType.labelLarge.copy(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.1.sp),
+    labelLarge = defaultType.labelLarge.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.1.sp),
     labelMedium = defaultType.labelMedium.copy(
         fontSize = 12.sp,
         lineHeight = 16.sp,

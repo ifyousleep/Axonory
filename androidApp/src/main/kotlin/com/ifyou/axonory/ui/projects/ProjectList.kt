@@ -3,10 +3,10 @@ package com.ifyou.axonory.ui.projects
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.BlockRow
@@ -16,12 +16,12 @@ import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.texts.notesCount
 import com.ifyou.axonory.texts.text
 import com.ifyou.axonory.ui.common.AppIcon
+import com.ifyou.axonory.ui.common.Chevron
 import com.ifyou.axonory.ui.common.EmptyState
 import com.ifyou.axonory.ui.common.Heading
 import com.ifyou.axonory.ui.common.ProjectPlate
 import com.ifyou.axonory.ui.common.RowText
 import com.ifyou.axonory.ui.common.inset
-import com.ifyou.axonory.ui.common.tint
 import com.ifyou.axonory.views.Backlog
 
 internal class ProjectList(val notes: Map<String?, List<KnowledgeNote>>, val described: List<String>, val legacy: List<String>)
@@ -58,8 +58,8 @@ internal fun LazyListScope.projects(board: Backlog, groups: ProjectList, enabled
             val subtitle = prefix + if (prefix.isEmpty()) extent else extent.replaceFirstChar(Char::lowercase)
             BlockRow(index, names.size, inset, { open(name) }, enabled) {
                 if (descriptions.isEmpty()) IconPlate(accent = false) { AppIcon(R.drawable.folder) } else ProjectPlate(name)
-                RowText(name, subtitle)
-                AppIcon(R.drawable.next, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                RowText(name, subtitle, weight = FontWeight.SemiBold)
+                Chevron()
             }
         }
     }
@@ -73,8 +73,8 @@ internal fun LazyListScope.projects(board: Backlog, groups: ProjectList, enabled
             // A way to other notes and not one more project, so it stands apart from the rows above.
             BlockRow(0, 1, inset.padding(top = if (legacy.isEmpty()) 0.dp else Space.s), openLoose, enabled) {
                 IconPlate(accent = false) { AppIcon(R.drawable.file) }
-                RowText(stringResource(R.string.projects_loose_title), notesCount(board.loose.size))
-                AppIcon(R.drawable.next, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                RowText(stringResource(R.string.projects_loose_title), notesCount(board.loose.size), weight = FontWeight.SemiBold)
+                Chevron()
             }
         }
     }

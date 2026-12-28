@@ -77,7 +77,7 @@
     <string name="first_step_folder">Notes are saved in %1$s</string>
     <string name="first_step_create_project">Create first project</string>
     <string name="first_step_capture">Write a thought</string>
-    <string name="vault_problems_heading">Vault issues</string>
+    <string name="vault_problems_heading">Needs fixing</string>
     <string name="selection_canceled">Selection canceled</string>
 
     <!-- Notes & Editor -->

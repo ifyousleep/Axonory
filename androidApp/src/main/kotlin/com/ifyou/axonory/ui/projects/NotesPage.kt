@@ -42,6 +42,7 @@ import com.ifyou.axonory.ui.ReturnFocus
 import com.ifyou.axonory.ui.Returning
 import com.ifyou.axonory.ui.common.AppIcon
 import com.ifyou.axonory.ui.common.BEHIND_FAB
+import com.ifyou.axonory.ui.common.Chevron
 import com.ifyou.axonory.ui.common.ChoicePill
 import com.ifyou.axonory.ui.common.CreateFab
 import com.ifyou.axonory.ui.common.EmptyState
@@ -222,6 +223,6 @@ private fun NoteLine(
     ) {
         AppIcon(icon, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         RowText(row.title, row.detail, lines = 3) { if (draft) DraftBadge() }
-        if (action != null) action() else AppIcon(R.drawable.next, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (action != null) action() else Chevron()
     }
 }
