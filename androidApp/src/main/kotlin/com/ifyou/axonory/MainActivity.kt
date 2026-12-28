@@ -10,15 +10,17 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.ProcessLifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ifyou.axonory.designsystem.AxonoryTheme
 import com.ifyou.axonory.designsystem.LocalEditorFontSize
@@ -56,23 +58,7 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(LocalMetroViewModelFactory provides appGraph.viewModelFactory) {
                 val viewModel: AxonoryViewModel = assistedMetroViewModel()
                 val appearance by viewModel.appearance.settings.collectAsStateWithLifecycle()
-                // Another app may have changed the files while the process was in the background.
-                // ProcessLifecycleOwner does not re-emit ON_START on configuration changes.
-                DisposableEffect(viewModel) {
-                    val lifecycle = ProcessLifecycleOwner.get().lifecycle
-                    var hasStarted = false
-                    val observer = LifecycleEventObserver { _, event ->
-                        if (event == Lifecycle.Event.ON_START) {
-                            if (hasStarted) {
-                                viewModel.editor.navigator.look()
-                            } else {
-                                hasStarted = true
-                            }
-                        }
-                    }
-                    lifecycle.addObserver(observer)
-                    onDispose { lifecycle.removeObserver(observer) }
-                }
+                OnVaultReturn(viewModel.returns, { isChangingConfigurations }) { viewModel.editor.navigator.look() }
                 val darkTheme = when (appearance.theme) {
                     ThemeMode.SYSTEM -> isSystemInDarkTheme()
                     ThemeMode.LIGHT -> false
@@ -98,5 +84,29 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+}
+
+/** Ignore a pause caused by rotation, but preserve an earlier pause across a background recreation. */
+@Composable
+internal fun OnVaultReturn(state: VaultReturnState, changingConfiguration: () -> Boolean, refresh: () -> Unit) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val latest by rememberUpdatedState(refresh)
+    val changing by rememberUpdatedState(changingConfiguration)
+    DisposableEffect(lifecycle, state) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> if (!changing()) state.paused = true
+
+                Lifecycle.Event.ON_RESUME -> if (state.paused) {
+                    state.paused = false
+                    latest()
+                }
+
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
     }
 }
