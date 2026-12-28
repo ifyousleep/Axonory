@@ -77,13 +77,13 @@ class MemoryStore : NoteStore {
             is NewNote.Task -> put(
                 noteId,
                 path,
-                mapOf(
-                    "type" to "task",
-                    "title" to content.title,
-                    "project" to content.project,
-                    "status" to "open",
-                    "priority" to content.priority.token,
-                ),
+                buildMap {
+                    put("type", "task")
+                    put("title", content.title)
+                    put("project", content.project)
+                    put("status", "open")
+                    content.priority?.let { put("priority", it.token) }
+                },
                 null,
             )
 

@@ -215,6 +215,22 @@ class ScreenTest {
         assertTrue(!editor.session.board!!.containsPath("Alternate.md"))
     }
 
+    @Test fun priorityCanBeClearedBeforeCreatingATask() {
+        openProject()
+        rule.runOnIdle { editor.forms.propose(FormKind.Task) }
+        settle()
+        rule.onNodeWithText("Title").performTextInput("Collect seeds")
+        rule.onNodeWithText("None").assertIsSelected()
+        rule.onNodeWithText("Create task").assertIsEnabled()
+        tap("P1")
+        tap("None")
+        val id = editor.forms.form!!.id
+        tap("Create task")
+        val saved = requireNotNull(editor.session.board!!.note(id))
+        assertEquals("Collect seeds", saved.title)
+        assertNull(saved.priority)
+    }
+
     @Test fun taskTitleAndPathRequestDifferentKeyboards() {
         openExample()
         rule.runOnIdle { editor.forms.propose(FormKind.Task) }

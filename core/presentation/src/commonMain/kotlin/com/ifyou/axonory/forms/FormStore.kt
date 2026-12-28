@@ -168,7 +168,7 @@ class Filling(private val window: WindowState, private val form: Form) {
         val hasFlaw = made != null || flaws.title != null || flaws.project != null || flaws.file != null
         if (hasFlaw || form.target.isEmpty()) return false
         return when (form.kind) {
-            FormKind.Task -> form.label.isNotEmpty() && form.priority != null && form.project != null &&
+            FormKind.Task -> form.label.isNotEmpty() && form.project != null &&
                 window.receiving(form.project) != null
 
             FormKind.Project -> form.label.isNotEmpty()
@@ -307,7 +307,7 @@ private class FormSteps(
         when (form.kind) {
             FormKind.Task -> finish(
                 form,
-                CreateTask(destination, checkNotNull(project).second, form.label, checkNotNull(form.priority), form.id),
+                CreateTask(destination, checkNotNull(project).second, form.label, form.priority, form.id),
                 Place(Route.Project(project.first), card.takeIf { now.columns }),
             )
 
