@@ -255,6 +255,7 @@
     <string name="form_new_note_title">Новая заметка</string>
     <string name="form_new_task_title">Новая задача</string>
     <string name="form_new_project_title">Новый проект</string>
+    <string name="form_advanced">Дополнительно</string>
     <string name="form_path_label">Путь от корня</string>
     <string name="form_path_leave_body">Введённый путь исчезнет из формы.</string>
     <string name="form_create_leave_body">Данные формы будут потеряны.</string>

@@ -17,7 +17,7 @@ sealed interface NewNote {
             require(validProject(name))
         }
     }
-    data class Task(val title: String, val project: String, val priority: Priority) : NewNote {
+    data class Task(val title: String, val project: String, val priority: Priority?) : NewNote {
         init {
             require(validLabel(title) && validProject(project))
         }

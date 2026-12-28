@@ -255,6 +255,7 @@
     <string name="form_new_note_title">New note</string>
     <string name="form_new_task_title">New task</string>
     <string name="form_new_project_title">New project</string>
+    <string name="form_advanced">Advanced</string>
     <string name="form_path_label">Path from root</string>
     <string name="form_path_leave_body">The entered path will be cleared from the form.</string>
     <string name="form_create_leave_body">Form data will be discarded.</string>

@@ -6,11 +6,9 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -204,8 +202,7 @@ internal fun NoteEditor(
                 }
             }
         }
-        val typing = WindowInsets.isImeVisible
-        var choose by remember(trouble) { mutableStateOf(false) }
+        var choose by remember(trouble, compact) { mutableStateOf(false) }
         if (choose && compact && trouble != null) {
             Dialog({ choose = false }) {
                 Surface(shape = MaterialTheme.shapes.large) {
@@ -246,7 +243,10 @@ internal fun NoteEditor(
                         maxLines = 1,
                         color = if (trouble.tone == Tone.DANGER) MaterialTheme.colorScheme.error else MaterialTheme.attention.color,
                     )
-                    TextButton({ if (typing) root.requestFocus() else choose = true }) { Text(stringResource(R.string.editor_what_to_do)) }
+                    TextButton({
+                        root.requestFocus()
+                        choose = true
+                    }) { Text(stringResource(R.string.editor_what_to_do)) }
                 }
             }
             if (!compact) {

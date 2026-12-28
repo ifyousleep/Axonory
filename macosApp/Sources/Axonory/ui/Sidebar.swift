@@ -119,7 +119,7 @@ struct Sidebar: View {
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
         .disabled(editor.busy)
-        .accessibilityLabel("Vault")
+        .accessibilityLabel("Choose Vault")
         .accessibilityValue(
             editor.session.store == nil
                 ? localized("None selected")

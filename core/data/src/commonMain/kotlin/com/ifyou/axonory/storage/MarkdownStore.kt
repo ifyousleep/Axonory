@@ -41,16 +41,16 @@ internal class MarkdownStore(
             # ${content.name}
         """.trimIndent() + "\n"
 
-        is NewNote.Task -> """
-            ---
-            type: task
-            title: ${yamlString(content.title)}
-            project: ${yamlString(content.project)}
-            status: open
-            priority: ${content.priority.token}
-            ---
-            # ${content.title}
-        """.trimIndent() + "\n"
+        is NewNote.Task -> buildString {
+            appendLine("---")
+            appendLine("type: task")
+            appendLine("title: ${yamlString(content.title)}")
+            appendLine("project: ${yamlString(content.project)}")
+            appendLine("status: open")
+            content.priority?.let { appendLine("priority: ${it.token}") }
+            appendLine("---")
+            appendLine("# ${content.title}")
+        }
 
         is NewNote.Filed -> """
             ---

@@ -5,6 +5,7 @@ import VaultCore
 struct CreateSheet: View {
     let editor: Editor
     let shown: Form
+    @State private var advanced = false
     @FocusState private var typing: Bool
 
     private var form: Form { editor.forms.form ?? shown }
@@ -32,6 +33,7 @@ struct CreateSheet: View {
 
     var body: some View {
         let problems = editor.forms.problems(in: form)
+        let conflict = problems.file != nil || problems.title != nil || editor.forms.refused != nil
         VStack(alignment: .leading, spacing: Space.m) {
             Text(verbatim: heading).role(.section).accessibilityAddTraits(.isHeader)
             if let reason = editor.forms.refused {
@@ -60,12 +62,14 @@ struct CreateSheet: View {
                     }
                 }.grouped()
             }
-            VStack(spacing: 0) {
-                folder
-                Divider()
-                file
-                if let problem = problems.file { Complaint(text: problem) }
-            }.grouped()
+            if form.isProject {
+                DisclosureGroup("Advanced", isExpanded: $advanced) { location }
+                    .onChange(of: conflict, initial: true) {
+                        if conflict { advanced = true }
+                    }
+            } else {
+                location
+            }
             if form.assign != nil {
                 Text("The selected note will be added to this project; its file stays in place.").role(.caption).foregroundStyle(.secondary)
             }
@@ -112,12 +116,22 @@ struct CreateSheet: View {
     }
 
     private var priority: some View {
-        ValueRow(title: localized("Priority")) {
+        let choices: [Priority?] = [nil] + Priority.all
+        return ValueRow(title: localized("Priority")) {
             Segments(
-                label: localized("Priority"), titles: Priority.all.map(\.token),
-                selected: Priority.all.firstIndex { $0 == form.priority }
-            ) { editor.forms.form?.priority = Priority.all[$0] }
+                label: localized("Priority"), titles: choices.map { $0?.token ?? localized("None") },
+                selected: choices.firstIndex(of: form.priority)
+            ) { editor.forms.form?.priority = choices[$0] }
         }
+    }
+
+    private var location: some View {
+        VStack(spacing: 0) {
+            folder
+            Divider()
+            file
+            if let problem = editor.forms.problems(in: form).file { Complaint(text: problem) }
+        }.grouped()
     }
 
     private var folder: some View {

@@ -2,6 +2,7 @@ package com.ifyou.axonory.ui
 
 import android.text.InputType
 import android.view.View
+import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
 import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedDispatcher
@@ -187,6 +188,47 @@ class ScreenTest {
         rule.runOnIdle { editor.forms.createNote() }
         settle()
         rule.onNode(hasSetTextAction()).checkKeyboard(sentences = false, action = EditorInfo.IME_ACTION_DONE)
+    }
+
+    @Test fun projectStartsWithFocusedNameAndRevealsCollisionsAtDoubleScale() {
+        openExample()
+        scale = 2f
+        rule.runOnIdle { editor.forms.propose(FormKind.Project) }
+        settle()
+        rule.onNodeWithText("Path from root").assertDoesNotExist()
+        rule.onNodeWithText("Name").assertIsFocused().performTextInput("Forest")
+        rule.onNodeWithText("Create project").assertIsNotEnabled()
+        rule.onNodeWithText("A project with this name already exists").assertExists()
+        val path = rule.onNodeWithText("Path from root")
+        path.performScrollTo().assertIsDisplayed().assertTextContains("Forest.md")
+        path.performTextClearance()
+        path.performTextInput("Alternate.md")
+        rule.onNodeWithText("Create project").assertIsNotEnabled()
+        rule.runOnIdle { back.onBackPressed() }
+        rule.waitForIdle()
+        tap("Stay")
+        path.assertTextContains("Alternate.md")
+        rule.runOnIdle { back.onBackPressed() }
+        rule.waitForIdle()
+        tap("Close")
+        assertNull(editor.forms.form)
+        assertTrue(!editor.session.board!!.containsPath("Alternate.md"))
+    }
+
+    @Test fun priorityCanBeClearedBeforeCreatingATask() {
+        openProject()
+        rule.runOnIdle { editor.forms.propose(FormKind.Task) }
+        settle()
+        rule.onNodeWithText("Title").performTextInput("Collect seeds")
+        rule.onNodeWithText("None").assertIsSelected()
+        rule.onNodeWithText("Create task").assertIsEnabled()
+        tap("P1")
+        tap("None")
+        val id = editor.forms.form!!.id
+        tap("Create task")
+        val saved = requireNotNull(editor.session.board!!.note(id))
+        assertEquals("Collect seeds", saved.title)
+        assertNull(saved.priority)
     }
 
     @Test fun taskTitleAndPathRequestDifferentKeyboards() {
@@ -868,6 +910,31 @@ class ScreenTest {
         settle()
     }
 
+    @Test fun compactConflictOpensActionsWithOneTapWhileTyping() {
+        openExample()
+        val store = editor.session.storage as WorkingBrowser
+        store.vault.create("Conflict.md", "Original")
+        resize(411, 230)
+        rule.runOnIdle { editor.navigator.open("Conflict.md") }
+        settle()
+        val id = editor.notes.document!!.version!!.noteId
+        val file = folder.root.walkTopDown().single { it.name == "$id.md" }
+        val field = rule.onNode(hasSetTextAction())
+        field.performTextInput("Mine")
+        settle()
+        file.writeText("External")
+        rule.runOnIdle { editor.notes.save() }
+        settle()
+        field.performClick().assertIsFocused()
+        rule.runOnIdle {
+            view.dispatchApplyWindowInsets(WindowInsets.Builder().setVisible(WindowInsets.Type.ime(), true).build())
+        }
+        tap("What to do")
+        rule.onNodeWithText("Save my text separately").assertExists()
+        assertTrue(editor.notes.draft.text.contains("Mine"))
+        assertEquals("External", file.readText())
+    }
+
     @Test fun noteKeepsItsTitleAndTextWhileItGoesAway() {
         openExample()
         (editor.session.storage as WorkingBrowser).vault.create("Fast.md", "Alpha")
@@ -1021,6 +1088,7 @@ class ScreenTest {
     }
 
     private fun openFilesFromMenu() {
+        assertEquals((editor.session.storage as WorkingBrowser).label, button("Choose vault").state())
         rule.onNodeWithContentDescription("Choose vault").performClick()
         rule.waitForIdle()
         tap("Files")

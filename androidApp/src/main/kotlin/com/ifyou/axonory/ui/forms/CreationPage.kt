@@ -22,8 +22,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -87,6 +91,13 @@ internal fun CreationPage(
     val made = filling.made
     val flaws = filling.flaws
     val enabled = !busy && made == null
+    val isProject = form.kind == FormKind.Project
+    val titleFocus = remember(form.id) { FocusRequester() }
+    var advanced by rememberSaveable(form.id) { mutableStateOf(form.custom != null) }
+    val conflict = flaws.file != null || flaws.title != null || refused.isNotEmpty()
+    LaunchedEffect(form.id, conflict) {
+        if (isProject && conflict) advanced = true
+    }
     var choose by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     if (choose) {
@@ -134,6 +145,9 @@ internal fun CreationPage(
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        LaunchedEffect(form.id) {
+            if (isProject && enabled && writable) titleFocus.requestFocus()
+        }
         val compact = maxHeight < 250.dp
         Column(if (compact) Modifier.fillMaxSize().aboveBar() else Modifier.fillMaxSize()) {
             if (!compact) {
@@ -185,6 +199,7 @@ internal fun CreationPage(
                     stringResource(if (task || note) R.string.inbox_title_label else R.string.vault_name_label),
                     enabled = enabled,
                     readOnly = !writable,
+                    modifier = Modifier.focusRequester(titleFocus),
                     hint = flaws.title?.text,
                     isError = flaws.title != null,
                     keyboardOptions = proseKeyboard,
@@ -196,32 +211,49 @@ internal fun CreationPage(
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Options(Priority.entries.map { it.token }, form.priority?.ordinal ?: -1, enabled) { index ->
-                        actions.edit { it.copy(priority = Priority.entries[index]) }
+                    Options(
+                        listOf(stringResource(R.string.priority_none_short)) + Priority.entries.map { it.token },
+                        (form.priority?.ordinal ?: -1) + 1,
+                        enabled,
+                    ) { index ->
+                        actions.edit { it.copy(priority = Priority.entries.getOrNull(index - 1)) }
                     }
                 }
-                Field(
-                    form.name,
-                    { text -> actions.edit { it.copy(custom = text) } },
-                    stringResource(R.string.form_path_label),
-                    enabled = enabled,
-                    readOnly = !writable,
-                    hint = flaws.file?.text,
-                    isError = flaws.file != null,
-                    keyboardOptions = pathKeyboard,
-                )
+                if (isProject) {
+                    val description = stringResource(if (advanced) R.string.backlog_expanded else R.string.backlog_collapsed)
+                    TextButton(
+                        { advanced = !advanced },
+                        Modifier.semantics { stateDescription = description },
+                        enabled = enabled,
+                    ) { Text(stringResource(R.string.form_advanced)) }
+                }
+                val showPath = !isProject || advanced
+                if (showPath) {
+                    Field(
+                        form.name,
+                        { text -> actions.edit { it.copy(custom = text) } },
+                        stringResource(R.string.form_path_label),
+                        enabled = enabled,
+                        readOnly = !writable,
+                        hint = flaws.file?.text,
+                        isError = flaws.file != null,
+                        keyboardOptions = pathKeyboard,
+                    )
+                }
                 if (compact) submit(Modifier)
-                Notice(
-                    stringResource(
-                        when {
-                            task -> R.string.form_task_footer
-                            note -> R.string.form_note_footer
-                            form.assign != null -> R.string.form_project_assign_footer
-                            form.entry != null -> R.string.form_project_entry_footer
-                            else -> R.string.form_project_footer
-                        },
-                    ),
-                )
+                if (showPath || form.assign != null || form.entry != null) {
+                    Notice(
+                        stringResource(
+                            when {
+                                task -> R.string.form_task_footer
+                                note -> R.string.form_note_footer
+                                form.assign != null -> R.string.form_project_assign_footer
+                                form.entry != null -> R.string.form_project_entry_footer
+                                else -> R.string.form_project_footer
+                            },
+                        ),
+                    )
+                }
             }
             if (!compact) BottomAction { submit(it) }
         }

@@ -19,7 +19,7 @@ data class CreateTask(
     val destination: DocumentId,
     val project: Version,
     val title: String,
-    val priority: Priority,
+    val priority: Priority? = null,
     val noteId: String = Uuid.random().toString(),
 ) : WorkflowCommand
 
