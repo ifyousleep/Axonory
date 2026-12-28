@@ -127,25 +127,14 @@ private final class Counter: Sendable {
     /// VoiceOver says it. Tests listen instead.
     @ObservationIgnored var speaks: (String) -> Void = { AccessibilityNotification.Announcement($0).post() }
     @ObservationIgnored private var spoken = false
-    @ObservationIgnored private var quitting: NSObjectProtocol?
 
     /// Tests run a queue of their own by hand.
     init(_ queue: DispatchQueue = DispatchQueue(label: "vault", qos: .userInitiated)) {
         self.queue = queue
         worker = SerialWrites(queue)
-        quitting = NotificationCenter.default.addObserver(
-            forName: NSApplication.willTerminateNotification,
-            object: nil, queue: nil
-        ) { [queue, wanted] _ in
-            wanted.up = true
-            queue.sync {}
-        }
     }
 
-    isolated deinit {
-        slowTask?.cancel()
-        quitting.map(NotificationCenter.default.removeObserver)
-    }
+    isolated deinit { slowTask?.cancel() }
 
     func announce(_ text: String) {
         spoken = true
@@ -363,23 +352,36 @@ private final class Counter: Sendable {
         )
     }
 
-    /// The last chance to write the newest text. Waits for the vault queue, never for the main one,
-    /// which may be busy with quitting itself.
-    func leave() -> Bool {
+    /// A command can replace the document or vault. Let its main-queue callback run before taking a snapshot.
+    func afterWrites(_ done: @escaping @MainActor @Sendable () -> Void) {
+        wanted.up = true
+        queue.async { DispatchQueue.main.async { done() } }
+    }
+
+    /// Includes edits during a pending save and commands that change the document without typing.
+    var generation: [Int] { [revision, turns, strokes.value, keptCounter.value] }
+
+    /// Queue the last checkpoint behind pending saves. A resolved conflict must not regain its old draft.
+    func leave(also: @escaping () -> Bool = { true }, completion: @escaping @MainActor @Sendable (Bool, Bool) -> Void) {
         PlainText.finish()
-        // A clean text may still have a draft on the disk, which would bring the old edits back.
-        guard let doc, !clean || saving || stuck || stored || keeping == .writing else {
-            drain()
-            return true
-        }
+        let needed = !clean || saving || stuck || stored || keeping == .writing
+        let document = UncheckedBox(value: needed ? doc : nil)
+        let thought = UncheckedBox(value: also)
         let text = draft
         let late = busy
+        let version = generation
         wanted.up = true
-        let ok = queue.sync { () -> Bool in
-            worker.writes.checkpoint(document: doc, text: text, duringWrite: late)
+        queue.async {
+            let sent = thought.value()
+            let ok =
+                document.value.map {
+                    self.worker.writes.checkpoint(document: $0, text: text, duringWrite: late)
+                } ?? true
+            DispatchQueue.main.async {
+                if !ok, version == self.generation { self.lose() }
+                completion(ok, sent)
+            }
         }
-        if !ok { lose() }
-        return ok
     }
 
     private func lose() {

@@ -23,6 +23,7 @@ class AxonoryViewModel internal constructor(
     editorFactory: Editor.Factory,
     internal val appearance: AppearancePreferences,
 ) : ViewModel() {
+    internal val returns = VaultReturnState()
     internal val editor = editorFactory.create(
         uiScope = viewModelScope,
         start = WindowSnapshot.from(savedStateHandle["place"]),
@@ -45,4 +46,9 @@ class AxonoryViewModel internal constructor(
 
         fun create(@Assisted savedStateHandle: SavedStateHandle): AxonoryViewModel
     }
+}
+
+/** A pause belongs to the retained window. A fresh process reads the vault at startup. */
+internal class VaultReturnState {
+    var paused = false
 }

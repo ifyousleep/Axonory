@@ -714,6 +714,10 @@ class ScreenTest {
         tap("Notes · 0")
         rule.onNodeWithText("Forest.md").assertIsDisplayed()
         swipe()
+        rule.runOnIdle { back.dispatchOnBackCancelled() }
+        settle()
+        rule.onNodeWithText("Forest.md").assertIsDisplayed()
+        swipe()
         whileLeaving({ back.onBackPressed() }) {
             rule.onNodeWithText("Retry").assertDoesNotExist()
             rule.onNodeWithText("Forest.md").assertExists()

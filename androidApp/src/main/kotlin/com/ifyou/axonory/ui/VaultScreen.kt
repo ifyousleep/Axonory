@@ -25,12 +25,10 @@ import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -194,7 +192,8 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
         )
     }
     val place = editor.session.place
-    val lists = key(editor.session.own?.identity) { rememberSaveableStateHolder() }
+    val vault = editor.session.storage?.key ?: editor.vaults.place.vault
+    val lists = rememberVaultLists(vault, editor.session.board?.projects, place?.project)
     val back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     var pressed by remember { mutableStateOf(false) }
     val windowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass
