@@ -1,7 +1,6 @@
 package com.ifyou.axonory.ui.notes
 
 import androidx.compose.ui.test.assertHasClickAction
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.unit.dp
@@ -38,8 +37,10 @@ class MarkdownAccessibilityTest {
         assertEquals(labels.size, MarkdownAction.entries.size)
         for (label in labels) {
             val button = rule.onNodeWithContentDescription(label).assertHasClickAction()
-            val bounds = button.getUnclippedBoundsInRoot()
-            assertTrue(label, bounds.right - bounds.left >= 48.dp && bounds.bottom - bounds.top >= 48.dp)
+            val node = button.fetchSemanticsNode()
+            val minimum = with(node.layoutInfo.density) { 48.dp.toPx() }
+            val bounds = node.touchBoundsInRoot
+            assertTrue("$label: $bounds", bounds.width >= minimum && bounds.height >= minimum)
         }
     }
 }

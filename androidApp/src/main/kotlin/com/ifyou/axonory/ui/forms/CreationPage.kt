@@ -227,7 +227,8 @@ internal fun CreationPage(
                         enabled = enabled,
                     ) { Text(stringResource(R.string.form_advanced)) }
                 }
-                if (!isProject || advanced) {
+                val showPath = !isProject || advanced
+                if (showPath) {
                     Field(
                         form.name,
                         { text -> actions.edit { it.copy(custom = text) } },
@@ -240,7 +241,7 @@ internal fun CreationPage(
                     )
                 }
                 if (compact) submit(Modifier)
-                if (!isProject || advanced || form.assign != null || form.entry != null) {
+                if (showPath || form.assign != null || form.entry != null) {
                     Notice(
                         stringResource(
                             when {
