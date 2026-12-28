@@ -1,9 +1,16 @@
 package com.ifyou.axonory.presentation
 
 import com.ifyou.axonory.vault.nfc
+import kotlin.text.unicode.ExperimentalUnicodeApi
+import kotlin.text.unicode.category
+import kotlin.text.unicode.codePointAt
+import kotlin.text.unicode.isLetterOrDigit
+import kotlin.text.unicode.uppercase
 
 /** Fixed order of tints shared between Android and macOS. Amber is reserved for attention. */
 enum class ProjectShade { TEAL, PLUM, SKY, ROSE }
+
+private const val KEYCAP = 0x20E3
 
 private val COMBINING = setOf(
     CharCategory.NON_SPACING_MARK,
@@ -21,21 +28,29 @@ fun projectShade(project: String): ProjectShade {
     return ProjectShade.entries[(hash xor (hash ushr 20)).mod(ProjectShade.entries.size)]
 }
 
-/** First letter or digit with any combining marks attached, skipping surrogate pairs such as emoji. */
+/** First letter or digit across all Unicode planes with any combining marks attached, skipping emoji and unpaired surrogates. */
+@OptIn(ExperimentalUnicodeApi::class)
 fun projectInitial(project: String): String {
     val text = nfc(project)
     var i = 0
     while (i < text.length) {
-        val ch = text[i]
-        val pair = ch.isHighSurrogate() && text.getOrNull(i + 1)?.isLowSurrogate() == true
-        if (pair) {
-            i += 2
-        } else if (ch.isLetterOrDigit()) {
-            var end = i + 1
-            while (end < text.length && text[end].category in COMBINING) end++
-            return text.substring(i, end).uppercase()
+        val cp = text.codePointAt(i)
+        val next = i + cp.size
+        if (cp.isLetterOrDigit()) {
+            var end = next
+            var keycap = false
+            while (end < text.length) {
+                val mark = text.codePointAt(end)
+                if (mark.category !in COMBINING) break
+                if (mark.code == KEYCAP) keycap = true
+                end += mark.size
+            }
+            if (!keycap) {
+                return if (end == next) cp.uppercase() else cp.uppercase() + text.substring(next, end)
+            }
+            i = end
         } else {
-            i++
+            i = next
         }
     }
     return "#"

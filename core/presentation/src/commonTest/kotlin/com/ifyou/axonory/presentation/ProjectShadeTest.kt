@@ -28,4 +28,22 @@ class ProjectShadeTest {
         assertEquals("#", projectInitial("!!!"))
         assertEquals("#", projectInitial(""))
     }
+
+    @Test fun initialsSupportSupplementaryLettersDigitsAndSkipEmoji() {
+        assertEquals("\uD801\uDC00", projectInitial("\uD801\uDC00 Test"))
+        assertEquals("\uD801\uDC00", projectInitial("\uD801\uDC28 Test"))
+        assertEquals("\uD801\uDC00\u0301", projectInitial("\uD801\uDC28\u0301 Test"))
+        assertEquals("\uD804\uDD03\uD804\uDD00", projectInitial("\uD804\uDD03\uD804\uDD00 Test"))
+        assertEquals("\uD840\uDC00", projectInitial("\uD840\uDC00 Notes"))
+        assertEquals("\uD835\uDFCE", projectInitial("\uD835\uDFCE Plan"))
+        assertEquals("\uD804\uDC66", projectInitial("\uD804\uDC66 Plan"))
+        assertEquals("\uD801\uDC00", projectInitial("🌱 \uD801\uDC00 Test"))
+        assertEquals("W", projectInitial("👨‍👩‍👧‍👦 Work"))
+        assertEquals("2", projectInitial("👍🏽 2026"))
+        assertEquals("P", projectInitial("1️⃣ Plan"))
+        assertEquals("#", projectInitial("1️⃣"))
+        assertEquals("T", projectInitial("\uD801Test"))
+        assertEquals("T", projectInitial("\uDC00Test"))
+        assertEquals("#", projectInitial("\uD801"))
+    }
 }
