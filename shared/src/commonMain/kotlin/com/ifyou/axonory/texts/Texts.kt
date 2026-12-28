@@ -89,8 +89,8 @@ fun folderTitle(folder: String) = if (folder.isEmpty()) AxonoryTexts.current.roo
 
 val Extent.text get() = AxonoryTexts.current.extent(open, notes)
 fun notesCount(n: Int) = AxonoryTexts.current.notesCount(n)
-val Backlog.openText get() = AxonoryTexts.current.openCount(openCount)
-val Backlog.waitingText get() = AxonoryTexts.current.waitingCount(inbox.size)
+fun openCount(n: Int) = AxonoryTexts.current.openCount(n)
+fun waitingCount(n: Int) = AxonoryTexts.current.waitingCount(n)
 
 /** How far the selected project has come. */
 val Backlog.progressText get() = AxonoryTexts.current.doneCount(doneTasks.size, openTasks.size + doneTasks.size)

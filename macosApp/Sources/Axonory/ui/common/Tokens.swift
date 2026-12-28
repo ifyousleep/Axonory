@@ -15,7 +15,7 @@ enum Space {
 enum Radius {
     /// A row under a dragged one.
     static let row = 6.0
-    static let card = 12.0
+    static let card = 16.0
 }
 
 /// What a text is for. The sizes are those of the system wherever it has one.

@@ -136,7 +136,11 @@ private struct ProjectRow: View {
     let accepts: Bool  // compared by SwiftUI, unlike the state of the editor
 
     var body: some View {
-        let label = Label(name.text, systemImage: "square.grid.2x2")
+        let label = Label {
+            Text(verbatim: name.text)
+        } icon: {
+            ProjectPlate(name: name.text)
+        }
         if accepts {
             label.modifier(
                 Target<ProjectDrop>(margin: 6) { drop in

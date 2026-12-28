@@ -28,3 +28,15 @@ private func contrast(_ a: Int, _ b: Int) -> Double {
         }
     }
 }
+
+/// The letter tells projects apart, and the tint only helps.
+@Test func lettersOfProjectsAreReadable() {
+    for tint in ProjectTint.all {
+        for (letter, strong, plate) in [
+            (tint.letter.light, tint.letter.strongLight, tint.soft.light), (tint.letter.dark, tint.letter.strongDark, tint.soft.dark),
+        ] {
+            #expect(contrast(letter, plate) >= 4.5)
+            #expect(contrast(strong, plate) > contrast(letter, plate))
+        }
+    }
+}

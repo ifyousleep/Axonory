@@ -26,6 +26,21 @@ struct Tint {
     }
 }
 
+/// The plate of a project. Android has the same four in the same order, and the core tells which one a name gets.
+struct ProjectTint {
+    let soft: Tint, letter: Tint
+
+    private init(_ softLight: Int, _ light: Int, _ softDark: Int, _ dark: Int) {
+        soft = Tint(light: softLight, dark: softDark, strongLight: softLight, strongDark: softDark)
+        letter = Tint(light: light, dark: dark, strongLight: 0x000000, strongDark: 0xFFFFFF)
+    }
+
+    static let all = [
+        ProjectTint(0xCFF2ED, 0x083933, 0x1B4D47, 0xC5F0EA), ProjectTint(0xF3DEF5, 0x5A1F63, 0x4A2A50, 0xF3DEF5),
+        ProjectTint(0xD3EEFA, 0x0B4560, 0x12405A, 0xCFEBFA), ProjectTint(0xFFDDE3, 0x7A1733, 0x5C2434, 0xFFDDE3),
+    ]
+}
+
 extension Color {
     /// P1, a blocked task, a conflict: something to look at that has not failed.
     static let attention = Tint.attention.color

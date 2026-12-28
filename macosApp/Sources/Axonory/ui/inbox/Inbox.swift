@@ -132,7 +132,7 @@ struct ReviewCard: View {
                 Divider()
                 ChoiceRow(title: localized("Priority"), values: priorities, value: review.priority, submit: submit) {
                     Picker("Priority", selection: review.priority) {
-                        Text("—").accessibilityLabel("Unchanged").tag(Priority?.none)
+                        Text("None").tag(Priority?.none)
                         ForEach([Priority.high, .medium, .low], id: \.token) { Text($0.token).tag(Priority?.some($0)) }
                     }.pickerStyle(.segmented)
                 }
@@ -146,6 +146,7 @@ struct ReviewCard: View {
         let chosen = review.wrappedValue.project
         let titles = known.map(\.text) + (chosen == nil ? [localized("Select project")] : []) + [localized("New Project…")]
         return ValueRow(title: localized("Project")) {
+            if let chosen { ProjectPlate(name: chosen.text) }
             PopUp(label: localized("Project"), titles: titles, selected: chosen.flatMap(known.firstIndex) ?? known.count) {
                 if known.indices.contains($0) {
                     review.wrappedValue.project = known[$0]

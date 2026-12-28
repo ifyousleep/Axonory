@@ -116,12 +116,15 @@ struct TaskLine: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: note.displayTitle).role(.row).lineLimit(1).help(Text(verbatim: note.displayTitle))
                     .foregroundStyle(note.status == .done && !selected ? .secondary : .primary)
-                Text(verbatim: twin ? note.path : note.status?.caption ?? "").role(.caption)
-                    .foregroundStyle(
-                        note.status == .blocked && !selected && !twin ? AnyShapeStyle(Color.attention) : AnyShapeStyle(.secondary)
-                    )
-                    .lineLimit(1).truncationMode(.middle)
-            }
+                // An open and a closed task are told by the glyph and by their place.
+                if let detail = twin ? note.path : note.status == .active || note.status == .blocked ? note.status?.caption : nil {
+                    Text(verbatim: detail).role(.caption)
+                        .foregroundStyle(
+                            note.status == .blocked && !selected && !twin ? AnyShapeStyle(Color.attention) : AnyShapeStyle(.secondary)
+                        )
+                        .lineLimit(1).truncationMode(.middle)
+                }
+            }.frame(minHeight: 34)  // all rows are equally high, with one line or two
             Spacer(minLength: 4)
             if draft { DraftMark(chosen: selected) }
             if let priority = note.priority {
@@ -249,6 +252,7 @@ struct ProjectTabs: View {
 
     var body: some View {
         if let project = editor.session.place?.project.map(Exact.init) {
+            if let board = editor.session.listed { ProjectProgress(board: board, name: project.text) }
             Segments(
                 label: localized("Project section"), titles: [localized("Backlog"), localized("Notes")],
                 selected: editor.session.place?.opensText == true ? 1 : 0, wide: true
@@ -276,6 +280,27 @@ struct ProjectTabs: View {
     }
 
     private var tag: String? { editor.session.board.flatMap { board in editor.session.tag.flatMap { board.tags.contains($0) ? $0 : nil } } }
+}
+
+/// How far the project has come, above both of its lists.
+private struct ProjectProgress: View {
+    let board: Backlog
+    let name: String
+
+    var body: some View {
+        let done = board.doneTasks.count
+        let total = done + board.openTasks.count
+        HStack(spacing: Space.m) {
+            ProjectPlate(name: name, size: 32)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: board.progressText).role(.caption).foregroundStyle(.secondary).monospacedDigit()
+                if total > 0 {
+                    // The line above says the same in words.
+                    ProgressView(value: Double(done), total: Double(total)).controlSize(.small).accessibilityHidden(true)
+                }
+            }
+        }.padding(.horizontal, Space.l).padding(.top, Space.s)
+    }
 }
 
 /// A note of a project or without one. The rows of the folders look the same.
@@ -430,14 +455,13 @@ struct TaskCard: View {
                 }
                 VStack(alignment: .leading, spacing: Space.m) {
                     HStack {
-                        Text("Card Text").role(.section).accessibilityAddTraits(.isHeader)
+                        Text("Description").role(.section).accessibilityAddTraits(.isHeader)
                         Spacer()
                         Button("Open Source", action: editor.navigator.flip)
                             .buttonStyle(.bordered).controlSize(.small)
                     }
                     if let text = details?.text, !text.isEmpty {
-                        Text(verbatim: text).role(.reading).textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        MarkdownText(source: text)
                     } else {
                         Text(details == nil ? localized("Text not read") : localized("No text yet")).foregroundStyle(.secondary)
                     }
@@ -472,7 +496,9 @@ struct TaskCard: View {
         let missing = project.map { !projects.contains($0) } ?? true
         let unreadable = !(note.property(key: "priority") is Property.Missing)
         return Flow(spacing: Space.m) {
-            propertyField(localized("Status"), systemImage: note.status?.symbol ?? "circle", tint: note.status?.tint ?? .secondary) {
+            propertyField(localized("Status")) {
+                Image(systemName: note.status?.symbol ?? "circle").foregroundStyle(note.status?.tint ?? .secondary)
+            } control: {
                 PopUp(
                     label: localized("Status"),
                     titles: statuses.map(\.caption),
@@ -480,7 +506,9 @@ struct TaskCard: View {
                 ) { editor.projects.set(note, status: statuses[$0]) }
                 .focused(column, equals: .detail)
             }
-            propertyField(localized("Priority"), systemImage: "flag") {
+            propertyField(localized("Priority")) {
+                Image(systemName: "flag").foregroundStyle(.secondary)
+            } control: {
                 PopUp(
                     label: localized("Priority"),
                     titles: priorities.map { $0.token + " · " + $0.caption }
@@ -488,7 +516,9 @@ struct TaskCard: View {
                     selected: note.priority.flatMap(priorities.firstIndex) ?? priorities.count
                 ) { editor.projects.set(note, priority: $0 < priorities.count ? priorities[$0] : nil) }
             }
-            propertyField(localized("Project"), systemImage: "square.grid.2x2") {
+            propertyField(localized("Project")) {
+                if let name = note.project { ProjectPlate(name: name) }
+            } control: {
                 PopUp(
                     label: localized("Project"),
                     titles: projects.map(\.text) + (missing ? [note.project ?? localized("Not set")] : []),
@@ -500,14 +530,12 @@ struct TaskCard: View {
         .panel()
     }
 
-    private func propertyField(_ title: String, systemImage: String, tint: Color = .secondary, @ViewBuilder control: () -> some View)
-        -> some View
-    {
+    private func propertyField(_ title: String, @ViewBuilder icon: () -> some View, @ViewBuilder control: () -> some View) -> some View {
         HStack(spacing: Space.s) {
             Label {
                 Text(title).foregroundStyle(.secondary)
             } icon: {
-                Image(systemName: systemImage).foregroundStyle(tint)
+                icon()
             }
             .font(.callout.weight(.medium))
             control()

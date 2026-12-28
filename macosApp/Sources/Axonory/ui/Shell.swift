@@ -31,12 +31,11 @@ struct Shell: View {
         switch editor.session.place?.route {
         case .inbox:
             return editor.session.lists.inbox.isEmpty
-                ? localized("No entries") : "\(localized("Entries")): \(editor.session.lists.inbox.count)"
+                ? localized("No entries") : TextsKt.waitingCount(n: Int32(editor.session.lists.inbox.count))
         case .problems: return localized("Notes: %d", editor.session.lists.problems.count)
         case .trash: return localized("Entries: %d", editor.session.trash?.count ?? 0)
         case .project:
-            let rows = editor.session.backlog?.rows
-            return localized("open: %d · done: %d", rows?.openCount ?? 0, rows?.doneCount ?? 0)
+            return TextsKt.openCount(n: Int32(editor.session.backlog?.rows.openCount ?? 0))
         case .notes: return localized("Notes: %d", editor.session.listed?.filedCount ?? 0)
         case .loose: return localized("Notes: %d", editor.session.lists.loose.count)
         case .folder: return localized("Notes: %d", editor.session.files.filter { !$0.directory }.count)

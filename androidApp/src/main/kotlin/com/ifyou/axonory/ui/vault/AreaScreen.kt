@@ -30,9 +30,9 @@ import com.ifyou.axonory.designsystem.reading
 import com.ifyou.axonory.files.Demo
 import com.ifyou.axonory.files.FolderLink
 import com.ifyou.axonory.forms.FormKind
-import com.ifyou.axonory.texts.openText
+import com.ifyou.axonory.texts.openCount
 import com.ifyou.axonory.texts.problems
-import com.ifyou.axonory.texts.waitingText
+import com.ifyou.axonory.texts.waitingCount
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.Lasting
 import com.ifyou.axonory.ui.LocalVisualBusy
@@ -142,7 +142,7 @@ internal fun InboxPage(
     val emptyLabel = stringResource(R.string.msg_empty_entry)
     val triageLabel = stringResource(R.string.inbox_triage_action)
     // An empty page says the same in its middle.
-    AreaPage(Area.INBOX, board.waitingText.takeIf { board.inbox.isNotEmpty() }, list) {
+    AreaPage(Area.INBOX, board.inbox.size.takeIf { it > 0 }?.let(::waitingCount), list) {
         if (board.blank) {
             item(key = "/first", contentType = "first") { FirstStep(location, enabled, actions.createProject, actions.capture) }
         } else if (board.inbox.isEmpty()) {
@@ -156,7 +156,7 @@ internal fun InboxPage(
 @Composable
 internal fun ProjectsPage(board: Backlog, enabled: Boolean, actions: AreaActions, list: LazyListState = rememberLazyListState()) {
     val groups = rememberProjectGroups(board)
-    AreaPage(Area.PROJECTS, board.openText.takeIf { board.projects.isNotEmpty() }, list) {
+    AreaPage(Area.PROJECTS, openCount(board.openCount).takeIf { board.projects.isNotEmpty() }, list) {
         projects(board, groups, enabled, actions.openProject, actions.openLoose)
         problems(board, enabled, actions.openNote)
     }
