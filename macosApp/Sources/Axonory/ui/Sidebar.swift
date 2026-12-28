@@ -22,7 +22,7 @@ struct Sidebar: View {
                 Label("Inbox", systemImage: "tray").badge(editor.session.lists.inbox.count).tag(Route.inbox)
                 let problems = editor.session.lists.problems
                 if !problems.isEmpty {
-                    Label("Vault Issues", systemImage: "exclamationmark.triangle")
+                    Label("Needs Fixing", systemImage: "exclamationmark.triangle")
                         .badge(problems.count).tag(Route.problems)
                 }
                 Section("Projects") { projects }

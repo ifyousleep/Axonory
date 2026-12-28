@@ -119,9 +119,7 @@ struct TaskLine: View {
                 // An open and a closed task are told by the glyph and by their place.
                 if let detail = twin ? note.path : note.status == .active || note.status == .blocked ? note.status?.caption : nil {
                     Text(verbatim: detail).role(.caption)
-                        .foregroundStyle(
-                            note.status == .blocked && !selected && !twin ? AnyShapeStyle(Color.attention) : AnyShapeStyle(.secondary)
-                        )
+                        .foregroundStyle(twin || selected ? AnyShapeStyle(.secondary) : AnyShapeStyle(note.status?.tint ?? .secondary))
                         .lineLimit(1).truncationMode(.middle)
                 }
             }.frame(minHeight: 34)  // all rows are equally high, with one line or two

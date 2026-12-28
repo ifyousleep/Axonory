@@ -93,10 +93,11 @@ struct BacklogControls: View {
                     priority
                 }
             }
-            HStack(spacing: Space.s) {
-                Text(localized("Tasks: %d of %d", rows.count, rows.total)).monospacedDigit().foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-                if rows.filter.active {
+            // Without a filter the heads of the lists count the rows.
+            if rows.filter.active {
+                HStack(spacing: Space.s) {
+                    Text(localized("Tasks: %d of %d", rows.count, rows.total)).monospacedDigit().foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
                     Button("Reset", action: settings.reset).buttonStyle(.link).accessibilityLabel("Reset filters")
                 }
             }

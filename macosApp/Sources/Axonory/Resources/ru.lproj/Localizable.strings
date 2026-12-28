@@ -5,7 +5,7 @@
 "Trash" = "Корзина";
 "Root" = "Корень";
 "Vault" = "Хранилище";
-"Vault Issues" = "Проблемы хранилища";
+"Needs Fixing" = "Нужно поправить";
 "Where to store your notes?" = "Где хранить заметки?";
 "Axonory uses plain Markdown files. No account required." = "Axonory работает с обычными файлами Markdown. Аккаунт не нужен.";
 "Local Vault" = "Локальное хранилище";

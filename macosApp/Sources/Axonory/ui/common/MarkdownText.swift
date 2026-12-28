@@ -21,7 +21,8 @@ struct MarkdownText: View {
         case .number: item(block) { Text(verbatim: block.number).monospacedDigit() }
         case .check:
             item(block) {
-                Image(systemName: block.done ? "checkmark.square" : "square")
+                Image(systemName: block.done ? "checkmark.square.fill" : "square")
+                    .foregroundStyle(block.done ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                     .accessibilityLabel(block.done ? localized("Done") : localized("Open"))
             }
         case .quote:
@@ -51,6 +52,7 @@ struct MarkdownText: View {
             if run.emphasis { intent.insert(.emphasized) }
             if run.struck { intent.insert(.strikethrough) }
             if run.code { intent.insert(.code) }
+            if run.link { part.foregroundColor = .accentColor }
             if !intent.isEmpty { part.inlinePresentationIntent = intent }
             result += part
         }

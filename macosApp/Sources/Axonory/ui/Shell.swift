@@ -16,7 +16,7 @@ struct Shell: View {
     private var title: String {
         switch editor.session.place?.route {
         case .inbox: localized("Inbox")
-        case .problems: localized("Vault Issues")
+        case .problems: localized("Needs Fixing")
         case .trash: localized("Trash")
         case .project(let name), .notes(let name): name.text
         case .loose: localized("No Project")
