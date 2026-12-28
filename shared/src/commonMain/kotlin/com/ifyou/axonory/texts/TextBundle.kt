@@ -55,6 +55,9 @@ internal interface TextBundle {
     fun reasonWords(reason: Reason, target: String?): String
     fun extent(open: Int, notes: Int): String
     fun notesCount(count: Int): String
+    fun openCount(count: Int): String
+    fun waitingCount(count: Int): String
+    fun doneCount(done: Int, total: Int): String
     fun assignHint(bare: Boolean): String
     fun assigned(project: String, bare: Boolean): String
     fun filed(task: Boolean, project: String, bare: Boolean): String
@@ -148,10 +151,16 @@ internal object EnglishTextBundle : TextBundle {
 
     private fun count(n: Int, singular: String, plural: String) = "$n " + if (n == 1) singular else plural
 
-    override fun extent(open: Int, notes: Int) =
-        (if (open == 0) "No open tasks" else count(open, "open task", "open tasks")) + " · " + notesCount(notes)
+    override fun extent(open: Int, notes: Int) = openCount(open) + " · " + notesCount(notes)
 
     override fun notesCount(count: Int) = if (count == 0) "no notes" else count(count, "note", "notes")
+
+    override fun openCount(count: Int) = if (count == 0) "No open tasks" else count(count, "open task", "open tasks")
+
+    override fun waitingCount(count: Int) =
+        if (count == 0) "Everything is triaged" else count(count, "entry waits", "entries wait") + " for triage"
+
+    override fun doneCount(done: Int, total: Int) = if (total == 0) "No tasks yet" else "$done of $total done"
 
     private fun added(bare: Boolean) = if (bare) ". A properties header was added at the top of the file." else ""
 
@@ -350,11 +359,17 @@ internal object RussianTextBundle : TextBundle {
         return "$n $word"
     }
 
-    override fun extent(open: Int, notes: Int) =
-        (if (open == 0) "Нет открытых задач" else pluralRu(open, "открытая задача", "открытые задачи", "открытых задач")) +
-            " · " + notesCount(notes)
+    override fun extent(open: Int, notes: Int) = openCount(open) + " · " + notesCount(notes)
 
     override fun notesCount(count: Int) = if (count == 0) "нет заметок" else pluralRu(count, "заметка", "заметки", "заметок")
+
+    override fun openCount(count: Int) =
+        if (count == 0) "Нет открытых задач" else pluralRu(count, "открытая задача", "открытые задачи", "открытых задач")
+
+    override fun waitingCount(count: Int) =
+        if (count == 0) "Всё разобрано" else pluralRu(count, "запись ждёт", "записи ждут", "записей ждут") + " разбора"
+
+    override fun doneCount(done: Int, total: Int) = if (total == 0) "Задач пока нет" else "Готово $done из $total"
 
     private fun added(bare: Boolean) = if (bare) ". В начало файла добавлен заголовок со свойствами." else ""
 
