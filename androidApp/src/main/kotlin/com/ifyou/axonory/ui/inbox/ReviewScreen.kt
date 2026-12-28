@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,10 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,15 +29,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalViewConfiguration
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.ifyou.axonory.R
-import com.ifyou.axonory.designsystem.Panel
+import com.ifyou.axonory.designsystem.ChoiceField
+import com.ifyou.axonory.designsystem.Field
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.aboveBar
 import com.ifyou.axonory.designsystem.path
@@ -56,12 +53,15 @@ import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.Lasting
 import com.ifyou.axonory.ui.LocalVisualBusy
 import com.ifyou.axonory.ui.Unread
+import com.ifyou.axonory.ui.common.AppIcon
 import com.ifyou.axonory.ui.common.Banner
 import com.ifyou.axonory.ui.common.BottomAction
+import com.ifyou.axonory.ui.common.ButtonText
 import com.ifyou.axonory.ui.common.CardMenu
 import com.ifyou.axonory.ui.common.ConfirmLeave
 import com.ifyou.axonory.ui.common.Options
 import com.ifyou.axonory.ui.common.Picker
+import com.ifyou.axonory.ui.common.ProjectPlate
 import com.ifyou.axonory.ui.common.ScreenTopBar
 import com.ifyou.axonory.ui.drafts.DraftActions
 import com.ifyou.axonory.ui.drafts.DraftPanel
@@ -87,6 +87,7 @@ internal fun ReviewScreen(editor: Editor, id: String) {
         complete = sorting.command(id) != null,
         message = editor.message,
         unsaved = id in editor.drafted,
+        left = board?.inbox.orEmpty().count { it.expected.noteId != id },
     )
     val actions = remember(editor, id) {
         ReviewActions(
@@ -128,6 +129,8 @@ internal class ReviewState(
     val message: String,
     /** Its text waits in the editor, and nothing can be made of it until then. */
     val unsaved: Boolean = false,
+    /** Entries that wait besides this one. */
+    val left: Int = 0,
 )
 
 /** What the review of an entry asks for. */
@@ -195,7 +198,7 @@ internal fun ReviewPage(
     }
     val submit: @Composable (Modifier) -> Unit = { modifier ->
         Button({ if (settled) actions.file() }, modifier, enabled = ready) {
-            Text(stringResource(if (task) R.string.inbox_make_task else R.string.inbox_make_note))
+            ButtonText(stringResource(if (task) R.string.inbox_make_task else R.string.inbox_make_note))
         }
     }
     val receivers = state.receivers
@@ -210,24 +213,15 @@ internal fun ReviewPage(
         ) { project -> edit { it.copy(project = project) } }
     }
     val project: @Composable (Modifier) -> Unit = { modifier ->
-        OutlinedButton(
-            { if (writable) if (receivers.isEmpty()) actions.createProject() else choose = true },
+        val none = receivers.isEmpty()
+        ChoiceField(
+            stringResource(R.string.task_project_label),
+            if (none) stringResource(R.string.picker_new_project) else review.project ?: stringResource(R.string.inbox_select_project),
+            { if (writable) if (none) actions.createProject() else choose = true },
             modifier,
-            enabled = enabled && row != null,
-            shape = MaterialTheme.shapes.medium,
-        ) {
-            Text(
-                if (receivers.isEmpty()) {
-                    stringResource(R.string.picker_new_project)
-                } else {
-                    stringResource(R.string.inbox_project_prefix, review.project ?: stringResource(R.string.inbox_select_project))
-                },
-                Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Icon(painterResource(if (receivers.isEmpty()) R.drawable.plus else R.drawable.expand), null)
-        }
+            enabled && row != null,
+            leading = review.project?.takeUnless { none }?.let { { ProjectPlate(it) } },
+        ) { AppIcon(if (none) R.drawable.plus else R.drawable.expand, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val compact = maxHeight < 250.dp && WindowInsets.isImeVisible
@@ -236,11 +230,19 @@ internal fun ReviewPage(
             if (!compact) {
                 ScreenTopBar(stringResource(R.string.inbox_review_title), enabled, actions = {
                     if (row != null) {
+                        if (state.left > 0) {
+                            Text(
+                                stringResource(R.string.inbox_more, state.left),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         CardMenu(
                             stringResource(R.string.inbox_delete_entry),
                             enabled,
                             { actions.reveal(row.expected.address.path) },
                             removable = !state.unsaved,
+                            edit = actions.openFile,
                         ) { actions.delete(row.expected) }
                     }
                 }, back = ::close)
@@ -256,12 +258,11 @@ internal fun ReviewPage(
                     return@Column
                 }
                 if (state.unsaved) DraftPanel(stringResource(R.string.inbox_draft_locked), conflict = false, enabled, draft)
-                Panel {
-                    Text(row.text, style = MaterialTheme.typography.reading)
-                    TextButton(actions.openFile, enabled = enabled, contentPadding = PaddingValues(horizontal = Space.s)) {
-                        Text(stringResource(R.string.action_open_file))
-                    }
-                }
+                Text(
+                    row.text.trimEnd(),
+                    Modifier.padding(horizontal = Space.xs, vertical = Space.s),
+                    style = MaterialTheme.typography.reading,
+                )
                 Options(
                     listOf(stringResource(R.string.inbox_kind_task), stringResource(R.string.inbox_kind_note)),
                     if (task) 0 else 1,
@@ -269,53 +270,59 @@ internal fun ReviewPage(
                 ) { index ->
                     edit { it.copy(kind = if (index == 0) Classification.TASK else Classification.NOTE) }
                 }
-                OutlinedTextField(
+                Field(
                     review.title,
                     { text -> edit { it.copy(title = text) } },
-                    Modifier.fillMaxWidth(),
+                    stringResource(R.string.inbox_title_label),
                     enabled = enabled,
                     readOnly = !writable,
+                    hint = if (review.title.isBlank()) stringResource(R.string.inbox_title_missing) else null,
                     keyboardOptions = proseKeyboard,
-                    label = { Text(stringResource(R.string.inbox_title_label)) },
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.medium,
-                    supportingText = if (review.title.isBlank()) {
-                        { Text(stringResource(R.string.inbox_title_missing)) }
-                    } else {
-                        null
-                    },
                 )
-                if (task) {
-                    Text(
-                        stringResource(R.string.inbox_priority_label),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Options(listOf("—") + Priority.entries.map { it.token }, (review.priority?.ordinal ?: -1) + 1, enabled) { index ->
-                        edit { it.copy(priority = Priority.entries.getOrNull(index - 1)) }
-                    }
-                }
                 val flaw = state.flaw
                 if (naming || review.name != null || flaw != null) {
-                    OutlinedTextField(
+                    Field(
                         state.name,
                         { text ->
                             naming = true // an emptied field stays
                             edit { it.copy(name = text.ifEmpty { null }) }
                         },
-                        Modifier.fillMaxWidth(),
+                        stringResource(R.string.inbox_filename_label),
                         enabled = enabled,
                         readOnly = !writable,
-                        label = { Text(stringResource(R.string.inbox_filename_label)) },
-                        singleLine = true,
-                        shape = MaterialTheme.shapes.medium,
-                        keyboardOptions = pathKeyboard,
+                        hint = flaw,
                         isError = flaw != null,
-                        supportingText = flaw?.let { { Text(it) } },
+                        keyboardOptions = pathKeyboard,
                     )
                 } else if (review.title.isNotBlank()) {
-                    TextButton({ naming = true }, enabled = enabled, contentPadding = PaddingValues(horizontal = Space.s)) {
-                        Text(stringResource(R.string.inbox_filename_change))
+                    val change = stringResource(R.string.inbox_filename_change)
+                    Row(Modifier.padding(start = Space.l), Arrangement.spacedBy(Space.s), Alignment.CenterVertically) {
+                        Text(
+                            if (state.name.endsWith(".md")) state.name else state.name + ".md",
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.path,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton({ naming = true }, Modifier.semantics { contentDescription = change }, enabled) {
+                            Text(stringResource(R.string.action_change))
+                        }
+                    }
+                }
+                if (task) {
+                    Text(
+                        stringResource(R.string.inbox_priority_label),
+                        Modifier.padding(start = Space.xs),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    // Without a choice an entry keeps the priority that it has, so "None" would be wrong there.
+                    val unset = if (row.keepsPriority) "—" else stringResource(R.string.priority_none_short)
+                    Options(
+                        listOf(unset) + Priority.entries.map { it.token },
+                        (review.priority?.ordinal ?: -1) + 1,
+                        enabled,
+                    ) { index ->
+                        edit { it.copy(priority = Priority.entries.getOrNull(index - 1)) }
                     }
                 }
                 if (receivers.isEmpty()) {
@@ -326,7 +333,7 @@ internal fun ReviewPage(
                     )
                 }
                 if (compact) {
-                    project(Modifier.fillMaxWidth().heightIn(min = 48.dp))
+                    project(Modifier.fillMaxWidth())
                     submit(Modifier.fillMaxWidth().heightIn(min = 48.dp))
                 }
                 Text(
@@ -345,9 +352,9 @@ internal fun ReviewPage(
                             submit(Modifier.weight(1f))
                         }
                     } else {
-                        Column(modifier, Arrangement.spacedBy(Space.s)) {
-                            project(Modifier.fillMaxWidth().heightIn(min = 48.dp))
-                            submit(Modifier.fillMaxWidth().heightIn(min = 48.dp))
+                        Column(modifier, Arrangement.spacedBy(Space.m)) {
+                            project(Modifier.fillMaxWidth())
+                            submit(Modifier.fillMaxWidth().heightIn(min = 60.dp))
                         }
                     }
                 }

@@ -5,7 +5,7 @@
 "Trash" = "Trash";
 "Root" = "Root";
 "Vault" = "Vault";
-"Vault Issues" = "Vault Issues";
+"Needs Fixing" = "Needs Fixing";
 "Where to store your notes?" = "Where to store your notes?";
 "Axonory uses plain Markdown files. No account required." = "Axonory uses plain Markdown files. No account required.";
 "Local Vault" = "Local Vault";
@@ -75,7 +75,7 @@
 "High" = "High";
 "Medium" = "Medium";
 "Low" = "Low";
-"Card Text" = "Card Text";
+"Description" = "Description";
 "Open Source" = "Open Source";
 "All tags" = "All tags";
 "Create Description" = "Create Description";
@@ -106,7 +106,6 @@
 "Delete" = "Delete";
 "Delete “%@”…" = "Delete “%@”…";
 "Open tasks" = "Open";
-"open: %d · done: %d" = "open: %d · done: %d";
 "Entries: %d" = "Entries: %d";
 "Cancel" = "Cancel";
 "Close" = "Close";
@@ -129,12 +128,12 @@
 "Project section" = "Project section";
 "Unrecognized" = "Unrecognized";
 "No Priority" = "No Priority";
+"None" = "None";
 "Not set" = "Not set";
 "Unread" = "Unread";
 "Reading" = "Reading";
 "Reading…" = "Reading…";
 "No entries" = "No entries";
-"Entries" = "Entries";
 "Please wait…" = "Please wait…";
 "Demo mode. To work with tasks, create a sample vault or import a folder." = "Demo mode. To work with tasks, create a sample vault or import a folder.";
 "No tasks in this project yet" = "No tasks in this project yet";

@@ -181,13 +181,13 @@ internal class Reader(
         else -> null
     }
 
-    /** A column has a title of its own above the text and room for more of it. */
+    /** A card has a title of its own above the text. */
     private fun preview(document: Document, note: KnowledgeNote): String {
         if (document.source) return ""
-        val body = document.body
-        if (!columns) return body.cut(2048)
+        val body = document.body.trimStart('\n', '\r')
         val titled = body.lineSequence().first().trim() == "# " + note.title.orEmpty()
-        return (if (titled) body.substringAfter('\n', "") else body).trim().cut(4000)
+        // The indent of the first line may be the depth of a list.
+        return (if (titled) body.substringAfter('\n', "") else body).trimStart('\n', '\r').trimEnd().cut(4000)
     }
 
     private fun String.cut(limit: Int) = if (length <= limit) this else take(if (this[limit].isLowSurrogate()) limit - 1 else limit) + "…"

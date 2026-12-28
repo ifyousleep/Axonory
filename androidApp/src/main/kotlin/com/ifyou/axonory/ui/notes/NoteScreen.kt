@@ -12,11 +12,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -61,7 +61,6 @@ import androidx.compose.ui.window.Dialog
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.attention
-import com.ifyou.axonory.designsystem.end
 import com.ifyou.axonory.designsystem.path
 import com.ifyou.axonory.notes.Document
 import com.ifyou.axonory.texts.message
@@ -70,7 +69,6 @@ import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.Lasting
 import com.ifyou.axonory.ui.LocalVisualBusy
 import com.ifyou.axonory.ui.ScreenKey
-import com.ifyou.axonory.ui.common.StatusPill
 import com.ifyou.axonory.ui.common.Tone
 import com.ifyou.axonory.ui.drafts.DiscardDialog
 import com.ifyou.axonory.vault.Version
@@ -207,7 +205,6 @@ internal fun NoteEditor(
             }
         }
         val typing = WindowInsets.isImeVisible
-        val quietColor = MaterialTheme.colorScheme.onSurfaceVariant
         var choose by remember(trouble) { mutableStateOf(false) }
         if (choose && compact && trouble != null) {
             Dialog({ choose = false }) {
@@ -236,13 +233,7 @@ internal fun NoteEditor(
                         maxLines = if (compact) 1 else 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (compact && trouble == null) {
-                        Text(
-                            stringResource(status.phase.labelRes),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (status.phase == Phase.SAVED) quietColor else MaterialTheme.attention.color,
-                        )
-                    }
+                    NoteLine(status, doc.id.path, compact)
                 }
                 if (!large || compact) save()
                 if (doc.version != null) NoteMenu(notes, doc, enabled, actions) { loss = Loss.EDIT }
@@ -259,41 +250,6 @@ internal fun NoteEditor(
                 }
             }
             if (!compact) {
-                val quiet = trouble == Trouble.DRAFT || (trouble == Trouble.CONFLICT && !status.own)
-                Row(
-                    Modifier.fillMaxWidth().padding(start = Space.l, end = Space.l, bottom = Space.s),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        doc.id.path.replace("/", " / "),
-                        modifier = Modifier.weight(1f).padding(end = Space.s),
-                        style = MaterialTheme.typography.path,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (!quiet) {
-                        val (bg, fg) = if (status.phase == Phase.SAVED) {
-                            MaterialTheme.colorScheme.surfaceContainerHigh to MaterialTheme.colorScheme.onSurfaceVariant
-                        } else {
-                            MaterialTheme.attention.container to MaterialTheme.attention.onContainer
-                        }
-                        val pillModifier = if (status.phase == Phase.SAVED) {
-                            Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
-                        } else {
-                            Modifier
-                        }
-                        StatusPill(
-                            text = stringResource(status.phase.labelRes),
-                            containerColor = bg,
-                            contentColor = fg,
-                            iconRes = if (status.phase == Phase.SAVED) R.drawable.check else R.drawable.write,
-                            modifier = pillModifier,
-                        )
-                    }
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 if (trouble != null) TroublePanel(notes, status, trouble, enabled, half, {}, actions.tell) { loss = it }
                 if (large) Box(Modifier.padding(horizontal = Space.l, vertical = Space.s)) { save() }
             }
@@ -315,6 +271,37 @@ internal fun NoteEditor(
                     },
                 )
             }
+        }
+    }
+}
+
+/** Whether the text is on the disk, and where. A panel of its own tells about trouble. */
+@Composable
+private fun NoteLine(status: NoteStatus, path: String, compact: Boolean) {
+    val trouble = status.trouble
+    val shown = if (compact) trouble == null else !(trouble == Trouble.DRAFT || (trouble == Trouble.CONFLICT && !status.own))
+    val saved = status.phase == Phase.SAVED
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalAlignment = Alignment.CenterVertically) {
+        if (shown) {
+            if (saved) Icon(painterResource(R.drawable.check), null, Modifier.size(15.dp), quiet)
+            Text(
+                stringResource(status.phase.labelRes),
+                if (saved) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (saved) quiet else MaterialTheme.attention.color,
+                maxLines = 1,
+            )
+        }
+        if (!compact) {
+            Text(
+                (if (shown) "· " else "") + path.replace("/", " / "),
+                Modifier.weight(1f, fill = false),
+                style = MaterialTheme.typography.bodySmall,
+                color = quiet,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

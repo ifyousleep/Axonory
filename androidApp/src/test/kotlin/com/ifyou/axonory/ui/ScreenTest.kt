@@ -37,6 +37,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onLast
@@ -192,7 +193,7 @@ class ScreenTest {
         settle()
         rule.onNodeWithText("Title").checkKeyboard(sentences = true)
         rule.onNodeWithText("Filename").assertDoesNotExist()
-        tap("Change filename")
+        button("Change filename").performClick()
         rule.onNodeWithText("Filename").checkKeyboard(sentences = false)
     }
 
@@ -280,22 +281,15 @@ class ScreenTest {
         assertEquals(note.version, editor.session.board!!.note(note.version.noteId)?.version)
     }
 
-    private fun fill(count: Int) {
+    private fun fill(count: Int, type: String = "task", project: String? = "Forest") {
         openProject()
         rule.runOnIdle {
             val vault = (editor.session.storage as WorkingBrowser).vault
             repeat(count) {
                 val title = "Row ${it.toString().padStart(4, '0')}"
-                val text = listOf(
-                    "---",
-                    "type: task",
-                    "title: $title",
-                    "project: Forest",
-                    "status: open",
-                    "priority: P2",
-                    "---",
-                    "",
-                ).joinToString("\n")
+                val fields = listOfNotNull("type: $type", "title: $title", project?.let { name -> "project: $name" })
+                val task = if (type == "task") listOf("status: open", "priority: P2") else emptyList()
+                val text = (listOf("---") + fields + task + listOf("---", "")).joinToString("\n")
                 assertEquals(Status.OK, vault.create("$title.md", text).status)
             }
             editor.session.send(WindowIntent.Reload)
@@ -370,7 +364,9 @@ class ScreenTest {
         tap("No priority")
         rule.onNodeWithText("Tasks · 0 of 3").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Reset").performScrollTo().performClick()
-        rule.onNodeWithText("Tasks · 3 of 3").assertIsDisplayed()
+        // Without a filter only the tab counts the tasks.
+        rule.onNodeWithText("Tasks ·", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Backlog · 2").assertIsDisplayed()
         rule.onNodeWithText("Reset").assertDoesNotExist()
     }
 
@@ -383,7 +379,41 @@ class ScreenTest {
         val title = rule.onNodeWithText("Forest").assertIsDisplayed().getUnclippedBoundsInRoot()
         assertTrue(title.bottom <= list.getUnclippedBoundsInRoot().top)
         list.performScrollToIndex(0)
-        rule.onNodeWithText("Projects").assertIsDisplayed()
+        val own = rule.onNodeWithText("Forest").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(own.top >= list.getUnclippedBoundsInRoot().top)
+    }
+
+    @Test fun projectTitleStaysAboveScrolledNotes() {
+        fill(60, type = "note")
+        tap("Notes · 60")
+        val list = rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Row", substring = true)))
+
+        // The description of the project has the same name, but it is a row.
+        fun titleTop() = rule.onNode(hasText("Forest") and isHeading()).assertIsDisplayed().getUnclippedBoundsInRoot().top
+        assertTrue(titleTop() >= list.getUnclippedBoundsInRoot().top)
+        list.performScrollToNode(hasText("Row 0030"))
+        assertTrue(titleTop() < list.getUnclippedBoundsInRoot().top)
+        // The other list stands at its own start, and this one is found where it was left.
+        tap("Backlog · 2")
+        rule.onNodeWithText("1 of 3 done").assertIsDisplayed()
+        assertTrue(titleTop() >= rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Plant cedar"))).getUnclippedBoundsInRoot().top)
+        tap("Notes · 60")
+        assertTrue(titleTop() < list.getUnclippedBoundsInRoot().top)
+    }
+
+    @Test fun titleStaysAboveScrolledNotesWithoutProject() {
+        fill(60, type = "note", project = null)
+        rule.runOnIdle { editor.navigator.back() }
+        settle()
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("No project"))
+        tap("No project")
+        val list = rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Row", substring = true)))
+        fun titleTop() = rule.onNode(hasText("No project") and isHeading()).assertIsDisplayed().getUnclippedBoundsInRoot().top
+        assertTrue(titleTop() >= list.getUnclippedBoundsInRoot().top)
+        list.performScrollToNode(hasText("Row 0030"))
+        assertTrue(titleTop() < list.getUnclippedBoundsInRoot().top)
+        list.performScrollToIndex(0)
+        assertTrue(titleTop() >= list.getUnclippedBoundsInRoot().top)
     }
 
     @Test fun filteredListKeepsPositionWhenReturningFromTask() {
@@ -644,8 +674,8 @@ class ScreenTest {
         settle()
         rule.onNodeWithText("Close task").assertIsDisplayed()
         // Open raw file behind the task card, then pop back through TaskCard -> Backlog -> Projects.
-        rule.onNodeWithText("Open in editor").performScrollTo()
-        tap("Open in editor")
+        button("Open in editor").performScrollTo().performClick()
+        settle()
         assertTrue(editor.notes.document != null)
         rule.runOnIdle { editor.navigator.back() }
         settle()
@@ -808,15 +838,15 @@ class ScreenTest {
         val id = editor.inbox.entry!!
         rule.onNode(hasSetTextAction() and hasText("Купить лейку")).assertExists()
         rule.onNodeWithText("Create task").assertIsNotEnabled()
-        tap("Project · Select project")
+        tap("Select project")
         tap("Garden")
-        rule.onNodeWithText("Project · Garden").assertIsDisplayed()
+        rule.onNode(hasText("Garden") and hasClickAction()).assertIsDisplayed()
         file()
         assertEquals("Garden", editor.session.board!!.note(id)?.project)
         assertEquals("Купить лейку", editor.session.board!!.note(id)?.title)
         // The next entry has its own title and the same project, and the notice leads to the task.
         assertTrue(editor.inbox.entry.let { it != null && it != id })
-        rule.onNodeWithText("Project · Garden").assertIsDisplayed()
+        rule.onNode(hasText("Garden") and hasClickAction()).assertIsDisplayed()
         tap("Open")
         assertEquals(id, editor.session.task?.version?.noteId)
     }
@@ -825,7 +855,7 @@ class ScreenTest {
         openExample()
         review("Купить лейку")
         val id = editor.inbox.entry!!
-        tap("Project · Select project")
+        tap("Select project")
         tap("Garden")
         file()
         assertTrue(editor.inbox.entry != id)
@@ -835,7 +865,7 @@ class ScreenTest {
         assertEquals(id, editor.inbox.entry)
         assertTrue(editor.session.board!!.inbox.any { it.expected.noteId == id })
         rule.onNode(hasSetTextAction() and hasText("Купить лейку")).assertExists()
-        rule.onNodeWithText("Project · Garden").assertIsDisplayed()
+        rule.onNode(hasText("Garden") and hasClickAction()).assertIsDisplayed()
         rule.onNodeWithText("Entry is back in Inbox").assertIsDisplayed()
         rule.onNodeWithText("Undo").assertDoesNotExist()
     }
@@ -847,13 +877,13 @@ class ScreenTest {
         rule.onNode(hasSetTextAction() and hasText("Купить лейку")).performTextInput("Большую ")
         settle()
         val title = editor.inbox.sorting.review(id).title
-        tap("Project · Select project")
+        tap("Select project")
         tap("New project…")
         rule.onNodeWithText("Name").performTextInput("Kitchen")
         tap("Create project")
         assertEquals(id, editor.inbox.entry)
         assertEquals(title, editor.inbox.sorting.review(id).title)
-        rule.onNodeWithText("Project · Kitchen").assertIsDisplayed()
+        rule.onNode(hasText("Kitchen") and hasClickAction()).assertIsDisplayed()
         file()
         assertEquals("Kitchen", editor.session.board!!.note(id)?.project)
     }
@@ -1166,7 +1196,7 @@ class ScreenTest {
         val id = editor.session.board!!.inbox.first().expected.noteId
         rule.runOnIdle { editor.navigator.openEntry(id) }
         settle()
-        rule.onNode(hasText("Project ·", substring = true)).performClick()
+        rule.onNode(hasText("Select project") and hasClickAction()).performClick()
         rule.onNodeWithText("Garden").performClick()
         rule.onNodeWithText("Title").performTextInput("Saplings")
         // Click Create task WITHOUT settling the worker.

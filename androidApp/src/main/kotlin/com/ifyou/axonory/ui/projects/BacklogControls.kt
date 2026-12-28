@@ -2,8 +2,7 @@ package com.ifyou.axonory.ui.projects
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -23,10 +22,12 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import com.ifyou.axonory.R
+import com.ifyou.axonory.designsystem.BlockRow
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.knowledge.TaskStatus
 import com.ifyou.axonory.ui.common.AppIcon
+import com.ifyou.axonory.ui.common.ChoicePill
 import com.ifyou.axonory.ui.common.Picker
 import com.ifyou.axonory.ui.common.captionRes
 import com.ifyou.axonory.ui.common.inset
@@ -63,27 +64,31 @@ internal fun FilterBar(controls: BacklogControls, rows: BacklogRows) {
     var showStatus by remember { mutableStateOf(false) }
     var showPriority by remember { mutableStateOf(false) }
     FlowRow(inset, Arrangement.spacedBy(Space.s), itemVerticalAlignment = Alignment.CenterVertically) {
-        FilterChip(
+        ChoicePill(
+            statuses[filters.status] ?: status,
             filters.status != null,
             { showStatus = true },
-            { Text(statuses[filters.status] ?: status) },
-            modifier = Modifier.semantics { stateDescription = if (filters.status == null) all else status },
+            Modifier.semantics { stateDescription = if (filters.status == null) all else status },
+            R.drawable.expand,
         )
         val selected = filters.priority
         val description = if (selected == PriorityFilter.ALL) all else stringResource(selected.level.spokenRes)
-        FilterChip(
+        ChoicePill(
+            if (selected == PriorityFilter.ALL) priority else selected.level?.token ?: none,
             selected != PriorityFilter.ALL,
             { showPriority = true },
-            { Text(if (selected == PriorityFilter.ALL) priority else selected.level?.token ?: none) },
-            modifier = Modifier.semantics { stateDescription = description },
+            Modifier.semantics { stateDescription = description },
+            R.drawable.expand,
         )
         if (filters.active) {
             TextButton({ controls.filter = BacklogFilter() }) { Text(stringResource(R.string.backlog_reset)) }
         }
+        // Without a filter the tab says how many there are.
         Text(
-            stringResource(R.string.backlog_count, rows.count, rows.total),
+            if (filters.active) stringResource(R.string.backlog_count, rows.count, rows.total) else "",
             Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
     if (showStatus) {
@@ -106,14 +111,18 @@ internal fun FilterBar(controls: BacklogControls, rows: BacklogRows) {
 @Composable
 internal fun DoneHeading(title: String, controls: BacklogControls) {
     val state = stringResource(if (controls.expanded) R.string.backlog_expanded else R.string.backlog_collapsed)
-    TextButton(
-        { controls.expanded = !controls.expanded },
-        inset.fillMaxWidth().semantics {
+    BlockRow(
+        0,
+        1,
+        inset.padding(top = Space.m).semantics {
             heading()
             stateDescription = state
         },
+        { controls.expanded = !controls.expanded },
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
-        Text(title, Modifier.weight(1f))
-        AppIcon(if (controls.expanded) R.drawable.up else R.drawable.down)
+        AppIcon(R.drawable.done, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(title, Modifier.weight(1f), MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
+        AppIcon(if (controls.expanded) R.drawable.collapse else R.drawable.expand, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

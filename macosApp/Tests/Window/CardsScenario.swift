@@ -16,7 +16,8 @@ import VaultCore
     func bytes() throws -> String { String(decoding: try Data(contentsOf: index.appendingPathComponent(water + ".md")), as: UTF8.self) }
     editor.navigator.go(.project(garden), .card(water))
     rest(editor)
-    precondition(editor.session.details?.text == "Текст 🌱" && editor.session.details?.obstacle == nil)
+    // The title stands above the text. The indent of the first line stays, it may be the depth of a list.
+    precondition(editor.session.details?.text == "  Текст 🌱" && editor.session.details?.obstacle == nil)
     var expected = plain
     @MainActor func step(_ from: String, _ to: String, _ act: (KnowledgeNote) -> Void) throws {
         act(editor.session.board!.note(id: water)!)

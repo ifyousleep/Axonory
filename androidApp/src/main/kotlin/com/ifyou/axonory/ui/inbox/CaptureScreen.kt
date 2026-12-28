@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
@@ -70,6 +71,8 @@ import com.ifyou.axonory.inbox.Thought
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.Lasting
 import com.ifyou.axonory.ui.LocalVisualBusy
+import com.ifyou.axonory.ui.common.BottomAction
+import com.ifyou.axonory.ui.common.ButtonText
 import com.ifyou.axonory.ui.common.ConfirmLeave
 import com.ifyou.axonory.ui.common.EmptyState
 import com.ifyou.axonory.ui.common.ScreenTopBar
@@ -80,8 +83,8 @@ import com.ifyou.axonory.views.InboxRow
 
 @Composable
 internal fun CaptureButton(enabled: Boolean, start: () -> Unit) {
-    FilledTonalIconButton(start, enabled = enabled) {
-        Icon(painterResource(R.drawable.write), stringResource(R.string.vault_new_thought_cd))
+    FilledTonalIconButton(start, Modifier.size(48.dp), enabled = enabled) {
+        Icon(painterResource(R.drawable.capture), stringResource(R.string.vault_new_thought_cd))
     }
 }
 
@@ -219,7 +222,7 @@ internal fun CapturePage(
                 if (!compact) {
                     Text(
                         stringResource(R.string.area_inbox) + " / " + vault,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.padding(horizontal = Space.xs),
                     )
@@ -247,37 +250,36 @@ internal fun CapturePage(
                         }
                     }
                 }
-                Panel {
-                    BasicTextField(
-                        input,
-                        Modifier.fillMaxWidth().focusRequester(focus)
-                            .semantics { contentDescription = thoughtCd },
-                        readOnly = !writable,
-                        keyboardOptions = proseKeyboard,
-                        lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 6),
-                        textStyle = MaterialTheme.typography.reading.copy(color = MaterialTheme.colorScheme.onSurface),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        decorator = { field ->
-                            Box {
-                                if (input.text.isEmpty()) {
-                                    Text(
-                                        stringResource(R.string.inbox_thought_placeholder),
-                                        style = MaterialTheme.typography.reading,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                field()
+                // The page itself is the sheet to write on, so the field has no frame.
+                BasicTextField(
+                    input,
+                    Modifier.fillMaxWidth().padding(horizontal = Space.xs).focusRequester(focus)
+                        .semantics { contentDescription = thoughtCd },
+                    readOnly = !writable,
+                    keyboardOptions = proseKeyboard,
+                    lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 8),
+                    textStyle = MaterialTheme.typography.reading.copy(color = MaterialTheme.colorScheme.onSurface),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    decorator = { field ->
+                        Box {
+                            if (input.text.isEmpty()) {
+                                Text(
+                                    stringResource(R.string.inbox_thought_placeholder),
+                                    style = MaterialTheme.typography.reading,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
-                        },
-                    )
-                }
+                            field()
+                        }
+                    },
+                )
             }
             if (!compact) {
-                Button(
-                    actions.capture,
-                    Modifier.align(Alignment.End).padding(horizontal = Space.l, vertical = Space.s),
-                    enabled = ready,
-                ) { Text(stringResource(R.string.inbox_add_button)) }
+                BottomAction { modifier ->
+                    Button(actions.capture, modifier, enabled = ready) {
+                        ButtonText(stringResource(R.string.inbox_add_button))
+                    }
+                }
             }
         }
     }

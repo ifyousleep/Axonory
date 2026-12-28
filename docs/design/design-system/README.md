@@ -1,13 +1,13 @@
 # Axonory design system
 
-One set of roles for two native apps. A role says what a colour, a size or a component means; each platform draws it with its own controls. Approved on 2026-12-26. The mark has its own page in [`../branding`](../branding/README.md).
+One set of roles for two native apps. A role says what a colour, a size or a component means; each platform draws it with its own controls. Approved on 2026-12-26, softened on 2026-12-28. The mark has its own page in [`../branding`](../branding/README.md).
 
 There is no shared code and no token generator: the domain and application layers know nothing about the interface, and two short files per platform are easier to read than a pipeline. When a role changes, change it on both platforms and in this table.
 
 | | Android | macOS |
 | --- | --- | --- |
 | Tokens | `android/designsystem` (`com.ifyou.axonory.designsystem`): `Theme.kt`, `Tokens.kt` | `macosApp/Sources/Axonory/ui/common`: `Colors.swift`, `Tokens.swift` |
-| Components | `android/designsystem` (`com.ifyou.axonory.designsystem`): `Blocks.kt`; with app resources `androidApp/ui/common`: `Components.kt`, `Status.kt` | `macosApp/Sources/Axonory/ui/common`: `Notice.swift`, `Rows.swift`, `Flow.swift` |
+| Components | `android/designsystem` (`com.ifyou.axonory.designsystem`): `Blocks.kt`, `Fields.kt`; with app resources `androidApp/ui/common`: `Components.kt`, `Status.kt`, `MarkdownText.kt` | `macosApp/Sources/Axonory/ui/common`: `Notice.swift`, `Rows.swift`, `Flow.swift`, `Plate.swift`, `MarkdownText.swift` |
 | Contrast tests | `ThemeTest.kt` | `TintTests.swift` |
 
 ## Colour
@@ -16,7 +16,7 @@ There is no shared code and no token generator: the domain and application layer
 | --- | --- | --- | --- | --- | --- |
 | ground | Behind everything | `#F3F5FA` | `#0F1117` | `surface` | window background |
 | card | A row, a panel, a bar | `#FFFFFF` | `#1B1F2A` | `surfaceContainerLow` | `Color.card` |
-| raised | A badge, a plate, code | `#E6EAF4` | `#2A3041` | `surfaceContainerHigh` | `.quaternary` |
+| raised | A badge, a plate, a filter, code | `#E6EAF4` | `#2A3041` | `surfaceContainerHigh` | `.quaternary` |
 | ink | Text | `#161923` | `#ECEFF7` | `onSurface` | `.primary` |
 | quiet | Captions | `#4E5668` | `#B2BBD0` | `onSurfaceVariant` | `.secondary` |
 | accent | The main action, a link, work in progress | `#2447C4` | `#AFC5FF` | `primary` | the accent of the user |
@@ -32,22 +32,39 @@ There is no shared code and no token generator: the domain and application layer
 - macOS keeps the accent of the user and the system colours. Increased contrast has stronger tones.
 - On a selected macOS row everything is `.primary` or `.secondary`: the selection may be any colour.
 
+### Colour of a project
+
+A project is recognised by a plate with its first letter. The plate has one of four tints, the same on both platforms.
+
+| | Light: plate, letter | Dark: plate, letter |
+| --- | --- | --- |
+| Teal | `#CFF2ED`, `#083933` | `#1B4D47`, `#C5F0EA` |
+| Plum | `#F3DEF5`, `#5A1F63` | `#4A2A50`, `#F3DEF5` |
+| Sky | `#D3EEFA`, `#0B4560` | `#12405A`, `#CFEBFA` |
+| Rose | `#FFDDE3`, `#7A1733` | `#5C2434`, `#FFDDE3` |
+
+- `projectShade` in the application layer picks the tint from the name alone, so a project keeps it on every device, and a new project does not change the others. Two projects may have the same tint: the letter and the name tell them apart.
+- A tint means nothing else. It never marks a status or a priority.
+
 ## Status and priority
 
 | | Glyph | Colour |
 | --- | --- | --- |
 | Open | circle | outline (macOS: quiet) |
-| In progress | clock | accent |
+| In progress | clock | accent, the word too |
 | Blocked | circle with a bar | attention, the word too |
 | Done | circle with a check | quiet, the title too |
 | P1 / P2 / P3 | badge | attention / accent / raised |
+| No priority | flag | outline |
+
+In a list the word stands only next to a blocked task and a task in progress. An open circle says enough about the others.
 
 ## Text
 
 | Role | Android | macOS |
 | --- | --- | --- |
-| Screen | `headlineLarge` 32/38 | `.role(.screen)` 26 |
-| Title of a card | `headlineMedium` 26/32 | `.role(.title)` 22 |
+| Screen | `headlineLarge` 34/40, bold | `.role(.screen)` 26 |
+| Title of a card | `headlineMedium` 30/36, bold | `.role(.title)` 22 |
 | Section | `titleLarge` 20/26 | `.role(.section)` |
 | Row | `titleMedium` 16/22 | `.role(.row)` 13 |
 | Reading | `Typography.reading` 17/27 | `.role(.reading)` 15 |
@@ -58,37 +75,43 @@ The editor has a size of its own, chosen by the user. Android text grows with th
 
 ### Markdown
 
-The roles for the coming Markdown view. The editor highlights a part of them today.
+`MarkdownText` shows a text for reading, such as the description of a task. The shared `markdown` function splits it into blocks, and each platform draws them. The editor keeps the signs. On Android it highlights a part of the roles.
 
 | Element | Role |
 | --- | --- |
 | H1 / H2 / H3 | title / section / row |
 | Paragraph, list | reading, ink |
-| Link, wiki link | accent, underlined |
+| Link, wiki link | accent, underlined on Android. It names the note and does not lead there yet |
 | Quote | reading, quiet, with a line on the left |
 | Code | `Typography.code` or a monospaced font, on raised |
 | Properties | caption, quiet |
-| Checkbox, done | the glyph of the status; a done line is quiet |
+| Checkbox | a square, filled with accent and a check when done; a done line is quiet |
 | Marks such as `#` | quiet |
 
 ## Space, shape, motion
 
-- Distances: 4, 8, 12, 16, 24, 32 (`Space`). Between the rows of one block Android leaves 2. A list row on macOS has 5 above and below, which gives the heights that `List` needs in advance.
-- Corners on Android: 4 joint, 8 badge, 12 field, 16 card, 28 sheet (`MaterialTheme.shapes`). On macOS: 6 drop target, 12 card and message (`Radius`).
+- Distances: 4, 8, 12, 16, 24, 32 (`Space`). Between the rows of one block Android leaves 3. A list row on macOS has 5 above and below, which gives the heights that `List` needs in advance.
+- Corners on Android: 8 joint, 10 badge, 14 plate, 20 field, 24 card, 28 sheet (`MaterialTheme.shapes`); a pill, a segment and the main button are round. On macOS: 6 drop target, 16 card and message (`Radius`).
+- A control on Android is filled and has no border. The focus draws a ring of 2 in accent around a field.
 - A target on Android is at least 48 high.
-- Icons: outline, 24 grid, stroke 1.8 on Android; SF Symbols on macOS. A decorative icon is hidden from TalkBack and VoiceOver.
+- Icons: outline, 24 grid, stroke 1.8, round ends and corners on Android; SF Symbols on macOS. A decorative icon is hidden from TalkBack and VoiceOver.
 - Motion: screens fade in 180 ms and out in 150 ms. Nothing else moves by itself, so there is nothing to switch off for reduced motion; the system animations follow its setting.
 
 ## Components
 
 | Meaning | Android | macOS |
 | --- | --- | --- |
-| Rows of one block | `BlockRow` with 2 between rows | `List` of the system |
-| Rows of a form | Material fields | `.grouped()` with `ValueRow`, `TextRow`, `ChoiceRow` |
+| Rows of one block | `BlockRow` with 3 between rows | `List` of the system |
+| Rows of a form | `Field`, `ChoiceField` | `.grouped()` with `ValueRow`, `TextRow`, `ChoiceRow` |
 | Card with a text or a step | `Panel` | `.panel()` |
 | Message about the content below | `Banner(tone)` | `Notice(tone)` |
-| Name of a page | `PageTitle` | title of the window |
+| Name of a page with what waits there | `PageTitle` | title of the window |
 | Name of a group | `Heading` | `Section` |
+| Areas of the vault | `AreaBar` with the main action next to it, `AreaRail` in a wide window | sidebar |
+| Project | `ProjectPlate` | `ProjectPlate` |
+| One of a few | `Options` | segmented `Picker` |
+| A choice that opens a list | `Pill`, `ChoicePill` for a filter | `Picker`, `Menu` |
+| Text for reading | `MarkdownText` | `MarkdownText` |
 | Badge of a priority | `PriorityBadge` | in `TaskLine` |
 | State of a text | `StatusPill` | label in the bar of the note |
 | Main action | `BottomAction`, `CreateFab` | `.borderedProminent`, toolbar |
@@ -116,14 +139,14 @@ The roles for the coming Markdown view. The editor highlights a part of them tod
 
 ## Screens
 
-Taken from builds of both apps with the sample vault, in English, on 2026-12-28.
+Taken from builds with a sample vault, in English, on 2026-12-28.
 
 Android, light and dark: projects, backlog, card of a task, editor.
 
 ![](screens/android-light.png)
 ![](screens/android-dark.png)
 
-Android: blocked task, its card, triage, files, choice of a vault.
+Android: Inbox, card of a blocked task, triage, files, choice of a vault.
 
 ![](screens/android-states.png)
 

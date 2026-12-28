@@ -25,7 +25,7 @@ class WindowStoreTest {
         val window = window()
         val task = window.task("Полив", "Сад")
         window.go(garden, Pick.Card(task.noteId))
-        assertEquals("текст Полив", window.state.details!!.text.substringAfter('\n'))
+        assertEquals("текст Полив", window.state.details!!.text) // the title stands above it
         assertNull(window.desk.document)
         window.send(WindowIntent.Flip)
         assertEquals("Полив.md", window.desk.document?.id?.path)

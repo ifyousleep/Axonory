@@ -60,7 +60,7 @@ internal fun Welcome(message: String, links: Map<String, FolderLink>, ids: List<
                 ) {
                     Surface(
                         modifier = Modifier.size(52.dp),
-                        shape = MaterialTheme.shapes.large,
+                        shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     ) {

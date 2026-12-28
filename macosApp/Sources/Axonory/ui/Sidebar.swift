@@ -22,7 +22,7 @@ struct Sidebar: View {
                 Label("Inbox", systemImage: "tray").badge(editor.session.lists.inbox.count).tag(Route.inbox)
                 let problems = editor.session.lists.problems
                 if !problems.isEmpty {
-                    Label("Vault Issues", systemImage: "exclamationmark.triangle")
+                    Label("Needs Fixing", systemImage: "exclamationmark.triangle")
                         .badge(problems.count).tag(Route.problems)
                 }
                 Section("Projects") { projects }
@@ -136,7 +136,11 @@ private struct ProjectRow: View {
     let accepts: Bool  // compared by SwiftUI, unlike the state of the editor
 
     var body: some View {
-        let label = Label(name.text, systemImage: "square.grid.2x2")
+        let label = Label {
+            Text(verbatim: name.text)
+        } icon: {
+            ProjectPlate(name: name.text)
+        }
         if accepts {
             label.modifier(
                 Target<ProjectDrop>(margin: 6) { drop in

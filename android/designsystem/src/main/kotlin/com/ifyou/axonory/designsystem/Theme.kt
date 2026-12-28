@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.sp
 /**
  * The semantic roles of docs/design/design-system in the names of Material 3:
  * ground is surface, card is surfaceContainerLow, raised is surfaceContainerHigh, quiet is onSurfaceVariant,
- * line is outlineVariant, selection is secondaryContainer and danger is error. Attention lies in Tokens.kt.
+ * line is outlineVariant, selection is secondaryContainer and danger is error. Attention and the tints of projects lie in Tokens.kt.
  * ThemeTest checks the contrast.
  */
 private val DarkColorScheme = ColorScheme(
@@ -141,16 +141,16 @@ public fun axonoryColors(dark: Boolean): ColorScheme = if (dark) DarkColorScheme
 private val defaultType = Typography()
 public val AxonoryTypography: Typography = defaultType.copy(
     headlineLarge = defaultType.headlineLarge.copy(
-        fontSize = 32.sp,
-        lineHeight = 38.sp,
-        fontWeight = FontWeight.SemiBold,
+        fontSize = 34.sp,
+        lineHeight = 40.sp,
+        fontWeight = FontWeight.Bold,
         letterSpacing = (-0.5).sp,
     ),
     headlineMedium = defaultType.headlineMedium.copy(
-        fontSize = 26.sp,
-        lineHeight = 32.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-0.3).sp,
+        fontSize = 30.sp,
+        lineHeight = 36.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.4).sp,
     ),
     headlineSmall = defaultType.headlineSmall.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Medium),
     titleLarge = defaultType.titleLarge.copy(
@@ -164,7 +164,7 @@ public val AxonoryTypography: Typography = defaultType.copy(
     bodyLarge = defaultType.bodyLarge.copy(fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = 0.1.sp),
     bodyMedium = defaultType.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.1.sp),
     bodySmall = defaultType.bodySmall.copy(fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.1.sp),
-    labelLarge = defaultType.labelLarge.copy(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.1.sp),
+    labelLarge = defaultType.labelLarge.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.1.sp),
     labelMedium = defaultType.labelMedium.copy(
         fontSize = 12.sp,
         lineHeight = 16.sp,
@@ -174,14 +174,17 @@ public val AxonoryTypography: Typography = defaultType.copy(
     labelSmall = defaultType.labelSmall.copy(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp),
 )
 
-/** Joints inside a block, badges, fields and buttons of a form, cards, sheets. */
+/** Joints inside a block, badges, fields and messages, cards, sheets. */
 public val AxonoryShapes: Shapes = Shapes(
-    extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(24.dp),
     extraLarge = RoundedCornerShape(28.dp),
 )
+
+/** The plate of an icon or a letter is too small for the corner of a field, which would make it a circle. */
+internal val PlateShape = RoundedCornerShape(14.dp)
 
 public val LocalEditorFontSize: ProvidableCompositionLocal<TextUnit> = compositionLocalOf { 17.sp }
 
@@ -193,7 +196,10 @@ public fun AxonoryTheme(darkTheme: Boolean = isSystemInDarkTheme(), dynamicColor
     } else {
         axonoryColors(darkTheme)
     }
-    CompositionLocalProvider(LocalAttention provides axonoryAttention(darkTheme)) {
+    CompositionLocalProvider(
+        LocalAttention provides axonoryAttention(darkTheme),
+        LocalProjectTints provides axonoryProjectTints(darkTheme),
+    ) {
         MaterialTheme(
             colorScheme = colors,
             typography = AxonoryTypography,

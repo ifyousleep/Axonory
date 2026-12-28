@@ -77,7 +77,7 @@
     <string name="first_step_folder">Notes are saved in %1$s</string>
     <string name="first_step_create_project">Create first project</string>
     <string name="first_step_capture">Write a thought</string>
-    <string name="vault_problems_heading">Vault issues</string>
+    <string name="vault_problems_heading">Needs fixing</string>
     <string name="selection_canceled">Selection canceled</string>
 
     <!-- Notes & Editor -->
@@ -173,7 +173,6 @@
     <string name="inbox_make_note">Create note</string>
     <string name="inbox_kind_task">Task</string>
     <string name="inbox_kind_note">Note</string>
-    <string name="inbox_project_prefix">Project · %1$s</string>
     <string name="inbox_select_project">Select project</string>
     <string name="inbox_create_project_first">Every entry goes to a project. Create one and come back to this entry.</string>
     <string name="inbox_title_label">Title</string>
@@ -181,6 +180,8 @@
     <string name="inbox_priority_label">Priority</string>
     <string name="inbox_filename_label">Filename</string>
     <string name="inbox_filename_change">Change filename</string>
+    <string name="action_change">Change</string>
+    <string name="inbox_more">%1$d more</string>
     <string name="inbox_triage_footer">The entry will leave Inbox. Its text will be preserved.</string>
 
     <!-- Projects & Tasks -->
@@ -192,6 +193,7 @@
     <string name="priority_medium">Medium</string>
     <string name="priority_low">Low</string>
     <string name="priority_none">No priority</string>
+    <string name="priority_none_short">None</string>
     <string name="priority_high_spoken">high priority</string>
     <string name="priority_medium_spoken">medium priority</string>
     <string name="priority_low_spoken">low priority</string>
@@ -219,7 +221,6 @@
     <string name="projects_assign_cd">Assign project to “%1$s”</string>
     <string name="projects_picker_for">Project for “%1$s”</string>
     <string name="projects_open_task_cd">Open task</string>
-    <string name="projects_group_open">Open</string>
     <string name="projects_group_done">Done</string>
     <string name="backlog_close_cd">Close task: %1$s</string>
     <string name="backlog_reopen_cd">Reopen task: %1$s</string>
@@ -244,7 +245,7 @@
     <string name="task_project_label">Project</string>
     <string name="task_draft_locked">This task has unsaved changes. Save or discard them to change its status, priority, or project.</string>
     <string name="task_conflict_locked">The file was changed on disk, and this task has unsaved changes. Choose a version in the editor.</string>
-    <string name="task_body_heading">Card text</string>
+    <string name="task_body_heading">Description</string>
     <string name="task_saving">Saving…</string>
     <string name="task_reopen">Reopen</string>
     <string name="task_close">Close task</string>
@@ -269,7 +270,7 @@
     <string name="form_create_project">Create project</string>
     <string name="form_project_closed">This project does not accept new entries. Make sure it has a single description.</string>
     <string name="form_project_missing">Create a project with a description first.</string>
-    <string name="form_task_footer">The task will appear in “Open”.</string>
+    <string name="form_task_footer">The task will appear in the backlog of the project.</string>
     <string name="form_note_footer">The note will open in the editor. The folder must exist.</string>
     <string name="form_project_assign_footer">This file becomes the project description. The selected note will be moved into it; its file stays in place.</string>
     <string name="form_project_entry_footer">This file becomes the project description. The entry stays in Inbox, and you return to its triage.</string>
@@ -295,6 +296,7 @@
 
     <!-- Appearance -->
     <string name="appearance_heading">Appearance</string>
+    <string name="settings_title">Settings</string>
     <string name="appearance_theme_label">Theme</string>
     <string name="appearance_theme_system">System</string>
     <string name="appearance_theme_light">Light</string>

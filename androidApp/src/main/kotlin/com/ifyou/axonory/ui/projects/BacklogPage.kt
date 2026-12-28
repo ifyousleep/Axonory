@@ -3,18 +3,18 @@ package com.ifyou.axonory.ui.projects
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -31,7 +31,6 @@ import com.ifyou.axonory.texts.displayTitle
 import com.ifyou.axonory.ui.common.BEHIND_FAB
 import com.ifyou.axonory.ui.common.CreateFab
 import com.ifyou.axonory.ui.common.EmptyState
-import com.ifyou.axonory.ui.common.Heading
 import com.ifyou.axonory.ui.common.PriorityPicker
 import com.ifyou.axonory.views.Backlog
 import com.ifyou.axonory.views.BacklogRows
@@ -60,9 +59,7 @@ internal fun BacklogPage(
     val result = remember(board, controls.filter) { BacklogRows(board, controls.filter) }
     val groups = remember(result, controls.expanded) { result.groups(controls.expanded) }
     val place = rememberBacklogPlace(board, result, groups, pending.keys)
-    LaunchedEffect(place.list) {
-        snapshotFlow { place.list.firstVisibleItemIndex > 0 }.collect { onTitleHidden(it) }
-    }
+    TitleWatch(place.list, onTitleHidden)
     val editable = live && (enabled || pending.isNotEmpty())
     var choosing by rememberSaveable { mutableStateOf<String?>(null) }
     choosing?.let { board.note(it) }?.let { note ->
@@ -112,7 +109,8 @@ internal fun BacklogPage(
                     if (group.done) {
                         DoneHeading("${stringResource(R.string.projects_group_done)} · ${group.count}", controls)
                     } else {
-                        Heading("${stringResource(R.string.projects_group_open)} · ${group.count}")
+                        // The tab names and counts these tasks. The item keeps its place in the order of the keys.
+                        Spacer(Modifier.height(Space.xs))
                     }
                 }
                 tasks(group.rows)

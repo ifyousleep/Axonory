@@ -2,6 +2,7 @@ package com.ifyou.axonory.ui.projects
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDefaults
 import androidx.compose.material3.SnackbarDuration
@@ -63,5 +64,6 @@ internal fun AlteredSnackbar(message: String, enabled: Boolean = true, undo: () 
                 Text(stringResource(R.string.inbox_undo_action))
             }
         },
+        shape = MaterialTheme.shapes.medium,
     ) { Text(message, maxLines = 3, overflow = TextOverflow.Ellipsis) }
 }

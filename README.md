@@ -23,7 +23,7 @@ Axonory is a second brain that keeps your notes, projects and tasks in plain Mar
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/android-inbox-dark.png">
-    <img src="docs/images/android-inbox.png" width="24%" alt="Inbox on Android with one entry to sort out">
+    <img src="docs/images/android-inbox.png" width="24%" alt="Inbox on Android with entries to sort out">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/android-project-dark.png">

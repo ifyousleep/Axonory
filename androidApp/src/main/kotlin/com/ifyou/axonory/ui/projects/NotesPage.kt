@@ -12,11 +12,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -29,6 +27,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.BlockRow
 import com.ifyou.axonory.designsystem.Space
@@ -42,6 +42,8 @@ import com.ifyou.axonory.ui.ReturnFocus
 import com.ifyou.axonory.ui.Returning
 import com.ifyou.axonory.ui.common.AppIcon
 import com.ifyou.axonory.ui.common.BEHIND_FAB
+import com.ifyou.axonory.ui.common.Chevron
+import com.ifyou.axonory.ui.common.ChoicePill
 import com.ifyou.axonory.ui.common.CreateFab
 import com.ifyou.axonory.ui.common.EmptyState
 import com.ifyou.axonory.ui.common.Heading
@@ -62,6 +64,7 @@ internal fun NotesPage(
     back: Returning,
     actions: ProjectActions,
     drafts: Set<String> = emptySet(),
+    onTitleHidden: (Boolean) -> Unit = {},
 ) {
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
     val tag = chosen.takeIf { it in board.tags }
@@ -70,6 +73,7 @@ internal fun NotesPage(
     val described = tag == null && about.isNotEmpty()
     val headed = groups.size > 1 || described
     val list = rememberLazyListState()
+    TitleWatch(list, onTitleHidden)
     val focus = remember { FocusRequester() }
     fun returned(row: NoteRow) = if (row.note.version.noteId == back.origin) Modifier.focusRequester(focus) else Modifier
     ReturnFocus(back, list, focus, { it }) { id ->
@@ -101,9 +105,22 @@ internal fun NotesPage(
                             .selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(Space.s),
                     ) {
-                        FilterChip(tag == null, { chosen = null }, { Text(stringResource(R.string.projects_tag_all)) })
+                        ChoicePill(
+                            stringResource(R.string.projects_tag_all),
+                            tag == null,
+                            { chosen = null },
+                            Modifier.semantics { selected = tag == null },
+                        )
                         board.tags.forEach { name ->
-                            FilterChip(tag == name, { chosen = if (tag == name) null else name }, { Text("#$name") })
+                            ChoicePill("#$name", tag == name, {
+                                chosen = if (tag ==
+                                    name
+                                ) {
+                                    null
+                                } else {
+                                    name
+                                }
+                            }, Modifier.semantics { selected = tag == name })
                         }
                     }
                 }
@@ -158,9 +175,17 @@ internal fun NotesPage(
 }
 
 @Composable
-internal fun LoosePage(board: Backlog, enabled: Boolean, back: Returning, actions: ProjectActions, drafts: Set<String> = emptySet()) {
+internal fun LoosePage(
+    board: Backlog,
+    enabled: Boolean,
+    back: Returning,
+    actions: ProjectActions,
+    drafts: Set<String> = emptySet(),
+    onTitleHidden: (Boolean) -> Unit = {},
+) {
     val rows = remember(board) { looseRows(board.loose) }
     val list = rememberLazyListState()
+    TitleWatch(list, onTitleHidden)
     val focus = remember { FocusRequester() }
     ReturnFocus(back, list, focus, { it }) { id -> rows.indexOfFirst { it.note.version.noteId == id }.takeIf { it >= 0 }?.plus(1) }
     LazyColumn(
@@ -208,6 +233,6 @@ private fun NoteLine(
     ) {
         AppIcon(icon, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         RowText(row.title, row.detail, lines = 3) { if (draft) DraftBadge() }
-        if (action != null) action() else AppIcon(R.drawable.next, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (action != null) action() else Chevron()
     }
 }

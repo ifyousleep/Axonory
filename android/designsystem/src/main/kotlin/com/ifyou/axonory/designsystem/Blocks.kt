@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -22,6 +23,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -49,14 +52,14 @@ public fun BlockRow(
     onClick: (() -> Unit)? = null,
     enabled: Boolean = true,
     color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
-    padding: PaddingValues = PaddingValues(horizontal = Space.l, vertical = Space.m),
+    padding: PaddingValues = PaddingValues(horizontal = Space.l, vertical = 14.dp),
     spacing: Dp = Space.m,
     content: @Composable RowScope.() -> Unit,
 ) {
     val shape = blockShape(index, count)
     val row = @Composable {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(padding),
+            Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(padding),
             horizontalArrangement = Arrangement.spacedBy(spacing),
             verticalAlignment = Alignment.CenterVertically,
             content = content,
@@ -79,20 +82,46 @@ public fun Panel(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(modifier.fillMaxWidth(), MaterialTheme.shapes.large, color, contentColor) {
-        Column(Modifier.padding(Space.l), spacing, content = content)
+        Column(Modifier.padding(horizontal = 20.dp, vertical = Space.l), spacing, content = content)
     }
 }
 
-/** The plate under the icon of a project, a folder or a file. */
+private val PLATE = 44.dp
+
+/** The plate under the icon of a folder or a file. */
 @Composable
 public fun IconPlate(accent: Boolean, modifier: Modifier = Modifier, icon: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        modifier.size(40.dp),
-        MaterialTheme.shapes.medium,
+        modifier.size(PLATE),
+        PlateShape,
         if (accent) colors.primaryContainer else colors.surfaceContainerHigh,
         if (accent) colors.onPrimaryContainer else colors.onSurfaceVariant,
     ) { Box(contentAlignment = Alignment.Center) { icon() } }
+}
+
+/**
+ * The plate of a project: the first letter of its [name] on the tint that its [key] chooses.
+ * The name always stands next to it, so a screen reader skips the letter, and large text leaves its size alone.
+ */
+@Composable
+public fun ProjectPlate(name: String, key: Int, modifier: Modifier = Modifier, size: Dp = PLATE) {
+    val tints = MaterialTheme.projectTints
+    val tint = tints[key.mod(tints.size)]
+    // A corner of a third of the side, as on a plate of the usual size.
+    val shape = if (size == PLATE) PlateShape else RoundedCornerShape(size * 0.32f)
+    Surface(modifier.size(size).clearAndSetSemantics {}, shape, tint.container, tint.onContainer) {
+        Box(contentAlignment = Alignment.Center) {
+            val letter = with(LocalDensity.current) { (size * 0.45f).toSp() }
+            Text(initial(name), style = MaterialTheme.typography.titleLarge.copy(fontSize = letter, lineHeight = letter))
+        }
+    }
+}
+
+/** A symbol outside the basic plane takes two chars and must not be torn apart. */
+internal fun initial(name: String): String {
+    val text = name.trim()
+    return if (text.isEmpty()) "" else text.substring(0, text.offsetByCodePoints(0, 1)).uppercase()
 }
 
 @Preview(name = "Light", showBackground = true)
@@ -108,7 +137,7 @@ internal fun DesignSystemBlocksPreview() {
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(Space.joint)) {
                     BlockRow(0, 2, onClick = {}) {
-                        IconPlate(accent = true) { Text("P") }
+                        ProjectPlate("Forest", key = 0)
                         Text("Forest", style = MaterialTheme.typography.titleMedium)
                     }
                     BlockRow(1, 2, onClick = {}) {

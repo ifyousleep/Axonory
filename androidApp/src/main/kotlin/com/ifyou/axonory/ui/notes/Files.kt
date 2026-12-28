@@ -44,6 +44,7 @@ import com.ifyou.axonory.designsystem.path
 import com.ifyou.axonory.texts.FileRow
 import com.ifyou.axonory.ui.Returning
 import com.ifyou.axonory.ui.common.AppIcon
+import com.ifyou.axonory.ui.common.Chevron
 import com.ifyou.axonory.ui.common.EmptyState
 import com.ifyou.axonory.ui.common.RowText
 import com.ifyou.axonory.ui.common.inset
@@ -155,7 +156,7 @@ private fun FileLine(
             }
             if (draft) DraftBadge()
         }
-        AppIcon(R.drawable.next, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Chevron()
     }
 }
 

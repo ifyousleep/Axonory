@@ -3,7 +3,7 @@ import SwiftUI
 /// The names of a form share one width, so that every value starts on the same line.
 private struct FieldName: View {
     let title: String
-    var body: some View { Text(title).frame(width: 84, alignment: .leading).accessibilityHidden(true) }
+    var body: some View { Text(title).frame(width: 92, alignment: .leading).accessibilityHidden(true) }
 }
 
 /// One value of a form: the name on the left, the control next to it.

@@ -5,7 +5,7 @@
 "Trash" = "Корзина";
 "Root" = "Корень";
 "Vault" = "Хранилище";
-"Vault Issues" = "Проблемы хранилища";
+"Needs Fixing" = "Нужно поправить";
 "Where to store your notes?" = "Где хранить заметки?";
 "Axonory uses plain Markdown files. No account required." = "Axonory работает с обычными файлами Markdown. Аккаунт не нужен.";
 "Local Vault" = "Локальное хранилище";
@@ -75,7 +75,7 @@
 "High" = "Высокий";
 "Medium" = "Средний";
 "Low" = "Низкий";
-"Card Text" = "Текст карточки";
+"Description" = "Описание";
 "Open Source" = "Открыть исходник";
 "All tags" = "Все теги";
 "Create Description" = "Создать описание";
@@ -106,7 +106,6 @@
 "Delete" = "Удалить";
 "Delete “%@”…" = "Удалить «%@»…";
 "Open tasks" = "Открытые";
-"open: %d · done: %d" = "открыто: %d · готово: %d";
 "Entries: %d" = "Записей: %d";
 "Cancel" = "Отмена";
 "Close" = "Закрыть";
@@ -129,12 +128,12 @@
 "Project section" = "Раздел проекта";
 "Unrecognized" = "Не распознан";
 "No Priority" = "Без приоритета";
+"None" = "Нет";
 "Not set" = "Не задан";
 "Unread" = "Не прочитано";
 "Reading" = "Чтение";
 "Reading…" = "Чтение…";
 "No entries" = "Нет записей";
-"Entries" = "Записи";
 "Please wait…" = "Подождите…";
 "Demo mode. To work with tasks, create a sample vault or import a folder." = "Демо-режим. Для работы с задачами создайте пример хранилища или импортируйте папку.";
 "No tasks in this project yet" = "В этом проекте пока нет задач";
