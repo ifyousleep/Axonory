@@ -18,25 +18,25 @@ import androidx.compose.ui.platform.LocalViewConfiguration
 import com.ifyou.axonory.ui.ReturnFocus
 import com.ifyou.axonory.ui.Returning
 import com.ifyou.axonory.views.Backlog
+import com.ifyou.axonory.views.BacklogGroup
+import com.ifyou.axonory.views.BacklogRows
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 internal const val TABS = "/tabs"
 
+internal val BacklogGroup.headingKey get() = if (done) "/heading/done" else "/heading/open"
+
 /** The keys of everything in the list from top to bottom, in the order of BacklogPage. */
-internal fun backlogKeys(board: Backlog, rows: BacklogRows, expanded: Boolean): List<String> = buildList {
+internal fun backlogKeys(board: Backlog, rows: BacklogRows, groups: List<BacklogGroup>): List<String> = buildList {
     add("/title")
     add(TABS)
     if (board.destination == null) add("/hint")
     if (rows.showFilters) add("/filters")
-    if (rows.open.isNotEmpty()) {
-        add("/heading/open")
-        rows.open.forEach { add(it.note.version.noteId) }
-    }
-    if (rows.done.isNotEmpty()) {
-        add("/heading/done")
-        if (expanded) rows.done.forEach { add(it.note.version.noteId) }
+    for (group in groups) {
+        add(group.headingKey)
+        group.rows.forEach { add(it.note.version.noteId) }
     }
     if (rows.count == 0) add("/empty")
     add("/end")
@@ -127,12 +127,12 @@ internal class BacklogPlace(val list: LazyListState, private val scope: Coroutin
 }
 
 @Composable
-internal fun rememberBacklogPlace(board: Backlog, rows: BacklogRows, expanded: Boolean, pending: Set<String>): BacklogPlace {
+internal fun rememberBacklogPlace(board: Backlog, rows: BacklogRows, groups: List<BacklogGroup>, pending: Set<String>): BacklogPlace {
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val doubleTap = LocalViewConfiguration.current.doubleTapTimeoutMillis
     val place = remember(list, scope, doubleTap) { BacklogPlace(list, scope, doubleTap) }
-    val keys = remember(board, rows, expanded) { backlogKeys(board, rows, expanded) }
+    val keys = remember(board, rows, groups) { backlogKeys(board, rows, groups) }
     SideEffect { place.update(keys, pending) }
     LaunchedEffect(place, keys, pending, place.awaited) { place.settle(pending) }
     ReturnFocus(

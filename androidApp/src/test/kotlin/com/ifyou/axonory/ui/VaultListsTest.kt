@@ -11,9 +11,10 @@ import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import com.ifyou.axonory.knowledge.TaskStatus
-import com.ifyou.axonory.ui.projects.BacklogFilters
-import com.ifyou.axonory.ui.projects.PriorityFilter
-import com.ifyou.axonory.ui.projects.rememberBacklogFilters
+import com.ifyou.axonory.ui.projects.BacklogControls
+import com.ifyou.axonory.ui.projects.rememberBacklogControls
+import com.ifyou.axonory.views.BacklogFilter
+import com.ifyou.axonory.views.PriorityFilter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -32,7 +33,7 @@ class VaultListsTest {
     private var projects by mutableStateOf((1..300).map { "project-$it" })
     private var selected by mutableStateOf("project-1")
     private var initial = 1
-    private lateinit var filters: BacklogFilters
+    private lateinit var controls: BacklogControls
     private var position = -1
 
     private fun show() {
@@ -42,9 +43,9 @@ class VaultListsTest {
                     val lists = rememberVaultLists(vault, projects, selected)
                     lists.SaveableStateProvider("project/$selected") {
                         val list = rememberLazyListState(initial)
-                        val current = rememberBacklogFilters()
+                        val current = rememberBacklogControls()
                         SideEffect {
-                            filters = current
+                            controls = current
                             position = list.firstVisibleItemIndex
                         }
                     }
@@ -101,22 +102,21 @@ class VaultListsTest {
     @Test fun filtersAndExpansionBelongToOneProjectInOneVault() {
         show()
         rule.runOnIdle {
-            filters.priority = PriorityFilter.NONE
-            filters.status = TaskStatus.DONE
-            filters.expanded = true
+            controls.filter = BacklogFilter(TaskStatus.DONE, PriorityFilter.NONE)
+            controls.expanded = true
         }
         visit(2)
-        assertEquals(PriorityFilter.ALL, filters.priority)
+        assertEquals(PriorityFilter.ALL, controls.filter.priority)
         visit(1)
         recreate(parcel = true)
-        assertEquals(PriorityFilter.NONE, filters.priority)
-        assertEquals(TaskStatus.DONE, filters.status)
-        assertTrue(filters.expanded)
+        assertEquals(PriorityFilter.NONE, controls.filter.priority)
+        assertEquals(TaskStatus.DONE, controls.filter.status)
+        assertTrue(controls.expanded)
         rule.runOnIdle { vault = "other" }
         rule.waitForIdle()
-        assertEquals(PriorityFilter.ALL, filters.priority)
-        assertEquals(null, filters.status)
-        assertTrue(!filters.expanded)
+        assertEquals(PriorityFilter.ALL, controls.filter.priority)
+        assertEquals(null, controls.filter.status)
+        assertTrue(!controls.expanded)
     }
 
     @Test fun deletedAndRecreatedProjectAndAnotherVaultStartFresh() {

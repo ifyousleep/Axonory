@@ -31,63 +31,29 @@ import com.ifyou.axonory.ui.common.Picker
 import com.ifyou.axonory.ui.common.captionRes
 import com.ifyou.axonory.ui.common.inset
 import com.ifyou.axonory.ui.common.spokenRes
-import com.ifyou.axonory.views.Backlog
-import com.ifyou.axonory.views.TaskRow
+import com.ifyou.axonory.views.BacklogFilter
+import com.ifyou.axonory.views.BacklogRows
+import com.ifyou.axonory.views.PriorityFilter
 
-internal enum class PriorityFilter(val level: Priority?) {
-    ALL(null),
-    HIGH(Priority.HIGH),
-    MEDIUM(Priority.MEDIUM),
-    LOW(Priority.LOW),
-    NONE(null),
-}
-
-internal class BacklogFilters {
-    var status by mutableStateOf<TaskStatus?>(null)
-    var priority by mutableStateOf(PriorityFilter.ALL)
-    var expanded by mutableStateOf(false)
-
-    fun reset() {
-        status = null
-        priority = PriorityFilter.ALL
-    }
+internal class BacklogControls(filter: BacklogFilter = BacklogFilter(), expanded: Boolean = false) {
+    var filter by mutableStateOf(filter)
+    var expanded by mutableStateOf(expanded)
 }
 
 @Composable
-internal fun rememberBacklogFilters(): BacklogFilters = rememberSaveable(
-    saver = listSaver<BacklogFilters, Any>(
-        save = { listOf(it.status?.name.orEmpty(), it.priority.name, it.expanded) },
+internal fun rememberBacklogControls(): BacklogControls = rememberSaveable(
+    saver = listSaver<BacklogControls, Any>(
+        save = { listOf(it.filter.status?.name.orEmpty(), it.filter.priority.name, it.expanded) },
         restore = {
-            BacklogFilters().apply {
-                status = (it[0] as String).takeIf(String::isNotEmpty)?.let(TaskStatus::valueOf)
-                priority = PriorityFilter.valueOf(it[1] as String)
-                expanded = it[2] as Boolean
-            }
+            val status = (it[0] as String).takeIf(String::isNotEmpty)?.let(TaskStatus::valueOf)
+            BacklogControls(BacklogFilter(status, PriorityFilter.valueOf(it[1] as String)), it[2] as Boolean)
         },
     ),
-) { BacklogFilters() }
-
-/** Keep pending rows in place until the Knowledge snapshot confirms the edit, including Undo. */
-internal class BacklogRows(board: Backlog, private val status: TaskStatus?, private val priority: PriorityFilter) {
-    val total = board.openTasks.size + board.doneTasks.size
-    val filtered = status != null || priority != PriorityFilter.ALL
-    val showFilters = total > 0 || filtered
-
-    private fun matching(rows: List<TaskRow>) = if (!filtered) {
-        rows
-    } else {
-        rows.filter {
-            (status == null || it.task.status == status) && (priority == PriorityFilter.ALL || it.note.priority == priority.level)
-        }
-    }
-
-    val open = matching(board.openTasks)
-    val done = matching(board.doneTasks)
-    val count = open.size + done.size
-}
+) { BacklogControls() }
 
 @Composable
-internal fun FilterBar(filters: BacklogFilters, rows: BacklogRows) {
+internal fun FilterBar(controls: BacklogControls, rows: BacklogRows) {
+    val filters = rows.filter
     val all = stringResource(R.string.backlog_all)
     val status = stringResource(R.string.task_status_label)
     val priority = stringResource(R.string.task_priority_label)
@@ -111,8 +77,8 @@ internal fun FilterBar(filters: BacklogFilters, rows: BacklogRows) {
             { Text(if (selected == PriorityFilter.ALL) priority else selected.level?.token ?: none) },
             modifier = Modifier.semantics { stateDescription = description },
         )
-        if (rows.filtered) {
-            TextButton(filters::reset) { Text(stringResource(R.string.backlog_reset)) }
+        if (filters.active) {
+            TextButton({ controls.filter = BacklogFilter() }) { Text(stringResource(R.string.backlog_reset)) }
         }
         Text(
             stringResource(R.string.backlog_count, rows.count, rows.total),
@@ -122,8 +88,8 @@ internal fun FilterBar(filters: BacklogFilters, rows: BacklogRows) {
     }
     if (showStatus) {
         Picker(status, listOf<TaskStatus?>(null) + TaskStatus.entries, filters.status, { statuses[it] ?: all }, { showStatus = false }) {
-            filters.status = it
-            if (it == TaskStatus.DONE) filters.expanded = true
+            controls.filter = filters.copy(status = it)
+            if (it == TaskStatus.DONE) controls.expanded = true
         }
     }
     if (showPriority) {
@@ -133,21 +99,21 @@ internal fun FilterBar(filters: BacklogFilters, rows: BacklogRows) {
             filters.priority,
             { if (it == PriorityFilter.ALL) all else levels[it.level] ?: none },
             { showPriority = false },
-        ) { filters.priority = it }
+        ) { controls.filter = filters.copy(priority = it) }
     }
 }
 
 @Composable
-internal fun DoneHeading(title: String, filters: BacklogFilters) {
-    val state = stringResource(if (filters.expanded) R.string.backlog_expanded else R.string.backlog_collapsed)
+internal fun DoneHeading(title: String, controls: BacklogControls) {
+    val state = stringResource(if (controls.expanded) R.string.backlog_expanded else R.string.backlog_collapsed)
     TextButton(
-        { filters.expanded = !filters.expanded },
+        { controls.expanded = !controls.expanded },
         inset.fillMaxWidth().semantics {
             heading()
             stateDescription = state
         },
     ) {
         Text(title, Modifier.weight(1f))
-        AppIcon(if (filters.expanded) R.drawable.up else R.drawable.down)
+        AppIcon(if (controls.expanded) R.drawable.up else R.drawable.down)
     }
 }

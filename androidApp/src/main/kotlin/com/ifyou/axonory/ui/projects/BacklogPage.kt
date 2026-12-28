@@ -32,6 +32,7 @@ import com.ifyou.axonory.ui.common.EmptyState
 import com.ifyou.axonory.ui.common.Heading
 import com.ifyou.axonory.ui.common.PriorityPicker
 import com.ifyou.axonory.views.Backlog
+import com.ifyou.axonory.views.BacklogRows
 import com.ifyou.axonory.views.TaskRow
 import com.ifyou.axonory.window.Altered
 
@@ -52,10 +53,10 @@ internal fun BacklogPage(
         (board.openTasks + board.doneTasks).map { it.note.displayTitle }
             .groupingBy { it }.eachCount().filterValues { it > 1 }.keys
     }
-    val filters = rememberBacklogFilters()
-    val result = remember(board, filters.status, filters.priority) { BacklogRows(board, filters.status, filters.priority) }
-    val expanded = filters.expanded
-    val place = rememberBacklogPlace(board, result, expanded, pending.keys)
+    val controls = rememberBacklogControls()
+    val result = remember(board, controls.filter) { BacklogRows(board, controls.filter) }
+    val groups = remember(result, controls.expanded) { result.groups(controls.expanded) }
+    val place = rememberBacklogPlace(board, result, groups, pending.keys)
     val editable = live && (enabled || pending.isNotEmpty())
     var choosing by rememberSaveable { mutableStateOf<String?>(null) }
     choosing?.let { board.note(it) }?.let { note ->
@@ -75,7 +76,7 @@ internal fun BacklogPage(
             verticalArrangement = Arrangement.spacedBy(Space.joint),
         ) {
             projectHead(board, project, notes = false, enabled, actions)
-            if (result.showFilters) item(key = "/filters") { FilterBar(filters, result) }
+            if (result.showFilters) item(key = "/filters") { FilterBar(controls, result) }
             fun tasks(rows: List<TaskRow>) {
                 itemsIndexed(rows, key = { _, row -> row.note.version.noteId }, contentType = { _, _ -> "task" }) { index, row ->
                     val note = row.note
@@ -100,19 +101,19 @@ internal fun BacklogPage(
                     )
                 }
             }
-            if (result.open.isNotEmpty()) {
-                item(key = "/heading/open") { Heading("${stringResource(R.string.projects_group_open)} · ${result.open.size}") }
-                tasks(result.open)
-            }
-            if (result.done.isNotEmpty()) {
-                item(key = "/heading/done") {
-                    DoneHeading("${stringResource(R.string.projects_group_done)} · ${result.done.size}", filters)
+            for (group in groups) {
+                item(key = group.headingKey) {
+                    if (group.done) {
+                        DoneHeading("${stringResource(R.string.projects_group_done)} · ${group.count}", controls)
+                    } else {
+                        Heading("${stringResource(R.string.projects_group_open)} · ${group.count}")
+                    }
                 }
-                if (expanded) tasks(result.done)
+                tasks(group.rows)
             }
             if (result.count == 0) {
                 item(key = "/empty", contentType = "empty") {
-                    val message = if (result.filtered) R.string.backlog_no_matches else R.string.projects_no_tasks
+                    val message = if (result.filter.active) R.string.backlog_no_matches else R.string.projects_no_tasks
                     EmptyState(R.drawable.projects, stringResource(message))
                 }
             }
