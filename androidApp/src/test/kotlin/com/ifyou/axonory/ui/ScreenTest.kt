@@ -1045,6 +1045,7 @@ class ScreenTest {
     }
 
     private fun openFilesFromMenu() {
+        assertEquals((editor.session.storage as WorkingBrowser).label, button("Choose vault").state())
         rule.onNodeWithContentDescription("Choose vault").performClick()
         rule.waitForIdle()
         tap("Files")

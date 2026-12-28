@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass
@@ -185,6 +186,7 @@ private fun VaultButton(label: String, enabled: Boolean, open: () -> Unit) {
         modifier = Modifier.semantics {
             role = Role.Button
             contentDescription = spoken
+            stateDescription = label
         },
     ) {
         Row(

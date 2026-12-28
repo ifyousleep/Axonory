@@ -6,6 +6,7 @@
 "Advanced" = "Дополнительно";
 "Root" = "Корень";
 "Vault" = "Хранилище";
+"Choose Vault" = "Выбрать хранилище";
 "Needs Fixing" = "Нужно поправить";
 "Where to store your notes?" = "Где хранить заметки?";
 "Axonory uses plain Markdown files. No account required." = "Axonory работает с обычными файлами Markdown. Аккаунт не нужен.";
