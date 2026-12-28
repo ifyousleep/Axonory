@@ -35,6 +35,16 @@ class ThemeTest {
         }
     }
 
+    /** The letter tells projects apart, and the tint only helps. */
+    @Test fun lettersOfProjectsAreReadable() {
+        for (dark in listOf(false, true)) {
+            for ((index, tint) in axonoryProjectTints(dark).withIndex()) {
+                val value = contrast(tint.onContainer, tint.container)
+                assertTrue("tint $index, dark $dark: $value", value >= 4.5f)
+            }
+        }
+    }
+
     /** Rows and cards lie above the ground, and a tone lies on both. */
     @Test fun rolesAreReadableWhereTheyAreUsed() {
         for (dark in listOf(false, true)) {

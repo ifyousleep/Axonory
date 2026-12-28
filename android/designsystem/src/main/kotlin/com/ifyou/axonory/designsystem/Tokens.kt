@@ -30,6 +30,34 @@ public val MaterialTheme.attention: Attention
     @Composable @ReadOnlyComposable
     get() = LocalAttention.current
 
+/** The plate of a project and the letter on it. */
+@Immutable
+public data class ProjectTint(val container: Color, val onContainer: Color)
+
+/** Teal, plum, sky, rose. Amber is left out, as it means attention. The order is a part of the role: it gives a project its tint. */
+public fun axonoryProjectTints(dark: Boolean): List<ProjectTint> = if (dark) {
+    listOf(
+        ProjectTint(Color(0xFF1B4D47), Color(0xFFC5F0EA)),
+        ProjectTint(Color(0xFF4A2A50), Color(0xFFF3DEF5)),
+        ProjectTint(Color(0xFF12405A), Color(0xFFCFEBFA)),
+        ProjectTint(Color(0xFF5C2434), Color(0xFFFFDDE3)),
+    )
+} else {
+    listOf(
+        ProjectTint(Color(0xFFCFF2ED), Color(0xFF083933)),
+        ProjectTint(Color(0xFFF3DEF5), Color(0xFF5A1F63)),
+        ProjectTint(Color(0xFFD3EEFA), Color(0xFF0B4560)),
+        ProjectTint(Color(0xFFFFDDE3), Color(0xFF7A1733)),
+    )
+}
+
+internal val LocalProjectTints = staticCompositionLocalOf { axonoryProjectTints(false) }
+
+/** They stay under Material You too, so that a project is known by the same tint. */
+public val MaterialTheme.projectTints: List<ProjectTint>
+    @Composable @ReadOnlyComposable
+    get() = LocalProjectTints.current
+
 /** Distances. A value of its own needs a reason next to it. */
 public object Space {
     /** Between the rows of one block. */

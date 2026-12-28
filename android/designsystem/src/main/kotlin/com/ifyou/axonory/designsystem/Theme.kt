@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.sp
 /**
  * The semantic roles of docs/design/design-system in the names of Material 3:
  * ground is surface, card is surfaceContainerLow, raised is surfaceContainerHigh, quiet is onSurfaceVariant,
- * line is outlineVariant, selection is secondaryContainer and danger is error. Attention lies in Tokens.kt.
+ * line is outlineVariant, selection is secondaryContainer and danger is error. Attention and the tints of projects lie in Tokens.kt.
  * ThemeTest checks the contrast.
  */
 private val DarkColorScheme = ColorScheme(
@@ -174,14 +174,17 @@ public val AxonoryTypography: Typography = defaultType.copy(
     labelSmall = defaultType.labelSmall.copy(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp),
 )
 
-/** Joints inside a block, badges, fields and buttons of a form, cards, sheets. */
+/** Joints inside a block, badges, fields and messages, cards, sheets. */
 public val AxonoryShapes: Shapes = Shapes(
-    extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(24.dp),
     extraLarge = RoundedCornerShape(28.dp),
 )
+
+/** The plate of an icon or a letter is too small for the corner of a field, which would make it a circle. */
+internal val PlateShape = RoundedCornerShape(14.dp)
 
 public val LocalEditorFontSize: ProvidableCompositionLocal<TextUnit> = compositionLocalOf { 17.sp }
 
@@ -193,7 +196,10 @@ public fun AxonoryTheme(darkTheme: Boolean = isSystemInDarkTheme(), dynamicColor
     } else {
         axonoryColors(darkTheme)
     }
-    CompositionLocalProvider(LocalAttention provides axonoryAttention(darkTheme)) {
+    CompositionLocalProvider(
+        LocalAttention provides axonoryAttention(darkTheme),
+        LocalProjectTints provides axonoryProjectTints(darkTheme),
+    ) {
         MaterialTheme(
             colorScheme = colors,
             typography = AxonoryTypography,
