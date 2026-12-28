@@ -14,6 +14,7 @@
 - A project can be created during triage, also in a vault without projects. The entry stays open with everything that has been entered, and the new project is chosen.
 - Android: filing an entry opens the next one, as on macOS, with a link to the created record. The project stands next to the button that files the entry, in both orientations. The second tap of a double tap does not file the next entry.
 - Wiki links inside code do not count as links. A block of code may be closed by a longer run of backticks, and inline code may go on in the next line. The notes are read once more after the update.
+- The core also knows Markdown links and embedded files, resolves relative paths and names every note that links to a file. A rename can be planned, shown, carried out with all links and taken back, and a note of the type `view` can keep a filter, an order and groups. Nothing of this is in the apps yet: a rename there still leaves links as they are. The notes are read once more after the update.
 - Notes with unsaved changes are marked in every list and pointed out after a restart. A task card or an Inbox entry offers to continue, save or discard them, and the editor can discard them too.
 - The editor saves its text when you leave it for another note, card, list or vault. A conflict, a refused write or unfinished properties leave the text as an unsaved change. Quitting the app keeps a draft.
 - Discarding changes keeps a copy on disk until the file has been compared again. An external edit, a full disk or a crash in between no longer loses the text.
