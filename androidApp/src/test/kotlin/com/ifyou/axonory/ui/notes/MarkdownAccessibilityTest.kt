@@ -24,7 +24,13 @@ class MarkdownAccessibilityTest {
     @Test
     @Config(qualifiers = "ru-w600dp-h891dp")
     fun russianActions() = checkActions(
-        "Заголовок", "Жирный", "Курсив", "Маркированный список", "Пункт списка задач", "Вики-ссылка", "Встроенный код",
+        "Заголовок",
+        "Жирный",
+        "Курсив",
+        "Маркированный список",
+        "Пункт списка задач",
+        "Вики-ссылка",
+        "Встроенный код",
     )
 
     private fun checkActions(vararg labels: String) {
@@ -33,7 +39,7 @@ class MarkdownAccessibilityTest {
         for (label in labels) {
             val button = rule.onNodeWithContentDescription(label).assertHasClickAction()
             val bounds = button.getUnclippedBoundsInRoot()
-            assertTrue(label, bounds.width >= 48.dp && bounds.height >= 48.dp)
+            assertTrue(label, bounds.right - bounds.left >= 48.dp && bounds.bottom - bounds.top >= 48.dp)
         }
     }
 }
