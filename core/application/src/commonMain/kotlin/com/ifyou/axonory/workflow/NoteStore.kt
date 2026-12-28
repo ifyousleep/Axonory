@@ -107,7 +107,7 @@ interface NoteStore {
     @RunsCommands @HiddenFromObjC
     fun relink(note: KnowledgeNote, targets: Map<Int, String>): Written
 
-    /** The attachments that the vault knows. Whether their files are still there is not looked at.
+    /** The registered attachments whose files are there now. None of them is read for that.
      * Null when the registry cannot be read. */
     @HiddenFromObjC fun attachments(): List<FileRef>?
 

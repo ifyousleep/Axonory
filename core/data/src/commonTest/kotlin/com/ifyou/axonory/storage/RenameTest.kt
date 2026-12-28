@@ -3,6 +3,7 @@ package com.ifyou.axonory.storage
 import com.ifyou.axonory.knowledge.KnowledgeIndex
 import com.ifyou.axonory.knowledge.LinkIndex
 import com.ifyou.axonory.knowledge.Property
+import com.ifyou.axonory.knowledge.Resolution
 import com.ifyou.axonory.vault.Item
 import com.ifyou.axonory.vault.Reason
 import com.ifyou.axonory.vault.Status
@@ -267,13 +268,10 @@ class RenameTest {
         val folder = Home(true)
         // A text that is gone has no links, and those to it stay as they are.
         folder.disk.files.remove("/Лес/План.md")
-        folder.disk.files.remove("/Вложения/схема сада.png")
         val done = folder.ws.execute(folder.plan("Сад/План.md", "Сад/Посадки.md"))
         assertEquals(Status.OK, done.status)
         assertEquals(listOf("Лес/План.md"), folder.ws.skipped.map { it.path })
         assertTrue("[[Нет]] [[Посадки]] [[Сад/Посадки]] ![](Вложения/схема%20сада.png)" in folder.text("Журнал.md"))
-        // The registry still knows the attachment, so its link is not taken for a wrong one.
-        assertEquals(listOf("Вложения/схема сада.png"), folder.vault.store.attachments()!!.map { it.path })
 
         // An unreadable one may have links to anything.
         val torn = object : WorkingFiles by folder.disk {
@@ -315,6 +313,50 @@ class RenameTest {
         assertEquals(body.encodeToByteArray().toList(), text("Лес/Буквы.md").encodeToByteArray().toList())
         assertEquals(notes + ("Лес/Буквы.md" to body), texts())
         assertEquals(ways, ways())
+    }
+
+    /** Tells whether a file is there and counts what is read of the attachments. */
+    private class Listed(private val disk: WorkingTest.Disk) :
+        WorkingFiles by disk,
+        ListedFiles {
+        val read = mutableListOf<String>()
+        override fun fetch(name: String): FileValue {
+            if (name.endsWith(".png") || name.endsWith(".bin")) read += name
+            return disk.fetch(name)
+        }
+        override fun missing(names: List<String>) = names.filterTo(HashSet()) { it !in disk.files }
+    }
+
+    @Test fun anAttachmentThatIsGoneIsMissingUntilItIsBack() = each {
+        val picture = "Вложения/схема сада.png"
+        val name = if (disk.visible) "/$picture" else disk.files.keys.single { it.endsWith(".bin") }
+        val data = disk.files.getValue(name)
+        for (files in listOf(Listed(disk), disk, ScaleTest.Stamped(disk))) {
+            val vault = WorkingVault(files)
+            val ws = Workspace(vault.store)
+            fun link() = ws.index!!.query().single { it.path == from }.let { note ->
+                val links = LinkIndex(ws.index!!, vault.store.attachments()!!)
+                links.resolve(note.links.single { it.embed }, note.path).resolution
+            }
+            for (there in listOf(true, false, true)) {
+                if (there) disk.files[name] = data else disk.files.remove(name)
+                assertEquals(Status.OK, ws.rebuild())
+                assertEquals(if (there) Resolution.FOUND else Resolution.MISSING, link())
+                // The row stays.
+                assertEquals(1, vault.contents()!!.attachments)
+            }
+            disk.files.remove(name)
+            // A link to nothing is named, stays as it is and does not stop the rename.
+            val preview = ws.plan(ws.index!!.query().single { it.path == from }.version, "Полив.md")
+            assertEquals(listOf("../Вложения/схема сада.png"), preview.strays.map { it.target })
+            val done = ws.execute(preview.plan!!)
+            assertEquals(Status.OK, done.status)
+            disk.files[name] = data
+            assertEquals(Status.OK, ws.execute(done.undo!!).status)
+            assertEquals(notes, texts())
+            assertEquals(Resolution.FOUND, link())
+            if (files is Listed) assertEquals(emptyList(), files.read)
+        }
     }
 
     @Test fun backlinksComeFromTheFilesAlone() {

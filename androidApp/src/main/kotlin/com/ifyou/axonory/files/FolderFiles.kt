@@ -7,6 +7,7 @@ import com.ifyou.axonory.AppStringResolver
 import com.ifyou.axonory.android.storage.PrivateFiles
 import com.ifyou.axonory.storage.BatchFiles
 import com.ifyou.axonory.storage.FileValue
+import com.ifyou.axonory.storage.ListedFiles
 import com.ifyou.axonory.storage.StampedFiles
 import com.ifyou.axonory.storage.UncheckedSlots
 import com.ifyou.axonory.storage.VaultFolder
@@ -348,6 +349,28 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
         }
     }
 
+    /** From the listings of the folders. A folder that cannot be listed proves nothing, unless it is gone itself. */
+    fun missing(names: List<String>): Set<String> {
+        val groups = names.groupBy(::parent).toList()
+        val listings = together(groups) { (parent, _) -> docs.children(parent) }
+        return buildSet {
+            for ((group, listing) in groups.zip(listings)) {
+                val (parent, some) = group
+                val nodes = listing.getOrNull()
+                if (nodes == null) {
+                    if (runCatching { gone(parent) }.getOrDefault(false)) addAll(some)
+                    continue
+                }
+                val found = nodes.mapTo(HashSet()) { it.name.lowercase() }
+                some.filterTo(this) { leaf(it).lowercase() !in found && !finished(it, nodes) }
+            }
+        }
+    }
+
+    /** An interrupted write has left a stage instead of the file. Reading finishes such a write. */
+    private fun finished(name: String, nodes: Collection<Node>) =
+        stages(leaf(name), nodes).isNotEmpty() && runCatching { read(name) != null }.getOrDefault(true)
+
     /** For showing notes only. Names that cannot be read are left out. */
     fun readAll(names: List<String>): Map<String, ByteArray?> = buildMap {
         val lost = mutableMapOf<String, Boolean>()
@@ -457,6 +480,7 @@ internal class FolderFiles(private val store: FolderStore, private val drafts: P
     WorkingFiles,
     BatchFiles,
     UncheckedSlots,
+    ListedFiles,
     StampedFiles by drafts {
     override val identity = drafts.identity
     override val visible = true
@@ -489,6 +513,8 @@ internal class FolderFiles(private val store: FolderStore, private val drafts: P
     )
 
     override fun stamps(names: List<String>) = store.stamps(names)
+
+    override fun missing(names: List<String>) = store.missing(names)
 
     override fun fetchAll(names: List<String>) = buildMap {
         for ((name, bytes) in store.readAll(names)) runCatching { value(name, bytes) }.onSuccess { put(name, it) }

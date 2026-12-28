@@ -36,9 +36,12 @@ internal class Catalog(private val files: RowFiles, private val ledger: Ledger, 
             .sortedWith(compareBy({ it.substringAfterLast('/').lowercase() }, { it.lowercase() }, { it }))
     }.getOrNull()
 
-    /** Null when the registry cannot be read. */
+    /** Those with a file. The row of one that is gone stays, so the attachment is known again as soon as its file is back.
+     * Null when the registry cannot be read. */
     fun attachments(): List<FileRef>? = runCatching {
-        ledger.current().entries.filter { it.kind == "bin" }.map { FileRef(it.id, it.path) }
+        val rows = ledger.current().entries.filter { it.kind == "bin" }
+        val gone = files.missing(rows)
+        rows.filter { it !in gone }.map { FileRef(it.id, it.path) }
     }.getOrNull()
 
     /** Null when the registry cannot be read. */

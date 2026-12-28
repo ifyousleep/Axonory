@@ -56,6 +56,12 @@ interface StampedFiles {
     fun remember(data: String)
 }
 
+/** Storage that finds out whether files are there without reading them. */
+interface ListedFiles {
+    /** Those of these names that certainly have no file. One that cannot be looked at is not among them. */
+    fun missing(names: List<String>): Set<String>
+}
+
 internal fun WorkingFiles.get(name: String) = fetch(name).text
 
 interface ImportSource {

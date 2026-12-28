@@ -18,6 +18,7 @@ internal class RowFiles(private val files: WorkingFiles) : WorkingFiles by files
     val stamped = files as? StampedFiles
     val batch = files as? BatchFiles
     val uncheckedSlots = files as? UncheckedSlots
+    private val listed = files as? ListedFiles
 
     /** All notes with a draft, those with an unfinished discard included. Null when the storage cannot list them. */
     fun drafts(): Set<String>? = stamped?.drafts()?.mapTo(HashSet()) { if (it.endsWith(SPARE)) it.removeSuffix(SPARE) + DRAFT else it }
@@ -104,6 +105,15 @@ internal class RowFiles(private val files: WorkingFiles) : WorkingFiles by files
         content(row)
     } else {
         files.get(name(row)) ?: throw Rejected(Status.CONFLICT, problem(row, true))
+    }
+
+    /** Those of the rows that certainly have no file. Only a storage that cannot tell has to read one. */
+    fun missing(rows: List<Entry>): Set<Entry> {
+        val names = rows.map(::name)
+        val gone = listed?.missing(names) ?: stamped?.stamps(names).orEmpty().let { there ->
+            names.filterTo(HashSet()) { name -> name !in there && runCatching { files.get(name) == null }.getOrDefault(false) }
+        }
+        return rows.filterTo(HashSet()) { name(it) in gone }
     }
 
     /** The row of a file that was edited outside. */
