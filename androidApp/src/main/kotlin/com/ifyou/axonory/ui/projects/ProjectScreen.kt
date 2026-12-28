@@ -23,6 +23,7 @@ import com.ifyou.axonory.ui.Unread
 import com.ifyou.axonory.ui.common.CardMenu
 import com.ifyou.axonory.ui.common.MessageBanner
 import com.ifyou.axonory.ui.common.ScreenTopBar
+import com.ifyou.axonory.ui.projectListKey
 import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.views.Backlog
 import com.ifyou.axonory.window.Route
@@ -86,11 +87,11 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder, project: 
                         label = "projectTab",
                     ) { notes ->
                         if (notes) {
-                            lists.SaveableStateProvider("notes/$project") {
+                            lists.SaveableStateProvider(projectListKey(project, notes = true)) {
                                 NotesPage(state.board, project, interactive, back, actions, drafts)
                             }
                         } else {
-                            lists.SaveableStateProvider("project/$project") {
+                            lists.SaveableStateProvider(projectListKey(project, notes = false)) {
                                 BacklogPage(state.board, project, interactive, actions, drafts)
                             }
                         }
