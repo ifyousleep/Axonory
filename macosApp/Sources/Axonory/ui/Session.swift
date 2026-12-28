@@ -68,6 +68,7 @@ import VaultCore
 
     func send(_ intent: any WindowIntent) { window.accept(intent: intent) }
     func close() {
+        backlogs.show(vault: nil, project: nil)
         watch?.stop()
         window.close()
     }
@@ -79,6 +80,12 @@ import VaultCore
 
     private func take(_ next: WindowState) {
         let old = state
+        let upcoming = next.place.map(Place.init)
+        if case .project(let name) = upcoming?.route, next.board?.project.map(Exact.init) == name {
+            backlogs.show(vault: next.vault?.key, project: name)
+        } else {
+            backlogs.show(vault: nil, project: nil)
+        }
         state = next
         if next.vault !== old.vault {
             store = (window.vault as? OpenVault)?.browser
@@ -106,7 +113,7 @@ import VaultCore
         set(\.atNotes, Set(next.atNotes.map(Exact.init)))
         set(\.tag, next.tag)
         set(\.browsing, next.browsing)
-        set(\.place, next.place.map(Place.init))
+        set(\.place, upcoming)
         if next.trouble !== old.trouble { trouble = next.trouble.map { ($0.id, reason($0)) } }
         if next.wanted != wanted { wanted = next.wanted }
         // The next start returns to this place, too.

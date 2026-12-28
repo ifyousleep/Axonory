@@ -62,19 +62,47 @@ import VaultCore
     rest(editor)
     precondition(editor.session.backlog!.settings === settings)
 
-    // Restore the offset on the new native list, including a partially visible row.
-    func scroll() -> NSScrollView {
-        let view = NSScrollView(frame: NSRect(x: 0, y: 0, width: 260, height: 180))
-        view.documentView = NSView(frame: NSRect(x: 0, y: 0, width: 260, height: 2400))
-        return view
+    // A real SwiftUI List resets its native clip when it is replaced. An isolated NSScrollView does not.
+    let folder = home.appendingPathComponent("backlog-long")
+    try! disk.createDirectory(at: folder, withIntermediateDirectories: true)
+    for (project, count) in [("Forest", 90), ("Garden", 45)] {
+        try! Data("---\ntype: project\nproject: \(project)\n---\n".utf8).write(to: folder.appendingPathComponent("\(project).md"))
+        for index in 0..<count {
+            let status = index % 4 == 0 ? "done" : "open"
+            let task = "---\ntype: task\nproject: \(project)\nstatus: \(status)\npriority: P1\n---\n# Task \(index)\n"
+            try! Data(task.utf8).write(to: folder.appendingPathComponent("\(project)-\(index).md"))
+        }
     }
-    let first = scroll()
-    let second = scroll()
-    stage.contentView!.addSubview(first)
-    settings.position.attach(first.contentView)
+    editor.vaults.select(.folder(folder))
+    rest(editor)
+    editor.navigator.go(forest)
+    rest(editor)
+    precondition(editor.session.backlog?.rows.count == 90)
+    let long = editor.session.backlog!.settings
+
+    func scrolls(_ view: NSView) -> [NSScrollView] {
+        (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap { scrolls($0) }
+    }
+    func list() -> NSScrollView? {
+        scrolls(stage.contentView!).filter { ($0.documentView?.bounds.height ?? 0) > $0.contentView.bounds.height + 200 }
+            .max(by: { ($0.documentView?.bounds.height ?? 0) < ($1.documentView?.bounds.height ?? 0) })
+    }
+    // Let the new list be rendered and its visible rows attach to its native clip view.
+    func settleList() { RunLoop.main.run(until: Date().addingTimeInterval(0.5)) }
+    settleList()
+    let first = list()!
     first.contentView.scroll(to: NSPoint(x: 0, y: 373))
-    spin { settings.position.offset == 373 }
-    stage.contentView!.addSubview(second)
-    settings.position.attach(second.contentView)
-    precondition(second.contentView.bounds.minY == 373)
+    first.reflectScrolledClipView(first.contentView)
+    spin { long.position.offset == 373 }
+    editor.navigator.go(.project(Exact("Garden")))
+    rest(editor)
+    settleList()
+    precondition(editor.session.backlog?.rows.count == 45)
+    precondition(editor.session.backlog!.settings !== long && editor.session.backlog!.settings.position.offset == 0)
+    precondition(long.position.offset == 373, "Leaving the list must not record its reset")
+    editor.navigator.go(forest)
+    rest(editor)
+    settleList()
+    precondition(editor.session.backlog!.settings === long)
+    precondition(list()?.contentView.bounds.minY == 373 && long.position.offset == 373, "Restore the actual list offset")
 }

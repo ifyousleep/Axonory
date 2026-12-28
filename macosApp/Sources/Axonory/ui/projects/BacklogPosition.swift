@@ -4,10 +4,19 @@ import SwiftUI
 /// once per list, without taking over its delegate, selection or keyboard handling.
 @MainActor final class BacklogPosition: NSObject {
     private weak var clip: NSClipView?
+    private var active = false
     private(set) var offset: CGFloat = 0
 
+    func enter() { active = true }
+
+    func leave() {
+        active = false
+        NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: nil)
+        clip = nil
+    }
+
     func attach(_ view: NSClipView) {
-        guard clip !== view else { return }
+        guard active, clip !== view else { return }
         let center = NotificationCenter.default
         center.removeObserver(self, name: NSView.boundsDidChangeNotification, object: nil)
         clip = view
@@ -22,7 +31,7 @@ import SwiftUI
     }
 
     @objc private func scrolled(_ notice: Notification) {
-        guard let clip, clip.window != nil, clip.bounds.height > 0 else { return }
+        guard active, let clip, clip.window != nil, clip.bounds.height > 0 else { return }
         offset = max(0, clip.bounds.minY)
     }
 }

@@ -25,6 +25,16 @@ import VaultCore
         let project: Exact
     }
     private var places = [Key: BacklogSettings]()
+    private var current: Key?
+
+    /// Stop observing the old native list before SwiftUI replaces or resets it.
+    func show(vault: String?, project: Exact?) {
+        let next: Key? = if let vault, let project { Key(vault: Exact(vault), project: project) } else { nil }
+        guard current != next else { return }
+        if let current { places[current]?.position.leave() }
+        current = next
+        if let next { settings(vault: next.vault.text, project: next.project).position.enter() }
+    }
 
     func settings(vault: String, project: Exact) -> BacklogSettings {
         let key = Key(vault: Exact(vault), project: project)
