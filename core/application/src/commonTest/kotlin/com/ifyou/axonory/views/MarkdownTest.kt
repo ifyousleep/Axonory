@@ -48,7 +48,13 @@ class MarkdownTest {
 
     @Test fun linksShowTheirNames() {
         assertEquals(
-            listOf(MarkdownRun("Пробы and Plan, "), MarkdownRun("site", strong = true)),
+            listOf(
+                MarkdownRun("Пробы", link = true),
+                MarkdownRun(" and "),
+                MarkdownRun("Plan", link = true),
+                MarkdownRun(", "),
+                MarkdownRun("site", strong = true, link = true),
+            ),
             runs("[[Лес/Пробы|Пробы]] and [[Plan]], [**site**](https://a.b)"),
         )
     }

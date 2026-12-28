@@ -9,6 +9,7 @@ data class MarkdownRun(
     val emphasis: Boolean = false,
     val struck: Boolean = false,
     val code: Boolean = false,
+    val link: Boolean = false,
 )
 
 /**
@@ -176,6 +177,7 @@ private fun merged(runs: List<MarkdownRun>): List<MarkdownRun> = runs.fold(mutab
 
 private const val ESCAPED = "\\`*_{}[]()#+-.!|~>"
 private const val NESTING = 8
+private const val LINKED = "["
 private val SIGNS = listOf("**", "__", "~~", "*", "_")
 private val WIKI = Regex("""!?\[\[([^\[\]|\n]+)(?:\|([^\[\]\n]+))?]]""")
 private val LINK = Regex("""!?\[([^\[\]\n]+)]\([^()\s]*(?:[ \t]+"[^"\n]*")?\)""")
@@ -220,6 +222,7 @@ private class Span(val inner: String, val end: Int, val sign: String = "") {
         "**", "__" -> style.copy(strong = true)
         "*", "_" -> style.copy(emphasis = true)
         "~~" -> style.copy(struck = true)
+        LINKED -> style.copy(link = true)
         else -> style
     }
 }
@@ -233,8 +236,8 @@ private fun runEnd(text: String, start: Int): Int {
 private fun span(text: String, i: Int): Span? = when (text[i]) {
     '`' -> codeSpan(text, i)
 
-    '[', '!' -> WIKI.matchAt(text, i)?.let { Span(it.groupValues[2].ifEmpty { it.groupValues[1] }.trim(), it.range.last + 1) }
-        ?: LINK.matchAt(text, i)?.let { Span(it.groupValues[1], it.range.last + 1) }
+    '[', '!' -> WIKI.matchAt(text, i)?.let { Span(it.groupValues[2].ifEmpty { it.groupValues[1] }.trim(), it.range.last + 1, LINKED) }
+        ?: LINK.matchAt(text, i)?.let { Span(it.groupValues[1], it.range.last + 1, LINKED) }
 
     '*', '_', '~' -> SIGNS.firstNotNullOfOrNull { sign -> if (text.startsWith(sign, i)) signSpan(text, i, sign) else null }
 
