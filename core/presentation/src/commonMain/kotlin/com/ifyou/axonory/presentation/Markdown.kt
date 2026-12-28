@@ -181,33 +181,107 @@ private class MarkdownReader {
     }
 }
 
-private fun merged(runs: List<MarkdownRun>): List<MarkdownRun> = runs.fold(mutableListOf()) { result, run ->
-    val last = result.lastOrNull()
-    if (last != null && last.sameStyle(run)) {
-        result[result.lastIndex] = run.copy(text = last.text + run.text)
-    } else {
-        result += run
+private fun merged(runs: List<MarkdownRun>): List<MarkdownRun> {
+    if (runs.isEmpty()) return emptyList()
+    return buildList {
+        var current = runs.first()
+        val text = StringBuilder(current.text)
+        for (i in 1 until runs.size) {
+            val run = runs[i]
+            if (current.sameStyle(run)) {
+                text.append(run.text)
+            } else {
+                add(current.copy(text = text.toString()))
+                current = run
+                text.clear()
+                text.append(run.text)
+            }
+        }
+        add(current.copy(text = text.toString()))
     }
-    result
 }
 
 private const val ESCAPED = "\\`*_{}[]()#+-.!|~>"
 private const val NESTING = 8
 private val SIGNS = listOf("**", "__", "~~", "*", "_")
 private val WIKI = Regex("""\[\[([^\[\]|\n]+)(?:\|([^\[\]\n]+))?]]""")
+private val EMPTY_INTS = IntArray(0)
+
+private fun isDestinationBreak(ch: Char): Boolean = ch == ' ' || ch == '\t' || ch == '\n'
+
+/** Per-pass index keeping backtick runs and balanced link parentheses linear on unclosed inputs. */
+private class InlineScan(val text: String) {
+    val failedSigns = mutableSetOf<String>()
+    private var backticks: Map<Int, List<Int>>? = null
+    private var tokenStart = 0
+    private var tokenEnd = 0
+    private var closeParen = EMPTY_INTS
+    private var topOpen = -1
+
+    fun nextBacktickRun(from: Int, size: Int): Int? {
+        val runs = (backticks ?: indexBackticks().also { backticks = it })[size] ?: return null
+        val index = runs.binarySearch(from)
+        val hit = if (index >= 0) index else -index - 1
+        return runs.getOrNull(hit)
+    }
+
+    private fun indexBackticks(): Map<Int, List<Int>> {
+        val map = mutableMapOf<Int, MutableList<Int>>()
+        var at = text.indexOf('`')
+        while (at >= 0) {
+            val end = runEnd(text, at)
+            map.getOrPut(end - at) { mutableListOf() } += at
+            at = text.indexOf('`', end)
+        }
+        return map
+    }
+
+    fun parseDestination(openParen: Int): Pair<String, Int>? {
+        if (openParen !in tokenStart until tokenEnd) indexToken(openParen)
+        val close = closeParen[openParen - tokenStart]
+        if (close >= 0) return text.substring(openParen + 1, close) to (close + 1)
+        val boundary = text.getOrNull(tokenEnd)
+        return if (openParen == topOpen && (boundary == ' ' || boundary == '\t')) {
+            parseTitledEnd(text, openParen + 1, tokenEnd)
+        } else {
+            null
+        }
+    }
+
+    private fun indexToken(start: Int) {
+        var end = start
+        while (end < text.length && !isDestinationBreak(text[end])) end++
+        val length = end - start
+        val close = IntArray(length) { -1 }
+        val stack = IntArray(length)
+        var top = 0
+        for (offset in 0 until length) {
+            when (text[start + offset]) {
+                '(' -> stack[top++] = offset
+
+                ')' -> if (top > 0) {
+                    close[stack[--top]] = start + offset
+                }
+            }
+        }
+        tokenStart = start
+        tokenEnd = end
+        closeParen = close
+        topOpen = if (top > 0) start + stack[top - 1] else -1
+    }
+}
 
 /** The runs inside [text], which all look at least like [style]. An unpaired sign is a letter like any other. */
 private fun inline(text: String, style: MarkdownRun, depth: Int = 0): List<MarkdownRun> = buildList {
     val plain = StringBuilder()
-    val failedSigns = mutableSetOf<String>()
-    val failedCode = mutableSetOf<Int>()
+    val scan = InlineScan(text)
     fun flush() {
         if (plain.isNotEmpty()) add(style.copy(text = plain.toString()))
         plain.clear()
     }
     var i = 0
     while (i < text.length) {
-        val span = if (depth < NESTING) span(text, i, failedSigns, failedCode) else null
+        val span = if (depth < NESTING) span(scan, i) else null
         when {
             text[i] == '\\' && i + 1 < text.length && text[i + 1] in ESCAPED -> {
                 plain.append(text[i + 1])
@@ -259,19 +333,19 @@ private fun runEnd(text: String, start: Int): Int {
     return end
 }
 
-private fun span(text: String, i: Int, failedSigns: MutableSet<String>, failedCode: MutableSet<Int>): Span? = when (text[i]) {
-    '`' -> codeSpan(text, i, failedCode)
+private fun span(scan: InlineScan, i: Int): Span? = when (scan.text[i]) {
+    '`' -> codeSpan(scan, i)
 
-    '[' -> wikiSpan(text, i, image = false) ?: markdownLink(text, i, image = false)
+    '[' -> wikiSpan(scan.text, i, image = false) ?: markdownLink(scan, i, image = false)
 
-    '!' -> if (text.getOrNull(i + 1) == '[') {
-        wikiSpan(text, i + 1, image = true) ?: markdownLink(text, i + 1, image = true)
+    '!' -> if (scan.text.getOrNull(i + 1) == '[') {
+        wikiSpan(scan.text, i + 1, image = true) ?: markdownLink(scan, i + 1, image = true)
     } else {
         null
     }
 
     '*', '_', '~' -> SIGNS.firstNotNullOfOrNull { sign ->
-        if (sign !in failedSigns && text.startsWith(sign, i)) signSpan(text, i, sign, failedSigns) else null
+        if (sign !in scan.failedSigns && scan.text.startsWith(sign, i)) signSpan(scan, i, sign) else null
     }
 
     else -> null
@@ -285,14 +359,13 @@ private fun wikiSpan(text: String, start: Int, image: Boolean): Span? {
     return if (image) Span(label, end, image = true) else Span(label, end, LINKED, MarkdownLink.Wiki(target))
 }
 
-private fun markdownLink(text: String, start: Int, image: Boolean): Span? {
+private fun markdownLink(scan: InlineScan, start: Int, image: Boolean): Span? {
+    val text = scan.text
     val closeBracket = findLabelEnd(text, start) ?: return null
-    val label = text.substring(start + 1, closeBracket)
-    if (!image && label.isEmpty()) return null
-    val urlStart = closeBracket + 2
+    if (!image && closeBracket == start + 1) return null
     if (text.getOrNull(closeBracket + 1) != '(') return null
-    val parsed = parseDestination(text, urlStart) ?: return null
-    val (url, end) = parsed
+    val (url, end) = scan.parseDestination(closeBracket + 1) ?: return null
+    val label = text.substring(start + 1, closeBracket)
     return if (image) {
         Span(label.ifEmpty { url }, end, image = true)
     } else {
@@ -312,35 +385,6 @@ private fun findLabelEnd(text: String, start: Int): Int? {
     return null
 }
 
-/** Reads a balanced-parenthesis URL with an optional quoted title, ending at ')'. */
-private fun parseDestination(text: String, start: Int): Pair<String, Int>? {
-    var j = start
-    var depth = 0
-    while (j < text.length) {
-        val ch = text[j]
-        when {
-            ch == '(' -> {
-                depth++
-                j++
-            }
-
-            ch == ')' -> if (depth == 0) {
-                return text.substring(start, j) to (j + 1)
-            } else {
-                depth--
-                j++
-            }
-
-            ch == ' ' || ch == '\t' -> return if (depth == 0) parseTitledEnd(text, start, j) else null
-
-            ch == '\n' -> return null
-
-            else -> j++
-        }
-    }
-    return null
-}
-
 private fun parseTitledEnd(text: String, urlStart: Int, urlEnd: Int): Pair<String, Int>? {
     var k = urlEnd
     while (k < text.length && (text[k] == ' ' || text[k] == '\t')) k++
@@ -354,38 +398,30 @@ private fun parseTitledEnd(text: String, urlStart: Int, urlEnd: Int): Pair<Strin
     return text.substring(urlStart, urlEnd) to (k + 1)
 }
 
-private fun codeSpan(text: String, i: Int, failedCode: MutableSet<Int>): Span? {
+private fun codeSpan(scan: InlineScan, i: Int): Span? {
+    val text = scan.text
     val start = runEnd(text, i)
     val size = start - i
-    if (size in failedCode) return null
-    var at = text.indexOf('`', start)
-    while (at >= 0) {
-        val end = runEnd(text, at)
-        if (end - at == size) {
-            val inner = text.substring(start, at)
-            val padded = inner.length > 2 && inner.first() == ' ' && inner.last() == ' ' && inner.isNotBlank()
-            return Span(if (padded) inner.substring(1, inner.length - 1) else inner, end, "`")
-        }
-        at = text.indexOf('`', end)
-    }
-    failedCode += size
-    return null
+    val at = scan.nextBacktickRun(start, size) ?: return null
+    val inner = text.substring(start, at)
+    val padded = inner.length > 2 && inner.first() == ' ' && inner.last() == ' ' && inner.isNotBlank()
+    return Span(if (padded) inner.substring(1, inner.length - 1) else inner, at + size, "`")
 }
 
-private fun signSpan(text: String, i: Int, sign: String, failedSigns: MutableSet<String>): Span? {
+private fun signSpan(scan: InlineScan, i: Int, sign: String): Span? {
+    val text = scan.text
     val start = i + sign.length
     // The whole run opens at a letter, so that a line of equal signs is no pair.
     val letters = runEnd(text, i)
     if (letters >= text.length || text[letters].isWhitespace()) return null
     val word = sign[0] == '_'
     if (word && i > 0 && text[i - 1].isLetterOrDigit()) return null
-    val dummyCode = mutableSetOf<Int>()
     var at = letters
     while (at < text.length) {
         when {
             text[at] == '\\' -> at += 2
 
-            text[at] == '`' -> at = codeSpan(text, at, dummyCode)?.end ?: runEnd(text, at)
+            text[at] == '`' -> at = codeSpan(scan, at)?.end ?: runEnd(text, at)
 
             text[at] == sign[0] -> {
                 val end = runEnd(text, at)
@@ -397,7 +433,7 @@ private fun signSpan(text: String, i: Int, sign: String, failedSigns: MutableSet
             else -> at++
         }
     }
-    failedSigns += sign
+    scan.failedSigns += sign
     return null
 }
 

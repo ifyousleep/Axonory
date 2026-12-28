@@ -11,6 +11,8 @@ import com.ifyou.axonory.presentation.MarkdownKind.TEXT
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.measureTime
 
 class MarkdownTest {
     private fun runs(text: String) = markdown(text).single().runs
@@ -112,6 +114,7 @@ class MarkdownTest {
             "[a](https://a.b \"unterminated",
             "[a](https://a.b \"ok\" extra)",
             "[a](https://a.b 'bad')",
+            "[a](https://a.b(oops \"Title\")",
             "[a](https://a.b\nx)",
         )
         for (text in texts) {
@@ -119,6 +122,28 @@ class MarkdownTest {
         }
         assertEquals("*a*", markdown("\\*a\\*").single().text)
         assertEquals("a b", runs("`` a b ``").single().text)
+        assertEquals(
+            listOf(
+                MarkdownRun("[a](foo"),
+                MarkdownRun("b", link = MarkdownLink.External("bar")),
+            ),
+            runs("[a](foo[b](bar)"),
+        )
+        assertEquals(
+            listOf(
+                MarkdownRun("[a](foo"),
+                MarkdownRun("b", link = MarkdownLink.External("bar")),
+            ),
+            runs("[a](foo[b](bar \"Title\")"),
+        )
+        assertEquals(
+            listOf(MarkdownRun("Docs", link = MarkdownLink.External("https://en.wikipedia.org/wiki/Rust_(lang)"))),
+            runs("[Docs](https://en.wikipedia.org/wiki/Rust_(lang) \"Title\")"),
+        )
+        assertEquals(
+            listOf(MarkdownRun("`"), MarkdownRun("a", code = true)),
+            runs("\\``a`"),
+        )
     }
 
     @Test fun anythingCanBeReadInLinearTime() {
@@ -128,6 +153,27 @@ class MarkdownTest {
         for (sign in listOf("*", "**a ", "[", "`", "``a`", "> ", "*_", "- ", "\\", "~~", "_a ")) {
             val repeated = sign.repeat(50_000 / sign.length)
             markdown(repeated)
+        }
+        for ((adjacent, expected) in listOf("![a](x)" to "a", "**a**__b__" to "ab", "[a](x)" to "a")) {
+            val count = 50_000 / adjacent.length
+            val blocks = markdown(adjacent.repeat(count))
+            assertEquals(expected.repeat(count), blocks.single().text, adjacent)
+            assertEquals(1, blocks.single().runs.size, adjacent)
+        }
+        val backticks = (1..200).joinToString(" ") { "`".repeat(it) }
+        assertEquals(backticks, markdown(backticks).single().text)
+    }
+
+    @Test fun unclosedLinksScaleLinearly() {
+        markdown("[a](".repeat(64))
+        val targetSize = 128 * 1024
+        val patterns = listOf("[a](", "[a](https://example.com", "[a]((x)", "![a](", "[a](x \"t ", "[[a")
+        for (pattern in patterns) {
+            val source = pattern.repeat(targetSize / pattern.length)
+            var blocks = emptyList<MarkdownBlock>()
+            val elapsed = measureTime { blocks = markdown(source) }
+            assertEquals(source.trim(), blocks.single().text, "Pattern '$pattern' altered literal text")
+            assertTrue(elapsed < 500.milliseconds, "Pattern '$pattern' took $elapsed")
         }
     }
 }
