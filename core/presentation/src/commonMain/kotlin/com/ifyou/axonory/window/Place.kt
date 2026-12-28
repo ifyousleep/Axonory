@@ -42,7 +42,7 @@ data class Place(
     val pick: Pick? = null,
     /** The text of the file behind a card instead of the card. */
     val source: Boolean = false,
-    /** The way back when it is not the list: the file that a card was opened from, or what the trash covers. */
+    /** The file behind a card, the place under Trash, or the list to return to after leaving the Files root. */
     val from: Place? = null,
 ) {
     val project get() = when (route) {
@@ -57,15 +57,17 @@ data class Place(
     val whole get() = if (opensText) copy(source = pick != null) else this
 
     /** The same list without a row. */
-    val list get() = Place(route, from = from.takeIf { route == Route.Trash })
+    val list get() = Place(route, from = from.takeIf { route == Route.Trash || route is Route.Folder })
 
     /** One step back. Null leaves the app. The demo has no Inbox. */
     fun back(working: Boolean): Place? = when {
         source && !opensText -> copy(source = false)
+        route is Route.Folder && pick != null -> list
+        route is Route.Folder && route.path.isNotEmpty() -> copy(route = Route.Folder(Paths.parent(route.path)))
+        route is Route.Folder && !working -> null
         from != null -> from
         pick != null -> list
-        route is Route.Folder && route.path.isNotEmpty() -> Place(Route.Folder(Paths.parent(route.path)))
-        (route is Route.Folder && !working) || route == Route.Inbox -> null
+        route == Route.Inbox -> null
         project != null || route == Route.Loose -> Place(Route.Projects)
         else -> Place(Route.Inbox)
     }

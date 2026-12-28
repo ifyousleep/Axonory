@@ -795,6 +795,71 @@ class ScreenTest {
         assertTrue(editor.session.board!!.inbox.none { it.expected.noteId == id })
     }
 
+    private fun openFilesFromMenu() {
+        rule.onNodeWithContentDescription("Choose vault").performClick()
+        rule.waitForIdle()
+        tap("Files")
+        assertEquals(Area.FILES, editor.session.area)
+    }
+
+    @Config(sdk = [34])
+    @Test
+    fun filesFromProjectsReturnToProjectsOnSystemBack() {
+        openExample()
+        tap("Projects")
+        val projects = editor.session.place
+        openFilesFromMenu()
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertEquals(projects, editor.session.place)
+        rule.onNodeWithText("Garden").assertIsDisplayed()
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertEquals(Area.INBOX, editor.session.area)
+        openFilesFromMenu()
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertEquals(Area.INBOX, editor.session.area)
+    }
+
+    @Test fun filesFromProjectsKeepTheirOriginThroughEditorAndTrash() {
+        openExample()
+        tap("Projects")
+        val projects = editor.session.place
+        openFilesFromMenu()
+        rule.runOnIdle { editor.navigator.browse("Forest") }
+        settle()
+        val folderPlace = editor.session.place
+        rule.runOnIdle { editor.navigator.open("Forest/Plan.md") }
+        settle()
+        swipe()
+        rule.runOnIdle { back.dispatchOnBackCancelled() }
+        settle()
+        assertEquals("Forest/Plan.md", editor.notes.document?.id?.path)
+        swipe()
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertEquals(folderPlace, editor.session.place)
+        rule.runOnIdle { editor.navigator.openTrash() }
+        settle()
+        swipe()
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertEquals(folderPlace, editor.session.place)
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertEquals(Area.FILES, editor.session.area)
+        assertEquals("", editor.session.folder)
+        swipe()
+        rule.runOnIdle { back.dispatchOnBackCancelled() }
+        settle()
+        assertEquals(Area.FILES, editor.session.area)
+        swipe()
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertEquals(projects, editor.session.place)
+    }
+
     @Test fun trashBackCanBeCancelledThenReturnsToTheSameFolder() {
         openExample()
         rule.runOnIdle { editor.navigator.browse("Forest") }

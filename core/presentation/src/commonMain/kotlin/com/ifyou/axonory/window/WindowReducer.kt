@@ -61,11 +61,20 @@ private fun WindowState.shown(screen: Screen, stays: Boolean): WindowState {
     return next.placed(to).visited(to.route).let { if (hidden) it.copy(tag = null) else it }
 }
 
-private fun WindowState.placed(to: Place) = copy(
-    place = to,
-    chosen = to,
-    last = if (to.route in listOf(Route.Problems, Route.Trash, Route.Loose)) last else last + (to.route.area to to),
-)
+private fun WindowState.placed(destination: Place): WindowState {
+    // Folder and editor steps can supply a fresh Place. Keep the entry list for this visit only.
+    val to = when {
+        columns || destination.route !is Route.Folder || destination.from != null -> destination
+        place?.route == Route.Projects -> destination.copy(from = place)
+        place?.route is Route.Folder -> destination.copy(from = place.from)
+        else -> destination
+    }
+    return copy(
+        place = to,
+        chosen = to,
+        last = if (to.route in listOf(Route.Problems, Route.Trash, Route.Loose)) last else last + (to.route.area to to),
+    )
+}
 
 /** How a list was left decides how it opens again. */
 private fun WindowState.visited(route: Route) = when (route) {

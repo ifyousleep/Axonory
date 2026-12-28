@@ -72,7 +72,7 @@ internal class Reader(
             } else if (!lenient || route.path.isEmpty()) {
                 throw e
             } else {
-                return look(Place(Route.Folder("")), look)
+                return look(Place(Route.Folder(""), from = place.from), look)
             }
         }
         val openNote = (place.pick as? Pick.Note)?.let {

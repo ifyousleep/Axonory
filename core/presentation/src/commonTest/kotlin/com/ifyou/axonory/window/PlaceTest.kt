@@ -25,6 +25,15 @@ class PlaceTest {
         assertEquals(emptyList(), way(inbox))
     }
 
+    @Test fun filesReturnToProjectsOnlyAfterTheEditorAndAllFolders() {
+        val folder = Place(Route.Folder("Лес/Кедр"), from = projects)
+        val file = folder.copy(pick = Pick.Note("Лес/Кедр/а.md"))
+        assertEquals(
+            listOf(file, folder, Place(Route.Folder("Лес"), from = projects), Place(Route.Folder(""), from = projects), projects, inbox),
+            way(Place(Route.Project("Лес"), Pick.Card("a"), from = file)),
+        )
+    }
+
     @Test fun demoHasNoInboxToReturnTo() =
         assertEquals(listOf(Place(Route.Folder(""))), way(Place(Route.Folder(""), Pick.Note("а.md")), working = false))
 
