@@ -8,11 +8,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -32,6 +34,7 @@ import com.ifyou.axonory.ui.common.EmptyState
 import com.ifyou.axonory.ui.common.Heading
 import com.ifyou.axonory.ui.common.PriorityPicker
 import com.ifyou.axonory.views.Backlog
+import com.ifyou.axonory.views.BacklogRows
 import com.ifyou.axonory.views.TaskRow
 import com.ifyou.axonory.window.Altered
 
@@ -47,12 +50,19 @@ internal fun BacklogPage(
     altered: Altered? = null,
     /** False while the page goes away. */
     live: Boolean = true,
+    onTitleHidden: (Boolean) -> Unit = {},
 ) {
     val duplicate = remember(board) {
         (board.openTasks + board.doneTasks).map { it.note.displayTitle }
             .groupingBy { it }.eachCount().filterValues { it > 1 }.keys
     }
-    val place = rememberBacklogPlace(board, pending.keys)
+    val controls = rememberBacklogControls()
+    val result = remember(board, controls.filter) { BacklogRows(board, controls.filter) }
+    val groups = remember(result, controls.expanded) { result.groups(controls.expanded) }
+    val place = rememberBacklogPlace(board, result, groups, pending.keys)
+    LaunchedEffect(place.list) {
+        snapshotFlow { place.list.firstVisibleItemIndex > 0 }.collect { onTitleHidden(it) }
+    }
     val editable = live && (enabled || pending.isNotEmpty())
     var choosing by rememberSaveable { mutableStateOf<String?>(null) }
     choosing?.let { board.note(it) }?.let { note ->
@@ -72,8 +82,8 @@ internal fun BacklogPage(
             verticalArrangement = Arrangement.spacedBy(Space.joint),
         ) {
             projectHead(board, project, notes = false, enabled, actions)
-            fun group(keyPrefix: String, titleRes: Int, rows: List<TaskRow>) {
-                item(key = "/heading/$keyPrefix", contentType = "heading") { Heading("${stringResource(titleRes)} · ${rows.size}") }
+            if (result.showFilters) item(key = "/filters") { FilterBar(controls, result) }
+            fun tasks(rows: List<TaskRow>) {
                 itemsIndexed(rows, key = { _, row -> row.note.version.noteId }, contentType = { _, _ -> "task" }) { index, row ->
                     val note = row.note
                     val id = note.version.noteId
@@ -97,11 +107,20 @@ internal fun BacklogPage(
                     )
                 }
             }
-            group("open", R.string.projects_group_open, board.openTasks)
-            group("done", R.string.projects_group_done, board.doneTasks)
-            if (board.openTasks.isEmpty() && board.doneTasks.isEmpty()) {
+            for (group in groups) {
+                item(key = group.headingKey) {
+                    if (group.done) {
+                        DoneHeading("${stringResource(R.string.projects_group_done)} · ${group.count}", controls)
+                    } else {
+                        Heading("${stringResource(R.string.projects_group_open)} · ${group.count}")
+                    }
+                }
+                tasks(group.rows)
+            }
+            if (result.count == 0) {
                 item(key = "/empty", contentType = "empty") {
-                    EmptyState(R.drawable.projects, stringResource(R.string.projects_no_tasks))
+                    val message = if (result.filter.active) R.string.backlog_no_matches else R.string.projects_no_tasks
+                    EmptyState(R.drawable.projects, stringResource(message))
                 }
             }
             end()

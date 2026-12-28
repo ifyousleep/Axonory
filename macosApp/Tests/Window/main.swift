@@ -65,6 +65,7 @@ let scenarios: [(name: String, run: @MainActor () throws -> Void)] = [
     ("Removal", removalScenario),
     ("ProjectNotes", projectNotesScenario),
     ("LargeVault", largeVaultScenario),
+    ("Backlog", backlogScenario),
 ]
 for scenario in scenarios {
     try scenario.run()

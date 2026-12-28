@@ -96,7 +96,7 @@ struct Detail: View {
             switch editor.session.place?.route {
             case .inbox where !editor.session.lists.inbox.isEmpty:
                 ContentUnavailableView("Select an entry", systemImage: "tray")
-            case .project where editor.session.listed.map({ $0.openTasks.isEmpty && $0.doneTasks.isEmpty }) == false:
+            case .project where (editor.session.backlog?.rows.count ?? 0) > 0:
                 ContentUnavailableView("Select a task", systemImage: "checkmark.circle")
             case .notes, .loose: ContentUnavailableView("Select a note", systemImage: "doc.text")
             case .trash where editor.session.trash?.isEmpty == false:

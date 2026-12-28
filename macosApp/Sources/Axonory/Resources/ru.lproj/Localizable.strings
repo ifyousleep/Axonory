@@ -338,3 +338,11 @@
 "Change Filename" = "Изменить имя файла";
 "Choose Project" = "Выбрать проект";
 "The entry stays in Inbox. You return to its triage with this project chosen." = "Запись останется в Inbox. Вы вернётесь к её разбору, и этот проект будет выбран.";
+"All statuses" = "Все статусы";
+"All priorities" = "Все приоритеты";
+"Reset" = "Сбросить";
+"Reset filters" = "Сбросить фильтры";
+"Tasks: %d of %d" = "Задач: %d из %d";
+"No matching tasks" = "Нет задач с такими фильтрами";
+"Expanded" = "Развёрнуто";
+"Collapsed" = "Свёрнуто";

@@ -229,6 +229,12 @@
     <string name="backlog_priority_set">%1$s priority: %2$s</string>
     <string name="backlog_priority_cleared">Priority removed: %1$s</string>
     <string name="backlog_draft_locked">This task has unsaved changes. Open the task to save or discard them first.</string>
+    <string name="backlog_all">All</string>
+    <string name="backlog_reset">Reset</string>
+    <string name="backlog_count">Tasks · %1$d of %2$d</string>
+    <string name="backlog_expanded">Expanded</string>
+    <string name="backlog_collapsed">Collapsed</string>
+    <string name="backlog_no_matches">No tasks match these filters.</string>
     <string name="projects_no_tasks">No tasks here yet.</string>
     <string name="picker_empty">Create a project with a single description first.</string>
     <string name="picker_new_project">New project…</string>
