@@ -373,9 +373,10 @@ private final class Counter: Sendable {
         wanted.up = true
         queue.async {
             let sent = thought.value()
-            let ok = document.value.map {
-                self.worker.writes.checkpoint(document: $0, text: text, duringWrite: late)
-            } ?? true
+            let ok =
+                document.value.map {
+                    self.worker.writes.checkpoint(document: $0, text: text, duringWrite: late)
+                } ?? true
             DispatchQueue.main.async {
                 if !ok, version == self.generation { self.lose() }
                 completion(ok, sent)
