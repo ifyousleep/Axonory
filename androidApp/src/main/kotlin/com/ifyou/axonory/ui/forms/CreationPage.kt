@@ -211,8 +211,12 @@ internal fun CreationPage(
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Options(Priority.entries.map { it.token }, form.priority?.ordinal ?: -1, enabled) { index ->
-                        actions.edit { it.copy(priority = Priority.entries[index]) }
+                    Options(
+                        listOf(stringResource(R.string.priority_none_short)) + Priority.entries.map { it.token },
+                        (form.priority?.ordinal ?: -1) + 1,
+                        enabled,
+                    ) { index ->
+                        actions.edit { it.copy(priority = Priority.entries.getOrNull(index - 1)) }
                     }
                 }
                 if (isProject) {

@@ -8,7 +8,7 @@ import VaultCore
     rest(editor)
     precondition(editor.forms.form?.project == yard && !editor.forms.ready(editor.forms.form!))
     editor.forms.form!.title = "  Проверить / фонарь "
-    precondition(editor.forms.form!.path == "Двор — Проверить - фонарь.md" && !editor.forms.ready(editor.forms.form!))
+    precondition(editor.forms.form!.path == "Двор — Проверить - фонарь.md" && editor.forms.ready(editor.forms.form!))
     editor.forms.form!.priority = .medium
     editor.forms.form!.folder = Exact("Дом/Глубже")
     precondition(editor.forms.ready(editor.forms.form!))

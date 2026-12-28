@@ -116,11 +116,12 @@ struct CreateSheet: View {
     }
 
     private var priority: some View {
-        ValueRow(title: localized("Priority")) {
+        let choices: [Priority?] = [nil] + Priority.all
+        return ValueRow(title: localized("Priority")) {
             Segments(
-                label: localized("Priority"), titles: Priority.all.map(\.token),
-                selected: Priority.all.firstIndex { $0 == form.priority }
-            ) { editor.forms.form?.priority = Priority.all[$0] }
+                label: localized("Priority"), titles: choices.map { $0?.token ?? localized("None") },
+                selected: choices.firstIndex(of: form.priority)
+            ) { editor.forms.form?.priority = choices[$0] }
         }
     }
 
