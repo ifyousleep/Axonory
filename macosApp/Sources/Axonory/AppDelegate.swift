@@ -4,6 +4,7 @@ import VaultCore
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let editor = Editor()
+    private let termination = Termination()
     private var panel: CapturePanel?
     private var keyMonitor: Any?
 
@@ -24,13 +25,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidBecomeActive(_ notification: Notification) { editor.navigator.look() }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard editor.inbox.flush() || editor.inbox.leavesThought() else {
-            // Closing the window quits the app. Staying means that the window comes back under the panel.
-            if let window = vaultWindow, !window.isMiniaturized { window.makeKeyAndOrderFront(nil) }
-            return .terminateCancel
+        termination.request(editor) { sender.reply(toApplicationShouldTerminate: $0) }
+    }
+}
+
+@MainActor
+final class Termination {
+    private var pending = false
+    /// Build the operation on the main actor. Tests can hold it between the two durable writes.
+    var thoughtWrite: @MainActor (InboxController) -> () -> Bool = { $0.thoughtWrite() }
+
+    func request(_ editor: Editor, reply: @escaping @MainActor (Bool) -> Void) -> NSApplication.TerminateReply {
+        guard !pending else { return .terminateLater }
+        pending = true
+        PlainText.finish()
+        finish(editor) { allowed in
+            if !allowed {
+                self.pending = false
+                showWindow()
+            }
+            reply(allowed)
         }
-        if editor.writer.leave() { return .terminateNow }
-        showWindow()  // the text exists nowhere else
-        return .terminateCancel
+        return .terminateLater
+    }
+
+    private func finish(_ editor: Editor, reply: @escaping @MainActor (Bool) -> Void) {
+        let writer = editor.writer
+        if writer.busy {
+            writer.afterWrites { self.finish(editor, reply: reply) }
+            return
+        }
+        PlainText.finish()
+        let version = writer.generation
+        let text = editor.inbox.thought
+        let save = thoughtWrite(editor.inbox)
+        writer.leave(also: save) { saved, sent in
+            // A late keystroke or an Inbox capture invalidates the snapshot, even during a slow write.
+            PlainText.finish()
+            guard version == writer.generation, same(text, editor.inbox.thought) else {
+                self.finish(editor, reply: reply)
+                return
+            }
+            reply(saved && (sent || editor.inbox.leavesThought()))
+        }
     }
 }

@@ -111,16 +111,18 @@ typealias InboxHeld = StoreHolder<any InboxIntent, InboxState, any InboxLabel>
         composed(false)
     }
 
-    /// Synchronously writes the unsent thought draft for the active vault before quitting or switching vaults.
+    /// Snapshot on the main actor. Only the vault queue may run the returned operation.
+    func thoughtWrite() -> () -> Bool {
+        let blank = state.thought.blank
+        guard session.working else { return { blank } }
+        let text = state.thought.text
+        return { [window = session.window] in window.keepThought(text: text) || blank }
+    }
+
+    /// Switching vaults requires the old thought to be durable before the switch.
     func flush() -> Bool {
         PlainText.finish()
-        guard session.working else {
-            writer.drain()
-            return state.thought.blank
-        }
-        let text = state.thought.text
-        let ok = writer.flush { [window = session.window] in window.keepThought(text: text) }
-        return ok || state.thought.blank
+        return writer.flush(thoughtWrite())
     }
 
     /// Another vault was chosen. A thought typed after that stays in the panel.
