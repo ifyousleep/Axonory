@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -66,7 +68,9 @@ import com.ifyou.axonory.ui.projects.alteredText
 import com.ifyou.axonory.ui.trash.RemovalDialog
 import com.ifyou.axonory.ui.trash.TrashList
 import com.ifyou.axonory.ui.vault.AppearanceSection
+import com.ifyou.axonory.ui.vault.AreaAction
 import com.ifyou.axonory.ui.vault.AreaActions
+import com.ifyou.axonory.ui.vault.AreaBar
 import com.ifyou.axonory.ui.vault.FolderPage
 import com.ifyou.axonory.ui.vault.InboxPage
 import com.ifyou.axonory.ui.vault.NewVaultScreen
@@ -75,6 +79,7 @@ import com.ifyou.axonory.ui.vault.Welcome
 import com.ifyou.axonory.ui.vault.WelcomeActions
 import com.ifyou.axonory.vault.Item
 import com.ifyou.axonory.window.Altered
+import com.ifyou.axonory.window.Area
 import com.ifyou.axonory.window.Details
 import com.ifyou.axonory.window.Hindrance
 import com.ifyou.axonory.window.Page
@@ -101,12 +106,22 @@ fun FirstStepPreview() = PreviewPage { InboxPage(Samples.empty, null, enabled = 
 @PreviewTest
 @ThemePreviews
 @Composable
-fun InboxPreview() = PreviewPage { InboxPage(Samples.forest, null, enabled = true, AreaActions()) }
+fun InboxPreview() = PreviewPage {
+    Box {
+        InboxPage(Samples.forest, null, enabled = true, AreaActions())
+        AreaBar(Area.INBOX, Samples.forest.inbox.size, enabled = true, turn = {}, AreaAction("Write", R.drawable.capture) {})
+    }
+}
 
 @PreviewTest
 @ThemePreviews
 @Composable
-fun ProjectsPreview() = PreviewPage { ProjectsPage(Samples.forest, enabled = true, AreaActions()) }
+fun ProjectsPreview() = PreviewPage {
+    Box {
+        ProjectsPage(Samples.forest, enabled = true, AreaActions())
+        AreaBar(Area.PROJECTS, Samples.forest.inbox.size, enabled = true, turn = {}, AreaAction("Project", R.drawable.plus) {})
+    }
+}
 
 @PreviewTest
 @ThemePreviews
@@ -162,6 +177,7 @@ fun ReviewPreview() = PreviewPage {
         filled = true,
         complete = true,
         message = "",
+        left = 2,
     )
     ReviewPage(state, enabled = true, ReviewActions()) {}
 }
@@ -188,7 +204,7 @@ fun TaskCardPreview() = PreviewPage {
     TaskCard(
         requireNotNull(Samples.plan.projectTask),
         Samples.projects,
-        Details(Samples.plan.version.noteId, Samples.text, null),
+        Details(Samples.plan.version.noteId, Samples.text.substringAfter("\n\n"), null),
         pending = null,
         enabled = true,
         TaskActions(),
@@ -246,7 +262,7 @@ fun UnsavedTaskPreview() = PreviewPage {
     TaskCard(
         requireNotNull(Samples.plan.projectTask),
         Samples.projects,
-        Details(Samples.plan.version.noteId, Samples.text, Hindrance.DRAFT),
+        Details(Samples.plan.version.noteId, Samples.text.substringAfter("\n\n"), Hindrance.DRAFT),
         pending = null,
         enabled = true,
         TaskActions(),
@@ -341,7 +357,10 @@ fun RemovalPreview() = PreviewPage {
 @Composable
 fun AppearancePreview() = PreviewPage {
     val scope = rememberCoroutineScope()
-    AppearanceSection(remember { AppearancePreferences(DefaultPreferences, scope) })
+    // The section lies on a sheet, which has the colour of a card.
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        AppearanceSection(remember { AppearancePreferences(DefaultPreferences, scope) })
+    }
 }
 
 @PreviewTest
@@ -350,13 +369,14 @@ fun AppearancePreview() = PreviewPage {
 fun ComponentsPreview() = PreviewPage {
     Column(Modifier.padding(bottom = Space.l), verticalArrangement = Arrangement.spacedBy(Space.m)) {
         ScreenTopBar("Projects", enabled = true, back = {})
-        PageTitle("Inbox", count = 3)
+        PageTitle("Inbox", "3 entries wait for triage")
         Banner("File modified on disk", inset, tone = Tone.ATTENTION)
         Banner("Write failed", inset, tone = Tone.DANGER)
         Row(inset, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
             PriorityBadge(Priority.HIGH, "high priority")
             PriorityBadge(Priority.MEDIUM, "medium priority")
             PriorityBadge(Priority.LOW, "low priority")
+            PriorityBadge(null, "no priority")
             StatusPill("Draft saved", iconRes = R.drawable.write)
         }
         EmptyState(R.drawable.inbox, "Everything is triaged", subtitle = "Capture a new thought here.")

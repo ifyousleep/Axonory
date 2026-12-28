@@ -7,17 +7,16 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -31,12 +30,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Space
@@ -46,7 +49,7 @@ import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.LocalVisualBusy
-import com.ifyou.axonory.ui.common.AppIcon
+import com.ifyou.axonory.ui.common.BEHIND_FAB
 import com.ifyou.axonory.ui.common.CreateFab
 import com.ifyou.axonory.ui.common.MessageBanner
 import com.ifyou.axonory.ui.common.tint
@@ -79,7 +82,9 @@ internal fun VaultHome(
         return
     }
     var menu by rememberSaveable { mutableStateOf(false) }
-    if (menu) VaultMenu(editor, actions, appearance) { menu = false }
+    if (menu) VaultMenu(editor, actions) { menu = false }
+    var settings by rememberSaveable { mutableStateOf(false) }
+    if (settings && appearance != null) SettingsSheet(appearance) { settings = false }
     val managed = store is WorkingBrowser
     val area = editor.session.area
     val rail = !beside && currentWindowAdaptiveInfoV2().windowSizeClass
@@ -90,14 +95,23 @@ internal fun VaultHome(
         val alone = !beside || editor.notes.document == null
         Column(Modifier.weight(1f)) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.s),
+                Modifier.fillMaxWidth().padding(start = Space.s, end = Space.m, top = Space.xs, bottom = Space.xs),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Space.s),
+                horizontalArrangement = Arrangement.spacedBy(Space.xs),
             ) {
                 val vaultLabel = if (store is Demo) stringResource(R.string.vault_demo) else store.label
-                VaultButton(vaultLabel, enabled, Modifier.weight(1f)) { menu = true }
+                Box(Modifier.weight(1f)) { VaultButton(vaultLabel, enabled) { menu = true } }
                 if (managed && area != Area.INBOX && alone) {
                     CaptureButton(enabled, editor.inbox::startThought)
+                }
+                if (appearance != null) {
+                    IconButton({ settings = true }, enabled = enabled) {
+                        Icon(
+                            painterResource(R.drawable.settings),
+                            stringResource(R.string.settings_title),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
             // Outside the list, so that a scrolled list cannot hide it.
@@ -105,9 +119,7 @@ internal fun VaultHome(
                 MessageBanner(editor.message)
                 UnsavedNotice(editor.session.unsaved, enabled, editor.navigator::openText)
             }
-            // The bar below already stands above the system one.
-            val below = if (bar) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)) else Modifier
-            Box(Modifier.weight(1f).then(below)) {
+            Box(Modifier.weight(1f)) {
                 val activeFolder = if (area == Area.FILES) editor.session.folder else ""
                 AnimatedContent(
                     targetState = area to activeFolder,
@@ -118,10 +130,15 @@ internal fun VaultHome(
                         AreaScreen(editor, targetArea, targetFolder)
                     }
                 }
-                if (managed) AreaFab(editor, area)
-                PageInboxNotices(editor)
+                val action = if (managed) areaAction(editor, area) else null
+                if (bar) {
+                    AreaBar(area, editor.session.board?.inbox?.size ?: 0, enabled, editor.navigator::turn, action)
+                } else if (action != null) {
+                    CreateFab(action.label, action.icon, action.run)
+                }
+                // In large letters the bar is higher.
+                PageInboxNotices(editor, above = if (bar && LocalDensity.current.fontScale > 1.3f) BEHIND_FAB else 84.dp)
             }
-            if (bar) AreaBar(area, enabled, editor.navigator::turn)
         }
     }
 }
@@ -137,51 +154,47 @@ private fun welcomeActions(editor: Editor, actions: VaultActions) = WelcomeActio
 
 /** The first thing to add to each area. */
 @Composable
-private fun BoxScope.AreaFab(editor: Editor, area: Area) = when (area) {
-    Area.INBOX -> CreateFab(stringResource(R.string.inbox_write), R.drawable.write, editor.inbox::startThought)
+private fun areaAction(editor: Editor, area: Area): AreaAction? = when (area) {
+    Area.INBOX -> AreaAction(stringResource(R.string.inbox_write), R.drawable.capture, editor.inbox::startThought)
 
-    Area.PROJECTS -> if (editor.session.board != null) {
-        CreateFab(stringResource(R.string.projects_add_label)) {
-            if (!editor.busy) editor.forms.propose(FormKind.Project)
-        }
-    } else {
-        Unit
-    }
+    Area.PROJECTS -> AreaAction(stringResource(R.string.projects_add_label), R.drawable.plus) {
+        if (!editor.busy) editor.forms.propose(FormKind.Project)
+    }.takeIf { editor.session.board != null }
 
-    Area.FILES -> CreateFab(stringResource(R.string.notes_add_label)) {
+    Area.FILES -> AreaAction(stringResource(R.string.notes_add_label), R.drawable.plus) {
         if (!editor.busy) editor.forms.createNote()
     }
 }
 
-/** The open vault. It leads to the menu with all of them. */
+/** The open vault. It leads to the menu with all of them, and leaves the first look to the page. */
 @Composable
-private fun VaultButton(label: String, enabled: Boolean, modifier: Modifier, open: () -> Unit) {
+private fun VaultButton(label: String, enabled: Boolean, open: () -> Unit) {
     val spoken = stringResource(R.string.vault_choose_cd)
     Surface(
         onClick = open,
         enabled = enabled,
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        modifier = modifier.semantics {
+        shape = CircleShape,
+        color = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.semantics {
             role = Role.Button
             contentDescription = spoken
         },
     ) {
         Row(
-            Modifier.padding(horizontal = Space.m, vertical = Space.s),
+            Modifier.heightIn(min = 48.dp).padding(horizontal = Space.m),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.s),
         ) {
-            AppIcon(R.drawable.layers, tint = MaterialTheme.colorScheme.primary)
+            Icon(painterResource(R.drawable.layers), null, Modifier.size(20.dp), MaterialTheme.colorScheme.primary)
             Text(
                 label,
                 style = MaterialTheme.typography.titleSmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f, fill = false),
             )
-            AppIcon(R.drawable.expand, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(painterResource(R.drawable.expand), null, Modifier.size(16.dp))
         }
     }
 }

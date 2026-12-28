@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDefaults
 import androidx.compose.material3.SnackbarDuration
@@ -19,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Space
@@ -26,12 +28,13 @@ import com.ifyou.axonory.designsystem.aboveBar
 import com.ifyou.axonory.texts.filedText
 import com.ifyou.axonory.texts.returnedText
 import com.ifyou.axonory.ui.Editor
+import com.ifyou.axonory.ui.common.BriefNotice
 import com.ifyou.axonory.window.Relocated
 
 /** Keep the notice above the primary action on the page. */
 @Composable
-internal fun BoxScope.PageInboxNotices(editor: Editor) {
-    Box(Modifier.align(Alignment.BottomCenter).aboveBar().padding(bottom = 84.dp)) {
+internal fun BoxScope.PageInboxNotices(editor: Editor, above: Dp = 84.dp) {
+    Box(Modifier.align(Alignment.BottomCenter).aboveBar().padding(bottom = above)) {
         InboxNotices(editor, editor.session.captured)
     }
 }
@@ -60,7 +63,7 @@ private fun CaptureNotice(id: String, done: (open: Boolean) -> Unit) {
         val result = host.showSnackbar(message, action, duration = SnackbarDuration.Short)
         done(result == SnackbarResult.ActionPerformed)
     }
-    SnackbarHost(host)
+    SnackbarHost(host) { BriefNotice(it) }
 }
 
 @Composable
@@ -92,6 +95,7 @@ internal fun FiledSnackbar(message: String, undo: (() -> Unit)?, open: () -> Uni
             }
         },
         actionOnNewLine = undo != null,
+        shape = MaterialTheme.shapes.medium,
     ) { Text(message) }
 }
 
@@ -105,5 +109,5 @@ private fun ReturnedNotice(done: () -> Unit) {
         host.showSnackbar(message, duration = SnackbarDuration.Short)
         done()
     }
-    SnackbarHost(host)
+    SnackbarHost(host) { BriefNotice(it) }
 }

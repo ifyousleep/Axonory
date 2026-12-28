@@ -14,9 +14,11 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.BlockRow
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.path
+import com.ifyou.axonory.ui.common.AppIcon
 import com.ifyou.axonory.ui.common.inset
 import com.ifyou.axonory.ui.drafts.DraftBadge
 import com.ifyou.axonory.views.InboxRow
@@ -78,6 +80,7 @@ internal fun LazyListScope.inboxRows(
                 }
                 if (row.expected.noteId in drafts) DraftBadge()
             }
+            if (open != null) AppIcon(R.drawable.next, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

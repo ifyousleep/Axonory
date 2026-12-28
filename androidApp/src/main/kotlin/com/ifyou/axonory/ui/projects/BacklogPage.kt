@@ -3,7 +3,9 @@ package com.ifyou.axonory.ui.projects
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -31,7 +33,6 @@ import com.ifyou.axonory.texts.displayTitle
 import com.ifyou.axonory.ui.common.BEHIND_FAB
 import com.ifyou.axonory.ui.common.CreateFab
 import com.ifyou.axonory.ui.common.EmptyState
-import com.ifyou.axonory.ui.common.Heading
 import com.ifyou.axonory.ui.common.PriorityPicker
 import com.ifyou.axonory.views.Backlog
 import com.ifyou.axonory.views.BacklogRows
@@ -112,7 +113,8 @@ internal fun BacklogPage(
                     if (group.done) {
                         DoneHeading("${stringResource(R.string.projects_group_done)} · ${group.count}", controls)
                     } else {
-                        Heading("${stringResource(R.string.projects_group_open)} · ${group.count}")
+                        // The tab names and counts these tasks. The item keeps its place in the order of the keys.
+                        Spacer(Modifier.height(Space.xs))
                     }
                 }
                 tasks(group.rows)

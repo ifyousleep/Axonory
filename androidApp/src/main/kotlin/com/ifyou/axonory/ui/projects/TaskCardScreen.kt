@@ -3,7 +3,7 @@ package com.ifyou.axonory.ui.projects
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,12 +13,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,16 +35,12 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
 import com.ifyou.axonory.cards.PendingCard
 import com.ifyou.axonory.designsystem.Panel
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.attention
-import com.ifyou.axonory.designsystem.end
-import com.ifyou.axonory.designsystem.path
-import com.ifyou.axonory.designsystem.reading
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.knowledge.ProjectTask
@@ -58,9 +53,12 @@ import com.ifyou.axonory.ui.LocalVisualBusy
 import com.ifyou.axonory.ui.Unread
 import com.ifyou.axonory.ui.common.BottomAction
 import com.ifyou.axonory.ui.common.CardMenu
+import com.ifyou.axonory.ui.common.MarkdownText
 import com.ifyou.axonory.ui.common.MessageBanner
 import com.ifyou.axonory.ui.common.Picker
+import com.ifyou.axonory.ui.common.Pill
 import com.ifyou.axonory.ui.common.PriorityPicker
+import com.ifyou.axonory.ui.common.ProjectPlate
 import com.ifyou.axonory.ui.common.ScreenTopBar
 import com.ifyou.axonory.ui.common.captionRes
 import com.ifyou.axonory.ui.common.content
@@ -74,7 +72,7 @@ import com.ifyou.axonory.window.Details
 import com.ifyou.axonory.window.Hindrance
 
 @Composable
-internal fun TaskCardScreen(editor: Editor, projectName: String, noteId: String) {
+internal fun TaskCardScreen(editor: Editor, noteId: String) {
     val board = editor.session.board
     val task = editor.session.task?.projectTask?.takeIf { it.note.version.noteId == noteId }
         ?: board?.note(noteId)?.projectTask
@@ -86,7 +84,8 @@ internal fun TaskCardScreen(editor: Editor, projectName: String, noteId: String)
     if (current != null) hasShown[0] = true
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(
-            projectName,
+            // The card names its project below.
+            "",
             enabled = enabled,
             heading = false,
             actions = {
@@ -198,90 +197,45 @@ internal fun TaskCard(
                 )
             }
 
-            // Each chip opens a choice, so it is a button and not a filter.
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                AssistChip(
-                    onClick = { field = Field.STATUS },
-                    enabled = editable,
-                    modifier = Modifier.semantics { if (statusPending) stateDescription = savingText },
-                    label = { Text(statusLabels.getValue(displayStatus)) },
-                    leadingIcon = {
-                        if (statusPending) {
-                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                        } else {
-                            Icon(
-                                painterResource(displayStatus.icon),
-                                null,
-                                Modifier.size(18.dp),
-                                if (editable) displayStatus.tint else LocalContentColor.current,
-                            )
-                        }
-                    },
-                )
-                val urgent = displayPriority == Priority.HIGH
-                AssistChip(
-                    onClick = { field = Field.PRIORITY },
-                    enabled = editable,
-                    modifier = Modifier.semantics { if (priorityPending) stateDescription = savingText },
-                    label = { Text(displayPriority?.token ?: stringResource(R.string.task_priority_unset)) },
-                    leadingIcon = {
-                        if (priorityPending) {
-                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                        } else {
-                            Icon(painterResource(R.drawable.flag), null, modifier = Modifier.size(16.dp))
-                        }
-                    },
-                    colors = if (urgent) {
-                        AssistChipDefaults.assistChipColors(
-                            containerColor = MaterialTheme.attention.container,
-                            labelColor = MaterialTheme.attention.onContainer,
-                            leadingIconContentColor = MaterialTheme.attention.onContainer,
-                        )
-                    } else {
-                        AssistChipDefaults.assistChipColors()
-                    },
-                    border = if (urgent) null else AssistChipDefaults.assistChipBorder(editable),
-                )
-                AssistChip(
-                    onClick = { field = Field.PROJECT },
-                    enabled = editable,
-                    modifier = Modifier.semantics { if (projectPending) stateDescription = savingText },
-                    label = { Text(displayProject) },
-                    leadingIcon = {
-                        if (projectPending) {
-                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                        } else {
-                            Icon(painterResource(R.drawable.projects), null, modifier = Modifier.size(16.dp))
-                        }
-                    },
-                )
+            // Each pill opens a choice, so it is a button and not a filter.
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                CardPill(statusLabels.getValue(displayStatus), statusPending, editable, { field = Field.STATUS }) {
+                    Icon(
+                        painterResource(displayStatus.icon),
+                        null,
+                        Modifier.size(20.dp),
+                        if (editable) displayStatus.tint else LocalContentColor.current,
+                    )
+                }
+                CardPill(
+                    displayPriority?.token ?: stringResource(R.string.task_priority_unset),
+                    priorityPending,
+                    editable,
+                    { field = Field.PRIORITY },
+                    urgent = displayPriority == Priority.HIGH,
+                ) { Icon(painterResource(R.drawable.flag), null, Modifier.size(18.dp)) }
+                CardPill(displayProject, projectPending, editable, { field = Field.PROJECT }) { ProjectPlate(displayProject, 24.dp) }
             }
 
             // The text with the way to the editor.
-            Panel(spacing = Arrangement.spacedBy(Space.m)) {
-                // Large letters put the button on a line of its own.
-                FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+            Panel(spacing = Arrangement.spacedBy(Space.s)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         stringResource(R.string.task_body_heading),
-                        Modifier.padding(end = Space.s),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        Modifier.weight(1f).semantics { heading() },
+                        style = MaterialTheme.typography.titleMedium,
                     )
-                    FilledTonalButton(
-                        actions.openFile,
-                        enabled = enabled,
-                        contentPadding = PaddingValues(horizontal = Space.m, vertical = Space.xs),
-                    ) {
-                        Text(stringResource(R.string.action_open_editor), style = MaterialTheme.typography.labelLarge)
+                    IconButton(actions.openFile, enabled = enabled) {
+                        Icon(
+                            painterResource(R.drawable.write),
+                            stringResource(R.string.action_open_editor),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
                     }
                 }
-                if (!details?.text.isNullOrEmpty()) {
-                    Text(
-                        details.text.trimEnd(),
-                        style = MaterialTheme.typography.reading,
-                        maxLines = 14,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                val text = details?.text.orEmpty()
+                if (text.isNotEmpty()) {
+                    MarkdownText(text)
                 } else {
                     Text(
                         stringResource(R.string.editor_placeholder),
@@ -290,13 +244,6 @@ internal fun TaskCard(
                     )
                 }
             }
-
-            Text(
-                note.path,
-                style = MaterialTheme.typography.path,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = Space.xs),
-            )
         }
         val done = displayStatus == TaskStatus.DONE
         BottomAction { wide ->
@@ -306,7 +253,7 @@ internal fun TaskCard(
                     CircularProgressIndicator(Modifier.size(16.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
                     Spacer(Modifier.width(Space.s))
                 }
-                Text(stringResource(if (done) R.string.task_reopen else R.string.task_close))
+                Text(stringResource(if (done) R.string.task_reopen else R.string.task_close), style = MaterialTheme.typography.titleMedium)
             }
             if (done) {
                 FilledTonalButton({ actions.status(note, TaskStatus.OPEN) }, buttonModifier, enabled = editable, content = label)
@@ -315,4 +262,26 @@ internal fun TaskCard(
             }
         }
     }
+}
+
+/** What the card says about the task. While a new value is written, a ring stands for its sign. */
+@Composable
+private fun CardPill(
+    text: String,
+    saving: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    urgent: Boolean = false,
+    sign: @Composable () -> Unit,
+) {
+    val spoken = stringResource(R.string.task_saving)
+    Pill(
+        text,
+        onClick,
+        Modifier.semantics { if (saving) stateDescription = spoken },
+        enabled,
+        if (urgent) MaterialTheme.attention.container else MaterialTheme.colorScheme.surfaceContainerLow,
+        if (urgent) MaterialTheme.attention.onContainer else MaterialTheme.colorScheme.onSurface,
+        leading = { if (saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else sign() },
+    )
 }

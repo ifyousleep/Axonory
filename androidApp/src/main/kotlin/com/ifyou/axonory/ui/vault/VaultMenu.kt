@@ -29,7 +29,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Space
-import com.ifyou.axonory.files.AppearancePreferences
 import com.ifyou.axonory.files.Demo
 import com.ifyou.axonory.files.FolderLink
 import com.ifyou.axonory.ui.Editor
@@ -43,7 +42,7 @@ import com.ifyou.axonory.window.Area
 /** The vaults of this device and what can be done with the open one. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun VaultMenu(editor: Editor, actions: VaultActions, appearance: AppearancePreferences?, close: () -> Unit) = ModalBottomSheet(
+internal fun VaultMenu(editor: Editor, actions: VaultActions, close: () -> Unit) = ModalBottomSheet(
     onDismissRequest = close,
     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)),
@@ -82,12 +81,6 @@ internal fun VaultMenu(editor: Editor, actions: VaultActions, appearance: Appear
                 import = then(actions.import),
             )
         }
-        if (appearance != null) {
-            item(key = "/appearance", contentType = "appearance") {
-                HorizontalDivider(Modifier.padding(vertical = Space.xs), color = MaterialTheme.colorScheme.outlineVariant)
-                AppearanceSection(appearance)
-            }
-        }
     }
 }
 
@@ -96,9 +89,7 @@ private fun OpenVault(label: String, copy: (() -> Unit)?, files: () -> Unit, tra
     Heading(label)
     Choice(R.drawable.folder, stringResource(R.string.area_files), stringResource(R.string.vault_files_desc), action = files)
     Choice(R.drawable.trash, stringResource(R.string.vault_trash), stringResource(R.string.vault_trash_desc), action = trash)
-    if (copy !=
-        null
-    ) {
+    if (copy != null) {
         Choice(R.drawable.up, stringResource(R.string.vault_save_copy), stringResource(R.string.vault_save_copy_desc), action = copy)
     }
     Choice(R.drawable.up, stringResource(R.string.vault_export), stringResource(R.string.vault_export_desc), action = export)

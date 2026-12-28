@@ -12,8 +12,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -31,6 +29,8 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.ifyou.axonory.R
+import com.ifyou.axonory.designsystem.ChoiceField
+import com.ifyou.axonory.designsystem.Field
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.aboveBar
 import com.ifyou.axonory.designsystem.pathKeyboard
@@ -46,6 +46,7 @@ import com.ifyou.axonory.ui.common.ConfirmLeave
 import com.ifyou.axonory.ui.common.Notice
 import com.ifyou.axonory.ui.common.Options
 import com.ifyou.axonory.ui.common.Picker
+import com.ifyou.axonory.ui.common.ProjectPlate
 import com.ifyou.axonory.ui.common.ScreenTopBar
 import com.ifyou.axonory.ui.common.Tone
 import com.ifyou.axonory.ui.common.inset
@@ -105,6 +106,7 @@ internal fun CreationPage(
                             else -> R.string.form_open_project
                         },
                     ),
+                    style = MaterialTheme.typography.titleMedium,
                 )
             }
         } else {
@@ -120,6 +122,7 @@ internal fun CreationPage(
                             else -> R.string.form_create_project
                         },
                     ),
+                    style = MaterialTheme.typography.titleMedium,
                 )
             }
         }
@@ -148,9 +151,7 @@ internal fun CreationPage(
                     back = ::close,
                 )
             }
-            if (!compact &&
-                refused.isNotEmpty()
-            ) {
+            if (!compact && refused.isNotEmpty()) {
                 Box(Modifier.fillMaxWidth().heightIn(max = 112.dp).verticalScroll(rememberScrollState())) {
                     Banner(refused, inset.padding(vertical = Space.s), Tone.DANGER)
                 }
@@ -164,13 +165,14 @@ internal fun CreationPage(
                     if (refused.isNotEmpty()) Text(refused, color = MaterialTheme.colorScheme.error)
                 }
                 if (task || note) {
-                    OutlinedButton({ if (writable) choose = true }, Modifier.fillMaxWidth(), enabled && receivers.isNotEmpty()) {
-                        Text(
-                            stringResource(R.string.inbox_project_prefix, form.project ?: stringResource(R.string.inbox_select_project)),
-                            Modifier.weight(1f),
-                        )
-                        AppIcon(R.drawable.expand)
-                    }
+                    ChoiceField(
+                        stringResource(R.string.task_project_label),
+                        form.project ?: stringResource(R.string.inbox_select_project),
+                        { if (writable) choose = true },
+                        Modifier.fillMaxWidth(),
+                        enabled && receivers.isNotEmpty(),
+                        leading = form.project?.let { { ProjectPlate(it, 36.dp) } },
+                    ) { AppIcon(R.drawable.expand, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                     flaws.project?.let {
                         Text(
                             stringResource(if (it == ProjectFlaw.CLOSED) R.string.form_project_closed else R.string.form_project_missing),
@@ -178,18 +180,15 @@ internal fun CreationPage(
                         )
                     }
                 }
-                OutlinedTextField(
+                Field(
                     form.title,
                     { text -> actions.edit { it.copy(title = text) } },
-                    Modifier.fillMaxWidth(),
+                    stringResource(if (task || note) R.string.inbox_title_label else R.string.vault_name_label),
                     enabled = enabled,
                     readOnly = !writable,
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.medium,
-                    keyboardOptions = proseKeyboard,
-                    label = { Text(stringResource(if (task || note) R.string.inbox_title_label else R.string.vault_name_label)) },
+                    hint = flaws.title?.text,
                     isError = flaws.title != null,
-                    supportingText = flaws.title?.let { { Text(it.text) } },
+                    keyboardOptions = proseKeyboard,
                 )
                 if (task) {
                     Text(
@@ -201,18 +200,15 @@ internal fun CreationPage(
                         actions.edit { it.copy(priority = Priority.entries[index]) }
                     }
                 }
-                OutlinedTextField(
+                Field(
                     form.name,
                     { text -> actions.edit { it.copy(custom = text) } },
-                    Modifier.fillMaxWidth(),
+                    stringResource(R.string.form_path_label),
                     enabled = enabled,
                     readOnly = !writable,
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.medium,
-                    keyboardOptions = pathKeyboard,
-                    label = { Text(stringResource(R.string.form_path_label)) },
+                    hint = flaws.file?.text,
                     isError = flaws.file != null,
-                    supportingText = flaws.file?.let { { Text(it.text) } },
+                    keyboardOptions = pathKeyboard,
                 )
                 if (compact) submit(Modifier)
                 Notice(

@@ -173,7 +173,6 @@
     <string name="inbox_make_note">Сделать заметкой</string>
     <string name="inbox_kind_task">Задача</string>
     <string name="inbox_kind_note">Заметка</string>
-    <string name="inbox_project_prefix">Проект · %1$s</string>
     <string name="inbox_select_project">Выберите проект</string>
     <string name="inbox_create_project_first">Запись попадает в проект. Создайте его и вернитесь к этой записи.</string>
     <string name="inbox_title_label">Заголовок</string>
@@ -181,6 +180,8 @@
     <string name="inbox_priority_label">Приоритет</string>
     <string name="inbox_filename_label">Имя файла</string>
     <string name="inbox_filename_change">Изменить имя файла</string>
+    <string name="action_change">Изменить</string>
+    <string name="inbox_more">Ещё %1$d</string>
     <string name="inbox_triage_footer">Запись уйдёт из Inbox. Её текст сохранится.</string>
 
     <!-- Projects & Tasks -->
@@ -192,6 +193,7 @@
     <string name="priority_medium">Средний</string>
     <string name="priority_low">Низкий</string>
     <string name="priority_none">Без приоритета</string>
+    <string name="priority_none_short">Нет</string>
     <string name="priority_high_spoken">высокий приоритет</string>
     <string name="priority_medium_spoken">средний приоритет</string>
     <string name="priority_low_spoken">низкий приоритет</string>
@@ -219,7 +221,6 @@
     <string name="projects_assign_cd">Назначить проект для «%1$s»</string>
     <string name="projects_picker_for">Проект для «%1$s»</string>
     <string name="projects_open_task_cd">Открыть задачу</string>
-    <string name="projects_group_open">Открытые</string>
     <string name="projects_group_done">Готово</string>
     <string name="backlog_close_cd">Закрыть задачу: %1$s</string>
     <string name="backlog_reopen_cd">Вернуть в открытые: %1$s</string>
@@ -244,7 +245,7 @@
     <string name="task_project_label">Проект</string>
     <string name="task_draft_locked">У задачи есть несохранённая правка. Сохраните или отмените её, чтобы менять статус, приоритет и проект.</string>
     <string name="task_conflict_locked">Файл изменён на диске, а у задачи есть несохранённая правка. Выберите версию в редакторе.</string>
-    <string name="task_body_heading">Текст карточки</string>
+    <string name="task_body_heading">Описание</string>
     <string name="task_saving">Сохранение…</string>
     <string name="task_reopen">Вернуть в открытые</string>
     <string name="task_close">Закрыть задачу</string>
@@ -269,7 +270,7 @@
     <string name="form_create_project">Создать проект</string>
     <string name="form_project_closed">Проект не принимает новые записи. Проверьте, что описание у него одно.</string>
     <string name="form_project_missing">Сначала создайте проект с описанием.</string>
-    <string name="form_task_footer">Задача появится в группе «Открытые».</string>
+    <string name="form_task_footer">Задача появится в бэклоге проекта.</string>
     <string name="form_note_footer">Заметка откроется в редакторе. Папка должна существовать.</string>
     <string name="form_project_assign_footer">Этот файл станет описанием проекта. Выбранная заметка сразу попадёт в него, её файл останется на месте.</string>
     <string name="form_project_entry_footer">Этот файл станет описанием проекта. Запись останется в Inbox, и вы вернётесь к её разбору.</string>
@@ -295,6 +296,7 @@
 
     <!-- Appearance -->
     <string name="appearance_heading">Внешний вид</string>
+    <string name="settings_title">Настройки</string>
     <string name="appearance_theme_label">Тема</string>
     <string name="appearance_theme_system">Системная</string>
     <string name="appearance_theme_light">Светлая</string>

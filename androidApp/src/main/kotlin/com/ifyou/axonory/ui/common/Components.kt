@@ -4,15 +4,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -20,15 +24,12 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,30 +43,37 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
+import com.ifyou.axonory.designsystem.ProjectPlate
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.aboveBar
 import com.ifyou.axonory.designsystem.attention
+import com.ifyou.axonory.designsystem.projectTints
 import com.ifyou.axonory.knowledge.Priority
+import com.ifyou.axonory.views.projectShade
 
 internal val inset = Modifier.padding(horizontal = Space.l)
 
 /** The end of a list under a floating button, so that the button never covers the last row. */
-internal val BEHIND_FAB = 104.dp
+internal val BEHIND_FAB = 120.dp
 
 @Composable
 internal fun AppIcon(id: Int, tint: Color = LocalContentColor.current) = Icon(painterResource(id), contentDescription = null, tint = tint)
@@ -162,10 +170,15 @@ internal fun StatusPill(
 
 @Composable
 internal fun PriorityBadge(priority: Priority?, spoken: String, modifier: Modifier = Modifier) {
+    if (priority == null) {
+        // Nothing has been said, so the place of the badge stays quiet.
+        Icon(painterResource(R.drawable.flag), spoken, modifier.size(20.dp), MaterialTheme.colorScheme.outline)
+        return
+    }
     val (bg, fg) = when (priority) {
         Priority.HIGH -> MaterialTheme.attention.container to MaterialTheme.attention.onContainer
         Priority.MEDIUM -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
-        Priority.LOW, null -> MaterialTheme.colorScheme.surfaceContainerHigh to MaterialTheme.colorScheme.onSurfaceVariant
+        Priority.LOW -> MaterialTheme.colorScheme.surfaceContainerHigh to MaterialTheme.colorScheme.onSurfaceVariant
     }
     Surface(
         modifier = modifier.semantics { contentDescription = spoken },
@@ -174,7 +187,7 @@ internal fun PriorityBadge(priority: Priority?, spoken: String, modifier: Modifi
         contentColor = fg,
     ) {
         Text(
-            priority?.token ?: "—",
+            priority.token,
             modifier = Modifier.padding(horizontal = Space.s, vertical = 3.dp),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
@@ -182,23 +195,13 @@ internal fun PriorityBadge(priority: Priority?, spoken: String, modifier: Modifi
     }
 }
 
-/** The name of a page above its list, with the number of rows if it is known. */
+/** The name of a page above its list, with what the list comes to. */
 @Composable
-internal fun PageTitle(value: String, count: Int? = null) {
-    Row(
-        inset.padding(top = Space.s, bottom = Space.m),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Space.m),
-    ) {
-        Text(value, Modifier.weight(1f, fill = false).semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
-        if (count != null) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            ) {
-                Text(count.toString(), Modifier.padding(horizontal = 10.dp, vertical = 2.dp), style = MaterialTheme.typography.labelLarge)
-            }
+internal fun PageTitle(value: String, summary: String? = null) {
+    Column(inset.padding(start = Space.xs, end = Space.xs, top = Space.s, bottom = Space.l), Arrangement.spacedBy(Space.xs)) {
+        Text(value, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+        if (summary != null) {
+            Text(summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -216,11 +219,8 @@ internal fun RowScope.RowText(title: String, caption: String?, lines: Int = Int.
 /** The main action of a form or a card. It stays below the text and above the system bar. */
 @Composable
 internal fun BottomAction(content: @Composable (Modifier) -> Unit) {
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-    Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Box(Modifier.fillMaxWidth().aboveBar().padding(horizontal = Space.l, vertical = Space.s), Alignment.Center) {
-            content(Modifier.widthIn(max = 420.dp).fillMaxWidth().heightIn(min = 48.dp))
-        }
+    Box(Modifier.fillMaxWidth().aboveBar().padding(horizontal = Space.l, vertical = Space.m), Alignment.Center) {
+        content(Modifier.widthIn(max = 420.dp).fillMaxWidth().heightIn(min = 56.dp))
     }
 }
 
@@ -306,11 +306,24 @@ internal fun BoxScope.CreateFab(label: String, icon: Int = R.drawable.plus, acti
 
 /** A menu in a title bar, so that a deletion always takes two steps before its question. */
 @Composable
-internal fun CardMenu(label: String, enabled: Boolean, reveal: () -> Unit, removable: Boolean = true, delete: () -> Unit) {
+internal fun CardMenu(
+    label: String,
+    enabled: Boolean,
+    reveal: () -> Unit,
+    removable: Boolean = true,
+    edit: (() -> Unit)? = null,
+    delete: () -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton({ open = true }, enabled = enabled) { Icon(painterResource(R.drawable.more), stringResource(R.string.action_actions)) }
-        DropdownMenu(open, { open = false }) {
+        DropdownMenu(open, { open = false }, shape = MaterialTheme.shapes.medium) {
+            if (edit != null) {
+                DropdownMenuItem({ Text(stringResource(R.string.action_open_file)) }, {
+                    open = false
+                    edit()
+                }, leadingIcon = { AppIcon(R.drawable.write) })
+            }
             DropdownMenuItem({ Text(stringResource(R.string.action_reveal_in_files)) }, {
                 open = false
                 reveal()
@@ -323,25 +336,108 @@ internal fun CardMenu(label: String, enabled: Boolean, reveal: () -> Unit, remov
     }
 }
 
+/** One choice out of a few. In large letters the choices stand one under another. */
 @Composable
-internal fun Options(labels: List<String>, index: Int, enabled: Boolean, select: (Int) -> Unit) {
-    if (LocalDensity.current.fontScale > 1.3f) {
-        labels.forEachIndexed { i, label ->
-            FilterChip(index == i, { select(i) }, { Text(label) }, Modifier.fillMaxWidth(), enabled)
-        }
-    } else {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            labels.forEachIndexed { i, label ->
-                SegmentedButton(
-                    index == i,
-                    { select(i) },
-                    SegmentedButtonDefaults.itemShape(i, labels.size),
-                    enabled = enabled,
-                ) { Text(label) }
+internal fun Options(
+    labels: List<String>,
+    index: Int,
+    enabled: Boolean,
+    /** What the choices are, for TalkBack. */
+    role: Role = Role.RadioButton,
+    /** The choices lie on the ground. A sheet has the colour of a card, so there they need another one. */
+    color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    select: (Int) -> Unit,
+) {
+    val outer = MaterialTheme.shapes.large.topStart
+    val joint = MaterialTheme.shapes.extraSmall.topStart
+    val stacked = LocalDensity.current.fontScale > 1.3f && role != Role.Tab
+    val choice = @Composable { i: Int, modifier: Modifier ->
+        val chosen = i == index
+        val start = if (chosen || i == 0) outer else joint
+        val end = if (chosen || i == labels.lastIndex) outer else joint
+        Surface(
+            selected = chosen,
+            onClick = { select(i) },
+            modifier = modifier.heightIn(min = 48.dp).semantics { this.role = role },
+            enabled = enabled,
+            shape = MaterialTheme.shapes.large.copy(
+                topStart = start,
+                topEnd = if (stacked) start else end,
+                bottomStart = if (stacked) end else start,
+                bottomEnd = end,
+            ),
+            color = if (chosen) MaterialTheme.colorScheme.secondaryContainer else color,
+            contentColor = with(MaterialTheme.colorScheme) { if (chosen) onSecondaryContainer else onSurface },
+        ) {
+            Row(
+                Modifier.padding(horizontal = Space.s, vertical = Space.m).alpha(if (enabled) 1f else DISABLED),
+                Arrangement.spacedBy(Space.xs, Alignment.CenterHorizontally),
+                Alignment.CenterVertically,
+            ) {
+                // Tabs are told apart by what lies below them.
+                if (chosen && role != Role.Tab) Icon(painterResource(R.drawable.check), null, Modifier.size(18.dp))
+                Text(labels[i], style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
             }
         }
     }
+    if (stacked) {
+        Column(Modifier.fillMaxWidth().selectableGroup(), Arrangement.spacedBy(Space.joint)) {
+            labels.indices.forEach { choice(it, Modifier.fillMaxWidth()) }
+        }
+    } else {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup(), Arrangement.spacedBy(Space.joint)) {
+            labels.indices.forEach { choice(it, Modifier.weight(1f).fillMaxHeight()) }
+        }
+    }
 }
+
+/** The dimming of Material for what cannot be used now. */
+private const val DISABLED = 0.38f
+
+/** A small choice that stands in a row with others. It is filled, so it needs no border. */
+@Composable
+internal fun Pill(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: Int? = null,
+) {
+    Surface(onClick, modifier.semantics { role = Role.Button }, enabled, CircleShape, color, contentColor) {
+        Row(
+            Modifier.heightIn(min = 40.dp).padding(horizontal = 14.dp, vertical = Space.xs).alpha(if (enabled) 1f else DISABLED),
+            Arrangement.spacedBy(Space.s),
+            Alignment.CenterVertically,
+        ) {
+            leading?.invoke()
+            Text(text, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelLarge)
+            if (trailing != null) Icon(painterResource(trailing), null, Modifier.size(16.dp))
+        }
+    }
+}
+
+/** A pill that is on or off. */
+@Composable
+internal fun ChoicePill(text: String, chosen: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, trailing: Int? = null) = Pill(
+    text,
+    onClick,
+    modifier,
+    color = with(MaterialTheme.colorScheme) { if (chosen) secondaryContainer else surfaceContainerLow },
+    contentColor = with(MaterialTheme.colorScheme) { if (chosen) onSecondaryContainer else onSurface },
+    trailing = trailing,
+)
+
+/** The plate of a project in the tint that it has everywhere. */
+@Composable
+internal fun ProjectPlate(project: String, size: Dp = 44.dp) =
+    ProjectPlate(project, projectShade(project, MaterialTheme.projectTints.size), size = size)
+
+/** A short message above the page, in the shape of the other messages. */
+@Composable
+internal fun BriefNotice(data: SnackbarData) = Snackbar(data, shape = MaterialTheme.shapes.medium)
 
 @Composable
 internal fun ConfirmLeave(text: String, stay: () -> Unit, leave: () -> Unit) {

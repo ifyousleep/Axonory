@@ -10,7 +10,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,15 +22,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.ifyou.axonory.R
+import com.ifyou.axonory.designsystem.Field
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.aboveBar
 import com.ifyou.axonory.designsystem.pathKeyboard
@@ -79,17 +76,14 @@ internal fun PathPage(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(Space.l),
             verticalArrangement = Arrangement.spacedBy(Space.l),
         ) {
-            OutlinedTextField(
+            Field(
                 state.path,
                 type,
-                Modifier.fillMaxWidth().focusRequester(focus),
+                stringResource(R.string.form_path_label),
+                Modifier.focusRequester(focus),
                 readOnly = !writable,
-                label = {
-                    Text(stringResource(R.string.form_path_label))
-                },
-                isError = problem != null, singleLine = true,
-                shape = MaterialTheme.shapes.medium,
-                supportingText = problem?.let { { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) } },
+                hint = problem,
+                isError = problem != null,
                 keyboardOptions = pathKeyboard.copy(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { actions.submit() }),
             )

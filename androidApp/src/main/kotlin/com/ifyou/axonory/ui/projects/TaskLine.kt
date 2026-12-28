@@ -100,11 +100,16 @@ internal fun TaskLine(
                 style = MaterialTheme.typography.titleMedium,
                 color = if (status == TaskStatus.DONE) quiet else MaterialTheme.colorScheme.onSurface,
             )
-            Text(
-                stringResource(status.captionRes) + if (twin) " · " + note.path else "",
-                style = MaterialTheme.typography.bodySmall,
-                color = if (status == TaskStatus.BLOCKED) status.tint else quiet,
-            )
+            // An open and a closed task are told by the glyph and by their place. The glyph speaks its status aloud.
+            val state = if (status == TaskStatus.ACTIVE || status == TaskStatus.BLOCKED) stringResource(status.captionRes) else null
+            val detail = listOfNotNull(state, note.path.takeIf { twin }).joinToString(" · ")
+            if (detail.isNotEmpty()) {
+                Text(
+                    detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (status == TaskStatus.BLOCKED) status.tint else quiet,
+                )
+            }
             if (draft) DraftBadge()
             if (large) priority()
         }

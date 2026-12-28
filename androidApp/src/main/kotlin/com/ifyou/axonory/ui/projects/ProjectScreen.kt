@@ -75,7 +75,8 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder, project: 
     if (current != null) hasShown[0] = true
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(
-            pinned ?: stringResource(R.string.area_projects),
+            // The page has its name below, until it scrolls away.
+            pinned.orEmpty(),
             enabled = enabled,
             heading = pinned != null,
             actions = {

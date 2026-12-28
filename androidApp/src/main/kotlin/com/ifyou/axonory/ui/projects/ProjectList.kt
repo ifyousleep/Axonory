@@ -18,6 +18,7 @@ import com.ifyou.axonory.texts.text
 import com.ifyou.axonory.ui.common.AppIcon
 import com.ifyou.axonory.ui.common.EmptyState
 import com.ifyou.axonory.ui.common.Heading
+import com.ifyou.axonory.ui.common.ProjectPlate
 import com.ifyou.axonory.ui.common.RowText
 import com.ifyou.axonory.ui.common.inset
 import com.ifyou.axonory.ui.common.tint
@@ -56,9 +57,7 @@ internal fun LazyListScope.projects(board: Backlog, groups: ProjectList, enabled
             val extent = board.extent(name).text
             val subtitle = prefix + if (prefix.isEmpty()) extent else extent.replaceFirstChar(Char::lowercase)
             BlockRow(index, names.size, inset, { open(name) }, enabled) {
-                IconPlate(accent = descriptions.isNotEmpty()) {
-                    AppIcon(if (descriptions.isEmpty()) R.drawable.folder else R.drawable.projects)
-                }
+                if (descriptions.isEmpty()) IconPlate(accent = false) { AppIcon(R.drawable.folder) } else ProjectPlate(name)
                 RowText(name, subtitle)
                 AppIcon(R.drawable.next, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
