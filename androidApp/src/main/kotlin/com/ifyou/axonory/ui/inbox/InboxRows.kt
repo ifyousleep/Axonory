@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,24 +46,28 @@ internal fun LazyListScope.inboxRows(
     emptyLabel: String,
     triageLabel: String,
     drafts: Set<String> = emptySet(),
+    current: String? = null,
     open: ((InboxRow) -> Unit)? = null,
 ) {
     val items = inbox.items
     itemsIndexed(items, key = { _, item -> item.row.expected.noteId }, contentType = { _, _ -> "inbox" }) { i, item ->
         val row = item.row
+        val active = row.expected.noteId == current
         val title = item.preview.first.ifEmpty { emptyLabel }
         val rest = item.preview.rest
         val target = if (open == null) {
             inset
         } else {
             inset.semantics {
+                if (active) selected = true
                 role = Role.Button
                 onClick(label = triageLabel, action = null)
             }
         }
         // The text has no plate before it, so it starts further from the round corner.
         val padding = PaddingValues(start = 20.dp, end = Space.l, top = 14.dp, bottom = 14.dp)
-        BlockRow(i, items.size, target, open?.let { { it(row) } }, enabled, padding = padding) {
+        val color = if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
+        BlockRow(i, items.size, target, open?.let { { it(row) } }, enabled, color, padding = padding) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 if (rest.isNotEmpty()) {

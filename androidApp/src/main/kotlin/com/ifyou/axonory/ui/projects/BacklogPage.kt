@@ -49,6 +49,7 @@ internal fun BacklogPage(
     altered: Altered? = null,
     /** False while the page goes away. */
     live: Boolean = true,
+    current: String? = null,
     onTitleHidden: (Boolean) -> Unit = {},
 ) {
     val duplicate = remember(board) {
@@ -101,6 +102,7 @@ internal fun BacklogPage(
                             prioritize = { change(note) { choosing = id } },
                         ),
                         focus = place.focused(id),
+                        active = current == id,
                     )
                 }
             }

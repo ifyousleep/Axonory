@@ -24,6 +24,7 @@ import com.ifyou.axonory.knowledge.TaskStatus
 import com.ifyou.axonory.trash.TrashIntent
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.Lasting
+import com.ifyou.axonory.ui.LocalListPane
 import com.ifyou.axonory.ui.LocalVisualBusy
 import com.ifyou.axonory.ui.Unread
 import com.ifyou.axonory.ui.common.CardMenu
@@ -70,11 +71,12 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder, project: 
     val current = board?.takeIf { project == null || it.project == project }?.let { ProjectViewState(it, showNotes) }
     val isActive = if (project == null) place?.route == Route.Loose else place?.project == project
     var titleHidden by remember(lists, project) { mutableStateOf(false) }
+    val paired = LocalListPane.current
     val pinned = (project ?: stringResource(R.string.projects_loose_title)).takeIf { titleHidden && current != null }
     val hasShown = remember(project) { BooleanArray(1) }
     if (current != null) hasShown[0] = true
     Column(Modifier.fillMaxSize()) {
-        ScreenTopBar(
+        if (!paired) ScreenTopBar(
             // The page has its name below, until it scrolls away.
             pinned.orEmpty(),
             enabled = enabled,
@@ -92,7 +94,7 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder, project: 
             },
             back = navigator::back,
         )
-        MessageBanner(editor.message)
+        if (!paired) MessageBanner(editor.message)
         if (current != null || (!isActive && hasShown[0])) {
             Lasting(current) { state, live ->
                 val interactive = enabled && live
@@ -119,6 +121,7 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder, project: 
                                     editor.projects.pending,
                                     editor.session.altered,
                                     live,
+                                    current = if (paired) place?.card else null,
                                     onTitleHidden = { titleHidden = it },
                                 )
                             }
