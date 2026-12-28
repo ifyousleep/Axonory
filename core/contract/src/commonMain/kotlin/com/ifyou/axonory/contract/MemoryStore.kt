@@ -103,10 +103,11 @@ class MemoryStore : NoteStore {
         }
     }
 
-    override fun change(note: KnowledgeNote, fields: Map<NoteField, String>): Written {
+    override fun change(note: KnowledgeNote, fields: Map<NoteField, String?>): Written {
         refuse(note.path)?.let { return Written(it) }
         val old = notes[note.version.noteId]?.takeIf { it.version == note.version } ?: return Written(Status.CONFLICT)
-        val values = old.properties.mapValues { (it.value as Property.Scalar).value } + fields.mapKeys { it.key.key }
+        val values = old.properties.mapValues { (it.value as Property.Scalar).value }.toMutableMap()
+        for ((field, value) in fields) if (value == null) values -= field.key else values[field.key] = value
         previous[old.version.noteId] = old
         return put(note.version.noteId, note.path, values, old.inboxPreview, old.lead)
     }
@@ -122,7 +123,7 @@ class MemoryStore : NoteStore {
         return Written(Status.OK, old.copy(version = version(version.noteId, now.path)).also { notes[version.noteId] = it })
     }
 
-    override fun accepts(note: KnowledgeNote, fields: Map<NoteField, String>) = holds(note.version)
+    override fun accepts(note: KnowledgeNote, fields: Map<NoteField, String?>) = holds(note.version)
 
     override fun move(version: Version, path: String): Written {
         refuse(path)?.let { return Written(it) }

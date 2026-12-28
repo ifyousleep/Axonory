@@ -19,7 +19,8 @@ internal fun WindowState.reduce(seen: Seen): WindowState = when (seen) {
     is Seen.Wanted -> copy(wanted = seen.column)
     is Seen.Told -> copy(moved = seen.moved)
     is Seen.Captured -> copy(captured = seen.id)
-    Seen.Quiet -> copy(moved = null, captured = null)
+    is Seen.Changed -> copy(altered = seen.altered)
+    Seen.Quiet -> copy(moved = null, captured = null, altered = null)
     is Seen.Blamed -> copy(trouble = seen.blame)
     is Seen.Preferred -> copy(atNotes = if (seen.notes) atNotes + seen.project else atNotes - seen.project)
     Seen.Returned -> copy(origin = null)
@@ -28,6 +29,7 @@ internal fun WindowState.reduce(seen: Seen): WindowState = when (seen) {
 private fun WindowState.accepted(result: BoardResult) = copy(
     board = result.board,
     recent = recent?.takeIf { name -> result.board?.destinations?.any { it.project == name } != false },
+    altered = altered?.takeIf { result.board?.note(it.note.version.noteId)?.version == it.note.version },
     refusal = result.refusal,
     failure = result.takeIf { it.board == null && !it.pending },
     reading = if (result.pending) reading ?: Reading() else null,
@@ -47,6 +49,7 @@ private fun WindowState.shown(screen: Screen, stays: Boolean): WindowState {
     val turned = screen.place.route != place?.route
     val next = copy(
         moved = moved.takeUnless { turned },
+        altered = altered.takeUnless { turned },
         tag = tag.takeUnless { turned },
         trouble = trouble.takeIf { screen.place == place },
     ).took(screen)

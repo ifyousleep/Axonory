@@ -60,6 +60,7 @@ import com.ifyou.axonory.ui.common.BottomAction
 import com.ifyou.axonory.ui.common.CardMenu
 import com.ifyou.axonory.ui.common.MessageBanner
 import com.ifyou.axonory.ui.common.Picker
+import com.ifyou.axonory.ui.common.PriorityPicker
 import com.ifyou.axonory.ui.common.ScreenTopBar
 import com.ifyou.axonory.ui.common.captionRes
 import com.ifyou.axonory.ui.common.content
@@ -107,7 +108,7 @@ internal fun TaskCardScreen(editor: Editor, projectName: String, noteId: String)
                     keptTask,
                     keptBoard.receivers,
                     editor.session.details,
-                    editor.projects.pending?.takeIf { it.id == noteId },
+                    editor.projects.pending[noteId],
                     enabled = enabled && live,
                     actions = remember(editor) {
                         TaskActions(editor.projects::set, editor.projects::set, editor.projects::assign, navigator::openFile)
@@ -125,7 +126,7 @@ internal fun TaskCardScreen(editor: Editor, projectName: String, noteId: String)
 @Immutable
 internal class TaskActions(
     val status: (KnowledgeNote, TaskStatus) -> Unit = { _, _ -> },
-    val priority: (KnowledgeNote, Priority) -> Unit = { _, _ -> },
+    val priority: (KnowledgeNote, Priority?) -> Unit = { _, _ -> },
     val assign: (id: String, project: String) -> Unit = { _, _ -> },
     val openFile: () -> Unit = {},
 )
@@ -151,14 +152,13 @@ internal fun TaskCard(
     val priorityPending = pending?.priority != null
     val projectPending = pending?.project != null
     val displayStatus = pending?.status ?: status
-    val displayPriority = pending?.priority ?: note.priority
+    val displayPriority = note.shownPriority(pending)
     val displayProject = pending?.project ?: project
     val editable = !locked && (enabled || pending != null)
     val savingText = stringResource(R.string.task_saving)
     var field by remember(note.version.noteId) { mutableStateOf<Field?>(null) }
     val dismiss = { field = null }
     val statusLabels = TaskStatus.entries.associateWith { stringResource(it.captionRes) }
-    val priorityLabels = Priority.entries.associateWith { "${it.token} · ${stringResource(it.captionRes)}" }
     when (field) {
         Field.STATUS -> Picker(
             stringResource(R.string.task_status_label),
@@ -168,13 +168,7 @@ internal fun TaskCard(
             dismiss,
         ) { actions.status(note, it) }
 
-        Field.PRIORITY -> Picker(
-            stringResource(R.string.task_priority_label),
-            Priority.entries,
-            displayPriority,
-            { priorityLabels.getValue(it) },
-            dismiss,
-        ) { actions.priority(note, it) }
+        Field.PRIORITY -> PriorityPicker(displayPriority, dismiss) { actions.priority(note, it) }
 
         Field.PROJECT -> Picker(
             stringResource(R.string.task_project_label),

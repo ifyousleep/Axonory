@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** The outer corners of a block belong to its first and last rows. Between the rows the corners are small. */
@@ -37,7 +39,7 @@ internal fun blockShape(index: Int, count: Int): Shape {
 
 /**
  * One row of a list that reads as a single block. The list puts [Space.joint] between its rows.
- * Without [onClick] the row is not a target.
+ * Without [onClick] the row is not a target. A row with targets of its own inside gives them a smaller [padding].
  */
 @Composable
 public fun BlockRow(
@@ -47,13 +49,15 @@ public fun BlockRow(
     onClick: (() -> Unit)? = null,
     enabled: Boolean = true,
     color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    padding: PaddingValues = PaddingValues(horizontal = Space.l, vertical = Space.m),
+    spacing: Dp = Space.m,
     content: @Composable RowScope.() -> Unit,
 ) {
     val shape = blockShape(index, count)
     val row = @Composable {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = Space.l, vertical = Space.m),
-            horizontalArrangement = Arrangement.spacedBy(Space.m),
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(padding),
+            horizontalArrangement = Arrangement.spacedBy(spacing),
             verticalAlignment = Alignment.CenterVertically,
             content = content,
         )

@@ -40,6 +40,8 @@ internal sealed interface Seen {
 
     class Captured(val id: String) : Seen
 
+    class Changed(val altered: Altered) : Seen
+
     data object Quiet : Seen
 
     class Blamed(val blame: Blame?) : Seen

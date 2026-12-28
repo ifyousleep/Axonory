@@ -29,7 +29,7 @@ internal class ProjectController(private val session: Session) {
     /** The question which project a note belongs to. */
     val asking get() = held.state.asking
 
-    /** Unconfirmed edits shown immediately while the single writer commits them. */
+    /** Unconfirmed edits by the ids of their notes, shown immediately while the single writer commits them. */
     val pending get() = held.state.pending
 
     /** From the open note or from the list without projects. */
@@ -40,7 +40,10 @@ internal class ProjectController(private val session: Session) {
     fun end() = held.close()
 
     fun set(note: KnowledgeNote, status: TaskStatus) = held.send(CardIntent.Status(note, status))
-    fun set(note: KnowledgeNote, priority: Priority) = held.send(CardIntent.Urgency(note, priority))
+    fun set(note: KnowledgeNote, priority: Priority?) = held.send(CardIntent.Urgency(note, priority))
+
+    /** The last change that was made in a list. */
+    fun undo() = held.send(CardIntent.Undo)
 
     /** Only the property changes, the file stays where it is. */
     fun assign(id: String, project: String) = held.send(CardIntent.Assign(id, project))

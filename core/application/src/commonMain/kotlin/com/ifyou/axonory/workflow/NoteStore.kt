@@ -87,12 +87,13 @@ interface NoteStore {
     @RunsCommands @HiddenFromObjC
     fun create(noteId: String, path: String, content: NewNote): Written
 
-    /** Everything else in the note stays as it was. A note without properties can get a project, which adds a header. */
+    /** Everything else in the note stays as it was. A note without properties can get a project, which adds a header.
+     * Null takes the property away. Only a priority can go. */
     @RunsCommands @HiddenFromObjC
-    fun change(note: KnowledgeNote, fields: Map<NoteField, String>): Written
+    fun change(note: KnowledgeNote, fields: Map<NoteField, String?>): Written
 
     /** Whether the text of the note takes such a change. Nothing is written. */
-    @HiddenFromObjC fun accepts(note: KnowledgeNote, fields: Map<NoteField, String>): Boolean
+    @HiddenFromObjC fun accepts(note: KnowledgeNote, fields: Map<NoteField, String?>): Boolean
 
     /** The same note under another path. Its text and id stay. A taken path is a conflict. */
     @RunsCommands @HiddenFromObjC

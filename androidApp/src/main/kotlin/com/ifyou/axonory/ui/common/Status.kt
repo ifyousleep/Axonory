@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.attention
 import com.ifyou.axonory.knowledge.Priority
@@ -38,6 +39,17 @@ internal val Priority.captionRes get() = when (this) {
     Priority.HIGH -> R.string.priority_high
     Priority.MEDIUM -> R.string.priority_medium
     Priority.LOW -> R.string.priority_low
+}
+
+/** Every choice, the last one takes the priority away. */
+private val levels: List<Priority?> = Priority.entries + null
+
+/** The same choice for a card and for a row of a list. */
+@Composable
+internal fun PriorityPicker(selected: Priority?, dismiss: () -> Unit, choose: (Priority?) -> Unit) {
+    val none = stringResource(R.string.priority_none)
+    val labels = Priority.entries.associateWith { "${it.token} · ${stringResource(it.captionRes)}" }
+    Picker(stringResource(R.string.task_priority_label), levels, selected, { labels[it] ?: none }, dismiss, choose = choose)
 }
 
 /** A sign such as P1 says nothing aloud. */

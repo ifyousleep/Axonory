@@ -97,9 +97,13 @@ object StoreContract {
             "a change",
         )
         check(done.version != card.version) { "a change must give a new version" }
+        val bare = store.change(done, mapOf(NoteField.PRIORITY to null)).ok("a priority taken away")
+        same(done.properties - "priority", bare.properties, "a priority taken away")
+        val ranked = store.change(bare, mapOf(NoteField.PRIORITY to Priority.LOW.token)).ok("a priority again")
+        same(done.properties, ranked.properties, "a priority again")
         same(Status.CONFLICT, store.change(card, mapOf(NoteField.PRIORITY to Priority.HIGH.token)).status, "a change of an old version")
         same(Status.CONFLICT, store.delete(card.version).status, "a deletion of an old version")
-        same(done.version, all().getValue(task).version, "a note after refused steps")
+        same(ranked.version, all().getValue(task).version, "a note after refused steps")
         same(text.inboxPreview, all().getValue(thought).inboxPreview, "an untouched note")
         val choice = mapOf(
             NoteField.TYPE to "task",
@@ -128,7 +132,7 @@ object StoreContract {
         )
         check(unfiled.version.revision != filed.version.revision) { "a return must give a new revision" }
         same(Status.FAILED, store.unfile(unfiled.version, "Мысль.md").status, "a return of a thought that is back")
-        same(Status.FAILED, store.unfile(done.version, "Чай.md").status, "a return of a task that was no thought")
+        same(Status.FAILED, store.unfile(ranked.version, "Чай.md").status, "a return of a task that was no thought")
         restart("a return")
         val again = store.change(unfiled, choice).ok("a second filing")
         same(filed.properties, again.properties, "a second filing")
@@ -147,8 +151,8 @@ object StoreContract {
         restart("a move")
 
         // The trash keeps a note until it is purged. Repeated steps do no harm.
-        same(Status.OK, store.delete(done.version).status, "a deletion")
-        same(Status.OK, store.delete(done.version).status, "a repeated deletion")
+        same(Status.OK, store.delete(ranked.version).status, "a deletion")
+        same(Status.OK, store.delete(ranked.version).status, "a repeated deletion")
         same(setOf(home, thought), all().keys, "notes after a deletion")
         same(listOf(task), bin().map { it.noteId }, "the trash")
         same(Status.CONFLICT, store.create(task, "Ещё.md", NewNote.Thought("а")).status, "the id of a deleted note")

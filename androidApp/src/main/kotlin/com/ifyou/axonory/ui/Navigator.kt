@@ -5,6 +5,7 @@ import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.ui.notes.NoteController
 import com.ifyou.axonory.vault.Item
 import com.ifyou.axonory.vault.Paths
+import com.ifyou.axonory.window.Altered
 import com.ifyou.axonory.window.Area
 import com.ifyou.axonory.window.Pick
 import com.ifyou.axonory.window.Place
@@ -79,6 +80,11 @@ internal class Navigator(private val session: Session, private val notes: NoteCo
         if (open && notes.document == null) {
             go(Place(if (moved.task) Route.Project(moved.project) else Route.Notes(moved.project), Pick.Card(moved.id)))
         }
+    }
+
+    /** The notice about a change in a list has been seen. */
+    fun finishAltered(altered: Altered) {
+        if (altered === session.altered) session.send(WindowIntent.Quiet)
     }
 
     /** Looks for edits from outside after the user may have been in another app. */

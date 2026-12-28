@@ -1,6 +1,7 @@
 package com.ifyou.axonory.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -8,20 +9,25 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import com.android.tools.screenshot.PreviewTest
 import com.ifyou.axonory.R
 import com.ifyou.axonory.ResourceAppStrings
+import com.ifyou.axonory.cards.Level
+import com.ifyou.axonory.cards.PendingCard
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.files.AppearancePreferences
 import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.inbox.Review
 import com.ifyou.axonory.inbox.Thought
 import com.ifyou.axonory.knowledge.Priority
+import com.ifyou.axonory.knowledge.TaskStatus
 import com.ifyou.axonory.texts.fileRows
 import com.ifyou.axonory.texts.filedText
 import com.ifyou.axonory.trash.Removing
@@ -49,12 +55,14 @@ import com.ifyou.axonory.ui.notes.NoteActions
 import com.ifyou.axonory.ui.notes.NoteController
 import com.ifyou.axonory.ui.notes.NoteEditor
 import com.ifyou.axonory.ui.notes.OpenNote
+import com.ifyou.axonory.ui.projects.AlteredSnackbar
 import com.ifyou.axonory.ui.projects.BacklogPage
 import com.ifyou.axonory.ui.projects.LoosePage
 import com.ifyou.axonory.ui.projects.NotesPage
 import com.ifyou.axonory.ui.projects.ProjectActions
 import com.ifyou.axonory.ui.projects.TaskActions
 import com.ifyou.axonory.ui.projects.TaskCard
+import com.ifyou.axonory.ui.projects.alteredText
 import com.ifyou.axonory.ui.trash.RemovalDialog
 import com.ifyou.axonory.ui.trash.TrashList
 import com.ifyou.axonory.ui.vault.AppearanceSection
@@ -66,6 +74,7 @@ import com.ifyou.axonory.ui.vault.ProjectsPage
 import com.ifyou.axonory.ui.vault.Welcome
 import com.ifyou.axonory.ui.vault.WelcomeActions
 import com.ifyou.axonory.vault.Item
+import com.ifyou.axonory.window.Altered
 import com.ifyou.axonory.window.Details
 import com.ifyou.axonory.window.Hindrance
 import com.ifyou.axonory.window.Page
@@ -184,6 +193,29 @@ fun TaskCardPreview() = PreviewPage {
         enabled = true,
         TaskActions(),
     )
+}
+
+/** One task is being closed, another one loses its priority. */
+@PreviewTest
+@ThemePreviews
+@Composable
+fun PendingBacklogPreview() = PreviewPage {
+    val (first, second) = Samples.forest.openTasks.map { it.note.version.noteId }
+    val pending = listOf(PendingCard(first, status = TaskStatus.DONE), PendingCard(second, priority = Level(null)))
+    BacklogPage(Samples.forest, "Forest", enabled = true, ProjectActions(), pending = pending.associateBy { it.id })
+}
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun AlteredBacklogPreview() = PreviewPage {
+    Box {
+        BacklogPage(Samples.forest, "Forest", enabled = true, ProjectActions())
+        val done = Samples.forest.doneTasks.first().note
+        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp)) {
+            AlteredSnackbar(alteredText(Altered(done, before = Samples.plan))) {}
+        }
+    }
 }
 
 @PreviewTest

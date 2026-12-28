@@ -54,6 +54,8 @@ Triage starts from proposals. `suggestedTitle` takes the heading of the entry, `
 
 `InboxIntent.Undo` takes the last triage back. `InboxStore` keeps one `Filed` with the `UndoTriage` command and the form, and offers it only while the window shows the notice (`Relocated`) of that very filing. The command names the revision that the triage has left. For this revision the backup slot holds the text from before the triage, so `NoteStore.unfile` publishes those bytes instead of working out the properties. It refuses a draft, a taken name, and a backup that is no Inbox entry or differs in more than the fields of `NoteField`. All of this is checked before the first write. The text goes back first and the name second: if the rename fails, the entry is already in the Inbox under its later name, and the notice says so. After a refusal the notice returns with its action, also when another note keeps the lists from being read. An entry that is known to have changed loses it.
 
+`CardStore` keeps the choices for several tasks in `CardState.pending` and writes them one after another, so rows closed in a row do not wait for the disk. Each waiting choice remembers the revision that the user has seen, and a file that has changed since is refused. A refusal drops the choices behind it, which keeps its message on the screen. After a confirmed status or priority `WindowState.altered` holds the note before and after the change, unless its card is open. `CardIntent.Undo` writes the former value against the saved revision, so it never covers a newer one. The offer ends with the route, with the next change or when the lists show another revision. `ChangePriority` with a null target removes the `priority` line and touches no other byte. No other property can be removed this way.
+
 The native interfaces observe the stores in `:core:presentation` and `:feature:inbox`.
 
 ```
@@ -67,7 +69,7 @@ Screen ──► Controller ──► Intent ──► Steps ──► Queue (dr
 | --- | --- |
 | `WindowStore` | Open vault metadata, navigation `Place` and back path, lists, active folder, open card, trash, background checks |
 | `InboxStore` (`:feature:inbox`) | Quick capture thoughts, retry keys, and inbox triage forms |
-| `CardStore` | Task status, priority, project assignment, and project picker prompt |
+| `CardStore` | Task status, priority, project assignment, undo of the last status or priority, and project picker prompt |
 | `FormStore` | Creating tasks, projects, notes, and moving/renaming files |
 | `TrashStore` | Deletion confirmation prompts, soft-delete, restore, and purge |
 | `DraftStore` | Saving or discarding the unsaved text behind a card, with a confirmation prompt |

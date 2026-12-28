@@ -38,6 +38,8 @@ class CardStoreTest {
         window.desk.settle()
     }
 
+    private fun one(card: PendingCard) = mapOf(card.id to card)
+
     @Test fun statusAndPriorityChangeInPlace() {
         open { task("Окна", "Дом") }
         window.go(home, Pick.Card(window.board.openTasks.single().change.expected.noteId))
@@ -122,9 +124,9 @@ class CardStoreTest {
         val id = window.board.openTasks.single().change.expected.noteId
         window.go(home, Pick.Card(id))
         cards.accept(CardIntent.Status(window.state.task!!, TaskStatus.DONE))
-        assertEquals(PendingCard(id, status = TaskStatus.DONE), cards.state.pending)
+        assertEquals(one(PendingCard(id, status = TaskStatus.DONE)), cards.state.pending)
         window.desk.settle()
-        assertNull(cards.state.pending)
+        assertTrue(cards.state.pending.isEmpty())
         assertEquals(TaskStatus.DONE, window.state.task!!.status)
     }
 
@@ -135,9 +137,9 @@ class CardStoreTest {
         val initial = window.state.task!!
         cards.accept(CardIntent.Urgency(initial, Priority.HIGH))
         cards.accept(CardIntent.Status(initial, TaskStatus.DONE))
-        assertEquals(PendingCard(id, status = TaskStatus.DONE, priority = Priority.HIGH), cards.state.pending)
+        assertEquals(one(PendingCard(id, status = TaskStatus.DONE, priority = Level(Priority.HIGH))), cards.state.pending)
         window.desk.settle()
-        assertNull(cards.state.pending)
+        assertTrue(cards.state.pending.isEmpty())
         assertEquals(TaskStatus.DONE to Priority.HIGH, window.state.task!!.let { it.status to it.priority })
     }
 
@@ -149,9 +151,9 @@ class CardStoreTest {
         cards.accept(CardIntent.Urgency(initial, Priority.LOW))
         cards.accept(CardIntent.Urgency(initial, Priority.MEDIUM))
         cards.accept(CardIntent.Urgency(initial, Priority.HIGH))
-        assertEquals(PendingCard(id, priority = Priority.HIGH), cards.state.pending)
+        assertEquals(one(PendingCard(id, priority = Level(Priority.HIGH))), cards.state.pending)
         window.desk.settle()
-        assertNull(cards.state.pending)
+        assertTrue(cards.state.pending.isEmpty())
         assertEquals(Priority.HIGH, window.state.task!!.priority)
     }
 
@@ -161,14 +163,14 @@ class CardStoreTest {
         window.go(home, Pick.Card(id))
         cards.accept(CardIntent.Status(window.state.task!!, TaskStatus.BLOCKED))
         cards.accept(CardIntent.Assign(id, "Сад"))
-        assertEquals("Сад", cards.state.pending?.project)
+        assertEquals("Сад", cards.state.pending.getValue(id).project)
         window.desk.settle()
         val moved = window.board.note(id)!!
         assertEquals("Сад" to TaskStatus.BLOCKED, moved.project to moved.status)
         // A narrow window goes along with the card and has nothing to tell.
         assertEquals("Сад".takeIf { columns }, window.state.moved?.project)
         assertEquals("Сад".takeUnless { columns } ?: "Дом", window.place?.project)
-        assertNull(cards.state.pending)
+        assertTrue(cards.state.pending.isEmpty())
     }
 
     @Test fun waitingMoveIsRefusedWithoutItsProject() {
@@ -184,7 +186,7 @@ class CardStoreTest {
         val task = window.board.note(id)!!
         assertEquals("Дом" to TaskStatus.DONE, task.project to task.status)
         assertIs<CardLabel.Unsaved>(labels.last())
-        assertNull(cards.state.pending)
+        assertTrue(cards.state.pending.isEmpty())
     }
 
     @Test fun refusalRollsBackPendingAndDropsQueuedEdits() {
@@ -195,9 +197,9 @@ class CardStoreTest {
         window.disk.full = true
         cards.accept(CardIntent.Urgency(initial, Priority.HIGH))
         cards.accept(CardIntent.Status(initial, TaskStatus.DONE))
-        assertEquals(PendingCard(id, status = TaskStatus.DONE, priority = Priority.HIGH), cards.state.pending)
+        assertEquals(one(PendingCard(id, status = TaskStatus.DONE, priority = Level(Priority.HIGH))), cards.state.pending)
         window.desk.settle()
-        assertNull(cards.state.pending)
+        assertTrue(cards.state.pending.isEmpty())
         assertEquals(TaskStatus.OPEN to null, window.state.task!!.let { it.status to it.priority })
         assertIs<CardLabel.Unsaved>(labels.last())
     }
@@ -209,8 +211,138 @@ class CardStoreTest {
         val initial = window.state.task!!
         cards.accept(CardIntent.Status(initial, TaskStatus.DONE))
         cards.accept(CardIntent.Urgency(initial, Priority.HIGH))
-        assertNotNull(cards.state.pending)
+        assertTrue(cards.state.pending.isNotEmpty())
         window.store.accept(WindowIntent.Leave)
-        assertNull(cards.state.pending)
+        assertTrue(cards.state.pending.isEmpty())
+    }
+
+    /** The list of a phone: no card is open. */
+    private fun list(vararg titles: String): List<String> {
+        open(columns = false) { titles.forEach { task(it, "Дом") } }
+        window.go(home)
+        return titles.map { title -> window.board.openTasks.single { it.note.title == title }.note.version.noteId }
+    }
+    private fun note(id: String) = window.board.note(id)!!
+
+    @Test fun rowsClosedInARowAreAllWritten() {
+        val ids = list("А", "Б", "В")
+        ids.forEach { cards.accept(CardIntent.Status(note(it), TaskStatus.DONE)) }
+        assertEquals(ids.associateWith { PendingCard(it, status = TaskStatus.DONE) }, cards.state.pending)
+        window.desk.settle()
+        assertTrue(cards.state.pending.isEmpty())
+        assertEquals(List(3) { TaskStatus.DONE }, ids.map { note(it).status })
+        assertEquals(ids.last(), window.state.altered?.note?.version?.noteId)
+    }
+
+    @Test fun refusedRowTakesTheWaitingOnesAlong() {
+        val (first, second) = list("А", "Б")
+        window.disk.full = true
+        cards.accept(CardIntent.Status(note(first), TaskStatus.DONE))
+        cards.accept(CardIntent.Status(note(second), TaskStatus.DONE))
+        window.desk.settle()
+        assertTrue(cards.state.pending.isEmpty())
+        assertEquals(List(2) { TaskStatus.OPEN }, listOf(first, second).map { note(it).status })
+        assertIs<CardLabel.Unsaved>(labels.single())
+        assertNull(window.state.altered)
+    }
+
+    @Test fun waitingRowKeepsTheRevisionThatTheUserHasSeen() {
+        val (first, second) = list("А", "Б")
+        val seen = note(second)
+        window.outside(seen.version) { it.replace("текст", "чужая правка") }
+        cards.accept(CardIntent.Status(note(first), TaskStatus.DONE))
+        cards.accept(CardIntent.Status(seen, TaskStatus.DONE))
+        window.desk.settle()
+        assertIs<CardLabel.Unsaved>(labels.last())
+        assertTrue("status: done" in window.disk.files.getValue("$first.md"))
+        val text = window.disk.files.getValue("$second.md")
+        assertTrue("чужая правка" in text && "status: open" in text)
+    }
+
+    @Test fun closedRowGetsItsFormerStatusBack() {
+        val (id) = list("Окна")
+        send(CardIntent.Status(note(id), TaskStatus.BLOCKED))
+        val before = window.disk.files.getValue("$id.md")
+        send(CardIntent.Status(note(id), TaskStatus.DONE))
+        assertEquals(TaskStatus.BLOCKED, window.state.altered?.before?.status)
+        cards.accept(CardIntent.Undo)
+        assertEquals(one(PendingCard(id, status = TaskStatus.BLOCKED)), cards.state.pending)
+        window.desk.settle()
+        assertEquals(before, window.disk.files.getValue("$id.md"))
+        assertNull(window.state.altered) // an undo is not undone
+    }
+
+    @Test fun priorityIsTakenAwayAndComesBack() {
+        val (id) = list("Окна")
+        val bare = window.disk.files.getValue("$id.md")
+        send(CardIntent.Urgency(note(id), null)) // there is none
+        assertNull(window.state.altered)
+        send(CardIntent.Urgency(note(id), Priority.HIGH))
+        cards.accept(CardIntent.Urgency(note(id), null))
+        assertEquals(one(PendingCard(id, priority = Level(null))), cards.state.pending)
+        window.desk.settle()
+        assertEquals(bare, window.disk.files.getValue("$id.md"))
+        send(CardIntent.Undo)
+        assertEquals(Priority.HIGH, note(id).priority)
+        send(CardIntent.Undo)
+        assertEquals(Priority.HIGH, note(id).priority)
+    }
+
+    @Test fun takingAwayWinsOverAnEarlierChoice() {
+        val (id) = list("Окна")
+        val seen = note(id)
+        cards.accept(CardIntent.Urgency(seen, Priority.HIGH))
+        cards.accept(CardIntent.Urgency(seen, Priority.LOW))
+        cards.accept(CardIntent.Urgency(seen, null))
+        assertEquals(one(PendingCard(id, priority = Level(null))), cards.state.pending)
+        window.desk.settle()
+        assertNull(note(id).priority)
+    }
+
+    @Test fun undoLeavesANewerRevisionAlone() {
+        val (id) = list("Окна")
+        send(CardIntent.Status(note(id), TaskStatus.DONE))
+        window.outside(note(id).version) { it.replace("текст", "чужая правка") }
+        val theirs = window.disk.files.getValue("$id.md")
+        send(CardIntent.Undo)
+        assertEquals(theirs, window.disk.files.getValue("$id.md"))
+        assertIs<CardLabel.Unsaved>(labels.last())
+        assertNull(window.state.altered)
+    }
+
+    @Test fun noticeEndsWithItsRevision() {
+        val (id) = list("Окна")
+        send(CardIntent.Status(note(id), TaskStatus.DONE))
+        val document = window.vault.read(note(id).path).document!!
+        assertTrue(document.save(document.body + "\nдругое окно").success)
+        window.send(WindowIntent.Look(returned = true))
+        assertEquals(document.version?.noteId, note(id).version.noteId)
+        assertNull(window.state.altered)
+    }
+
+    @Test fun refusedUndoCanBeRepeated() {
+        val (id) = list("Окна")
+        send(CardIntent.Status(note(id), TaskStatus.DONE))
+        val first = window.state.altered
+        window.disk.full = true
+        send(CardIntent.Undo)
+        assertEquals(TaskStatus.DONE, note(id).status)
+        val second = assertNotNull(window.state.altered)
+        assertTrue(second !== first) // the notice comes anew
+        window.disk.full = false
+        send(CardIntent.Undo)
+        assertEquals(TaskStatus.OPEN, note(id).status)
+    }
+
+    @Test fun noticeBelongsToTheList() {
+        val (id) = list("Окна")
+        send(CardIntent.Status(note(id), TaskStatus.DONE))
+        assertNotNull(window.state.altered)
+        window.go(home, Pick.Card(id))
+        assertNull(window.state.altered)
+        send(CardIntent.Status(note(id), TaskStatus.OPEN))
+        assertNull(window.state.altered)
+        send(CardIntent.Undo)
+        assertEquals(TaskStatus.OPEN, note(id).status)
     }
 }
