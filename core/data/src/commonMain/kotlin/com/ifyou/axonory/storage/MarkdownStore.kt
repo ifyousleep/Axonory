@@ -71,21 +71,38 @@ internal class MarkdownStore(
     // Validate each scalar against the preceding patch, then publish the whole document once.
     override fun change(note: KnowledgeNote, fields: Map<NoteField, String?>): Written {
         var patched: String? = null
-        val result = revisions.replace(note.version) { source -> patch(source, note, fields).also { patched = it } }
+        val ranks = fields[NoteField.PRIORITY] != null && NoteField.PRIORITY.key !in note.properties
+        val former = if (ranks) revisions.previous(note.version).text else null
+        val result = revisions.replace(note.version) { source -> patch(source, note, fields, former).also { patched = it } }
         return result.written(patched)
     }
 
     override fun accepts(note: KnowledgeNote, fields: Map<NoteField, String?>) =
         revisions.disk(note.version)?.text?.let { patch(it, note, fields) }.let { it != null && it.encodeToByteArray().size <= NOTE_LIMIT }
 
-    private fun patch(source: String, note: KnowledgeNote, fields: Map<NoteField, String?>): String? {
+    private fun patch(source: String, note: KnowledgeNote, fields: Map<NoteField, String?>, former: String? = null): String? {
         val header = parseHeader(source)?.takeIf { it.values == note.properties } ?: return null
         var text = source
         for ((field, target) in fields) {
             val current = if (text == source) header else parseHeader(text) ?: return null
-            text = (if (target == null) current.drop(text, field.key) else current.patch(text, field.key, target)) ?: return null
+            text = when {
+                target == null -> current.drop(text, field.key)
+
+                field == NoteField.PRIORITY && former != null -> ranked(text, note, former, target)
+                    ?: current.patch(text, field.key, target)
+
+                else -> current.patch(text, field.key, target)
+            } ?: return null
         }
         return text
+    }
+
+    /** When the last change did nothing but take the priority away, its line comes back in its place, with the comment.
+     * Null when anything else has changed since. */
+    private fun ranked(text: String, note: KnowledgeNote, former: String, priority: String): String? {
+        val header = parseHeader(former)?.takeIf { it.drop(former, NoteField.PRIORITY.key) == text } ?: return null
+        val same = describe(note.version, former).priority?.token == priority
+        return if (same) former else header.patch(former, NoteField.PRIORITY.key, priority)
     }
 
     override fun move(version: Version, path: String) = revisions.rename(version, path).let { it.written(it.session?.registered) }

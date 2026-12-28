@@ -151,13 +151,23 @@ class KnowledgeTest {
         }
     }
 
-    @Test fun onlyTheLineOfThePriorityGoes() {
+    @Test fun onlyThePriorityGoesAndItsCommentStays() {
         fun drop(source: String, key: String = "priority") = parseHeader(source)!!.drop(source, key)
         for (end in listOf("\n", "\r\n")) {
-            for (value in listOf("P1", "'P2'", "\"high\" # mine", "whatever")) {
-                val rest = listOf("\uFEFF---$end", "type: task$end# above$end", "tags:$end- a$end---${end}priority: P1$end")
-                val source = rest[0] + rest[1] + "priority: $value$end" + rest[2]
-                assertEquals(rest.joinToString(""), drop(source))
+            for ((value, comment) in listOf(
+                "P1" to "",
+                "'P2'" to "",
+                "whatever" to "",
+                "P1  " to "",
+                "a#b" to "",
+                "P1 " to "# до пятницы",
+                """"high" """ to "# mine # too  ",
+                "'P2'\t" to "#",
+            )) {
+                val rest = listOf("\uFEFF---$end", "type: task$end# above$end", "tags:$end- a$end---${end}priority: P1 # x$end")
+                val source = rest[0] + rest[1] + "priority: $value$comment$end" + rest[2]
+                val left = if (comment.isEmpty()) "" else comment + end
+                assertEquals(rest[0] + rest[1] + left + rest[2], drop(source))
             }
         }
         fun lines(vararg lines: String) = lines.joinToString("\n")
