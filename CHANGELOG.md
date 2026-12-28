@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Android: a task is closed, reopened and given another priority from the list, without opening its card. A notice takes the last change back, unless the file has changed since. A task with unsaved text says why it stays. The list keeps its place and the focus when a row moves to another group.
-- A priority can be taken away: "No priority" stands next to P1–P3 on both platforms.
+- A priority can be taken away: "No priority" stands next to P1–P3 on both platforms. A comment beside it stays in the file, and the undo restores the line as it was.
 - Inbox triage proposes a title from the first line of the thought and a file name from the title. The file name is shown when it needs attention or on request. The project that was opened last is proposed, and nothing is guessed when no project has been opened.
 - Triage can be undone from the notice about the filed entry. The entry returns to Inbox with its former text, properties, file name and place, and its form keeps what was entered. A file that has changed since, or a former name that is taken, stops the undo and nothing is changed. A project created during triage stays.
 - A project can be created during triage, also in a vault without projects. The entry stays open with everything that has been entered, and the new project is chosen.

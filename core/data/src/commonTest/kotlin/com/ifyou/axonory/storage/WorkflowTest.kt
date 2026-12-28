@@ -7,6 +7,7 @@ import com.ifyou.axonory.knowledge.TaskStatus
 import com.ifyou.axonory.sample.Sample
 import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.vault.Status
+import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.views.Backlog
 import com.ifyou.axonory.workflow.AssignProject
 import com.ifyou.axonory.workflow.ChangePriority
@@ -130,6 +131,32 @@ class WorkflowTest {
                 )
                 .replaceFirst("\r\n", "\r\nproject: ${yamlString(name)}\r\n")
             assertEquals(expected, disk.files["${final.noteId}.md"])
+        }
+    }
+
+    @Test fun priorityTakenAwayComesBackWithItsLine() {
+        val raws = listOf("P1 # до пятницы", "'high'\t# до пятницы", "P1").map {
+            listOf("\uFEFF---", "type: task", "status: open", "priority: $it", "tags: [x]", "---", "# x", "").joinToString("\r\n")
+        }
+        for ((i, raw) in raws.withIndex()) {
+            fun text(note: Version) = disk.files["${note.noteId}.md"]
+            val v = vault.create("line$i.md", raw).document!!.version!!
+            ws.rebuild()
+            val bare = ws.execute(ChangePriority(v, null)).saved!!
+            assertEquals(i != 2, text(bare)!!.contains("\r\n# до пятницы\r\n"))
+            val back = ws.execute(ChangePriority(bare, Priority.HIGH)).saved!!
+            assertEquals(raw, text(back))
+            // Another one takes the same place, also after a restart.
+            val again = ws.execute(ChangePriority(back, null)).saved!!
+            val low = restart().execute(ChangePriority(again, Priority.LOW)).saved!!
+            assertEquals(raw.replace("P1", "P3").replace("high", "P3"), text(low))
+            ws.rebuild()
+            // Once something else has changed, only the comment is certain.
+            val gone = ws.execute(ChangePriority(low, null)).saved!!
+            val done = ws.execute(ChangeStatus(gone, TaskStatus.DONE)).event!!.saved
+            val kept = text(done)!!
+            val late = ws.execute(ChangePriority(done, Priority.HIGH)).saved!!
+            assertEquals(kept.replaceFirst("\r\n", "\r\npriority: P1\r\n"), text(late))
         }
     }
 

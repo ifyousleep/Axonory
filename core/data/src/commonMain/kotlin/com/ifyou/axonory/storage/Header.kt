@@ -42,10 +42,14 @@ internal class Header(val values: Map<String, Property>, val body: Int, private 
         return changed.takeIf { parseHeader(it)?.values == values + (key to Property.Scalar(value)) }
     }
 
-    /** The line of the property goes as a whole. A value in several lines belongs to the user and stays. */
+    /** The line of the property goes, a comment in it gets the line for itself. A value in several lines belongs to the user
+     * and stays. */
     fun drop(source: String, key: String): String? {
         val span = ranges[key]?.takeIf { key == "priority" } ?: return null
-        val changed = source.removeRange(source.lastIndexOf('\n', span.first) + 1, source.indexOf('\n', span.last) + 1)
+        val end = source.indexOf('\n', span.last) + 1
+        // Behind the value there can only be its quote, blanks and a comment.
+        val comment = source.indexOf('#', span.last + 1).takeIf { it in 0..<end }
+        val changed = source.removeRange(source.lastIndexOf('\n', span.first) + 1, comment ?: end)
         return changed.takeIf { parseHeader(it)?.values == values - key }
     }
 
