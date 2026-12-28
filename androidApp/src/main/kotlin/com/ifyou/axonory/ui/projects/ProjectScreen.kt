@@ -76,25 +76,27 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder, project: 
     val hasShown = remember(project) { BooleanArray(1) }
     if (current != null) hasShown[0] = true
     Column(Modifier.fillMaxSize()) {
-        if (!paired) ScreenTopBar(
-            // The page has its name below, until it scrolls away.
-            pinned.orEmpty(),
-            enabled = enabled,
-            heading = pinned != null,
-            actions = {
-                if (project != null && editor.session.own != null) CaptureButton(enabled, editor.inbox::startThought)
-                val description = project?.let { board?.description(it) }
-                if (description != null) {
-                    CardMenu(
-                        stringResource(R.string.projects_delete_project),
-                        enabled,
-                        { navigator.reveal(description.path) },
-                    ) { if (!editor.busy) editor.trash.send(TrashIntent.Ask(description.version)) }
-                }
-            },
-            back = navigator::back,
-        )
-        if (!paired) MessageBanner(editor.message)
+        if (!paired) {
+            ScreenTopBar(
+                // The page has its name below, until it scrolls away.
+                pinned.orEmpty(),
+                enabled = enabled,
+                heading = pinned != null,
+                actions = {
+                    if (project != null && editor.session.own != null) CaptureButton(enabled, editor.inbox::startThought)
+                    val description = project?.let { board?.description(it) }
+                    if (description != null) {
+                        CardMenu(
+                            stringResource(R.string.projects_delete_project),
+                            enabled,
+                            { navigator.reveal(description.path) },
+                        ) { if (!editor.busy) editor.trash.send(TrashIntent.Ask(description.version)) }
+                    }
+                },
+                back = navigator::back,
+            )
+            MessageBanner(editor.message)
+        }
         if (current != null || (!isActive && hasShown[0])) {
             Lasting(current) { state, live ->
                 val interactive = enabled && live

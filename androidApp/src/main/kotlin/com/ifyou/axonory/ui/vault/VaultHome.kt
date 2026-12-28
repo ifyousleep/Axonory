@@ -97,23 +97,25 @@ internal fun VaultHome(
         if (managed && rail) AreaRail(area, enabled, editor.navigator::turn)
         val alone = !reviewing && (!beside || editor.notes.document == null)
         Column(Modifier.weight(1f)) {
-            if (!reviewing) Row(
-                Modifier.fillMaxWidth().padding(start = Space.s, end = Space.m, top = Space.xs, bottom = Space.xs),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Space.xs),
-            ) {
-                val vaultLabel = if (store is Demo) stringResource(R.string.vault_demo) else store.label
-                Box(Modifier.weight(1f)) { VaultButton(vaultLabel, enabled) { menu = true } }
-                if (managed && area != Area.INBOX && alone) {
-                    CaptureButton(enabled, editor.inbox::startThought)
-                }
-                if (appearance != null) {
-                    IconButton({ settings = true }, enabled = enabled) {
-                        Icon(
-                            painterResource(R.drawable.settings),
-                            stringResource(R.string.settings_title),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+            if (!reviewing) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = Space.s, end = Space.m, top = Space.xs, bottom = Space.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                ) {
+                    val vaultLabel = if (store is Demo) stringResource(R.string.vault_demo) else store.label
+                    Box(Modifier.weight(1f)) { VaultButton(vaultLabel, enabled) { menu = true } }
+                    if (managed && area != Area.INBOX && alone) {
+                        CaptureButton(enabled, editor.inbox::startThought)
+                    }
+                    if (appearance != null) {
+                        IconButton({ settings = true }, enabled = enabled) {
+                            Icon(
+                                painterResource(R.drawable.settings),
+                                stringResource(R.string.settings_title),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
