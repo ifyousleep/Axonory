@@ -10,13 +10,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -61,9 +59,7 @@ internal fun BacklogPage(
     val result = remember(board, controls.filter) { BacklogRows(board, controls.filter) }
     val groups = remember(result, controls.expanded) { result.groups(controls.expanded) }
     val place = rememberBacklogPlace(board, result, groups, pending.keys)
-    LaunchedEffect(place.list) {
-        snapshotFlow { place.list.firstVisibleItemIndex > 0 }.collect { onTitleHidden(it) }
-    }
+    TitleWatch(place.list, onTitleHidden)
     val editable = live && (enabled || pending.isNotEmpty())
     var choosing by rememberSaveable { mutableStateOf<String?>(null) }
     choosing?.let { board.note(it) }?.let { note ->

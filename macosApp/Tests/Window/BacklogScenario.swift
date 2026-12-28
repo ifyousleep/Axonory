@@ -16,6 +16,7 @@ import VaultCore
     rest(editor)
 
     let host = NSHostingController(rootView: Shell(editor: editor))
+    host.sceneBridgingOptions = .all
     let stage = NSWindow(contentViewController: host)
     stage.setContentSize(NSSize(width: 780, height: 520))
     stage.makeKeyAndOrderFront(nil)
@@ -24,9 +25,13 @@ import VaultCore
     let settings = editor.session.backlog!.settings
     precondition(!settings.expanded && editor.session.backlog!.rows.count == 3)
     precondition(!editor.session.backlog!.visible.contains(seeds.version.noteId))
+    let subtitle = TextsKt.openCount(n: 2)
+    spin { stage.subtitle == subtitle }
     settings.select(status: .done)
     settings.select(priority: .medium)
     rest(editor)
+    RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+    precondition(stage.subtitle == subtitle, "A filter must not change the number of tasks in the project: \(stage.subtitle)")
     precondition(settings.expanded && editor.session.backlog!.visible == [seeds.version.noteId])
     precondition(editor.session.place?.pick == selected && editor.projects.task?.version.noteId == cedar.version.noteId)
     settings.select(priority: PriorityFilter.none)

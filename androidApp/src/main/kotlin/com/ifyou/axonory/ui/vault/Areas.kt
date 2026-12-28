@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -84,10 +85,13 @@ internal enum class AreaBarForm { ROW, COUNT_ON_ICON, STACKED }
 
 /** Large letters need more of the [width], so it is measured in them. */
 internal fun areaBarForm(width: Dp, fontScale: Float): AreaBarForm = when {
-    fontScale > 1.3f || width / fontScale < 300.dp -> AreaBarForm.STACKED
+    fontScale > 1.3f || width / fontScale < 345.dp -> AreaBarForm.STACKED
     width / fontScale < 400.dp -> AreaBarForm.COUNT_ON_ICON
     else -> AreaBarForm.ROW
 }
+
+/** A tab has room for two digits. The page of Inbox tells the exact number. */
+internal fun shortCount(count: Int) = if (count > 99) "99+" else count.toString()
 
 /** The areas of the vault in a narrow window, within reach of a thumb. The list goes on under them. */
 @Composable
@@ -145,7 +149,7 @@ private fun AreaTab(area: Area, chosen: Boolean, waiting: Int, enabled: Boolean,
             } else {
                 BadgedBox({
                     Badge(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
-                        Text(waiting.toString())
+                        Text(shortCount(waiting), maxLines = 1, softWrap = false)
                     }
                 }) { AreaIcon(area) }
             }
@@ -156,9 +160,11 @@ private fun AreaTab(area: Area, chosen: Boolean, waiting: Int, enabled: Boolean,
                 title()
             }
         } else {
+            // The count on the icon reaches out to the name, the further the larger its letters are.
+            val gap = if (waiting > 0 && form == AreaBarForm.COUNT_ON_ICON) Space.l * LocalDensity.current.fontScale else Space.s
             Row(
                 Modifier.padding(horizontal = Space.s),
-                Arrangement.spacedBy(Space.s, Alignment.CenterHorizontally),
+                Arrangement.spacedBy(gap, Alignment.CenterHorizontally),
                 Alignment.CenterVertically,
             ) {
                 icon()
@@ -166,8 +172,10 @@ private fun AreaTab(area: Area, chosen: Boolean, waiting: Int, enabled: Boolean,
                 if (waiting > 0 && form == AreaBarForm.ROW) {
                     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                         Text(
-                            waiting.toString(),
+                            shortCount(waiting),
                             Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            maxLines = 1,
+                            softWrap = false,
                             style = MaterialTheme.typography.labelMedium,
                         )
                     }

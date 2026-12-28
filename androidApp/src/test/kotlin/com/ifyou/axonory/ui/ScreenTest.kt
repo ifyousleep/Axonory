@@ -37,6 +37,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onLast
@@ -280,22 +281,15 @@ class ScreenTest {
         assertEquals(note.version, editor.session.board!!.note(note.version.noteId)?.version)
     }
 
-    private fun fill(count: Int) {
+    private fun fill(count: Int, type: String = "task") {
         openProject()
         rule.runOnIdle {
             val vault = (editor.session.storage as WorkingBrowser).vault
             repeat(count) {
                 val title = "Row ${it.toString().padStart(4, '0')}"
-                val text = listOf(
-                    "---",
-                    "type: task",
-                    "title: $title",
-                    "project: Forest",
-                    "status: open",
-                    "priority: P2",
-                    "---",
-                    "",
-                ).joinToString("\n")
+                val fields = listOf("type: $type", "title: $title", "project: Forest")
+                val task = if (type == "task") listOf("status: open", "priority: P2") else emptyList()
+                val text = (listOf("---") + fields + task + listOf("---", "")).joinToString("\n")
                 assertEquals(Status.OK, vault.create("$title.md", text).status)
             }
             editor.session.send(WindowIntent.Reload)
@@ -387,6 +381,24 @@ class ScreenTest {
         list.performScrollToIndex(0)
         val own = rule.onNodeWithText("Forest").assertIsDisplayed().getUnclippedBoundsInRoot()
         assertTrue(own.top >= list.getUnclippedBoundsInRoot().top)
+    }
+
+    @Test fun projectTitleStaysAboveScrolledNotes() {
+        fill(60, type = "note")
+        tap("Notes · 60")
+        val list = rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Row", substring = true)))
+
+        // The description of the project has the same name, but it is a row.
+        fun titleTop() = rule.onNode(hasText("Forest") and isHeading()).assertIsDisplayed().getUnclippedBoundsInRoot().top
+        assertTrue(titleTop() >= list.getUnclippedBoundsInRoot().top)
+        list.performScrollToNode(hasText("Row 0030"))
+        assertTrue(titleTop() < list.getUnclippedBoundsInRoot().top)
+        // The other list stands at its own start, and this one is found where it was left.
+        tap("Backlog · 2")
+        rule.onNodeWithText("1 of 3 done").assertIsDisplayed()
+        assertTrue(titleTop() >= rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Plant cedar"))).getUnclippedBoundsInRoot().top)
+        tap("Notes · 60")
+        assertTrue(titleTop() < list.getUnclippedBoundsInRoot().top)
     }
 
     @Test fun filteredListKeepsPositionWhenReturningFromTask() {

@@ -35,7 +35,8 @@ struct Shell: View {
         case .problems: return localized("Notes: %d", editor.session.lists.problems.count)
         case .trash: return localized("Entries: %d", editor.session.trash?.count ?? 0)
         case .project:
-            return TextsKt.openCount(n: Int32(editor.session.backlog?.rows.openCount ?? 0))
+            // The whole project: the heading of the list counts what the filter leaves.
+            return TextsKt.openCount(n: Int32(editor.session.listed?.openTasks.count ?? 0))
         case .notes: return localized("Notes: %d", editor.session.listed?.filedCount ?? 0)
         case .loose: return localized("Notes: %d", editor.session.lists.loose.count)
         case .folder: return localized("Notes: %d", editor.session.files.filter { !$0.directory }.count)

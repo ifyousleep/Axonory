@@ -1,14 +1,91 @@
 package com.ifyou.axonory.ui.vault
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.ifyou.axonory.R
+import com.ifyou.axonory.designsystem.AxonoryTheme
+import com.ifyou.axonory.window.Area
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w600dp-h891dp")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AreaBarTest {
+    @get:Rule val rule = createComposeRule()
+
     @Test fun narrowScreensAndLargeLettersMoveTheCountToTheIcon() {
         assertEquals(AreaBarForm.ROW, areaBarForm(411.dp, 1f))
         assertEquals(AreaBarForm.COUNT_ON_ICON, areaBarForm(360.dp, 1f))
         assertEquals(AreaBarForm.STACKED, areaBarForm(360.dp, 1.3f))
         assertEquals(AreaBarForm.STACKED, areaBarForm(480.dp, 1.5f))
+    }
+
+    @Test fun largeCountIsShortened() {
+        assertEquals("99", shortCount(99))
+        assertEquals("99+", shortCount(100))
+        assertEquals("99+", shortCount(12_345))
+    }
+
+    @Test fun countAndNamesFit() = checkFit("Inbox", "Projects")
+
+    @Test
+    @Config(qualifiers = "ru-w600dp-h891dp")
+    fun countAndNamesFitInRussian() = checkFit("Inbox", "Проекты")
+
+    /** Real letters are measured here, so that a count that wraps or lies on the name is found, and a name that is cut off. */
+    private fun checkFit(inbox: String, projects: String) {
+        var screen by mutableStateOf(400.dp to 1f)
+        var waiting by mutableStateOf(1)
+        rule.setContent {
+            val (width, scale) = screen
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
+                AxonoryTheme {
+                    Box(Modifier.width(width)) {
+                        AreaBar(Area.PROJECTS, waiting, enabled = true, areaBarForm(width, scale), {
+                        }, AreaAction("Project", R.drawable.plus) {})
+                    }
+                }
+            }
+        }
+        fun bounds(text: String) = rule.onNodeWithText(text, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        fun widths() = listOf(inbox, projects).map { name -> bounds(name).run { (right - left).value } }
+        val sizes = listOf(1f to listOf(411, 400, 399, 360, 345, 344, 320), 1.2f to listOf(480, 411), 1.3f to listOf(520, 449, 411, 360))
+        for (next in sizes.flatMap { (scale, widths) -> widths.map { it.dp to scale } }) {
+            // Here is more than enough room.
+            screen = 600.dp to next.second
+            waiting = 0
+            rule.waitForIdle()
+            val whole = widths()
+            screen = next
+            waiting = 1
+            rule.waitForIdle()
+            val line = bounds("1").run { bottom - top }
+            waiting = 12_345
+            rule.waitForIdle()
+            val count = bounds("99+")
+            val name = bounds(inbox)
+            assertEquals("$next: one line", line.value, (count.bottom - count.top).value, 0.5f)
+            val apart = count.left >= name.right || count.right <= name.left || count.bottom <= name.top
+            assertTrue("$next: $count lies on $name", apart)
+            widths().zip(whole).forEach { (now, full) -> assertEquals("$next: a name is cut off", full, now, 1f) }
+        }
     }
 }

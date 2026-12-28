@@ -8,13 +8,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -60,6 +64,15 @@ internal fun LazyListScope.projectHead(board: Backlog, project: String, notes: B
                 }
             }
         }
+    }
+}
+
+/** Tells when the name of the project, the first item of both lists, scrolls away and comes back. */
+@Composable
+internal fun TitleWatch(list: LazyListState, tell: (Boolean) -> Unit) {
+    val latest by rememberUpdatedState(tell)
+    LaunchedEffect(list) {
+        snapshotFlow { list.firstVisibleItemIndex > 0 }.collect { latest(it) }
     }
 }
 

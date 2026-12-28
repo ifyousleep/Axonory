@@ -64,6 +64,7 @@ internal fun NotesPage(
     back: Returning,
     actions: ProjectActions,
     drafts: Set<String> = emptySet(),
+    onTitleHidden: (Boolean) -> Unit = {},
 ) {
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
     val tag = chosen.takeIf { it in board.tags }
@@ -72,6 +73,7 @@ internal fun NotesPage(
     val described = tag == null && about.isNotEmpty()
     val headed = groups.size > 1 || described
     val list = rememberLazyListState()
+    TitleWatch(list, onTitleHidden)
     val focus = remember { FocusRequester() }
     fun returned(row: NoteRow) = if (row.note.version.noteId == back.origin) Modifier.focusRequester(focus) else Modifier
     ReturnFocus(back, list, focus, { it }) { id ->
