@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.DisableSelection
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,51 +45,73 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.path
 import com.ifyou.axonory.designsystem.reading
-import com.ifyou.axonory.views.MarkdownBlock
-import com.ifyou.axonory.views.MarkdownKind
-import com.ifyou.axonory.views.MarkdownRun
-import com.ifyou.axonory.views.markdown
+import com.ifyou.axonory.presentation.MarkdownBlock
+import com.ifyou.axonory.presentation.MarkdownKind
+import com.ifyou.axonory.presentation.MarkdownRun
+import com.ifyou.axonory.presentation.markdown
+
+private val LIST_KINDS = setOf(MarkdownKind.BULLET, MarkdownKind.NUMBER, MarkdownKind.CHECK)
+
+private fun gapBefore(previous: MarkdownBlock?, current: MarkdownBlock): Dp = when {
+    previous == null -> 0.dp
+    current.kind == MarkdownKind.HEADING -> Space.m
+    previous.kind == MarkdownKind.HEADING -> Space.xs
+    previous.kind in LIST_KINDS && current.kind in LIST_KINDS -> Space.xs
+    else -> Space.m
+}
 
 /** A text for reading. It is only shown, the file keeps its signs. */
 @Composable
 internal fun MarkdownText(source: String, modifier: Modifier = Modifier) {
     val blocks = remember(source) { markdown(source) }
-    Column(modifier, Arrangement.spacedBy(Space.s)) { blocks.forEach { MarkdownPart(it) } }
+    SelectionContainer(modifier) {
+        Column {
+            blocks.forEachIndexed { index, block ->
+                val gap = gapBefore(blocks.getOrNull(index - 1), block)
+                MarkdownPart(block, Modifier.padding(top = gap))
+            }
+        }
+    }
 }
 
 @Composable
-private fun MarkdownPart(block: MarkdownBlock) {
+private fun MarkdownPart(block: MarkdownBlock, modifier: Modifier = Modifier) {
     val style = MaterialTheme.typography.reading
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     when (block.kind) {
-        MarkdownKind.TEXT -> Text(letters(block.runs), style = style)
+        MarkdownKind.TEXT -> Text(letters(block.runs), modifier, style = style)
 
         MarkdownKind.HEADING -> Text(
             letters(block.runs),
-            Modifier.padding(top = Space.xs).semantics { heading() },
+            modifier.semantics { heading() },
             style = with(MaterialTheme.typography) { if (block.level < 3) titleLarge else titleMedium },
         )
 
-        MarkdownKind.BULLET -> MarkdownItem(block) { Text("•", style = style, color = quiet) }
-
-        MarkdownKind.NUMBER -> MarkdownItem(block) { Text(block.number, style = style, color = quiet) }
-
-        MarkdownKind.CHECK -> MarkdownItem(block) {
-            MarkdownCheck(block.done)
+        MarkdownKind.BULLET -> MarkdownItem(block, modifier) {
+            DisableSelection { Text("•", style = style, color = quiet) }
         }
 
-        MarkdownKind.QUOTE -> Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(Space.m)) {
+        MarkdownKind.NUMBER -> MarkdownItem(block, modifier) {
+            DisableSelection { Text(block.number, style = style, color = quiet) }
+        }
+
+        MarkdownKind.CHECK -> MarkdownItem(block, modifier) {
+            DisableSelection { MarkdownCheck(block.done) }
+        }
+
+        MarkdownKind.QUOTE -> Row(modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(Space.m)) {
             Box(Modifier.width(3.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant, CircleShape))
             Text(letters(block.runs), style = style, color = quiet)
         }
 
         MarkdownKind.CODE -> Surface(
-            Modifier.fillMaxWidth(),
+            modifier.fillMaxWidth(),
             MaterialTheme.shapes.small,
             MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
@@ -99,29 +123,35 @@ private fun MarkdownPart(block: MarkdownBlock) {
             )
         }
 
-        MarkdownKind.RULE -> HorizontalDivider(Modifier.padding(vertical = Space.xs), color = MaterialTheme.colorScheme.outlineVariant)
+        MarkdownKind.RULE -> DisableSelection {
+            HorizontalDivider(modifier.padding(vertical = Space.xs), color = MaterialTheme.colorScheme.outlineVariant)
+        }
     }
 }
 
-/** It shows the text and is no control. A finished item is told by the tick as well as by the fill. */
+/** It shows the text and is no control. Muted styling distinguishes it from an interactive checkbox. */
 @Composable
 private fun MarkdownCheck(done: Boolean) {
     val spoken = stringResource(if (done) R.string.status_done else R.string.status_open)
     val colors = MaterialTheme.colorScheme
-    val look = if (done) Modifier.background(colors.primary, CheckShape) else Modifier.border(2.dp, colors.outline, CheckShape)
-    Box(Modifier.size(22.dp).then(look).semantics { contentDescription = spoken }, Alignment.Center) {
-        if (done) Icon(painterResource(R.drawable.check), null, Modifier.size(16.dp), colors.onPrimary)
+    val look = if (done) {
+        Modifier.background(colors.surfaceContainerHigh, CheckShape)
+    } else {
+        Modifier.border(1.5.dp, colors.outline, CheckShape)
+    }
+    Box(Modifier.size(18.dp).then(look).semantics { contentDescription = spoken }, Alignment.Center) {
+        if (done) Icon(painterResource(R.drawable.check), null, Modifier.size(13.dp), colors.onSurfaceVariant)
     }
 }
 
-private val CheckShape = RoundedCornerShape(7.dp)
+private val CheckShape = RoundedCornerShape(5.dp)
 
 @Composable
-private fun MarkdownItem(block: MarkdownBlock, sign: @Composable () -> Unit) {
+private fun MarkdownItem(block: MarkdownBlock, modifier: Modifier = Modifier, sign: @Composable () -> Unit) {
     // The sign stands in the middle of the first line, however large the letters are.
     val line = with(LocalDensity.current) { MaterialTheme.typography.reading.lineHeight.toDp() }
     Row(
-        Modifier.padding(start = Space.l * block.level).semantics(mergeDescendants = true) {},
+        modifier.padding(start = Space.l * block.level).semantics(mergeDescendants = true) {},
         Arrangement.spacedBy(if (block.kind == MarkdownKind.CHECK) Space.m else Space.s),
     ) {
         Box(Modifier.widthIn(min = 20.dp).heightIn(min = line), Alignment.Center) { sign() }
@@ -135,22 +165,27 @@ private fun MarkdownItem(block: MarkdownBlock, sign: @Composable () -> Unit) {
 
 @Composable
 private fun letters(runs: List<MarkdownRun>): AnnotatedString {
-    val ground = MaterialTheme.colorScheme.surfaceContainerHigh
-    val accent = MaterialTheme.colorScheme.primary
-    return remember(runs, ground, accent) {
+    val codeBg = MaterialTheme.colorScheme.surfaceContainerHigh
+    val linkBg = MaterialTheme.colorScheme.secondaryContainer
+    val linkFg = MaterialTheme.colorScheme.onSecondaryContainer
+    return remember(runs, codeBg, linkBg, linkFg) {
         buildAnnotatedString {
             for (run in runs) {
                 val style = SpanStyle(
-                    color = if (run.link) accent else Color.Unspecified,
-                    fontWeight = FontWeight.SemiBold.takeIf { run.strong },
-                    fontStyle = FontStyle.Italic.takeIf { run.emphasis },
-                    fontFamily = FontFamily.Monospace.takeIf { run.code },
-                    background = if (run.code) ground else Color.Unspecified,
-                    textDecoration = when {
-                        run.struck -> TextDecoration.LineThrough
-                        run.link -> TextDecoration.Underline
+                    color = if (run.isLink) linkFg else Color.Unspecified,
+                    fontWeight = when {
+                        run.strong -> FontWeight.SemiBold
+                        run.isLink && !run.code -> FontWeight.Medium
                         else -> null
                     },
+                    fontStyle = FontStyle.Italic.takeIf { run.emphasis },
+                    fontFamily = FontFamily.Monospace.takeIf { run.code },
+                    background = when {
+                        run.isLink -> linkBg
+                        run.code -> codeBg
+                        else -> Color.Unspecified
+                    },
+                    textDecoration = TextDecoration.LineThrough.takeIf { run.struck },
                 )
                 withStyle(style) { append(run.text) }
             }

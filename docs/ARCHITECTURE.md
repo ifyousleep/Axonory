@@ -17,7 +17,7 @@ androidApp, macosApp ──► :shared ──► :core:data ──────�
 | `:core:application` | Commands, `Workspace`, `BoardController`, `Backlog`, `SavedView`, `CardRules`, ports `NoteStore`, `Notes`, `Document`, `@RunsCommands` guard | `:core:domain` |
 | `:feature:editor` | `EditorState` transitions and `EditorWrites` revision tracking | `:core:application` |
 | `:feature:inbox` | `InboxStore`: capture state, intents, labels, receiver selection and triage validation. Reaches the window only through the `FeatureWindow` port | `:core:presentation` |
-| `:core:presentation` | The window and its unidirectional stores (`WindowStore`, `CardStore`, `FormStore`, `TrashStore`, `DraftStore`) and the `FeatureWindow` port for features. MVIKotlin stays encapsulated inside this module | `:core:application` |
+| `:core:presentation` | The window and its unidirectional stores (`WindowStore`, `CardStore`, `FormStore`, `TrashStore`, `DraftStore`), `FeatureWindow` port, `ProjectShade` (`projectShade`, `projectInitial`), and read-only `Markdown` (`markdown`, `MarkdownBlock`, `MarkdownRun`, `MarkdownLink`). MVIKotlin stays encapsulated inside this module | `:core:application` |
 | `:core:data` | `WorkingVault`, SBV registry, Markdown/YAML frontmatter parser and patcher, SB1/SB2 draft recovery, import/export, sample vault generator | `:core:application`, `:core:domain` |
 | `:shared` | Aggregates core layers and features, exports `VaultCore.framework` for Swift, holds localized string mappings | core and feature modules |
 | `:core:contract` | Test-only contracts (`StoreContract`, `WriterContract`, `MemoryStore`, `VaultBenchmark`) | `:core:application`, `:shared` |

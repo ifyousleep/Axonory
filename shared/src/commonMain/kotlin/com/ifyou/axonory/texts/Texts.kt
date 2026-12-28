@@ -93,7 +93,7 @@ fun openCount(n: Int) = AxonoryTexts.current.openCount(n)
 fun waitingCount(n: Int) = AxonoryTexts.current.waitingCount(n)
 
 /** How far the selected project has come. */
-val Backlog.progressText get() = AxonoryTexts.current.doneCount(doneTasks.size, openTasks.size + doneTasks.size)
+val Backlog.progressText get() = AxonoryTexts.current.doneCount(doneTasks.size, totalTasks)
 
 /** What a choice of a project does to the file. */
 val KnowledgeNote.assignHint get() = AxonoryTexts.current.assignHint(bare)

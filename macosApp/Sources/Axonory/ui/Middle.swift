@@ -310,7 +310,6 @@ struct Middle: View {
         _ section: BacklogDisplay.SectionRows, _ settings: BacklogSettings, _ twins: Set<Exact>, _ drafts: Set<String>
     ) -> some View {
         let group = section.group
-        let title = localized(group.done ? "Done" : "Open tasks") + " · " + String(group.count)
         let lines = ForEach(section.notes, id: \.version.noteId) { note in
             TaskLine(
                 note: note, twin: twins.contains(Exact(note.displayTitle)), draft: drafts.contains(note.version.noteId), editor: editor
@@ -319,6 +318,7 @@ struct Middle: View {
             .tag(Pick.card(note.version.noteId))
         }
         if group.done {
+            let title = localized("Done") + " · " + String(group.count)
             Button {
                 settings.expanded.toggle()
             } label: {
@@ -334,7 +334,7 @@ struct Middle: View {
             .background(BacklogScrollProbe(position: settings.position))
             lines
         } else {
-            Section(title) { lines }
+            lines
         }
     }
 }

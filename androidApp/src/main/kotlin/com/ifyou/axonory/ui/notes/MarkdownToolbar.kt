@@ -1,5 +1,6 @@
 package com.ifyou.axonory.ui.notes
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -27,7 +28,12 @@ import com.ifyou.axonory.designsystem.aboveBar
 @Composable
 internal fun MarkdownToolbar(onAction: (MarkdownAction) -> Unit) {
     Box(Modifier.fillMaxWidth().aboveBar().padding(horizontal = Space.l, vertical = Space.s), Alignment.Center) {
-        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceBright, shadowElevation = 6.dp) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            shadowElevation = 6.dp,
+        ) {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 2.dp)) {
                 for (action in MarkdownAction.entries) {
                     IconButton({ onAction(action) }) { Icon(painterResource(action.icon), stringResource(action.descriptionRes)) }

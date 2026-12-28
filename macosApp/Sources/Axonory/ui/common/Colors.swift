@@ -1,4 +1,5 @@
 import SwiftUI
+import VaultCore
 
 /// The roles that the system has no colour for. Everything else is a system colour: the accent of the user,
 /// labels, separators and selection. The map lies in docs/design/design-system.
@@ -29,16 +30,31 @@ struct Tint {
 /// The plate of a project. Android has the same four in the same order, and the core tells which one a name gets.
 struct ProjectTint {
     let soft: Tint, letter: Tint
+    let softColor: Color, letterColor: Color
 
     private init(_ softLight: Int, _ light: Int, _ softDark: Int, _ dark: Int) {
-        soft = Tint(light: softLight, dark: softDark, strongLight: softLight, strongDark: softDark)
-        letter = Tint(light: light, dark: dark, strongLight: 0x000000, strongDark: 0xFFFFFF)
+        let soft = Tint(light: softLight, dark: softDark, strongLight: softLight, strongDark: softDark)
+        let letter = Tint(light: light, dark: dark, strongLight: 0x000000, strongDark: 0xFFFFFF)
+        self.soft = soft
+        self.letter = letter
+        self.softColor = soft.color
+        self.letterColor = letter.color
     }
 
-    static let all = [
-        ProjectTint(0xCFF2ED, 0x083933, 0x1B4D47, 0xC5F0EA), ProjectTint(0xF3DEF5, 0x5A1F63, 0x4A2A50, 0xF3DEF5),
-        ProjectTint(0xD3EEFA, 0x0B4560, 0x12405A, 0xCFEBFA), ProjectTint(0xFFDDE3, 0x7A1733, 0x5C2434, 0xFFDDE3),
-    ]
+    static let teal = ProjectTint(0xCFF2ED, 0x083933, 0x1B4D47, 0xC5F0EA)
+    static let plum = ProjectTint(0xF3DEF5, 0x5A1F63, 0x4A2A50, 0xF3DEF5)
+    static let sky = ProjectTint(0xD3EEFA, 0x0B4560, 0x12405A, 0xCFEBFA)
+    static let rose = ProjectTint(0xFFDDE3, 0x7A1733, 0x5C2434, 0xFFDDE3)
+    static let all = [teal, plum, sky, rose]
+
+    static func of(_ shade: ProjectShade) -> ProjectTint {
+        switch shade {
+        case .teal: .teal
+        case .plum: .plum
+        case .sky: .sky
+        default: .rose
+        }
+    }
 }
 
 extension Color {

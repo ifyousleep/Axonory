@@ -84,12 +84,16 @@ internal class MarkdownHighlighter(private val palette: MarkdownHighlightPalette
             }
             fun outsideCode(range: IntRange) = codeMatches.none { range.first <= it.last && range.last >= it.first }
             addAll(line, WIKI_LINK_REGEX, SpanStyle(color = palette.link, textDecoration = TextDecoration.Underline), ::outsideCode)
-            addAll(line, BOLD_REGEX, SpanStyle(fontWeight = FontWeight.Bold), ::outsideCode)
             // The signs step back behind the text that they change.
-            for (range in BOLD_REGEX.findAll(line).map { it.range }.filter(::outsideCode)) {
-                val quiet = SpanStyle(color = palette.muted, fontWeight = FontWeight.Normal)
-                add(MarkdownSpan(quiet, range.first, range.first + 2))
-                add(MarkdownSpan(quiet, range.last - 1, range.last + 1))
+            val boldStyle = SpanStyle(fontWeight = FontWeight.Bold)
+            val quietStyle = SpanStyle(color = palette.muted, fontWeight = FontWeight.Normal)
+            for (match in BOLD_REGEX.findAll(line)) {
+                val range = match.range
+                if (outsideCode(range)) {
+                    add(MarkdownSpan(boldStyle, range.first, range.last + 1))
+                    add(MarkdownSpan(quietStyle, range.first, range.first + 2))
+                    add(MarkdownSpan(quietStyle, range.last - 1, range.last + 1))
+                }
             }
             addAll(line, ITALIC_REGEX, SpanStyle(fontStyle = FontStyle.Italic), ::outsideCode)
         }

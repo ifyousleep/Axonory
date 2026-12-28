@@ -80,7 +80,7 @@ internal fun TitleWatch(list: LazyListState, tell: (Boolean) -> Unit) {
 @Composable
 private fun ProjectTitle(board: Backlog, project: String) {
     val done = board.doneTasks.size
-    val total = done + board.openTasks.size
+    val total = board.totalTasks
     Column(inset.padding(start = Space.xs, end = Space.xs, top = Space.xs, bottom = Space.s), Arrangement.spacedBy(Space.m)) {
         Row(horizontalArrangement = Arrangement.spacedBy(Space.m), verticalAlignment = Alignment.CenterVertically) {
             ProjectPlate(project, 56.dp)

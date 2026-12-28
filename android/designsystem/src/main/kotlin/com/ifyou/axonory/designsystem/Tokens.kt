@@ -30,31 +30,48 @@ public val MaterialTheme.attention: Attention
     @Composable @ReadOnlyComposable
     get() = LocalAttention.current
 
+/** Fixed order of project plate tones. Amber is left out, as it means attention. */
+public enum class ProjectTone { TEAL, PLUM, SKY, ROSE }
+
 /** The plate of a project and the letter on it. */
 @Immutable
 public data class ProjectTint(val container: Color, val onContainer: Color)
 
-/** Teal, plum, sky, rose. Amber is left out, as it means attention. The order is a part of the role: it gives a project its tint. */
-public fun axonoryProjectTints(dark: Boolean): List<ProjectTint> = if (dark) {
-    listOf(
-        ProjectTint(Color(0xFF1B4D47), Color(0xFFC5F0EA)),
-        ProjectTint(Color(0xFF4A2A50), Color(0xFFF3DEF5)),
-        ProjectTint(Color(0xFF12405A), Color(0xFFCFEBFA)),
-        ProjectTint(Color(0xFF5C2434), Color(0xFFFFDDE3)),
-    )
-} else {
-    listOf(
-        ProjectTint(Color(0xFFCFF2ED), Color(0xFF083933)),
-        ProjectTint(Color(0xFFF3DEF5), Color(0xFF5A1F63)),
-        ProjectTint(Color(0xFFD3EEFA), Color(0xFF0B4560)),
-        ProjectTint(Color(0xFFFFDDE3), Color(0xFF7A1733)),
-    )
+/** Returns the tint pair for [tone] in light or dark theme. */
+public fun axonoryProjectTint(tone: ProjectTone, dark: Boolean): ProjectTint = when (tone) {
+    ProjectTone.TEAL -> if (dark) {
+        ProjectTint(Color(0xFF1B4D47), Color(0xFFC5F0EA))
+    } else {
+        ProjectTint(Color(0xFFCFF2ED), Color(0xFF083933))
+    }
+
+    ProjectTone.PLUM -> if (dark) {
+        ProjectTint(Color(0xFF4A2A50), Color(0xFFF3DEF5))
+    } else {
+        ProjectTint(Color(0xFFF3DEF5), Color(0xFF5A1F63))
+    }
+
+    ProjectTone.SKY -> if (dark) {
+        ProjectTint(Color(0xFF12405A), Color(0xFFCFEBFA))
+    } else {
+        ProjectTint(Color(0xFFD3EEFA), Color(0xFF0B4560))
+    }
+
+    ProjectTone.ROSE -> if (dark) {
+        ProjectTint(Color(0xFF5C2434), Color(0xFFFFDDE3))
+    } else {
+        ProjectTint(Color(0xFFFFDDE3), Color(0xFF7A1733))
+    }
 }
+
+/** Teal, plum, sky, rose. */
+public fun axonoryProjectTints(dark: Boolean): Map<ProjectTone, ProjectTint> =
+    ProjectTone.entries.associateWith { axonoryProjectTint(it, dark) }
 
 internal val LocalProjectTints = staticCompositionLocalOf { axonoryProjectTints(false) }
 
 /** They stay under Material You too, so that a project is known by the same tint. */
-public val MaterialTheme.projectTints: List<ProjectTint>
+public val MaterialTheme.projectTints: Map<ProjectTone, ProjectTint>
     @Composable @ReadOnlyComposable
     get() = LocalProjectTints.current
 

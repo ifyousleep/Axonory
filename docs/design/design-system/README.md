@@ -2,12 +2,12 @@
 
 One set of roles for two native apps. A role says what a colour, a size or a component means; each platform draws it with its own controls. Approved on 2026-12-26, softened on 2026-12-28. The mark has its own page in [`../branding`](../branding/README.md).
 
-There is no shared code and no token generator: the domain and application layers know nothing about the interface, and two short files per platform are easier to read than a pipeline. When a role changes, change it on both platforms and in this table.
+Tokens and drawing stay per platform without a token generator: each app renders with its own controls. Shared deterministic project marks (`ProjectShade`, `projectShade`, `projectInitial`) and read-only Markdown reading blocks (`markdown`, `MarkdownBlock`, `MarkdownRun`, `MarkdownLink`) live in `:core:presentation`. When a role changes, change it on both platforms and in this table.
 
 | | Android | macOS |
 | --- | --- | --- |
 | Tokens | `android/designsystem` (`com.ifyou.axonory.designsystem`): `Theme.kt`, `Tokens.kt` | `macosApp/Sources/Axonory/ui/common`: `Colors.swift`, `Tokens.swift` |
-| Components | `android/designsystem` (`com.ifyou.axonory.designsystem`): `Blocks.kt`, `Fields.kt`; with app resources `androidApp/ui/common`: `Components.kt`, `Status.kt`, `MarkdownText.kt` | `macosApp/Sources/Axonory/ui/common`: `Notice.swift`, `Rows.swift`, `Flow.swift`, `Plate.swift`, `MarkdownText.swift` |
+| Components | `android/designsystem` (`com.ifyou.axonory.designsystem`): `Blocks.kt`, `Fields.kt`, `Controls.kt`; with app resources `androidApp/ui/common`: `Components.kt`, `Status.kt`, `MarkdownText.kt` | `macosApp/Sources/Axonory/ui/common`: `Notice.swift`, `Rows.swift`, `Flow.swift`, `Plate.swift`, `MarkdownText.swift` |
 | Contrast tests | `ThemeTest.kt` | `TintTests.swift` |
 
 ## Colour
@@ -43,7 +43,7 @@ A project is recognised by a plate with its first letter. The plate has one of f
 | Sky | `#D3EEFA`, `#0B4560` | `#12405A`, `#CFEBFA` |
 | Rose | `#FFDDE3`, `#7A1733` | `#5C2434`, `#FFDDE3` |
 
-- `projectShade` in the application layer picks the tint from the name alone, so a project keeps it on every device, and a new project does not change the others. Two projects may have the same tint: the letter and the name tell them apart.
+- `projectShade` and `projectInitial` in `:core:presentation` pick the tint (`ProjectShade`) and first letter/digit from the name alone, so a project keeps them on every device, and a new project does not change the others. Two projects may have the same tint: the letter and the name tell them apart.
 - A tint means nothing else. It never marks a status or a priority.
 
 ## Status and priority
@@ -75,24 +75,25 @@ The editor has a size of its own, chosen by the user. Android text grows with th
 
 ### Markdown
 
-`MarkdownText` shows a text for reading, such as the description of a task. The shared `markdown` function splits it into blocks, and each platform draws them. The editor keeps the signs. On Android it highlights a part of the roles.
+`MarkdownText` shows a text for reading, such as the description of a task. The shared `markdown` function in `:core:presentation` splits it into blocks, and each platform draws them with tighter spacing inside lists than between distinct blocks. The editor keeps the signs. On Android, `MarkdownHighlighter` highlights a line-local subset incrementally (not a full block reader).
 
 | Element | Role |
 | --- | --- |
-| H1 / H2 / H3 | title / section / row |
+| H1 / H2 | `titleLarge` / `.role(.heading)` |
+| H3+ | `titleMedium` / `.role(.subheading)` |
 | Paragraph, list | reading, ink |
-| Link, wiki link | accent, underlined on Android. It names the note and does not lead there yet |
+| Link, wiki link | quiet selection-tinted highlight without underline until link navigation is implemented (`MarkdownLink` keeps the target) |
 | Quote | reading, quiet, with a line on the left |
-| Code | `Typography.code` or a monospaced font, on raised |
+| Code | `Typography.path` or monospaced font, on raised background on both platforms |
 | Properties | caption, quiet |
-| Checkbox | a square, filled with accent and a check when done; a done line is quiet |
+| Checkbox | compact muted read-only square (no accent fill); a done line is quiet |
 | Marks such as `#` | quiet |
 
 ## Space, shape, motion
 
 - Distances: 4, 8, 12, 16, 24, 32 (`Space`). Between the rows of one block Android leaves 3. A list row on macOS has 5 above and below, which gives the heights that `List` needs in advance.
 - Corners on Android: 8 joint, 10 badge, 14 plate, 20 field, 24 card, 28 sheet (`MaterialTheme.shapes`); a pill, a segment and the main button are round. On macOS: 6 drop target, 16 card and message (`Radius`).
-- A control on Android is filled and has no border. The focus draws a ring of 2 in accent around a field.
+- A control on Android is filled and has no border. Floating bars (`AreaBar`, `MarkdownToolbar`) use `card` (`surfaceContainerLow`) with a `line` (`outlineVariant`) border and shadow. The focus draws a ring of 2 in accent around a field.
 - A target on Android is at least 48 high.
 - Icons: outline, 24 grid, stroke 1.8, round ends and corners on Android; SF Symbols on macOS. A decorative icon is hidden from TalkBack and VoiceOver.
 - Motion: screens fade in 180 ms and out in 150 ms. Nothing else moves by itself, so there is nothing to switch off for reduced motion; the system animations follow its setting.
@@ -107,13 +108,14 @@ The editor has a size of its own, chosen by the user. Android text grows with th
 | Message about the content below | `Banner(tone)` | `Notice(tone)` |
 | Name of a page with what waits there | `PageTitle` | title of the window |
 | Name of a group | `Heading` | `Section` |
-| Areas of the vault | `AreaBar` with the main action next to it, `AreaRail` in a wide window | sidebar |
+| Areas of the vault | `AreaBar` with the main action next to it (hidden on Files), `AreaRail` in a wide window | sidebar |
 | Project | `ProjectPlate` | `ProjectPlate` |
-| One of a few | `Options` | segmented `Picker` |
-| A choice that opens a list | `Pill`, `ChoicePill` for a filter | `Picker`, `Menu` |
+| One of a few | `Options` (`designsystem/Controls.kt`) | segmented `Picker` |
+| A choice that opens a list | `Pill`, `ChoicePill` (`designsystem/Controls.kt`) | `Picker`, `Menu` |
 | Text for reading | `MarkdownText` | `MarkdownText` |
 | Badge of a priority | `PriorityBadge` | in `TaskLine` |
-| State of a text | `StatusPill` | label in the bar of the note |
+| Draft badge | `StatusPill` | `DraftMark` |
+| State of a note in the editor | `NoteLine` | label in the bar of the note |
 | Main action | `BottomAction`, `CreateFab` | `.borderedProminent`, toolbar |
 | Nothing here | `EmptyState` | `ContentUnavailableView` |
 

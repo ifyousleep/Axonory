@@ -5,7 +5,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.isSpecified
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,7 +29,10 @@ class MarkdownOutputTransformationTest {
             title: Demo
             ---
             # Heading
+            ## Second
+            ### Third
             - [ ] Task with [[Link|Alias]] and `code`
+            - [x] Finished task
             - Bullet with **bold** and *italic*
         """.trimIndent()
 
@@ -35,10 +41,15 @@ class MarkdownOutputTransformationTest {
 
         assertTrue(spans.any { it.style.fontFamily == FontFamily.Monospace && textOf(it).startsWith("---") })
         assertTrue(spans.any { it.style.fontWeight == FontWeight.Bold && textOf(it) == "Heading" })
+        assertTrue(spans.any { it.style.fontSize == 1.5.em && textOf(it) == "# Heading" })
+        assertTrue(spans.any { it.style.fontSize == 1.25.em && textOf(it) == "## Second" })
+        assertFalse(spans.any { it.style.fontSize.isSpecified && textOf(it) == "### Third" })
         assertTrue(spans.any { it.style.fontFamily == FontFamily.Monospace && textOf(it) == "- [ ]" })
+        assertTrue(spans.any { it.style.color == palette.muted && textOf(it) == " Finished task" })
         assertTrue(spans.any { it.style.textDecoration == TextDecoration.Underline && textOf(it) == "[[Link|Alias]]" })
         assertTrue(spans.any { it.style.background == palette.codeBackground && textOf(it) == "`code`" })
         assertTrue(spans.any { it.style.fontWeight == FontWeight.Bold && textOf(it) == "**bold**" })
+        assertEquals(2, spans.count { it.style.color == palette.muted && textOf(it) == "**" })
         assertTrue(spans.any { it.style.fontStyle == FontStyle.Italic && textOf(it) == "*italic*" })
     }
 

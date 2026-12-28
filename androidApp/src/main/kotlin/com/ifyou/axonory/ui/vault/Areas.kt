@@ -1,6 +1,8 @@
 package com.ifyou.axonory.ui.vault
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -22,7 +24,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -32,14 +33,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
@@ -49,6 +53,8 @@ import com.ifyou.axonory.ui.common.AppIcon
 import com.ifyou.axonory.ui.tabs
 import com.ifyou.axonory.ui.titleRes
 import com.ifyou.axonory.window.Area
+
+internal const val AREA_BAR_TAG = "area_bar"
 
 @Composable
 private fun AreaIcon(area: Area) = AppIcon(
@@ -61,16 +67,27 @@ private fun AreaIcon(area: Area) = AppIcon(
 
 /** The areas of the vault in a wide window. */
 @Composable
-internal fun AreaRail(area: Area, enabled: Boolean, turn: (Area) -> Unit) = NavigationRail(
+internal fun AreaRail(area: Area, waiting: Int, enabled: Boolean, turn: (Area) -> Unit) = NavigationRail(
     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom),
 ) {
     Spacer(Modifier.height(Space.m))
     tabs.forEach { tab ->
+        val count = if (tab == Area.INBOX && area != tab) waiting else 0
         NavigationRailItem(
             area == tab,
             { turn(tab) },
-            { AreaIcon(tab) },
+            {
+                if (count > 0) {
+                    BadgedBox({
+                        Badge(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
+                            Text(shortCount(count), maxLines = 1, softWrap = false)
+                        }
+                    }) { AreaIcon(tab) }
+                } else {
+                    AreaIcon(tab)
+                }
+            },
             enabled = enabled,
             label = { Text(stringResource(tab.titleRes)) },
         )
@@ -102,9 +119,10 @@ internal fun BoxScope.AreaBar(area: Area, waiting: Int, enabled: Boolean, form: 
         Alignment.CenterVertically,
     ) {
         Surface(
-            Modifier.weight(1f),
+            Modifier.weight(1f).testTag(AREA_BAR_TAG),
             RoundedCornerShape(BAR / 2),
-            MaterialTheme.colorScheme.surfaceBright,
+            MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             shadowElevation = FLOATING,
         ) {
             Row(Modifier.height(IntrinsicSize.Min).padding(6.dp).selectableGroup(), Arrangement.spacedBy(Space.xs)) {
@@ -116,18 +134,25 @@ internal fun BoxScope.AreaBar(area: Area, waiting: Int, enabled: Boolean, form: 
             }
         }
         if (action != null) {
-            FloatingActionButton(
-                action.run,
-                Modifier.size(BAR),
-                MaterialTheme.shapes.large,
-                MaterialTheme.colorScheme.primary,
-                MaterialTheme.colorScheme.onPrimary,
-            ) { Icon(painterResource(action.icon), action.label, Modifier.size(26.dp)) }
+            Surface(
+                onClick = action.run,
+                modifier = Modifier.size(BAR).semantics { role = Role.Button },
+                enabled = enabled,
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else DISABLED),
+                contentColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = if (enabled) 1f else DISABLED),
+                shadowElevation = if (enabled) FLOATING else 0.dp,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(painterResource(action.icon), action.label, Modifier.size(26.dp))
+                }
+            }
         }
     }
 
 private val BAR = 64.dp
 private val FLOATING = 6.dp
+private const val DISABLED = 0.38f
 
 @Composable
 private fun AreaTab(area: Area, chosen: Boolean, waiting: Int, enabled: Boolean, form: AreaBarForm, modifier: Modifier, turn: () -> Unit) =
@@ -140,11 +165,18 @@ private fun AreaTab(area: Area, chosen: Boolean, waiting: Int, enabled: Boolean,
         if (chosen) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
         with(MaterialTheme.colorScheme) { if (chosen) onSecondaryContainer else onSurfaceVariant },
     ) {
+        val alpha = if (enabled) 1f else DISABLED
         val title = @Composable {
-            Text(stringResource(area.titleRes), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+            Text(
+                stringResource(area.titleRes),
+                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         val icon = @Composable {
-            if (waiting == 0 || form == AreaBarForm.ROW) {
+            if (waiting == 0 || form == AreaBarForm.ROW || form == AreaBarForm.STACKED) {
                 AreaIcon(area)
             } else {
                 BadgedBox({
@@ -155,15 +187,37 @@ private fun AreaTab(area: Area, chosen: Boolean, waiting: Int, enabled: Boolean,
             }
         }
         if (form == AreaBarForm.STACKED) {
-            Column(Modifier.padding(vertical = Space.s), Arrangement.Center, Alignment.CenterHorizontally) {
-                icon()
+            val badgeSp = with(LocalDensity.current) { 12.dp.toSp() }
+            Column(
+                Modifier.padding(horizontal = Space.xs, vertical = Space.s).alpha(alpha),
+                Arrangement.Center,
+                Alignment.CenterHorizontally,
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalAlignment = Alignment.CenterVertically) {
+                    icon()
+                    if (waiting > 0) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        ) {
+                            Text(
+                                shortCount(waiting),
+                                Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                maxLines = 1,
+                                softWrap = false,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = badgeSp, lineHeight = badgeSp),
+                            )
+                        }
+                    }
+                }
                 title()
             }
         } else {
             // The count on the icon reaches out to the name, the further the larger its letters are.
             val gap = if (waiting > 0 && form == AreaBarForm.COUNT_ON_ICON) Space.l * LocalDensity.current.fontScale else Space.s
             Row(
-                Modifier.padding(horizontal = Space.s),
+                Modifier.padding(horizontal = Space.s).alpha(alpha),
                 Arrangement.spacedBy(gap, Alignment.CenterHorizontally),
                 Alignment.CenterVertically,
             ) {
