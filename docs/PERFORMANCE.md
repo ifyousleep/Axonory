@@ -84,30 +84,30 @@ Single `ChangeStatus` / `ChangePriority` on a warm vault (backup slots `.0`/`.1`
 
 | Step | Baseline (`main`) | With links and views |
 | --- | ---: | ---: |
-| `reading everything` | 397.0 / 397.0 | 395.1 / 395.1 |
-| `check for outside edits` | 35.0 / 53.6 | 34.7 / 55.2 |
+| `reading everything` | 396.7 / 396.7 | 376.4 / 376.4 |
+| `check for outside edits` | 33.6 / 53.4 | 33.8 / 39.9 |
 | `open a note` | 0.2 / 0.3 | 0.2 / 0.2 |
-| `save a note` | 1.6 / 2.4 | 1.6 / 1.9 |
-| `lists after a save` | 22.5 / 42.9 | 22.5 / 27.9 |
-| `capture a thought` | 38.1 / 60.5 | 38.4 / 56.7 |
-| `sort out a thought` | 21.0 / 25.1 | 21.2 / 24.6 |
-| `create a task` | 38.4 / 44.2 | 39.9 / 44.7 |
-| `change priority` | 2.9 / 3.4 | 2.7 / 3.5 |
-| `close a task` | 2.3 / 2.9 | 2.2 / 2.9 |
-| `rapid priority + close` | 6.1 / 7.3 | 6.4 / 7.7 |
-| `delete a task` | 28.9 / 46.6 | 29.6 / 33.4 |
-| `restore a task` | 34.4 / 61.0 | 35.3 / 40.1 |
-| `first lists after a restart` | 113.4 / 133.4 | 112.9 / 140.8 |
-| `first check after a restart` | 51.6 / 77.2 | 51.2 / 72.7 |
-| `links of the whole vault` | — | 22.6 / 46.4 |
-| `a page of a saved view` | — | 16.8 / 20.3 |
-| `plan a rename with links` | — | 70.3 / 93.7 |
-| `rename with links` | — | 121.9 / 186.2 |
-| `take the rename back` | — | 123.8 / 174.3 |
+| `save a note` | 1.6 / 2.2 | 1.6 / 1.8 |
+| `lists after a save` | 21.9 / 42.5 | 22.0 / 23.7 |
+| `capture a thought` | 37.5 / 46.7 | 37.3 / 41.0 |
+| `sort out a thought` | 20.6 / 24.8 | 20.3 / 24.1 |
+| `create a task` | 39.7 / 59.0 | 38.4 / 60.6 |
+| `change priority` | 2.9 / 3.5 | 2.9 / 3.2 |
+| `close a task` | 2.1 / 2.6 | 2.2 / 2.8 |
+| `rapid priority + close` | 6.3 / 7.2 | 6.3 / 7.3 |
+| `delete a task` | 28.9 / 48.7 | 29.0 / 31.3 |
+| `restore a task` | 34.3 / 57.8 | 34.5 / 38.5 |
+| `first lists after a restart` | 111.4 / 123.9 | 114.8 / 124.5 |
+| `first check after a restart` | 51.6 / 71.1 | 50.3 / 55.6 |
+| `links of the whole vault` | — | 20.9 / 30.5 |
+| `a page of a saved view` | — | 17.4 / 24.5 |
+| `plan a rename with links` | — | 72.2 / 99.4 |
+| `rename with links` | — | 177.5 / 213.2 |
+| `take the rename back` | — | 177.2 / 219.2 |
 
 The last five steps are new and work on a note with three incoming links. Opening, saving, triage and the lists do not compute links or views. What is new for them is the search for Markdown links while a changed note is read.
 
-A full reading alone, 12 times in a row, takes 401 ms before and 389 ms after (medians of three runs). `KnowledgeScaleTest` renames a note with 20 incoming links among 10,000. The plan reads at most these 20 notes, and exactly 21 files differ afterwards.
+A full reading alone, 12 times in a row, takes 396 ms before and 401 ms after (medians of nine runs that differ by up to 15% among themselves). `KnowledgeScaleTest` renames a note with 20 incoming links among 10,000. The plan reads at most these 20 notes, and exactly 21 files differ afterwards.
 
 Real folders have not been measured with this change. Run `androidApp/bench.sh` and `macosApp/bench.sh` for them, the new steps are included.
 
