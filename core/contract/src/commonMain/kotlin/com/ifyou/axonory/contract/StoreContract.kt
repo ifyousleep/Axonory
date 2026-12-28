@@ -151,6 +151,15 @@ object StoreContract {
         same(moved.version, all().getValue(thought).version, "a note after refused moves")
         restart("a move")
 
+        // Asking for a path changes nothing, and the answer is the one that a move would get.
+        same(Status.OK, store.vacant(moved.version, "Ещё.md").status, "a free path")
+        same(Status.CONFLICT, store.vacant(again.version, "Ещё.md").status, "a path for an old version")
+        same(Status.CONFLICT, store.vacant(moved.version, moved.path).status, "the path that the note has")
+        same(Reason.PATH_TAKEN, store.vacant(moved.version, "дом.md").problem?.reason, "a path of another note")
+        // A note without links has none to change, and an old version is refused before that.
+        same(Status.FAILED, store.relink(moved, mapOf(0 to "Дом")).status, "another target for a missing link")
+        same(Status.CONFLICT, store.relink(again, mapOf(0 to "Дом")).status, "another target in an old version")
+        same(moved.version, all().getValue(thought).version, "a note after refused links")
         same(emptyList<FileRef>(), store.attachments(), "attachments of a new store")
 
         // The trash keeps a note until it is purged. Repeated steps do no harm.

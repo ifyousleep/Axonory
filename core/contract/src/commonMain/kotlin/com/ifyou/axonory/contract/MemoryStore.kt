@@ -134,6 +134,26 @@ class MemoryStore : NoteStore {
         return Written(Status.OK, old.copy(version = version(version.noteId, path)).also { notes[version.noteId] = it })
     }
 
+    override fun vacant(version: Version, path: String): Written {
+        if (!holds(version) || path == version.address.path) return Written(Status.CONFLICT)
+        if (notes.values.any { it.version != version && samePath(it.path, path) }) {
+            return Written(Status.CONFLICT, problem = Problem(path, Reason.PATH_TAKEN))
+        }
+        return Written(Status.OK)
+    }
+
+    override fun relink(note: KnowledgeNote, targets: Map<Int, String>): Written {
+        refuse(note.path)?.let { return Written(it) }
+        val old = notes[note.version.noteId]?.takeIf { it.version == note.version } ?: return Written(Status.CONFLICT)
+        if (targets.isEmpty() || targets.keys.any { it !in old.links.indices }) return Written(Status.FAILED)
+        val links = old.links.mapIndexed { i, link -> targets[i]?.let { link.copy(target = it) } ?: link }
+        previous[old.version.noteId] = old
+        return Written(
+            Status.OK,
+            old.copy(version = version(old.version.noteId, old.path), links = links).also { notes[old.version.noteId] = it },
+        )
+    }
+
     /** What a test puts beside the notes. */
     val files = mutableListOf<FileRef>()
     override fun attachments(): List<FileRef> = files.toList()

@@ -95,13 +95,24 @@ internal class Revisions(private val files: RowFiles, private val ledger: Ledger
         confirmed(row, text, false)
     }
 
-    fun rename(version: Version, path: String): VaultResult = attempt {
+    /** The note that can get the path now. */
+    private fun movable(index: Index, version: Version, path: String): Entry {
         files.ensureOwn(version)
-        val index = ledger.current()
         val row = index.find(version)
         requireNotNull(Paths.document(files.identity, path))
         ensure(files.get(row.draft) == null && path != row.path)
         Names(files, index.entries - row).ensureFree(path)
+        return row
+    }
+
+    fun vacant(version: Version, path: String): VaultResult = attempt {
+        movable(ledger.current(), version, path)
+        VaultResult(Status.OK)
+    }
+
+    fun rename(version: Version, path: String): VaultResult = attempt {
+        val index = ledger.current()
+        val row = movable(index, version, path)
         val text = files.content(row)
         val next = row.copy(path = path, revision = uuid())
         ledger.validate(index.replace(next).entries)

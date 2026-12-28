@@ -100,6 +100,13 @@ interface NoteStore {
     @RunsCommands @HiddenFromObjC
     fun move(version: Version, path: String): Written
 
+    /** Whether the note could move there now. Nothing is written, and the note does not come with the answer. */
+    @HiddenFromObjC fun vacant(version: Version, path: String): Written
+
+    /** Other targets for some links of the note, by their place in KnowledgeNote.links. Every other sign of the text stays. */
+    @RunsCommands @HiddenFromObjC
+    fun relink(note: KnowledgeNote, targets: Map<Int, String>): Written
+
     /** The attachments that the vault knows. Whether their files are still there is not looked at.
      * Null when the registry cannot be read. */
     @HiddenFromObjC fun attachments(): List<FileRef>?
