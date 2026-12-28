@@ -67,7 +67,7 @@ internal fun LazyListScope.projectHead(board: Backlog, project: String, notes: B
     }
 }
 
-/** Tells when the name of the project, the first item of both lists, scrolls away and comes back. */
+/** Tells when the title of a page, the first item of its list, scrolls away and comes back. */
 @Composable
 internal fun TitleWatch(list: LazyListState, tell: (Boolean) -> Unit) {
     val latest by rememberUpdatedState(tell)

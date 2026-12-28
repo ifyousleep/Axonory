@@ -281,13 +281,13 @@ class ScreenTest {
         assertEquals(note.version, editor.session.board!!.note(note.version.noteId)?.version)
     }
 
-    private fun fill(count: Int, type: String = "task") {
+    private fun fill(count: Int, type: String = "task", project: String? = "Forest") {
         openProject()
         rule.runOnIdle {
             val vault = (editor.session.storage as WorkingBrowser).vault
             repeat(count) {
                 val title = "Row ${it.toString().padStart(4, '0')}"
-                val fields = listOf("type: $type", "title: $title", "project: Forest")
+                val fields = listOfNotNull("type: $type", "title: $title", project?.let { name -> "project: $name" })
                 val task = if (type == "task") listOf("status: open", "priority: P2") else emptyList()
                 val text = (listOf("---") + fields + task + listOf("---", "")).joinToString("\n")
                 assertEquals(Status.OK, vault.create("$title.md", text).status)
@@ -399,6 +399,21 @@ class ScreenTest {
         assertTrue(titleTop() >= rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Plant cedar"))).getUnclippedBoundsInRoot().top)
         tap("Notes · 60")
         assertTrue(titleTop() < list.getUnclippedBoundsInRoot().top)
+    }
+
+    @Test fun titleStaysAboveScrolledNotesWithoutProject() {
+        fill(60, type = "note", project = null)
+        rule.runOnIdle { editor.navigator.back() }
+        settle()
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("No project"))
+        tap("No project")
+        val list = rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Row", substring = true)))
+        fun titleTop() = rule.onNode(hasText("No project") and isHeading()).assertIsDisplayed().getUnclippedBoundsInRoot().top
+        assertTrue(titleTop() >= list.getUnclippedBoundsInRoot().top)
+        list.performScrollToNode(hasText("Row 0030"))
+        assertTrue(titleTop() < list.getUnclippedBoundsInRoot().top)
+        list.performScrollToIndex(0)
+        assertTrue(titleTop() >= list.getUnclippedBoundsInRoot().top)
     }
 
     @Test fun filteredListKeepsPositionWhenReturningFromTask() {

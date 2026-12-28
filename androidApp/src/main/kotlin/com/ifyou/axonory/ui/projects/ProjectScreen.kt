@@ -70,7 +70,7 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder, project: 
     val current = board?.takeIf { project == null || it.project == project }?.let { ProjectViewState(it, showNotes) }
     val isActive = if (project == null) place?.route == Route.Loose else place?.project == project
     var titleHidden by remember(lists, project) { mutableStateOf(false) }
-    val pinned = project?.takeIf { titleHidden && current != null }
+    val pinned = (project ?: stringResource(R.string.projects_loose_title)).takeIf { titleHidden && current != null }
     val hasShown = remember(project) { BooleanArray(1) }
     if (current != null) hasShown[0] = true
     Column(Modifier.fillMaxSize()) {
@@ -97,7 +97,7 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder, project: 
             Lasting(current) { state, live ->
                 val interactive = enabled && live
                 if (project == null) {
-                    lists.SaveableStateProvider("loose") { LoosePage(state.board, interactive, back, actions, drafts) }
+                    lists.SaveableStateProvider("loose") { LoosePage(state.board, interactive, back, actions, drafts) { titleHidden = it } }
                 } else {
                     AnimatedContent(
                         targetState = state.showNotes,

@@ -175,9 +175,17 @@ internal fun NotesPage(
 }
 
 @Composable
-internal fun LoosePage(board: Backlog, enabled: Boolean, back: Returning, actions: ProjectActions, drafts: Set<String> = emptySet()) {
+internal fun LoosePage(
+    board: Backlog,
+    enabled: Boolean,
+    back: Returning,
+    actions: ProjectActions,
+    drafts: Set<String> = emptySet(),
+    onTitleHidden: (Boolean) -> Unit = {},
+) {
     val rows = remember(board) { looseRows(board.loose) }
     val list = rememberLazyListState()
+    TitleWatch(list, onTitleHidden)
     val focus = remember { FocusRequester() }
     ReturnFocus(back, list, focus, { it }) { id -> rows.indexOfFirst { it.note.version.noteId == id }.takeIf { it >= 0 }?.plus(1) }
     LazyColumn(
