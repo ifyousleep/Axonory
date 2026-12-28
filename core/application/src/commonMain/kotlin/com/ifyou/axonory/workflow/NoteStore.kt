@@ -1,5 +1,6 @@
 package com.ifyou.axonory.workflow
 
+import com.ifyou.axonory.knowledge.FileRef
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.knowledge.validLabel
@@ -98,6 +99,10 @@ interface NoteStore {
     /** The same note under another path. Its text and id stay. A taken path is a conflict. */
     @RunsCommands @HiddenFromObjC
     fun move(version: Version, path: String): Written
+
+    /** The attachments that the vault knows. Whether their files are still there is not looked at.
+     * Null when the registry cannot be read. */
+    @HiddenFromObjC fun attachments(): List<FileRef>?
 
     /** The thought as it was before the last change filed it. Only the properties that commands may change can differ.
      * The path is where the note is going to move next. A taken one is a conflict before anything is written. */

@@ -2,11 +2,8 @@ package com.ifyou.axonory.storage
 
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.knowledge.Property
-import com.ifyou.axonory.knowledge.WikiLink
 import com.ifyou.axonory.knowledge.leadLine
 import com.ifyou.axonory.vault.Version
-
-private val wiki = Regex("""\[\[([^\[\]\r\n]+)]]""")
 
 /** A list item or a row of a table begins a block of its own. */
 private val begins = Regex("""\||([-*+]|\d{1,9}[.)])([ \t]|$)""")
@@ -124,7 +121,7 @@ private class CodeFinder(private val source: String, private var block: Int) {
     }
 }
 
-private fun codeRanges(source: String, start: Int): List<IntRange> {
+internal fun codeRanges(source: String, start: Int): List<IntRange> {
     // Most notes have no code at all.
     if (source.indexOf('`', start) < 0 && source.indexOf("~~~", start) < 0) return emptyList()
     val finder = CodeFinder(source, start)
@@ -139,20 +136,13 @@ private fun codeRanges(source: String, start: Int): List<IntRange> {
     return finder.ranges
 }
 
+/** A header that cannot be read is still not a part of the text. */
+private fun textStart(source: String, header: Header?) = header?.body ?: bodyStart(source)
+
 /** Raise the format of NoteCache when the same text gets another description. */
 internal fun describe(version: Version, source: String): KnowledgeNote {
     val header = parseHeader(source)
-    // A header that cannot be read is still not a part of the text.
-    val start = header?.body ?: bodyStart(source)
-    val ignored = codeRanges(source, start)
-    // An embedded file is not a link, and a link to a heading of the same note has no target.
-    val links = wiki.findAll(source, start).filter { match ->
-        source.getOrNull(match.range.first - 1) != '!' && ignored.none { match.range.first in it }
-    }.map {
-        val raw = it.groupValues[1]
-        val alias = raw.substringAfter('|', "").trim().ifEmpty { null }
-        WikiLink(raw.substringBefore('|').substringBefore('#').trim(), alias)
-    }.filter { it.target.isNotEmpty() }.toList()
+    val start = textStart(source, header)
     val fields = header?.values.orEmpty()
     val inboxPreview = if (header != null && fields["type"] == Property.Scalar("note") &&
         fields["status"] == Property.Scalar("inbox")
@@ -167,5 +157,22 @@ internal fun describe(version: Version, source: String): KnowledgeNote {
         null
     }
     val lead = leadLine(source.substring(start, minOf(source.length, start + 4096)))
-    return KnowledgeNote(version, fields, header == null, links, inboxPreview, lead)
+    return KnowledgeNote(version, fields, header == null, linkSpans(source, start).map { it.link }, inboxPreview, lead)
+}
+
+/** The text with other targets for some of its links, which are counted as in KnowledgeNote.links. Nothing else changes.
+ * Null when the text is not the one that the note describes, or would not say exactly this afterwards. */
+internal fun retargeted(source: String, note: KnowledgeNote, targets: Map<Int, String>): String? {
+    val spans = linkSpans(source, textStart(source, parseHeader(source)))
+    if (targets.isEmpty() || targets.keys.any { it !in spans.indices } || spans.map { it.link } != note.links) return null
+    val text = StringBuilder(source)
+    for ((at, target) in targets.entries.sortedByDescending { it.key }) {
+        val place = spans[at].place
+        text.setRange(place.first, place.last + 1, target)
+    }
+    val links = note.links.mapIndexed { i, link -> targets[i]?.let { link.copy(target = it) } ?: link }
+    return text.toString().takeIf {
+        val now = describe(note.version, it)
+        now.links == links && now.properties == note.properties && now.invalidHeader == note.invalidHeader
+    }
 }

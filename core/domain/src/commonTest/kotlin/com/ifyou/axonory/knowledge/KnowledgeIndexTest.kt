@@ -16,7 +16,7 @@ class KnowledgeIndexTest {
         path: String,
         props: Map<String, Property> = emptyMap(),
         invalidHeader: Boolean = false,
-        links: List<WikiLink> = emptyList(),
+        links: List<NoteLink> = emptyList(),
         inboxPreview: String? = null,
         lead: String? = null,
     ) = KnowledgeNote(
@@ -109,20 +109,15 @@ class KnowledgeIndexTest {
         val (p1, tLow, tHigh, tNone, dup1, dup2) = sampleNotes()
         val index = knowledgeIndex(listOf(tLow, tNone, p1, tHigh, dup1, dup2))
 
-        val found = index.resolve(WikiLink("/Tasks/A.MD", "alias"))
-        assertEquals(Resolution.FOUND, found.resolution)
-        assertEquals(listOf(tHigh.version), found.candidates)
+        val links = LinkIndex(index, emptyList())
+        fun ids(link: NoteLink) = links.resolve(link, "").candidates.map { it.id }
 
-        val foundByName = index.resolve(WikiLink("Alpha", null))
-        assertEquals(Resolution.FOUND, foundByName.resolution)
-        assertEquals(listOf(p1.version), foundByName.candidates)
-
-        val missing = index.resolve(WikiLink("NoSuchNote", null))
-        assertEquals(Resolution.MISSING, missing.resolution)
-
-        val ambiguous = index.resolve(WikiLink("Caf\u00e9", null))
-        assertEquals(Resolution.AMBIGUOUS, ambiguous.resolution)
-        assertEquals(listOf(dup1.version, dup2.version), ambiguous.candidates)
+        assertEquals(listOf("t2"), ids(NoteLink("/Tasks/A.MD", "alias")))
+        assertEquals(listOf("p1"), ids(NoteLink("Alpha", null)))
+        assertEquals(Resolution.MISSING, links.resolve(NoteLink("NoSuchNote", null), "").resolution)
+        val twin = NoteLink("Caf\u00e9", null)
+        assertEquals(Resolution.AMBIGUOUS, links.resolve(twin, "").resolution)
+        assertEquals(listOf("d1", "d2"), ids(twin))
 
         assertSame(index, index.updated(emptyList(), emptySet()))
         val copy = knowledgeIndex(listOf(tLow, tNone, p1, tHigh, dup1, dup2))
@@ -130,7 +125,7 @@ class KnowledgeIndexTest {
 
         val trimmed = index.updated(emptyList(), setOf("d2"))
         assertFalse(index.same(trimmed))
-        assertEquals(Resolution.FOUND, trimmed.resolve(WikiLink("Caf\u00e9", null)).resolution)
+        assertEquals(Resolution.FOUND, LinkIndex(trimmed, emptyList()).resolve(twin, "").resolution)
     }
 
     private data class SampleNotes(

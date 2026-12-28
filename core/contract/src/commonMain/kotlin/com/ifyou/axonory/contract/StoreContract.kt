@@ -1,5 +1,6 @@
 package com.ifyou.axonory.contract
 
+import com.ifyou.axonory.knowledge.FileRef
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.knowledge.TaskStatus
@@ -149,6 +150,8 @@ object StoreContract {
         same(Status.CONFLICT, store.move(moved.version, "дом.md").status, "a move to a taken path")
         same(moved.version, all().getValue(thought).version, "a note after refused moves")
         restart("a move")
+
+        same(emptyList<FileRef>(), store.attachments(), "attachments of a new store")
 
         // The trash keeps a note until it is purged. Repeated steps do no harm.
         same(Status.OK, store.delete(ranked.version).status, "a deletion")

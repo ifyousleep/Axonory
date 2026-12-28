@@ -19,6 +19,7 @@ internal class MarkdownStore(
     private val revisions: Revisions,
     private val scanner: Scanner,
     private val trash: Trash,
+    private val catalog: Catalog,
 ) : NoteStore {
 
     override fun scan(watch: ((Int, Int) -> Boolean)?, visit: (KnowledgeNote) -> Unit) = scanner.scan(watch, visit).scan()
@@ -108,6 +109,8 @@ internal class MarkdownStore(
     }
 
     override fun move(version: Version, path: String) = revisions.rename(version, path).let { it.written(it.session?.registered) }
+    override fun attachments() = catalog.attachments()
+
     override fun unfile(version: Version, path: String): Written {
         var text: String? = null
         val result = revisions.takeBack(version, path) { now, previous ->

@@ -19,7 +19,7 @@ class WorkingVault(files: WorkingFiles) : Notes {
     override val identity = own.identity
 
     /** The same notes for the scenarios, which know nothing of files. */
-    val store: NoteStore = MarkdownStore(identity, revisions, Scanner(own, ledger, readings), trash)
+    val store: NoteStore = MarkdownStore(identity, revisions, Scanner(own, ledger, readings), trash, catalog)
 
     init {
         require(validId(identity))

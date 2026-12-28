@@ -4,6 +4,19 @@ public final class com/ifyou/axonory/knowledge/FileNames {
 	public final fun technical (Ljava/lang/String;)Z
 }
 
+public final class com/ifyou/axonory/knowledge/FileRef {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lcom/ifyou/axonory/knowledge/FileRef;
+	public static synthetic fun copy$default (Lcom/ifyou/axonory/knowledge/FileRef;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/ifyou/axonory/knowledge/FileRef;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()Ljava/lang/String;
+	public final fun getPath ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/ifyou/axonory/knowledge/Issue : java/lang/Enum {
 	public static final field HEADER Lcom/ifyou/axonory/knowledge/Issue;
 	public static final field PRIORITY Lcom/ifyou/axonory/knowledge/Issue;
@@ -18,13 +31,13 @@ public final class com/ifyou/axonory/knowledge/KnowledgeIndex {
 	public final fun get (Ljava/lang/String;)Lcom/ifyou/axonory/knowledge/KnowledgeNote;
 	public final fun query (Lcom/ifyou/axonory/knowledge/NoteQuery;)Ljava/util/List;
 	public static synthetic fun query$default (Lcom/ifyou/axonory/knowledge/KnowledgeIndex;Lcom/ifyou/axonory/knowledge/NoteQuery;ILjava/lang/Object;)Ljava/util/List;
-	public final fun resolve (Lcom/ifyou/axonory/knowledge/WikiLink;)Lcom/ifyou/axonory/knowledge/LinkResult;
 	public final fun same (Lcom/ifyou/axonory/knowledge/KnowledgeIndex;)Z
 	public final fun updated (Ljava/util/List;Ljava/util/Set;)Lcom/ifyou/axonory/knowledge/KnowledgeIndex;
 }
 
 public final class com/ifyou/axonory/knowledge/KnowledgeKt {
 	public static final fun knowledgeIndex (Ljava/util/List;)Lcom/ifyou/axonory/knowledge/KnowledgeIndex;
+	public static final fun priorityOf (Ljava/lang/String;)Lcom/ifyou/axonory/knowledge/Priority;
 }
 
 public final class com/ifyou/axonory/knowledge/KnowledgeNote {
@@ -67,6 +80,23 @@ public final class com/ifyou/axonory/knowledge/KnowledgeNote {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ifyou/axonory/knowledge/LinkForm : java/lang/Enum {
+	public static final field MARKDOWN Lcom/ifyou/axonory/knowledge/LinkForm;
+	public static final field WIKI Lcom/ifyou/axonory/knowledge/LinkForm;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ifyou/axonory/knowledge/LinkForm;
+	public static fun values ()[Lcom/ifyou/axonory/knowledge/LinkForm;
+}
+
+public final class com/ifyou/axonory/knowledge/LinkIndex {
+	public fun <init> (Lcom/ifyou/axonory/knowledge/KnowledgeIndex;Ljava/util/List;)V
+	public final fun backlinks (Ljava/lang/String;)Ljava/util/List;
+	public final fun place (Lcom/ifyou/axonory/knowledge/NoteLink;Ljava/lang/String;)Ljava/lang/String;
+	public final fun resolve (Lcom/ifyou/axonory/knowledge/NoteLink;Ljava/lang/String;)Lcom/ifyou/axonory/knowledge/LinkResult;
+	public final fun target (Lcom/ifyou/axonory/knowledge/NoteLink;Ljava/lang/String;Lcom/ifyou/axonory/knowledge/FileRef;Z)Ljava/lang/String;
+	public static synthetic fun target$default (Lcom/ifyou/axonory/knowledge/LinkIndex;Lcom/ifyou/axonory/knowledge/NoteLink;Ljava/lang/String;Lcom/ifyou/axonory/knowledge/FileRef;ZILjava/lang/Object;)Ljava/lang/String;
+}
+
 public final class com/ifyou/axonory/knowledge/LinkResult {
 	public fun <init> (Ljava/util/List;)V
 	public final fun component1 ()Ljava/util/List;
@@ -74,6 +104,7 @@ public final class com/ifyou/axonory/knowledge/LinkResult {
 	public static synthetic fun copy$default (Lcom/ifyou/axonory/knowledge/LinkResult;Ljava/util/List;ILjava/lang/Object;)Lcom/ifyou/axonory/knowledge/LinkResult;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCandidates ()Ljava/util/List;
+	public final fun getFound ()Lcom/ifyou/axonory/knowledge/FileRef;
 	public final fun getResolution ()Lcom/ifyou/axonory/knowledge/Resolution;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -86,6 +117,24 @@ public final class com/ifyou/axonory/knowledge/NoteKind : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcom/ifyou/axonory/knowledge/NoteKind;
 	public static fun values ()[Lcom/ifyou/axonory/knowledge/NoteKind;
+}
+
+public final class com/ifyou/axonory/knowledge/NoteLink {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lcom/ifyou/axonory/knowledge/LinkForm;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lcom/ifyou/axonory/knowledge/LinkForm;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Lcom/ifyou/axonory/knowledge/LinkForm;
+	public final fun component4 ()Z
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Lcom/ifyou/axonory/knowledge/LinkForm;Z)Lcom/ifyou/axonory/knowledge/NoteLink;
+	public static synthetic fun copy$default (Lcom/ifyou/axonory/knowledge/NoteLink;Ljava/lang/String;Ljava/lang/String;Lcom/ifyou/axonory/knowledge/LinkForm;ZILjava/lang/Object;)Lcom/ifyou/axonory/knowledge/NoteLink;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAlias ()Ljava/lang/String;
+	public final fun getEmbed ()Z
+	public final fun getForm ()Lcom/ifyou/axonory/knowledge/LinkForm;
+	public final fun getTarget ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ifyou/axonory/knowledge/NoteQuery {
@@ -230,19 +279,6 @@ public final class com/ifyou/axonory/knowledge/TitleFlaw : java/lang/Enum {
 
 public final class com/ifyou/axonory/knowledge/TitlesKt {
 	public static final fun leadLine (Ljava/lang/String;)Ljava/lang/String;
-}
-
-public final class com/ifyou/axonory/knowledge/WikiLink {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lcom/ifyou/axonory/knowledge/WikiLink;
-	public static synthetic fun copy$default (Lcom/ifyou/axonory/knowledge/WikiLink;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/ifyou/axonory/knowledge/WikiLink;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getAlias ()Ljava/lang/String;
-	public final fun getTarget ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
 }
 
 public final class com/ifyou/axonory/vault/DocumentId {

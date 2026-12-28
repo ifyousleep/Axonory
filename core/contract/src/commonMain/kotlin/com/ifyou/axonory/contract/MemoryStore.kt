@@ -1,5 +1,6 @@
 package com.ifyou.axonory.contract
 
+import com.ifyou.axonory.knowledge.FileRef
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.knowledge.Property
 import com.ifyou.axonory.knowledge.leadLine
@@ -132,6 +133,10 @@ class MemoryStore : NoteStore {
         if (taken(path)) return Written(Status.CONFLICT, problem = Problem(path, Reason.PATH_TAKEN)).also { notes[version.noteId] = old }
         return Written(Status.OK, old.copy(version = version(version.noteId, path)).also { notes[version.noteId] = it })
     }
+
+    /** What a test puts beside the notes. */
+    val files = mutableListOf<FileRef>()
+    override fun attachments(): List<FileRef> = files.toList()
 
     override fun delete(version: Version): Written {
         refuse(version.address.path)?.let { return Written(it) }
