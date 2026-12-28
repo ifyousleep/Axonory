@@ -49,6 +49,7 @@ import com.ifyou.axonory.files.Demo
 import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.ui.Editor
+import com.ifyou.axonory.ui.LocalListPane
 import com.ifyou.axonory.ui.LocalVisualBusy
 import com.ifyou.axonory.ui.common.BEHIND_FAB
 import com.ifyou.axonory.ui.common.CreateFab
@@ -88,30 +89,33 @@ internal fun VaultHome(
     if (settings && appearance != null) SettingsSheet(appearance) { settings = false }
     val managed = store is WorkingBrowser
     val area = editor.session.area
-    val rail = !beside && currentWindowAdaptiveInfoV2().windowSizeClass
+    val reviewing = LocalListPane.current && area == Area.INBOX
+    val rail = !reviewing && !beside && currentWindowAdaptiveInfoV2().windowSizeClass
         .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
-    val bar = managed && !rail
+    val bar = managed && !rail && !reviewing
     Row(Modifier.fillMaxSize()) {
         if (managed && rail) AreaRail(area, enabled, editor.navigator::turn)
-        val alone = !beside || editor.notes.document == null
+        val alone = !reviewing && (!beside || editor.notes.document == null)
         Column(Modifier.weight(1f)) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = Space.s, end = Space.m, top = Space.xs, bottom = Space.xs),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Space.xs),
-            ) {
-                val vaultLabel = if (store is Demo) stringResource(R.string.vault_demo) else store.label
-                Box(Modifier.weight(1f)) { VaultButton(vaultLabel, enabled) { menu = true } }
-                if (managed && area != Area.INBOX && alone) {
-                    CaptureButton(enabled, editor.inbox::startThought)
-                }
-                if (appearance != null) {
-                    IconButton({ settings = true }, enabled = enabled) {
-                        Icon(
-                            painterResource(R.drawable.settings),
-                            stringResource(R.string.settings_title),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+            if (!reviewing) {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = Space.s, end = Space.m, top = Space.xs, bottom = Space.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                ) {
+                    val vaultLabel = if (store is Demo) stringResource(R.string.vault_demo) else store.label
+                    Box(Modifier.weight(1f)) { VaultButton(vaultLabel, enabled) { menu = true } }
+                    if (managed && area != Area.INBOX && alone) {
+                        CaptureButton(enabled, editor.inbox::startThought)
+                    }
+                    if (appearance != null) {
+                        IconButton({ settings = true }, enabled = enabled) {
+                            Icon(
+                                painterResource(R.drawable.settings),
+                                stringResource(R.string.settings_title),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
@@ -132,14 +136,14 @@ internal fun VaultHome(
                         AreaScreen(editor, targetArea, targetFolder)
                     }
                 }
-                val action = if (managed) areaAction(editor, area) else null
+                val action = if (managed && !reviewing) areaAction(editor, area) else null
                 if (bar) {
                     AreaBar(area, editor.session.board?.inbox?.size ?: 0, enabled, form, editor.navigator::turn, action)
                 } else if (action != null) {
                     CreateFab(action.label, action.icon, action.run)
                 }
                 // With the names under the icons the bar is higher.
-                PageInboxNotices(editor, above = if (bar && form == AreaBarForm.STACKED) BEHIND_FAB else 84.dp)
+                if (!reviewing) PageInboxNotices(editor, above = if (bar && form == AreaBarForm.STACKED) BEHIND_FAB else 84.dp)
             }
         }
     }

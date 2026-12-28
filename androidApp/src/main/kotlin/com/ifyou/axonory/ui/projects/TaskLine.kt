@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -76,6 +77,7 @@ internal fun TaskLine(
     editable: Boolean,
     actions: TaskLineActions,
     focus: Modifier = Modifier,
+    active: Boolean = false,
 ) {
     val note = row.note
     val status = row.shownStatus(pending)
@@ -87,9 +89,13 @@ internal fun TaskLine(
     BlockRow(
         index,
         count,
-        inset.semantics { onClick(label = openTaskCd, action = null) },
+        inset.semantics {
+            if (active) selected = true
+            onClick(label = openTaskCd, action = null)
+        },
         actions.open,
         enabled,
+        color = if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
         // The targets reach into the margins, and what they show stands where it would stand without them.
         padding = PaddingValues(Space.xs),
         spacing = 0.dp,

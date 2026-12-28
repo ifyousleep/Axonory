@@ -35,6 +35,7 @@ import com.ifyou.axonory.texts.problems
 import com.ifyou.axonory.texts.waitingCount
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.Lasting
+import com.ifyou.axonory.ui.LocalListPane
 import com.ifyou.axonory.ui.LocalVisualBusy
 import com.ifyou.axonory.ui.ReadingNotice
 import com.ifyou.axonory.ui.ReturnFocus
@@ -111,7 +112,8 @@ internal fun AreaScreen(editor: Editor, area: Area, expectedFolder: String = edi
             )
         }
         if (area == Area.INBOX) {
-            InboxPage(board, session.own?.location, enabled, actions, list, editor.drafted)
+            val current = if (LocalListPane.current) editor.inbox.entry else null
+            InboxPage(board, session.own?.location, enabled, actions, list, editor.drafted, current)
         } else {
             ProjectsPage(board, enabled, actions, list)
         }
@@ -137,6 +139,7 @@ internal fun InboxPage(
     actions: AreaActions,
     list: LazyListState = rememberLazyListState(),
     drafts: Set<String> = emptySet(),
+    current: String? = null,
 ) {
     val items = rememberInboxItems(board.inbox)
     val emptyLabel = stringResource(R.string.msg_empty_entry)
@@ -148,7 +151,9 @@ internal fun InboxPage(
         } else if (board.inbox.isEmpty()) {
             item(key = "/empty", contentType = "empty") { EmptyState(R.drawable.inbox, stringResource(R.string.inbox_all_sorted)) }
         }
-        inboxRows(items, enabled, emptyLabel, triageLabel, drafts) { actions.openEntry(it.expected.noteId) }
+        inboxRows(items, enabled, emptyLabel, triageLabel, drafts, current) {
+            if (it.expected.noteId != current) actions.openEntry(it.expected.noteId)
+        }
         problems(board, enabled, actions.openNote)
     }
 }

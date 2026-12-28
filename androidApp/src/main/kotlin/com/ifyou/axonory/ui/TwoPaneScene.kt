@@ -8,17 +8,23 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.scene.Scene
 import androidx.navigation3.scene.SceneStrategy
 import androidx.navigation3.scene.SceneStrategyScope
 
-/**
- * Navigation 3 [Scene] rendering the home list on the left (360dp) and the active note editor on the right.
- */
+internal enum class PaneList { HOME, PROJECT }
+
+internal val LocalListPane = compositionLocalOf { false }
+
+/** Only the list in a paired scene gets the compact controls and selection. */
 internal data class TwoPaneScene<T : Any>(
     override val key: Any,
     override val previousEntries: List<NavEntry<T>>,
@@ -28,11 +34,11 @@ internal data class TwoPaneScene<T : Any>(
     override val entries: List<NavEntry<T>> = listOf(listEntry, detailEntry)
     override val content: @Composable (() -> Unit) = {
         Row(Modifier.fillMaxSize()) {
-            Box(Modifier.width(360.dp).fillMaxHeight()) {
-                listEntry.Content()
+            Box(Modifier.width(360.dp).fillMaxHeight().semantics { isTraversalGroup = true }) {
+                CompositionLocalProvider(LocalListPane provides true) { listEntry.Content() }
             }
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Box(Modifier.weight(1f).fillMaxHeight()) {
+            Box(Modifier.weight(1f).fillMaxHeight().semantics { isTraversalGroup = true }) {
                 detailEntry.Content()
             }
         }
@@ -42,8 +48,8 @@ internal data class TwoPaneScene<T : Any>(
         internal const val LIST_KEY = "TwoPaneList"
         internal const val DETAIL_KEY = "TwoPaneDetail"
 
-        fun listPane(): Map<String, Any> = mapOf(LIST_KEY to true)
-        fun detailPane(): Map<String, Any> = mapOf(DETAIL_KEY to true)
+        fun listPane(list: PaneList): Map<String, Any> = mapOf(LIST_KEY to list)
+        fun detailPane(list: PaneList): Map<String, Any> = mapOf(DETAIL_KEY to list)
     }
 }
 
@@ -53,8 +59,8 @@ internal class TwoPaneSceneStrategy<T : Any>(private val enabled: Boolean) : Sce
         if (!enabled || entries.size < 2) return null
         val listEntry = entries[entries.lastIndex - 1]
         val detailEntry = entries.last()
-        if (listEntry.metadata[TwoPaneScene.LIST_KEY] != true) return null
-        if (detailEntry.metadata[TwoPaneScene.DETAIL_KEY] != true) return null
+        val list = listEntry.metadata[TwoPaneScene.LIST_KEY] ?: return null
+        if (detailEntry.metadata[TwoPaneScene.DETAIL_KEY] != list) return null
         return TwoPaneScene(
             key = listEntry.contentKey to detailEntry.contentKey,
             previousEntries = entries.dropLast(1),
