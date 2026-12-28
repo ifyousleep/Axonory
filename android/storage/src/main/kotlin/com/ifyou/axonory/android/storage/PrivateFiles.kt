@@ -26,15 +26,20 @@ public class PrivateFiles(private val root: File) :
         require(root.absoluteFile == root.canonicalFile && Files.isDirectory(root.toPath(), NOFOLLOW_LINKS))
     }
 
+    /** The root is checked at every access: a link that has taken its place or that of a folder above leads elsewhere. */
+    private val home: File
+        get() {
+            require(root.canonicalFile == root.absoluteFile)
+            return root
+        }
+
     public override fun mkdir(path: String): Status = Status.OK
 
     public override fun digest(text: String): String = MessageDigest.getInstance("SHA-256").digest(text.encodeToByteArray()).toHexString()
 
     private fun file(name: String): File {
         require(Paths.validName(name))
-        val resolved = root.resolve(name)
-        require(resolved.parentFile == root)
-        return resolved
+        return home.resolve(name)
     }
 
     public override fun fetch(name: String): FileValue = FileValue(get(name))
@@ -50,12 +55,12 @@ public class PrivateFiles(private val root: File) :
         }
     }
 
-    public override fun drafts(): List<String> = checkNotNull(root.list()).filter { it.endsWith(".draft") }
+    public override fun drafts(): List<String> = checkNotNull(home.list()).filter { it.endsWith(".draft") }
 
-    private val copy get() = root.resolve(VaultFolder.COPY)
+    private val copy get() = home.resolve(VaultFolder.COPY)
     public override fun recall(): String? = copy.takeIf { it.isFile }?.readText()
     public override fun remember(data: String) {
-        val next = File.createTempFile("stage", ".tmp", root)
+        val next = File.createTempFile("stage", ".tmp", home)
         try {
             next.writeText(data)
             Files.move(next.toPath(), copy.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
@@ -99,7 +104,7 @@ public class PrivateFiles(private val root: File) :
                     4194304
                 },
             )
-            val temp = File.createTempFile("stage", ".tmp", root)
+            val temp = File.createTempFile("stage", ".tmp", home)
             try {
                 temp.outputStream().use {
                     it.write(bytes)

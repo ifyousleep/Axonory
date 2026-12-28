@@ -123,6 +123,27 @@ class PrivateFilesTest {
         assertEquals(ids[1], WorkingBrowser(WorkingVault(PrivateFiles(roots.resolve(ids[1])))).open("a.md").body)
     }
 
+    @Test fun rootReplacedByALinkIsRefused() {
+        val root = folder.newFolder(UUID.randomUUID().toString()).canonicalFile
+        val disk = PrivateFiles(root)
+        assertEquals(Status.OK, disk.put("a.md", null, "текст"))
+        val outside = folder.newFolder("outside")
+        outside.resolve("a.md").writeText("текст")
+        assertTrue(root.renameTo(root.resolveSibling("moved")))
+        Files.createSymbolicLink(root.toPath(), outside.toPath())
+        fun refused(action: () -> Unit) = assertThrows(IllegalArgumentException::class.java) { action() }
+        refused { disk.put("new.md", null, "x") }
+        refused { disk.put("a.md", "текст", "x") }
+        refused { disk.put("a.md", "текст", null) }
+        refused { disk.fetch("a.md") }
+        refused { disk.remember("x") }
+        refused { disk.recall() }
+        refused { disk.drafts() }
+        assertEquals(emptyMap<String, String>(), disk.stamps(listOf("a.md")))
+        assertEquals(listOf("a.md"), outside.list()!!.toList())
+        assertEquals("текст", outside.resolve("a.md").readText())
+    }
+
     @Test fun restartAfterPublication() {
         val root = folder.newFolder(UUID.randomUUID().toString()).canonicalFile
         val disk = PrivateFiles(root)

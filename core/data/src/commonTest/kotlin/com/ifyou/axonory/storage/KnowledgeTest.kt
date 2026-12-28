@@ -221,6 +221,45 @@ class KnowledgeTest {
         }
     }
 
+    @Test fun linksAfterCodeAreSeen() {
+        fun targets(text: String) = describe(version, text).links.map { it.target }
+        val cases = listOf(
+            // The closing run may be longer than the opening one, never shorter or of the other sign.
+            "```\n[[x]]\n````\n[[Сад]]",
+            "~~~ kotlin\n[[x]]\n~~~~~  \n[[Сад]]",
+            "````\n[[x]]\n```\n[[x]]\n~~~~\n[[x]]\n````\n[[Сад]]",
+            "```\n[[x]]\n``` x\n[[x]]\n```\n[[Сад]]",
+            // A backtick behind the run makes it inline code.
+            "```[[x]]``` и [[Сад]]",
+            // Inline code goes on in the next line.
+            "`начало\n[[x]]\nконец` [[Сад]]",
+            "``a ` b\n[[x]]`` [[Сад]]",
+            "> `a\n> [[x]]` [[Сад]]",
+            // It ends with its block, where a lone backtick is only a sign.
+            "один ` знак\n\n[[Сад]] и ` ещё",
+            "один ` знак\n \t\n[[Сад]] и ` ещё",
+            "# один ` знак\n[[Сад]] и ` ещё",
+            "один ` знак\n## [[Сад]] и ` ещё",
+            "- один ` знак\n- [[Сад]] и ` ещё",
+            "1. один ` знак\n2) [[Сад]] и ` ещё",
+            "один ` знак\n> [[Сад]] и ` ещё",
+            "один ` знак\n---\n[[Сад]] и ` ещё",
+            "| ` | знак |\n| [[Сад]] | ` |",
+            "один ` знак\n```\n[[x]]\n```\n[[Сад]] и ` ещё",
+            "\\` знак [[Сад]] и ` ещё",
+            // A quote has blocks of its own.
+            "> один ` знак\n>\n> [[Сад]] и ` ещё",
+            "> - один ` знак\n> - [[Сад]] и ` ещё",
+            "> один ` знак\n>> [[Сад]] и ` ещё",
+            "> [!note]\n> ```\n> [[x]]\n>\n> [[x]]\n> ````\n> [[Сад]]",
+            "> ```\n> [[x]]\n[[Сад]]",
+            "```\n> ```\n[[x]]\n```\n[[Сад]]",
+            "> `a\n[[x]]` [[Сад]]",
+        )
+        for (text in cases + cases.map { it.replace("\n", "\r\n") }) assertEquals(listOf("Сад"), targets(text), text)
+        assertEquals(emptyList(), targets("```\n[[x]]\n\n[[x]]"))
+    }
+
     @Test fun linksIgnoreUnicodeForm() {
         vault.create("Мой ёж.md".decomposed(), "")
         workspace.rebuild()
