@@ -1,10 +1,12 @@
 package com.ifyou.axonory.storage
 
 import com.ifyou.axonory.notes.VaultResult
+import com.ifyou.axonory.vault.FolderNames
 import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.vault.Problem
 import com.ifyou.axonory.vault.Reason
 import com.ifyou.axonory.vault.Status
+import com.ifyou.axonory.vault.nfc
 
 /** Fills a new vault and copies a vault out. */
 internal class Transfer(private val files: RowFiles, private val ledger: Ledger) {
@@ -66,7 +68,9 @@ internal class Transfer(private val files: RowFiles, private val ledger: Ledger)
     private fun readEntryData(source: ImportSource, path: String, kind: String, skipped: MutableList<Problem>): String? = when (kind) {
         "dir" -> ""
 
-        "md" -> guardedTransfer(path, Reason.BAD_TEXT) { source.load(path, false) }
+        "md" -> guardedTransfer(path, Reason.BAD_TEXT) {
+            source.load(path, false).also { require(it.encodeToByteArray(throwOnInvalidSequence = true).size <= NOTE_LIMIT) }
+        }
 
         else -> try {
             source.load(path, true)
@@ -97,7 +101,7 @@ internal class Transfer(private val files: RowFiles, private val ledger: Ledger)
         guardedTransfer(shown, Reason.TOO_DEEP) { require(folder.count { it == '/' } < 63) }
         val children = guardedTransfer(shown, Reason.FOLDER_UNREADABLE) { source.childrenAt(folder) }
         guardedTransfer(shown, Reason.CASE_COLLISION) {
-            require(children.distinctBy { it.name.lowercase() }.size == children.size)
+            require(children.distinctBy { nfc(it.name).lowercase() }.size == children.size)
         }
         for (item in children) {
             val path = Paths.child(folder, item.name)
@@ -106,6 +110,12 @@ internal class Transfer(private val files: RowFiles, private val ledger: Ledger)
                 continue
             }
             guardedTransfer(path, Reason.BAD_NAME) { require(Paths.validName(item.name)) }
+            if (files.visible) {
+                guardedTransfer(path, Reason.NOT_PORTABLE) {
+                    require(!(folder.isEmpty() && item.name.equals(VaultFolder.SERVICE, ignoreCase = true)))
+                    require(FolderNames.valid(item.name))
+                }
+            }
             val kind = if (item.directory) {
                 "dir"
             } else if (path.endsWith(".md", true)) {

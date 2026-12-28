@@ -327,8 +327,8 @@ private final class Counter: Sendable {
         // A text without edits and without a draft has nothing to lose, even if the disk is out of reach.
         let old = clean && !stored && keeping == .settled ? nil : doc
         let text = draft
-        var kept = old == nil
-        func settle() {
+        let hadNoOld = old == nil
+        func settle(kept: Bool) {
             guard kept, let old else { return }
             stored = old.hasDraft
             state = state.confirmed(doc: old, clean: clean)
@@ -338,15 +338,14 @@ private final class Counter: Sendable {
         perform(
             {
                 if let old, !self.worker.writes.checkpoint(document: old, text: text, duringWrite: false) { throw DraftError() }
-                kept = true
                 return try work()
             },
             failed: {
-                settle()
+                settle(kept: hadNoOld)
                 failed()
             },
             apply: {
-                settle()
+                settle(kept: true)
                 apply($0)
             }
         )

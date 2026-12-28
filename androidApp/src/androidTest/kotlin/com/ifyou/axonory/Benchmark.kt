@@ -10,6 +10,7 @@ import android.os.Environment
 import android.provider.DocumentsContract
 import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.core.net.toUri
 import com.ifyou.axonory.contract.LargeVault
 import com.ifyou.axonory.contract.VaultBenchmark
 import com.ifyou.axonory.files.Folders
@@ -39,12 +40,15 @@ class Benchmark : Instrumentation() {
         val size = options.getString("notes", "1000").toInt()
         val rounds = options.getString("rounds", "3").toInt()
         val name = "AxonoryBench-${System.currentTimeMillis()}" // the system remembers owners of removed files by path
-        val home = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS).resolve(name)
+        val remoteHome = "/sdcard/${Environment.DIRECTORY_DOCUMENTS}/$name"
         val drafts = targetContext.cacheDir.canonicalFile.resolve("bench")
+        val staging = targetContext.cacheDir.canonicalFile.resolve("bench-seed")
         drafts.deleteRecursively()
-        check(home.mkdirs() && drafts.mkdirs())
+        staging.deleteRecursively()
+        check(drafts.mkdirs() && staging.mkdirs())
+        shell("mkdir -p '$remoteHome'")
         val resolver = targetContext.contentResolver
-        val tree = Uri.parse("content://com.android.externalstorage.documents/tree/primary%3ADocuments%2F$name")
+        val tree = "content://com.android.externalstorage.documents/tree/primary%3ADocuments%2F$name".toUri()
         askFor(tree)
         for (attempt in 1..100) {
             if (runCatching { Folders.keep(resolver, tree) }.isSuccess) break
@@ -54,7 +58,7 @@ class Benchmark : Instrumentation() {
         }
         try {
             val folders = Folders.at(resolver, tree, drafts, ResourceAppStrings(targetContext))
-            val root = home.resolve("Большое")
+            val root = staging.resolve("Большое")
             val large = LargeVault(size)
             check(root.resolve(".axonory").mkdirs())
             for (folder in large.directories) check(root.resolve(folder).mkdirs())
@@ -62,15 +66,24 @@ class Benchmark : Instrumentation() {
                 val target = root.resolve(if (file.startsWith('/')) file.drop(1) else ".axonory/$file")
                 target.writeBytes(if (file.endsWith(".bin")) Base64.getDecoder().decode(text) else text.encodeToByteArray())
             }
+            // Copy through shell so Scoped Storage restrictions on targetSdk 37 are respected.
+            shell("cp -r '${root.absolutePath}' '$remoteHome/'")
             Thread.sleep(3500) // files that have just been written are always read again
             val report = VaultBenchmark(rounds) { folders.open("primary:Documents/$name/Большое").vault }.run()
             val memory = Debug.MemoryInfo().also(Debug::getMemoryInfo)
+            val peak = File("/proc/self/status").readLines().firstOrNull { it.startsWith("VmHWM") } ?: "unknown"
             return "notes: $size, rounds: $rounds. Median and p95, ms\n$report\nPSS at the end: ${memory.totalPss / 1024} MiB, " +
-                "peak: ${File("/proc/self/status").readLines().first { it.startsWith("VmHWM") }}"
+                "peak: $peak"
         } finally {
             Folders.release(resolver, tree)
             drafts.deleteRecursively()
+            staging.deleteRecursively()
         }
+    }
+
+    private fun shell(command: String) {
+        val stream = uiAutomation.executeShellCommand(command)
+        val _ = android.os.ParcelFileDescriptor.AutoCloseInputStream(stream).use { it.readBytes() }
     }
 
     /** The way of the user: the system picker, opened at the folder. */

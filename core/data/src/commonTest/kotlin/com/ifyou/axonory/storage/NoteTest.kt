@@ -85,4 +85,13 @@ class NoteTest {
         assertEquals(SaveResult.SAVED, note.save(note.body + "!", file))
         assertEquals(header + "Текст!", file.disk)
     }
+
+    @Test fun saveUpdatesCrlfWhenTransitioningFromLfToCrlf() {
+        val file = MemoryFile("")
+        val note = Note(file.disk)
+        assertEquals(SaveResult.SAVED, note.save("---\r\ntitle: A\r\n---\r\nLine1\r\nLine2", file))
+        assertEquals("Line1\nLine2", note.body)
+        assertEquals(SaveResult.SAVED, note.save("Line1\nLine2\nLine3", file))
+        assertEquals("---\r\ntitle: A\r\n---\r\nLine1\r\nLine2\r\nLine3", file.disk)
+    }
 }

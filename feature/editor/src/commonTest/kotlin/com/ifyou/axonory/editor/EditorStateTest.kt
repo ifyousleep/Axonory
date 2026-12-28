@@ -85,5 +85,8 @@ class EditorStateTest {
         val refusal = written.settled(Outcome(doc, SaveReply.NOT_COPIED, false), "draft")
         assertEquals(SaveReply.NOT_COPIED, refusal.failure?.reply)
         assertEquals(EditorTrouble.CONFLICT, refusal.trouble)
+        val second = refusal.settled(Outcome(doc, SaveReply.NOT_ADOPTED, false))
+        assertEquals(SaveReply.NOT_ADOPTED, second.failure?.reply)
+        assertEquals(EditorTrouble.CONFLICT, second.trouble)
     }
 }

@@ -61,7 +61,11 @@ internal fun RemovalDialog(form: Removing, enabled: Boolean, send: (TrashIntent)
             }
         },
         confirmButton = {
-            TextButton({ send(TrashIntent.Delete) }, enabled = enabled) {
+            TextButton(
+                { send(TrashIntent.Delete) },
+                enabled = enabled,
+                colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            ) {
                 Text(stringResource(if (form.target == null) R.string.trash_move_to_trash else R.string.trash_move_and_delete))
             }
         },

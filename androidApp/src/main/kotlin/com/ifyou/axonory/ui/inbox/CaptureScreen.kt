@@ -210,7 +210,7 @@ internal fun CapturePage(
             ) {
                 if (!compact) {
                     Text(
-                        "Inbox / " + vault,
+                        stringResource(R.string.area_inbox) + " / " + vault,
                         color = MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.padding(horizontal = Space.xs),

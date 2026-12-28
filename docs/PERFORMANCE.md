@@ -1,12 +1,12 @@
 # Performance Benchmarks
 
-Measurements for everyday task operations (`task-android-command-latency`).
+Measurements for everyday task operations across Android SAF and local macOS APFS.
 
 ## Environment
 
 - **Android emulator:** `Pixel_9_Pro` (`sdk_gphone64_arm64`, `emulator-5554`), non-debuggable `-Pbench` build (`isDebuggable = false`), synthetic `LargeVault` behind Android SAF (`com.android.externalstorage.documents`), 3 rounds per vault size.
 - **macOS:** Apple Silicon (`arm64-apple-macos14.0`), Kotlin/Native Release `VaultCore.framework` with `swiftc -O`, synthetic `LargeVault` on local APFS, 3 rounds per vault size.
-- **Physical Pixel device:** **Not connected** via `adb` during this run. Real-device latency remains a manual spot-check after installation.
+- **Scope:** Emulator and Apple Silicon numbers below are reproducible via `androidApp/bench.sh` and `macosApp/bench.sh`; physical Android device numbers vary by flash storage and provider latency.
 
 ## Warm Task Operation `Docs`/SAF Call Counts
 

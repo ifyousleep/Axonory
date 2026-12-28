@@ -43,7 +43,7 @@ internal class Leaving(private val window: WindowSteps) {
         desk.refresh(Page(document, document.describe()))
         desk.message = words
         desk.aside(
-            safely({ around.read() }) {
+            safely({ around?.read() }) {
                 // A step that has begun meanwhile reads for itself.
                 if (!desk.busy && desk.document?.version == document.version) window.note.written(outcome, around)
             },

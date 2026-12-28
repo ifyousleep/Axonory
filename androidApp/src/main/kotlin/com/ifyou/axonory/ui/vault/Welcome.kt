@@ -53,7 +53,7 @@ internal fun Welcome(message: String, links: Map<String, FolderLink>, ids: List<
             contentPadding = PaddingValues(horizontal = Space.l, vertical = Space.xl),
             verticalArrangement = Arrangement.spacedBy(Space.l),
         ) {
-            item {
+            item(key = "/hero", contentType = "hero") {
                 Column(
                     Modifier.fillMaxWidth().padding(top = Space.m, bottom = Space.xs),
                     verticalArrangement = Arrangement.spacedBy(Space.m),
@@ -81,11 +81,11 @@ internal fun Welcome(message: String, links: Map<String, FolderLink>, ids: List<
                 }
             }
             if (message.isNotEmpty()) {
-                item {
+                item(key = "/message", contentType = "banner") {
                     Banner(message)
                 }
             }
-            item {
+            item(key = "/local", contentType = "panel") {
                 Panel(spacing = Arrangement.spacedBy(Space.m)) {
                     CardHeader(R.drawable.folder, stringResource(R.string.welcome_local_title), accent = true)
                     Text(
@@ -128,7 +128,7 @@ internal fun Welcome(message: String, links: Map<String, FolderLink>, ids: List<
                 }
             }
             if (links.isNotEmpty() || ids.isNotEmpty()) {
-                item {
+                item(key = "/existing", contentType = "heading") {
                     Text(
                         stringResource(R.string.welcome_existing_heading),
                         modifier = Modifier.padding(top = Space.s, start = Space.xs).semantics { heading() },
@@ -137,12 +137,13 @@ internal fun Welcome(message: String, links: Map<String, FolderLink>, ids: List<
                     )
                 }
             }
-            items(links.entries.toList(), key = { it.key }) { (id, link) ->
+            val linkEntries = links.entries.toList()
+            items(linkEntries, key = { "folder ${it.key}" }, contentType = { "vault" }) { (id, link) ->
                 Known(link.name, link.displayPath(stringResource(R.string.internal_storage_prefix)), true, {
                     actions.remove(id)
                 }) { actions.open(id) }
             }
-            items(ids, key = { it }) { id ->
+            items(ids, key = { "private $it" }, contentType = { "vault" }) { id ->
                 Known(stringResource(R.string.vault_name, id.take(8)), stringResource(R.string.vault_private_location), false, {
                     actions.remove(id)
                 }) { actions.open(id) }

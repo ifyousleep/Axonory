@@ -148,6 +148,12 @@ internal fun DiscardDialog(title: String, enabled: Boolean, keep: () -> Unit, di
     onDismissRequest = keep,
     title = { Text(stringResource(R.string.unsaved_discard_title)) },
     text = { Text(stringResource(R.string.unsaved_discard_body, title)) },
-    confirmButton = { TextButton(discard, enabled = enabled) { Text(stringResource(R.string.unsaved_discard)) } },
+    confirmButton = {
+        TextButton(
+            discard,
+            enabled = enabled,
+            colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+        ) { Text(stringResource(R.string.unsaved_discard)) }
+    },
     dismissButton = { TextButton(keep) { Text(stringResource(R.string.unsaved_keep)) } },
 )

@@ -221,6 +221,9 @@ class Workspace(private val store: NoteStore) {
         if (result.status != Status.OK) {
             index = null
             lastChange = null
+        } else if (begun) {
+            index = index?.updated(emptyList(), setOf(command.expected.noteId))
+            lastChange = null
         }
         return if (result.status == Status.OK) {
             RemovalResult(Status.OK, RemovalOutcome.Deleted(moved))
@@ -242,8 +245,6 @@ class Workspace(private val store: NoteStore) {
         val project = items.find { it.version == command.expected }?.project
         val status = if (project == null) {
             Status.OK
-        } else if (unread()) {
-            Status.FAILED
         } else {
             rebuild()
         }
@@ -255,6 +256,8 @@ class Workspace(private val store: NoteStore) {
         if (result.status != Status.OK) {
             index = null
             lastChange = null
+        } else if (begun) {
+            refresh()
         }
         val path = result.note?.path
         if (result.status != Status.OK || path == null) {

@@ -68,7 +68,10 @@ internal class Session(val writer: Writer) {
     val folder by part { it.folder }
     private val listing by part { it.files }
     val files by derivedStateOf { listing.items.orEmpty() }
-    val rows by derivedStateOf { fileRows(files) }
+    val rows by derivedStateOf {
+        com.ifyou.axonory.AppLocale.version
+        fileRows(files)
+    }
 
     /** False when the folder could not be read, so that it is not shown as empty. */
     val listed get() = listing.items != null

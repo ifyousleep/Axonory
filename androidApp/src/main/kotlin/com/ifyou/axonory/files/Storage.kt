@@ -90,7 +90,7 @@ class Demo(private val root: File, drafts: File) : Storage(drafts, "demo") {
         require(folder.isEmpty())
         val files = checkNotNull(root.listFiles()).filter { it.isFile && !Files.isSymbolicLink(it.toPath()) }
         for (legacy in files.filter { it.name.endsWith(".md.draft") }) {
-            val id = requireNotNull(Paths.document(identity, legacy.name.removeSuffix(".draft")))
+            val id = Paths.document(identity, legacy.name.removeSuffix(".draft")) ?: continue
             val target = checkpoint(id)
             if (!target.exists()) Files.move(legacy.toPath(), target.toPath())
         }
@@ -203,23 +203,30 @@ internal class Saf(private val resolver: ContentResolver, val tree: Uri) : Docs 
         // The provider never overwrites. It replaces characters that FAT forbids, so trust the returned document.
         val document = checkNotNull(DC.createDocument(resolver, uri(parent), mime, name))
         val key = DC.getDocumentId(document)
-        if (data != null && key.startsWith("$parent/")) {
-            val actual = key.removePrefix("$parent/")
-            if ('/' !in actual && Paths.validName(actual) && document == uri(key)) {
-                writeFd(key, data, sync = true, expectEmpty = true)
-                return Node(actual, key, directory = false)
+        try {
+            if (data != null && key.startsWith("$parent/")) {
+                val actual = key.removePrefix("$parent/")
+                if ('/' !in actual && Paths.validName(actual) && document == uri(key)) {
+                    writeFd(key, data, sync = true, expectEmpty = true)
+                    return Node(actual, key, directory = false)
+                }
             }
+            val node = find(key)
+            check(
+                document == uri(key) && Paths.validName(node.name) && key == "$parent/${node.name}" &&
+                    node.directory == (data == null),
+            )
+            if (data != null) {
+                check(node.flags and D.FLAG_SUPPORTS_WRITE != 0 && read(key).isEmpty())
+                writeFd(key, data, sync = true, expectEmpty = false)
+            }
+            return node
+        } catch (e: Exception) {
+            if (data != null) {
+                val _ = runCatching { DC.deleteDocument(resolver, document) }
+            }
+            throw e
         }
-        val node = find(key)
-        check(
-            document == uri(key) && Paths.validName(node.name) && key == "$parent/${node.name}" &&
-                node.directory == (data == null),
-        )
-        if (data != null) {
-            check(node.flags and D.FLAG_SUPPORTS_WRITE != 0 && read(key).isEmpty())
-            writeFd(key, data, sync = true, expectEmpty = false)
-        }
-        return node
     }
 
     override fun write(key: String, data: ByteArray, sync: Boolean) = writeFd(key, data, sync, expectEmpty = false)

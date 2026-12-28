@@ -17,7 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -78,7 +78,7 @@ internal fun TrashList(items: List<Trashed>, purging: Trashed?, enabled: Boolean
         )
     }
     // The language of this page: a preview chooses its own.
-    val locale = LocalConfiguration.current.locales[0]
+    val locale = LocalLocale.current.platformLocale
     val dates = remember(locale) { DateFormat.getDateInstance(DateFormat.MEDIUM, locale) }
     LazyColumn(
         Modifier.fillMaxSize(),

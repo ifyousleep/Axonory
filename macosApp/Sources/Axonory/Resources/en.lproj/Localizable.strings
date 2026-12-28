@@ -77,7 +77,6 @@
 "Low" = "Low";
 "Card Text" = "Card Text";
 "Open Source" = "Open Source";
-"Open in Editor" = "Open in Editor";
 "All tags" = "All tags";
 "Create Description" = "Create Description";
 "No description" = "No description";
@@ -103,7 +102,12 @@
 "Leave as Is" = "Leave as Is";
 "Disconnect" = "Disconnect";
 "Disconnect…" = "Disconnect…";
+"Disconnect “%@”…" = "Disconnect “%@”…";
 "Delete" = "Delete";
+"Delete “%@”…" = "Delete “%@”…";
+"Open tasks" = "Open";
+"open: %d · done: %d" = "open: %d · done: %d";
+"Entries: %d" = "Entries: %d";
 "Cancel" = "Cancel";
 "Close" = "Close";
 "Apply" = "Apply";

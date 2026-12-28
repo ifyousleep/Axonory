@@ -12,6 +12,8 @@ import com.ifyou.axonory.workflow.ThoughtDraft
 import com.ifyou.axonory.workflow.Written
 
 /** Notes of a vault as Markdown files with a YAML header. */
+private val NOTE_FIELD_KEYS = NoteField.entries.map { it.key }.toSet()
+
 internal class MarkdownStore(
     override val identity: String,
     private val revisions: Revisions,
@@ -116,8 +118,9 @@ internal class MarkdownStore(
     }
 
     private fun sameBesidesFields(now: String, previous: String): Boolean {
-        val (after, before) = listOf(now, previous).map { parseHeader(it) ?: return false }
-        val fields = NoteField.entries.map { it.key }.toSet()
+        val after = parseHeader(now) ?: return false
+        val before = parseHeader(previous) ?: return false
+        val fields = NOTE_FIELD_KEYS
         return after.values - fields == before.values - fields && now.substring(after.body) == previous.substring(before.body)
     }
 

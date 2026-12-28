@@ -243,8 +243,6 @@ final class com.ifyou.axonory.knowledge/NoteQuery { // com.ifyou.axonory.knowled
 final class com.ifyou.axonory.knowledge/ProjectKey { // com.ifyou.axonory.knowledge/ProjectKey|null[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ifyou.axonory.knowledge/ProjectKey.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ifyou.axonory.knowledge/ProjectKey.hashCode|hashCode(){}[0]
-
-    final object Companion // com.ifyou.axonory.knowledge/ProjectKey.Companion|null[0]
 }
 
 final class com.ifyou.axonory.knowledge/ProjectTask { // com.ifyou.axonory.knowledge/ProjectTask|null[0]
@@ -257,7 +255,8 @@ final class com.ifyou.axonory.knowledge/ProjectTask { // com.ifyou.axonory.knowl
     final val task // com.ifyou.axonory.knowledge/ProjectTask.task|{}task[0]
         final fun <get-task>(): com.ifyou.axonory.knowledge/TaskSnapshot // com.ifyou.axonory.knowledge/ProjectTask.task.<get-task>|<get-task>(){}[0]
 
-    final object Companion // com.ifyou.axonory.knowledge/ProjectTask.Companion|null[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ifyou.axonory.knowledge/ProjectTask.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ifyou.axonory.knowledge/ProjectTask.hashCode|hashCode(){}[0]
 }
 
 final class com.ifyou.axonory.knowledge/TaskSnapshot { // com.ifyou.axonory.knowledge/TaskSnapshot|null[0]
@@ -268,7 +267,8 @@ final class com.ifyou.axonory.knowledge/TaskSnapshot { // com.ifyou.axonory.know
     final val status // com.ifyou.axonory.knowledge/TaskSnapshot.status|{}status[0]
         final fun <get-status>(): com.ifyou.axonory.knowledge/TaskStatus // com.ifyou.axonory.knowledge/TaskSnapshot.status.<get-status>|<get-status>(){}[0]
 
-    final object Companion // com.ifyou.axonory.knowledge/TaskSnapshot.Companion|null[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ifyou.axonory.knowledge/TaskSnapshot.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ifyou.axonory.knowledge/TaskSnapshot.hashCode|hashCode(){}[0]
 }
 
 final class com.ifyou.axonory.knowledge/WikiLink { // com.ifyou.axonory.knowledge/WikiLink|null[0]
@@ -323,6 +323,9 @@ final class com.ifyou.axonory.vault/Item { // com.ifyou.axonory.vault/Item|null[
         final fun <get-note>(): com.ifyou.axonory.knowledge/KnowledgeNote? // com.ifyou.axonory.vault/Item.note.<get-note>|<get-note>(){}[0]
     final val unsupported // com.ifyou.axonory.vault/Item.unsupported|{}unsupported[0]
         final fun <get-unsupported>(): kotlin/Boolean // com.ifyou.axonory.vault/Item.unsupported.<get-unsupported>|<get-unsupported>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ifyou.axonory.vault/Item.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ifyou.axonory.vault/Item.hashCode|hashCode(){}[0]
 }
 
 final class com.ifyou.axonory.vault/Problem { // com.ifyou.axonory.vault/Problem|null[0]

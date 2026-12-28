@@ -87,7 +87,7 @@ internal fun buildBackStack(
     if (reviewEntryId != null && active !is ScreenKey.Review) {
         add(ScreenKey.Review(reviewEntryId))
     }
-    if (openNote != null && !panes && active !is ScreenKey.NoteEditor) {
+    if (openNote != null && active !is ScreenKey.NoteEditor) {
         add(openNote)
     }
     add(active)

@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -142,7 +140,6 @@ internal fun FilePreview(path: String, text: String?) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun NoteEditor(
     notes: NoteController,
@@ -309,7 +306,7 @@ internal fun NoteEditor(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            NoteTextArea(notes, note, writable, Modifier.weight(1f), bottomInset = compact || trouble != null)
+            NoteTextArea(notes, note, writable, Modifier.weight(1f), bottomInset = compact || trouble != null || !writable)
             if (!compact && trouble == null && writable) {
                 MarkdownToolbar(
                     onAction = { action ->

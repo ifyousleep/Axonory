@@ -20,11 +20,9 @@ import java.io.File
 import java.text.Normalizer
 import java.util.Base64
 import java.util.concurrent.Callable
-import java.util.concurrent.FutureTask
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
-import kotlin.concurrent.thread
 
 /** A choice that cannot be carried out, in words for the user. Nothing in the folder has changed. */
 class Refusal(message: String) : Exception(message)
@@ -65,34 +63,37 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
         require(Paths.validName(it) && Paths.validFolder(name.removePrefix("/")))
     }
 
+    private class Kept(val nodes: HashMap<String, Node> = HashMap())
+
     /** The service folder of an old vault holds thousands of previous versions, and the provider needs seconds to list them.
      * So it is listed once and then followed, and listed again after a write that has failed. This is asked only about a file
      * that could not be read. When somebody else has just added it, the provider refuses to take its name. */
-    private var kept: HashMap<String, Node>? = null
+    private var kept: Kept? = null
 
     /** The same listing on its way, so that the first write does not have to wait for all of it, and what has changed since. */
-    private var coming: FutureTask<Collection<Node>>? = null
+    private var coming: java.util.concurrent.Future<Collection<Node>>? = null
     private val missed = mutableListOf<Pair<String, Node?>>()
 
     private fun list(parent: String, fresh: Boolean = false): Collection<Node> {
         if (parent != service) return docs.children(parent)
         if (fresh) forget()
-        kept?.let { return it.values }
+        kept?.let { return it.nodes.values }
         val nodes = coming?.let { runCatching { it.get() }.getOrNull() } ?: docs.children(parent)
-        kept = nodes.associateByTo(HashMap()) { it.name }
+        kept = Kept(nodes.associateByTo(HashMap()) { it.name })
         missed.forEach { (key, node) -> follow(key, node) }
         coming = null
         missed.clear()
-        return checkNotNull(kept).values
+        return checkNotNull(kept).nodes.values
     }
 
     private fun prepare() {
         if (kept != null || coming != null) return
-        coming = FutureTask<Collection<Node>> { docs.children(service) }.also { thread(isDaemon = true, block = it::run) }
+        coming = callers.submit(Callable { docs.children(service) })
     }
 
     private fun forget() {
         kept = null
+        coming?.cancel(true)
         coming = null
         missed.clear()
         spareHolds = null
@@ -107,7 +108,7 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
     }
     private fun follow(key: String, node: Node?) {
         if (key.substringBeforeLast('/') != service) return
-        val names = kept ?: return if (coming != null) missed += key to node else Unit
+        val names = kept?.nodes ?: return if (coming != null) missed += key to node else Unit
         if (node == null) names.remove(key.substringAfterLast('/')) else names[node.name] = node
     }
 
@@ -270,12 +271,12 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
                 Status.CONFLICT
             }
         }
-        if (kept?.containsKey(leaf) == false) return@watched make()
+        if (kept?.nodes?.containsKey(leaf) == false) return@watched make()
         try {
             docs.write(key, value)
             Status.OK
         } catch (e: Exception) {
-            if (kept?.containsKey(leaf) == true) throw e
+            if (kept?.nodes?.containsKey(leaf) == true) throw e
             if (runCatching { list(service).any { it.name == leaf } }.getOrDefault(false)) throw e
             make()
         }
@@ -300,7 +301,24 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
     /** The provider answers slowly and one at a time, but it serves several callers side by side. */
     private fun <A, B> together(items: List<A>, action: (A) -> B): List<Result<B>> {
         if (items.size < 2) return items.map { runCatching { action(it) } }
-        return items.map { callers.submit(Callable { action(it) }) }.map { runCatching { it.get() } }
+        val futures = items.map { callers.submit(Callable { action(it) }) }
+        return try {
+            futures.map { future ->
+                try {
+                    Result.success(future.get())
+                } catch (e: InterruptedException) {
+                    throw e
+                } catch (e: java.util.concurrent.ExecutionException) {
+                    Result.failure(e.cause ?: e)
+                } catch (e: Exception) {
+                    Result.failure(e)
+                }
+            }
+        } catch (e: InterruptedException) {
+            for (future in futures) future.cancel(true)
+            Thread.currentThread().interrupt()
+            throw e
+        }
     }
 
     /** Date and size from the listings of the folders. A change within the precision of the file clock could keep them,

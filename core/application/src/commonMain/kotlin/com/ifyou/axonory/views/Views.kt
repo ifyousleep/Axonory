@@ -306,19 +306,24 @@ class BoardController(private val store: NoteStore) {
     private val workspace = Workspace(store)
 
     // A retry from either shell keeps the same UUID until confirmation.
-    // The window sets it while the worker may still confirm the last one, so each side writes a field of its own.
-    @Volatile private var pending: Capture? = null
+    // The window writes requested/acknowledgedId while the worker writes confirmed/capturedOnWorker/restoredDraft.
+    @Volatile private var requested: Capture? = null
+
+    @Volatile private var acknowledgedId: String? = null
 
     @Volatile private var confirmed: String? = null
 
-    @Volatile private var unacknowledged: Capture? = null
+    @Volatile private var capturedOnWorker: Capture? = null
+
+    @Volatile private var restoredDraft: Capture? = null
     fun capture(text: String): Capture {
-        unacknowledged = null
-        return captureAgain(store.identity, text, pending?.takeIf { it.noteId != confirmed }).also { pending = it }
+        acknowledgedId = capturedOnWorker?.noteId
+        val active = (requested ?: restoredDraft)?.takeIf { it.noteId != confirmed }
+        return captureAgain(store.identity, text, active).also { requested = it }
     }
 
     fun acknowledgeCapture(noteId: String) {
-        if (unacknowledged?.noteId == noteId) unacknowledged = null
+        acknowledgedId = noteId
     }
 
     /** The last state of the vault that the window has seen. Used on the worker only. */
@@ -346,15 +351,17 @@ class BoardController(private val store: NoteStore) {
     fun thoughtDraft(): ThoughtDraft? {
         val draft = store.thoughtDraft() ?: return null
         if (draft.noteId != null) {
-            pending = Capture(store.identity, draft.text, draft.noteId)
+            restoredDraft = Capture(store.identity, draft.text, draft.noteId)
         }
         return draft
     }
 
     fun keepThoughtDraft(text: String?): Boolean {
         val value = text?.takeIf { it.isNotBlank() }
-        if (value != null && unacknowledged?.text == value) return store.keepThoughtDraft(null)
-        val active = pending?.takeIf { it.noteId != confirmed && it.text == value }
+        val lastCaptured = capturedOnWorker
+        val unacknowledged = value != null && lastCaptured?.text == value
+        if (unacknowledged && lastCaptured.noteId != acknowledgedId) return store.keepThoughtDraft(null)
+        val active = (requested ?: restoredDraft)?.takeIf { it.noteId != confirmed && it.text == value }
         return store.keepThoughtDraft(value?.let { ThoughtDraft(it, active?.noteId) })
     }
 
@@ -427,7 +434,7 @@ class BoardController(private val store: NoteStore) {
         val captured = change is Capture && status == Status.OK
         if (captured) {
             confirmed = change.noteId
-            unacknowledged = change
+            capturedOnWorker = change
         }
         // The command is confirmed, but its file could not be read again.
         val index = workspace.index ?: return BoardResult(null, BoardReply.DONE, status, workspace.problem, captured)

@@ -1,6 +1,6 @@
 <?xml version="1.0" ?>
 <SmellBaseline>
-  <ManuallySuppressedIssues/>
+  <ManuallySuppressedIssues />
   <CurrentIssues>
     <ID>InjectDispatcher:VaultPreferencesTest.kt:VaultPreferencesTest$IO</ID>
     <ID>InjectDispatcher:VaultsDurabilityTest.kt:VaultsDurabilityTest$IO</ID>
@@ -9,12 +9,5 @@
     <ID>LongMethod:FolderFilesTest.kt:FolderFilesTest$@Test fun everydayTaskChangeMinimizesDocsCalls</ID>
     <ID>LongMethod:TwoPaneSceneTest.kt:TwoPaneSceneTest$@Test fun backStackPreservesProjectLayerBeneathEditorAndForms</ID>
     <ID>LongMethod:VaultPreferencesTest.kt:VaultPreferencesTest$@Test fun rapidUpdatesPreserveOrderAndRecoverAfterFailure</ID>
-    <ID>StringShouldBeRawString:DemoFileTest.kt:DemoFileTest$"---\nkey: old\n---\nТекст"</ID>
-    <ID>StringShouldBeRawString:DemoFileTest.kt:DemoFileTest$"\uFEFF---\r\next: [a, b]\r\n---\r\n"</ID>
-    <ID>StringShouldBeRawString:EditorTest.kt:EditorTest$"---\nproject: 'Озеро'\n---\nТропа вдоль озера"</ID>
-    <ID>StringShouldBeRawString:EditorTest.kt:EditorTest$"---\nproject: 'Река'\n---\nТропа вдоль берега"</ID>
-    <ID>StringShouldBeRawString:MarkdownOutputTransformationTest.kt:MarkdownOutputTransformationTest$"---\ntitle: a\n---\n# Heading\n"</ID>
-    <ID>StringShouldBeRawString:PrivateFilesTest.kt:PrivateFilesTest$"\uFEFF---\r\next: 🌱\r\n---\r\n[[Сад]] \r\n"</ID>
-    <ID>StringShouldBeRawString:ScreenTest.kt:ScreenTest$"---\ntype: task\nproject: Forest\nstatus: куда-то\n---\nТекст"</ID>
   </CurrentIssues>
 </SmellBaseline>

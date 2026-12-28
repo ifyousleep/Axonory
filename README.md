@@ -72,10 +72,11 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for module responsibilities, 
 | `core/data` | `WorkingVault`, SBV registry, Markdown/YAML frontmatter parser, draft recovery, import/export |
 | `core/contract` | Shared test contracts (`StoreContract`, `WriterContract`, `MemoryStore`, benchmarks) |
 | `shared` | Aggregator module exporting `VaultCore.framework` for macOS and localized `TextBundle` (`EN` / `RU`) |
-| `android:designsystem` | Compose theme, typography, shapes, tokens, and insets (`com.ifyou.axonory.designsystem`, `explicitApi()`) |
-| `android:storage` | Private and demo file adapters (`com.ifyou.axonory.android.storage`, `explicitApi()`) |
+| `android/designsystem` | Compose theme, typography, shapes, tokens, and insets (`com.ifyou.axonory.designsystem`, `explicitApi()`) |
+| `android/storage` | Private and demo file adapters (`com.ifyou.axonory.android.storage`, `explicitApi()`) |
 | `androidApp` | Native Android app (Kotlin, Jetpack Compose, Material 3, Metro DI, Nav3, Predictive Back) |
 | `macosApp` | Native macOS app (Swift 6, SwiftUI, AppKit, SwiftPM manifest `Package.swift`, bundler `build.sh`) |
+| `tools/ios-smoke` | Standalone compile-only probe checking that common KMP sources link for `iosSimulatorArm64` and type-check in Swift 6 |
 | `config/detekt` | Detekt 2.x static analysis configuration |
 | `fixtures` | Sample Markdown notes bundled for demo mode |
 | `docs` | Architecture, sync design, design system and brand documentation |

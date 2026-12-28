@@ -116,7 +116,7 @@ The roles for the coming Markdown view. The editor highlights a part of them tod
 
 ## Screens
 
-Historical reference captures below show the Russian interface prior to switching default `Demo`/`Example` fixtures to English-first. Fresh English screenshots are tracked as a release-readiness follow-up. The macOS pictures show the list and the work area; the sidebar is the one of the system.
+Historical reference captures below show the Russian interface from an earlier design-system pass. See the [README](../../../README.md) for current English screenshots. The macOS pictures show the list and the work area; the sidebar is the one of the system.
 
 | | Before | After |
 | --- | --- | --- |

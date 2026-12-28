@@ -65,6 +65,7 @@ private class DraftSteps(window: WindowSteps) : VaultSteps<DraftIntent, DraftSta
     }
 
     private fun settle(note: KnowledgeNote, work: (Document) -> Outcome) {
+        val services = window.services ?: return
         val place = window.now.place ?: return
         val reader = window.reader() ?: return
         // The editor has choices of its own for the open text, which may be newer than its draft.
@@ -82,6 +83,7 @@ private class DraftSteps(window: WindowSteps) : VaultSteps<DraftIntent, DraftSta
             val result = if (next.project == place.project) lists else checkNotNull(reader.glance(next.project))
             Triple(outcome, result, reader.again(result, next))
         }) { (outcome, result, screen) ->
+            if (window.services !== services) return@run
             if (screen != null) {
                 window.show(screen)
             } else {

@@ -33,16 +33,31 @@ class FeatureWindow internal constructor(private val window: WindowSteps) {
         get() = window.previousServices?.vault?.key != null &&
             window.previousServices?.vault?.key == window.services?.vault?.key
 
+    private fun enqueueThoughtKeep(nextScenarios: com.ifyou.axonory.views.BoardController?, value: String?) {
+        val drops = window.pendingThoughtDrops.toList()
+        if (drops.isEmpty() && nextScenarios == null) return
+        window.desk.keep(
+            safely({
+                val cleared = drops.filter { it.keepThoughtDraft(null) }
+                nextScenarios?.keepThoughtDraft(value)
+                cleared
+            }) { cleared ->
+                if (cleared.isNotEmpty()) window.pendingThoughtDrops.removeAll { candidate -> cleared.any { it === candidate } }
+            },
+        )
+    }
+
     /** Stores or clears (when null or blank) the unsent capture text for the active vault on the writer queue. */
     fun keepThought(text: String?) {
         val services = window.services ?: return
         val scenarios = services.scenarios ?: return
         val value = text?.takeIf { it.isNotBlank() }
         services.thoughtDraft = value
-        window.desk.keep(safely({ scenarios.keepThoughtDraft(value) }) {})
+        enqueueThoughtKeep(scenarios, value)
     }
 
-    /** Clears the previous vault's draft (when asked) and stores or clears the current vault's draft in a single queued write. */
+    /** Clears the previous vault's draft (when asked) and stores or clears the current vault's draft in a single queued write.
+     * Pending drops stay attached to every coalesced keep until a write actually confirms clearing them. */
     fun transferThought(dropPrevious: Boolean, text: String?) {
         val prev = window.previousServices.takeIf { dropPrevious }
         val current = window.services
@@ -50,14 +65,10 @@ class FeatureWindow internal constructor(private val window: WindowSteps) {
         if (current?.scenarios != null) current.thoughtDraft = value
         if (prev != null && prev !== current) prev.thoughtDraft = null
         val dropPrev = prev?.scenarios?.takeIf { prev !== current }
-        val nextScenarios = current?.scenarios
-        if (dropPrev == null && nextScenarios == null) return
-        window.desk.keep(
-            safely({
-                dropPrev?.keepThoughtDraft(null)
-                nextScenarios?.keepThoughtDraft(value)
-            }) {},
-        )
+        if (dropPrev != null && window.pendingThoughtDrops.none { it === dropPrev }) {
+            window.pendingThoughtDrops += dropPrev
+        }
+        enqueueThoughtKeep(current?.scenarios, value)
     }
 
     /** The place once its row has left the list. The neighbour is next, even when a row takes the whole window. */
@@ -75,10 +86,12 @@ class FeatureWindow internal constructor(private val window: WindowSteps) {
 
     /** Reads the lists again, and the window stays where it is. */
     fun look(done: (BoardResult) -> Unit) {
+        val services = window.services ?: return
         val reader = window.reader() ?: return
         val project = now.place?.project
         if (busy) return
         window.desk.run(Attempt.READ_LISTS, { checkNotNull(reader.glance(project)) }) { result ->
+            if (window.services !== services) return@run
             window.see(Seen.Accepted(result))
             done(result)
         }
@@ -102,14 +115,17 @@ class FeatureWindow internal constructor(private val window: WindowSteps) {
             val files = (place.route as? Route.Folder)?.let { runCatching { reader.files(it.path) }.getOrNull() }
             Triple(first.captured, if (first.board == null) checkNotNull(reader.glance(place.project)) else first, files)
         }) { (captured, result, files) ->
+            if (window.services !== services) return@safely
             if (captured) {
                 scenarios.acknowledgeCapture(command.noteId)
-                if (window.services === services) services.thoughtDraft = null
+                services.thoughtDraft = null
             }
             window.commands.beside(result, files)
             done(captured, result)
         }
-        window.desk.beside(Attempt.CAPTURE, work, failed)
+        window.desk.beside(Attempt.CAPTURE, work) {
+            if (window.services === services) failed()
+        }
     }
 }
 

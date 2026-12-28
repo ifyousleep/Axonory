@@ -24,28 +24,30 @@ public enum class TaskStatus(public val token: String) {
 public enum class Priority(public val token: String) { HIGH("P1"), MEDIUM("P2"), LOW("P3") }
 
 /** A task with a recognized status. A missing project still allows repair in the raw editor. */
-public class TaskSnapshot private constructor(public val note: KnowledgeNote, public val status: TaskStatus) {
+public class TaskSnapshot internal constructor(public val note: KnowledgeNote, public val status: TaskStatus) {
     public val open: Boolean get() = status != TaskStatus.DONE
 
-    public companion object {
-        internal fun from(note: KnowledgeNote): TaskSnapshot? {
-            if (note.kind != NoteKind.TASK) return null
-            return TaskSnapshot(note, note.status ?: return null)
-        }
-    }
+    override fun equals(other: Any?): Boolean = other is TaskSnapshot && note == other.note && status == other.status
+    override fun hashCode(): Int = 31 * note.hashCode() + status.hashCode()
+}
+
+internal fun taskSnapshotOf(note: KnowledgeNote): TaskSnapshot? {
+    if (note.kind != NoteKind.TASK) return null
+    return TaskSnapshot(note, note.status ?: return null)
 }
 
 /** Only notes with both a project and a recognized task status can open a project card. */
-public class ProjectTask private constructor(public val task: TaskSnapshot, public val project: String) {
+public class ProjectTask internal constructor(public val task: TaskSnapshot, public val project: String) {
     public val note: KnowledgeNote get() = task.note
     public val status: TaskStatus get() = task.status
 
-    public companion object {
-        internal fun from(note: KnowledgeNote): ProjectTask? {
-            val project = note.project ?: return null
-            return ProjectTask(note.taskSnapshot ?: return null, project)
-        }
-    }
+    override fun equals(other: Any?): Boolean = other is ProjectTask && task == other.task && project == other.project
+    override fun hashCode(): Int = 31 * task.hashCode() + project.hashCode()
+}
+
+internal fun projectTaskOf(note: KnowledgeNote): ProjectTask? {
+    val project = note.project ?: return null
+    return ProjectTask(note.taskSnapshot ?: return null, project)
 }
 
 public data class WikiLink(val target: String, val alias: String?)
@@ -72,10 +74,12 @@ public data class KnowledgeNote(
     }
     public val title: String? = scalar("title")
     public val project: String? = scalar("project")
-    public val status: TaskStatus? = TaskStatus.entries.find { it.token == scalar("status") }
-    public val priority: Priority? = Priority.entries.find { it.token == scalar("priority") || it.name.lowercase() == scalar("priority") }
-    public val taskSnapshot: TaskSnapshot? get() = TaskSnapshot.from(this)
-    public val projectTask: ProjectTask? get() = ProjectTask.from(this)
+    public val status: TaskStatus? = scalar("status")?.let { raw -> TaskStatus.entries.find { it.token == raw } }
+    public val priority: Priority? = scalar("priority")?.let { raw ->
+        Priority.entries.find { it.token == raw || (it.name.equals(raw, ignoreCase = true) && raw == raw.lowercase()) }
+    }
+    public val taskSnapshot: TaskSnapshot? get() = taskSnapshotOf(this)
+    public val projectTask: ProjectTask? get() = projectTaskOf(this)
 
     /** A malformed priority is reported separately and does not hide the card. */
     public val isCard: Boolean get() = projectTask != null
@@ -162,7 +166,13 @@ public class KnowledgeIndex internal constructor(private val notes: Map<String, 
     public fun updated(changed: List<KnowledgeNote>, gone: Set<String>): KnowledgeIndex = if (changed.isEmpty() && gone.isEmpty()) {
         this
     } else {
-        KnowledgeIndex(notes - gone + changed.associateBy { it.version.noteId })
+        KnowledgeIndex(
+            buildMap(notes.size + changed.size) {
+                putAll(notes)
+                for (id in gone) remove(id)
+                for (note in changed) put(note.version.noteId, note)
+            },
+        )
     }
 }
 

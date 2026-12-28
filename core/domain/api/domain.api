@@ -118,23 +118,17 @@ public final class com/ifyou/axonory/knowledge/Priority : java/lang/Enum {
 }
 
 public final class com/ifyou/axonory/knowledge/ProjectKey {
-	public static final field Companion Lcom/ifyou/axonory/knowledge/ProjectKey$Companion;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 }
 
-public final class com/ifyou/axonory/knowledge/ProjectKey$Companion {
-}
-
 public final class com/ifyou/axonory/knowledge/ProjectTask {
-	public static final field Companion Lcom/ifyou/axonory/knowledge/ProjectTask$Companion;
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getNote ()Lcom/ifyou/axonory/knowledge/KnowledgeNote;
 	public final fun getProject ()Ljava/lang/String;
 	public final fun getStatus ()Lcom/ifyou/axonory/knowledge/TaskStatus;
 	public final fun getTask ()Lcom/ifyou/axonory/knowledge/TaskSnapshot;
-}
-
-public final class com/ifyou/axonory/knowledge/ProjectTask$Companion {
+	public fun hashCode ()I
 }
 
 public final class com/ifyou/axonory/knowledge/ProjectsKt {
@@ -203,13 +197,11 @@ public final class com/ifyou/axonory/knowledge/Resolution : java/lang/Enum {
 }
 
 public final class com/ifyou/axonory/knowledge/TaskSnapshot {
-	public static final field Companion Lcom/ifyou/axonory/knowledge/TaskSnapshot$Companion;
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getNote ()Lcom/ifyou/axonory/knowledge/KnowledgeNote;
 	public final fun getOpen ()Z
 	public final fun getStatus ()Lcom/ifyou/axonory/knowledge/TaskStatus;
-}
-
-public final class com/ifyou/axonory/knowledge/TaskSnapshot$Companion {
+	public fun hashCode ()I
 }
 
 public final class com/ifyou/axonory/knowledge/TaskStatus : java/lang/Enum {
@@ -276,12 +268,14 @@ public final class com/ifyou/axonory/vault/FolderNames {
 public final class com/ifyou/axonory/vault/Item {
 	public fun <init> (Ljava/lang/String;ZZZLcom/ifyou/axonory/knowledge/KnowledgeNote;)V
 	public synthetic fun <init> (Ljava/lang/String;ZZZLcom/ifyou/axonory/knowledge/KnowledgeNote;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDirectory ()Z
 	public final fun getHasDraft ()Z
 	public final fun getHeading ()Ljava/lang/String;
 	public final fun getName ()Ljava/lang/String;
 	public final fun getNote ()Lcom/ifyou/axonory/knowledge/KnowledgeNote;
 	public final fun getUnsupported ()Z
+	public fun hashCode ()I
 }
 
 public final class com/ifyou/axonory/vault/Paths {

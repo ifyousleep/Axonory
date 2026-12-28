@@ -76,7 +76,8 @@ public class DemoFile(private val file: File, public val checkpoint: File = file
     }
 
     private fun <T> stage(text: String, publish: (java.nio.file.Path) -> T): T {
-        val temp = File.createTempFile("edit", ".tmp", file.parentFile)
+        val parent = requireNotNull(file.parentFile) { "Demo file must have a parent directory: $file" }
+        val temp = File.createTempFile("edit", ".tmp", parent)
         try {
             temp.outputStream().use {
                 it.write(text.encodeToByteArray(throwOnInvalidSequence = true))

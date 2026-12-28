@@ -38,6 +38,7 @@ internal class DataStoreVaultPreferences(private val dataStore: DataStore<Prefer
     constructor(context: Context, scope: CoroutineScope) : this(
         dataStore = PreferenceDataStoreFactory.create(
             migrations = listOf(SharedPreferencesMigration(context, "vault")),
+            scope = scope,
             produceFile = { context.noBackupFilesDir.resolve("vault.preferences_pb") },
         ),
         scope = scope,
@@ -97,6 +98,9 @@ internal class DataStoreVaultPreferences(private val dataStore: DataStore<Prefer
     }
 
     private fun ensureLoaded() {
+        check(android.os.Build.FINGERPRINT == "robolectric" || android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            "DataStoreVaultPreferences must only be called off the main thread"
+        }
         if (isLoaded) return
         synchronized(stateLock) {
             if (isLoaded) return

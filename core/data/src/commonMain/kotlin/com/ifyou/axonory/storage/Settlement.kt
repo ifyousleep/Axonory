@@ -20,7 +20,7 @@ internal class Settlement(private val files: RowFiles, private val validate: (Li
         }
         val old = index.entries.single { it.id == next.id }
         if (files.visible && (next.path != old.path || next.kind != old.kind)) return settleMove(index, next)
-        require(next.path == old.path && next.kind == old.kind && next.backup in listOf("0", "1"))
+        require(next.path == old.path && next.kind == old.kind && (next.backup == "0" || next.backup == "1"))
         val hash = files.get(files.name(old))?.let(files::digest)
         return when {
             // The text is there. Without its previous version it is still the text, and one note must not block the others.

@@ -68,6 +68,7 @@ internal class Trash(
         val settled = ledger.settlePurge(index, next)
         ledger.commit(settled)
         ensure(next in settled.entries, Status.ACCESS)
+        readings.evict(row.id)
         VaultResult(Status.OK)
     }
 

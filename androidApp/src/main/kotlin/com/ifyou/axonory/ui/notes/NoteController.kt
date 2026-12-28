@@ -120,7 +120,7 @@ internal class NoteController(private val session: Session) {
         val doc = writer.document ?: return
         val around = session.window.around(doc)
         writer.save({ outcome ->
-            around.read()
+            around?.read()
             outcome.document.describe()
         }) { outcome, note ->
             known = note
@@ -137,7 +137,7 @@ internal class NoteController(private val session: Session) {
     fun discard() {
         val around = session.window.around(writer.document ?: return)
         writer.discard({ outcome ->
-            around.read()
+            around?.read()
             Page(outcome.document, outcome.document.describe())
         }) { outcome, page ->
             if (outcome.success) show(page, kept = true)
@@ -150,7 +150,7 @@ internal class NoteController(private val session: Session) {
     private fun settle(copy: Boolean) {
         val around = session.window.around(writer.document ?: return)
         writer.settle({ outcome ->
-            around.read()
+            around?.read()
             outcome.document.takeUnless { outcome.removed }?.let { Page(it, it.describe()) }
         }, copy) { outcome, page ->
             if (outcome.success || outcome.removed) show(page, kept = false)

@@ -310,4 +310,39 @@ class WorkflowTest {
         assertEquals(Status.CONFLICT, restart().execute(first).status)
         assertEquals(snapshot, disk.files)
     }
+
+    @Test fun frontmatterRejectsNestedSequenceDropsAndAllowsQuotedHashInMultilineFlow() {
+        val nested = parseHeader("---\ntags:\n  - [a, b]\n  - c\n---\nbody")
+        assertNotNull(nested)
+        assertEquals(com.ifyou.axonory.knowledge.Property.Invalid, nested.values["tags"])
+
+        val quotedHash = parseHeader("---\ntags: [\n  \"C #1\",\n  \"B\"\n  ]\n---\nbody")
+        assertNotNull(quotedHash)
+        assertEquals(com.ifyou.axonory.knowledge.Property.Sequence(listOf("C #1", "B")), quotedHash.values["tags"])
+
+        val quotedMultiline = parseHeader("---\ntitle: \"Item #1\n  continued\"\n---\nbody")
+        assertNotNull(quotedMultiline)
+        assertEquals(com.ifyou.axonory.knowledge.Property.Scalar("Item #1 continued"), quotedMultiline.values["title"])
+
+        val singleEscaped = parseHeader("---\ntitle: 'It''s #1\n  ok'\n---\nbody")
+        assertNotNull(singleEscaped)
+        assertEquals(com.ifyou.axonory.knowledge.Property.Scalar("It's #1 ok"), singleEscaped.values["title"])
+
+        val backslashQuote = parseHeader("---\ntitle: \"a \\\" #1\n  end\"\n---\nbody")
+        assertNotNull(backslashQuote)
+        assertEquals(com.ifyou.axonory.knowledge.Property.Scalar("a \" #1 end"), backslashQuote.values["title"])
+
+        assertNull(parseHeader("---\n\"bad\\nkey\": 1\n---\n"))
+        assertNull(parseHeader("---\n\"\uD800\": 1\n---\n"))
+        assertEquals(0, bodyStart("---\u000B\ntitle: x\n---\nbody"))
+    }
+
+    @Test fun describeIgnoresWikiLinksInsideCodeAndTrimsAliases() {
+        val doc = Paths.document(vault.identity, "code.md")!!
+        val note = describe(
+            Version(doc, "code-id", "rev"),
+            "See [[Real |  alias  ]] and `[[Inline]]`\n```\n[[Fenced]]\n```\n~~~\n[[Tilde]]\n~~~\n```\n[[Unclosed]]",
+        )
+        assertEquals(listOf(com.ifyou.axonory.knowledge.WikiLink("Real", "alias")), note.links)
+    }
 }

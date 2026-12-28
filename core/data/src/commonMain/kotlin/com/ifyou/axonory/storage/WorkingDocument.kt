@@ -159,8 +159,12 @@ internal class WorkingDocument(
     private fun disk() = state.binding.let { it.revisions.disk(it.version) }
 
     override fun saveCopy(value: String): Outcome {
+        val rendered = state.note.render(value)
+        val size = runCatching { rendered.encodeToByteArray(throwOnInvalidSequence = true).size }.getOrNull()
+            ?: return Outcome(this, SaveReply.NOT_COPIED, false)
+        if (size > NOTE_LIMIT) return Outcome(this, SaveReply.TOO_LARGE, false)
         val kept = checkpoint(value)
-        val copy = state.let { it.binding.revisions.createCopy(id, it.note.render(value)) }
+        val copy = state.let { it.binding.revisions.createCopy(id, rendered) }
         val document = copy.document
             ?: return Outcome(
                 this,

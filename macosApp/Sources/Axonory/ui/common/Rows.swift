@@ -25,7 +25,7 @@ struct ChoiceRow<Value: Equatable, Control: View>: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, Space.m).frame(minHeight: 38).contentShape(Rectangle())
-        .focusable(!NSApp.isFullKeyboardAccessEnabled, interactions: .edit)
+        .focusable(NSApp?.isFullKeyboardAccessEnabled != true, interactions: .edit)
         .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
             let step = press.key == .leftArrow || press.key == .upArrow ? -1 : 1
             let index = values.firstIndex(of: value).map { $0 + step } ?? 0
@@ -237,6 +237,13 @@ struct Segments: NSViewRepresentable {
 
     func updateNSView(_ control: Control, context: Context) {
         context.coordinator.parent = self
+        if control.segmentCount != titles.count || zip(0..<titles.count, titles).contains(where: { control.label(forSegment: $0) != $1 }) {
+            control.segmentCount = titles.count
+            for (index, title) in titles.enumerated() { control.setLabel(title, forSegment: index) }
+        }
+        if control.accessibilityLabel() != label { control.setAccessibilityLabel(label) }
+        let distribution: NSSegmentedControl.Distribution = wide ? .fillEqually : .fit
+        if control.segmentDistribution != distribution { control.segmentDistribution = distribution }
         control.selectedSegment = selected ?? -1
     }
 

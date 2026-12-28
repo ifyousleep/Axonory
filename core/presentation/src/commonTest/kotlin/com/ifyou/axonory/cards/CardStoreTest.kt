@@ -213,7 +213,10 @@ class CardStoreTest {
         cards.accept(CardIntent.Urgency(initial, Priority.HIGH))
         assertTrue(cards.state.pending.isNotEmpty())
         window.store.accept(WindowIntent.Leave)
+        window.desk.settle()
         assertTrue(cards.state.pending.isEmpty())
+        assertEquals(null, window.state.vault)
+        assertEquals(null, window.state.board)
     }
 
     /** The list of a phone: no card is open. */

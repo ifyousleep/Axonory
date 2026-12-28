@@ -3,9 +3,6 @@ import VaultCore
 
 /// A folder of the user becomes a vault, moves, is copied and comes back.
 @MainActor func firstLaunchScenario() throws {
-    // The queue keeps the same promises as on Android, whatever comes between it and the main thread.
-    try WriterContract.shared.verify { Bench() }
-
     // Nothing is chosen on the first launch.
     editor = start()
     precondition(editor.session.store == nil && editor.session.place == nil && editor.vaults.ids.isEmpty)

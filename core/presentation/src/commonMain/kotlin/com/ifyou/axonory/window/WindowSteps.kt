@@ -5,6 +5,7 @@ import com.ifyou.axonory.presentation.Attempt
 import com.ifyou.axonory.presentation.Steps
 import com.ifyou.axonory.presentation.run
 import com.ifyou.axonory.vault.Paths
+import com.ifyou.axonory.views.BoardController
 import kotlin.concurrent.Volatile
 
 /** Steps to another place. What does not choose a place belongs to one of the parts. */
@@ -14,6 +15,7 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
     /** The open vault itself. The state has only facts about it. */
     @Volatile var services: Services? = null
     internal var previousServices: Services? = null
+    internal val pendingThoughtDrops = mutableListOf<BoardController>()
     val scenarios get() = services?.scenarios
     internal val guests = mutableListOf<() -> Unit>()
     internal val stayed = mutableListOf<() -> Unit>()
@@ -75,7 +77,7 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
         try {
             header = false
             checks.forget()
-            guests.forEach { it() }
+            guests.toList().forEach { it() }
         } finally {
             previousServices = null
         }
@@ -87,7 +89,7 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
         return { guests -= forget }
     }
 
-    fun stayed() = stayed.forEach { it() }
+    fun stayed() = stayed.toList().forEach { it() }
 
     fun whenStayed(stay: () -> Unit): () -> Unit {
         stayed += stay
@@ -111,12 +113,17 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
         // Entering a list shows it at once and then looks for edits from outside. Moving inside it does not.
         val look = if (next.route is Route.Folder || (state.columns && here?.route == next.route)) Look.NONE else Look.GLANCE
         val whole = returns && header
+        val services = services ?: return
         val alone = !state.columns && open != null
         val leaving = Leaving(this)
         desk.run(attempt(next), {
             val saved = leaving.save()
             reader.read(leaving.follow(next), if (saved) Look.GLANCE else look, whole = whole, leaving = alone)
-        }, leaving::stay, shown)
+        }, {
+            if (this.services === services) leaving.stay()
+        }) { screen ->
+            if (this.services === services) shown(screen)
+        }
     }
 
     fun go(place: Place, focus: Column? = null, revealed: String? = null, then: () -> Unit = {}) = desk.next {
@@ -251,6 +258,7 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
 
     /** Unsaved text comes back from its draft and may turn out to be in conflict. */
     private fun reload() {
+        val services = services ?: return
         val reader = reader() ?: return
         val place = state.place ?: return
         if (desk.busy) return
@@ -264,6 +272,7 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
         val look = if (state.columns && state.reading == null) Look.FILES else Look.GLANCE
         if (state.reading?.stopped == true) see(Seen.Progress(state.reading?.copy(stopped = false)))
         desk.run(Attempt.READ_LISTS, { readReloaded(reader, lists, look, document, text) }) { (screen, fresh) ->
+            if (this.services !== services) return@run
             see(Seen.Took(screen))
             if (place.source && !own && state.settled(place).pick == null) desk.show(null, false)
             see(Seen.Placed(state.held(place, desk.document != null)))

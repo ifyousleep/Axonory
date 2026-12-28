@@ -1,7 +1,14 @@
 import Foundation
 import VaultCore
 
-let root = URL(fileURLWithPath: "/private/tmp").appendingPathComponent(UUID().uuidString)
+func realTemporaryDirectory() -> URL {
+    let raw = FileManager.default.temporaryDirectory.path
+    guard let resolved = realpath(raw, nil) else { return URL(fileURLWithPath: raw, isDirectory: true) }
+    defer { free(resolved) }
+    return URL(fileURLWithPath: String(cString: resolved), isDirectory: true)
+}
+
+let root = realTemporaryDirectory().appendingPathComponent(UUID().uuidString)
 try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
 defer { try? FileManager.default.removeItem(at: root) }
 let url = root.appendingPathComponent("Note.md")

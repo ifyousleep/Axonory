@@ -8,13 +8,16 @@ func demoRoot() throws -> URL {
         for: .applicationSupportDirectory, in: .userDomainMask,
         appropriateFor: nil, create: true
     )
-    .appendingPathComponent(Bundle.main.bundleIdentifier!, isDirectory: true)
+    .appendingPathComponent(Bundle.main.bundleIdentifier ?? "com.ifyou.axonory", isDirectory: true)
     try manager.createDirectory(at: root, withIntermediateDirectories: true)
     let demo = root.appendingPathComponent("Demo", isDirectory: true)
     if !manager.fileExists(atPath: demo.path) {
+        guard let bundled = Bundle.main.resourceURL?.appendingPathComponent("Demo"), manager.fileExists(atPath: bundled.path) else {
+            throw CocoaError(.fileReadNoSuchFile)
+        }
         let temp = root.appendingPathComponent(UUID().uuidString)
         defer { try? manager.removeItem(at: temp) }
-        try manager.copyItem(at: Bundle.main.resourceURL!.appendingPathComponent("Demo"), to: temp)
+        try manager.copyItem(at: bundled, to: temp)
         try manager.moveItem(at: temp, to: demo)
     }
     guard try demo.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false else {

@@ -15,7 +15,7 @@ typealias FormHeld = StoreHolder<any FormIntent, FormState, any FormLabel>
     init(_ session: Session, _ notes: NoteController, _ projects: ProjectController, _ inbox: InboxController) {
         (self.session, self.notes, writer) = (session, notes, session.writer)
         held = FormHeld(
-            FormStore(window: session.window, cards: projects.store, recent: { inbox.store.state.receiver }, untitled: TextsKt.UNTITLED)
+            FormStore(window: session.window, cards: projects.store, recent: { inbox.store.state.receiver }, untitled: { TextsKt.UNTITLED })
         ) {
             [weak self] in self?.tell($0)
         }

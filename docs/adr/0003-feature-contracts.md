@@ -22,13 +22,13 @@ Projects, forms, trash and navigation still share window lifetime and command or
 
 Presentation first implemented the inbox contract and so depended on `:feature:inbox`. A core module that names a feature has to change with every new one, so the direction is reversed:
 
-- `:core:presentation` offers `FeatureWindow`, a port with the state of the window, its writer queue and the command order. It names no feature.
+- `:core:presentation` hosts the window-coupled workspace stores (`Window`, `Card`, `Form`, `Trash`, `Draft`) and offers `FeatureWindow`, a port with the state of the window, its writer queue, command order, and thought-capture hooks.
 - `:feature:inbox` depends on `:core:presentation` and builds `InboxStore` on that port. MVIKotlin does not appear in its API or its dependencies.
 - `:feature:editor` needs no window and depends on `:core:application` only.
 - `FeatureModule` is an opt-in marker of level ERROR. Screens cannot use the port, and `checkBoundaries` refuses it in both apps.
 
 A new feature adds a module and a line to the allow-list of `checkBoundaries`. The core stays as it is.
- A future multi-window design must share write ownership per vault before allowing two sessions to mutate it.
+A future multi-window design must share write ownership per vault before allowing two sessions to mutate it.
 
 ## Portability
 

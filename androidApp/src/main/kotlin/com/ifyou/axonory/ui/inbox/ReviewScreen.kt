@@ -229,10 +229,10 @@ internal fun ReviewPage(
             Icon(painterResource(if (receivers.isEmpty()) R.drawable.plus else R.drawable.expand), null)
         }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().aboveBar()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         val compact = maxHeight < 250.dp && WindowInsets.isImeVisible
         val low = maxHeight < 480.dp
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().let { if (compact) it.aboveBar() else it }) {
             if (!compact) {
                 ScreenTopBar(stringResource(R.string.inbox_review_title), enabled, actions = {
                     if (row != null) {

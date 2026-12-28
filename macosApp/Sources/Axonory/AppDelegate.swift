@@ -2,17 +2,44 @@ import AppKit
 import VaultCore
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
-    let editor = Editor()
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    let editor: Editor
     private let termination = Termination()
     private var panel: CapturePanel?
     private var keyMonitor: Any?
+    private weak var observedWindow: NSWindow?
+
+    override init() {
+        let language = Bundle.main.preferredLocalizations.first ?? "en"
+        AxonoryTexts.shared.useLanguage(code: language)
+        editor = Editor()
+        super.init()
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let language = Locale.preferredLanguages.first ?? "en"
-        AxonoryTexts.shared.useLanguage(code: language)
         panel = CapturePanel(editor)
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: TextSize.follow)
+        DispatchQueue.main.async { [weak self] in self?.attachWindowDelegate() }
+    }
+
+    func attachWindowDelegate() {
+        guard let window = vaultWindow, observedWindow !== window else { return }
+        observedWindow = window
+        window.delegate = self
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        PlainText.finish()
+        if editor.writer.stuck {
+            return false
+        }
+        editor.inbox.composing = false
+        return true
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag { showWindow() }
+        return true
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -22,7 +49,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Another app may have changed the files in the meantime.
-    func applicationDidBecomeActive(_ notification: Notification) { editor.navigator.look() }
+    func applicationDidBecomeActive(_ notification: Notification) {
+        attachWindowDelegate()
+        editor.navigator.look()
+    }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         termination.request(editor) { sender.reply(toApplicationShouldTerminate: $0) }

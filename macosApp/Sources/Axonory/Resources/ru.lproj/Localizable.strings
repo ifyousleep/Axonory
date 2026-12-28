@@ -77,7 +77,6 @@
 "Low" = "Низкий";
 "Card Text" = "Текст карточки";
 "Open Source" = "Открыть исходник";
-"Open in Editor" = "Открыть в редакторе";
 "All tags" = "Все теги";
 "Create Description" = "Создать описание";
 "No description" = "Без описания";
@@ -103,7 +102,12 @@
 "Leave as Is" = "Оставить как есть";
 "Disconnect" = "Отключить";
 "Disconnect…" = "Отключить…";
+"Disconnect “%@”…" = "Отключить «%@»…";
 "Delete" = "Удалить";
+"Delete “%@”…" = "Удалить «%@»…";
+"Open tasks" = "Открытые";
+"open: %d · done: %d" = "открыто: %d · готово: %d";
+"Entries: %d" = "Записей: %d";
 "Cancel" = "Отмена";
 "Close" = "Закрыть";
 "Apply" = "Применить";

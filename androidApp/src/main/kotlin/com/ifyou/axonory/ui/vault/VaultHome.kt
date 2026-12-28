@@ -37,15 +37,16 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.aboveBar
 import com.ifyou.axonory.files.AppearancePreferences
+import com.ifyou.axonory.files.Demo
 import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.ui.Editor
@@ -85,7 +86,7 @@ internal fun VaultHome(
     if (menu) VaultMenu(editor, actions, appearance) { menu = false }
     val managed = store is WorkingBrowser
     val area = editor.session.area
-    val rail = currentWindowAdaptiveInfoV2().windowSizeClass
+    val rail = !beside && currentWindowAdaptiveInfoV2().windowSizeClass
         .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
     val bar = managed && !rail
     Row(Modifier.fillMaxSize()) {
@@ -97,7 +98,8 @@ internal fun VaultHome(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Space.s),
             ) {
-                VaultButton(store.label, enabled, Modifier.weight(1f)) { menu = true }
+                val vaultLabel = if (store is Demo) stringResource(R.string.vault_demo) else store.label
+                VaultButton(vaultLabel, enabled, Modifier.weight(1f)) { menu = true }
                 if (managed && area != Area.INBOX && alone) {
                     FilledTonalIconButton(editor.inbox::startThought, enabled = enabled) {
                         Icon(painterResource(R.drawable.write), stringResource(R.string.vault_new_thought_cd))
@@ -180,7 +182,13 @@ private fun VaultButton(label: String, enabled: Boolean, modifier: Modifier, ope
             horizontalArrangement = Arrangement.spacedBy(Space.s),
         ) {
             AppIcon(R.drawable.layers, tint = MaterialTheme.colorScheme.primary)
-            Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text(
+                label,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
             AppIcon(R.drawable.expand, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

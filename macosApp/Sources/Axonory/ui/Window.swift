@@ -8,5 +8,5 @@ import AppKit
 }
 
 @MainActor var vaultWindow: NSWindow? {
-    NSApp.windows.first { $0.identifier?.rawValue.hasPrefix(Axonory.window) == true }
+    NSApp?.windows.first { $0.identifier?.rawValue.hasPrefix(Axonory.window) == true }
 }

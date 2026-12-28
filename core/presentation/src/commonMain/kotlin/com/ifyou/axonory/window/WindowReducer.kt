@@ -61,10 +61,15 @@ private fun WindowState.shown(screen: Screen, stays: Boolean): WindowState {
     return next.placed(to).visited(to.route).let { if (hidden) it.copy(tag = null) else it }
 }
 
+private fun Route.isTransientList(): Boolean = when (this) {
+    Route.Problems, Route.Trash, Route.Loose -> true
+    else -> false
+}
+
 private fun WindowState.placed(to: Place) = copy(
     place = to,
     chosen = to,
-    last = if (to.route in listOf(Route.Problems, Route.Trash, Route.Loose)) last else last + (to.route.area to to),
+    last = if (to.route.isTransientList()) last else last + (to.route.area to to),
 )
 
 /** How a list was left decides how it opens again. */

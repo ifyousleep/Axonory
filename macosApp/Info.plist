@@ -12,12 +12,15 @@
     <key>CFBundleIconFile</key><string>Axonory</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Axonory Contributors</string>
     <key>UTExportedTypeDeclarations</key><array><dict>
         <key>UTTypeIdentifier</key><string>com.ifyou.axonory.task</string>
         <key>UTTypeDescription</key><string>Axonory task</string>
+        <key>UTTypeConformsTo</key><array><string>public.data</string></array>
     </dict><dict>
         <key>UTTypeIdentifier</key><string>com.ifyou.axonory.note</string>
         <key>UTTypeDescription</key><string>Axonory note</string>
+        <key>UTTypeConformsTo</key><array><string>public.data</string></array>
     </dict></array>
 </dict>
 </plist>

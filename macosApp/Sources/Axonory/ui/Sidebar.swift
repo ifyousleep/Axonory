@@ -120,7 +120,11 @@ struct Sidebar: View {
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
         .disabled(editor.busy)
         .accessibilityLabel("Vault")
-        .accessibilityValue(editor.session.store?.label ?? localized("None selected"))
+        .accessibilityValue(
+            editor.session.store == nil
+                ? localized("None selected")
+                : editor.session.vault == Place.demo ? localized("Demo") : editor.session.store!.label
+        )
         .padding(.horizontal, Space.l).padding(.vertical, Space.s)
     }
 }

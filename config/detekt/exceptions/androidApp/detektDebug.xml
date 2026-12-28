@@ -1,8 +1,7 @@
 <?xml version="1.0" ?>
 <SmellBaseline>
-  <ManuallySuppressedIssues/>
+  <ManuallySuppressedIssues />
   <CurrentIssues>
-    <ID>DoubleMutabilityForCollection:FolderFiles.kt:FolderStore$/** The service folder of an old vault holds thousands of previous versions, and the provider needs seconds to list them. * So it is listed once and then followed, and listed again after a write that has failed. This is asked only about a file * that could not be read. When somebody else has just added it, the provider refuses to take its name. */ private var kept: HashMap&lt;String, Node&gt;? = null</ID>
     <ID>InjectDispatcher:AppGraph.kt:AppGraph$IO</ID>
   </CurrentIssues>
 </SmellBaseline>

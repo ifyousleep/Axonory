@@ -13,7 +13,9 @@ class Note(private var original: String, val source: Boolean) {
     constructor(original: String) : this(original, false)
 
     private var prefix = original.take(hidden(original))
-    private val crlf = (original.substring(prefix.length).takeIf { '\n' in it } ?: prefix).let {
+    private var crlf = detectCrlf(original, prefix)
+
+    private fun detectCrlf(text: String, head: String) = (text.substring(head.length).takeIf { '\n' in it } ?: head).let {
         "\r\n" in it && '\n' !in it.replace("\r\n", "")
     }
 
@@ -56,6 +58,7 @@ class Note(private var original: String, val source: Boolean) {
         if (result == SaveResult.SAVED) {
             prefix = text.take(hidden(text))
             original = text
+            crlf = detectCrlf(original, prefix)
         }
         return result
     }
@@ -67,7 +70,7 @@ internal fun bodyStart(text: String): Int {
     var offset = start
     while (offset < text.length) {
         val end = text.indexOf('\n', offset).let { if (it < 0) text.length else it }
-        val line = text.substring(offset, end).trimEnd()
+        val line = text.substring(offset, end).removeSuffix("\r").trimEnd(' ', '\t')
         val next = minOf(end + 1, text.length)
         if (offset == start) {
             if (line != "---") return start
@@ -83,7 +86,7 @@ class EditingSession(val note: Note, val draft: String, val conflict: Boolean, v
     val recovered: Boolean get() = draft != note.body
 }
 
-// Lengths count Kotlin UTF-16 code units. Only the core interprets this private format.
+private val CHECKPOINT_KINDS = setOf("SB1", "SB2")
 object Recovery {
     fun open(disk: String?, checkpoint: String?): EditingSession? = open(disk, checkpoint, false)
 
@@ -101,7 +104,7 @@ object Recovery {
 
     private fun decode(disk: String?, checkpoint: String, source: Boolean): EditingSession? {
         val fields = checkpoint.substringBefore('\n').split(' ')
-        if (fields.size != 3 || fields.first() !in listOf("SB1", "SB2")) return null
+        if (fields.size != 3 || fields.first() !in CHECKPOINT_KINDS) return null
         val size = fields[1].toIntOrNull() ?: return null
         val draftSize = fields[2].toIntOrNull() ?: return null
         val content = checkpoint.substringAfter('\n', "")

@@ -35,7 +35,11 @@ struct VaultRemoval: View {
     var body: some View {
         Menu("Remove Vault") {
             ForEach(vaults.ids, id: \.self) { id in
-                Button((vaults.links[id] == nil ? localized("Delete") : localized("Disconnect")) + " «\(vaults.name(id))»…") {
+                Button(
+                    vaults.links[id] == nil
+                        ? localized("Delete “%@”…", vaults.name(id))
+                        : localized("Disconnect “%@”…", vaults.name(id))
+                ) {
                     vaults.askRemoval(id)
                 }
             }

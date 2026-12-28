@@ -42,6 +42,7 @@ import VaultCore
         private let vaults: VaultController
         private let desk: WindowDesk
         private let selection: Selection, old: Browser?
+        private let lock = NSLock()
         private var known: [String]?
         private var next: Connection?
 
@@ -52,48 +53,55 @@ import VaultCore
 
         func open() throws -> Found {
             do {
-                known = try VaultFiles.ids()
-                next = try VaultFiles.connect(selection, from: old)
-                known = try VaultFiles.ids()
+                let first = try VaultFiles.ids()
+                lock.withLock { known = first }
+                let connected = try VaultFiles.connect(selection, from: old)
+                let after = try VaultFiles.ids()
+                lock.withLock {
+                    next = connected
+                    known = after
+                }
             } catch {
                 desk.trouble = error
                 throw error
             }
-            guard let next else { return Found(arrival: nil) }
+            guard let next = lock.withLock({ self.next }) else { return Found(arrival: nil) }
             let working = next.browser as? WorkingBrowser
             let start = Place(route: working == nil ? .folder(Exact("")) : .inbox)
             let place = Place.load(next.key, from: .standard) ?? start
             return Found(
                 arrival: Arrival(
                     vault: OpenVault(next.key, next.browser), store: working?.store, place: place.core, others: [], atNotes: [],
-                    whole: false, greeting: arrived))
+                    whole: false, greeting: arrived(for: next)))
         }
 
-        private var arrived: String? {
-            guard case .open = selection, let folder = (next?.browser as? WorkingBrowser)?.folder else { return nil }
+        private func arrived(for next: Connection) -> String? {
+            guard case .open = selection, let folder = (next.browser as? WorkingBrowser)?.folder else { return nil }
             return localized("Vault opened: %@.", (folder.path as NSString).abbreviatingWithTildeInPath)
         }
 
         @MainActor func leaving() {
-            vaults.leave(for: next?.key)
+            vaults.leave(for: lock.withLock { next?.key })
         }
 
         @MainActor func entered(arrival: Arrival?, lists: BoardResult?) {
+            let (known, next) = lock.withLock { (self.known, self.next) }
             vaults.know(known ?? [])
             guard let next else { return }
+            let greeting = arrived(for: next)
             vaults.inbox.entered()
             let writer = vaults.writer
             VaultFiles.last = next.key
             vaults.session.focus(.list)
             if !next.report.isEmpty { writer.message = next.report }
-            if let arrived, writer.message.isEmpty {
-                writer.message = lists?.board.map { arrived + " " + $0.summary } ?? arrived
+            if let greeting, writer.message.isEmpty {
+                writer.message = lists?.board.map { greeting + " " + $0.summary } ?? greeting
                 writer.announce(writer.message)
             }
         }
 
         @MainActor func failed() {
-            vaults.know(known)
+            vaults.know(lock.withLock { known })
             if case .restore = selection, vaults.writer.message.isEmpty || vaults.links[VaultFiles.last ?? ""] == nil {
                 vaults.writer.message = localized("Could not open the last vault. Choose another one.")
             }

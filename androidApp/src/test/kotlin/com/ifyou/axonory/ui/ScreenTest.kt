@@ -367,13 +367,6 @@ class ScreenTest {
         button("Close task: $first").performKeyInput { pressKey(Key.Enter) }
         settle()
         assertTrue(first !in openTasks())
-        println(
-            "DBG ${input.inputMode} ${rule.onAllNodes(
-                SemanticsMatcher.expectValue(SemanticsProperties.Focused, true),
-            ).fetchSemanticsNodes().map {
-                it.config
-            }}",
-        )
         button("Close task: $second").assertIsFocused()
     }
 
@@ -797,11 +790,12 @@ class ScreenTest {
         rule.onNodeWithContentDescription("Choose vault").performClick()
         rule.waitForIdle()
         tap("Create new")
+        rule.onNodeWithText("Choose location").assertExists()
         swipe()
         rule.onNodeWithText("Ask neighbors about saplings").assertExists()
         rule.runOnIdle { back.onBackPressed() }
         settle()
-        rule.onNodeWithText("Choose place").assertDoesNotExist()
+        rule.onNodeWithText("Choose location").assertDoesNotExist()
     }
 
     @Test fun dirtyCaptureReviewAndFormStillConfirmOnBack() {

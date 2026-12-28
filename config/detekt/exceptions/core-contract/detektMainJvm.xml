@@ -1,21 +1,11 @@
 <?xml version="1.0" ?>
 <SmellBaseline>
-  <ManuallySuppressedIssues/>
+  <ManuallySuppressedIssues />
   <CurrentIssues>
     <ID>CyclomaticComplexMethod:WriterContract.kt:WriterContract.Run$fun chance</ID>
     <ID>DoubleMutabilityForCollection:StoreContract.kt:StoreContract$var followed: MutableMap&lt;String, KnowledgeNote&gt;? = null</ID>
     <ID>DoubleMutabilityForCollection:TestWindow.kt:TestDesk$/** Reading beside the steps, once a test wants to end it by itself. */ var beside: MutableList&lt;() -&gt; Unit&gt;? = null</ID>
     <ID>LongMethod:StoreContract.kt:StoreContract$@Throws(IllegalStateException::class) fun verify</ID>
     <ID>LongMethod:WriterContract.kt:WriterContract.Run$fun chance</ID>
-    <ID>StringShouldBeRawString:LargeVault.kt:LargeVault$"---\ntype: note\nstatus: inbox\n---\n$body"</ID>
-    <ID>StringShouldBeRawString:LargeVault.kt:LargeVault$"---\ntype: note\ntitle: '$title'\nproject: '$project'\nstatus: filed\n" + "tags:\n - ${WORDS.random(random)}\n---\n# $title\n\n$body"</ID>
-    <ID>StringShouldBeRawString:LargeVault.kt:LargeVault$"---\ntype: project\nproject: '$name'\n---\n# $name\n\n${words(40)}\n"</ID>
-    <ID>StringShouldBeRawString:LargeVault.kt:LargeVault$"---\ntype: task\ntitle: '$title'\nproject: '$project'\nstatus: " + "${listOf("open", "in-progress", "blocked", "done", "done").random(random)}\npriority: P${random.nextInt(1, 4)}\n" + "tags: [${WORDS.random(random)}, task]\ncustom: оставить как есть\n---\n# $title\n\n$body"</ID>
-    <ID>StringShouldBeRawString:StoreContract.kt:StoreContract$"---\nпервая\n\nвторая 🌿"</ID>
-    <ID>StringShouldBeRawString:StoreContract.kt:StoreContract$"Мысль 🌱\n\n---\nвторая строка"</ID>
-    <ID>StringShouldBeRawString:TestWindow.kt:TestWindow$"---\ntype: note\nstatus: inbox\n---\n$text"</ID>
-    <ID>StringShouldBeRawString:TestWindow.kt:TestWindow$"---\ntype: project\nproject: $name\n---\n"</ID>
-    <ID>StringShouldBeRawString:TestWindow.kt:TestWindow$"---\ntype: task\ntitle: $title\nproject: $project\nstatus: open\n---\n# $title\nтекст $title"</ID>
-    <ID>StringShouldBeRawString:WriterContract.kt:WriterContract.Notes$"Дом.md" to "---\ntype: project\nproject: Дом\n---\n"</ID>
   </CurrentIssues>
 </SmellBaseline>

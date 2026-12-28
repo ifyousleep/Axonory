@@ -3,6 +3,7 @@ package com.ifyou.axonory.storage
 import com.ifyou.axonory.notes.OpenNotice
 import com.ifyou.axonory.notes.VaultResult
 import com.ifyou.axonory.vault.DocumentId
+import com.ifyou.axonory.vault.FolderNames
 import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.vault.Problem
 import com.ifyou.axonory.vault.Reason
@@ -223,7 +224,8 @@ internal class Revisions(private val files: RowFiles, private val ledger: Ledger
     fun createCopy(id: DocumentId, text: String): VaultResult {
         val tag = uuid().take(8)
         val path = listOf("${id.name.dropLast(3)} (conflict $tag).md", "conflict-$tag.md")
-            .map { Paths.child(id.folder, it) }.first { Paths.document(files.identity, it) != null }
+            .map { Paths.child(id.folder, it) }
+            .first { Paths.document(files.identity, it) != null && (!files.visible || FolderNames.valid(it.substringAfterLast('/'))) }
         return create(uuid(), path, text)
     }
 

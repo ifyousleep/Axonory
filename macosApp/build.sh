@@ -1,5 +1,5 @@
 #!/bin/bash
-set -eu
+set -euo pipefail
 cd "$(dirname "$0")/.."
 # The app gets an optimized core, which is several times faster in a large vault. Tests build sooner without it.
 kind=Release; fast=(-O)
@@ -18,8 +18,12 @@ if [[ -f macosApp/Sources/Axonory/Resources/ru.lproj/Localizable.strings ]]; the
 cp macosApp/Info.plist "$app/Contents/"
 cp macosApp/icon/Axonory.icns "$app/Contents/Resources/"
 core=shared
-compile() { xcrun swiftc -swift-version 6 -warnings-as-errors -target arm64-apple-macos14.0 ${fast[@]+"${fast[@]}"} \
-    -F "$core/build/bin/macosArm64/$(tr DR dr <<< "$kind")Framework" -framework VaultCore "$@"; }
+compile() {
+    local fw_kind
+    fw_kind=$(tr '[:upper:]' '[:lower:]' <<< "$kind")
+    xcrun swiftc -swift-version 6 -warnings-as-errors -target arm64-apple-macos14.0 ${fast[@]+"${fast[@]}"} \
+        -F "$core/build/bin/macosArm64/${fw_kind}Framework" -framework VaultCore "$@"
+}
 # Everything under Sources/Axonory, whatever folder it lies in.
 sources=()
 while IFS= read -r file; do sources+=("$file"); done < <(find macosApp/Sources/Axonory -name '*.swift' | sort)
@@ -53,7 +57,7 @@ if [[ "${1:-}" == test ]]; then
     # Foundation shortens /private/var to /var, a symlink rejected by the vault adapter.
     home=$(mktemp -d "$HOME/Library/Caches/axonory-test.XXXXXX")
     home=$(cd "$home" && pwd -P)
-    trap 'chmod -R u+rwx "$home"; rm -rf "$home"; clean' EXIT
+    trap 'chflags -R nouchg "$home" 2>/dev/null || true; chmod -R u+rwx "$home"; rm -rf "$home"; clean' EXIT
     AXONORY_TEST_SUITE="$test_id.place" CFFIXED_USER_HOME="$home" macosApp/build/FilesTest
     CFFIXED_USER_HOME="$home" macosApp/build/WindowTest
 fi

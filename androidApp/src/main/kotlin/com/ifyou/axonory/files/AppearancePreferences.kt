@@ -1,18 +1,23 @@
 package com.ifyou.axonory.files
 
 import android.content.Context
+import androidx.compose.runtime.Stable
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.io.IOException
 
 internal enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
@@ -29,15 +34,21 @@ internal data class AppearanceSettings(
 )
 
 /** Reactive DataStore-backed appearance settings for theme, Material You dynamic colors, and editor font size. */
+@Stable
 internal class AppearancePreferences(private val dataStore: DataStore<Preferences>, private val scope: CoroutineScope) {
     constructor(context: Context, scope: CoroutineScope) : this(
         dataStore = PreferenceDataStoreFactory.create(
+            corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+            scope = scope,
             produceFile = { context.noBackupFilesDir.resolve("appearance.preferences_pb") },
         ),
         scope = scope,
     )
 
     val settings: StateFlow<AppearanceSettings> = dataStore.data
+        .catch { cause ->
+            if (cause is IOException) emit(emptyPreferences()) else throw cause
+        }
         .map { prefs ->
             AppearanceSettings(
                 theme = prefs[KEY_THEME]?.let { name -> ThemeMode.entries.find { it.name == name } } ?: ThemeMode.SYSTEM,
@@ -49,15 +60,15 @@ internal class AppearancePreferences(private val dataStore: DataStore<Preference
         .stateIn(scope, SharingStarted.Eagerly, AppearanceSettings())
 
     fun setTheme(mode: ThemeMode) {
-        scope.launch { dataStore.edit { it[KEY_THEME] = mode.name } }
+        scope.launch { val _ = runCatching { dataStore.edit { it[KEY_THEME] = mode.name } } }
     }
 
     fun setDynamicColor(enabled: Boolean) {
-        scope.launch { dataStore.edit { it[KEY_DYNAMIC_COLOR] = enabled } }
+        scope.launch { val _ = runCatching { dataStore.edit { it[KEY_DYNAMIC_COLOR] = enabled } } }
     }
 
     fun setEditorScale(scale: EditorTextScale) {
-        scope.launch { dataStore.edit { it[KEY_EDITOR_SCALE] = scale.name } }
+        scope.launch { val _ = runCatching { dataStore.edit { it[KEY_EDITOR_SCALE] = scale.name } } }
     }
 
     private companion object {

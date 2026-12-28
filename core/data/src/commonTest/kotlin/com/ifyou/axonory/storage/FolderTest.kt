@@ -390,4 +390,35 @@ class FolderTest {
         assertEquals(before, private.files)
         assertNotEquals(old.identity, next.identity)
     }
+
+    @Test fun visibleImportRejectsNonPortableServiceFolderNfcCollisionsAndOversizedNotes() {
+        fun source(children: Map<String, List<Item>>, contents: Map<String, String>) = object : ImportSource {
+            override fun legacy(path: String) = FileValue(null)
+            override fun childrenAt(folder: String) = children[folder].orEmpty()
+            override fun load(path: String, binary: Boolean) = contents.getValue(path)
+        }
+
+        val badName = WorkingVault(WorkingTest.Disk(visible = true)).initialize(
+            source(mapOf("" to listOf(Item("a:b.md", false))), mapOf("a:b.md" to "x")),
+        )
+        assertEquals(Reason.NOT_PORTABLE, badName.problem?.reason)
+
+        val serviceDir = WorkingVault(WorkingTest.Disk(visible = true)).initialize(
+            source(mapOf("" to listOf(Item(VaultFolder.SERVICE, true))), emptyMap()),
+        )
+        assertEquals(Reason.NOT_PORTABLE, serviceDir.problem?.reason)
+
+        val nfcTwin = WorkingVault(WorkingTest.Disk(visible = true)).initialize(
+            source(
+                mapOf("" to listOf(Item("Caf\u00e9.md", false), Item("Cafe\u0301.md", false))),
+                mapOf("Caf\u00e9.md" to "1", "Cafe\u0301.md" to "2"),
+            ),
+        )
+        assertEquals(Reason.CASE_COLLISION, nfcTwin.problem?.reason)
+
+        val oversized = WorkingVault(WorkingTest.Disk(visible = true)).initialize(
+            source(mapOf("" to listOf(Item("huge.md", false))), mapOf("huge.md" to "a".repeat(NOTE_LIMIT + 1))),
+        )
+        assertEquals(Reason.BAD_TEXT, oversized.problem?.reason)
+    }
 }

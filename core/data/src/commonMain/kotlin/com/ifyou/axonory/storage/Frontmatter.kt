@@ -175,7 +175,10 @@ private class ValueReader(private val line: String, var pos: Int) {
     fun key(): String {
         val start = pos
         val name = if (line[pos] in "'\"") {
-            quoted().value.also { spaces() }
+            quoted().value.also {
+                require(line(it) is Property.Scalar)
+                spaces()
+            }
         } else {
             require(line[pos] !in INDICATORS && (line[pos] !in "-?:" || line.getOrNull(pos + 1)?.let { it !in BLANK } == true))
             while (line[pos] != ':' || line.getOrNull(pos + 1)?.let { it !in BLANK } == true) {
@@ -196,9 +199,12 @@ private class ValueReader(private val line: String, var pos: Int) {
     }
 }
 
-/** An empty item says nothing. One that cannot be used spoils the list. */
-private fun sequence(items: List<Property?>): Property =
-    if (Property.Invalid in items) Property.Invalid else Property.Sequence(items.mapNotNull { (it as? Property.Scalar)?.value })
+/** An empty item says nothing. Any non-scalar entry spoils the list instead of being silently dropped. */
+private fun sequence(items: List<Property?>): Property = if (items.any { it != null && it !is Property.Scalar }) {
+    Property.Invalid
+} else {
+    Property.Sequence(items.mapNotNull { (it as? Property.Scalar)?.value })
+}
 
 private fun String.item() = this == "-" || startsWith("- ") || startsWith("-\t")
 
@@ -258,10 +264,39 @@ private fun folded(head: String, lines: List<String>): Property {
     return if (plain && head.trimEnd(' ', '\t') == ">-") line(rows.joinToString(" ") { it.drop(indent) }) else Property.Invalid
 }
 
+private fun hasUnquotedComment(text: String): Boolean {
+    var quote = '\u0000'
+    var i = 0
+    while (i < text.length) {
+        val c = text[i]
+        if (quote != '\u0000') {
+            if (quote == '"' && c == '\\') {
+                i += 2
+                continue
+            }
+            if (c == quote) {
+                if (quote == '\'' && text.getOrNull(i + 1) == '\'') {
+                    i += 2
+                    continue
+                }
+                quote = '\u0000'
+            }
+        } else {
+            if (c == '\'' || c == '"') {
+                quote = c
+            } else if (c == '#' && i > 0 && text[i - 1] in BLANK) {
+                return true
+            }
+        }
+        i++
+    }
+    return false
+}
+
 /** A value that goes on in the next lines. */
 private fun joined(first: String, lines: List<String>): Property {
-    require(lines.none { it.silent() } && " #" !in first && "\t#" !in first)
-    require(lines.dropLast(1).none { " #" in it || "\t#" in it })
+    require(lines.none { it.silent() } && !hasUnquotedComment(first))
+    require(lines.dropLast(1).none { hasUnquotedComment(it) })
     // An escaped line break joins without a space. Nobody writes it by hand.
     if ((listOf(first) + lines.dropLast(1)).any { it.endsWith('\\') }) return Property.Invalid
     return ValueReader((listOf(first) + lines).joinToString(" ") { it.trim(' ', '\t') }, 0).read() ?: Property.Invalid

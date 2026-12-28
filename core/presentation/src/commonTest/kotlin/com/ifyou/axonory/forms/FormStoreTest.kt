@@ -30,7 +30,7 @@ class FormStoreTest {
             fill()
             enter()
         }
-        forms = FormStore(window.store, CardStore(window.store), { recent }, "Без названия")
+        forms = FormStore(window.store, CardStore(window.store), { recent }, { "Без названия" })
         forms.watch({}, { labels += it })
     }
     private fun send(intent: FormIntent) {

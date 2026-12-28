@@ -57,9 +57,9 @@ online or offline event.
 ## Enforcement
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported to the community leaders responsible for enforcement via the issue
-tracker or by contacting the project maintainers. All complaints will be
-reviewed and investigated promptly and fairly.
+reported to the project maintainer privately via GitHub Security Advisories or
+the contact details listed on [github.com/ifyousleep](https://github.com/ifyousleep).
+All complaints will be reviewed and investigated promptly and fairly.
 
 All community leaders are obligated to respect the privacy and security of the
 reporting individual.

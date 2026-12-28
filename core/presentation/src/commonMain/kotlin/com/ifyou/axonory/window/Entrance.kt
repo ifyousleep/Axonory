@@ -3,9 +3,10 @@ package com.ifyou.axonory.window
 import com.ifyou.axonory.presentation.Attempt
 import com.ifyou.axonory.presentation.run
 import com.ifyou.axonory.views.BoardController
+import kotlin.concurrent.Volatile
 
 /** What reads and changes the open vault. Scenarios are missing for the demo. */
-internal class Services(val vault: Browser, val scenarios: BoardController?, var thoughtDraft: String? = null)
+internal class Services(val vault: Browser, val scenarios: BoardController?, @Volatile var thoughtDraft: String? = null)
 
 /** The way into a vault and out of it. */
 internal class Entrance(private val window: WindowSteps, private val checks: Checks) {

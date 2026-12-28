@@ -13,15 +13,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
+import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.aboveBar
-import com.ifyou.axonory.designsystem.end
 
 @Composable
 internal fun MarkdownToolbar(onAction: (MarkdownAction) -> Unit) {
@@ -37,11 +40,16 @@ internal fun MarkdownToolbar(onAction: (MarkdownAction) -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             for (action in MarkdownAction.entries) {
+                val spoken = stringResource(action.descriptionRes)
                 Surface(
                     onClick = { onAction(action) },
                     shape = MaterialTheme.shapes.small,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.clearAndSetSemantics {
+                        contentDescription = spoken
+                        role = Role.Button
+                    },
                 ) {
                     Text(
                         action.label,
@@ -56,14 +64,14 @@ internal fun MarkdownToolbar(onAction: (MarkdownAction) -> Unit) {
     }
 }
 
-internal enum class MarkdownAction(val label: String, val strong: Boolean = false, val code: Boolean = false) {
-    HEADING("H", strong = true),
-    BOLD("B", strong = true),
-    ITALIC("I"),
-    BULLET("•"),
-    CHECKBOX("☐"),
-    WIKI_LINK("[[]]", code = true),
-    CODE("`", code = true),
+internal enum class MarkdownAction(val label: String, val descriptionRes: Int, val strong: Boolean = false, val code: Boolean = false) {
+    HEADING("H", R.string.markdown_heading_cd, strong = true),
+    BOLD("B", R.string.markdown_bold_cd, strong = true),
+    ITALIC("I", R.string.markdown_italic_cd),
+    BULLET("•", R.string.markdown_bullet_cd),
+    CHECKBOX("☐", R.string.markdown_checkbox_cd),
+    WIKI_LINK("[[]]", R.string.markdown_wiki_link_cd, code = true),
+    CODE("`", R.string.markdown_code_cd, code = true),
 }
 
 internal fun applyMarkdownAction(value: TextFieldValue, action: MarkdownAction): TextFieldValue {

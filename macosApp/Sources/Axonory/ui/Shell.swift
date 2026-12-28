@@ -32,12 +32,12 @@ struct Shell: View {
         case .inbox:
             return editor.session.lists.inbox.isEmpty
                 ? localized("No entries") : "\(localized("Entries")): \(editor.session.lists.inbox.count)"
-        case .problems: return "\(localized("Notes")): \(editor.session.lists.problems.count)"
-        case .trash: return "\(localized("Entries")): \(editor.session.trash?.count ?? 0)"
-        case .project: return "\(localized("Open")): \(counted(0)) · \(localized("Done").lowercased()): \(counted(1))"
-        case .notes: return "\(localized("Notes")): \(editor.session.listed?.filedCount ?? 0)"
-        case .loose: return "\(localized("Notes")): \(editor.session.lists.loose.count)"
-        case .folder: return "\(localized("Notes")): \(editor.session.files.filter { !$0.directory }.count)"
+        case .problems: return localized("Notes: %d", editor.session.lists.problems.count)
+        case .trash: return localized("Entries: %d", editor.session.trash?.count ?? 0)
+        case .project: return localized("open: %d · done: %d", counted(0), counted(1))
+        case .notes: return localized("Notes: %d", editor.session.listed?.filedCount ?? 0)
+        case .loose: return localized("Notes: %d", editor.session.lists.loose.count)
+        case .folder: return localized("Notes: %d", editor.session.files.filter { !$0.directory }.count)
         case nil: return ""
         }
     }
@@ -98,7 +98,7 @@ struct Shell: View {
             guard let request = focusRequest else { return }
             for attempt in 0..<5 {
                 column = request.column
-                if column != nil || editor.session.wanted != nil || attempt == 4 { break }
+                if column == request.column || editor.session.wanted != nil || attempt == 4 { break }
                 try? await Task.sleep(for: .milliseconds(50))
             }
         }

@@ -16,8 +16,8 @@ public enum class TitleFlaw { BLANK, LONG, SEVERAL_LINES, BAD_SYMBOL, SEPARATOR,
 public fun labelFlaw(value: String, project: Boolean = false): TitleFlaw? = when {
     value.isBlank() -> TitleFlaw.BLANK
     value.length > 1024 -> TitleFlaw.LONG
-    value.any { it.isISOControl() || it in "\u2028\u2029" } -> TitleFlaw.SEVERAL_LINES
-    value.any { it in UNSUPPORTED } || value.encodeToByteArray().decodeToString() != value -> TitleFlaw.BAD_SYMBOL
+    value.any { it == '\n' || it == '\r' || it in "\u2028\u2029" } -> TitleFlaw.SEVERAL_LINES
+    value.any { it.isISOControl() || it in UNSUPPORTED } || value.encodeToByteArray().decodeToString() != value -> TitleFlaw.BAD_SYMBOL
     project && value.any { it in "/\\" } -> TitleFlaw.SEPARATOR
     project && !Paths.validName(value) -> TitleFlaw.BAD_NAME
     else -> null
@@ -28,17 +28,13 @@ public fun labelFlaw(value: String, project: Boolean = false): TitleFlaw? = when
 public fun validLabel(value: String): Boolean = value == value.trim() && labelFlaw(value) == null
 
 @HiddenFromObjC
-public class ProjectKey private constructor(private val normalized: String) {
+public class ProjectKey internal constructor(private val normalized: String) {
     override fun equals(other: Any?): Boolean = other is ProjectKey && normalized == other.normalized
     override fun hashCode(): Int = normalized.hashCode()
-
-    public companion object {
-        internal fun of(name: String) = ProjectKey(nfc(name).lowercase())
-    }
 }
 
 @HiddenFromObjC
-public fun projectKey(name: String): ProjectKey = ProjectKey.of(name)
+public fun projectKey(name: String): ProjectKey = ProjectKey(nfc(name).lowercase())
 
 /** Descriptions whose keys differ only in case or Unicode form collide. */
 @HiddenFromObjC
@@ -49,7 +45,10 @@ public fun KnowledgeIndex.projects(name: String): List<KnowledgeNote> {
 
 /** Tasks and notes that name the project, without its description. */
 @HiddenFromObjC
-public fun KnowledgeIndex.cards(project: String): List<KnowledgeNote> = query(NoteQuery(project)).filter { it.kind != NoteKind.PROJECT }
+public fun KnowledgeIndex.cards(project: String): List<KnowledgeNote> {
+    val normalized = projectKey(project)
+    return query().filter { it.kind != NoteKind.PROJECT && it.project?.let(::projectKey) == normalized }
+}
 
 @HiddenFromObjC
 public fun validProject(name: String): Boolean = validLabel(name) && Paths.validName(name)

@@ -157,7 +157,7 @@ class WindowStoreTest {
             assertEquals("Полив.md", window.state.failure?.problem?.path)
             window.send(WindowIntent.Open("Полив.md"))
             assertTrue(window.desk.document!!.conflict)
-            val around = window.store.around(window.desk.document!!)
+            val around = checkNotNull(window.store.around(window.desk.document!!))
             val outcome = window.desk.document!!.acceptDisk()
             around.read()
             window.send(WindowIntent.Written(outcome, around))
@@ -198,7 +198,7 @@ class WindowStoreTest {
         val note = window.note("Гвозди.md", "---\nproject: Ящик\n---\nгвозди")
         window.go(Route.Notes("Ящик"), Pick.Card(note.noteId))
         val source = window.vault.readSource("Гвозди.md").document!!
-        val around = window.store.around(source)
+        val around = checkNotNull(window.store.around(source))
         val outcome = source.save("---\nproject: Сад\n---\nгвозди")
         around.read()
         window.send(WindowIntent.Written(outcome, around))

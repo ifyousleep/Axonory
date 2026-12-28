@@ -199,7 +199,7 @@ class UndoTest {
             enter()
         }
         inbox = InboxStore(window.store)
-        val forms = FormStore(window.store, CardStore(window.store), { null }, "")
+        val forms = FormStore(window.store, CardStore(window.store), { null }, { "" })
         val id = window.board.inbox.single().expected.noteId
         window.go(Route.Inbox, Pick.Card(id))
         forms.accept(FormIntent.Propose(FormKind.Project, "", null, null, entry = id))

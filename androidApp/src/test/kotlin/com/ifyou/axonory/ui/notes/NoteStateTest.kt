@@ -128,7 +128,9 @@ class NoteStateTest {
         file.writeText("Внешняя правка")
         val conflict = NoteStatus.opened(doc).typed().finished(doc.save("Моя"), latest = true)
         refused = { it.endsWith(".md") }
-        assertEquals(conflict, conflict.settled(doc.saveCopy("Моя"), "Моя"))
+        val failedCopy = conflict.settled(doc.saveCopy("Моя"), "Моя")
+        assertEquals(com.ifyou.axonory.notes.SaveReply.NOT_COPIED, failedCopy.failure?.reply)
+        assertEquals(Trouble.CONFLICT, failedCopy.trouble)
         // The draft written on the way is no longer reported as lost.
         val lost = conflict.rejected(leaving = true)
         assertEquals(Trouble.CONFLICT, lost.settled(doc.saveCopy("Моя"), "Моя").trouble)

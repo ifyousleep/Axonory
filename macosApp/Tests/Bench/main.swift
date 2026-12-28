@@ -5,7 +5,15 @@ import VaultCore
 let arguments = CommandLine.arguments.dropFirst().compactMap { Int32($0) }
 let size = arguments.first ?? 1000
 let rounds = arguments.dropFirst().first ?? 3
-let base = URL(fileURLWithPath: "/private/tmp").appendingPathComponent("axonory-bench-" + UUID().uuidString)
+func realTemporaryDirectory() -> URL {
+    let raw = FileManager.default.temporaryDirectory.path
+    guard let resolved = realpath(raw, nil) else { return URL(fileURLWithPath: raw, isDirectory: true) }
+    defer { free(resolved) }
+    return URL(fileURLWithPath: String(cString: resolved), isDirectory: true)
+}
+
+let base = realTemporaryDirectory()
+    .appendingPathComponent("axonory-bench-" + UUID().uuidString)
 let drafts = base.appendingPathComponent("private/drafts")
 let target = base.appendingPathComponent("Большое")
 try FileManager.default.createDirectory(at: drafts, withIntermediateDirectories: true)

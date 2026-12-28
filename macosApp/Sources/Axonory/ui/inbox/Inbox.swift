@@ -98,7 +98,7 @@ struct ReviewCard: View {
     /// and a key that is still held belong to the entry before it. VoiceOver and Voice Control press without an event,
     /// and the last one may be an old double click.
     private func submit() {
-        let event = NSApp.currentEvent
+        let event = NSApp?.currentEvent
         let echo =
             switch event?.type {
             case .leftMouseDown?, .leftMouseUp?: event!.clickCount > 1

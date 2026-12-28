@@ -12,7 +12,7 @@ final class Lists {
     lazy var problems = board?.problems ?? []
     lazy var receivers = (board?.destinations ?? []).compactMap { $0.project.map(Exact.init) }
     lazy var tasks: [(title: String, notes: [KnowledgeNote])] = [
-        (localized("Open"), board?.openTasks ?? []), (localized("Done"), board?.doneTasks ?? []),
+        (localized("Open tasks"), board?.openTasks ?? []), (localized("Done"), board?.doneTasks ?? []),
     ].map { title, rows in
         (title, rows.map { $0.note })
     }

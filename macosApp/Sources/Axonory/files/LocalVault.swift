@@ -31,6 +31,26 @@ func location(_ fd: Int32) throws -> String {
     return String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
 }
 
+/// Canonical lowercased path components, resolving symlinks on the deepest existing ancestor via POSIX realpath
+/// so /var vs /private/var and not-yet-created subdirectories compare consistently.
+func canonicalPathComponents(_ url: URL) -> [String] {
+    var probe = url.standardizedFileURL
+    var tail = [String]()
+    while true {
+        if let resolved = realpath(probe.path, nil) {
+            defer { free(resolved) }
+            let base = URL(fileURLWithPath: String(cString: resolved)).standardizedFileURL.pathComponents
+            return (base + tail.reversed()).map { $0.lowercased() }
+        }
+        let parent = probe.deletingLastPathComponent()
+        if parent.path == probe.path {
+            return (probe.pathComponents + tail.reversed()).map { $0.lowercased() }
+        }
+        tail.append(probe.lastPathComponent)
+        probe = parent
+    }
+}
+
 /// There is no such folder, which is certain. Every other failure may be temporary.
 struct Gone: Error {}
 
@@ -87,8 +107,8 @@ final class LocalVault: NSObject, Vault, Browser, ImportSource, ExportTarget {
 
     init(root: URL, drafts: URL, demo: Bool = false) throws {
         if !demo {
-            let service = drafts.deletingLastPathComponent().standardized.pathComponents.map { $0.lowercased() }
-            let chosen = root.standardized.pathComponents.map { $0.lowercased() }
+            let service = canonicalPathComponents(drafts.deletingLastPathComponent())
+            let chosen = canonicalPathComponents(root)
             guard !service.starts(with: chosen), !chosen.starts(with: service) else { throw denied }
         }
         self.root = root
@@ -123,10 +143,17 @@ final class LocalVault: NSObject, Vault, Browser, ImportSource, ExportTarget {
         return try draftDirectory(id.directoryKey).appendingPathComponent(id.draftName)
     }
 
+    private func withDraftShelf<T>(_ id: DocumentId, _ work: (Shelf, String) throws -> T) throws -> T {
+        guard id.vault == identity else { throw denied }
+        let folder = try draftDirectory(id.directoryKey)
+        let fd = try directory(folder.path)
+        defer { close(fd) }
+        return try work(Shelf(fd: fd, stage: fd), id.draftName)
+    }
+
     func legacy(path: String) throws -> FileValue {
         guard let id = paths.document(vault: identity, path: path) else { throw denied }
-        let url = try checkpoint(id)
-        return FileValue(text: fs.fileExists(atPath: url.path) ? try DemoFile(url).read() : nil)
+        return FileValue(text: try withDraftShelf(id) { try $0.get($1) })
     }
 
     func childrenAt(folder: String) throws -> [Item] {
@@ -200,7 +227,6 @@ final class LocalVault: NSObject, Vault, Browser, ImportSource, ExportTarget {
         let fd = try parent(paths.parent(path: path))
         defer { close(fd) }
         let name = (path as NSString).lastPathComponent
-        guard paths.validName(name: name) else { throw denied }
         guard paths.validName(name: name), let data = try bytes(fd, name) else { throw denied }
         if binary { return data.base64EncodedString() }
         let text = String(decoding: data, as: UTF8.self)
@@ -219,12 +245,17 @@ final class LocalVault: NSObject, Vault, Browser, ImportSource, ExportTarget {
             return errno == EEXIST ? .conflict : .access
         }
         guard let payload = binary ? Data(base64Encoded: data) : Data(data.utf8) else { throw denied }
-        let raw = openat(fd, name, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
-        guard raw >= 0 else { return errno == EEXIST ? .conflict : .access }
+        let temp = ".\(UUID().uuidString)"
+        let raw = openat(fd, temp, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o644)
+        guard raw >= 0 else { return .access }
+        defer { unlinkat(fd, temp, 0) }
         let handle = FileHandle(fileDescriptor: raw, closeOnDealloc: true)
         try handle.write(contentsOf: payload)
         try handle.synchronize()
         try handle.close()
+        guard renameatx_np(fd, temp, fd, name, UInt32(RENAME_EXCL)) == 0 else {
+            return errno == EEXIST ? .conflict : .access
+        }
         return try bytes(fd, name) == payload ? .ok : .failed
     }
 
@@ -238,8 +269,7 @@ final class LocalVault: NSObject, Vault, Browser, ImportSource, ExportTarget {
         guard let id = paths.document(vault: identity, path: path) else { throw denied }
         let fd = try parent(id.folder)
         defer { close(fd) }
-        let draft = try checkpoint(id)
-        let data = fs.fileExists(atPath: draft.path) ? try DemoFile(draft).read() : nil
+        let data = try withDraftShelf(id) { try $0.get($1) }
         guard let doc = StoredDocument.companion.open(store: self, id: id, disk: try read(fd, id.name), data: data)
         else { throw CocoaError(.fileReadCorruptFile) }
         return doc
@@ -247,9 +277,14 @@ final class LocalVault: NSObject, Vault, Browser, ImportSource, ExportTarget {
 
     func persist(id: DocumentId, data: String?) -> Bool {
         do {
-            let url = try checkpoint(id)
-            try DemoFile(url, checkpoint: url).persist(data)
-            return true
+            return try withDraftShelf(id) { shelf, name in
+                if let data {
+                    let current = try shelf.get(name)
+                    return try shelf.put(name, expected: current, value: data, limit: 16_777_216) == .ok
+                }
+                guard let current = try shelf.get(name) else { return true }
+                return try shelf.put(name, expected: current, value: nil, limit: 16_777_216) == .ok
+            }
         } catch { return false }
     }
 

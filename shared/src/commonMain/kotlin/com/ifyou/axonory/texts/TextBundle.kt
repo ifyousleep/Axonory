@@ -9,7 +9,7 @@ import com.ifyou.axonory.vault.Reason
 import kotlin.concurrent.Volatile
 
 /** Localized user-facing strings produced by the shared KMP core. */
-interface TextBundle {
+internal interface TextBundle {
     val untitled: String
     val root: String
     val kindProject: String
@@ -78,7 +78,7 @@ interface TextBundle {
     fun pathFlaw(flaw: PathFlaw): String
 }
 
-object EnglishTextBundle : TextBundle {
+internal object EnglishTextBundle : TextBundle {
     override val untitled = "Untitled"
     override val root = "Root"
     override val kindProject = "Project description"
@@ -142,7 +142,7 @@ object EnglishTextBundle : TextBundle {
         Reason.NOT_COPIED -> "could not copy to new folder"
         Reason.NOT_EXPORTED -> "could not export to target folder"
         Reason.NOT_ERASED -> "file unreadable. If you have access to the folder, delete it manually and retry"
-        Reason.RENAMED -> "saved as $target"
+        Reason.RENAMED -> target?.let { "saved as $it" } ?: "renamed"
         Reason.STOPPED -> "reading stopped"
     }
 
@@ -270,7 +270,7 @@ object EnglishTextBundle : TextBundle {
     }
 }
 
-object RussianTextBundle : TextBundle {
+internal object RussianTextBundle : TextBundle {
     override val untitled = "Без названия"
     override val root = "Корень"
     override val kindProject = "Описание проекта"
@@ -334,7 +334,7 @@ object RussianTextBundle : TextBundle {
         Reason.NOT_COPIED -> "не удалось скопировать в новую папку"
         Reason.NOT_EXPORTED -> "не удалось экспортировать в папку"
         Reason.NOT_ERASED -> "файл не читается. Если есть доступ к папке, удалите его вручную и повторите"
-        Reason.RENAMED -> "сохранено как $target"
+        Reason.RENAMED -> target?.let { "сохранено как $it" } ?: "переименовано"
         Reason.STOPPED -> "чтение остановлено"
     }
 
@@ -476,9 +476,10 @@ object RussianTextBundle : TextBundle {
 /** Active localization bundle for strings produced by `:shared`. Defaults to English. */
 object AxonoryTexts {
     @Volatile
-    var current: TextBundle = EnglishTextBundle
+    internal var current: TextBundle = EnglishTextBundle
 
     fun useLanguage(code: String) {
-        current = if (code.startsWith("ru", ignoreCase = true)) RussianTextBundle else EnglishTextBundle
+        val lower = code.lowercase()
+        current = if (lower == "ru" || lower.startsWith("ru-") || lower.startsWith("ru_")) RussianTextBundle else EnglishTextBundle
     }
 }

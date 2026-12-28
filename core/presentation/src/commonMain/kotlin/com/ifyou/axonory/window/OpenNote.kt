@@ -5,25 +5,33 @@ import com.ifyou.axonory.knowledge.NoteKind
 import com.ifyou.axonory.notes.Document
 import com.ifyou.axonory.notes.Outcome
 import com.ifyou.axonory.views.BoardResult
+import kotlin.concurrent.Volatile
 
 /** Lists around the open note after its file has changed. Failure to read them does not undo the change.
  * Made on the main thread, read away from it. */
 class Around internal constructor(private val reader: Reader, private val document: Document, private val project: String?) {
+    @Volatile
     internal var files: Listing? = null
         private set
+
+    @Volatile
     internal var result: BoardResult? = null
         private set
 
+    @Volatile
     internal var drafts: Set<String>? = null
         private set
 
     fun read() {
-        drafts = reader.drafts()
-        result = reader.glance(project)
+        drafts = runCatching { reader.drafts() }.getOrNull()
+        val first = runCatching { reader.glance(project) }.getOrNull()
+        result = first
         // The text may have taken the last note of a project away. Then the lists of its new project are needed.
-        val board = result?.board
+        val board = first?.board
         if (project != null && board != null && project !in board.projects) {
-            document.version?.let { board.note(it.noteId) }?.project?.let { result = reader.glance(it) }
+            document.version?.let { board.note(it.noteId) }?.project?.let { moved ->
+                result = runCatching { reader.glance(moved) }.getOrNull() ?: first
+            }
         }
         files = runCatching { reader.files(document.id.folder) }.getOrNull()
     }
@@ -31,12 +39,12 @@ class Around internal constructor(private val reader: Reader, private val docume
 
 /** Keeps the lists and the row in step with the open note. Its text belongs to the platform. */
 internal class OpenNote(private val window: WindowSteps) {
-    fun around(document: Document) = Around(checkNotNull(window.reader()), document, window.now.place?.project)
+    fun around(document: Document): Around? = window.reader()?.let { Around(it, document, window.now.place?.project) }
 
-    fun written(outcome: Outcome, around: Around) {
-        around.result?.let { window.see(Seen.Accepted(it)) }
-        window.see(Seen.Drafted(around.drafts))
-        if (window.now.place?.route is Route.Folder) around.files?.let { window.see(Seen.Listed(it)) }
+    fun written(outcome: Outcome, around: Around?) {
+        around?.result?.let { window.see(Seen.Accepted(it)) }
+        around?.let { window.see(Seen.Drafted(it.drafts)) }
+        if (window.now.place?.route is Route.Folder) around?.files?.let { window.see(Seen.Listed(it)) }
         if (outcome.success) follow(outcome.document.takeUnless { outcome.removed }) // a conflict may have opened a copy
     }
 

@@ -5,6 +5,10 @@ import com.ifyou.axonory.vault.Problem
 import com.ifyou.axonory.vault.Reason
 import com.ifyou.axonory.vault.Status
 
+private val BACKUPS = setOf("-", "0", "1")
+private val LIVE_KINDS = setOf("md", "dir", "bin")
+private val INACTIVE_KINDS = setOf(DELETED, GONE)
+
 /** The registry of a vault together with the files that it describes. Every step first writes its intent here. */
 internal class Ledger(private val files: RowFiles) {
     private val registry = Registry(files, if (files.visible) VISIBLE else PRIVATE)
@@ -32,8 +36,8 @@ internal class Ledger(private val files: RowFiles) {
     fun checkAlone(row: Entry) {
         if (row.sound) return
         require(validId(row.id) && validId(row.revision))
-        require(row.backup in listOf("-", "0", "1"))
-        require(row.kind in if (row.live) listOf("md", "dir", "bin") else listOf(DELETED, GONE))
+        require(row.backup in BACKUPS)
+        require(row.kind in if (row.live) LIVE_KINDS else INACTIVE_KINDS)
         if (row.kind != GONE) {
             require(row.path.isNotEmpty() && Paths.validFolder(row.path) && row.path.count { it == '/' } < 64)
             val note = row.kind == "md" || row.kind == DELETED

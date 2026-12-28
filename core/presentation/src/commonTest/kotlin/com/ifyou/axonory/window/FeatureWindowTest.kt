@@ -189,6 +189,33 @@ class FeatureWindowTest {
         assertNull(other.disk.files["thought.draft"])
     }
 
+    @Test fun transferThoughtDropSurvivesCoalescedKeep() {
+        open()
+        send { window.keepThought("old draft") }
+        val oldVault = window.vault
+        assertEquals("old draft", oldVault.store.thoughtDraft()?.text)
+        val other = com.ifyou.axonory.contract.Shelf(com.ifyou.axonory.contract.Disk()).also {
+            it.vault.initialize(com.ifyou.axonory.contract.Forest)
+        }
+        var dropProbe: ProbeStore? = null
+        dropProbe = ProbeStore(window.store)
+        val windowSteps = window.store.steps
+        val detach = windowSteps.whenParted {
+            dropProbe.accept {
+                window.transferThought(dropPrevious = true, text = "first")
+                window.keepThought("second")
+            }
+        }
+        try {
+            window.enter(shelf = other)
+            window.desk.settle()
+        } finally {
+            detach()
+        }
+        assertNull(oldVault.store.thoughtDraft(), "previous vault thought draft must still be cleared after coalesced keep")
+        assertEquals("second", other.vault.store.thoughtDraft()?.text)
+    }
+
     @Test fun staleKeepThoughtAfterConfirmedCaptureBeforeUiCallbackIsIgnored() {
         open()
         val cmd = Order {

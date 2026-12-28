@@ -4,6 +4,7 @@ import android.os.Bundle
 import com.ifyou.axonory.window.Pick
 import com.ifyou.axonory.window.Place
 import com.ifyou.axonory.window.Route
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -11,28 +12,48 @@ private val snapshotJson = Json { ignoreUnknownKeys = true }
 
 @Serializable
 private sealed interface RouteDto {
-    @Serializable data object Inbox : RouteDto
+    @Serializable
+    @SerialName("inbox")
+    data object Inbox : RouteDto
 
-    @Serializable data object Problems : RouteDto
+    @Serializable
+    @SerialName("problems")
+    data object Problems : RouteDto
 
-    @Serializable data object Trash : RouteDto
+    @Serializable
+    @SerialName("trash")
+    data object Trash : RouteDto
 
-    @Serializable data object Projects : RouteDto
+    @Serializable
+    @SerialName("projects")
+    data object Projects : RouteDto
 
-    @Serializable data class Project(val name: String) : RouteDto
+    @Serializable
+    @SerialName("project")
+    data class Project(val name: String) : RouteDto
 
-    @Serializable data class Notes(val name: String) : RouteDto
+    @Serializable
+    @SerialName("notes")
+    data class Notes(val name: String) : RouteDto
 
-    @Serializable data object Loose : RouteDto
+    @Serializable
+    @SerialName("loose")
+    data object Loose : RouteDto
 
-    @Serializable data class Folder(val path: String) : RouteDto
+    @Serializable
+    @SerialName("folder")
+    data class Folder(val path: String) : RouteDto
 }
 
 @Serializable
 private sealed interface PickDto {
-    @Serializable data class Card(val id: String) : PickDto
+    @Serializable
+    @SerialName("card")
+    data class Card(val id: String) : PickDto
 
-    @Serializable data class Note(val path: String) : PickDto
+    @Serializable
+    @SerialName("note")
+    data class Note(val path: String) : PickDto
 }
 
 @Serializable

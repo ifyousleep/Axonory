@@ -273,7 +273,7 @@ class InboxStoreTest {
                 enter()
             }
             inbox = InboxStore(window.store)
-            val forms = FormStore(window.store, CardStore(window.store), { null }, "")
+            val forms = FormStore(window.store, CardStore(window.store), { null }, { "" })
             val id = window.board.inbox.single().expected.noteId
             window.go(Route.Inbox, Pick.Card(id))
             assertNull(sorting.command(id))

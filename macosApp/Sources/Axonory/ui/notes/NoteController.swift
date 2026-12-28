@@ -66,10 +66,10 @@ import VaultCore
     }
 
     /// The lists are read on the queue right after the file has changed.
-    private func around(_ doc: VaultCore.Document) -> () -> Around {
+    private func around(_ doc: VaultCore.Document) -> () -> Around? {
         let around = session.window.around(document: doc)
         return {
-            around.read()
+            around?.read()
             return around
         }
     }

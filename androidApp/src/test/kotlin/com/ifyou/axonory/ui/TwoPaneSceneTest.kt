@@ -123,7 +123,7 @@ class TwoPaneSceneTest {
             ),
         )
         assertEquals(
-            listOf(ScreenKey.Home, form),
+            listOf(ScreenKey.Home, note, form),
             buildBackStack(
                 projectOpen = false,
                 projectName = null,

@@ -88,7 +88,61 @@ class KnowledgeIndexTest {
         assertFalse(inbox.assignable)
     }
 
-    @Test fun indexQueriesResolvesLinksComparesAndUpdates() {
+    @Test fun indexQueriesAndFilters() {
+        val (p1, tLow, tHigh, tNone, dup1, dup2) = sampleNotes()
+        val index = knowledgeIndex(listOf(tLow, tNone, p1, tHigh, dup1, dup2))
+        assertEquals(tHigh, index.get("t2"))
+        assertNull(index.get("missing"))
+
+        assertEquals(listOf("t2", "t1", "d1", "d2", "p1", "t3"), index.query().map { it.version.noteId })
+        assertEquals(
+            listOf("t2"),
+            index.query(NoteQuery(project = "Alpha", type = "task", status = TaskStatus.ACTIVE, priority = Priority.HIGH))
+                .map { it.version.noteId },
+        )
+        assertEquals(listOf(p1), index.projects("alpha"))
+        assertEquals(listOf(tHigh, tLow), index.cards("Alpha"))
+        assertEquals(listOf(tHigh, tLow), index.cards("alpha"))
+    }
+
+    @Test fun indexResolvesLinksComparesAndUpdates() {
+        val (p1, tLow, tHigh, tNone, dup1, dup2) = sampleNotes()
+        val index = knowledgeIndex(listOf(tLow, tNone, p1, tHigh, dup1, dup2))
+
+        val found = index.resolve(WikiLink("/Tasks/A.MD", "alias"))
+        assertEquals(Resolution.FOUND, found.resolution)
+        assertEquals(listOf(tHigh.version), found.candidates)
+
+        val foundByName = index.resolve(WikiLink("Alpha", null))
+        assertEquals(Resolution.FOUND, foundByName.resolution)
+        assertEquals(listOf(p1.version), foundByName.candidates)
+
+        val missing = index.resolve(WikiLink("NoSuchNote", null))
+        assertEquals(Resolution.MISSING, missing.resolution)
+
+        val ambiguous = index.resolve(WikiLink("Caf\u00e9", null))
+        assertEquals(Resolution.AMBIGUOUS, ambiguous.resolution)
+        assertEquals(listOf(dup1.version, dup2.version), ambiguous.candidates)
+
+        assertSame(index, index.updated(emptyList(), emptySet()))
+        val copy = knowledgeIndex(listOf(tLow, tNone, p1, tHigh, dup1, dup2))
+        assertTrue(index.same(copy))
+
+        val trimmed = index.updated(emptyList(), setOf("d2"))
+        assertFalse(index.same(trimmed))
+        assertEquals(Resolution.FOUND, trimmed.resolve(WikiLink("Caf\u00e9", null)).resolution)
+    }
+
+    private data class SampleNotes(
+        val p1: KnowledgeNote,
+        val tLow: KnowledgeNote,
+        val tHigh: KnowledgeNote,
+        val tNone: KnowledgeNote,
+        val dup1: KnowledgeNote,
+        val dup2: KnowledgeNote,
+    )
+
+    private fun sampleNotes(): SampleNotes {
         val p1 = note(
             "p1",
             "Projects/Alpha.md",
@@ -125,42 +179,25 @@ class KnowledgeIndexTest {
         )
         val dup1 = note("d1", "Dir1/Cafe\u0301.md")
         val dup2 = note("d2", "Dir2/Cafe\u0301.md")
+        return SampleNotes(p1, tLow, tHigh, tNone, dup1, dup2)
+    }
 
-        val index = knowledgeIndex(listOf(tLow, tNone, p1, tHigh, dup1, dup2))
-        assertEquals(tHigh, index.get("t2"))
-        assertNull(index.get("missing"))
-
-        assertEquals(listOf("t2", "t1", "d1", "d2", "p1", "t3"), index.query().map { it.version.noteId })
-        assertEquals(
-            listOf("t2"),
-            index.query(NoteQuery(project = "Alpha", type = "task", status = TaskStatus.ACTIVE, priority = Priority.HIGH))
-                .map { it.version.noteId },
+    @Test fun cardsMatchesNfdAndCaseVariants() {
+        val task = note(
+            "t1",
+            "Tasks/Cafe.md",
+            props = mapOf(
+                "type" to Property.Scalar("task"),
+                "project" to Property.Scalar("Cafe\u0301"),
+                "status" to Property.Scalar("open"),
+            ),
         )
-        assertEquals(listOf(p1), index.projects("alpha"))
-        assertEquals(listOf(tHigh, tLow), index.cards("Alpha"))
-
-        val found = index.resolve(WikiLink("/Tasks/A.MD", "alias"))
-        assertEquals(Resolution.FOUND, found.resolution)
-        assertEquals(listOf(tHigh.version), found.candidates)
-
-        val foundByName = index.resolve(WikiLink("Alpha", null))
-        assertEquals(Resolution.FOUND, foundByName.resolution)
-        assertEquals(listOf(p1.version), foundByName.candidates)
-
-        val missing = index.resolve(WikiLink("NoSuchNote", null))
-        assertEquals(Resolution.MISSING, missing.resolution)
-
-        val ambiguous = index.resolve(WikiLink("Caf\u00e9", null))
-        assertEquals(Resolution.AMBIGUOUS, ambiguous.resolution)
-        assertEquals(listOf(dup1.version, dup2.version), ambiguous.candidates)
-
-        assertSame(index, index.updated(emptyList(), emptySet()))
-        val copy = knowledgeIndex(listOf(tLow, tNone, p1, tHigh, dup1, dup2))
-        assertTrue(index.same(copy))
-
-        val trimmed = index.updated(emptyList(), setOf("d2"))
-        assertFalse(index.same(trimmed))
-        assertEquals(Resolution.FOUND, trimmed.resolve(WikiLink("Caf\u00e9", null)).resolution)
+        val index = knowledgeIndex(listOf(task))
+        assertEquals(listOf(task), index.cards("Caf\u00e9"))
+        assertEquals(task.taskSnapshot, task.taskSnapshot)
+        assertEquals(task.taskSnapshot.hashCode(), task.taskSnapshot.hashCode())
+        assertEquals(task.projectTask, task.projectTask)
+        assertEquals(task.projectTask.hashCode(), task.projectTask.hashCode())
     }
 
     @Test fun labelFlawCoversAllValidationBranches() {
@@ -169,6 +206,7 @@ class KnowledgeIndexTest {
         assertEquals(TitleFlaw.LONG, labelFlaw("a".repeat(1025)))
         assertEquals(TitleFlaw.SEVERAL_LINES, labelFlaw("line1\nline2"))
         assertEquals(TitleFlaw.SEVERAL_LINES, labelFlaw("line1\u2028line2"))
+        assertEquals(TitleFlaw.BAD_SYMBOL, labelFlaw("tab\there"))
         assertEquals(TitleFlaw.BAD_SYMBOL, labelFlaw("\uFEFFbad"))
         assertEquals(TitleFlaw.BAD_SYMBOL, labelFlaw("\uD83C"))
         assertEquals(TitleFlaw.SEPARATOR, labelFlaw("a/b", project = true))

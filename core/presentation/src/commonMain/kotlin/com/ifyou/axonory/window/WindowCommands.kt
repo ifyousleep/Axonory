@@ -26,8 +26,9 @@ internal class WindowCommands(private val window: WindowSteps) {
         failed: () -> Unit = {},
         done: (refused: BoardResult?) -> Unit = {},
     ) {
+        val services = window.services ?: return
         val place = window.now.place ?: return
-        val scenarios = window.scenarios ?: return
+        val scenarios = services.scenarios ?: return
         val reader = window.reader() ?: return
         val next = to ?: place
         val whole = window.desk.document?.source == true && next == place
@@ -36,21 +37,38 @@ internal class WindowCommands(private val window: WindowSteps) {
         val leaving = if (attempt == Attempt.CREATE && next != place) Leaving(window) else null
         val currentDetails = window.now.details.takeIf { preservesCard(change) && it?.obstacle == null }
         window.desk.run(attempt, {
-            val first = scenarios.show(next.project ?: scope, change)
-            val result = if (first.board == null) scenarios.glance(place.project ?: scope) else first
-            val rejected = !first.confirmed && result.board?.let(proof) != true
-            // The command is over by now. Trouble with the lists must not look like its failure.
-            val keep = currentDetails.takeIf { !rejected && first.confirmed }
-            // The command knows the versions of the lists, so the text is saved after it.
-            val lists = if (leaving == null || rejected) result else leaving.save(result) { scenarios.glance(next.project ?: scope) }
-            Triple(lists, rejected, reader.again(lists, if (rejected) place else next, whole, keepDetails = keep))
+            executeRun(scenarios, reader, change, place, next, scope, whole, leaving, currentDetails, proof)
         }, {
+            if (window.services !== services) return@run
             leaving?.stay()
             failed()
         }) { (result, rejected, screen) ->
+            if (window.services !== services) return@run
             if (screen == null) leaving?.stay()
             applyRunResult(change, result, rejected, screen, next == place, stays, done)
         }
+    }
+
+    private fun executeRun(
+        scenarios: com.ifyou.axonory.views.BoardController,
+        reader: Reader,
+        change: WorkflowCommand,
+        place: Place,
+        next: Place,
+        scope: String?,
+        whole: Boolean,
+        leaving: Leaving?,
+        currentDetails: Details?,
+        proof: (Backlog) -> Boolean,
+    ): Triple<BoardResult, Boolean, Screen?> {
+        val first = scenarios.show(next.project ?: scope, change)
+        val result = if (first.board == null) scenarios.glance(place.project ?: scope) else first
+        val rejected = !first.confirmed && result.board?.let(proof) != true
+        // The command is over by now. Trouble with the lists must not look like its failure.
+        val keep = currentDetails.takeIf { !rejected && first.confirmed }
+        // The command knows the versions of the lists, so the text is saved after it.
+        val lists = if (leaving == null || rejected) result else leaving.save(result) { scenarios.glance(next.project ?: scope) }
+        return Triple(lists, rejected, reader.again(lists, if (rejected) place else next, whole, keepDetails = keep))
     }
 
     private fun preservesCard(change: WorkflowCommand): Boolean =
@@ -91,8 +109,9 @@ internal class WindowCommands(private val window: WindowSteps) {
 
     /** A note leaves the lists or comes back. */
     fun remove(attempt: Attempt, command: Removal, removing: Removing?) {
+        val services = window.services ?: return
         val place = window.now.place ?: return
-        val scenarios = window.scenarios ?: return
+        val scenarios = services.scenarios ?: return
         if (window.desk.busy) return
         val reader = window.reader() ?: return
         val next = if (removing != null) after(removing, place) else after(command, place)
@@ -103,6 +122,7 @@ internal class WindowCommands(private val window: WindowSteps) {
             val removed = scenarios.remove(next.project ?: scope, command)
             removed to reader.again(removed.result, if (removed.done) next else place)
         }) { (removed, screen) ->
+            if (window.services !== services) return@run
             if (!removed.done && window.desk.document != null) {
                 window.see(Seen.Accepted(removed.result))
             } else if (screen != null) {

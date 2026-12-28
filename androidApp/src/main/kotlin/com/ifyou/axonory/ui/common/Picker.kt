@@ -43,7 +43,7 @@ internal fun <T> Picker(
             if (options.isEmpty() && create == null) {
                 item(key = "/empty", contentType = "empty") { Notice(stringResource(R.string.picker_empty)) }
             }
-            items(options, contentType = { "option" }) { option ->
+            items(options, key = { it.toString() }, contentType = { "option" }) { option ->
                 ListItem(
                     onClick = {
                         if (option != selected) choose(option)

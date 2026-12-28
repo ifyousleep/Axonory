@@ -85,7 +85,7 @@ public data class EditorState private constructor(
             copied != null -> checkpointed(outcome.document, copied)
             else -> this
         }
-        return if (next.failure != null) next else next.copy(failure = SaveFailure(outcome.reply, outcome.draftLeft))
+        return next.copy(failure = SaveFailure(outcome.reply, outcome.draftLeft))
     }
 
     public companion object {

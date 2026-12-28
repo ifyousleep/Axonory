@@ -34,7 +34,7 @@ class PartingTest {
         }
         trash = TrashStore(window.store)
         cards = CardStore(window.store)
-        forms = FormStore(window.store, cards, { null }, "Без названия")
+        forms = FormStore(window.store, cards, { null }, { "Без названия" })
     }
 
     private fun begin() {

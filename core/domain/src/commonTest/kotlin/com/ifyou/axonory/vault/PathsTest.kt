@@ -49,13 +49,49 @@ class PathsTest {
 
     @Test fun validNameAndValidFolderRejectUnsafeSegments() {
         assertTrue(Paths.validName("Note.md"))
-        for (bad in listOf("", "  ", ".", "..", "a/b", "a\\b", "a\nb", "a\u0000b", "\uD83C")) {
+        for (bad in listOf("", "  ", ".", "..", "a/b", "a\\b", "a\nb", "a\u0000b", "a\u2028b", "a\uFEFFb", "\uD83C")) {
             assertFalse(Paths.validName(bad), "expected invalid: $bad")
         }
         assertTrue(Paths.validFolder(""))
         assertTrue(Paths.validFolder("a/b/c"))
+        assertTrue(Paths.validFolder("a".repeat(255)))
+        assertFalse(Paths.validFolder("a".repeat(256)))
         assertFalse(Paths.validFolder("a/../b"))
         assertFalse(Paths.validFolder("a//b"))
+    }
+
+    @Test fun folderNamesHandleWindowsReservedAndUnpairedSurrogates() {
+        assertFalse(FolderNames.valid("CON.md"))
+        assertFalse(FolderNames.valid("nul"))
+        assertFalse(FolderNames.valid("com1.md"))
+        assertFalse(FolderNames.valid("LPT9.txt"))
+        assertEquals("CON.md".let { "-$it" }, FolderNames.portable("CON.md"))
+        assertEquals("-nul.md", FolderNames.portable("nul.md"))
+        assertEquals("abc-", FolderNames.portable("abc\uD83D"))
+        assertEquals("-abc", FolderNames.portable("\uDC00abc"))
+        assertEquals("a\uD83D\uDE00b", FolderNames.portable("a\uD83D\uDE00b"))
+        assertFalse(Paths.validName("\uD83D"))
+        assertFalse(Paths.validName("\uDC00"))
+        assertTrue(Paths.validName("\uD83D\uDE00"))
+        assertTrue(FolderNames.valid(FolderNames.portable("CON.md")))
+        assertTrue(FolderNames.valid(FolderNames.portable("abc\uD83D")))
+    }
+
+    @Test fun listingPreservesNoteMetadataAndRejectsNfcCollisions() {
+        val doc = assertNotNull(Paths.document("v", "a.md"))
+        val note = KnowledgeNote(
+            version = Version(doc, "id-1", "r1"),
+            properties = mapOf("title" to Property.Scalar("Kept Title")),
+            invalidHeader = false,
+            links = emptyList(),
+        )
+        val listed = assertNotNull(Paths.listing(listOf(Item("a.md", directory = false, note = note)), listOf("a.md")))
+        assertEquals(1, listed.size)
+        assertTrue(listed[0].hasDraft)
+        assertEquals(note, listed[0].note)
+        assertEquals(listed[0], Item("a.md", directory = false, hasDraft = true, note = note))
+        assertEquals(listed[0].hashCode(), Item("a.md", directory = false, hasDraft = true, note = note).hashCode())
+        assertNull(Paths.listing(listOf(Item("Caf\u00e9.md", false), Item("Cafe\u0301.md", false)), emptyList()))
     }
 
     @Test fun documentRejectsInvalidRootsExtensionsLengthsAndDepths() {

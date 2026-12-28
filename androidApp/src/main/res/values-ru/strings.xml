@@ -372,4 +372,13 @@
     <string name="vault_copy_already_connected">Это копия уже подключённого хранилища: %1$s. Копия не открыта и не изменена.</string>
     <string name="vault_export_renamed">Система переименовала записи: %1$d. %2$s</string>
     <string name="vault_export_renamed_more">Система переименовала записи: %1$d. %2$s; …</string>
+
+    <string name="markdown_heading_cd">Заголовок</string>
+    <string name="markdown_bold_cd">Жирный</string>
+    <string name="markdown_italic_cd">Курсив</string>
+    <string name="markdown_bullet_cd">Маркированный список</string>
+    <string name="markdown_checkbox_cd">Пункт списка задач</string>
+    <string name="markdown_wiki_link_cd">Вики-ссылка</string>
+    <string name="markdown_code_cd">Встроенный код</string>
+    <string name="editor_text_cd">Текст заметки</string>
 </resources>

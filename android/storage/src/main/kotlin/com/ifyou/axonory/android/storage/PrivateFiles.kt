@@ -6,9 +6,11 @@ import com.ifyou.axonory.storage.WorkingFiles
 import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.vault.Status
 import java.io.File
+import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.nio.file.attribute.BasicFileAttributes
 import java.security.MessageDigest
 import java.util.Base64
@@ -29,8 +31,10 @@ public class PrivateFiles(private val root: File) :
     public override fun digest(text: String): String = MessageDigest.getInstance("SHA-256").digest(text.encodeToByteArray()).toHexString()
 
     private fun file(name: String): File {
-        require(Paths.validName(name) && root.canonicalFile == root.absoluteFile)
-        return root.resolve(name)
+        require(Paths.validName(name))
+        val resolved = root.resolve(name)
+        require(resolved.parentFile == root)
+        return resolved
     }
 
     public override fun fetch(name: String): FileValue = FileValue(get(name))
@@ -54,7 +58,7 @@ public class PrivateFiles(private val root: File) :
         val next = File.createTempFile("stage", ".tmp", root)
         try {
             next.writeText(data)
-            Files.move(next.toPath(), copy.toPath(), ATOMIC_MOVE)
+            Files.move(next.toPath(), copy.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
         } finally {
             next.delete()
         }
@@ -103,10 +107,14 @@ public class PrivateFiles(private val root: File) :
                 }
                 if (get(name) != expected) return Status.CONFLICT
                 if (expected == null) {
-                    Files.move(temp.toPath(), path)
+                    try {
+                        Files.move(temp.toPath(), path)
+                    } catch (_: FileAlreadyExistsException) {
+                        return Status.CONFLICT
+                    }
                 } else {
                     if (!Files.isWritable(path)) return Status.ACCESS
-                    Files.move(temp.toPath(), path, ATOMIC_MOVE)
+                    Files.move(temp.toPath(), path, ATOMIC_MOVE, REPLACE_EXISTING)
                 }
             } finally {
                 temp.delete()

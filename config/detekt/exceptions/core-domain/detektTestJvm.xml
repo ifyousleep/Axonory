@@ -1,9 +1,0 @@
-<?xml version="1.0" ?>
-<SmellBaseline>
-  <ManuallySuppressedIssues/>
-  <CurrentIssues>
-    <ID>LongMethod:KnowledgeIndexTest.kt:KnowledgeIndexTest$@Test fun indexQueriesResolvesLinksComparesAndUpdates</ID>
-    <ID>StringShouldBeRawString:RulesTest.kt:RulesTest$" \n---\n***\n" to null</ID>
-    <ID>StringShouldBeRawString:RulesTest.kt:RulesTest$"\n\n## Маршрут на озеро\nтекст" to "Маршрут на озеро"</ID>
-  </CurrentIssues>
-</SmellBaseline>

@@ -27,7 +27,7 @@ enum VaultFiles {
             for: .applicationSupportDirectory, in: .userDomainMask,
             appropriateFor: nil, create: true
         )
-        .appendingPathComponent(Bundle.main.bundleIdentifier!, isDirectory: true)
+        .appendingPathComponent(Bundle.main.bundleIdentifier ?? "com.ifyou.axonory", isDirectory: true)
     }
 
     private static func privateRoots() throws -> URL {

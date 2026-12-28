@@ -306,4 +306,43 @@ class TrashTest {
         assertTrue(result.done && result.result.board!!.inbox.isEmpty())
         assertEquals("Купить лампу", control.trash().items!!.single().heading)
     }
+
+    @Test fun purgeEvictsNoteFromDeviceCacheOnDisk() {
+        val base = WorkingTest.Disk(visible = false)
+        var cached: String? = null
+        val stampedDisk = object : WorkingFiles by base, StampedFiles {
+            override fun stamps(names: List<String>) = names.associateWith { "${base.files[it]?.hashCode()}" }
+            override fun drafts() = base.files.keys.filter { it.endsWith(".draft") }
+            override fun recall(): String? = cached
+            override fun remember(data: String) {
+                cached = data
+            }
+        }
+        val managed = WorkingVault(stampedDisk).also { assertEquals(Status.OK, it.initialize(null).status) }
+        val secret = managed.create("SecretPlan.md", "---\ntype: note\nstatus: inbox\n---\nTop secret body").document!!.version!!
+        val ws = Workspace(managed.store)
+        assertEquals(Status.OK, ws.rebuild())
+        // Force a cache flush by triggering a scan on another note
+        val kept = managed.create("Kept.md", "visible").document!!.version!!
+        assertEquals(Status.OK, ws.rebuild())
+        // Simulate persisted cache containing both notes before purge
+        val rows = listOf(secret, kept)
+        val known = rows.associate { v ->
+            val text = base.files.getValue("${v.noteId}.md")
+            v.noteId to Known(base.digest(text), "${text.hashCode()}", describe(v, text))
+        }
+        cached = NoteCache.encode(base.identity, base::digest, known)
+        val beforePurge = requireNotNull(cached)
+        assertTrue(beforePurge.contains("SecretPlan"))
+        assertTrue(beforePurge.contains("Top secret body"))
+
+        val fresh = WorkingVault(stampedDisk)
+        assertEquals(Status.OK, fresh.delete(secret).status)
+        val trashed = Workspace(fresh.store).trash().items!!.single().version
+        assertEquals(Status.OK, fresh.purge(trashed).status)
+        val afterPurge = requireNotNull(cached)
+        assertFalse(afterPurge.contains("SecretPlan"), "purged path must not stay in notes.cache")
+        assertFalse(afterPurge.contains("Top secret body"), "purged preview must not stay in notes.cache")
+        assertTrue(afterPurge.contains("Kept"))
+    }
 }

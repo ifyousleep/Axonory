@@ -65,21 +65,97 @@ public class Item(
     } else {
         note.heading
     }
+
+    override fun equals(other: Any?): Boolean = other is Item &&
+        name == other.name &&
+        directory == other.directory &&
+        hasDraft == other.hasDraft &&
+        unsupported == other.unsupported &&
+        note == other.note
+
+    override fun hashCode(): Int = listOf(name, directory, hasDraft, unsupported, note).hashCode()
+}
+
+private const val MAX_SEGMENT_BYTES = 255
+private const val MAX_NOTE_NAME_BYTES = 120
+private val WINDOWS_RESERVED = setOf(
+    "CON",
+    "PRN",
+    "AUX",
+    "NUL",
+    "COM1",
+    "COM2",
+    "COM3",
+    "COM4",
+    "COM5",
+    "COM6",
+    "COM7",
+    "COM8",
+    "COM9",
+    "LPT1",
+    "LPT2",
+    "LPT3",
+    "LPT4",
+    "LPT5",
+    "LPT6",
+    "LPT7",
+    "LPT8",
+    "LPT9",
+)
+
+private fun hasUnpairedSurrogate(text: String): Boolean {
+    var i = 0
+    while (i < text.length) {
+        val c = text[i]
+        if (c.isHighSurrogate()) {
+            if (i + 1 >= text.length || !text[i + 1].isLowSurrogate()) return true
+            i += 2
+            continue
+        }
+        if (c.isLowSurrogate()) return true
+        i++
+    }
+    return false
+}
+
+private fun replaceUnpairedSurrogates(text: String): String = buildString(text.length) {
+    var i = 0
+    while (i < text.length) {
+        val c = text[i]
+        if (c.isHighSurrogate()) {
+            if (i + 1 < text.length && text[i + 1].isLowSurrogate()) {
+                append(c)
+                append(text[i + 1])
+                i += 2
+            } else {
+                append('-')
+                i++
+            }
+        } else if (c.isLowSurrogate()) {
+            append('-')
+            i++
+        } else {
+            append(c)
+            i++
+        }
+    }
 }
 
 public object Paths {
     public fun directoryKey(vault: String, folder: String): String = "${vault.length}:$vault$folder"
 
     public fun validName(name: String): Boolean = name.isNotBlank() && name != "." && name != ".." &&
-        name.none { it.isISOControl() || it == '/' || it == '\\' } &&
-        name.encodeToByteArray().decodeToString() == name
+        name.none { it.isISOControl() || it == '/' || it == '\\' || it in "\u2028\u2029\uFEFF\uFFFE\uFFFF" } &&
+        !hasUnpairedSurrogate(name)
 
-    public fun validFolder(path: String): Boolean = path.isEmpty() || path.split('/').all(::validName)
+    public fun validFolder(path: String): Boolean = path.isEmpty() ||
+        path.split('/').all { validName(it) && it.encodeToByteArray().size <= MAX_SEGMENT_BYTES }
 
     public fun document(vault: String, path: String): DocumentId? {
         val name = path.substringAfterLast('/')
         val invalidRoot = vault.isBlank() || !validFolder(path)
-        val invalidFile = !name.endsWith(".md", true) || name.encodeToByteArray().size > 120 || path.count { it == '/' } >= 64
+        val invalidFile =
+            !name.endsWith(".md", true) || name.encodeToByteArray().size > MAX_NOTE_NAME_BYTES || path.count { it == '/' } >= 64
         if (invalidRoot || invalidFile) return null
         return DocumentId(vault, path)
     }
@@ -94,15 +170,22 @@ public object Paths {
     }.getOrNull()
 
     public fun listing(entries: List<Item>, drafts: List<String>): List<Item>? {
-        val names = entries.map { it.name.lowercase() }
+        val names = entries.map { nfc(it.name).lowercase() }
         if (names.distinct().size != names.size) return null
         val files = entries.filter { validName(it.name) && (it.directory || it.name.endsWith(".md", true)) }
             .associateBy { it.name }.toMutableMap()
         for (name in drafts) {
             if (!validName(name) || !name.endsWith(".md", true) || files[name]?.directory == true) return null
-            files[name] = Item(name, false, true)
+            val existing = files[name]
+            files[name] = Item(
+                name = name,
+                directory = false,
+                hasDraft = true,
+                unsupported = existing?.unsupported == true,
+                note = existing?.note,
+            )
         }
-        if (files.keys.map { it.lowercase() }.distinct().size != files.size) return null
+        if (files.keys.map { nfc(it).lowercase() }.distinct().size != files.size) return null
         return files.values.sortedWith(compareBy({ !it.directory }, { it.name }))
     }
 }
@@ -114,18 +197,18 @@ public object FolderNames {
 
     /** The closest name that a visible vault accepts. */
     public fun portable(name: String): String {
-        val clean = name.map { if (it in "\"*/:<>?\\|" || it.isISOControl()) '-' else it }.joinToString("").trim()
+        val clean = replaceUnpairedSurrogates(name)
+            .map { if (it in "\"*/:<>?\\|" || it.isISOControl() || it in "\u2028\u2029\uFEFF\uFFFE\uFFFF") '-' else it }
+            .joinToString("").trim()
         val end = clean.trimEnd('.', ' ')
-        return (if (end.length < clean.length) end + "-".repeat(clean.length - end.length) else clean)
-            .let {
-                if (it.equals(".md", true)) {
-                    "-$it"
-                } else if (it.startsWith('.')) {
-                    "-" + it.drop(1)
-                } else {
-                    it
-                }
-            }
+        val trimmed = if (end.length < clean.length) end + "-".repeat(clean.length - end.length) else clean
+        val hiddenSafe = when {
+            trimmed.equals(".md", true) -> "-$trimmed"
+            trimmed.startsWith('.') -> "-" + trimmed.drop(1)
+            else -> trimmed
+        }
+        val base = hiddenSafe.substringBefore('.').uppercase()
+        return if (base in WINDOWS_RESERVED) "-$hiddenSafe" else hiddenSafe
     }
 }
 

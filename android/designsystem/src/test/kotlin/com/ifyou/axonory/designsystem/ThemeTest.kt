@@ -1,10 +1,7 @@
-package com.ifyou.axonory.ui.common
+package com.ifyou.axonory.designsystem
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import com.ifyou.axonory.designsystem.attention
-import com.ifyou.axonory.designsystem.axonoryAttention
-import com.ifyou.axonory.designsystem.axonoryColors
 import org.junit.Assert.assertTrue
 import org.junit.Test
 

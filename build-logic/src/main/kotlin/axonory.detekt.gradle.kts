@@ -19,13 +19,14 @@ if (project != rootProject) {
                 if (pluginManager.hasPlugin("com.android.application")) add("detektDebugScreenshotTest")
             }
         }
-        val analyses = names.map { tasks.named<Detekt>(it).get() }
+        val analyses = names.map { tasks.named<Detekt>(it) }
         dependsOn(analyses)
         val sources = fileTree("src") {
             include("**/*.kt")
             exclude("macos*/**", "native*/**")
         }
-        val missing = sources - files(analyses.map { it.source })
+        val analyzedSources = files(analyses.map { task -> task.map { it.source } })
+        val missing = sources - analyzedSources
         inputs.files(missing)
         doLast {
             check(missing.isEmpty) { "Kotlin sources missing typed Detekt analysis: ${missing.files}" }

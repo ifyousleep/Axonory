@@ -11,7 +11,9 @@ android {
         applicationId = "com.ifyou.axonory"
         versionCode = 1
         versionName = "0.1.0"
-        testInstrumentationRunner = "com.ifyou.axonory.Benchmark"
+        if (providers.gradleProperty("bench").isPresent) {
+            testInstrumentationRunner = "com.ifyou.axonory.Benchmark"
+        }
     }
     // Measurements only: a debuggable app runs several times slower than the one that people use. See bench.sh.
     if (providers.gradleProperty("bench").isPresent) buildTypes.getByName("debug").isDebuggable = false

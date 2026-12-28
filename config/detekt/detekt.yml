@@ -110,3 +110,4 @@ style:
     active: true
   StringShouldBeRawString:
     active: true
+    excludes: ['**/commonTest/**', '**/test/**', '**/androidTest/**', '**/screenshotTest/**', '**/core/contract/**']

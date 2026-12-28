@@ -120,7 +120,8 @@ class TextsTest {
         )
         fun message(reply: SaveReply, left: Boolean = false) = Outcome(document, reply, true, draftLeft = left).message
         assertEquals(SaveReply.entries.size, SaveReply.entries.map { message(it) }.toSet().size)
-        assertEquals("Saved Could not delete draft.", message(SaveReply.SAVED, true))
+        assertEquals("Saved. Could not delete draft.", message(SaveReply.SAVED, true))
+        assertEquals("renamed", Problem("a.md", Reason.RENAMED, null).text.substringAfter(" · "))
     }
 
     @Test fun boardExplainsOnlyWhatIsNotConfirmed() {
@@ -187,6 +188,10 @@ class TextsTest {
             "Not deleted. a.md · unsaved draft present",
             message(RemovalOutcome.NotDeleted(Problem("a.md", Reason.HAS_DRAFT), null)),
         )
+        assertEquals(
+            "Not deleted. a.md · unsaved draft present. Cards moved to \"Сад\": 2.",
+            message(RemovalOutcome.NotDeleted(Problem("a.md", Reason.HAS_DRAFT), moved)),
+        )
         assertEquals("Not restored. Check access to the vault.", message(RemovalOutcome.NotRestored(null, "")))
         assertEquals(
             "Not restored. Check access to the vault and folder \"Дом\".",
@@ -197,7 +202,9 @@ class TextsTest {
 
     @Test fun switchesBetweenEnglishAndRussianBundles() {
         try {
-            AxonoryTexts.useLanguage("ru")
+            AxonoryTexts.useLanguage("run")
+            assertEquals("Untitled", UNTITLED)
+            AxonoryTexts.useLanguage("ru-RU")
             assertEquals("Без названия", UNTITLED)
             assertEquals("Корень", folderTitle(""))
             assertEquals("1 открытая задача · 1 заметка", Extent(1, 1).text)
@@ -206,10 +213,30 @@ class TextsTest {
             assertEquals("Нет открытых задач · нет заметок", Extent(0, 0).text)
             assertEquals("Черновик восстановлен", OpenNotice.DRAFT_RESTORED.text)
             assertEquals("Удалено навсегда", Removed(true, RemovalOutcome.Purged, BoardResult(null, BoardReply.DONE, Status.OK)).message)
+            assertEquals("переименовано", Problem("a.md", Reason.RENAMED, null).text.substringAfter(" · "))
+            for (flaw in com.ifyou.axonory.knowledge.TitleFlaw.entries) assertTrue(flaw.text.isNotBlank())
+            for (flaw in com.ifyou.axonory.forms.PathFlaw.entries) assertTrue(flaw.text.isNotBlank())
+            for (reason in Reason.entries) assertTrue(Problem("a.md", reason, "b.md").text.isNotBlank())
+            for (reply in SaveReply.entries) assertTrue(AxonoryTexts.current.saveReply(reply).isNotBlank())
+            for (notice in OpenNotice.entries) assertTrue(notice.text.isNotBlank())
+            assertTrue(readingText(1, 10, false).isNotBlank())
+            assertTrue(readingText(1, 10, true).isNotBlank())
+            assertTrue(assignedText("Сад", bare = true).isNotBlank())
+            assertTrue(filedText(true, "Сад", bare = true).isNotBlank())
+            assertTrue(AxonoryTexts.current.assignHint(true).isNotBlank())
+            assertTrue(Backlog(knowledgeIndex(emptyList()), null, emptyList()).summary.isNotBlank())
         } finally {
             AxonoryTexts.useLanguage("en")
         }
         assertEquals("Untitled", UNTITLED)
         assertEquals("Root", folderTitle(""))
+        for (flaw in com.ifyou.axonory.knowledge.TitleFlaw.entries) assertTrue(flaw.text.isNotBlank())
+        for (flaw in com.ifyou.axonory.forms.PathFlaw.entries) assertTrue(flaw.text.isNotBlank())
+        assertTrue(readingText(1, 10, false).isNotBlank())
+        assertTrue(readingText(1, 10, true).isNotBlank())
+        assertTrue(assignedText("Garden", bare = true).isNotBlank())
+        assertTrue(filedText(true, "Garden", bare = true).isNotBlank())
+        assertTrue(AxonoryTexts.current.assignHint(true).isNotBlank())
+        assertTrue(Backlog(knowledgeIndex(emptyList()), null, emptyList()).summary.isNotBlank())
     }
 }

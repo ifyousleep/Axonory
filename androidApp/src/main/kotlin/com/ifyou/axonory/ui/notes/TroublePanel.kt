@@ -3,7 +3,6 @@ package com.ifyou.axonory.ui.notes
 import android.content.ClipData
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,7 +41,6 @@ import com.ifyou.axonory.ui.common.container
 import com.ifyou.axonory.ui.common.content
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TroublePanel(
     notes: NoteController,
@@ -194,10 +192,13 @@ internal fun LossDialog(loss: Loss, status: NoteStatus, close: () -> Unit, agree
             )
         },
         confirmButton = {
-            TextButton({
-                close()
-                agree()
-            }) {
+            TextButton(
+                {
+                    close()
+                    agree()
+                },
+                colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            ) {
                 Text(
                     stringResource(
                         when {

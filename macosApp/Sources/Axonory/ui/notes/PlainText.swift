@@ -89,11 +89,12 @@ struct PlainText: NSViewRepresentable {
             guard !settling, !view.visibleRect.isInfinite, !view.visibleRect.isNull, let page = parent.page else { return }
             let end = view.textStorage?.length ?? 0
             let range = view.selectedRange()
+            guard range.location != NSNotFound else { return }
             let corner = NSPoint(x: 0, y: view.visibleRect.minY + view.textContainerInset.height)
             page.moved(
                 Mark(
-                    start: end - range.location, length: range.length,
-                    top: view.visibleRect.minY > 0 ? end - view.characterIndexForInsertion(at: corner) : nil))
+                    start: max(0, end - range.location), length: range.length,
+                    top: view.visibleRect.minY > 0 ? max(0, end - view.characterIndexForInsertion(at: corner)) : nil))
         }
 
         func dress(_ view: NSTextView) {
@@ -104,7 +105,7 @@ struct PlainText: NSViewRepresentable {
             let font = page.source ? NSFont.monospacedSystemFont(ofSize: page.size, weight: .regular) : .systemFont(ofSize: page.size)
             view.defaultParagraphStyle = style
             view.typingAttributes = [.font: font, .paragraphStyle: style, .foregroundColor: NSColor.textColor]
-            view.textStorage?.setAttributes(view.typingAttributes, range: NSRange(location: 0, length: view.string.utf16.count))
+            view.textStorage?.setAttributes(view.typingAttributes, range: NSRange(location: 0, length: view.textStorage?.length ?? 0))
         }
 
         func restore(_ view: NSTextView) {
@@ -124,9 +125,17 @@ struct PlainText: NSViewRepresentable {
                 forGlyphRange: layout.glyphRange(
                     forCharacterRange: NSRange(location: min(top, end), length: 0),
                     actualCharacterRange: nil), in: container)
-            view.scroll(NSPoint(x: 0, y: line.minY))
+            view.scroll(NSPoint(x: 0, y: max(0, line.minY - view.textContainerInset.height)))
         }
     }
+
+    private final class WeakView {
+        weak var value: NSTextView?
+        init(_ value: NSTextView) { self.value = value }
+    }
+
+    /// All live PlainText editors (main note view and CapturePanel) so IME commits finish regardless of key window.
+    private static var active = [WeakView]()
 
     /// The text view of the open note.
     private(set) static weak var note: NSTextView?
@@ -134,7 +143,12 @@ struct PlainText: NSViewRepresentable {
 
     /// Input methods keep unfinished text to themselves. Before it is sent, it must reach the binding.
     static func finish() {
-        for view in [NSApp?.keyWindow?.firstResponder as? NSTextView, note] where view?.hasMarkedText() == true { view?.unmarkText() }
+        active.removeAll { $0.value == nil }
+        let candidates: [NSTextView?] = [NSApp?.keyWindow?.firstResponder as? NSTextView, note] + active.map(\.value)
+        var seen = Set<ObjectIdentifier>()
+        for view in candidates.compactMap({ $0 }) where seen.insert(ObjectIdentifier(view)).inserted && view.hasMarkedText() {
+            view.unmarkText()
+        }
     }
 
     /// The system search bar above the text of the note.
@@ -185,6 +199,8 @@ struct PlainText: NSViewRepresentable {
         view.drawsBackground = false
         view.setAccessibilityLabel(label)
         scroll.drawsBackground = false
+        Self.active.removeAll { $0.value == nil }
+        Self.active.append(WeakView(view))
         guard page != nil else { return scroll }
         view.string = text
         context.coordinator.shown = text
@@ -199,12 +215,25 @@ struct PlainText: NSViewRepresentable {
         return scroll
     }
 
+    static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
+        NotificationCenter.default.removeObserver(coordinator)
+        if let view = scroll.documentView as? NSTextView {
+            Self.active.removeAll { $0.value == nil || $0.value === view }
+            if Self.note === view { Self.note = nil }
+        }
+    }
+
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
         let view = scroll.documentView as! NSTextView
         view.isEditable = editable
         if let page, page.size != context.coordinator.size { context.coordinator.dress(view) }
-        guard !view.hasMarkedText(), !same(context.coordinator.shown, text) else { return }
+        guard !same(context.coordinator.shown, text) else { return }
+        if view.hasMarkedText() {
+            guard text.isEmpty else { return }
+            view.inputContext?.discardMarkedText()
+            view.unmarkText()
+        }
         view.string = text
         context.coordinator.shown = text
         context.coordinator.dress(view)

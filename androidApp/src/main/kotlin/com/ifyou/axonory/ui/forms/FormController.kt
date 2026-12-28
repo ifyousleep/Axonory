@@ -42,7 +42,7 @@ internal fun named(path: String) = TextFieldValue(path, TextRange(path.length - 
 @Stable
 internal class FormController(private val session: Session, projects: ProjectController, inbox: InboxController) {
     private val writer = session.writer
-    private val held = StoreHolder(FormStore(session.window, projects.store, { inbox.store.state.receiver }, UNTITLED)) { tell(it) }
+    private val held = StoreHolder(FormStore(session.window, projects.store, { inbox.store.state.receiver }, { UNTITLED })) { tell(it) }
     private val field = TextFieldHolder()
     val form get() = held.state.form
 

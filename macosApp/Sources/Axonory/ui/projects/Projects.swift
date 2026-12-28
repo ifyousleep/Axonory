@@ -158,14 +158,16 @@ struct TaskLine: View {
             ].compactMap { $0 }.joined(separator: ", ")
         )
         .accessibilityActions {
-            ForEach(TaskStatus.all.filter { $0 != note.status }, id: \.token) { status in
-                Button(localized("Status: %@", status.caption)) { editor.projects.set(note, status: status) }
-            }
-            ForEach(Priority.all.filter { $0 != note.priority }, id: \.token) { priority in
-                Button(localized("Priority: %@", priority.caption)) { editor.projects.set(note, priority: priority) }
-            }
-            if note.priority != nil {
-                Button("No Priority") { editor.projects.set(note, priority: nil) }
+            if !editor.busy && !editor.projects.locks(note) {
+                ForEach(TaskStatus.all.filter { $0 != note.status }, id: \.token) { status in
+                    Button(localized("Status: %@", status.caption)) { editor.projects.set(note, status: status) }
+                }
+                ForEach(Priority.all.filter { $0 != note.priority }, id: \.token) { priority in
+                    Button(localized("Priority: %@", priority.caption)) { editor.projects.set(note, priority: priority) }
+                }
+                if note.priority != nil {
+                    Button("No Priority") { editor.projects.set(note, priority: nil) }
+                }
             }
         }
     }

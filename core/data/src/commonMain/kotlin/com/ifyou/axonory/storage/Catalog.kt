@@ -31,7 +31,8 @@ internal class Catalog(private val files: RowFiles, private val ledger: Ledger, 
     }
 
     fun folders(): List<String>? = runCatching {
-        ledger.current().entries.filter { it.kind == "dir" }.map { it.path }.sortedBy { it.substringAfterLast('/') }
+        ledger.current().entries.filter { it.kind == "dir" }.map { it.path }
+            .sortedWith(compareBy({ it.substringAfterLast('/').lowercase() }, { it.lowercase() }, { it }))
     }.getOrNull()
 
     /** Null when the registry cannot be read. */

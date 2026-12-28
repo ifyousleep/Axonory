@@ -182,7 +182,7 @@ class Filling(private val window: WindowState, private val form: Form) {
 
 /** New tasks, projects and notes, and another name for a note. Untitled names the file of a note that has no words of its own.
  * Recent is the project of the previous record, the likely one for a new task. */
-class FormStore(window: WindowStore, cards: CardStore, recent: () -> String?, untitled: String) :
+class FormStore(window: WindowStore, cards: CardStore, recent: () -> String?, untitled: () -> String) :
     Feature<FormIntent, FormState, FormLabel>(
         store("Forms", FormState(), { FormSteps(window.steps, cards.steps, recent, untitled) }) {
             when (it) {
@@ -203,7 +203,7 @@ private class FormSteps(
     window: WindowSteps,
     private val cards: CardSteps,
     private val recent: () -> String?,
-    private val untitled: String,
+    private val untitled: () -> String,
 ) : VaultSteps<FormIntent, FormState, Filled, FormLabel>(window) {
     private val desk = window.desk
 
@@ -253,7 +253,7 @@ private class FormSteps(
             // A technical name gives way to a proposal, which the user sees before anything is renamed.
             val note = desk.document?.takeIf { it.version == version }?.describe() ?: now.board?.note(version.noteId)
             val name = note?.let {
-                CardRules.filedName(it.heading ?: untitled, it.project.takeIf { _ -> it.kind == NoteKind.TASK }, version, now.board)
+                CardRules.filedName(it.heading ?: untitled(), it.project.takeIf { _ -> it.kind == NoteKind.TASK }, version, now.board)
             } ?: version.address.name
             val folder = version.address.folder
             form = if (form.path) form.copy(custom = Paths.child(folder, name)) else form.copy(folder = folder, custom = name)
@@ -401,8 +401,9 @@ private class FormSteps(
     }
 
     private fun write(form: Form, moving: Version?) {
+        val services = window.services ?: return
         val now = window.now
-        val notes = window.services?.vault?.notes ?: return
+        val notes = services.vault.notes
         val reader = window.reader() ?: return
         val place = now.place ?: return
         val document = desk.document.takeIf { moving != null && it?.version == moving }
@@ -418,7 +419,8 @@ private class FormSteps(
         }
         desk.run(if (moving == null) Attempt.CREATE else Attempt.RENAME, {
             executeWrite(notes, reader, path, text, moving, next, document, whole, leaving)
-        }, failed = { refuse() }) { end ->
+        }, failed = { if (window.services === services) refuse() }) { end ->
+            if (window.services !== services) return@run
             if (end.problem != null) return@run refuse(file = end.problem)
             dispatch(Filled.Shown(null))
             when {

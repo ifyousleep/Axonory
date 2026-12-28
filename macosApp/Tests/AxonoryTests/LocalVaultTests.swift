@@ -4,8 +4,15 @@ import VaultCore
 
 @testable import Axonory
 
+private func realTemporaryDirectory() -> URL {
+    let raw = FileManager.default.temporaryDirectory.path
+    guard let resolved = realpath(raw, nil) else { return URL(fileURLWithPath: raw, isDirectory: true) }
+    defer { free(resolved) }
+    return URL(fileURLWithPath: String(cString: resolved), isDirectory: true)
+}
+
 private func makeVaultFixture() throws -> (root: URL, drafts: URL, cleanup: URL) {
-    let base = URL(fileURLWithPath: "/private/tmp")
+    let base = realTemporaryDirectory()
         .appendingPathComponent("axonory-vault-tests-\(UUID().uuidString)", isDirectory: true)
     let root = base.appendingPathComponent("Vault", isDirectory: true)
     let drafts = base.appendingPathComponent("App/Drafts", isDirectory: true)

@@ -126,8 +126,12 @@ private fun part(title: String, list: List<Problem>) = if (list.isEmpty()) {
 
 val OpenNotice.text get() = AxonoryTexts.current.openNotice(this)
 
-private fun saveMessage(reply: SaveReply, draftLeft: Boolean) =
-    AxonoryTexts.current.saveReply(reply) + if (draftLeft) AxonoryTexts.current.deletedDraftFailed else ""
+private fun sentence(text: String) = if (text.isEmpty() || text.last() in ".!?") text else "$text."
+
+private fun saveMessage(reply: SaveReply, draftLeft: Boolean): String {
+    val base = AxonoryTexts.current.saveReply(reply)
+    return if (draftLeft) "${sentence(base)}${AxonoryTexts.current.deletedDraftFailed}" else base
+}
 
 val Outcome.message get() = saveMessage(reply, draftLeft)
 val SaveFailure.message get() = saveMessage(reply, draftLeft)
@@ -162,15 +166,26 @@ val Removed.message: String get() {
     val t = AxonoryTexts.current
     return when (val end = outcome) {
         is RemovalOutcome.Deleted -> t.deletedToTrash + end.moved.text
-        is RemovalOutcome.NotDeleted -> t.notDeleted + end.problem.advice + end.moved.text
+
+        is RemovalOutcome.NotDeleted -> t.notDeleted + (if (end.moved != null) sentence(end.problem.advice) else end.problem.advice) +
+            end.moved.text
+
         RemovalOutcome.CardsUnread -> t.cardsUnread
+
         RemovalOutcome.ProjectChanged -> t.projectChanged
+
         is RemovalOutcome.CardNotMoved -> t.cardNotMoved(end.done, end.total, end.path)
+
         is RemovalOutcome.Restored -> t.restored(end.path, end.renamed)
+
         is RemovalOutcome.NotRestored -> t.notRestored(end.problem?.text, end.folder)
+
         RemovalOutcome.NamesUnread -> t.namesUnread
+
         is RemovalOutcome.ProjectExists -> t.projectExists(end.project)
+
         RemovalOutcome.Purged -> t.purged
+
         is RemovalOutcome.NotPurged -> t.notPurged + end.problem.advice
     }
 }

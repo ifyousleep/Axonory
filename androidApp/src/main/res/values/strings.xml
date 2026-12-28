@@ -372,4 +372,13 @@
     <string name="vault_copy_already_connected">This is a copy of an already connected vault: %1$s. The copy was not opened or modified.</string>
     <string name="vault_export_renamed">System renamed entries: %1$d. %2$s</string>
     <string name="vault_export_renamed_more">System renamed entries: %1$d. %2$s; …</string>
+
+    <string name="markdown_heading_cd">Heading</string>
+    <string name="markdown_bold_cd">Bold</string>
+    <string name="markdown_italic_cd">Italic</string>
+    <string name="markdown_bullet_cd">Bullet list</string>
+    <string name="markdown_checkbox_cd">Checklist item</string>
+    <string name="markdown_wiki_link_cd">Wiki link</string>
+    <string name="markdown_code_cd">Inline code</string>
+    <string name="editor_text_cd">Note text</string>
 </resources>

@@ -96,6 +96,9 @@ final class FolderFiles: NSObject, WorkingFiles, StampedFiles, BatchFiles {
             guard errno == EEXIST else {
                 throw Refusal(text: localized("Could not create folder “%@”. Check permissions for the selected location.", name))
             }
+            if (try? target.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true {
+                throw Refusal(text: localized("Could not create folder “%@”. Check permissions for the selected location.", name))
+            }
             let left = (try? fs.contentsOfDirectory(atPath: target.path))?.filter { $0 != ".DS_Store" }
             guard left == [] else {
                 throw Refusal(
@@ -106,7 +109,12 @@ final class FolderFiles: NSObject, WorkingFiles, StampedFiles, BatchFiles {
         }
         let id = UUID().uuidString.lowercased()
         do {
-            guard Darwin.mkdir(target.appendingPathComponent(service).path, 0o755) == 0 else { throw CocoaError(.fileWriteNoPermission) }
+            guard Darwin.mkdir(target.appendingPathComponent(service).path, 0o755) == 0 else {
+                if errno == EACCES || errno == EROFS {
+                    throw Refusal(text: localized("Could not create folder “%@”. Check permissions for the selected location.", name))
+                }
+                throw CocoaError(.fileWriteNoPermission)
+            }
             let vault = WorkingVault(files: try files(target, id, drafts))
             let result = from.map { vault.initializeFrom(other: $0) } ?? vault.initialize(source: nil)
             if result.status == .access {
@@ -136,7 +144,11 @@ final class FolderFiles: NSObject, WorkingFiles, StampedFiles, BatchFiles {
                     (url.path as NSString).abbreviatingWithTildeInPath))
         }
         let folder = URL(fileURLWithPath: path, isDirectory: true)
-        guard !folder.pathComponents.contains(".Trash") else {
+        var trashRelationship: FileManager.URLRelationship = .other
+        _ = try? fs.getRelationship(&trashRelationship, of: .trashDirectory, in: .allDomainsMask, toItemAt: folder)
+        let inTrash =
+            trashRelationship == .contains || folder.pathComponents.contains(".Trash") || folder.pathComponents.contains(".Trashes")
+        guard !inTrash else {
             throw Refusal(text: localized("Vault folder “%@” is in the Trash. Move it back and reopen it.", folder.lastPathComponent))
         }
         guard fs.fileExists(atPath: folder.appendingPathComponent(service).path) else {
@@ -171,8 +183,8 @@ final class FolderFiles: NSObject, WorkingFiles, StampedFiles, BatchFiles {
 
     /// The private data of the app must not become a vault, nor lie inside one.
     private static func refuse(_ target: URL, _ drafts: URL) throws {
-        let own = drafts.deletingLastPathComponent().standardized.pathComponents.map { $0.lowercased() }
-        let chosen = target.standardized.pathComponents.map { $0.lowercased() }
+        let own = canonicalPathComponents(drafts.deletingLastPathComponent())
+        let chosen = canonicalPathComponents(target)
         guard !own.starts(with: chosen), !chosen.starts(with: own) else {
             throw Refusal(text: localized("Choose a folder outside Axonory’s internal data."))
         }

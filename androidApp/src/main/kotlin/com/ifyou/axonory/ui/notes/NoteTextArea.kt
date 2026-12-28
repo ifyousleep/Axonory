@@ -27,6 +27,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.lifecycle.Lifecycle
@@ -109,10 +111,11 @@ internal fun NoteTextArea(notes: NoteController, note: OpenNote, writable: Boole
                         notes.typing = it.isFocused
                     }
                 }
+            val editorCd = stringResource(R.string.editor_text_cd)
             Box(Modifier.verticalScroll(scroll).fillMaxWidth()) {
                 BasicTextField(
                     state = textFieldState,
-                    modifier = padModifier,
+                    modifier = padModifier.semantics { contentDescription = editorCd },
                     keyboardOptions = proseKeyboard,
                     readOnly = !writable,
                     onTextLayout = { getResult -> layout.value = getResult() },

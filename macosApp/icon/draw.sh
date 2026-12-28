@@ -1,6 +1,6 @@
 #!/bin/bash
 # Draws Axonory.icns again. The build only copies it.
-set -eu
+set -euo pipefail
 cd "$(dirname "$0")"
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 mkdir "$work/Axonory.iconset"

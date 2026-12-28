@@ -48,11 +48,6 @@ struct Place: Equatable, Codable {
 
     /// Rows of notes open their text at once, they have no card.
     var opensText: Bool { if case .notes = route { true } else { route == .loose } }
-    var whole: Place {
-        var next = self
-        if opensText { next.source = pick != nil }
-        return next
-    }
 
     init(route: Route, pick: Pick? = nil, source: Bool = false) { (self.route, self.pick, self.source) = (route, pick, source) }
 

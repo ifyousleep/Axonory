@@ -8,4 +8,5 @@ android {
 
 dependencies {
     api(project(":core:data"))
+    testImplementation(libs.junit)
 }

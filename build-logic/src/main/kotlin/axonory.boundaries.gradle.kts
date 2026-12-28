@@ -94,7 +94,10 @@ abstract class CheckBoundariesTask : DefaultTask() {
             val module = ":" + rel.substringBefore("/src/").replace("/", ":")
             if ("/commonMain/" in file.invariantSeparatorsPath) {
                 // Two such files make one JVM class, which breaks the Android build.
-                val name = file.useLines { it.first() }.removePrefix("package ") + "." + file.name
+                val pkg = file.useLines { lines ->
+                    lines.firstOrNull { it.trimStart().startsWith("package ") }?.trimStart()?.removePrefix("package ")?.trim()
+                }.orEmpty()
+                val name = "$pkg.${file.name}"
                 val twin = classes.put(name, module)?.let { "$name exists in $it and $module" }
                 commonProblems(module, rel, file.readText()) + listOfNotNull(twin)
             } else {

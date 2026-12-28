@@ -69,39 +69,49 @@ internal class MarkdownHighlighter(private val palette: MarkdownHighlightPalette
         computed++
         return buildList {
             addMarker(line)
-            addAll(line, CODE_REGEX, SpanStyle(fontFamily = FontFamily.Monospace, background = palette.codeBackground))
-            addAll(line, WIKI_LINK_REGEX, SpanStyle(color = palette.link, textDecoration = TextDecoration.Underline))
-            addAll(line, BOLD_REGEX, SpanStyle(fontWeight = FontWeight.Bold))
-            addAll(line, ITALIC_REGEX, SpanStyle(fontStyle = FontStyle.Italic))
+            val codeMatches = CODE_REGEX.findAll(line).map { it.range }.toList()
+            for (range in codeMatches) {
+                add(
+                    MarkdownSpan(
+                        SpanStyle(fontFamily = FontFamily.Monospace, background = palette.codeBackground),
+                        range.first,
+                        range.last + 1,
+                    ),
+                )
+            }
+            fun outsideCode(range: IntRange) = codeMatches.none { range.first <= it.last && range.last >= it.first }
+            addAll(line, WIKI_LINK_REGEX, SpanStyle(color = palette.link, textDecoration = TextDecoration.Underline), ::outsideCode)
+            addAll(line, BOLD_REGEX, SpanStyle(fontWeight = FontWeight.Bold), ::outsideCode)
+            addAll(line, ITALIC_REGEX, SpanStyle(fontStyle = FontStyle.Italic), ::outsideCode)
         }
     }
 
     /** A heading, a task or a bullet at the start of the line. */
     private fun MutableList<MarkdownSpan>.addMarker(line: String) {
         val heading = HEADING_REGEX.find(line)?.range
+        if (heading != null) {
+            val text = heading.last + 1
+            add(MarkdownSpan(SpanStyle(color = palette.muted, fontWeight = FontWeight.Medium), 0, text))
+            add(MarkdownSpan(SpanStyle(color = palette.accent, fontWeight = FontWeight.SemiBold), text, line.length))
+            return
+        }
         val task = TASK_REGEX.find(line)?.range
+        if (task != null) {
+            val style = SpanStyle(color = palette.accent, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium)
+            add(MarkdownSpan(style, task.first, task.last + 1))
+            return
+        }
         val bullet = BULLET_REGEX.find(line)?.range
-        when {
-            heading != null -> {
-                val text = heading.last + 1
-                add(MarkdownSpan(SpanStyle(color = palette.muted, fontWeight = FontWeight.Medium), 0, text))
-                add(MarkdownSpan(SpanStyle(color = palette.accent, fontWeight = FontWeight.SemiBold), text, line.length))
-            }
-
-            task != null -> {
-                val style = SpanStyle(color = palette.accent, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium)
-                add(MarkdownSpan(style, task.first, task.last + 1))
-            }
-
-            bullet != null -> {
-                val style = SpanStyle(color = palette.accent, fontWeight = FontWeight.Bold)
-                add(MarkdownSpan(style, bullet.first, bullet.last + 1))
-            }
+        if (bullet != null) {
+            val style = SpanStyle(color = palette.accent, fontWeight = FontWeight.Bold)
+            add(MarkdownSpan(style, bullet.first, bullet.last + 1))
         }
     }
 
-    private fun MutableList<MarkdownSpan>.addAll(line: String, regex: Regex, style: SpanStyle) {
-        for (match in regex.findAll(line)) add(MarkdownSpan(style, match.range.first, match.range.last + 1))
+    private fun MutableList<MarkdownSpan>.addAll(line: String, regex: Regex, style: SpanStyle, accept: (IntRange) -> Boolean = { true }) {
+        for (match in regex.findAll(line)) {
+            if (accept(match.range)) add(MarkdownSpan(style, match.range.first, match.range.last + 1))
+        }
     }
 }
 

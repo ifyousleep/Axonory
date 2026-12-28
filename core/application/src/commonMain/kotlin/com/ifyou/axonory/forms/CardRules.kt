@@ -14,6 +14,12 @@ import kotlin.native.HiddenFromObjC
 
 enum class PathFlaw { NO_NAME, LONG_NAME, NOT_A_PATH, BAD_NAME, TRAILING_SPACE, NOT_PORTABLE, TAKEN, SEPARATOR, ONLY_CASE }
 
+private val COMBINING_MARKS = setOf(
+    CharCategory.NON_SPACING_MARK,
+    CharCategory.ENCLOSING_MARK,
+    CharCategory.COMBINING_SPACING_MARK,
+)
+
 /** What a form of either app may tell before a command is sent. The commands check everything again.
  * A field that is still empty has no flaw, the form is just not ready. */
 object CardRules {
@@ -99,9 +105,10 @@ object CardRules {
 
     /** The cut would tear an accent or a part of an emoji from its symbol. */
     private fun joined(name: String, end: Int): Boolean {
+        if (end > 0 && name[end - 1].isHighSurrogate()) return true
         val next = name.getOrNull(end) ?: return false
         return next.isLowSurrogate() || next == '\u200D' || name[end - 1] == '\u200D' ||
-            next.category in setOf(CharCategory.NON_SPACING_MARK, CharCategory.ENCLOSING_MARK, CharCategory.COMBINING_SPACING_MARK)
+            next.category in COMBINING_MARKS
     }
 
     /** Strict names are the ones that the commands for cards accept. Portable names suit a folder of the user.

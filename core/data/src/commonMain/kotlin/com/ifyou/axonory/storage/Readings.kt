@@ -34,7 +34,8 @@ internal class Readings(private val files: RowFiles) {
             keep()
             throw Rejected(Status.FAILED, Problem("", Reason.STOPPED))
         }
-        val stamps = if (own) emptyMap() else stamps(rows) { pause(rows.count { known[it.id] == null }) }
+        val missing = rows.count { known[it.id] == null }
+        val stamps = if (own) emptyMap() else stamps(rows) { pause(missing) }
         val result = HashMap<String, Reading>(rows.size * 2)
         val stale = rows.filter { row ->
             val last = known[row.id]
@@ -104,25 +105,45 @@ internal class Readings(private val files: RowFiles) {
         return { it.draft in names }
     }
 
+    /** Remove a purged note from memory and rewrite the device cache immediately so no metadata remains on disk. */
+    fun evict(id: String) {
+        remind()
+        val removed = known.remove(id) != null
+        fresh.remove(id)
+        val device = files.stamped ?: return
+        if (removed || runCatching { device.recall() }.getOrNull() != null) writeCache(device)
+    }
+
     private fun remind() {
         val device = files.stamped ?: return
         if (recalled) return
         recalled = true
         val last = runCatching { device.recall() }.getOrNull() ?: return
-        NoteCache.decode(files.identity, files::digest, last)?.let { known.putAll(it) }
+        NoteCache.decode(files.identity, files::digest, last)?.let { loaded ->
+            for ((id, value) in loaded) if (id !in known) known[id] = value
+        }
+    }
+
+    private fun writeCache(device: StampedFiles) {
+        // Without this copy the next start is slower, nothing else.
+        if (runCatching { device.remember(NoteCache.encode(files.identity, files::digest, known)) }.isSuccess) fresh.clear()
     }
 
     private fun keep() {
         val device = files.stamped ?: return
         if (fresh.isEmpty()) return
-        // Without this copy the next start is slower, nothing else.
-        if (runCatching { device.remember(NoteCache.encode(files.identity, files::digest, known)) }.isSuccess) fresh.clear()
+        writeCache(device)
     }
 
     /** The whole copy is written at once, so a few changed notes wait: reading them again costs less. */
     fun trim(index: Index) {
         val rows = index.entries.filter { it.kind == "md" || it.kind == DELETED }
-        known.keys.retainAll(rows.mapTo(HashSet()) { it.id })
-        if (fresh.size > minOf(CACHE_FLUSH, rows.size / 50)) keep()
+        val evicted = known.keys.retainAll(rows.mapTo(HashSet()) { it.id })
+        val device = files.stamped ?: return
+        if (evicted) {
+            writeCache(device)
+        } else if (fresh.size > minOf(CACHE_FLUSH, rows.size / 50)) {
+            keep()
+        }
     }
 }

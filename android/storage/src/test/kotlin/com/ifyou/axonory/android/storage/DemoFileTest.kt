@@ -1,6 +1,5 @@
-package com.ifyou.axonory.files
+package com.ifyou.axonory.android.storage
 
-import com.ifyou.axonory.android.storage.DemoFile
 import com.ifyou.axonory.storage.Note
 import com.ifyou.axonory.storage.SaveResult
 import org.junit.Assert.assertArrayEquals
