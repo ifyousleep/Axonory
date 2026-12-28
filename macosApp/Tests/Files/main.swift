@@ -165,6 +165,13 @@ func verifyWorking() throws {
     let files = try PrivateFiles(work)
     let vault = WorkingVault(files: files)
     _ = try vault.initialize(source: LocalVault(root: source, drafts: drafts)).checked()
+    // A new file has no stamp yet, but it is there.
+    let attachment = try fs.contentsOfDirectory(atPath: work.path).first { $0.hasSuffix(".bin") }!
+    precondition(files.missing(names: [attachment, "none.bin"]) == ["none.bin"])
+    let folder = try directory(source.path)
+    defer { close(folder) }
+    let gone = ["sub/b.md", "none/a.md", "x.bin/a.md"]
+    precondition(missingFiles(folder, ["sub/a.md", "x.bin"] + gone) { $0 } == Set(gone))
     var doc = try WorkingBrowser(vault).open("sub/a.md")
     let id = doc.version!.noteId
     let file = work.appendingPathComponent(id + ".md")

@@ -362,6 +362,6 @@ class WorkflowTest {
             Version(doc, "code-id", "rev"),
             "See [[Real |  alias  ]] and `[[Inline]]`\n```\n[[Fenced]]\n```\n~~~\n[[Tilde]]\n~~~\n```\n[[Unclosed]]",
         )
-        assertEquals(listOf(com.ifyou.axonory.knowledge.WikiLink("Real", "alias")), note.links)
+        assertEquals(listOf(com.ifyou.axonory.knowledge.NoteLink("Real", "alias")), note.links)
     }
 }

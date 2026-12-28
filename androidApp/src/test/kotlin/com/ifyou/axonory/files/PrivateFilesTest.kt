@@ -144,6 +144,19 @@ class PrivateFilesTest {
         assertEquals("текст", outside.resolve("a.md").readText())
     }
 
+    @Test fun aFileIsMissingOnlyWhenItIsGone() {
+        val root = folder.newFolder(UUID.randomUUID().toString()).canonicalFile
+        val disk = PrivateFiles(root)
+        assertEquals(Status.OK, disk.put("a.bin", null, "AAAA"))
+        // Too large to be read, and still there.
+        java.io.RandomAccessFile(root.resolve("b.bin"), "rw").use { it.setLength(17L * 1024 * 1024) }
+        Files.createSymbolicLink(root.resolve("c.bin").toPath(), root.resolve("none").toPath())
+        val names = listOf("a.bin", "b.bin", "c.bin", "d.bin")
+        assertEquals(setOf("d.bin"), disk.missing(names))
+        assertTrue(root.resolve("a.bin").delete())
+        assertEquals(setOf("a.bin", "d.bin"), disk.missing(names))
+    }
+
     @Test fun restartAfterPublication() {
         val root = folder.newFolder(UUID.randomUUID().toString()).canonicalFile
         val disk = PrivateFiles(root)

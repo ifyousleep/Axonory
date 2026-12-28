@@ -1,12 +1,17 @@
 package com.ifyou.axonory.contract
 
+import com.ifyou.axonory.knowledge.LinkIndex
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.knowledge.TaskStatus
 import com.ifyou.axonory.storage.WorkingVault
 import com.ifyou.axonory.vault.Paths
+import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.views.Backlog
 import com.ifyou.axonory.views.BoardController
 import com.ifyou.axonory.views.BoardResult
+import com.ifyou.axonory.views.SavedView
+import com.ifyou.axonory.views.ViewRows
+import com.ifyou.axonory.views.ViewSort
 import com.ifyou.axonory.workflow.ChangePriority
 import com.ifyou.axonory.workflow.ChangeStatus
 import com.ifyou.axonory.workflow.Classification
@@ -14,6 +19,7 @@ import com.ifyou.axonory.workflow.CreateTask
 import com.ifyou.axonory.workflow.Delete
 import com.ifyou.axonory.workflow.Restore
 import com.ifyou.axonory.workflow.Triage
+import com.ifyou.axonory.workflow.Workspace
 import kotlin.time.DurationUnit
 import kotlin.time.TimeSource
 
@@ -32,6 +38,30 @@ class VaultBenchmark(private val rounds: Int = 5, private val open: () -> Workin
     private fun BoardResult.ok(): Backlog {
         check(confirmed) { "$reply $status $problem $refusal" }
         return checkNotNull(board)
+    }
+
+    /** Links and a saved view, both worked out from the same notes. */
+    private fun knowledge(vault: WorkingVault, noteId: String, round: Int) {
+        val work = Workspace(vault.store)
+        check(work.rebuild() == Status.OK)
+        val old = checkNotNull(work.index?.get(noteId)).path
+        repeat(3) { check(vault.create("Ссылка $round-$it.md", "[[$old]] [там](/${old.replace(" ", "%20")})\n").status == Status.OK) }
+        check(work.rebuild() == Status.OK)
+        val index = checkNotNull(work.index)
+        time("links of the whole vault") {
+            check(LinkIndex(index, checkNotNull(vault.store.attachments())).backlinks(noteId).size >= 3)
+        }
+        val view = SavedView(
+            mapOf("type" to setOf("task"), "status" to setOf("open", "blocked")),
+            listOf(ViewSort("priority"), ViewSort("title", true)),
+            "project",
+        )
+        time("a page of a saved view") { check(ViewRows(index, view).page(0, 100).isNotEmpty()) }
+        val plan =
+            checkNotNull(time("plan a rename with links") { work.plan(checkNotNull(index.get(noteId)).version, "Имя $round.md") }.plan)
+        val done = time("rename with links") { work.execute(plan) }
+        check(done.status == Status.OK && plan.links.size >= 3)
+        check(time("take the rename back") { work.execute(checkNotNull(done.undo)) }.status == Status.OK)
     }
 
     /** One line for each step: median and the 95th percentile, in milliseconds. With less than 20 rounds that is the slowest. */
@@ -87,6 +117,7 @@ class VaultBenchmark(private val rounds: Int = 5, private val open: () -> Workin
             time("delete a task") { check(board.remove(name, Delete(afterRapid.version)).done) }
             val trashed = checkNotNull(time("open the trash") { board.trash() }.items).first { it.version.noteId == created.noteId }
             time("restore a task") { check(board.remove(name, Restore(trashed.version)).done) }
+            knowledge(vault, note.version.noteId, round)
         }
         return times.entries.joinToString("\n") { (step, all) ->
             val sorted = all.sorted()

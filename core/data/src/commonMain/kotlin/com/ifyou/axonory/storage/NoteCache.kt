@@ -1,8 +1,9 @@
 package com.ifyou.axonory.storage
 
 import com.ifyou.axonory.knowledge.KnowledgeNote
+import com.ifyou.axonory.knowledge.LinkForm
+import com.ifyou.axonory.knowledge.NoteLink
 import com.ifyou.axonory.knowledge.Property
-import com.ifyou.axonory.knowledge.WikiLink
 import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.vault.Version
 
@@ -13,7 +14,7 @@ internal class Known(val hash: String, val stamp: String?, val note: KnowledgeNo
  * this device and worth nothing without them: a damaged, foreign or older copy is ignored, and the files are read. */
 internal object NoteCache {
     /** Raise the number when describe finds something else in the same text. */
-    private const val FORMAT = "SBK3"
+    private const val FORMAT = "SBK5"
 
     fun encode(vault: String, digest: (String) -> String, notes: Map<String, Known>): String {
         val body = Packer().apply {
@@ -89,6 +90,7 @@ internal object NoteCache {
             for (link in note.links) {
                 text(link.target)
                 text(link.alias)
+                out.append(if (link.form == LinkForm.WIKI) 'w' else 'm').append(if (link.embed) '!' else '.')
             }
             text(note.inboxPreview)
             text(note.lead)
@@ -120,11 +122,16 @@ internal object NoteCache {
             else -> error("unknown property")
         }
         private fun properties() = buildMap { repeat(number()) { put(requiredText(), property()) } }
+        private fun form() = when (data[pos++]) {
+            'w' -> LinkForm.WIKI
+            'm' -> LinkForm.MARKDOWN
+            else -> error("unknown link")
+        }
         fun note(vault: String, id: String): KnowledgeNote {
             val path = requireNotNull(Paths.document(vault, requiredText()))
             val invalid = data[pos++] == '!'
             val properties = properties()
-            val links = List(number()) { WikiLink(requiredText(), text()) }
+            val links = List(number()) { NoteLink(requiredText(), text(), form(), data[pos++] == '!') }
             return KnowledgeNote(Version(path, id, ""), properties, invalid, links, text(), text())
         }
     }

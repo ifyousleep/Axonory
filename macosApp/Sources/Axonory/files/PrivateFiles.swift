@@ -156,6 +156,16 @@ func fileStamps(_ root: Int32, _ names: [String], path: (String) -> String) -> [
     return result
 }
 
+/// Names without a file inside an open directory. A file that cannot be looked at is not among them.
+func missingFiles(_ root: Int32, _ names: [String], path: (String) -> String) -> Set<String> {
+    var result = Set<String>()
+    for name in names {
+        var info = stat()
+        if fstatat(root, path(name), &info, AT_SYMLINK_NOFOLLOW_ANY) != 0, errno == ENOENT || errno == ENOTDIR { result.insert(name) }
+    }
+    return result
+}
+
 /// Reads files side by side. The pool keeps a long reading from holding every text until its end.
 func fetchTogether(_ names: [String], _ fetch: @escaping (String) throws -> FileValue) -> [String: FileValue] {
     nonisolated(unsafe) let read = fetch  // only reads its own file, and this call ends after the last of them
@@ -169,7 +179,7 @@ func fetchTogether(_ names: [String], _ fetch: @escaping (String) throws -> File
     return result.withLock { $0 }
 }
 
-final class PrivateFiles: NSObject, WorkingFiles, StampedFiles, BatchFiles {
+final class PrivateFiles: NSObject, WorkingFiles, StampedFiles, ListedFiles, BatchFiles {
     let identity: String
     let visible = false
     private let shelf: Shelf
@@ -199,6 +209,7 @@ final class PrivateFiles: NSObject, WorkingFiles, StampedFiles, BatchFiles {
 
     func fetchAll(names: [String]) -> [String: FileValue] { fetchTogether(names, fetch) }
     func stamps(names: [String]) -> [String: String] { fileStamps(shelf.fd, names) { $0 } }
+    func missing(names: [String]) -> Set<String> { missingFiles(shelf.fd, names) { $0 } }
     func drafts() throws -> [String] {
         try FileManager.default.contentsOfDirectory(atPath: root.path).filter { $0.hasSuffix(".draft") }
     }

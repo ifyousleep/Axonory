@@ -47,7 +47,7 @@ struct FolderLink: Codable, Equatable {
 
 /// Notes under their own names in a folder of the user, the registry and previous versions in .axonory beside them.
 /// Drafts are private to this Mac: they are written with every pause in typing and are not confirmed text.
-final class FolderFiles: NSObject, WorkingFiles, StampedFiles, BatchFiles {
+final class FolderFiles: NSObject, WorkingFiles, StampedFiles, ListedFiles, BatchFiles {
     let identity: String
     let visible = true
     private let root: Int32
@@ -241,6 +241,10 @@ final class FolderFiles: NSObject, WorkingFiles, StampedFiles, BatchFiles {
     func stamps(names: [String]) -> [String: String] {
         let notes = fileStamps(root, names.filter { $0.hasPrefix("/") }) { String($0.dropFirst()) }
         return notes.merging(fileStamps(shelf.fd, names.filter { !$0.hasPrefix("/") }) { $0 }) { first, _ in first }
+    }
+    func missing(names: [String]) -> Set<String> {
+        missingFiles(root, names.filter { $0.hasPrefix("/") }) { String($0.dropFirst()) }
+            .union(missingFiles(shelf.fd, names.filter { !$0.hasPrefix("/") }) { $0 })
     }
     func drafts() throws -> [String] { try device.drafts() }
     func recall() -> String? { device.recall() }

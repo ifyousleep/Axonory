@@ -1,8 +1,8 @@
 package com.ifyou.axonory.storage
 
 import com.ifyou.axonory.forms.CardRules
+import com.ifyou.axonory.knowledge.NoteLink
 import com.ifyou.axonory.knowledge.Priority
-import com.ifyou.axonory.knowledge.WikiLink
 import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.vault.Reason
 import com.ifyou.axonory.vault.Status
@@ -59,7 +59,7 @@ class InboxTest {
         assertTrue(reopened.board().inbox.isEmpty())
         assertEquals(saved, reopened.board().openTasks.single().change.expected)
         for (v in listOf(saved, note)) {
-            assertEquals(WikiLink("Лес", "я"), reopened.index!!.get(v.noteId)!!.links.single())
+            assertEquals(NoteLink("Лес", "я"), reopened.index!!.get(v.noteId)!!.links.single())
             assertEquals(body, disk.files.getValue("${v.noteId}.md").substringAfter("\n---\n"))
         }
         assertEquals(3, reopened.index!!.query().size)

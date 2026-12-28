@@ -1,5 +1,6 @@
 package com.ifyou.axonory.storage
 
+import com.ifyou.axonory.knowledge.FileRef
 import com.ifyou.axonory.notes.Contents
 import com.ifyou.axonory.notes.VaultResult
 import com.ifyou.axonory.vault.Item
@@ -33,6 +34,14 @@ internal class Catalog(private val files: RowFiles, private val ledger: Ledger, 
     fun folders(): List<String>? = runCatching {
         ledger.current().entries.filter { it.kind == "dir" }.map { it.path }
             .sortedWith(compareBy({ it.substringAfterLast('/').lowercase() }, { it.lowercase() }, { it }))
+    }.getOrNull()
+
+    /** Those with a file. The row of one that is gone stays, so the attachment is known again as soon as its file is back.
+     * Null when the registry cannot be read. */
+    fun attachments(): List<FileRef>? = runCatching {
+        val rows = ledger.current().entries.filter { it.kind == "bin" }
+        val gone = files.missing(rows)
+        rows.filter { it !in gone }.map { FileRef(it.id, it.path) }
     }.getOrNull()
 
     /** Null when the registry cannot be read. */

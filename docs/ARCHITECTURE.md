@@ -13,8 +13,8 @@ androidApp, macosApp ──► :shared ──► :core:data ──────�
 
 | Module | Responsibilities | Depends on |
 | --- | --- | --- |
-| `:core:domain` | `DocumentId`, `Version`, `Paths`, `Status`, `Problem`, `KnowledgeNote`, `KnowledgeIndex`, `TaskStatus`, `Priority`, title and filename rules, Unicode NFC normalization | — |
-| `:core:application` | Commands, `Workspace`, `BoardController`, `Backlog`, `CardRules`, ports `NoteStore`, `Notes`, `Document`, `@RunsCommands` guard | `:core:domain` |
+| `:core:domain` | `DocumentId`, `Version`, `Paths`, `Status`, `Problem`, `KnowledgeNote`, `KnowledgeIndex`, `LinkIndex`, `TaskStatus`, `Priority`, title and filename rules, Unicode NFC normalization | — |
+| `:core:application` | Commands, `Workspace`, `BoardController`, `Backlog`, `SavedView`, `CardRules`, ports `NoteStore`, `Notes`, `Document`, `@RunsCommands` guard | `:core:domain` |
 | `:feature:editor` | `EditorState` transitions and `EditorWrites` revision tracking | `:core:application` |
 | `:feature:inbox` | `InboxStore`: capture state, intents, labels, receiver selection and triage validation. Reaches the window only through the `FeatureWindow` port | `:core:presentation` |
 | `:core:presentation` | The window and its unidirectional stores (`WindowStore`, `CardStore`, `FormStore`, `TrashStore`, `DraftStore`) and the `FeatureWindow` port for features. MVIKotlin stays encapsulated inside this module | `:core:application` |
@@ -28,10 +28,14 @@ All Kotlin sources follow the standard directory structure `src/<sourceSet>/kotl
 
 ### `NoteStore` and `Notes`
 
-- `NoteStore` operates on committed notes using typed content and properties (`create`, `change`, `move`, `delete`, `restore`, `purge`, `scan`, `trash`). YAML formatting remains encapsulated in `:core:data`.
+- `NoteStore` operates on committed notes using typed content and properties (`create`, `change`, `move`, `relink`, `delete`, `restore`, `purge`, `scan`, `trash`). YAML formatting remains encapsulated in `:core:data`.
 - `Notes` serves folder listing, reading, raw source reading, creation, and renaming for the editor and file browser.
 - `Document` is an interface with separate implementations for managed working vaults (`WorkingDocument`) and demo files (`StoredDocument`).
 - Operations return typed outcomes (`BoardReply`, `SaveReply`, `RemovalOutcome`, `Reason`) rather than relying on message text to determine success.
+
+### Links and views
+
+`LinkIndex` and `ViewRows` are worked out from one immutable `KnowledgeIndex` on request and stored nowhere. `Workspace.plan(version, path)` shows which links a rename would change, and `Workspace.execute(plan)` writes exactly these or refuses. Its result has the plan that takes everything back. The windows do not use them yet: the rename in the forms moves only the note itself.
 
 ### `WorkingVault` Internals
 
@@ -125,5 +129,7 @@ The macOS SwiftPM package follows standard `Sources/Axonory` and `Tests/AxonoryT
 | `Ledger` | Write-ahead registry coordinator in `:core:data` enforcing row rules and the intent → file publish → commit protocol. |
 | `Settlement` | Recovery step run by `Ledger` on vault reopen to finish or roll back any interrupted write-ahead operation. |
 | `SBV / SB1 / SB2` | On-disk format headers: `SBV3` identifies the vault registry/log format; `SB1`/`SB2` identify draft checkpoint headers (rendered text vs. raw source with byte lengths). |
+
+See [ADR 0005](adr/0005-knowledge-contracts.md) for identity, links, properties, derived indexes, saved views and attachments.
 
 See [ADR 0003](adr/0003-feature-contracts.md) for the feature map, ownership and portability constraints.

@@ -1,0 +1,194 @@
+# ADR 0005 — Contracts of knowledge, links, attachments and views
+
+Accepted on 2026-12-28.
+
+## Context
+
+Markdown files with YAML properties are the only source of truth. Search, backlinks, attachments, boards, a calendar, custom fields, AI tools and synchronization will all read the same files. They need one answer to the same questions: what a note is, where a link leads, what a property means and what may be thrown away.
+
+This record fixes these answers. Each section says what works today and what is only agreed. Nothing agreed here has an API yet, because an API without a user would be a guess.
+
+| Part | Works now | Agreed, not built |
+| --- | --- | --- |
+| Identity, links, rename with links | Core and tests | Window, notice and undo button |
+| Properties | Reading, patching, unknown keys | Custom statuses, dates as a type |
+| Link index and views | Computed in memory, pages | Full text, a graph, relative filters |
+| Attachments | Registry rows, links, backlinks | Import from the app, deletion, preview, streaming |
+
+## 1. Identity and address
+
+- The **ID** of a note is the UUID of its registry row. It survives a rename, a move, the trash and a restore. Commands, drafts and indexes name a note by it.
+- The **path** is the address. It may change and may be used again by another note.
+- The **title** and the heading are for people. Several notes may share them. They are neither an identity nor the target of a link.
+- A `Version` is the ID, the path and the revision that a person has seen. A command for another version is refused.
+
+The ID is not written into the file. A copied file would bring a second note with the same ID, and other programs would show it as a property. If the registry is lost, notes get new IDs, but every link still works, because links name files and never IDs.
+
+## 2. Links
+
+`KnowledgeNote.links` lists the links of the text in their order, exactly as written, without the part after `#`. `LinkIndex` tells where they lead. Names are compared after NFC and in lower case, as everywhere in the vault.
+
+| Written | Leads to |
+| --- | --- |
+| `[[Name]]` | The note `Name.md` in any folder |
+| `[[Folder/Name]]`, `[[/Name]]` | A path from the root of the vault |
+| `[[./Name]]`, `[[../Name]]` | A path from the folder of the note |
+| `[text](Name.md)`, `[text](../Name.md)` | A path from the folder of the note |
+| `[text](/Folder/Name.md)` | A path from the root of the vault |
+| `![[picture.png]]`, `![](picture.png)` | The same rules, shown in place |
+
+- A wiki link may leave out `.md`. An attachment always needs its ending. A Markdown link always gives the whole name.
+- Markdown targets may be in `<…>`, may have a title and are decoded (`%20`, `\)`). A target with a scheme or `//`, and a link to a heading of the same note, do not lead to a file of the vault.
+- An **alias** (`[[Name|alias]]`, `[alias](…)`) is only shown. Names in a property `aliases` do not take part yet.
+- **Literal text** has no links: inline code, blocks of code between fences or with an indent, HTML comments, and brackets behind a backslash (`\[[Name]]`, `\[text](Name.md)`). An indent counts from the quote or the list item around it and never makes code of the line that goes on with a paragraph. A comment that opens a block and is not closed goes on to the end of its quote, item or text. What stands behind `-->` in the same line is text again.
+- A link that is not closed in its line is only text, too.
+- **Missing**: no file has the name, or the path leaves the vault. **Ambiguous**: several files fit. Both are results, not errors. All candidates are returned in the order of their paths, and nobody chooses for the user, not even the file next door.
+
+Not read as links: `[[…]]` in properties, reference links (`[text][label]`), autolinks and HTML. A rename neither changes nor counts them.
+
+## 3. Rename and move
+
+The rename in the forms stays as it is and does not touch other files. A rename that keeps the links is a command of its own, in two steps.
+
+1. `Workspace.plan(version, path)` writes nothing. It returns every link that would change, with the version of its note.
+2. `Workspace.execute(plan)` carries out exactly this plan or refuses before the first write.
+
+The rule: **every link that leads to exactly one file before still leads to it afterwards**. This covers links to the note, its own relative links, and links of others that a new namesake would make ambiguous. It is checked again before the first write. Missing and ambiguous links stay as they are.
+
+- Only the targets change. The alias, the heading after `#`, the title, properties, comments, BOM and line endings stay byte for byte. After each edit the text is read again, and any other difference refuses it.
+- A target stays in its form and as short as it was, if that is enough. Own links that would break get a path from the root, because it is right in both folders.
+- The plan is refused if a version differs, a touched note has a draft, the path is taken, a note cannot be read (it could have links to anything), or a link could not say the new name (`C#` in a wiki link).
+- Links to files that the registry does not know, or that are gone, look like any broken link. The preview lists those of the moved note that would say another path (`strays`). They are not rewritten, because `f[0](x)` in a text looks the same.
+
+A vault has no transaction across files. Every note goes through the usual intent, publish, commit, so each file is always whole. Links are written first and the move is last. A stop in between leaves some links with a new target and the note at its old path. A refusal returns the undo for what was written, and the same rename can be planned again and does the rest.
+
+The undo is another plan with the versions after the rename. It is refused if somebody has edited one of these notes since. A link that was missing or ambiguous before and found its file through the rename may lose it again, and a link that somebody has written since may not. The undo lives in memory, like that of triage.
+
+## 4. Properties
+
+There is no schema. A property is what the file says: a scalar, a list, a mapping, or something that cannot be read. The five states are never mixed up.
+
+| State | Meaning | In a view |
+| --- | --- | --- |
+| Missing | No key, `[]` or an empty text in quotes | Last. Matches an empty filter |
+| Value | One text or a list of texts | Compared |
+| Unknown value | `status: waiting` | Kept as it is. Has a group of its own |
+| Invalid value | A mapping, a block text or nothing at all (`due:`, `due: null`) | Last. Matches no filter |
+| Invalid header | YAML that cannot be read | Every property is invalid. Nothing is written into it |
+
+A key without a value is not the same as no key: somebody has begun to write it. Commands refuse to guess, and the lists point it out for system properties. Whether an empty property of the user should count as missing in views is left to the first editor of properties.
+
+**System properties** are `type`, `title`, `project`, `status`, `priority` and `tags`. Keys are lower case and compared exactly. Two keys that differ only in case make the header invalid. Reserved for later, with their usual meaning: `aliases`, `due`, `scheduled`, `created`, `completed`. For notes of the type `view`: `filter`, `sort`, `group`. Every other key belongs to the user. The app never removes, renames, reorders or reformats it, and commands patch only the lines of the keys that they change.
+
+**Types** come from the value and are not declared. Quotes do not matter, so `'5'` and `5` are the same number to a view.
+
+| Type | Form |
+| --- | --- |
+| Number | `-?digits(.digits)?`, always with a point |
+| Date | `YYYY-MM-DD`. A day without a time zone, the same day everywhere |
+| Local time | `YYYY-MM-DDTHH:MM[:SS]`. The clock on the wall, wherever the user is |
+| Instant | The same with `Z` or `±HH:MM`. The only one that is converted for display |
+| Anything else | Text |
+
+The app will write moments with an offset and days without one. A day never becomes midnight of some zone. Dates and local times already sort correctly as text. Instants with different offsets do not, so the calendar has to bring a comparison of its own.
+
+**Order.** Known statuses go in the order of the work, then numbers, then texts by lower case NFC. Ties are settled by the path. No locale takes part, so every device shows the same order. An editor of properties shows system keys first and the others in the order of the file.
+
+**Localization.** Files contain tokens (`in-progress`, `P1`), never translated words. Labels come from the tables of the apps. A key or a value of the user is shown as written.
+
+### Custom workflows later
+
+`status` and `priority` already keep unknown values, and views filter and group by them. What a custom status lacks is its meaning for the lists: whether the task is open. The smallest addition is a mapping in the note of the project:
+
+```yaml
+statuses:
+  waiting: blocked
+  review: in-progress
+```
+
+Each name stands for one of the four built-in statuses, so `Backlog`, progress and older versions need no other rules. An app without this feature shows `waiting` as it does today: the task is listed as one that needs repair, and its file stays as it is. The priority stays a fixed scale of three. A finer one is a property of the user, which a view can sort by. There will be no conditions, transitions or typed schemas.
+
+## 5. Derived index
+
+Everything computed is **derived**: it can be deleted at any time and comes back from Markdown and the registry. It never answers something that the files do not say, and no command relies on it without checking the file again.
+
+| Layer | Where | Key |
+| --- | --- | --- |
+| `KnowledgeIndex`: properties, links, first line | Memory | Note ID |
+| `NoteCache` | Private storage of the device, never in the vault | ID, content hash, file stamp |
+| `LinkIndex`, `ViewRows` | Memory, on request | One `KnowledgeIndex` |
+
+- **Freshness.** A `KnowledgeIndex` is an immutable state of the vault. Links and views belong to one state and cannot go stale. `Workspace` makes the next state after its own writes, and a check compares stamps and reads only changed files.
+- **Rebuild.** A damaged, foreign or older cache is ignored and the files are read. A new description of the same text raises the format number (`SBK5` came with this record).
+- **Cancellation.** A scan reports its progress and stops when the caller says so. What has been read stays valid. Links and views of 10,000 notes take tens of milliseconds, run on the worker and are not interrupted.
+- **Pages.** `ViewRows.page(from, size)` gives up to 500 rows of one state. Pages of one answer fit together. After a change the caller asks again, so no cursor can point into a vault that no longer exists.
+- **Memory.** Indexes hold references to the notes of their state. Bodies are never kept in memory.
+
+**Full text later.** Bodies need an index on disk. It goes next to `NoteCache`, on the device only and out of any backup or synchronization, with rows for a note ID and a content hash. Headings, properties and text are separate fields with NFC and lower case applied. It is filled in portions during the scan, with the same way to stop. A hit counts only while its hash is the one in the registry. Until it is complete, the answer says so. It stores no properties for cards: these come from `KnowledgeIndex`. An encrypted vault would need an encrypted index or none.
+
+**A graph later** is `LinkIndex` drawn: files are nodes, found links are edges, missing and ambiguous ones are marked. It needs no storage.
+
+## 6. Saved views
+
+A view is a note, so it can be renamed, linked, edited by hand and synchronized like any other, and it brings no new format or file. Its rows are never stored.
+
+```yaml
+---
+type: view
+title: In the garden
+filter:
+  type: task
+  project: [Forest, Garden]
+  status: [open, in-progress, blocked]
+  due: []
+sort: [priority, -created]
+group: status
+---
+```
+
+- `filter`: every key has to match, and one of its values is enough. `[]` finds notes without the property. A property with several values matches by any of them.
+- `sort`: keys in their order, `-` for descending. Notes without a value are last in both directions. A list sorts by its first value.
+- `group`: a note stands in the group of each of its values. Notes without one come last.
+- `high` and `P1` are the same priority. Projects are compared like names.
+- Other keys, such as a layout or colors, belong to the user or to a later version and stay untouched.
+
+Keys that begin with `file.` and values that begin with `<`, `>`, `=`, `!` or `~` are **reserved** for properties of files and for comparisons (`due: "<= today"`). A version that does not know them refuses the whole view. A wrong list that looks right is worse than none.
+
+## 7. Attachments
+
+- **Identity and metadata.** An attachment is a registry row with an ID, a relative path and a hash. Size and media type come from the file and its ending and are not stored twice. There are no sidecar files. A description belongs into the note that shows the picture.
+- **Links** follow section 2. `LinkIndex.backlinks(id)` works for attachments. A registered file that was deleted past the app keeps its row, but a link to it is missing until the file is back. A look into the folder tells that, and no attachment is read for it. A file that cannot be looked at does not count as gone.
+- **Import** will copy into the folder that the user chooses, by default `Attachments` next to the notes. The stages are the usual ones: copy to a private place while counting bytes and computing the hash, check it, publish without overwriting, commit the row, then write the link. A name that is taken gets a number. The same content under the same path is not copied again. Symbolic links, paths out of the vault, reserved names and names that the system would change are refused, as for notes. A failure before the commit leaves nothing visible.
+- **Deletion** will go through the trash only, by version, with the notes that still link to the file shown first. The trash cannot keep attachments yet, therefore there is no command for it. Nothing removes files without links on its own: a link may be in a property, in a draft, in HTML or in a note that cannot be read.
+- **Preview** will decode raster images only, with bounds on the pixels before the bitmap is allocated. SVG, HTML and PDF are shown as a file with a name and a size and are opened by another app on request. No script runs and no HTML of a note is rendered. An image with a remote address is shown as a link. The network is used only after the user asks for this one address.
+- **Limits.** Notes keep 4 MiB, the registry 16 MiB. The current port moves whole files as base64 and is only good for import. The app will need a separate port that reads chunks with a known length, a limit and a way to stop. The hash is computed while reading. A file over the limit stays in the vault and is only not opened.
+- **Backup and synchronization** need an ID, a path, a hash and a size for each row, and they have them. Content can be copied by its hash later. A file whose hash differs from the row counts as changed, not as damaged. This record adds no blob store, upload or remote identity.
+
+## Pilot
+
+The pilot changes the shared core and gives the adapters of the apps one question that reads no file: which of these files are gone (`ListedFiles`). The writer, the registry and the visible files keep their format.
+
+- `NoteStore` got `vacant`, `relink` and `attachments`. `StoreContract` checks them against the real store and the one in memory.
+- `RenameTest` renames, moves, undoes, stops at every single write, edits from outside, deletes an attachment, mixes links with literal text, and compares the texts byte for byte, in a private vault and in a folder of the user.
+- `SavedViewTest` reads views over unknown properties, reopens the vault and compares a view with `Backlog`.
+- `LinkIndexTest` and `LinkSpansTest` cover Cyrillic, NFC and NFD, namesakes, broken and foreign links.
+- `KnowledgeScaleTest` counts the files that a rename touches among 10,000 notes. Times are in [PERFORMANCE.md](../PERFORMANCE.md#links-and-views).
+
+## Alternatives
+
+- **IDs in the front matter or in links.** Stable without a registry, but copies clash, links become unreadable and other programs do not follow them.
+- **The nearest of several namesakes.** Convenient until a new file silently takes the links of another one.
+- **Updating links on every rename.** The user would not see which files change. It also turns one write into many without a plan or a way back.
+- **A log of renames in the registry.** It would make the whole rename atomic, but changes the storage format for a case that a second plan already finishes.
+- **A database for cards or views.** A second source of truth that has to be repaired. In memory 10,000 notes are fast enough.
+- **Obsidian `.base` or JSON for views.** `.base` has formulas, which need an expression engine, and it would tie the app to a foreign format. JSON would be a new kind of file next to the notes.
+- **A schema of types.** It has to be migrated, and files edited elsewhere would break it.
+
+## Deferred
+
+- The forms still use the plain rename. A window for the plan, its list of notes and the undo needs a design and an intent in `FormStore`.
+- Links in properties and reference links, the property `aliases`.
+- An undo that survives a restart.
+- Views in the apps, comparisons, properties of files, instants with offsets.
+- Custom statuses, full text, the graph, and every command for attachments.
+- New files that other programs put into the vault stay unknown until they are registered, notes and attachments alike.

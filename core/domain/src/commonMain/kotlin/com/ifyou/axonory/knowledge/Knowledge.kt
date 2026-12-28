@@ -1,7 +1,6 @@
 package com.ifyou.axonory.knowledge
 
 import com.ifyou.axonory.vault.Version
-import com.ifyou.axonory.vault.nfc
 import kotlin.native.HiddenFromObjC
 
 public sealed class Property {
@@ -22,6 +21,12 @@ public enum class TaskStatus(public val token: String) {
 }
 
 public enum class Priority(public val token: String) { HIGH("P1"), MEDIUM("P2"), LOW("P3") }
+
+/** Older notes spell the priority as a word in lower case. */
+@HiddenFromObjC
+public fun priorityOf(raw: String): Priority? = Priority.entries.find {
+    it.token == raw || (it.name.equals(raw, ignoreCase = true) && raw == raw.lowercase())
+}
 
 /** A task with a recognized status. A missing project still allows repair in the raw editor. */
 public class TaskSnapshot internal constructor(public val note: KnowledgeNote, public val status: TaskStatus) {
@@ -50,13 +55,12 @@ internal fun projectTaskOf(note: KnowledgeNote): ProjectTask? {
     return ProjectTask(note.taskSnapshot ?: return null, project)
 }
 
-public data class WikiLink(val target: String, val alias: String?)
-
 public data class KnowledgeNote(
     val version: Version,
     val properties: Map<String, Property>,
     val invalidHeader: Boolean,
-    val links: List<WikiLink>,
+    /** In the order of the text, embedded files included. Where they lead is told by LinkIndex. */
+    val links: List<NoteLink>,
     val inboxPreview: String? = null,
     /** The first line that says something, see leadLine. */
     val lead: String? = null,
@@ -75,9 +79,7 @@ public data class KnowledgeNote(
     public val title: String? = scalar("title")
     public val project: String? = scalar("project")
     public val status: TaskStatus? = scalar("status")?.let { raw -> TaskStatus.entries.find { it.token == raw } }
-    public val priority: Priority? = scalar("priority")?.let { raw ->
-        Priority.entries.find { it.token == raw || (it.name.equals(raw, ignoreCase = true) && raw == raw.lowercase()) }
-    }
+    public val priority: Priority? = scalar("priority")?.let(::priorityOf)
     public val taskSnapshot: TaskSnapshot? get() = taskSnapshotOf(this)
     public val projectTask: ProjectTask? get() = projectTaskOf(this)
 
@@ -127,16 +129,7 @@ public data class NoteQuery(
     val priority: Priority? = null,
 )
 
-public enum class Resolution { FOUND, MISSING, AMBIGUOUS }
-public data class LinkResult(val candidates: List<Version>) {
-    public val resolution: Resolution = when (candidates.size) {
-        0 -> Resolution.MISSING
-        1 -> Resolution.FOUND
-        else -> Resolution.AMBIGUOUS
-    }
-}
-
-public class KnowledgeIndex internal constructor(private val notes: Map<String, KnowledgeNote>) {
+public class KnowledgeIndex internal constructor(internal val notes: Map<String, KnowledgeNote>) {
     public fun get(noteId: String): KnowledgeNote? = notes[noteId]
 
     public fun query(filter: NoteQuery = NoteQuery()): List<KnowledgeNote> = notes.values.filter {
@@ -145,18 +138,6 @@ public class KnowledgeIndex internal constructor(private val notes: Map<String, 
             (filter.status == null || it.status == filter.status) &&
             (filter.priority == null || it.priority == filter.priority)
     }.sortedWith(compareBy({ it.priority?.ordinal ?: Int.MAX_VALUE }, { it.path }))
-
-    public fun resolve(link: WikiLink): LinkResult {
-        val name = link.target.removePrefix("/")
-        val path = if (name.endsWith(".md", true)) name else "$name.md"
-        val key = nfc(path).lowercase()
-        return LinkResult(
-            notes.values.filter {
-                val candidate = if ('/' in link.target) it.path else it.version.address.name
-                nfc(candidate).lowercase() == key
-            }.sortedBy { it.path }.map { it.version },
-        )
-    }
 
     /** The version alone does not tell: a note with a draft keeps it although its file has another text by now. */
     @HiddenFromObjC

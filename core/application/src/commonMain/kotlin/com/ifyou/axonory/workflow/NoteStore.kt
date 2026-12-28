@@ -1,5 +1,6 @@
 package com.ifyou.axonory.workflow
 
+import com.ifyou.axonory.knowledge.FileRef
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.knowledge.validLabel
@@ -98,6 +99,17 @@ interface NoteStore {
     /** The same note under another path. Its text and id stay. A taken path is a conflict. */
     @RunsCommands @HiddenFromObjC
     fun move(version: Version, path: String): Written
+
+    /** Whether the note could move there now. Nothing is written, and the note does not come with the answer. */
+    @HiddenFromObjC fun vacant(version: Version, path: String): Written
+
+    /** Other targets for some links of the note, by their place in KnowledgeNote.links. Every other sign of the text stays. */
+    @RunsCommands @HiddenFromObjC
+    fun relink(note: KnowledgeNote, targets: Map<Int, String>): Written
+
+    /** The registered attachments whose files are there now. None of them is read for that.
+     * Null when the registry cannot be read. */
+    @HiddenFromObjC fun attachments(): List<FileRef>?
 
     /** The thought as it was before the last change filed it. Only the properties that commands may change can differ.
      * The path is where the note is going to move next. A taken one is a conflict before anything is written. */

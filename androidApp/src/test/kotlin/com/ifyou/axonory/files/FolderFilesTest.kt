@@ -24,6 +24,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.security.MessageDigest
+import java.util.UUID
 
 /** Behaves like the storage provider of the system: never overwrites, renames to a free name. */
 private class DiskDocs(private val base: File) : Docs {
@@ -147,6 +149,34 @@ class FolderFilesTest {
         assertEquals("один", again.vault.previous(note.version!!).text)
         assertTrue(note.save("три").success)
         assertEquals("три", base.resolve("Документы/Заметки/Мысль.md").readText())
+    }
+
+    /** A listing tells whether an attachment is there, also for one that was written a moment ago and has no stamp yet. */
+    @Test fun attachmentsAreLookedForWithoutReading() {
+        base.resolve("Сад/.axonory").mkdirs()
+        base.resolve("Сад/Фото").mkdir()
+        base.resolve("Сад/Пусто").mkdir()
+        fun sum(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).toHexString()
+        val drafts = temporary.newFolder(UUID.randomUUID().toString()).canonicalFile
+        val files = FolderFiles(FolderStore(docs, "Сад", ::sum), PrivateFiles(drafts))
+        assertEquals(Status.OK, files.put("/Фото/Лук.png", null, "AAAA"))
+        docs.resetCounts()
+        assertEquals(emptyMap<String, String>(), files.stamps(listOf("/Фото/Лук.png")))
+        val names = listOf("/Фото/Лук.png", "/Фото/лук.PNG", "/Фото/Чай.png", "/Пусто/Лук.png", "/Нет/Лук.png")
+        assertEquals(names.drop(2).toSet(), files.missing(names))
+        assertEquals(0, docs.count("read"))
+        // The stage of an interrupted write is the file, as soon as it is complete.
+        val picture = base.resolve("Сад/Фото/Лук.png")
+        val hash = sum(picture.readBytes()).take(16)
+        assertTrue(picture.renameTo(picture.resolveSibling(".Лук.png.$hash.axonory")))
+        picture.resolveSibling(".Чай.png.$hash.axonory").writeText("не всё")
+        assertEquals(names.drop(2).toSet(), files.missing(names - "/Фото/лук.PNG"))
+        assertTrue(picture.exists())
+        // A folder that cannot be listed proves nothing.
+        val blind = object : Docs by docs {
+            override fun children(parent: String) = if (parent == "Сад") docs.children(parent) else error("denied")
+        }
+        assertEquals(setOf("/Нет/Лук.png"), FolderFiles(FolderStore(blind, "Сад", ::sum), PrivateFiles(drafts)).missing(names))
     }
 
     @Test fun emptyFolderWithTheSameNameIsUsedAsItIs() {

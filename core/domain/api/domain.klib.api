@@ -19,6 +19,17 @@ final enum class com.ifyou.axonory.knowledge/Issue : kotlin/Enum<com.ifyou.axono
     final fun values(): kotlin/Array<com.ifyou.axonory.knowledge/Issue> // com.ifyou.axonory.knowledge/Issue.values|values#static(){}[0]
 }
 
+final enum class com.ifyou.axonory.knowledge/LinkForm : kotlin/Enum<com.ifyou.axonory.knowledge/LinkForm> { // com.ifyou.axonory.knowledge/LinkForm|null[0]
+    enum entry MARKDOWN // com.ifyou.axonory.knowledge/LinkForm.MARKDOWN|null[0]
+    enum entry WIKI // com.ifyou.axonory.knowledge/LinkForm.WIKI|null[0]
+
+    final val entries // com.ifyou.axonory.knowledge/LinkForm.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ifyou.axonory.knowledge/LinkForm> // com.ifyou.axonory.knowledge/LinkForm.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ifyou.axonory.knowledge/LinkForm // com.ifyou.axonory.knowledge/LinkForm.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ifyou.axonory.knowledge/LinkForm> // com.ifyou.axonory.knowledge/LinkForm.values|values#static(){}[0]
+}
+
 final enum class com.ifyou.axonory.knowledge/NoteKind : kotlin/Enum<com.ifyou.axonory.knowledge/NoteKind> { // com.ifyou.axonory.knowledge/NoteKind|null[0]
     enum entry NOTE // com.ifyou.axonory.knowledge/NoteKind.NOTE|null[0]
     enum entry PROJECT // com.ifyou.axonory.knowledge/NoteKind.PROJECT|null[0]
@@ -132,16 +143,31 @@ final enum class com.ifyou.axonory.vault/Status : kotlin/Enum<com.ifyou.axonory.
     final fun values(): kotlin/Array<com.ifyou.axonory.vault/Status> // com.ifyou.axonory.vault/Status.values|values#static(){}[0]
 }
 
+final class com.ifyou.axonory.knowledge/FileRef { // com.ifyou.axonory.knowledge/FileRef|null[0]
+    constructor <init>(kotlin/String, kotlin/String) // com.ifyou.axonory.knowledge/FileRef.<init>|<init>(kotlin.String;kotlin.String){}[0]
+
+    final val id // com.ifyou.axonory.knowledge/FileRef.id|{}id[0]
+        final fun <get-id>(): kotlin/String // com.ifyou.axonory.knowledge/FileRef.id.<get-id>|<get-id>(){}[0]
+    final val path // com.ifyou.axonory.knowledge/FileRef.path|{}path[0]
+        final fun <get-path>(): kotlin/String // com.ifyou.axonory.knowledge/FileRef.path.<get-path>|<get-path>(){}[0]
+
+    final fun component1(): kotlin/String // com.ifyou.axonory.knowledge/FileRef.component1|component1(){}[0]
+    final fun component2(): kotlin/String // com.ifyou.axonory.knowledge/FileRef.component2|component2(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ...): com.ifyou.axonory.knowledge/FileRef // com.ifyou.axonory.knowledge/FileRef.copy|copy(kotlin.String;kotlin.String){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ifyou.axonory.knowledge/FileRef.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ifyou.axonory.knowledge/FileRef.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ifyou.axonory.knowledge/FileRef.toString|toString(){}[0]
+}
+
 final class com.ifyou.axonory.knowledge/KnowledgeIndex { // com.ifyou.axonory.knowledge/KnowledgeIndex|null[0]
     final fun get(kotlin/String): com.ifyou.axonory.knowledge/KnowledgeNote? // com.ifyou.axonory.knowledge/KnowledgeIndex.get|get(kotlin.String){}[0]
     final fun query(com.ifyou.axonory.knowledge/NoteQuery = ...): kotlin.collections/List<com.ifyou.axonory.knowledge/KnowledgeNote> // com.ifyou.axonory.knowledge/KnowledgeIndex.query|query(com.ifyou.axonory.knowledge.NoteQuery){}[0]
-    final fun resolve(com.ifyou.axonory.knowledge/WikiLink): com.ifyou.axonory.knowledge/LinkResult // com.ifyou.axonory.knowledge/KnowledgeIndex.resolve|resolve(com.ifyou.axonory.knowledge.WikiLink){}[0]
     final fun same(com.ifyou.axonory.knowledge/KnowledgeIndex): kotlin/Boolean // com.ifyou.axonory.knowledge/KnowledgeIndex.same|same(com.ifyou.axonory.knowledge.KnowledgeIndex){}[0]
     final fun updated(kotlin.collections/List<com.ifyou.axonory.knowledge/KnowledgeNote>, kotlin.collections/Set<kotlin/String>): com.ifyou.axonory.knowledge/KnowledgeIndex // com.ifyou.axonory.knowledge/KnowledgeIndex.updated|updated(kotlin.collections.List<com.ifyou.axonory.knowledge.KnowledgeNote>;kotlin.collections.Set<kotlin.String>){}[0]
 }
 
 final class com.ifyou.axonory.knowledge/KnowledgeNote { // com.ifyou.axonory.knowledge/KnowledgeNote|null[0]
-    constructor <init>(com.ifyou.axonory.vault/Version, kotlin.collections/Map<kotlin/String, com.ifyou.axonory.knowledge/Property>, kotlin/Boolean, kotlin.collections/List<com.ifyou.axonory.knowledge/WikiLink>, kotlin/String? = ..., kotlin/String? = ...) // com.ifyou.axonory.knowledge/KnowledgeNote.<init>|<init>(com.ifyou.axonory.vault.Version;kotlin.collections.Map<kotlin.String,com.ifyou.axonory.knowledge.Property>;kotlin.Boolean;kotlin.collections.List<com.ifyou.axonory.knowledge.WikiLink>;kotlin.String?;kotlin.String?){}[0]
+    constructor <init>(com.ifyou.axonory.vault/Version, kotlin.collections/Map<kotlin/String, com.ifyou.axonory.knowledge/Property>, kotlin/Boolean, kotlin.collections/List<com.ifyou.axonory.knowledge/NoteLink>, kotlin/String? = ..., kotlin/String? = ...) // com.ifyou.axonory.knowledge/KnowledgeNote.<init>|<init>(com.ifyou.axonory.vault.Version;kotlin.collections.Map<kotlin.String,com.ifyou.axonory.knowledge.Property>;kotlin.Boolean;kotlin.collections.List<com.ifyou.axonory.knowledge.NoteLink>;kotlin.String?;kotlin.String?){}[0]
 
     final val assignable // com.ifyou.axonory.knowledge/KnowledgeNote.assignable|{}assignable[0]
         final fun <get-assignable>(): kotlin/Boolean // com.ifyou.axonory.knowledge/KnowledgeNote.assignable.<get-assignable>|<get-assignable>(){}[0]
@@ -162,7 +188,7 @@ final class com.ifyou.axonory.knowledge/KnowledgeNote { // com.ifyou.axonory.kno
     final val lead // com.ifyou.axonory.knowledge/KnowledgeNote.lead|{}lead[0]
         final fun <get-lead>(): kotlin/String? // com.ifyou.axonory.knowledge/KnowledgeNote.lead.<get-lead>|<get-lead>(){}[0]
     final val links // com.ifyou.axonory.knowledge/KnowledgeNote.links|{}links[0]
-        final fun <get-links>(): kotlin.collections/List<com.ifyou.axonory.knowledge/WikiLink> // com.ifyou.axonory.knowledge/KnowledgeNote.links.<get-links>|<get-links>(){}[0]
+        final fun <get-links>(): kotlin.collections/List<com.ifyou.axonory.knowledge/NoteLink> // com.ifyou.axonory.knowledge/KnowledgeNote.links.<get-links>|<get-links>(){}[0]
     final val oddProject // com.ifyou.axonory.knowledge/KnowledgeNote.oddProject|{}oddProject[0]
         final fun <get-oddProject>(): kotlin/Boolean // com.ifyou.axonory.knowledge/KnowledgeNote.oddProject.<get-oddProject>|<get-oddProject>(){}[0]
     final val path // com.ifyou.axonory.knowledge/KnowledgeNote.path|{}path[0]
@@ -193,29 +219,62 @@ final class com.ifyou.axonory.knowledge/KnowledgeNote { // com.ifyou.axonory.kno
     final fun component1(): com.ifyou.axonory.vault/Version // com.ifyou.axonory.knowledge/KnowledgeNote.component1|component1(){}[0]
     final fun component2(): kotlin.collections/Map<kotlin/String, com.ifyou.axonory.knowledge/Property> // com.ifyou.axonory.knowledge/KnowledgeNote.component2|component2(){}[0]
     final fun component3(): kotlin/Boolean // com.ifyou.axonory.knowledge/KnowledgeNote.component3|component3(){}[0]
-    final fun component4(): kotlin.collections/List<com.ifyou.axonory.knowledge/WikiLink> // com.ifyou.axonory.knowledge/KnowledgeNote.component4|component4(){}[0]
+    final fun component4(): kotlin.collections/List<com.ifyou.axonory.knowledge/NoteLink> // com.ifyou.axonory.knowledge/KnowledgeNote.component4|component4(){}[0]
     final fun component5(): kotlin/String? // com.ifyou.axonory.knowledge/KnowledgeNote.component5|component5(){}[0]
     final fun component6(): kotlin/String? // com.ifyou.axonory.knowledge/KnowledgeNote.component6|component6(){}[0]
-    final fun copy(com.ifyou.axonory.vault/Version = ..., kotlin.collections/Map<kotlin/String, com.ifyou.axonory.knowledge/Property> = ..., kotlin/Boolean = ..., kotlin.collections/List<com.ifyou.axonory.knowledge/WikiLink> = ..., kotlin/String? = ..., kotlin/String? = ...): com.ifyou.axonory.knowledge/KnowledgeNote // com.ifyou.axonory.knowledge/KnowledgeNote.copy|copy(com.ifyou.axonory.vault.Version;kotlin.collections.Map<kotlin.String,com.ifyou.axonory.knowledge.Property>;kotlin.Boolean;kotlin.collections.List<com.ifyou.axonory.knowledge.WikiLink>;kotlin.String?;kotlin.String?){}[0]
+    final fun copy(com.ifyou.axonory.vault/Version = ..., kotlin.collections/Map<kotlin/String, com.ifyou.axonory.knowledge/Property> = ..., kotlin/Boolean = ..., kotlin.collections/List<com.ifyou.axonory.knowledge/NoteLink> = ..., kotlin/String? = ..., kotlin/String? = ...): com.ifyou.axonory.knowledge/KnowledgeNote // com.ifyou.axonory.knowledge/KnowledgeNote.copy|copy(com.ifyou.axonory.vault.Version;kotlin.collections.Map<kotlin.String,com.ifyou.axonory.knowledge.Property>;kotlin.Boolean;kotlin.collections.List<com.ifyou.axonory.knowledge.NoteLink>;kotlin.String?;kotlin.String?){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ifyou.axonory.knowledge/KnowledgeNote.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ifyou.axonory.knowledge/KnowledgeNote.hashCode|hashCode(){}[0]
     final fun property(kotlin/String): com.ifyou.axonory.knowledge/Property // com.ifyou.axonory.knowledge/KnowledgeNote.property|property(kotlin.String){}[0]
     final fun toString(): kotlin/String // com.ifyou.axonory.knowledge/KnowledgeNote.toString|toString(){}[0]
 }
 
+final class com.ifyou.axonory.knowledge/LinkIndex { // com.ifyou.axonory.knowledge/LinkIndex|null[0]
+    constructor <init>(com.ifyou.axonory.knowledge/KnowledgeIndex, kotlin.collections/List<com.ifyou.axonory.knowledge/FileRef>) // com.ifyou.axonory.knowledge/LinkIndex.<init>|<init>(com.ifyou.axonory.knowledge.KnowledgeIndex;kotlin.collections.List<com.ifyou.axonory.knowledge.FileRef>){}[0]
+
+    final fun backlinks(kotlin/String): kotlin.collections/List<com.ifyou.axonory.knowledge/KnowledgeNote> // com.ifyou.axonory.knowledge/LinkIndex.backlinks|backlinks(kotlin.String){}[0]
+    final fun place(com.ifyou.axonory.knowledge/NoteLink, kotlin/String): kotlin/String? // com.ifyou.axonory.knowledge/LinkIndex.place|place(com.ifyou.axonory.knowledge.NoteLink;kotlin.String){}[0]
+    final fun resolve(com.ifyou.axonory.knowledge/NoteLink, kotlin/String): com.ifyou.axonory.knowledge/LinkResult // com.ifyou.axonory.knowledge/LinkIndex.resolve|resolve(com.ifyou.axonory.knowledge.NoteLink;kotlin.String){}[0]
+    final fun target(com.ifyou.axonory.knowledge/NoteLink, kotlin/String, com.ifyou.axonory.knowledge/FileRef, kotlin/Boolean = ...): kotlin/String? // com.ifyou.axonory.knowledge/LinkIndex.target|target(com.ifyou.axonory.knowledge.NoteLink;kotlin.String;com.ifyou.axonory.knowledge.FileRef;kotlin.Boolean){}[0]
+}
+
 final class com.ifyou.axonory.knowledge/LinkResult { // com.ifyou.axonory.knowledge/LinkResult|null[0]
-    constructor <init>(kotlin.collections/List<com.ifyou.axonory.vault/Version>) // com.ifyou.axonory.knowledge/LinkResult.<init>|<init>(kotlin.collections.List<com.ifyou.axonory.vault.Version>){}[0]
+    constructor <init>(kotlin.collections/List<com.ifyou.axonory.knowledge/FileRef>) // com.ifyou.axonory.knowledge/LinkResult.<init>|<init>(kotlin.collections.List<com.ifyou.axonory.knowledge.FileRef>){}[0]
 
     final val candidates // com.ifyou.axonory.knowledge/LinkResult.candidates|{}candidates[0]
-        final fun <get-candidates>(): kotlin.collections/List<com.ifyou.axonory.vault/Version> // com.ifyou.axonory.knowledge/LinkResult.candidates.<get-candidates>|<get-candidates>(){}[0]
+        final fun <get-candidates>(): kotlin.collections/List<com.ifyou.axonory.knowledge/FileRef> // com.ifyou.axonory.knowledge/LinkResult.candidates.<get-candidates>|<get-candidates>(){}[0]
+    final val found // com.ifyou.axonory.knowledge/LinkResult.found|{}found[0]
+        final fun <get-found>(): com.ifyou.axonory.knowledge/FileRef? // com.ifyou.axonory.knowledge/LinkResult.found.<get-found>|<get-found>(){}[0]
     final val resolution // com.ifyou.axonory.knowledge/LinkResult.resolution|{}resolution[0]
         final fun <get-resolution>(): com.ifyou.axonory.knowledge/Resolution // com.ifyou.axonory.knowledge/LinkResult.resolution.<get-resolution>|<get-resolution>(){}[0]
 
-    final fun component1(): kotlin.collections/List<com.ifyou.axonory.vault/Version> // com.ifyou.axonory.knowledge/LinkResult.component1|component1(){}[0]
-    final fun copy(kotlin.collections/List<com.ifyou.axonory.vault/Version> = ...): com.ifyou.axonory.knowledge/LinkResult // com.ifyou.axonory.knowledge/LinkResult.copy|copy(kotlin.collections.List<com.ifyou.axonory.vault.Version>){}[0]
+    final fun component1(): kotlin.collections/List<com.ifyou.axonory.knowledge/FileRef> // com.ifyou.axonory.knowledge/LinkResult.component1|component1(){}[0]
+    final fun copy(kotlin.collections/List<com.ifyou.axonory.knowledge/FileRef> = ...): com.ifyou.axonory.knowledge/LinkResult // com.ifyou.axonory.knowledge/LinkResult.copy|copy(kotlin.collections.List<com.ifyou.axonory.knowledge.FileRef>){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ifyou.axonory.knowledge/LinkResult.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ifyou.axonory.knowledge/LinkResult.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ifyou.axonory.knowledge/LinkResult.toString|toString(){}[0]
+}
+
+final class com.ifyou.axonory.knowledge/NoteLink { // com.ifyou.axonory.knowledge/NoteLink|null[0]
+    constructor <init>(kotlin/String, kotlin/String?, com.ifyou.axonory.knowledge/LinkForm = ..., kotlin/Boolean = ...) // com.ifyou.axonory.knowledge/NoteLink.<init>|<init>(kotlin.String;kotlin.String?;com.ifyou.axonory.knowledge.LinkForm;kotlin.Boolean){}[0]
+
+    final val alias // com.ifyou.axonory.knowledge/NoteLink.alias|{}alias[0]
+        final fun <get-alias>(): kotlin/String? // com.ifyou.axonory.knowledge/NoteLink.alias.<get-alias>|<get-alias>(){}[0]
+    final val embed // com.ifyou.axonory.knowledge/NoteLink.embed|{}embed[0]
+        final fun <get-embed>(): kotlin/Boolean // com.ifyou.axonory.knowledge/NoteLink.embed.<get-embed>|<get-embed>(){}[0]
+    final val form // com.ifyou.axonory.knowledge/NoteLink.form|{}form[0]
+        final fun <get-form>(): com.ifyou.axonory.knowledge/LinkForm // com.ifyou.axonory.knowledge/NoteLink.form.<get-form>|<get-form>(){}[0]
+    final val target // com.ifyou.axonory.knowledge/NoteLink.target|{}target[0]
+        final fun <get-target>(): kotlin/String // com.ifyou.axonory.knowledge/NoteLink.target.<get-target>|<get-target>(){}[0]
+
+    final fun component1(): kotlin/String // com.ifyou.axonory.knowledge/NoteLink.component1|component1(){}[0]
+    final fun component2(): kotlin/String? // com.ifyou.axonory.knowledge/NoteLink.component2|component2(){}[0]
+    final fun component3(): com.ifyou.axonory.knowledge/LinkForm // com.ifyou.axonory.knowledge/NoteLink.component3|component3(){}[0]
+    final fun component4(): kotlin/Boolean // com.ifyou.axonory.knowledge/NoteLink.component4|component4(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String? = ..., com.ifyou.axonory.knowledge/LinkForm = ..., kotlin/Boolean = ...): com.ifyou.axonory.knowledge/NoteLink // com.ifyou.axonory.knowledge/NoteLink.copy|copy(kotlin.String;kotlin.String?;com.ifyou.axonory.knowledge.LinkForm;kotlin.Boolean){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ifyou.axonory.knowledge/NoteLink.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ifyou.axonory.knowledge/NoteLink.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ifyou.axonory.knowledge/NoteLink.toString|toString(){}[0]
 }
 
 final class com.ifyou.axonory.knowledge/NoteQuery { // com.ifyou.axonory.knowledge/NoteQuery|null[0]
@@ -269,22 +328,6 @@ final class com.ifyou.axonory.knowledge/TaskSnapshot { // com.ifyou.axonory.know
 
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ifyou.axonory.knowledge/TaskSnapshot.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ifyou.axonory.knowledge/TaskSnapshot.hashCode|hashCode(){}[0]
-}
-
-final class com.ifyou.axonory.knowledge/WikiLink { // com.ifyou.axonory.knowledge/WikiLink|null[0]
-    constructor <init>(kotlin/String, kotlin/String?) // com.ifyou.axonory.knowledge/WikiLink.<init>|<init>(kotlin.String;kotlin.String?){}[0]
-
-    final val alias // com.ifyou.axonory.knowledge/WikiLink.alias|{}alias[0]
-        final fun <get-alias>(): kotlin/String? // com.ifyou.axonory.knowledge/WikiLink.alias.<get-alias>|<get-alias>(){}[0]
-    final val target // com.ifyou.axonory.knowledge/WikiLink.target|{}target[0]
-        final fun <get-target>(): kotlin/String // com.ifyou.axonory.knowledge/WikiLink.target.<get-target>|<get-target>(){}[0]
-
-    final fun component1(): kotlin/String // com.ifyou.axonory.knowledge/WikiLink.component1|component1(){}[0]
-    final fun component2(): kotlin/String? // com.ifyou.axonory.knowledge/WikiLink.component2|component2(){}[0]
-    final fun copy(kotlin/String = ..., kotlin/String? = ...): com.ifyou.axonory.knowledge/WikiLink // com.ifyou.axonory.knowledge/WikiLink.copy|copy(kotlin.String;kotlin.String?){}[0]
-    final fun equals(kotlin/Any?): kotlin/Boolean // com.ifyou.axonory.knowledge/WikiLink.equals|equals(kotlin.Any?){}[0]
-    final fun hashCode(): kotlin/Int // com.ifyou.axonory.knowledge/WikiLink.hashCode|hashCode(){}[0]
-    final fun toString(): kotlin/String // com.ifyou.axonory.knowledge/WikiLink.toString|toString(){}[0]
 }
 
 final class com.ifyou.axonory.vault/DocumentId { // com.ifyou.axonory.vault/DocumentId|null[0]
@@ -441,6 +484,7 @@ final fun (com.ifyou.axonory.knowledge/KnowledgeIndex).com.ifyou.axonory.knowled
 final fun com.ifyou.axonory.knowledge/knowledgeIndex(kotlin.collections/List<com.ifyou.axonory.knowledge/KnowledgeNote>): com.ifyou.axonory.knowledge/KnowledgeIndex // com.ifyou.axonory.knowledge/knowledgeIndex|knowledgeIndex(kotlin.collections.List<com.ifyou.axonory.knowledge.KnowledgeNote>){}[0]
 final fun com.ifyou.axonory.knowledge/labelFlaw(kotlin/String, kotlin/Boolean = ...): com.ifyou.axonory.knowledge/TitleFlaw? // com.ifyou.axonory.knowledge/labelFlaw|labelFlaw(kotlin.String;kotlin.Boolean){}[0]
 final fun com.ifyou.axonory.knowledge/leadLine(kotlin/String): kotlin/String? // com.ifyou.axonory.knowledge/leadLine|leadLine(kotlin.String){}[0]
+final fun com.ifyou.axonory.knowledge/priorityOf(kotlin/String): com.ifyou.axonory.knowledge/Priority? // com.ifyou.axonory.knowledge/priorityOf|priorityOf(kotlin.String){}[0]
 final fun com.ifyou.axonory.knowledge/projectKey(kotlin/String): com.ifyou.axonory.knowledge/ProjectKey // com.ifyou.axonory.knowledge/projectKey|projectKey(kotlin.String){}[0]
 final fun com.ifyou.axonory.knowledge/validLabel(kotlin/String): kotlin/Boolean // com.ifyou.axonory.knowledge/validLabel|validLabel(kotlin.String){}[0]
 final fun com.ifyou.axonory.knowledge/validProject(kotlin/String): kotlin/Boolean // com.ifyou.axonory.knowledge/validProject|validProject(kotlin.String){}[0]

@@ -1,11 +1,12 @@
 package com.ifyou.axonory.storage
 
+import com.ifyou.axonory.knowledge.LinkIndex
+import com.ifyou.axonory.knowledge.NoteLink
 import com.ifyou.axonory.knowledge.NoteQuery
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.knowledge.Property
 import com.ifyou.axonory.knowledge.Resolution
 import com.ifyou.axonory.knowledge.TaskStatus
-import com.ifyou.axonory.knowledge.WikiLink
 import com.ifyou.axonory.sample.Example
 import com.ifyou.axonory.sample.Sample
 import com.ifyou.axonory.vault.Status
@@ -32,6 +33,7 @@ class KnowledgeTest {
     private val command = board.openTasks.first().change
     private val version = command.expected
     private val filename = "${version.noteId}.md"
+    private fun resolve(link: NoteLink) = LinkIndex(workspace.index!!, vault.store.attachments()!!).resolve(link, version.address.path)
 
     @Test fun queriesAndLinks() {
         assertEquals(4, initial.query().size)
@@ -41,10 +43,10 @@ class KnowledgeTest {
         assertEquals(listOf("сад", "task"), note.tags)
         assertEquals(Property.Scalar("open"), (note.property("custom") as Property.Mapping).values["status"])
         assertEquals("Ссылка", note.links.first().alias)
-        assertEquals(version, initial.resolve(note.links.first()).candidates.single())
-        assertEquals(Resolution.AMBIGUOUS, initial.resolve(note.links.last()).resolution)
-        assertEquals(Resolution.MISSING, initial.resolve(WikiLink("Нет", null)).resolution)
-        assertEquals("Сад/План.md", initial.resolve(WikiLink("Сад/План.md", null)).candidates.single().address.path)
+        assertEquals(version.noteId, resolve(note.links.first()).found?.id)
+        assertEquals(Resolution.AMBIGUOUS, resolve(note.links.last()).resolution)
+        assertEquals(Resolution.MISSING, resolve(NoteLink("Нет", null)).resolution)
+        assertEquals("Сад/План.md", resolve(NoteLink("Сад/План.md", null)).found?.path)
     }
 
     @Test fun openDocumentDescribesTheRegisteredTextOnly() {
@@ -217,7 +219,14 @@ class KnowledgeTest {
     @Test fun linksOfTheTextOnly() {
         for (header in listOf("up: \"[[Верх]]\"", "сломано [[Верх]]")) {
             val note = describe(version, "---\n$header\n---\n![[схема.png]] [[#Раздел]] [[Лес#Сосны|я]] [[|x]]![[a]][[Сад]]")
-            assertEquals(listOf(WikiLink("Лес", "я"), WikiLink("Сад", null)), note.links, header)
+            val expected =
+                listOf(
+                    NoteLink("схема.png", null, embed = true),
+                    NoteLink("Лес", "я"),
+                    NoteLink("a", null, embed = true),
+                    NoteLink("Сад", null),
+                )
+            assertEquals(expected, note.links, header)
         }
     }
 
@@ -263,7 +272,7 @@ class KnowledgeTest {
     @Test fun linksIgnoreUnicodeForm() {
         vault.create("Мой ёж.md".decomposed(), "")
         workspace.rebuild()
-        assertEquals(Resolution.FOUND, workspace.index!!.resolve(WikiLink("Мой ёж", null)).resolution)
+        assertEquals(Resolution.FOUND, resolve(NoteLink("Мой ёж", null)).resolution)
     }
 
     @Test fun changedNoteIsNamedAndCanBeSettled() {
@@ -302,7 +311,7 @@ class KnowledgeTest {
         assertEquals(Status.CONFLICT, workspace.execute(command).status)
         workspace.rebuild()
         assertEquals(moved, workspace.index!!.get(version.noteId)!!.version)
-        assertEquals(Resolution.FOUND, workspace.index!!.resolve(WikiLink("Новый", null)).resolution)
+        assertEquals(Resolution.FOUND, resolve(NoteLink("Новый", null)).resolution)
     }
 
     @Test fun deletedAndExternallyChanged() {

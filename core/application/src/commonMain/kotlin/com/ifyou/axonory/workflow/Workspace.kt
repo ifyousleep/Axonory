@@ -177,6 +177,81 @@ class Workspace(private val store: NoteStore) {
         return WriteResult(Status.OK, index?.get(saved.noteId)?.version ?: saved)
     }
 
+    /** What a rename or a move to another folder would write, so that every link still leads where it leads now. Nothing changes yet. */
+    fun plan(expected: Version, path: String): RenamePreview {
+        val status = rebuild()
+        if (status != Status.OK) return RenamePreview(status, problem = problem)
+        unknownLinks()?.let { return RenamePreview(Status.FAILED, problem = it) }
+        val note = currentIndex.get(expected.noteId)?.takeIf { it.version == expected } ?: return RenamePreview(Status.CONFLICT)
+        val to = Paths.document(store.identity, path)?.takeIf { validPath(path) } ?: return RenamePreview(Status.FAILED)
+        val free = store.vacant(expected, path)
+        if (free.status != Status.OK) return RenamePreview(free.status, problem = free.problem)
+        val files = store.attachments() ?: return RenamePreview(Status.FAILED)
+        return RenameCheck(currentIndex, files, note, to).plan()
+    }
+
+    /** Carries out exactly this plan, or refuses it before the first write when the vault is not the one that it was made for.
+     * The links go first and the name last: if the work stops in between, the same rename can be planned again and does the rest. */
+    fun execute(plan: RenamePlan): RenameResult {
+        refusal(plan)?.let { return it }
+        val done = mutableListOf<Relink>()
+        var note = plan.note
+        val before = currentIndex
+        fun undo(): RenamePlan? {
+            if (done.isEmpty() && note.address == plan.note.address) return null
+            val links = done.map { if (it.note.noteId == note.noteId) it.copy(note = note) else it }
+            // There is no index when the vault has become unreadable on the way.
+            val open = index?.let { newlyFound(before, it, store.attachments().orEmpty()) }.orEmpty()
+            return RenamePlan(note, plan.note.address.path, links, open)
+        }
+
+        for (step in plan.links.sortedBy { it.note.noteId == note.noteId }) {
+            val source = checkNotNull(index?.get(step.note.noteId))
+            val result = finish(store.relink(source, step.targets))
+            val why = problem
+            val links = source.relinked(step.targets).links
+            val saved = settled(result, step.note.noteId) { it.links == links }
+                ?: return RenameResult(result.status, undo = undo(), problem = why)
+            done += Relink(saved, step.targets.mapValues { source.links[it.key].target })
+            if (saved.noteId == note.noteId) note = saved
+        }
+        if (plan.path != note.address.path) {
+            val result = finish(store.move(note, plan.path))
+            val why = problem
+            note = settled(result, note.noteId) { it.path == plan.path }
+                ?: return RenameResult(result.status, undo = undo(), problem = why)
+        }
+        return RenameResult(Status.OK, note, undo())
+    }
+
+    /** An unconfirmed write may still be there. Only the notes themselves can tell. */
+    private fun settled(result: WriteResult, noteId: String, fits: (KnowledgeNote) -> Boolean): Version? =
+        result.saved ?: if (rebuild() == Status.OK) index?.get(noteId)?.takeIf(fits)?.version else null
+
+    /** A note that cannot be read may have links to anything. One that is gone has none. */
+    private fun unknownLinks() = skipped.find { it.reason == Reason.FILE_UNREADABLE }
+
+    private fun refusal(plan: RenamePlan): RenameResult? {
+        val status = rebuild()
+        if (status != Status.OK) return RenameResult(status, problem = problem)
+        unknownLinks()?.let { return RenameResult(Status.FAILED, problem = it) }
+        val touched = plan.links.map { it.note } + plan.note
+        val note = currentIndex.get(plan.note.noteId)
+        if (note == null || touched.any { currentIndex.get(it.noteId)?.version != it }) return RenameResult(Status.CONFLICT)
+        val drafts = store.drafts()
+        val files = store.attachments()
+        // The note may have had this name before, so the stricter rules for new names do not apply.
+        val to = Paths.document(store.identity, plan.path)
+        if (drafts == null || files == null || to == null) return RenameResult(Status.FAILED)
+        touched.find { it.noteId in drafts }?.let {
+            return RenameResult(Status.CONFLICT, problem = Problem(it.address.path, Reason.HAS_DRAFT))
+        }
+        val free = if (plan.path == note.path) null else store.vacant(plan.note, plan.path)
+        if (free != null && free.status != Status.OK) return RenameResult(free.status, problem = free.problem)
+        val sound = RenameCheck(currentIndex, files, note, to).keeps(plan) && touched.all(store::holds)
+        return if (sound) null else RenameResult(Status.CONFLICT)
+    }
+
     private fun validPath(path: String) = Paths.document(store.identity, path)?.let { validLabel(it.name.dropLast(3)) } == true
 
     fun execute(command: Removal): RemovalResult = when (command) {
