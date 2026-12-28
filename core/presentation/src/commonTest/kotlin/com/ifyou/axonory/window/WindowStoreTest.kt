@@ -102,6 +102,15 @@ class WindowStoreTest {
         }
     }
 
+    @Test fun filesKeepTheEntryListWhenTheSavedFolderIsGone() {
+        val window = window()
+        val projects = Place(Route.Projects)
+        window.enter(Place(Route.Folder("нет"), from = projects))
+        assertEquals(Route.Folder(""), window.place?.route)
+        window.back()
+        assertEquals(projects, window.place)
+    }
+
     @Test fun placeThatIsGoneIsLeftOut() {
         val window = window(columns = true)
         val task = window.task("Полив", "Сад")

@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -76,6 +77,13 @@ import com.ifyou.axonory.ui.common.Tone
 import com.ifyou.axonory.ui.common.container
 import com.ifyou.axonory.ui.common.content
 import com.ifyou.axonory.views.InboxRow
+
+@Composable
+internal fun CaptureButton(enabled: Boolean, start: () -> Unit) {
+    FilledTonalIconButton(start, enabled = enabled) {
+        Icon(painterResource(R.drawable.write), stringResource(R.string.vault_new_thought_cd))
+    }
+}
 
 @Composable
 internal fun CaptureScreen(editor: Editor) = Lasting(editor.inbox.thought) { form, live ->
