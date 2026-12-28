@@ -90,6 +90,28 @@ class FormStoreTest {
         assertEquals(1, window.board.taskCount)
     }
 
+    @Test fun projectCannotReplaceAnExistingFileOrBypassADuplicateTitle() {
+        for (columns in listOf(true, false)) {
+            open(columns) { note("Пруд.md", "Старый текст") }
+            propose(FormKind.Project, "Пруд")
+            assertEquals(PathFlaw.TAKEN, Filling(window.state, form).flaws.file)
+            submit()
+            assertEquals("Старый текст", window.vault.read("Пруд.md").document?.body)
+            edit { copy(custom = "Ещё.md", title = " дом ") }
+            assertEquals(TitleFlaw.PROJECT_EXISTS, Filling(window.state, form).flaws.title)
+            submit()
+            assertFalse(ready)
+            edit { copy(title = "Река") }
+            assertTrue(ready)
+            assertEquals("Ещё.md", form.target)
+            send(FormIntent.Close)
+            assertNull(forms.state.form)
+            assertNull(window.vault.read("Ещё.md").document)
+            propose(FormKind.Project, "Река")
+            assertEquals("Река.md", form.target)
+        }
+    }
+
     @Test fun pathTakenBehindTheFormKeepsTheWindow() {
         for (columns in listOf(true, false)) {
             open(columns)

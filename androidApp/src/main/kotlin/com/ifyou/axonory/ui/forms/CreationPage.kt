@@ -91,15 +91,12 @@ internal fun CreationPage(
     val made = filling.made
     val flaws = filling.flaws
     val enabled = !busy && made == null
-    val project = form.kind == FormKind.Project
+    val isProject = form.kind == FormKind.Project
     val titleFocus = remember(form.id) { FocusRequester() }
     var advanced by rememberSaveable(form.id) { mutableStateOf(form.custom != null) }
     val conflict = flaws.file != null || flaws.title != null || refused.isNotEmpty()
-    LaunchedEffect(form.id) {
-        if (project && enabled && writable) titleFocus.requestFocus()
-    }
     LaunchedEffect(form.id, conflict) {
-        if (project && conflict) advanced = true
+        if (isProject && conflict) advanced = true
     }
     var choose by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
@@ -148,6 +145,9 @@ internal fun CreationPage(
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        LaunchedEffect(form.id) {
+            if (isProject && enabled && writable) titleFocus.requestFocus()
+        }
         val compact = maxHeight < 250.dp
         Column(if (compact) Modifier.fillMaxSize().aboveBar() else Modifier.fillMaxSize()) {
             if (!compact) {
@@ -215,7 +215,7 @@ internal fun CreationPage(
                         actions.edit { it.copy(priority = Priority.entries[index]) }
                     }
                 }
-                if (project) {
+                if (isProject) {
                     val description = stringResource(if (advanced) R.string.backlog_expanded else R.string.backlog_collapsed)
                     TextButton(
                         { advanced = !advanced },
@@ -223,7 +223,7 @@ internal fun CreationPage(
                         enabled = enabled,
                     ) { Text(stringResource(R.string.form_advanced)) }
                 }
-                if (!project || advanced) {
+                if (!isProject || advanced) {
                     Field(
                         form.name,
                         { text -> actions.edit { it.copy(custom = text) } },

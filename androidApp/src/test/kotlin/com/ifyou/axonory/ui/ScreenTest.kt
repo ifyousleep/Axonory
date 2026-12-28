@@ -2,6 +2,7 @@ package com.ifyou.axonory.ui
 
 import android.text.InputType
 import android.view.View
+import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
 import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedDispatcher
@@ -197,6 +198,7 @@ class ScreenTest {
         rule.onNodeWithText("Path from root").assertDoesNotExist()
         rule.onNodeWithText("Name").assertIsFocused().performTextInput("Forest")
         rule.onNodeWithText("Create project").assertIsNotEnabled()
+        rule.onNodeWithText("A project with this name already exists").assertExists()
         val path = rule.onNodeWithText("Path from root")
         path.performScrollTo().assertIsDisplayed().assertTextContains("Forest.md")
         path.performTextClearance()
@@ -890,6 +892,31 @@ class ScreenTest {
         }
         rule.mainClock.autoAdvance = true
         settle()
+    }
+
+    @Test fun compactConflictOpensActionsWithOneTapWhileTyping() {
+        openExample()
+        val store = editor.session.storage as WorkingBrowser
+        store.vault.create("Conflict.md", "Original")
+        resize(411, 230)
+        rule.runOnIdle { editor.navigator.open("Conflict.md") }
+        settle()
+        val id = editor.notes.document!!.version!!.noteId
+        val file = folder.root.walkTopDown().single { it.name == "$id.md" }
+        val field = rule.onNode(hasSetTextAction())
+        field.performTextInput("Mine")
+        settle()
+        file.writeText("External")
+        rule.runOnIdle { editor.notes.save() }
+        settle()
+        field.performClick().assertIsFocused()
+        rule.runOnIdle {
+            view.dispatchApplyWindowInsets(WindowInsets.Builder().setVisible(WindowInsets.Type.ime(), true).build())
+        }
+        tap("What to do")
+        rule.onNodeWithText("Save my text separately").assertExists()
+        assertTrue(editor.notes.draft.text.contains("Mine"))
+        assertEquals("External", file.readText())
     }
 
     @Test fun noteKeepsItsTitleAndTextWhileItGoesAway() {
