@@ -159,7 +159,9 @@ object StoreContract {
         restart("a deletion")
         same(listOf(task), bin().map { it.noteId }, "the trash after a restart")
 
-        store.create(other, "чай.md", NewNote.Thought("на месте")).ok("a note at a free path")
+        val unranked = store.create(other, "чай.md", NewNote.Task("На месте", "Дом: 'ёж' # 1", null)).ok("an unranked task")
+        same(TaskStatus.OPEN, unranked.status, "a task without priority")
+        same(false, "priority" in unranked.properties, "an omitted priority")
         val back = store.restore(bin().single()).ok("a restoration")
         check(back.path != "Чай.md") { "a restored note must not take the path of another" }
         same(listOf(task, "Чай: готов", TaskStatus.DONE), listOf(back.version.noteId, back.title, back.status), "a restoration")
@@ -173,6 +175,7 @@ object StoreContract {
         same(emptyList<Version>(), bin(), "the trash after a purge")
         same(setOf(home, thought, other), all().keys, "notes after a purge")
         restart("a purge")
+        same(unranked.properties, all().getValue(other).properties, "an unranked task after a restart")
 
         // A note of a project is not in the Inbox and keeps its words when the project changes.
         val fifth = "00000005-0000-4000-8000-000000000000"
