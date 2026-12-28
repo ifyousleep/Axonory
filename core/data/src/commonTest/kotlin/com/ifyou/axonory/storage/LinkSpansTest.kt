@@ -48,6 +48,43 @@ class LinkSpansTest {
         }
     }
 
+    @Test fun literalTextHasNoLinks() {
+        val cases = listOf(
+            // Escaped brackets.
+            "\\[[x]]", "[\\[x]]", "[[x\\]]", "[[x]\\]", "!\\[[x]]", "\\\\\\[[x]]", "!\\[x](x)",
+            // Code with an indent, also in quotes and items.
+            "    [[x]] [x](x)", "\t[[x]]", " \t[[x]]", "текст\n\n    [[x]]\n\n\n    [[x]]", "# Имя\n    [[x]]", "---\n    [[x]]",
+            "Имя\n===\n    [[x]]", "```\n```\n    [[x]]", ">     [[x]]", ">\t\t[[x]]", "- пункт\n\n      [[x]]", "-     [[x]]",
+            "1. пункт\n\n       [[x]]", "- а\n  - б\n\n        [[x]]", "    [[x]]\n    `[[x]]", "- а\n\nтекст\n\n    [[x]]",
+            "-\n\n    [[x]]",
+            // Comments over lines and in the middle of one, open to the end of the text.
+            "<!-- [[x]] [x](x) -->", "<!--\n[[x]]\n\n[[x]]\n-->", "я <!-- [[x]] --> я", "я <!-- я\n[[x]] --> я", "<!-- [[x]]\n\n[[x]]",
+            "  <!-- [[x]] -->", "> <!-- [[x]]\n> [[x]] -->", "- <!-- [[x]]\n\n  [[x]] -->", "<!-- `\n[[x]] -->", "<!-- ```\n[[x]] -->",
+            // A part of the link is enough.
+            "[x](<!-- x) --> x", "[x `](x)`", "[<!--](x)-->", "[[x<!--]] -->", "[[x`]]`",
+            // An open bracket in another item does not make the escaped one a name.
+            "- [ а\n- \\[x](x)", "[ а\n# \\[x](x)",
+        )
+        for (text in cases + cases.map { it.replace("\n", "\r\n") }) assertEquals(emptyList(), links(text), text)
+        for (text in cases) assertEquals(emptyList(), links("---\ntitle: x\n---\n$text"), text)
+    }
+
+    @Test fun textThatIsNotLiteralKeepsItsLinks() {
+        val cases = listOf(
+            "\\\\[[Сад]]", "я\\![[Сад]]", "[x] [[Сад]]",
+            // An indent goes on with a paragraph, or belongs to a list.
+            "   [[Сад]]", "текст\n    [[Сад]]", "- пункт\n    [[Сад]]", "- пункт\n\n    [[Сад]]", "- а\n    - б\n        - [[Сад]]",
+            "1. а\n\n    - б\n\n        [[Сад]]", "10. а\n\n    [[Сад]]", "- а\n\t- [[Сад]]", "> - а\n>     - [[Сад]]", "> а\n    [[Сад]]",
+            "- [ ] а\n\t[[Сад]]", "[^1]: а\n\n    [[Сад]]", "    код\n[[Сад]]", "    код\n\n[[Сад]]", "*\t[[Сад]]", "-\n    [[Сад]]",
+            "> а\n====\n    [[Сад]]", "===\n    [[Сад]]",
+            // A comment ends, or never begins.
+            "<!-- [[x]] --> [[Сад]]", "<!--\n[[x]]\n--> [[Сад]]", "<!--> [[Сад]] -->", "\\<!-- [[Сад]] -->", "`<!--` [[Сад]] -->",
+            "я <!-- я\n\n[[Сад]] -->", "<!-- ` --> [[Сад]] `", "<!-- ``` -->\n[[Сад]]", "```\n<!--\n```\n[[Сад]]", "    <!--\n\n[[Сад]]",
+            "> <!-- [[x]]\n\n[[Сад]]", "<! -- [[Сад]] -->", "<!- [[Сад]] -->",
+        )
+        for (text in cases + cases.map { it.replace("\n", "\r\n") }) assertEquals(listOf(NoteLink("Сад", null)), links(text), text)
+    }
+
     @Test fun aliasInATableIsEscaped() {
         assertEquals(listOf(NoteLink("Лес", "я"), NoteLink("Сад", "б")), links("| [[Лес\\|я]] | [[Сад#Лук\\|б]] |"))
     }

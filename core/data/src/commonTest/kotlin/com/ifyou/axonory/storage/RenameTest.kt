@@ -291,6 +291,32 @@ class RenameTest {
         assertNotEquals(Status.OK, folder.ws.execute(RenamePlan(note, to, emptyList())).status)
     }
 
+    /** Code, comments and escaped brackets say the old name on purpose. Between them stand links that have to follow. */
+    @Test fun textThatOnlyLooksLikeALinkStays() = each {
+        fun body(name: String, path: String) = "\uFEFF---\r\nзаметка: \"[[Полив]]\" # как есть\r\n---\r\n" +
+            "\\[[Полив]] [\\[Полив]] \\[п](Полив.md) [[Полив]\\] [[$name]] \\![[$name]]\r\n\r\n" +
+            "    [[Полив]] [п](Полив.md)\r\n\r\n\t![[Полив]]  \r\nабзац\r\n    [[$name|в абзаце]]\r\n\r\n" +
+            "<!-- [[Полив]]\r\n\r\n[п](Полив.md) --> [[$name|за ним]] <!-- ![[Полив]] --> [п]($path)\r\n\r\n" +
+            "- пункт\r\n    - [[$name|вложенный]]\r\n\r\n          [[Полив]]\r\n\r\n> [п]($path)\r\n>\r\n>     [[Полив]]\r\n\r\n" +
+            "```\n<!-- [[Полив]]\n```\n[[$name|после кода]] `<!--` [[$name]]\r\n<!-- [[Полив]]\n\n[п](Полив.md) [[Полив]]"
+        val body = body("Полив", "Полив.md")
+        assertEquals(Status.OK, vault.create("Лес/Буквы.md", body).status)
+        ws.rebuild()
+        val ways = ways()
+        val note = version("Лес/Буквы.md")
+        val plan = plan(from, to)
+        assertEquals(9, plan.links.single { it.note.noteId == note.noteId }.targets.size)
+        val done = ws.execute(plan)
+        assertEquals(Status.OK, done.status)
+        assertEquals(expected + ("Лес/Буквы.md" to body("Вода и свет", "../Сад/Вода%20и%20свет.md")), texts())
+        assertEquals(ways, ways())
+        assertEquals(Status.OK, ws.execute(done.undo!!).status)
+        // The same bytes, not only the same signs.
+        assertEquals(body.encodeToByteArray().toList(), text("Лес/Буквы.md").encodeToByteArray().toList())
+        assertEquals(notes + ("Лес/Буквы.md" to body), texts())
+        assertEquals(ways, ways())
+    }
+
     @Test fun backlinksComeFromTheFilesAlone() {
         val disk = ScaleTest.Stamped(WorkingTest.Disk(visible = true).also { WorkingVault(it).initialize(Forest) })
         fun backlinks(ws: Workspace, store: WorkingVault): Map<String, List<String>> {
@@ -315,7 +341,7 @@ class RenameTest {
         val now = backlinks(ws, vault)
         assertEquals(listOf("Журнал.md", "Лес/План.md"), now["Сад/Лук.md"])
         val copy = checkNotNull(disk.copy)
-        for (kept in listOf(copy, null, "", copy.dropLast(3), copy.replaceFirst("SBK4", "SBK3"), copy.replaceFirst("Лук", "Нет"))) {
+        for (kept in listOf(copy, null, "", copy.dropLast(3), copy.replaceFirst("SBK5", "SBK4"), copy.replaceFirst("Лук", "Нет"))) {
             disk.copy = kept
             assertEquals(now, restarted())
         }

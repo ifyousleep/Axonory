@@ -12,26 +12,37 @@ private val wiki = Regex("""\[\[([^\[\]\r\n]+)]]""")
 /** Another program opens these. */
 private val external = Regex("""[A-Za-z][A-Za-z0-9+.-]*:|//""")
 
+/** An item or a heading begins in this line, so the name of a link does not go on in it. */
+private val another = Regex("""[ \t>]*([-*+]|\d{1,9}[.)]|#{1,6})[ \t]""")
+
 /** A link and the place of its target in the source. */
 internal class LinkSpan(val link: NoteLink, val place: IntRange)
 
-/** Links of the text to files of the vault, in their order. Code has none, and neither has a link to a heading of the same note. */
+/** Links of the text to files of the vault, in their order. Code, comments and escaped brackets are only text,
+ * and a link to a heading of the same note leads to no file. */
 internal fun linkSpans(source: String, start: Int): List<LinkSpan> {
+    var middle = source.indexOf("](", start)
+    var open = source.indexOf("[[", start)
+    if (middle < 0 && open < 0) return emptyList()
+    val literal = literalText(source, start)
     val found = mutableListOf<LinkSpan>()
-    wiki.findAll(source, start).mapNotNullTo(found) { wikiSpan(it, source.embeds(start, it.range.first)) }
-    var at = source.indexOf("](", start)
-    while (at >= 0) {
-        markdownSpan(source, start, at)?.let(found::add)
-        at = source.indexOf("](", at + 2)
+    while (open >= 0) {
+        val match = wiki.matchAt(source, open)
+        if (match != null && open !in literal && match.range.last !in literal) wikiSpan(source, start, match)?.let(found::add)
+        open = source.indexOf("[[", if (match == null) open + 1 else match.range.last + 1)
     }
-    if (found.isEmpty()) return found
-    val ignored = codeRanges(source, start)
-    return found.filter { span -> ignored.none { span.place.first in it } }.sortedBy { it.place.first }
+    while (middle >= 0) {
+        if (middle !in literal) markdownSpan(source, start, middle, literal)?.let(found::add)
+        middle = source.indexOf("](", middle + 2)
+    }
+    return found.sortedBy { it.place.first }
 }
 
-private fun String.embeds(start: Int, open: Int) = open > start && this[open - 1] == '!'
+private fun String.embeds(start: Int, open: Int) = open > start && this[open - 1] == '!' && !escaped(open - 1)
 
-private fun wikiSpan(match: MatchResult, embed: Boolean): LinkSpan? {
+private fun wikiSpan(source: String, start: Int, match: MatchResult): LinkSpan? {
+    if (source.escaped(match.range.first) || source.escaped(match.range.last - 1)) return null
+    val embed = source.embeds(start, match.range.first)
     val raw = match.groupValues[1]
     // In a table the sign in front of an alias is escaped.
     val said = raw.substringBefore('|').let { if ('|' in raw) it.removeSuffix("\\") else it }.substringBefore('#')
@@ -43,7 +54,7 @@ private fun wikiSpan(match: MatchResult, embed: Boolean): LinkSpan? {
 }
 
 /** Middle is where the name ends and the target begins. Everything that is not finished in its line is only text. */
-private fun markdownSpan(source: String, start: Int, middle: Int): LinkSpan? {
+private fun markdownSpan(source: String, start: Int, middle: Int, literal: LiteralText): LinkSpan? {
     var first = source.skipBlanks(middle + 2)
     val angle = source.getOrNull(first) == '<'
     if (angle) first++
@@ -51,7 +62,7 @@ private fun markdownSpan(source: String, start: Int, middle: Int): LinkSpan? {
     if (end <= first || !source.closes(if (angle) end + 1 else end)) return null
     val target = source.substring(first, end).substringBefore('#')
     if (target.isEmpty() || external.matchesAt(target, 0)) return null
-    val open = source.nameStart(start, middle) ?: return null
+    val open = source.nameStart(start, middle, literal) ?: return null
     val alias = source.substring(open + 1, middle).trim().ifEmpty { null }
     return LinkSpan(NoteLink(target, alias, LinkForm.MARKDOWN, source.embeds(start, open)), first until first + target.length)
 }
@@ -68,13 +79,16 @@ private fun String.skipBlanks(from: Int): Int {
     return i
 }
 
-private fun String.nameStart(start: Int, end: Int): Int? {
+/** Whether a blank line, an item or a heading keeps a name from going on over this line break. */
+private fun String.endsBlock(start: Int, at: Int) = (at > start && this[at - 1] in "\r\n") || another.matchesAt(this, at + 1)
+
+private fun String.nameStart(start: Int, end: Int, literal: LiteralText): Int? {
     if (escaped(end)) return null
     var depth = 0
     for (i in end downTo maxOf(start, end - MAX_NAME)) {
         val sign = this[i]
-        if (sign == '\n' && i > start && this[i - 1] in "\r\n") return null
-        if (sign !in "[]" || escaped(i)) continue
+        if (sign == '\n' && endsBlock(start, i)) return null
+        if (sign !in "[]" || escaped(i) || i in literal) continue
         depth += if (sign == ']') 1 else -1
         if (depth == 0) return i
     }
