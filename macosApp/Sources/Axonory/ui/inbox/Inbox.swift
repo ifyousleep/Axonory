@@ -132,7 +132,12 @@ struct ReviewCard: View {
                 Divider()
                 ChoiceRow(title: localized("Priority"), values: priorities, value: review.priority, submit: submit) {
                     Picker("Priority", selection: review.priority) {
-                        Text("None").tag(Priority?.none)
+                        // Without a choice an entry keeps the priority that it has.
+                        if row.keepsPriority {
+                            Text(verbatim: "—").accessibilityLabel("Unchanged").tag(Priority?.none)
+                        } else {
+                            Text("None").tag(Priority?.none)
+                        }
                         ForEach([Priority.high, .medium, .low], id: \.token) { Text($0.token).tag(Priority?.some($0)) }
                     }.pickerStyle(.segmented)
                 }

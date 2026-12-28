@@ -315,8 +315,10 @@ internal fun ReviewPage(
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    // Without a choice an entry keeps the priority that it has, so "None" would be wrong there.
+                    val unset = if (row.keepsPriority) "—" else stringResource(R.string.priority_none_short)
                     Options(
-                        listOf(stringResource(R.string.priority_none_short)) + Priority.entries.map { it.token },
+                        listOf(unset) + Priority.entries.map { it.token },
                         (review.priority?.ordinal ?: -1) + 1,
                         enabled,
                     ) { index ->

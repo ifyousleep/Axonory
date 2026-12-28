@@ -19,7 +19,9 @@ import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -30,6 +32,7 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -56,7 +59,7 @@ public fun Field(
     isError: Boolean = false,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
-): Unit = FieldFrame(isError) { frame, source, shape, colors ->
+): Unit = FieldFrame(hint, isError) { frame, supporting, source, shape, colors ->
     TextField(
         value,
         onValueChange,
@@ -64,7 +67,7 @@ public fun Field(
         enabled = enabled,
         readOnly = readOnly,
         label = { Text(label) },
-        supportingText = hint?.let { { Hint(it, isError) } },
+        supportingText = supporting,
         isError = isError,
         keyboardOptions = keyboardOptions,
         keyboardActions = keyboardActions,
@@ -88,7 +91,7 @@ public fun Field(
     isError: Boolean = false,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
-): Unit = FieldFrame(isError) { frame, source, shape, colors ->
+): Unit = FieldFrame(hint, isError) { frame, supporting, source, shape, colors ->
     TextField(
         value,
         onValueChange,
@@ -96,7 +99,7 @@ public fun Field(
         enabled = enabled,
         readOnly = readOnly,
         label = { Text(label) },
-        supportingText = hint?.let { { Hint(it, isError) } },
+        supportingText = supporting,
         isError = isError,
         keyboardOptions = keyboardOptions,
         keyboardActions = keyboardActions,
@@ -108,12 +111,16 @@ public fun Field(
 }
 
 @Composable
-private fun Hint(text: String, isError: Boolean) =
-    Text(text, if (isError) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier)
+private fun Hint(text: String, isError: Boolean, modifier: Modifier) =
+    Text(text, if (isError) modifier.semantics { liveRegion = LiveRegionMode.Polite } else modifier)
 
 /** What both fields share: the fill without a line under it, and the ring around it. */
 @Composable
-private fun FieldFrame(isError: Boolean, content: @Composable (Modifier, MutableInteractionSource, Shape, TextFieldColors) -> Unit) {
+private fun FieldFrame(
+    hint: String?,
+    isError: Boolean,
+    content: @Composable (Modifier, (@Composable () -> Unit)?, MutableInteractionSource, Shape, TextFieldColors) -> Unit,
+) {
     val shape = MaterialTheme.shapes.medium
     val fill = MaterialTheme.colorScheme.surfaceContainerLow
     val source = remember { MutableInteractionSource() }
@@ -133,21 +140,29 @@ private fun FieldFrame(isError: Boolean, content: @Composable (Modifier, Mutable
         disabledIndicatorColor = Color.Transparent,
         errorIndicatorColor = Color.Transparent,
     )
-    content(Modifier.fieldRing(ring, shape), source, shape, colors)
+    var hintHeight by remember { mutableIntStateOf(0) }
+    val supporting: (@Composable () -> Unit)? = hint?.let {
+        { Hint(it, isError, Modifier.onSizeChanged { size -> hintHeight = size.height }) }
+    }
+    content(Modifier.fieldRing(ring, shape) { if (hint == null) 0 else hintHeight }, supporting, source, shape, colors)
 }
 
-/** The hint lies below the fill and outside the ring, so the ring is as high as the field without it. */
-private fun Modifier.fieldRing(color: Color, shape: Shape) = drawWithContent {
+/** The hint lies below the fill and outside the ring. The fill grows with the letters, so the ring is as high as all but the hint. */
+private fun Modifier.fieldRing(color: Color, shape: Shape, hintHeight: () -> Int) = drawWithContent {
     drawContent()
     if (color.isSpecified && color != Color.Transparent) {
         val width = 2.dp.toPx()
-        val height = minOf(size.height, TextFieldDefaults.MinHeight.toPx())
+        val hint = hintHeight()
+        val height = size.height - if (hint == 0) 0f else hint + HINT_GAP.toPx()
         val inner = Size(size.width - width, height - width)
         translate(width / 2, width / 2) {
             drawOutline(shape.createOutline(inner, layoutDirection, this), color, style = Stroke(width))
         }
     }
 }
+
+/** What Material leaves between a field and its hint. */
+private val HINT_GAP = 4.dp
 
 /** A field whose value is chosen elsewhere: in a sheet or on another page. */
 @Composable

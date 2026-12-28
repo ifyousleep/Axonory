@@ -16,6 +16,7 @@ import com.ifyou.axonory.views.Backlog
 import com.ifyou.axonory.views.BoardController
 import com.ifyou.axonory.views.BoardReply
 import com.ifyou.axonory.views.BoardResult
+import com.ifyou.axonory.views.InboxRow
 import com.ifyou.axonory.views.Obstacle
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -111,6 +112,20 @@ class ScenarioTest {
         assertTrue(board.keepThoughtDraft(cmd))
         store.create(cmd.noteId, "Inbox-${cmd.noteId}.md", NewNote.Thought(cmd.text))
         assertEquals(null, board.thoughtDraft())
+    }
+
+    @Test fun triageWithoutAChoiceKeepsThePriorityOfTheEntry() {
+        val home = project("Дом")
+        val plain = ws.execute(Capture(store.identity, "Купить лампу")).saved!!
+        assertFalse(InboxRow(note(plain.noteId)).keepsPriority)
+        val urgent = note(plain.noteId).run {
+            KnowledgeNote(version, properties + ("priority" to Property.Scalar("P1")), invalidHeader, links, inboxPreview, lead)
+        }
+        store.notes[plain.noteId] = urgent
+        assertTrue(InboxRow(urgent).keepsPriority)
+        // The index of the first workspace has been read before the edit.
+        val saved = Workspace(store).execute(Triage(plain, home, Classification.TASK, "Лампа")).saved!!
+        assertEquals(Priority.HIGH, note(saved.noteId).priority)
     }
 
     @Test fun filedThoughtGetsAReadableNameAndKeepsItsId() {

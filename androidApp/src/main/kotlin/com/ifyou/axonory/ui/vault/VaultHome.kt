@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -119,7 +120,8 @@ internal fun VaultHome(
                 MessageBanner(editor.message)
                 UnsavedNotice(editor.session.unsaved, enabled, editor.navigator::openText)
             }
-            Box(Modifier.weight(1f)) {
+            BoxWithConstraints(Modifier.weight(1f)) {
+                val form = areaBarForm(maxWidth, LocalDensity.current.fontScale)
                 val activeFolder = if (area == Area.FILES) editor.session.folder else ""
                 AnimatedContent(
                     targetState = area to activeFolder,
@@ -132,12 +134,12 @@ internal fun VaultHome(
                 }
                 val action = if (managed) areaAction(editor, area) else null
                 if (bar) {
-                    AreaBar(area, editor.session.board?.inbox?.size ?: 0, enabled, editor.navigator::turn, action)
+                    AreaBar(area, editor.session.board?.inbox?.size ?: 0, enabled, form, editor.navigator::turn, action)
                 } else if (action != null) {
                     CreateFab(action.label, action.icon, action.run)
                 }
-                // In large letters the bar is higher.
-                PageInboxNotices(editor, above = if (bar && LocalDensity.current.fontScale > 1.3f) BEHIND_FAB else 84.dp)
+                // With the names under the icons the bar is higher.
+                PageInboxNotices(editor, above = if (bar && form == AreaBarForm.STACKED) BEHIND_FAB else 84.dp)
             }
         }
     }

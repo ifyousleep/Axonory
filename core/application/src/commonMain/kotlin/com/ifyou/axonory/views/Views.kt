@@ -49,6 +49,9 @@ class InboxRow(note: KnowledgeNote) {
 
     /** The title that somebody has already given to it. */
     val title = note.title
+
+    /** Triage without a choice keeps the priority that the entry has. */
+    val keepsPriority = note.priority != null
 }
 
 /** Notes of a project that lie in one folder, by what they call themselves. */

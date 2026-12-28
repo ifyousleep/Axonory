@@ -14,6 +14,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -23,6 +24,7 @@ import com.ifyou.axonory.R
 import com.ifyou.axonory.ResourceAppStrings
 import com.ifyou.axonory.cards.Level
 import com.ifyou.axonory.cards.PendingCard
+import com.ifyou.axonory.designsystem.Field
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.files.AppearancePreferences
 import com.ifyou.axonory.forms.FormKind
@@ -77,6 +79,7 @@ import com.ifyou.axonory.ui.vault.NewVaultScreen
 import com.ifyou.axonory.ui.vault.ProjectsPage
 import com.ifyou.axonory.ui.vault.Welcome
 import com.ifyou.axonory.ui.vault.WelcomeActions
+import com.ifyou.axonory.ui.vault.areaBarForm
 import com.ifyou.axonory.vault.Item
 import com.ifyou.axonory.window.Altered
 import com.ifyou.axonory.window.Area
@@ -109,7 +112,8 @@ fun FirstStepPreview() = PreviewPage { InboxPage(Samples.empty, null, enabled = 
 fun InboxPreview() = PreviewPage {
     Box {
         InboxPage(Samples.forest, null, enabled = true, AreaActions())
-        AreaBar(Area.INBOX, Samples.forest.inbox.size, enabled = true, turn = {}, AreaAction("Write", R.drawable.capture) {})
+        AreaBar(Area.INBOX, Samples.forest.inbox.size, enabled = true, areaBarForm(411.dp, LocalDensity.current.fontScale), {
+        }, AreaAction("Write", R.drawable.capture) {})
     }
 }
 
@@ -119,7 +123,8 @@ fun InboxPreview() = PreviewPage {
 fun ProjectsPreview() = PreviewPage {
     Box {
         ProjectsPage(Samples.forest, enabled = true, AreaActions())
-        AreaBar(Area.PROJECTS, Samples.forest.inbox.size, enabled = true, turn = {}, AreaAction("Project", R.drawable.plus) {})
+        AreaBar(Area.PROJECTS, Samples.forest.inbox.size, enabled = true, areaBarForm(411.dp, LocalDensity.current.fontScale), {
+        }, AreaAction("Project", R.drawable.plus) {})
     }
 }
 
@@ -379,6 +384,7 @@ fun ComponentsPreview() = PreviewPage {
             PriorityBadge(null, "no priority")
             StatusPill("Draft saved", iconRes = R.drawable.write)
         }
+        Field("Call: the nursery", {}, "File name", inset, hint = "The name has a symbol that files cannot have", isError = true)
         EmptyState(R.drawable.inbox, "Everything is triaged", subtitle = "Capture a new thought here.")
     }
 }

@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -31,13 +33,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Space
@@ -77,83 +79,99 @@ internal fun AreaRail(area: Area, enabled: Boolean, turn: (Area) -> Unit) = Navi
 /** What can be added to an area first. */
 internal class AreaAction(val label: String, val icon: Int, val run: () -> Unit)
 
+/** Where a tab puts its name and the count: in one row, with the count on the icon, or with the name under the icon as well. */
+internal enum class AreaBarForm { ROW, COUNT_ON_ICON, STACKED }
+
+/** Large letters need more of the [width], so it is measured in them. */
+internal fun areaBarForm(width: Dp, fontScale: Float): AreaBarForm = when {
+    fontScale > 1.3f || width / fontScale < 300.dp -> AreaBarForm.STACKED
+    width / fontScale < 400.dp -> AreaBarForm.COUNT_ON_ICON
+    else -> AreaBarForm.ROW
+}
+
 /** The areas of the vault in a narrow window, within reach of a thumb. The list goes on under them. */
 @Composable
-internal fun BoxScope.AreaBar(area: Area, waiting: Int, enabled: Boolean, turn: (Area) -> Unit, action: AreaAction?) = Row(
-    Modifier.align(Alignment.BottomCenter).aboveBar().padding(Space.l).widthIn(max = 480.dp).fillMaxWidth(),
-    Arrangement.spacedBy(Space.m),
-    Alignment.CenterVertically,
-) {
-    Surface(
-        Modifier.weight(1f),
-        RoundedCornerShape(BAR / 2),
-        MaterialTheme.colorScheme.surfaceBright,
-        shadowElevation = FLOATING,
+internal fun BoxScope.AreaBar(area: Area, waiting: Int, enabled: Boolean, form: AreaBarForm, turn: (Area) -> Unit, action: AreaAction?) =
+    Row(
+        Modifier.align(Alignment.BottomCenter).aboveBar().padding(Space.l).widthIn(max = 480.dp).fillMaxWidth(),
+        Arrangement.spacedBy(Space.m),
+        Alignment.CenterVertically,
     ) {
-        Row(Modifier.height(IntrinsicSize.Min).padding(6.dp).selectableGroup(), Arrangement.spacedBy(Space.xs)) {
-            tabs.forEach { tab ->
-                AreaTab(
-                    tab,
-                    area == tab,
-                    waiting.takeIf {
-                        tab == Area.INBOX
-                    } ?: 0,
-                    enabled,
-                    Modifier.weight(1f).fillMaxHeight(),
-                ) { turn(tab) }
+        Surface(
+            Modifier.weight(1f),
+            RoundedCornerShape(BAR / 2),
+            MaterialTheme.colorScheme.surfaceBright,
+            shadowElevation = FLOATING,
+        ) {
+            Row(Modifier.height(IntrinsicSize.Min).padding(6.dp).selectableGroup(), Arrangement.spacedBy(Space.xs)) {
+                tabs.forEach { tab ->
+                    // The open Inbox shows its rows, and its summary counts them.
+                    val count = if (tab == Area.INBOX && area != tab) waiting else 0
+                    AreaTab(tab, area == tab, count, enabled, form, Modifier.weight(1f).fillMaxHeight()) { turn(tab) }
+                }
             }
         }
+        if (action != null) {
+            FloatingActionButton(
+                action.run,
+                Modifier.size(BAR),
+                MaterialTheme.shapes.large,
+                MaterialTheme.colorScheme.primary,
+                MaterialTheme.colorScheme.onPrimary,
+            ) { Icon(painterResource(action.icon), action.label, Modifier.size(26.dp)) }
+        }
     }
-    if (action != null) {
-        FloatingActionButton(
-            action.run,
-            Modifier.size(BAR),
-            MaterialTheme.shapes.large,
-            MaterialTheme.colorScheme.primary,
-            MaterialTheme.colorScheme.onPrimary,
-        ) { Icon(painterResource(action.icon), action.label, Modifier.size(26.dp)) }
-    }
-}
 
 private val BAR = 64.dp
 private val FLOATING = 6.dp
 
 @Composable
-private fun AreaTab(area: Area, chosen: Boolean, waiting: Int, enabled: Boolean, modifier: Modifier, turn: () -> Unit) = Surface(
-    chosen,
-    turn,
-    modifier.heightIn(min = 52.dp).semantics { role = Role.Tab },
-    enabled,
-    RoundedCornerShape(26.dp),
-    if (chosen) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-    with(MaterialTheme.colorScheme) { if (chosen) onSecondaryContainer else onSurfaceVariant },
-) {
-    val title = @Composable {
-        Text(stringResource(area.titleRes), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-    }
-    if (LocalDensity.current.fontScale > 1.3f) {
-        Column(Modifier.padding(vertical = Space.s), Arrangement.Center, Alignment.CenterHorizontally) {
-            AreaIcon(area)
-            title()
+private fun AreaTab(area: Area, chosen: Boolean, waiting: Int, enabled: Boolean, form: AreaBarForm, modifier: Modifier, turn: () -> Unit) =
+    Surface(
+        chosen,
+        turn,
+        modifier.heightIn(min = 52.dp).semantics { role = Role.Tab },
+        enabled,
+        RoundedCornerShape(26.dp),
+        if (chosen) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+        with(MaterialTheme.colorScheme) { if (chosen) onSecondaryContainer else onSurfaceVariant },
+    ) {
+        val title = @Composable {
+            Text(stringResource(area.titleRes), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall, maxLines = 1)
         }
-    } else {
-        Row(
-            Modifier.padding(horizontal = Space.s),
-            Arrangement.spacedBy(Space.s, Alignment.CenterHorizontally),
-            Alignment.CenterVertically,
-        ) {
-            AreaIcon(area)
-            title()
-            // The open Inbox shows its rows, and its summary counts them.
-            if (waiting > 0 && !chosen) {
-                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                    Text(
-                        waiting.toString(),
-                        Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
+        val icon = @Composable {
+            if (waiting == 0 || form == AreaBarForm.ROW) {
+                AreaIcon(area)
+            } else {
+                BadgedBox({
+                    Badge(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
+                        Text(waiting.toString())
+                    }
+                }) { AreaIcon(area) }
+            }
+        }
+        if (form == AreaBarForm.STACKED) {
+            Column(Modifier.padding(vertical = Space.s), Arrangement.Center, Alignment.CenterHorizontally) {
+                icon()
+                title()
+            }
+        } else {
+            Row(
+                Modifier.padding(horizontal = Space.s),
+                Arrangement.spacedBy(Space.s, Alignment.CenterHorizontally),
+                Alignment.CenterVertically,
+            ) {
+                icon()
+                title()
+                if (waiting > 0 && form == AreaBarForm.ROW) {
+                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                        Text(
+                            waiting.toString(),
+                            Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
                 }
             }
         }
     }
-}
