@@ -7,9 +7,11 @@ import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
@@ -22,12 +24,15 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.WindowSize
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -54,6 +59,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.TestAppStrings
 import com.ifyou.axonory.designsystem.AxonoryTheme
@@ -87,6 +93,7 @@ class ScreenTest {
 
     @get:Rule val rule = createComposeRule()
     private val threads = Threads()
+    private var window by mutableStateOf<DpSize?>(null)
     private var scale by mutableFloatStateOf(1f)
     private lateinit var view: View
     private lateinit var input: InputModeManager
@@ -110,7 +117,9 @@ class ScreenTest {
             input = LocalInputModeManager.current
             back = requireNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
-                AxonoryTheme { Surface { VaultScreen(editor) } }
+                val screen: @Composable () -> Unit = { AxonoryTheme { Surface { VaultScreen(editor) } } }
+                val size = window
+                if (size == null) screen() else DeviceConfigurationOverride(DeviceConfigurationOverride.WindowSize(size), screen)
             }
         }
         settle()
@@ -414,6 +423,93 @@ class ScreenTest {
         assertTrue(titleTop() < list.getUnclippedBoundsInRoot().top)
         list.performScrollToIndex(0)
         assertTrue(titleTop() >= list.getUnclippedBoundsInRoot().top)
+    }
+
+    private fun resize(width: Int, height: Int) {
+        rule.runOnIdle { window = DpSize(width.dp, height.dp) }
+        settle()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h1000dp")
+    fun filteredBacklogAndCardSurviveFoldingAndRotation() {
+        resize(1280, 900)
+        fill(60)
+        tap("Priority")
+        tap("P2 · Medium")
+        val list = rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Row", substring = true)))
+        list.performScrollToNode(hasText("Row 0030"))
+        val row = rule.onNode(hasText("Row 0030") and hasClickAction())
+        rule.runOnIdle { assertTrue(input.requestInputMode(InputMode.Keyboard)) }
+        row.requestFocus().performKeyInput { pressKey(Key.Enter) }
+        settle()
+        val title = rule.onNode(hasText("Row 0030") and isHeading())
+        row.assertIsSelected()
+        assertTrue(row.getUnclippedBoundsInRoot().right <= title.getUnclippedBoundsInRoot().left)
+        val top = row.getUnclippedBoundsInRoot().top
+        resize(410, 900)
+        row.assertDoesNotExist()
+        title.assertIsDisplayed()
+        resize(900, 410)
+        row.assertDoesNotExist()
+        resize(1280, 900)
+        row.assertIsSelected()
+        assertEquals(top.value, row.getUnclippedBoundsInRoot().top.value, 2f)
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        title.assertDoesNotExist()
+        list.performScrollToIndex(0)
+        rule.onNodeWithText("Tasks · 61 of 63").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h1000dp")
+    fun reviewKeepsDraftAcrossPaneChangesAndConfirmsBackAtDoubleScale() {
+        resize(1000, 800)
+        openExample()
+        val text = "Ask neighbors about saplings"
+        tap(text)
+        val id = editor.inbox.entry!!
+        val row = rule.onNode(hasText(text) and hasClickAction() and hasSetTextAction().not())
+        row.assertIsSelected()
+        val title = rule.onNodeWithText("Title")
+        title.performTextClearance()
+        title.performTextInput("Spring planting")
+        resize(700, 1000)
+        row.assertDoesNotExist()
+        title.assertTextContains("Spring planting")
+        rule.runOnIdle { scale = 2f }
+        resize(840, 800)
+        assertEquals(id, editor.inbox.entry)
+        row.assertIsSelected().assertIsDisplayed()
+        title.performScrollTo().assertTextContains("Spring planting")
+        rule.runOnIdle { back.onBackPressed() }
+        tap("Stay")
+        title.assertTextContains("Spring planting")
+        rule.runOnIdle { back.onBackPressed() }
+        tap("Close")
+        assertNull(editor.inbox.entry)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h900dp")
+    fun emptyFilterKeepsCardAndAnotherSelectionReplacesIt() {
+        openProject()
+        tap("Plant cedar")
+        val other = openTasks().first { it != "Plant cedar" }
+        tap(other)
+        rule.onNode(hasText(other) and isHeading()).assertIsDisplayed()
+        tap("Status")
+        tap("Blocked")
+        tap("Priority")
+        tap("No priority")
+        rule.onNodeWithText("No tasks match these filters.").performScrollTo().assertIsDisplayed()
+        rule.onNode(hasText(other) and isHeading()).assertIsDisplayed()
+        tap("Reset")
+        rule.onNode(hasText(other) and hasClickAction()).assertIsSelected()
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertNull(editor.session.task)
     }
 
     @Test fun filteredListKeepsPositionWhenReturningFromTask() {
