@@ -51,12 +51,10 @@ Axonory is a second brain that keeps your notes, projects and tasks in plain Mar
 
 ## Tech Stack
 
-| | |
-| --- | --- |
-| **Shared core** | Kotlin Multiplatform (JVM and macOS ARM64), MVIKotlin behind the project's own store API |
-| **Android** | Jetpack Compose, Material 3, Navigation 3 with predictive back, Metro DI, DataStore |
-| **macOS** | Swift 6 with strict concurrency, SwiftUI, AppKit and TextKit, Swift Testing |
-| **Quality** | Convention plugins, module boundary checks, ABI dumps, coverage floors, detekt, ktlint, swift-format, warnings as errors |
+- **Shared core:** Kotlin Multiplatform (JVM and macOS ARM64), MVIKotlin behind the project's own store API.
+- **Android:** Jetpack Compose, Material 3, Navigation 3 with predictive back, Metro DI, DataStore.
+- **macOS:** Swift 6 with strict concurrency, SwiftUI, AppKit and TextKit, Swift Testing.
+- **Quality:** Convention plugins, module boundary checks, ABI dumps, coverage floors, detekt, ktlint, swift-format, warnings as errors.
 
 Versions live in [`gradle/libs.versions.toml`](gradle/libs.versions.toml).
 
