@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Axonory is currently in active early development (`0.1.x`). Security fixes are applied to the latest commit on `main` and the latest tagged release.
+Axonory is currently in active early development (`0.1.x`). No first release has been published. Security fixes are applied to the latest commit on `main`; after releases are tagged, the latest supported release will receive fixes.
 
 ## Privacy & Threat Model
 
@@ -14,7 +14,7 @@ Axonory is currently in active early development (`0.1.x`). Security fixes are a
 
 Please **do not** open a public GitHub issue for security vulnerabilities.
 
-Instead, report vulnerabilities privately through **GitHub Security Advisories** (`Security` → `Report a vulnerability` in this repository). Include:
+Report vulnerabilities privately through **GitHub Security Advisories** (`Security` → [Report a vulnerability](https://github.com/ifyousleep/Axonory/security/advisories/new)). Private vulnerability reporting is enabled for this repository. When submitting a private report, include:
 
 1. A clear description of the issue and affected platform (`core`, `androidApp`, or `macosApp`).
 2. Minimal steps to reproduce or a proof of concept.

@@ -57,8 +57,10 @@ online or offline event.
 ## Enforcement
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported to the project maintainer privately via GitHub Security Advisories or
-the contact details listed on [github.com/ifyousleep](https://github.com/ifyousleep).
+reported to the project maintainer using a private contact channel listed on
+[github.com/ifyousleep](https://github.com/ifyousleep), if available. Do not
+publish private information in issues or pull requests. The maintainer should
+provide a private reporting channel before the first release.
 All complaints will be reviewed and investigated promptly and fairly.
 
 All community leaders are obligated to respect the privacy and security of the

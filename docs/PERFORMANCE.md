@@ -1,6 +1,6 @@
 # Performance Benchmarks
 
-Measurements for everyday task operations across Android SAF and local macOS APFS.
+Measurements for everyday task operations across Android SAF and local macOS APFS. These are historical measured snapshots, not guarantees for every later build. The original task-operation measurements were recorded with the optimization in `2807216` (baseline `f330928`); links/view results were recorded and revised in `b203cec`, `3d2d36c` and `a260791`; global-search results were recorded in `766320b` and updated in `b85cc43`. Compare future measurements against a pinned revision, with the same device, JDK and vault fixture.
 
 ## Environment
 
@@ -82,7 +82,7 @@ Single `ChangeStatus` / `ChangePriority` on a warm vault (backup slots `.0`/`.1`
 
 `VaultBenchmark` on a JVM with 10,000 notes of `LargeVault` in memory (Linux cloud container, JDK 21, SHA-256, `-Xmx2g`, 15 rounds, two warm-up runs). There is no disk in these numbers, so they show the cost of the core and nothing else. Baseline and change ran in turns, six times each. The median of the six runs is shown as median / p95, ms.
 
-| Step | Baseline (`main`) | With links and views |
+| Step | Pre-links baseline at the time of measurement | With links and views |
 | --- | ---: | ---: |
 | `reading everything` | 411.4 / 411.4 | 378.8 / 378.8 |
 | `check for outside edits` | 35.5 / 58.3 | 36.6 / 64.7 |

@@ -49,11 +49,13 @@ Axonory enforces module and layer boundaries via the Gradle task `checkBoundarie
 
 Run `./scripts/check.sh` for the local verification suite with JDK 21 or the Android Studio JBR. It runs JVM coverage, Android checks and unsigned release packaging on all hosts. On Apple Silicon it also checks the domain, editor and inbox ABIs, Kotlin/Native tests, the pictures of the Android pages, localization tables and both Swift test suites. See [ADR 0001](docs/adr/0001-editor-and-boundaries.md) before changing save or conflict handling.
 
+For a Linux/Codex cloud environment, run `./scripts/check.sh android`; the full native check requires Apple Silicon and Xcode. Use `./scripts/check.sh mac` for that half of the gate. Do not treat skipped native checks as a pass.
+
 For a faster debug build, use the commands below.
 
 ```sh
-# Gradle boundaries, Detekt, KMP tests (JVM + macOS arm64), Android tests, lint, and debug build
-./gradlew --parallel spotlessCheck checkBoundaries :detekt :detektTyped :shared:allTests :androidApp:testDebugUnitTest :androidApp:lintDebug :androidApp:assembleDebug
+# Gradle boundaries, Detekt, KMP JVM tests, Android tests, lint, and debug build
+./gradlew --parallel spotlessCheck checkBoundaries :detekt :detektTyped :shared:jvmTest :android:storage:testDebugUnitTest :android:designsystem:testDebugUnitTest :androidApp:testDebugUnitTest :androidApp:lintDebug :androidApp:assembleDebug
 
 # macOS app build (Swift 6) + Swift adapter and editor contract tests
 ./macosApp/build.sh test
@@ -70,7 +72,7 @@ Every preview in `androidApp/src/screenshotTest` is a test. It is drawn in the l
 
 ## Pull Requests
 
-- Keep changes focused and well-tested.
+- Keep changes focused and well-tested. Update README and CHANGELOG for user-visible changes, the relevant ADR for changed architectural decisions, and the design system or performance measurements when those contracts change. Distinguish implemented features from planned work.
 - Follow the [Pull Request Template](.github/PULL_REQUEST_TEMPLATE.md).
 - Be respectful and follow our [Code of Conduct](CODE_OF_CONDUCT.md).
 

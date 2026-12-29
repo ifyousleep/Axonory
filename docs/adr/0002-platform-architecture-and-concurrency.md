@@ -13,7 +13,7 @@ Axonory shares domain rules, workflow orchestration, storage, and MVIKotlin scre
 ## Decision
 
 1. **Coroutines-free shared `:core:presentation` with thin platform schedulers.**
-   `:core:presentation` and `:feature:inbox` remain pure Kotlin Multiplatform without `kotlinx.coroutines`; MVIKotlin powers the stores inside presentation. Both platforms keep thin native `Writer` schedulers and controllers over shared stores (`WindowStore`, `InboxStore`, `CardStore`, `FormStore`, `TrashStore`, `DraftStore`), preserving identical sequencing guarantees tested by `WriterContract`.
+   `:core:presentation` and `:feature:inbox` remain pure Kotlin Multiplatform without `kotlinx.coroutines`; MVIKotlin powers the stores inside presentation. Both platforms keep thin native `Writer` schedulers and controllers over shared stores (`WindowStore`, `InboxStore`, `CardStore`, `FormStore`, `TrashStore`, `DraftStore`, `SearchStore`), preserving identical sequencing guarantees tested by `WriterContract`.
 
 2. **Metro DI graph and injected coroutine scopes on Android.**
    `AppGraph` owns and provides `@AppCoroutineScope`, `@VaultPrefsScope`, `@WriterDispatcher`, `@WriterScope`, `AppStringResolver` (`ResourceAppStrings`), `VaultPreferences`, `AppearancePreferences`, `Vaults`, and `Editor.Factory` (`@AssistedInject`). Preference classes no longer construct hidden `CoroutineScope`s internally.
@@ -31,9 +31,11 @@ Axonory shares domain rules, workflow orchestration, storage, and MVIKotlin scre
    - `AxonoryTexts.current` is process-wide. The language belongs to the process on both platforms, and each app sets it before the first window. Android sets it again when the system language changes.
    - The build sets no JVM toolchain. JDK 21 or the JBR of Android Studio runs Gradle, and CI pins the same version, so a contributor never downloads a second JDK.
 
-5. **macOS Swift 6 concurrency boundary and SwiftPM layout.**
+5. **macOS Swift 6 concurrency boundary and SwiftPM layout (updated 2026-12-29).**
    - `macosApp` follows the standard SwiftPM structure (`Sources/Axonory/`, `Tests/AxonoryTests/`) with Swift Testing suites covering navigation, contrast, `DemoFile`, and `LocalVault`.
-   - `Writer.swift` retains its serial `DispatchQueue` and a single bounded `UncheckedBox<T>: @unchecked Sendable` wrapper strictly for: (a) synchronous `queue.sync` draft flushing during `applicationShouldTerminate`, (b) deterministic `WriterBench` queue stepping in contract tests, and (c) crossing the Kotlin/ObjC non-Sendable framework boundary until SKIE supports Kotlin `2.5.0`. `NSLock` mixing and `MainActor.assumeIsolated` are gone. `nonisolated(unsafe)` remains only where a value crosses an API that asks for a sendable closure (`Binding`, the main queue, `concurrentPerform`), and each place says why it is safe; slow-operation timers use cancellable Swift Concurrency `Task`s.
+   - `Writer.swift` retains its serial `DispatchQueue` and a single bounded `UncheckedBox<T>: @unchecked Sendable` wrapper strictly for: (a) ordered durable writes on the writer queue (including `Writer.leave` during asynchronous termination), (b) deterministic `WriterBench` queue stepping in contract tests, and (c) crossing the Kotlin/ObjC non-Sendable framework boundary until SKIE supports Kotlin `2.5.0`. `NSLock` mixing and `MainActor.assumeIsolated` are gone. `nonisolated(unsafe)` remains only where a value crosses an API that asks for a sendable closure (`Binding`, the main queue, `concurrentPerform`), and each place says why it is safe; slow-operation timers use cancellable Swift Concurrency `Task`s.
+
+   - `AppDelegate.applicationShouldTerminate` returns `.terminateLater`. `Termination` finishes native composition, waits for pending writes, snapshots the Inbox text and editor generation, and uses `Writer.leave` with an asynchronous completion. A changed snapshot is retried; an unsuccessful durable write cancels termination and shows the window. Synchronous `drain`/`flush` helpers are not the application termination path.
 
 ## Consequences
 

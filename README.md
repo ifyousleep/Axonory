@@ -39,7 +39,7 @@ Axonory is a second brain that keeps your notes, projects and tasks in plain Mar
   </picture>
 </p>
 
-> **Status:** early development. The formats on disk are versioned, but keep a copy of notes you care about. English and Russian are complete.
+> **Status:** early development. No first release has been tagged yet. The formats on disk are versioned, but keep a copy of notes you care about. The apps are localized in English and Russian. The screenshots above illustrate the design as of 2026-12-28; the changelog describes newer features.
 
 ## Design Goals
 
@@ -48,6 +48,21 @@ Axonory is a second brain that keeps your notes, projects and tasks in plain Mar
 - **Native UI per platform:** Jetpack Compose + Material 3 on Android, SwiftUI + AppKit/TextKit on macOS — no Electron or WebView wrappers.
 - **Local-first and private:** Works completely offline without an account or cloud subscription. End-to-end encrypted self-hosted sync is designed in [`docs/SYNC_DESIGN.md`](docs/SYNC_DESIGN.md).
 - **Safe editing and conflict handling:** Drafts are checkpointed before navigation or mutations, leaving the editor saves its text, external edits trigger explicit conflict resolution, and deletions go to a per-vault trash.
+
+## What works today
+
+- Capture a thought in Inbox, then file it as a task or note in an existing or newly created project. Undo a filing without overwriting newer edits.
+- View tasks by project, filter the backlog by status and priority (including P0 and no priority), and collapse the done group. Both platforms share the filter and grouping rules.
+- Search the current vault by title, path, properties, tags and body, with type/project/open-only filters and relevance/title/path sorting. The index is local and rebuildable. On macOS open the quick switcher with ⌘K; Android has vault search and find-in-note. Search does not include other vaults or connect to a server.
+- Read notes as formatted pages and follow links from notes or task descriptions. Switch between reading and native Markdown editing at the same place in the text (⌘E on macOS, Ctrl+E or the editor controls on Android). Both editors highlight Markdown and offer shared bold/italic commands; the source markers remain visible. Live Preview is not yet implemented. Very large or densely marked-up notes may use plain editing.
+- Keep drafts and preserve native cursor, selection, and undo. Android adapts to wider windows with a list beside its detail pane.
+- Create projects and tasks with a simple form; advanced controls expose the path and file name. An unassigned priority is valid.
+
+## Choose a vault
+
+On the first launch, **Create local vault** creates a folder for saved Markdown files. **Open existing** opens a folder already initialized by Axonory; it does not register arbitrary Markdown files. **Import folder copy** imports a separate in-app copy of an existing collection and does not change the original. **Try a sample** creates an isolated sample vault in app storage. Existing vaults are available from the vault list.
+
+Saved notes in a user-selected folder outlive the app. In-app samples and imported copies are app-local; use **Save copy to folder** to keep them independently. Drafts are app-local, and export to an empty folder does not include them. Keep a separate backup before relying on the app for important data.
 
 ## Tech Stack
 
@@ -89,7 +104,7 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for module responsibilities, 
 | `core/application` | Use-case commands, `Workspace`, `BoardController`, `Backlog`, `NoteStore`/`Notes`/`Document` ports |
 | `feature/editor` | Editor state transitions and serial writes against the document port |
 | `feature/inbox` | `InboxStore`: capture, review, project selection and filing validation |
-| `core/presentation` | Shared MVIKotlin screen stores (`WindowStore`, `CardStore`, `FormStore`, `TrashStore`, `DraftStore`) and the window port for features |
+| `core/presentation` | Shared MVIKotlin screen stores (`WindowStore`, `CardStore`, `FormStore`, `TrashStore`, `DraftStore`, `SearchStore`) and the window port for features |
 | `core/data` | `WorkingVault`, SBV registry, Markdown/YAML frontmatter parser, draft recovery, import/export |
 | `core/contract` | Shared test contracts (`StoreContract`, `WriterContract`, `MemoryStore`, benchmarks) |
 | `shared` | Aggregator module exporting `VaultCore.framework` for macOS and localized `TextBundle` (`EN` / `RU`) |
@@ -114,8 +129,16 @@ Run `./scripts/check.sh` before submitting a change. CI runs the same checks in 
 
 ### Android & Shared Core
 
+The complete Android/JVM gate runs on Linux or macOS:
+
 ```sh
-./gradlew --parallel checkBoundaries :detekt :detektTyped :shared:allTests :androidApp:testDebugUnitTest :androidApp:lintDebug :androidApp:assembleDebug
+./scripts/check.sh android
+```
+
+For a faster debug build without the full CI gate:
+
+```sh
+./gradlew --parallel checkBoundaries :shared:jvmTest :android:storage:testDebugUnitTest :android:designsystem:testDebugUnitTest :androidApp:testDebugUnitTest :androidApp:lintDebug :androidApp:assembleDebug
 ```
 
 For a shrunk unsigned release APK:
@@ -126,7 +149,13 @@ For a shrunk unsigned release APK:
 
 ### macOS
 
-Build the app bundle (Swift 6 strict concurrency) and run the Swift adapter and editor contract tests:
+Run the full native gate (Kotlin/Native tests and ABI, Android screenshot comparisons, Swift checks and contracts) on Apple Silicon with Xcode:
+
+```sh
+./scripts/check.sh mac
+```
+
+For the isolated Swift adapter and window/editor contract tests:
 
 ```sh
 ./macosApp/build.sh test
@@ -152,9 +181,9 @@ See the architecture decisions ([ADR 0001](docs/adr/0001-editor-and-boundaries.m
 
 ## Roadmap
 
-- End-to-end encrypted self-hosted sync server (Ktor + SQLite, Docker Compose; see [`docs/SYNC_DESIGN.md`](docs/SYNC_DESIGN.md)).
+- Reliable backup and restore, then end-to-end encrypted self-hosted sync (planned Ktor + SQLite server, Docker Compose; see [`docs/SYNC_DESIGN.md`](docs/SYNC_DESIGN.md)).
 - SKIE integration once Kotlin `2.5.0` compiler support is released.
-- Optional AI-assisted command workflows.
+- Optional AI-assisted workflows and a future MCP interface. Neither an MCP server nor remote AI access is implemented.
 
 ## Security & Contributing
 

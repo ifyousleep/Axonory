@@ -6,13 +6,13 @@ Accepted on 2026-12-28.
 
 Markdown files with YAML properties are the only source of truth. Search, backlinks, attachments, boards, a calendar, custom fields, AI tools and synchronization will all read the same files. They need one answer to the same questions: what a note is, where a link leads, what a property means and what may be thrown away.
 
-This record fixes these answers. Each section says what works today and what is only agreed. Nothing agreed here has an API yet, because an API without a user would be a guess.
+This record fixes these answers. Each section says what works today and what is only agreed. The initial decision distinguishes implemented contracts from deferred work. This status table and section 5 reflect global search (PR #19); section 2 also reflects formatted note reading (PR #21), both merged on 2026-12-29.
 
 | Part | Works now | Agreed, not built |
 | --- | --- | --- |
-| Identity, links, rename with links | Core and tests | Window, notice and undo button |
+| Identity, links, rename with links | Core, tests and following links in task cards and note pages | UI for the rename-with-links plan and undo |
 | Properties | Reading, patching, unknown keys | Custom statuses, dates as a type |
-| Link index and views | Computed in memory, pages | Full text, a graph, relative filters |
+| Link index, views and search | Link/view computations in memory, pages; local metadata and full-text search in both apps | A graph, relative filters |
 | Attachments | Registry rows, links, backlinks | Import from the app, deletion, preview, streaming |
 
 ## 1. Identity and address
@@ -46,7 +46,7 @@ The ID is not written into the file. A copied file would bring a second note wit
 
 ### Following a link
 
-Links can be followed in the description of a task card and on the page of a note. In the editor they stay text.
+Links can be followed in the description of a task card and on a formatted note page. In the editor they stay source text. Reading and source highlighting share the same Markdown reader, and source/display offset maps keep the reading position when the user switches modes. Reading does not write the file; draft text is used when present. Live Preview is deferred.
 
 - `textLinks` finds the links for the index and for the page alike, and `LinkIndex` is the only one that resolves them. The ways are worked out together with the text of the card, on the worker. A tap reads nothing and writes nothing.
 - **One note** opens where its list has it: a task as a card, a note as a page or in the editor, an entry in triage. A note that no list has opens in its folder. The demo has no lists, so its links are resolved by the paths of its files.
@@ -126,15 +126,18 @@ Everything computed is **derived**: it can be deleted at any time and comes back
 | --- | --- | --- |
 | `KnowledgeIndex`: properties, links, first line | Memory | Note ID |
 | `NoteCache` | Private storage of the device, never in the vault | ID, content hash, file stamp |
-| `LinkIndex`, `ViewRows` | Memory, on request | One `KnowledgeIndex` |
+| `LinkIndex`, `ViewRows`, `SearchSnapshot` | Memory, on request or reused for the same immutable snapshot | One `KnowledgeIndex` |
+| `SearchCache` | Device-private `search.cache` (SBS2), recoverable inverted index | Note ID, content hash, terms |
 
 - **Freshness.** A `KnowledgeIndex` is an immutable state of the vault. Links and views belong to one state and cannot go stale. `Workspace` makes the next state after its own writes, and a check compares stamps and reads only changed files.
 - **Rebuild.** A damaged, foreign or older cache is ignored and the files are read. A new description of the same text raises the format number (`SBK5` came with this record).
 - **Cancellation.** A scan reports its progress and stops when the caller says so. What has been read stays valid. Links and views of 10,000 notes take tens of milliseconds, run on the worker and are not interrupted.
 - **Pages.** `ViewRows.page(from, size)` gives up to 500 rows of one state. Pages of one answer fit together. After a change the caller asks again, so no cursor can point into a vault that no longer exists.
-- **Memory.** Indexes hold references to the notes of their state. Bodies are never kept in memory.
+- **Memory.** The metadata index holds references to its notes, not complete bodies. The search cache keeps a bounded LRU of body text for result snippets (128 entries, capped at 64 Ki UTF-16 code units per entry). It is not authoritative storage.
 
-**Full text later.** Bodies need an index on disk. It goes next to `NoteCache`, on the device only and out of any backup or synchronization, with rows for a note ID and a content hash. Headings, properties and text are separate fields with NFC and lower case applied. It is filled in portions during the scan, with the same way to stop. A hit counts only while its hash is the one in the registry. Until it is complete, the answer says so. It stores no properties for cards: these come from `KnowledgeIndex`. An encrypted vault would need an encrypted index or none.
+**Full text (implemented).** `SearchSnapshot` prepares searchable metadata from the current `KnowledgeIndex`. `SearchCache` builds a separate body-token inverted index in app-private storage beside `NoteCache`. Both use normalized text; the cache records note IDs and hashes, is filled incrementally, and can be dropped and rebuilt after corruption or a format change. A body match is checked against the current content hash, and an incomplete answer reports index progress. Search provides snippets, type/project/open-only filters, and relevance/title/path sorting. `SearchStore` cancels obsolete queries and re-verifies current results before navigation. Empty queries support recent and project-context ordering. The UI never reads the index as a source of note contents or properties. Search is local to the current vault, uses no network, and is excluded from user-file exports. A future encrypted vault needs an encrypted index or none.
+
+See [performance measurements](../PERFORMANCE.md#global-search).
 
 **A graph later** is `LinkIndex` drawn: files are nodes, found links are edges, missing and ambiguous ones are marked. It needs no storage.
 
@@ -201,5 +204,5 @@ The pilot changes the shared core and gives the adapters of the apps one questio
 - Following links from the text of a note, and links to paragraphs.
 - An undo that survives a restart.
 - Views in the apps, comparisons, properties of files, instants with offsets.
-- Custom statuses, full text, the graph, and every command for attachments.
+- Custom statuses, the graph, and every command for attachments.
 - New files that other programs put into the vault stay unknown until they are registered, notes and attachments alike.

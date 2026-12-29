@@ -1,12 +1,11 @@
 # Axonory mark
 
-The letter A with an impulse in place of the crossbar: a thought passing along an axon. Approved on 2026-12-26 from the four drawings in `concepts/`.
+The letter A with an impulse in place of the crossbar: a thought passing along an axon. Approved on 2026-12-26 after comparing four drawings. The discarded alternatives are preserved in Git history.
 
 | File | Use |
 | --- | --- |
 | `axonory.svg` | The editable original: blue plate, white letter, warm dot |
 | `axonory-mono.svg` | The mark in one colour, for themed icons and print |
-| `concepts/` | The four drawings that were compared. Only A is in use |
 
 ## Colours
 
