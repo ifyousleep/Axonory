@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -17,25 +20,28 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.files.Demo
 import com.ifyou.axonory.files.FolderLink
+import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.common.AppIcon
 import com.ifyou.axonory.ui.common.Heading
 import com.ifyou.axonory.ui.common.Notice
-import com.ifyou.axonory.ui.common.icon
 import com.ifyou.axonory.ui.common.tint
 import com.ifyou.axonory.window.Area
 
@@ -55,7 +61,7 @@ internal fun VaultMenu(editor: Editor, actions: VaultActions, close: () -> Unit)
         editor.session.own?.let { working ->
             item(key = "/open", contentType = "section") {
                 OpenVault(
-                    working.label,
+                    working,
                     // A vault in a folder of the user is a copy already.
                     copy = then { actions.create(true) }.takeIf { working.location == null },
                     files = then { editor.navigator.turn(Area.FILES) },
@@ -66,7 +72,7 @@ internal fun VaultMenu(editor: Editor, actions: VaultActions, close: () -> Unit)
         }
         item(key = "/heading", contentType = "heading") { Heading(stringResource(R.string.vault_heading_vaults)) }
         val open = editor.session.own?.identity
-        known(editor.vaults.links, editor.vaults.ids, open, { id -> if (id == open) close() else then { editor.vaults.open(id) }() }) {
+        known(editor.vaults.links, editor.vaults.names, open, { id -> if (id == open) close() else then { editor.vaults.open(id) }() }) {
             then { editor.vaults.askRemoval(it) }()
         }
         item(key = "/more", contentType = "section") {
@@ -85,8 +91,25 @@ internal fun VaultMenu(editor: Editor, actions: VaultActions, close: () -> Unit)
 }
 
 @Composable
-private fun OpenVault(label: String, copy: (() -> Unit)?, files: () -> Unit, trash: () -> Unit, export: () -> Unit) {
-    Heading(label)
+private fun OpenVault(working: WorkingBrowser, copy: (() -> Unit)?, files: () -> Unit, trash: () -> Unit, export: () -> Unit) {
+    Heading(working.label)
+    var details by rememberSaveable(working.identity) { mutableStateOf(false) }
+    TextButton({ details = true }) { Text(stringResource(R.string.vault_info)) }
+    if (details) {
+        val path = working.location?.displayPath(stringResource(R.string.internal_storage_prefix)) ?: working.privatePath.orEmpty()
+        val hint = stringResource(if (working.location == null) R.string.vault_private_details else R.string.welcome_keeping)
+        AlertDialog(
+            onDismissRequest = { details = false },
+            title = { Text(working.label) },
+            text = {
+                Text(
+                    stringResource(R.string.vault_details, path, hint, working.identity),
+                    Modifier.verticalScroll(rememberScrollState()),
+                )
+            },
+            confirmButton = { TextButton({ details = false }) { Text(stringResource(R.string.action_close)) } },
+        )
+    }
     Choice(R.drawable.folder, stringResource(R.string.area_files), stringResource(R.string.vault_files_desc), action = files)
     Choice(R.drawable.trash, stringResource(R.string.vault_trash), stringResource(R.string.vault_trash_desc), action = trash)
     if (copy != null) {
@@ -125,7 +148,7 @@ private fun MoreVaults(
 /** Vaults of this device, wherever they lie. */
 private fun LazyListScope.known(
     links: Map<String, FolderLink>,
-    ids: List<String>,
+    names: Map<String, String>,
     open: String?,
     choose: (String) -> Unit,
     remove: (String) -> Unit,
@@ -135,10 +158,10 @@ private fun LazyListScope.known(
             remove(id)
         }, true) { choose(id) }
     }
-    items(ids, key = { it }, contentType = { "vault" }) { id ->
+    items(names.keys.toList(), key = { it }, contentType = { "vault" }) { id ->
         Choice(
             R.drawable.layers,
-            stringResource(R.string.vault_name, id.take(8)),
+            names.getValue(id),
             stringResource(R.string.vault_private_location),
             open == id,
             { remove(id) },

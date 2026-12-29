@@ -23,13 +23,18 @@ final class WorkingBrowser: Browser {
     let vault: WorkingVault
     /// The folder of the user. A private vault has none, its files are reachable only through the app.
     let folder: URL?
-    init(_ vault: WorkingVault, folder: URL? = nil) { (self.vault, self.folder) = (vault, folder) }
+    let privateRoot: URL?
+    init(_ vault: WorkingVault, folder: URL? = nil, privateRoot: URL? = nil) {
+        (self.vault, self.folder, self.privateRoot) = (vault, folder, privateRoot)
+    }
     var identity: String { vault.identity }
     var notes: VaultCore.Notes { vault }
     /// The same notes for the shared stores.
     var store: NoteStore { vault.store }
     var label: String { folder?.lastPathComponent ?? WorkingBrowser.name(identity) }
-    static func name(_ id: String) -> String { localized("Vault · ") + id.prefix(8) }
+    static func name(_ id: String, in defaults: UserDefaults = .standard) -> String {
+        VaultNames.shared.label(origin: defaults.string(forKey: "origin." + id))
+    }
     func list(_ folder: String) throws -> [Item] { try notes.list(folder: folder).checked().items }
     func folders() throws -> [String] {
         guard let found = notes.folders() else { throw denied }

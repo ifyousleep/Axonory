@@ -39,8 +39,10 @@ internal class VaultController(
     val busy get() = writer.busy
 
     /** Private vaults by UUID. */
-    var ids by mutableStateOf(emptyList<String>())
+    var names by mutableStateOf(emptyMap<String, String>())
         private set
+
+    val ids get() = names.keys.toList()
 
     /** Vaults in folders of the user by UUID. Only the way to a folder is kept here, everything else lies in it. */
     var links by mutableStateOf(emptyMap<String, FolderLink>())
@@ -138,7 +140,7 @@ internal class VaultController(
 
         private fun list() {
             known?.let {
-                ids = it.ids
+                names = it.names
                 links = it.links
             }
             ready = true
@@ -183,7 +185,7 @@ internal class VaultController(
             failed = { loss = null },
         ) {
             loss = null
-            ids = it.ids
+            names = it.names
             links = it.links
             if (form.open) leave()
             writer.message = if (form.link == null) {

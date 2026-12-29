@@ -288,6 +288,7 @@ class Tree(resolver: ContentResolver, val tree: Uri, private val drafts: File) :
     ImportSource,
     ExportTarget {
     private val docs = Saf(resolver, tree)
+    internal val folderName get() = docs.root.substringAfter(':').substringAfterLast('/')
 
     // One instance serves one import or export, so a listing is requested only once per folder.
     private val listings = mutableMapOf<String, Map<String, Node>>()

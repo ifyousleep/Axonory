@@ -67,7 +67,6 @@ internal interface AppStringResolver {
     val folderCorruptedService: String
     val folderPickSubfolder: String
     val internalStoragePrefix: String
-    fun vaultName(idPrefix: String): String
     fun folderNameTaken(name: String): String
     fun folderNoAccess(path: String): String
     fun folderVaultInSubfolder(name: String): String
@@ -141,7 +140,6 @@ internal class ResourceAppStrings(private val context: Context) : AppStringResol
     override val folderCorruptedService get() = context.getString(R.string.folder_corrupted_service)
     override val folderPickSubfolder get() = context.getString(R.string.folder_pick_subfolder)
     override val internalStoragePrefix get() = context.getString(R.string.internal_storage_prefix)
-    override fun vaultName(idPrefix: String) = context.getString(R.string.vault_name, idPrefix)
     override fun folderNameTaken(name: String) = context.getString(R.string.folder_name_taken, name)
     override fun folderNoAccess(path: String) = context.getString(R.string.folder_no_access, path)
     override fun folderVaultInSubfolder(name: String) = context.getString(R.string.folder_vault_in_subfolder, name)

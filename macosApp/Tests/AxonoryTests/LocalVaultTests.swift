@@ -21,6 +21,23 @@ private func makeVaultFixture() throws -> (root: URL, drafts: URL, cleanup: URL)
     return (root, drafts, base)
 }
 
+@Test func privateNamesSurviveReopeningPreferences() throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let sample = UUID().uuidString
+    let copy = UUID().uuidString
+    let legacy = WorkingBrowser.name(copy, in: defaults)
+    VaultFiles.rememberOrigin(sample, folder: nil, in: defaults)
+    VaultFiles.rememberOrigin(copy, folder: "Garden", in: defaults)
+    let reopened = try #require(UserDefaults(suiteName: suite))
+    let label = WorkingBrowser.name(copy, in: reopened)
+    #expect(label.contains("Garden"))
+    #expect(!label.contains(String(copy.prefix(8))))
+    #expect(WorkingBrowser.name(sample, in: reopened) != label)
+    #expect(WorkingBrowser.name(sample, in: reopened) != legacy)
+}
+
 @Test func localVaultListsNotesPersistsDraftsAndRejectsTraversal() throws {
     let fixture = try makeVaultFixture()
     defer { try? FileManager.default.removeItem(at: fixture.cleanup) }

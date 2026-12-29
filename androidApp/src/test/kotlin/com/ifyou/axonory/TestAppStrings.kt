@@ -64,7 +64,6 @@ internal object TestAppStrings : AppStringResolver {
     override val folderPickSubfolder =
         """Cannot create a vault here: choose a subfolder of internal storage, such as "Documents"."""
     override val internalStoragePrefix = "Internal storage/"
-    override fun vaultName(idPrefix: String) = "Vault · $idPrefix"
     override fun folderNameTaken(name: String) = """"$name" already exists here. Change the name or choose another location."""
     override fun folderNoAccess(path: String) = """No access to vault folder "$path". Tap "Open existing" and select it again."""
     override fun folderVaultInSubfolder(name: String) = """The vault is inside a subfolder. Select "$name" directly."""

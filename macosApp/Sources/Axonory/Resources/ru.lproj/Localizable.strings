@@ -11,13 +11,12 @@
 "Where to store your notes?" = "Где хранить заметки?";
 "Axonory uses plain Markdown files. No account required." = "Axonory работает с обычными файлами Markdown. Аккаунт не нужен.";
 "Local Vault" = "Локальное хранилище";
-"Create New…" = "Создать новое…";
+"Create Local Vault…" = "Создать локальное хранилище…";
 "Open Existing…" = "Открыть существующее…";
-"Try It First" = "Сначала посмотреть";
+"Sample Notes" = "Учебные заметки";
 "Create Sample Tasks" = "Создать пример задач";
-"Create Sample" = "Создать пример";
-"Open Demo" = "Открыть демо";
-"Import Copy…" = "Импортировать копию…";
+"Try a Sample" = "Попробовать на примере";
+"Import creates a separate copy in Application Support. Edits to the copy do not change the original folder." = "При импорте в Application Support появится отдельная копия. Правки в ней не изменят исходную папку.";
 "Import Folder Copy…" = "Импортировать копию папки…";
 "Already on This Mac" = "Уже на этом Mac";
 "Vault Info" = "Сведения о хранилище";
@@ -27,7 +26,7 @@
 "Open Vault…" = "Открыть хранилище…";
 "Save Copy to Folder…" = "Сохранить копию в папке…";
 "Export to Empty Folder…" = "Экспортировать в пустую папку…";
-"For Testing" = "Для испытаний";
+"More Options" = "Дополнительно";
 "Remove Vault" = "Убрать хранилище";
 "Demo" = "Демо";
 "New Thought" = "Новая мысль";
@@ -155,7 +154,7 @@
 "Write" = "Записать";
 "You can capture a new thought from any section." = "Новую мысль можно записать из любого раздела.";
 "Notes live in a folder you choose on this Mac." = "Заметки лежат в папке, которую вы выберете на этом Mac.";
-"A sample vault is created inside the app. You can remove it anytime." = "Пример хранилища создаётся внутри приложения. Его можно удалить в любой момент.";
+"Explore a separate sample vault in Application Support. Your folders stay untouched." = "Отдельное учебное хранилище появится в Application Support. Ваши папки не изменятся.";
 "Saved notes stay in the folder even if you uninstall Axonory. To return to them, click “Open Existing…” and select the same folder." = "Сохранённые заметки остаются в папке даже после удаления Axonory. Чтобы вернуться к ним, нажмите «Открыть существующее…» и выберите ту же папку.";
 "inside the app" = "внутри приложения";
 "Workspace" = "Рабочая область";
@@ -275,7 +274,7 @@
 "This location is inside vault “%@”. Open it or choose another folder." = "Это место находится внутри хранилища «%@». Откройте его или выберите другую папку.";
 "This project does not accept new entries. Make sure it has a single description." = "Этот проект не принимает новые записи. Убедитесь, что у него одно описание.";
 "This thought may already be saved. Check Inbox. Retrying will not create a duplicate." = "Эта мысль уже может быть сохранена. Проверьте Inbox. Повтор не создаст дубликат.";
-"This vault is stored inside app data and will be removed with the app. To keep notes in your own folder, choose “Save Copy to Folder…”." = "Это хранилище находится в данных приложения и будет удалено вместе с ним. Чтобы хранить заметки в своей папке, выберите «Сохранить копию в папке…».";
+"%@\n\nReopen from the vault list. Removing Axonory alone normally leaves Application Support intact. Deleting its data removes this vault. Use “Save Copy to Folder…” to keep a separate copy." = "%@\n\nОткрывайте хранилище из списка. При удалении только Axonory данные в Application Support обычно остаются. Удаление этих данных сотрёт хранилище. Чтобы оставить отдельную копию, выберите «Сохранить копию в папке…».";
 "This vault will be removed from the list. Files remain unchanged in %@. To reconnect it, choose “Open Vault…” and select that folder." = "Хранилище исчезнет из списка. Файлы останутся без изменений в %@. Чтобы подключить снова, выберите «Открыть хранилище…» и укажите ту же папку.";
 "This volume does not support safe atomic file writes. Choose a folder on your Mac drive." = "Этот том не поддерживает безопасную атомарную запись. Выберите папку на диске Mac.";
 "Thought" = "Мысль";
@@ -292,7 +291,6 @@
 "Vault folder unavailable: %@. Reconnect the drive or reopen the folder." = "Папка хранилища недоступна: %@. Подключите диск или откройте папку снова.";
 "Vault folder “%@” is in the Trash. Move it back and reopen it." = "Папка хранилища «%@» в корзине. Верните её и откройте снова.";
 "Vault opened: %@." = "Хранилище открыто: %@.";
-"Vault · " = "Хранилище · ";
 "Your draft for this note will be deleted. Save your text separately to keep both versions." = "Ваш черновик этой заметки будет удалён. Сохраните текст отдельно, чтобы оставить обе версии.";
 "Your text remains in the editor. You can save it as a separate note." = "Ваш текст остаётся в редакторе. Его можно сохранить как отдельную заметку.";
 "Your text remains in the editor. You can save it next to the original file." = "Ваш текст остаётся в редакторе. Его можно сохранить рядом с исходным файлом.";

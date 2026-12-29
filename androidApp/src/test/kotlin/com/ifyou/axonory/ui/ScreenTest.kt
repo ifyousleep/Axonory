@@ -1,12 +1,17 @@
 package com.ifyou.axonory.ui
 
+import android.app.Activity
 import android.text.InputType
 import android.view.View
 import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
 import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -66,6 +71,7 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityOptionsCompat
 import com.ifyou.axonory.TestAppStrings
 import com.ifyou.axonory.android.storage.PrivateFiles
 import com.ifyou.axonory.contract.ObsidianProject
@@ -110,6 +116,19 @@ class ScreenTest {
     private lateinit var back: OnBackPressedDispatcher
     private lateinit var editor: Editor
 
+    private val canceledPicker = object : ActivityResultRegistryOwner {
+        override val activityResultRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                requestCode: Int,
+                contract: ActivityResultContract<I, O>,
+                input: I,
+                options: ActivityOptionsCompat?,
+            ) {
+                dispatchResult(requestCode, Activity.RESULT_CANCELED, null)
+            }
+        }
+    }
+
     @Before fun init() {
         val home = folder.newFolder("home").canonicalFile
         assertTrue(home.resolve("Working").mkdir())
@@ -126,7 +145,10 @@ class ScreenTest {
             view = LocalView.current
             input = LocalInputModeManager.current
             back = requireNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
-            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
+            CompositionLocalProvider(
+                LocalDensity provides Density(LocalDensity.current.density, scale),
+                LocalActivityResultRegistryOwner provides canceledPicker,
+            ) {
                 val screen: @Composable () -> Unit = { AxonoryTheme { Surface { VaultScreen(editor) } } }
                 val size = window
                 if (size == null) screen() else DeviceConfigurationOverride(DeviceConfigurationOverride.WindowSize(size), screen)
@@ -153,8 +175,8 @@ class ScreenTest {
         rule.waitForIdle()
     }
     private fun openExample() {
-        rule.onNodeWithText("Create sample tasks").performScrollTo()
-        tap("Create sample tasks")
+        rule.onNodeWithText("Try a sample").performScrollTo()
+        tap("Try a sample")
     }
     private fun openProject() {
         openExample()
@@ -162,9 +184,38 @@ class ScreenTest {
         tap("Forest")
     }
 
+    @Test fun sampleHasAReadableNameAndKeepsTechnicalDetailsInVaultInfo() {
+        openExample()
+        val sample = requireNotNull(editor.session.own)
+        assertEquals("Sample vault", button("Choose vault").state())
+        rule.onNodeWithText(sample.identity, substring = true).assertDoesNotExist()
+        rule.onNodeWithContentDescription("Choose vault").performClick()
+        rule.waitForIdle()
+        tap("Vault info")
+        rule.onNodeWithText("ID: ${sample.identity}", substring = true).assertExists()
+        tap("Close")
+        rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Vault info"))).performScrollToNode(hasText("Import folder copy"))
+        rule.onNodeWithText("Import folder copy").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun cancelingEitherFolderPickerLeavesStorageEmpty() {
+        tap("Open existing")
+        rule.onNodeWithText("Create local vault").assertIsEnabled()
+        assertNull(editor.session.storage)
+        tap("Create local vault")
+        tap("Choose location")
+        rule.onNodeWithText("Choose location").assertExists()
+        assertNull(editor.session.storage)
+        assertTrue(editor.vaults.ids.isEmpty())
+        assertTrue(editor.vaults.links.isEmpty())
+    }
+
     @Test fun firstLaunchOffersOnlyWhatWorks() {
-        rule.onNodeWithText("Create new").assertIsEnabled()
+        rule.onNodeWithText("Create local vault").assertIsEnabled()
         rule.onNodeWithText("Open existing").assertIsEnabled()
+        rule.onNodeWithText("Try editor").assertDoesNotExist()
+        rule.onNodeWithText("Import folder copy").assertDoesNotExist()
+        rule.onNodeWithText("Create sample tasks").assertDoesNotExist()
         rule.onNodeWithText("Soon").assertDoesNotExist()
         openExample()
         rule.onNodeWithText("Ask neighbors about saplings").assertIsDisplayed()
@@ -186,7 +237,7 @@ class ScreenTest {
     }
 
     @Test fun vaultNameKeepsNextAction() {
-        tap("Create new")
+        tap("Create local vault")
         rule.onNode(hasSetTextAction()).checkKeyboard(sentences = true, action = EditorInfo.IME_ACTION_NEXT)
     }
 
@@ -1314,7 +1365,8 @@ class ScreenTest {
         tap("Inbox")
         rule.onNodeWithContentDescription("Choose vault").performClick()
         rule.waitForIdle()
-        tap("Create new")
+        rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Vault info"))).performScrollToNode(hasText("Create local vault"))
+        tap("Create local vault")
         rule.onNodeWithText("Choose location").assertExists()
         swipe()
         rule.onNodeWithText("Ask neighbors about saplings").assertExists()

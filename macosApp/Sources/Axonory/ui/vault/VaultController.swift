@@ -189,6 +189,10 @@ import VaultCore
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
         panel.canCreateDirectories = export
+        if !export {
+            panel.message = localized(
+                "Import creates a separate copy in Application Support. Edits to the copy do not change the original folder.")
+        }
         panel.prompt = export ? localized("Export to Empty Folder") : localized("Import")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         writer.afterwards { [self] in

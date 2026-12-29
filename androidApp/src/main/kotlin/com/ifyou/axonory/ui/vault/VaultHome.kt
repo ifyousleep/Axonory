@@ -77,7 +77,7 @@ internal fun VaultHome(
             Welcome(
                 editor.message,
                 editor.vaults.links,
-                editor.vaults.ids,
+                editor.vaults.names,
                 remember(editor, actions) {
                     welcomeActions(editor, actions)
                 },
@@ -174,7 +174,6 @@ internal fun VaultHome(
 private fun welcomeActions(editor: Editor, actions: VaultActions) = WelcomeActions(
     create = { actions.create(false) },
     openFolder = actions.open,
-    import = actions.import,
     sample = editor.vaults::openExample,
     open = editor.vaults::open,
     remove = editor.vaults::askRemoval,
