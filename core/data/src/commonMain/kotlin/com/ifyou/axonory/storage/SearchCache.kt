@@ -3,8 +3,9 @@ package com.ifyou.axonory.storage
 import com.ifyou.axonory.search.BodyMatches
 import com.ifyou.axonory.search.extractSnippet
 import com.ifyou.axonory.search.indexTokens
+import com.ifyou.axonory.search.tooShortForBodies
 
-private const val SEARCH_FORMAT = "SBS1"
+private const val SEARCH_FORMAT = "SBS2"
 private const val SEARCH_PORTION = 24
 private const val SEARCH_CACHE_FLUSH = 64
 private const val BODY_LRU_LIMIT = 128
@@ -143,7 +144,7 @@ internal class SearchCache(private val files: RowFiles) {
         val bodyTerms = terms.flatMap(::indexTokens).distinct()
         if (bodyTerms.isEmpty() && partial.isEmpty()) return BodyMatches(emptySet(), indexed, rows.size)
 
-        val matched = if (bodyTerms.isNotEmpty()) intersectTerms(bodyTerms, active) else HashSet()
+        val matched = if (bodyTerms.isEmpty() || tooShortForBodies(bodyTerms)) HashSet() else intersectTerms(bodyTerms, active)
         addPartialMatches(matched, partial, active)
         return BodyMatches(matched, indexed, rows.size)
     }

@@ -123,9 +123,9 @@ Real folders have not been measured with this change. Run `androidApp/bench.sh` 
 | `warmTitle` (title match) | 20.9 ms |
 | `warmBodyCommon` (common full-text body term) | 83.4 ms |
 | `keystrokeFetches` (disk reads per warm keystroke) | 0 |
-| `cacheBytes` (`search.cache`, format `SBS1`) | 3.97 MB (`3,968,135` bytes) |
+| `cacheBytes` (`search.cache`, format `SBS2`) | 3.97 MB (`3,968,216` bytes) |
 
-Metadata queries run against a cached `SearchSnapshot` per `KnowledgeIndex` reference on `BoardController` using an ASCII normalization fast-path, single-pass evaluation, and `Scanner.shown` reuse. Body matches resolve through the incremental, recoverable `SBS1` inverted index stored in device-local private storage (`search.cache`).
+Metadata queries run against a cached `SearchSnapshot` per `KnowledgeIndex` reference on `BoardController` using an ASCII normalization fast-path, single-pass evaluation, and `Scanner.shown` reuse. Body matches resolve through the incremental, recoverable `SBS2` inverted index stored in device-local private storage (`search.cache`).
 
 ## Key Optimizations & Safety Invariants
 

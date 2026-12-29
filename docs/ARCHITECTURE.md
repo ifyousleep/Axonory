@@ -49,7 +49,7 @@ Inside `:core:data`, `WorkingVault` coordinates focused internal components shar
 - `Trash` — soft-delete, restore, and permanent purge.
 - `Transfer` — vault initialization, import, and export.
 - `Readings` & `Scanner` & `Catalog` — cached metadata, incremental/full scans, folder listings.
-- `SearchCache` — incremental, recoverable device-local full-text inverted index (`search.cache`, format `SBS1`, length-prefixed with SHA-256 verification) backed by `WorkingFiles.SearchFiles`, with bounded body LRU cache and compaction.
+- `SearchCache` — incremental, recoverable device-local full-text inverted index (`search.cache`, format `SBS2`, length-prefixed with SHA-256 verification) backed by `WorkingFiles.SearchFiles`, with bounded body LRU cache and compaction.
 
 ## Unidirectional Presentation Flow
 
@@ -130,7 +130,7 @@ The macOS SwiftPM package follows standard `Sources/Axonory` and `Tests/AxonoryT
 | `Keeping` | Preserving user-entered text, drafts, and unknown YAML fields, comments, BOM, and line endings across saves, errors, and conflicts. |
 | `Ledger` | Write-ahead registry coordinator in `:core:data` enforcing row rules and the intent → file publish → commit protocol. |
 | `Settlement` | Recovery step run by `Ledger` on vault reopen to finish or roll back any interrupted write-ahead operation. |
-| `SBV / SB1 / SB2 / SBS1` | On-disk format headers: `SBV3` identifies the vault registry/log format; `SB1`/`SB2` identify draft checkpoint headers (rendered text vs. raw source with byte lengths); `SBS1` identifies the device-local length-prefixed SHA-256 full-text search index (`search.cache`). |
+| `SBV / SB1 / SB2 / SBS2` | On-disk format headers: `SBV3` identifies the vault registry/log format; `SB1`/`SB2` identify draft checkpoint headers (rendered text vs. raw source with byte lengths); `SBS2` identifies the device-local length-prefixed SHA-256 full-text search index (`search.cache`). |
 
 See [ADR 0005](adr/0005-knowledge-contracts.md) for identity, links, properties, derived indexes, saved views and attachments.
 

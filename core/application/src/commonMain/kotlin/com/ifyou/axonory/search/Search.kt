@@ -83,6 +83,7 @@ public fun searchTerms(query: String): List<String> = normalizeSearch(query)
     .filter { it.isNotEmpty() }
     .distinct()
 
+/** Words of [text]. Words of one character count too: "version 2" must not find "version 1". */
 @HiddenFromObjC
 public fun indexTokens(text: String): List<String> {
     val norm = normalizeSearch(text)
@@ -93,20 +94,18 @@ public fun indexTokens(text: String): List<String> {
         if (word && start < 0) {
             start = i
         } else if (!word && start >= 0) {
-            addToken(result, norm, start, i)
+            result += norm.substring(start, i)
             start = -1
         }
     }
-    if (start >= 0) addToken(result, norm, start, norm.length)
+    if (start >= 0) result += norm.substring(start)
     return result
 }
 
-private fun addToken(out: MutableList<String>, text: String, start: Int, end: Int) {
-    val len = end - start
-    if (len >= 2 || (len == 1 && text[start].code > CJK_START)) {
-        out += text.substring(start, end)
-    }
-}
+/** A lone first letter would list almost every note. It is looked up in bodies only next to other words. */
+@HiddenFromObjC
+public fun tooShortForBodies(tokens: List<String>): Boolean =
+    tokens.singleOrNull()?.let { it.length == 1 && it[0].code <= CJK_START } == true
 
 private fun safeSlice(text: String, from: Int, to: Int): String {
     var start = from.coerceIn(0, text.length)

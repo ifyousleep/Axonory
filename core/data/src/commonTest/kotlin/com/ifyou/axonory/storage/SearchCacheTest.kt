@@ -61,9 +61,9 @@ class SearchCacheTest {
         assertNotNull(good)
         assertNull(SearchCache.decode(disk.identity, disk::digest, "corrupted"))
         assertNull(SearchCache.decode("other-vault", disk::digest, good))
-        assertNull(SearchCache.decode(disk.identity, disk::digest, good.replaceFirst("SBS1", "SBS0")))
+        assertNull(SearchCache.decode(disk.identity, disk::digest, good.replaceFirst("SBS2", "SBS1")))
 
-        disk.searchCache = "broken\nSBS1"
+        disk.searchCache = "broken\nSBS2"
         val restarted = WorkingVault(disk)
         val board = BoardController(restarted.store)
         assertTrue(board.show(null, null).confirmed)
@@ -269,5 +269,28 @@ class SearchCacheTest {
         assertTrue(reopenedBoard.show(null, null).confirmed)
         assertEquals(listOf("keep.md"), reopenedBoard.search(SearchQuery("уникальныйякорь")).hits.map { it.path })
         assertEquals(listOf("edit.md"), reopenedBoard.search(SearchQuery("новыймаркер")).hits.map { it.path })
+    }
+
+    @Test fun singleCharacterWordsNarrowBodyMatches() {
+        val disk = DeviceFiles()
+        val vault = WorkingVault(disk)
+        assertEquals(Status.OK, vault.initialize(null).status)
+        assertEquals(Status.OK, vault.create("one.md", "---\ntype: note\ntitle: Первая\n---\nСводка\nверсия 1\n").status)
+        assertEquals(Status.OK, vault.create("two.md", "---\ntype: note\ntitle: Вторая\n---\nСводка\nверсия 2\n").status)
+        assertEquals(Status.OK, vault.create("letter.md", "---\ntype: note\ntitle: Третья\n---\nСводка\nверсия Б\n").status)
+        assertTrue(vault.store.indexBodies())
+        val board = BoardController(vault.store)
+        assertTrue(board.show(null, null).confirmed)
+
+        fun paths(query: String) = board.search(SearchQuery(query)).hits.map { it.path }
+        assertEquals(listOf("two.md"), paths("версия 2"))
+        assertEquals(listOf("one.md"), paths("версия 1"))
+        assertEquals(listOf("letter.md"), paths("версия б"))
+        assertTrue(paths("версия 3").isEmpty())
+        // The title answers one word, the body has to answer the single character.
+        assertEquals(listOf("two.md"), paths("вторая 2"))
+        assertTrue(paths("первая 2").isEmpty())
+        // The first typed letter alone does not list every body.
+        assertTrue(paths("2").isEmpty())
     }
 }

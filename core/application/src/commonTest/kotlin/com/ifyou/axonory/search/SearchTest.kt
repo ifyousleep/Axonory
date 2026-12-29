@@ -142,7 +142,10 @@ class SearchTest {
 
         val tokens = indexTokens("Привет, café! A я и 42 森")
         assertTrue("привет" in tokens && "café" in tokens && "42" in tokens && "森" in tokens)
-        assertFalse("и" in tokens)
+        assertTrue("a" in tokens && "я" in tokens && "и" in tokens)
+        assertTrue(tooShortForBodies(listOf("и")))
+        assertFalse(tooShortForBodies(listOf("森")))
+        assertFalse(tooShortForBodies(listOf("версия", "2")))
     }
 
     @Test fun normalizesNfcAndNfdForCyrillicAndLatin() {
