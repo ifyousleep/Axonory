@@ -60,6 +60,23 @@ class DiscoveryTest {
         assertEquals(2, again.contents()!!.notes)
     }
 
+    @Test fun conflictWordsInTitlesAreNotConflictCopies() {
+        val notes = setOf("Conflict resolution.md", "Конфликт интересов.md")
+        val copies = listOf(
+            "report.sync-conflict-20261229-123456.md",
+            "report (conflict 0123abcd).md",
+            "conflict-0123abcd.md",
+            "report (Alex's conflicted copy 2026-12-29).md",
+            "report (конфликтующая копия 2026-12-29).md",
+        )
+        (notes + copies).forEach { files["/$it"] = "text" }
+        val offer = vault.discover { true }
+        assertEquals(notes.size, offer?.count)
+        assertEquals(notes.map { "/$it" }.toSet(), read.toSet())
+        assertEquals(Status.OK, checkNotNull(offer).accept().status)
+        assertEquals(notes, vault.list("").items.filterNot { it.directory }.map { it.name }.toSet())
+    }
+
     @Test fun exclusionsCancellationAndLateCollisions() {
         val names = listOf(
             ".dot.md", "~x.md", "sync-conflict-1.md", "x.tmp.md", "a.txt", "a?.md", "bad.md", "link.md",

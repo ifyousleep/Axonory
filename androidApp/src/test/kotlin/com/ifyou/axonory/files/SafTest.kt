@@ -107,7 +107,8 @@ class SafTest {
     }
 
     @Test fun discoveryUsesGrantedTreeAndSkipsInvalidBytes() {
-        val key = Folders(DiskDocs(folder.root), "tree", "Notes", folder.newFolder("drafts"), TestAppStrings).create("Vault").link.key
+        val drafts = folder.newFolder("drafts").canonicalFile
+        val key = Folders(DiskDocs(folder.root), "tree", "Notes", drafts, TestAppStrings).create("Vault").link.key
         val root = folder.root.resolve(key)
         val bytes = "\uFEFFПривет\r\n".encodeToByteArray()
         root.resolve("ok.md").writeBytes(bytes)
@@ -116,7 +117,8 @@ class SafTest {
         root.resolve("nested").mkdir()
         root.resolve("nested/extra.md").writeText("extra")
         assertTrue(saf.children("primary:$key").any { it.name == ".axonory" && it.directory })
-        val vault = Folders(saf, saf.tree.toString(), "primary:$key", folder.newFolder("other"), TestAppStrings).open().vault
+        val other = folder.newFolder("other").canonicalFile
+        val vault = Folders(saf, saf.tree.toString(), "primary:$key", other, TestAppStrings).open().vault
         val offer = vault.discover { true }!!
         assertEquals(1, offer.count)
         assertEquals(Status.OK, offer.accept().status)

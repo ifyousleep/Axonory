@@ -222,8 +222,9 @@ final class FolderFiles: NSObject, WorkingFiles, FolderSurvey, StampedFiles, Sea
     }
 
     func inspect(name: String) throws -> FileValue {
-        guard VaultFolder.shared.registry(name: name)
-            || (name.hasPrefix("/") && Paths.shared.document(vault: identity, path: String(name.dropFirst())) != nil)
+        guard
+            VaultFolder.shared.registry(name: name)
+                || (name.hasPrefix("/") && Paths.shared.document(vault: identity, path: String(name.dropFirst())) != nil)
         else { throw denied }
         return try fetch(name: name)
     }

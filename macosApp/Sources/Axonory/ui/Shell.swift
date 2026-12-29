@@ -72,19 +72,7 @@ struct Shell: View {
                 .navigationSubtitle(subtitle)
             }
         }
-        .safeAreaInset(edge: .top) {
-            if let offer = editor.session.state.offer {
-                HStack {
-                    Text(verbatim: TextsKt.newFiles(n: offer.count))
-                    Spacer()
-                    Button("Later") { editor.navigator.decideFiles(offer, add: false) }
-                    Button("Add") { editor.navigator.decideFiles(offer, add: true) }
-                        .buttonStyle(.borderedProminent)
-                }
-                .padding()
-                .disabled(editor.writer.busy)
-            }
-        }
+        .safeAreaInset(edge: .top) { DiscoveredFilesBanner(editor: editor) }
         .navigationTitle(title)
         .frame(minWidth: 760, minHeight: 428)  // 480 with the title bar
         .background(
@@ -145,6 +133,24 @@ struct Shell: View {
                         "%@\n\nReopen from the vault list. Removing Axonory alone normally leaves Application Support intact. Deleting its data removes this vault. Use “Save Copy to Folder…” to keep a separate copy.",
                         editor.session.own?.privateRoot?.path ?? ""))
                 + Text(verbatim: "\n\nID: \(editor.session.vault ?? "")")
+        }
+    }
+}
+
+private struct DiscoveredFilesBanner: View {
+    let editor: Editor
+
+    var body: some View {
+        if let offer = editor.session.state.offer {
+            HStack {
+                Text(verbatim: TextsKt.discoveredFiles(n: offer.count))
+                Spacer()
+                Button("Later") { editor.navigator.decideFiles(offer, add: false) }
+                Button("Add") { editor.navigator.decideFiles(offer, add: true) }
+                    .buttonStyle(.borderedProminent)
+            }
+            .padding()
+            .disabled(editor.writer.busy)
         }
     }
 }

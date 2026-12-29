@@ -57,8 +57,8 @@ import com.ifyou.axonory.drafts.DraftIntent
 import com.ifyou.axonory.files.AppearancePreferences
 import com.ifyou.axonory.files.DOCUMENTS_TREE_URI
 import com.ifyou.axonory.forms.FormKind
+import com.ifyou.axonory.texts.discoveredFiles
 import com.ifyou.axonory.texts.displayTitle
-import com.ifyou.axonory.texts.newFiles
 import com.ifyou.axonory.ui.drafts.DiscardDialog
 import com.ifyou.axonory.ui.forms.FormScreen
 import com.ifyou.axonory.ui.inbox.CaptureScreen
@@ -244,7 +244,7 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
             fun decide(add: Boolean) = editor.navigator.decideFiles(offer, add)
             AlertDialog(
                 onDismissRequest = { decide(false) },
-                title = { Text(newFiles(offer.count)) },
+                title = { Text(discoveredFiles(offer.count)) },
                 confirmButton = { TextButton({ decide(true) }, enabled = !editor.busy) { Text(stringResource(R.string.files_add)) } },
                 dismissButton = { TextButton({ decide(false) }, enabled = !editor.busy) { Text(stringResource(R.string.files_later)) } },
             )
