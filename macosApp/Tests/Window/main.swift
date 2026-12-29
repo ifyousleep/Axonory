@@ -68,6 +68,7 @@ let scenarios: [(name: String, run: @MainActor () throws -> Void)] = [
     ("Backlog", backlogScenario),
     ("Links", linksScenario),
     ("Pages", pagesScenario),
+    ("Markup", markupScenario),
     ("Search", searchScenario),
 ]
 for scenario in scenarios {

@@ -27,6 +27,7 @@ private struct Menus: Commands {
         CommandGroup(after: .textEditing) { FindItems(editor: editor) }
         CommandGroup(before: .sidebar) { ViewItems(editor: editor) }
         SidebarCommands()
+        CommandMenu("Format") { FormatItems(editor: editor) }
         CommandMenu("Entry") { Waiting(editor: editor) { ReviewMenu(editor: editor) } }
         CommandMenu("Task") { Waiting(editor: editor) { TaskMenu(editor: editor) } }
     }
@@ -98,6 +99,18 @@ private struct FindItems: View {
             Button("Find Next") { PlainText.find(.nextMatch) }.keyboardShortcut("g")
             Button("Find Previous") { PlainText.find(.previousMatch) }.keyboardShortcut("g", modifiers: [.command, .shift])
         }.disabled(editor.writer.doc == nil || editor.covered)
+    }
+}
+
+/// They work on the source, so a page has none.
+private struct FormatItems: View {
+    let editor: Editor
+
+    var body: some View {
+        Group {
+            Button("Bold") { PlainText.toggle(.strong) }.keyboardShortcut("b")
+            Button("Italic") { PlainText.toggle(.emphasis) }.keyboardShortcut("i")
+        }.disabled(editor.writer.doc == nil || editor.notes.page != nil || !editor.writer.idle || editor.covered)
     }
 }
 

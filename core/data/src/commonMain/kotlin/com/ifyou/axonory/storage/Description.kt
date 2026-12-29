@@ -3,6 +3,7 @@ package com.ifyou.axonory.storage
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.knowledge.Property
 import com.ifyou.axonory.knowledge.leadLine
+import com.ifyou.axonory.notes.bodyStart
 import com.ifyou.axonory.notes.textLinks
 import com.ifyou.axonory.vault.Version
 

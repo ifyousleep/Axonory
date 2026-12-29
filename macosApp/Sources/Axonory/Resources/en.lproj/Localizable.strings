@@ -124,6 +124,9 @@
 "Actions" = "Actions";
 "Backlog" = "Backlog";
 "Notes" = "Notes";
+"Format" = "Format";
+"Bold" = "Bold";
+"Italic" = "Italic";
 "Entry" = "Entry";
 "Task" = "Task";
 "Select a note" = "Select a note";

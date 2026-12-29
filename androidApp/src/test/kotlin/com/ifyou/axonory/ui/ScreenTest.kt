@@ -67,6 +67,9 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.withKeyDown
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -80,6 +83,7 @@ import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.files.open
 import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.storage.WorkingVault
+import com.ifyou.axonory.ui.notes.MarkdownHighlighter
 import com.ifyou.axonory.ui.vault.AREA_BAR_TAG
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.window.Area
@@ -421,6 +425,36 @@ class ScreenTest {
     }
 
     /** A long note with a heading far below and links on its first lines. */
+    @Test fun boldWordsOfALongTextAreSeenInTheField() {
+        openExample()
+        rule.runOnIdle {
+            val part = "Plant the cedar and water it.\n\n"
+            (editor.session.storage as WorkingBrowser).vault.create("Deep.md", part.repeat(MarkdownHighlighter.QUICK / part.length + 2))
+            editor.session.send(WindowIntent.Reload)
+        }
+        settle()
+        rule.runOnIdle { editor.navigator.open("Deep.md") }
+        settle()
+        button("Edit note").performClick()
+        rule.waitForIdle()
+        val at = editor.notes.draft.text.indexOf("cedar")
+        fun bold(): Boolean {
+            val found = mutableListOf<TextLayoutResult>()
+            rule.onNode(hasContentDescription("Note text") and hasSetTextAction())
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(found)) }
+            return found.single().layoutInput.text.spanStyles.any { it.start == at + 2 && it.item.fontWeight == FontWeight.Bold }
+        }
+        rule.runOnIdle { editor.notes.textState.edit { selection = TextRange(at + 2) } }
+        rule.onNodeWithContentDescription("Bold").performClick()
+        rule.waitForIdle()
+        assertEquals("**cedar**", editor.notes.draft.text.substring(at, at + 9))
+        assertEquals(TextRange(at + 4), editor.notes.draft.selection)
+        rule.waitUntil(10_000) { bold() }
+        rule.onNodeWithContentDescription("Bold").performClick()
+        rule.waitUntil(10_000) { !bold() }
+        assertEquals("cedar", editor.notes.draft.text.substring(at, at + 5))
+    }
+
     private fun openLongNote() {
         openExample()
         rule.runOnIdle {

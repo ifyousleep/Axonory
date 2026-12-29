@@ -8,12 +8,12 @@ import org.junit.Test
 class MarkdownToolbarTest {
     @Test fun wrapsSelectionAndPrefixesLines() {
         assertEquals(
-            TextFieldValue("hello **world**", TextRange(6, 15)),
+            TextFieldValue("hello **world**", TextRange(8, 13)),
             applyMarkdownAction(TextFieldValue("hello world", TextRange(6, 11)), MarkdownAction.BOLD),
         )
         assertEquals(
-            TextFieldValue("**", TextRange(2)).text + "**",
-            applyMarkdownAction(TextFieldValue("", TextRange(0)), MarkdownAction.BOLD).text,
+            TextFieldValue("****", TextRange(2)),
+            applyMarkdownAction(TextFieldValue("", TextRange(0)), MarkdownAction.BOLD),
         )
         assertEquals(
             TextFieldValue("## title", TextRange(3, 8)),
@@ -27,5 +27,15 @@ class MarkdownToolbarTest {
             TextFieldValue("[[Note]]", TextRange(0, 8)),
             applyMarkdownAction(TextFieldValue("Note", TextRange(0, 4)), MarkdownAction.WIKI_LINK),
         )
+    }
+
+    /** The core has the rule and its tests. Here the selection may go backwards, and a file may have a header. */
+    @Test fun boldAndItalicAreTakenBack() {
+        val plain = TextFieldValue("- кедр\n- сосна", TextRange(14, 0))
+        val italic = applyMarkdownAction(plain, MarkdownAction.ITALIC)
+        assertEquals(TextFieldValue("- *кедр*\n- *сосна*", TextRange(3, 17)), italic)
+        assertEquals(TextFieldValue(plain.text, TextRange(2, 14)), applyMarkdownAction(italic, MarkdownAction.ITALIC))
+        val file = TextFieldValue("---\ntitle: кедр\n---\n", TextRange(12, 14))
+        assertEquals(file, applyMarkdownAction(file, MarkdownAction.BOLD, source = true))
     }
 }

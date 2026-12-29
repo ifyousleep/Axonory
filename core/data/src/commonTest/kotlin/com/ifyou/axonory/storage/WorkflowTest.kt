@@ -4,6 +4,7 @@ import com.ifyou.axonory.contract.StoreContract
 import com.ifyou.axonory.knowledge.NoteQuery
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.knowledge.TaskStatus
+import com.ifyou.axonory.notes.bodyStart
 import com.ifyou.axonory.sample.Sample
 import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.vault.Status

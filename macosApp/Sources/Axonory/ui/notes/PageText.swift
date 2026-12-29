@@ -236,14 +236,7 @@ private struct PageWriter {
 
     private func font(_ block: MarkdownBlock) -> NSFont {
         guard block.kind == .heading else { return .systemFont(ofSize: size) }
-        let scale: Double =
-            switch block.level {
-            case 1: 1.6
-            case 2: 1.3
-            case 3: 1.15
-            default: 1
-            }
-        return .systemFont(ofSize: (size * scale).rounded(), weight: .semibold)
+        return Paint.heading(Int(block.level), size)
     }
 
     mutating func add(_ block: MarkdownBlock) {

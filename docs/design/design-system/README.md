@@ -76,7 +76,7 @@ The editor has a size of its own, chosen by the user. Android text grows with th
 
 ### Markdown
 
-`MarkdownText` shows a text for reading, such as the description of a task. The shared `markdown` function in `:core:presentation` splits it into blocks, and each platform draws them with tighter spacing inside lists than between distinct blocks. The editor keeps the signs. On Android, `MarkdownHighlighter` highlights a line-local subset incrementally (not a full block reader).
+`MarkdownText` shows a text for reading, such as the description of a task. The shared `markdown` function in `:core:presentation` splits it into blocks, and each platform draws them with tighter spacing inside lists than between distinct blocks. The editor keeps the signs. On both platforms its highlighter takes the marks from the reader of the page, so blocks of code, quotes and links look alike in both modes, and the signs step back in the muted colour.
 
 | Element | Role |
 | --- | --- |

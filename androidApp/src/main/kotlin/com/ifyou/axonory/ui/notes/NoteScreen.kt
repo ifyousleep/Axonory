@@ -421,7 +421,7 @@ internal fun NoteEditor(
                     MarkdownToolbar(
                         onAction = { action ->
                             val session = notes.opened
-                            notes.edit(session, applyMarkdownAction(notes.draft, action))
+                            notes.edit(session, applyMarkdownAction(notes.draft, action, doc.source))
                         },
                     )
                 }

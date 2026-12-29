@@ -1,5 +1,7 @@
 package com.ifyou.axonory.storage
 
+import com.ifyou.axonory.notes.bodyStart
+
 enum class SaveResult { SAVED, CONFLICT, FAILED, COPY_ONLY }
 
 interface NoteFile {
@@ -62,24 +64,6 @@ class Note(private var original: String, val source: Boolean) {
         }
         return result
     }
-}
-
-// Treat the header as opaque text, preserving comments, unknown keys and line endings.
-internal fun bodyStart(text: String): Int {
-    val start = if (text.startsWith('\uFEFF')) 1 else 0
-    var offset = start
-    while (offset < text.length) {
-        val end = text.indexOf('\n', offset).let { if (it < 0) text.length else it }
-        val line = text.substring(offset, end).removeSuffix("\r").trimEnd(' ', '\t')
-        val next = minOf(end + 1, text.length)
-        if (offset == start) {
-            if (line != "---") return start
-        } else if (line == "---" || line == "...") {
-            return next
-        }
-        offset = next
-    }
-    return start
 }
 
 class EditingSession(val note: Note, val draft: String, val conflict: Boolean, val damagedDraft: Boolean = false) {

@@ -1,5 +1,6 @@
 package com.ifyou.axonory.storage
 
+import com.ifyou.axonory.notes.bodyStart
 import com.ifyou.axonory.search.BodyMatches
 import com.ifyou.axonory.search.extractSnippet
 import com.ifyou.axonory.search.indexTokens

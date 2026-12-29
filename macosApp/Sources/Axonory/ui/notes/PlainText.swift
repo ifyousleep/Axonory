@@ -1,4 +1,5 @@
 import SwiftUI
+import VaultCore
 
 /// Byte by byte: Swift treats different Unicode forms of one word as equal.
 func same(_ a: String, _ b: String) -> Bool {
@@ -39,8 +40,15 @@ struct PlainText: NSViewRepresentable {
     /// Lines of a note stay readable in a wide window. A click next to them still reaches the text.
     class Field: NSTextView {
         static let width = 680.0
+        /// The input method has let its letters go.
+        var unmarked: (() -> Void)?
         /// Scrolls to the remembered place. Before the first drawing, so that the beginning does not flash up.
         var settle: (() -> Void)?
+
+        override func unmarkText() {
+            super.unmarkText()
+            unmarked?()
+        }
 
         override func viewWillDraw() {
             settled()
@@ -65,6 +73,7 @@ struct PlainText: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: PlainText
         let undo = UndoManager()
+        let painter = Painter()
         var size = 0.0
         /// The text in the view, ready for quick comparison.
         var shown = ""
@@ -81,6 +90,7 @@ struct PlainText: NSViewRepresentable {
             shown = view.string
             shown.makeContiguousUTF8()
             parent.text = shown
+            if parent.page != nil { painter.follow(view, shown) }
             record(view)
         }
 
@@ -112,12 +122,29 @@ struct PlainText: NSViewRepresentable {
         func dress(_ view: NSTextView) {
             guard let page = parent.page else { return }
             size = page.size
-            let style = NSMutableParagraphStyle()
-            style.lineSpacing = page.source ? 4 : 6
-            let font = page.source ? NSFont.monospacedSystemFont(ofSize: page.size, weight: .regular) : .systemFont(ofSize: page.size)
-            view.defaultParagraphStyle = style
-            view.typingAttributes = [.font: font, .paragraphStyle: style, .foregroundColor: NSColor.textColor]
-            view.textStorage?.setAttributes(view.typingAttributes, range: NSRange(location: 0, length: view.textStorage?.length ?? 0))
+            painter.dress(view, size: page.size, source: page.source)
+            view.defaultParagraphStyle = painter.plain[.paragraphStyle] as? NSParagraphStyle
+        }
+
+        /// One step for undo. The same words stay selected.
+        func toggle(_ view: NSTextView, _ kind: MarkdownMarkKind) {
+            guard let page = parent.page, view.isEditable, !view.hasMarkedText() else { return }
+            let range = view.selectedRange()
+            let text = view.string
+            let edit = MarkdownEditKt.markdownToggle(
+                source: text, kind: kind, start: Int32(range.location), end: Int32(range.upperBound),
+                body: page.source ? HeaderKt.bodyStart(text: text) : 0)
+            guard let edit else { return NSSound.beep() }
+            let place = NSRange(Int(edit.start)..<Int(edit.end))
+            if place.length > 0 || !edit.text.isEmpty {
+                view.breakUndoCoalescing()
+                guard view.shouldChangeText(in: place, replacementString: edit.text) else { return }
+                view.textStorage?.replaceCharacters(in: place, with: edit.text)
+                view.didChangeText()
+                view.breakUndoCoalescing()
+            }
+            view.setSelectedRange(NSRange(Int(edit.from)..<Int(edit.to)))
+            view.scrollRangeToVisible(view.selectedRange())
         }
 
         func restore(_ view: NSTextView) {
@@ -209,6 +236,13 @@ struct PlainText: NSViewRepresentable {
         note?.performTextFinderAction(sender)
     }
 
+    /// Bold or italic letters in the note, when the keyboard is in its text.
+    static func toggle(_ kind: MarkdownMarkKind) {
+        finish()
+        guard typing, let note else { return }
+        (note.delegate as? Coordinator)?.toggle(note, kind)
+    }
+
     func makeCoordinator() -> Coordinator {
         let coordinator = kept?.coordinator ?? Coordinator(self)
         kept?.coordinator = coordinator
@@ -265,8 +299,13 @@ struct PlainText: NSViewRepresentable {
         Self.active.append(WeakView(view))
         guard page != nil, let field = view as? Field else { return scroll }
         view.string = text
-        context.coordinator.shown = text
-        context.coordinator.dress(view)
+        let coordinator = context.coordinator
+        coordinator.shown = text
+        coordinator.dress(view)
+        view.textStorage?.delegate = coordinator.painter
+        field.unmarked = { [weak view, weak coordinator] in
+            if let view { coordinator?.painter.follow(view, view.string) }
+        }
         view.setSelectedRange(NSRange(location: 0, length: 0))
         kept?.scroll = scroll
         enter(scroll, field, context.coordinator)

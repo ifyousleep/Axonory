@@ -135,7 +135,12 @@ private fun String.skipBlanks(from: Int): Int {
 }
 
 /** Whether a blank line, an item or a heading keeps a name from going on over this line break. */
-private fun String.endsBlock(start: Int, at: Int) = (at > start && this[at - 1] in "\r\n") || another.matchesAt(this, at + 1)
+private fun String.endsBlock(start: Int, at: Int): Boolean {
+    if (at > start && this[at - 1] in "\r\n") return true
+    // Only the line: on Android every match copies all of the text that it is given.
+    val end = indexOf('\n', at + 1).let { if (it < 0) length else it }
+    return another.matchesAt(substring(at + 1, end), 0)
+}
 
 private fun String.nameStart(start: Int, end: Int, literal: LiteralText): Int? {
     if (escaped(end)) return null
