@@ -89,12 +89,14 @@ internal fun NoteTextArea(
     LaunchedEffect(highlighter, textFieldState) {
         snapshotFlow { textFieldState.text }.conflate().collect { highlighter.follow(it.toString()) }
     }
-    val transformation = remember(palette, highlighter, findHighlights, activeRange) {
+    val focused = remember(session) { mutableStateOf(false) }
+    val transformation = remember(palette, highlighter, findHighlights, activeRange, focused) {
         MarkdownOutputTransformation(
             palette = palette,
             highlighter = highlighter,
             findMatches = findHighlights,
             activeMatch = activeRange,
+            focused = { focused.value },
         )
     }
     val fontSize = LocalEditorFontSize.current
@@ -139,6 +141,7 @@ internal fun NoteTextArea(
                 .let { if (bottomInset) it.aboveBar() else it }
                 .focusRequester(focus)
                 .onFocusChanged {
+                    focused.value = it.isFocused
                     if (live() && current() && notes.route == route) {
                         if (notes.typing && !it.isFocused) keyboard?.hide()
                         notes.typing = it.isFocused
@@ -151,7 +154,13 @@ internal fun NoteTextArea(
                     modifier = padModifier.semantics { contentDescription = editorCd },
                     keyboardOptions = proseKeyboard,
                     readOnly = !writable,
-                    onTextLayout = { getResult -> layout.value = getResult() },
+                    onTextLayout = { getResult ->
+                        val next = getResult()
+                        // A sign that comes or goes may change the number of lines above. The line of the cursor stays.
+                        val jump = next?.let { layout.value?.jumpTo(it, textFieldState.selection.end) } ?: 0f
+                        layout.value = next
+                        if (focused.value && jump != 0f) scroll.dispatchRawDelta(jump)
+                    },
                     outputTransformation = transformation,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(
                         fontSize = fontSize,
@@ -160,7 +169,14 @@ internal fun NoteTextArea(
                     ),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     decorator = { innerTextField ->
-                        Box {
+                        Box(
+                            Modifier.live(
+                                { layout.value },
+                                { transformation.looks(textFieldState.text.toString(), textFieldState.selection).parts },
+                                fontSize,
+                                enabled = writable && !source,
+                            ) { place -> notes.edit(session, ticked(notes.draft, place)) },
+                        ) {
                             if (textFieldState.text.isEmpty()) {
                                 Text(
                                     stringResource(R.string.editor_placeholder),
@@ -175,4 +191,13 @@ internal fun NoteTextArea(
             }
         }
     }
+}
+
+/** How much lower the line at [place] is in [next], if that is the same text in the same room with other looks. */
+internal fun TextLayoutResult.jumpTo(next: TextLayoutResult, place: Int): Float {
+    val before = layoutInput
+    val after = next.layoutInput
+    val same = before.text.text == after.text.text && place <= after.text.length &&
+        before.constraints.maxWidth == after.constraints.maxWidth && before.style == after.style && before.density == after.density
+    return if (same) next.getLineTop(next.getLineForOffset(place)) - getLineTop(getLineForOffset(place)) else 0f
 }

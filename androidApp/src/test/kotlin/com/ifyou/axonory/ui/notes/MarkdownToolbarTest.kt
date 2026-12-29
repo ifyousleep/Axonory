@@ -29,6 +29,15 @@ class MarkdownToolbarTest {
         )
     }
 
+    @Test fun checksAreTicked() {
+        val text = "- [ ] a\n- [x] b"
+        assertEquals(TextFieldValue("- [x] a\n- [x] b", TextRange(15)), ticked(TextFieldValue(text, TextRange(15)), 2))
+        assertEquals(TextFieldValue("- [ ] a\n- [ ] b", TextRange(0)), ticked(TextFieldValue(text, TextRange(0)), 10))
+        val open = TextFieldValue(text, TextRange(6, 7))
+        assertEquals(TextFieldValue("- [x] a\n- [x] b", TextRange(6, 7)), applyMarkdownAction(open, MarkdownAction.CHECKBOX))
+        assertEquals(open, applyMarkdownAction(applyMarkdownAction(open, MarkdownAction.CHECKBOX), MarkdownAction.CHECKBOX))
+    }
+
     /** The core has the rule and its tests. Here the selection may go backwards, and a file may have a header. */
     @Test fun boldAndItalicAreTakenBack() {
         val plain = TextFieldValue("- кедр\n- сосна", TextRange(14, 0))

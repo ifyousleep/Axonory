@@ -41,6 +41,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
@@ -514,6 +515,80 @@ class ScreenTest {
         rule.onNodeWithContentDescription("Bold").performClick()
         rule.waitUntil(10_000) { !bold() }
         assertEquals("cedar", editor.notes.draft.text.substring(at, at + 5))
+    }
+
+    private fun edit(text: String) {
+        openExample()
+        rule.runOnIdle {
+            (editor.session.storage as WorkingBrowser).vault.create("Live.md", text)
+            editor.session.send(WindowIntent.Reload)
+        }
+        settle()
+        rule.runOnIdle { editor.navigator.open("Live.md") }
+        settle()
+        button("Edit note").performClick()
+        noteField().requestFocus()
+        rule.waitForIdle()
+    }
+
+    private fun noteField() = rule.onNode(hasContentDescription("Note text") and hasSetTextAction())
+
+    private fun layoutOfField(): TextLayoutResult {
+        val found = mutableListOf<TextLayoutResult>()
+        noteField().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(found)) }
+        return found.single()
+    }
+
+    private fun touch(place: Int) {
+        val box = layoutOfField().getBoundingBox(place).center
+        noteField().performTouchInput { click(box) }
+        rule.waitForIdle()
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun aTouchTicksACheckAndLeavesTheCursor() {
+        val text = "Words\n\n- [ ] cedar\n- [x] maple\n"
+        edit(text)
+        rule.runOnIdle { editor.notes.textState.edit { selection = TextRange(3) } }
+        rule.waitForIdle()
+        touch(text.indexOf("[ ]") + 1)
+        assertEquals("Words\n\n- [x] cedar\n- [x] maple\n", editor.notes.draft.text)
+        assertEquals(TextRange(3), editor.notes.draft.selection)
+        touch(text.indexOf("[x]") + 1)
+        assertEquals("Words\n\n- [x] cedar\n- [ ] maple\n", editor.notes.draft.text)
+        // Beside the box it is the field that is touched.
+        touch(text.indexOf("maple") + 2)
+        assertEquals("Words\n\n- [x] cedar\n- [ ] maple\n", editor.notes.draft.text)
+        assertTrue(editor.notes.textState.selection.min >= text.indexOf("maple"))
+    }
+
+    /** The address of a link takes many lines while the cursor is in the link. */
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun theLineOfTheCursorStaysWhenSignsAboveItGo() {
+        val text = "[cedar](https://example.org/${"a".repeat(600)})\n" + "Water the maple.\n".repeat(100)
+        edit(text)
+        val place = text.length / 2
+        fun scrolled() = rule.onNode(hasScrollAction() and hasAnyDescendant(hasContentDescription("Note text")))
+            .fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+        fun height() = layoutOfField().run { getLineTop(getLineForOffset(place)) } - scrolled()
+        rule.runOnIdle { editor.notes.textState.edit { selection = TextRange(place) } }
+        rule.waitForIdle()
+        val short = layoutOfField().lineCount
+        rule.runOnIdle { editor.notes.textState.edit { selection = TextRange(3) } }
+        rule.waitForIdle()
+        assertTrue(layoutOfField().lineCount > short + 5)
+        while (height() > 200) {
+            noteField().performTouchInput { swipeUp(startY = visibleSize.height * 0.5f, endY = visibleSize.height * 0.5f - 150f) }
+            rule.waitForIdle()
+        }
+        val before = height()
+        assertTrue("$before", before > 0)
+        rule.runOnIdle { editor.notes.textState.edit { selection = TextRange(place) } }
+        rule.waitForIdle()
+        assertEquals(short, layoutOfField().lineCount)
+        assertEquals(before, height(), 1f)
     }
 
     private fun openLongNote() {
