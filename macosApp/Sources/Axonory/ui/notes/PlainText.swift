@@ -30,13 +30,28 @@ struct PlainText: NSViewRepresentable {
     let label: String
     var editable = true
     var page: Page?
+    /// Only the open note holds it. Its coordinator has this view, and together they would never go.
+    weak var kept: Kept?
     /// Asked for every change: the window may have moved on before the view hears of it.
     var accepts: () -> Bool = { true }
     let escape: () -> Void
 
     /// Lines of a note stay readable in a wide window. A click next to them still reaches the text.
-    final class Field: NSTextView {
+    class Field: NSTextView {
         static let width = 680.0
+        /// Scrolls to the remembered place. Before the first drawing, so that the beginning does not flash up.
+        var settle: (() -> Void)?
+
+        override func viewWillDraw() {
+            settled()
+            super.viewWillDraw()
+        }
+
+        func settled() {
+            let settle = settle
+            self.settle = nil
+            settle?()
+        }
 
         override func setFrameSize(_ size: NSSize) {
             super.setFrameSize(size)
@@ -53,8 +68,6 @@ struct PlainText: NSViewRepresentable {
         var size = 0.0
         /// The text in the view, ready for quick comparison.
         var shown = ""
-        /// More characters than any window shows.
-        private static let page = 20_000
         /// The view is still on its way to the remembered place.
         var settling = true
         init(_ parent: PlainText) { self.parent = parent }
@@ -90,11 +103,10 @@ struct PlainText: NSViewRepresentable {
             let end = view.textStorage?.length ?? 0
             let range = view.selectedRange()
             guard range.location != NSNotFound else { return }
-            let corner = NSPoint(x: 0, y: view.visibleRect.minY + view.textContainerInset.height)
             page.moved(
                 Mark(
                     start: max(0, end - range.location), length: range.length,
-                    top: view.visibleRect.minY > 0 ? max(0, end - view.characterIndexForInsertion(at: corner)) : nil))
+                    top: view.visibleRect.minY > 0 ? max(0, end - PlainText.top(view)) : nil))
         }
 
         func dress(_ view: NSTextView) {
@@ -110,7 +122,7 @@ struct PlainText: NSViewRepresentable {
 
         func restore(_ view: NSTextView) {
             defer { settling = false }
-            guard let mark = parent.page?.mark, let layout = view.layoutManager, let container = view.textContainer else { return }
+            guard let mark = parent.page?.mark else { return }
             let text = view.string as NSString
             let end = text.length
             // Another program may have changed the text, and a caret inside of an emoji would break it.
@@ -119,14 +131,14 @@ struct PlainText: NSViewRepresentable {
             let stop = whole(min(end, start + mark.length))
             view.setSelectedRange(NSRange(location: start, length: max(0, stop - start)))
             guard let top = mark.top.map({ max(0, end - $0) }), top > 0 else { return }
-            // Only what lies above and the page itself. A long text goes on with its lines while nobody waits.
-            layout.ensureLayout(forCharacterRange: NSRange(location: 0, length: min(end, top + Self.page)))
-            let line = layout.boundingRect(
-                forGlyphRange: layout.glyphRange(
-                    forCharacterRange: NSRange(location: min(top, end), length: 0),
-                    actualCharacterRange: nil), in: container)
-            view.scroll(NSPoint(x: 0, y: max(0, line.minY - view.textContainerInset.height)))
+            PlainText.scroll(view, to: top)
         }
+    }
+
+    /// The editor of a note while its page is read. It comes back with the cursor and the undo history.
+    @MainActor final class Kept {
+        fileprivate var coordinator: Coordinator?
+        fileprivate var scroll: NSScrollView?
     }
 
     private final class WeakView {
@@ -137,9 +149,48 @@ struct PlainText: NSViewRepresentable {
     /// All live PlainText editors (main note view and CapturePanel) so IME commits finish regardless of key window.
     private static var active = [WeakView]()
 
-    /// The text view of the open note.
-    private(set) static weak var note: NSTextView?
+    /// The text view of the open note, in the editor or as a page.
+    static weak var note: NSTextView?
     static var typing: Bool { note.map { $0.window?.firstResponder === $0 } ?? false }
+
+    /// More characters than any window shows.
+    private static let screen = 20_000
+
+    /// The line with this place becomes the first one.
+    static func scroll(_ view: NSTextView, to place: Int) {
+        guard let layout = view.layoutManager, let container = view.textContainer else { return }
+        let end = view.textStorage?.length ?? 0
+        // Only what lies above and the page itself. A long text goes on with its lines while nobody waits.
+        layout.ensureLayout(forCharacterRange: NSRange(location: 0, length: min(end, place + screen)))
+        let line = layout.boundingRect(
+            forGlyphRange: layout.glyphRange(
+                forCharacterRange: NSRange(location: min(place, end), length: 0),
+                actualCharacterRange: nil), in: container)
+        view.scroll(NSPoint(x: 0, y: max(0, line.minY)))
+    }
+
+    /// The first place on the screen, the same that scroll was asked for.
+    static func top(_ view: NSTextView) -> Int {
+        view.characterIndexForInsertion(at: NSPoint(x: 0, y: view.visibleRect.minY + view.textContainerInset.height + 1))
+    }
+
+    /// The older text system knows the exact height of every line, so a long note returns to its place.
+    static func scrolling(_ view: Field) -> NSScrollView {
+        let scroll = NSScrollView()
+        view.textContainerInset = NSSize(width: 24, height: 18)
+        view.textContainer?.lineFragmentPadding = 0
+        view.textContainer?.widthTracksTextView = false
+        view.isVerticallyResizable = true
+        view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        view.autoresizingMask = .width
+        view.usesFindBar = true
+        view.isIncrementalSearchingEnabled = true
+        scroll.hasVerticalScroller = true
+        scroll.drawsBackground = false
+        scroll.documentView = view
+        scroll.contentView.postsBoundsChangedNotifications = true
+        return scroll
+    }
 
     /// Input methods keep unfinished text to themselves. Before it is sent, it must reach the binding.
     static func finish() {
@@ -158,9 +209,30 @@ struct PlainText: NSViewRepresentable {
         note?.performTextFinderAction(sender)
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    func makeCoordinator() -> Coordinator {
+        let coordinator = kept?.coordinator ?? Coordinator(self)
+        kept?.coordinator = coordinator
+        return coordinator
+    }
+
+    /// The note is on the screen, for the first time or again.
+    private func enter(_ scroll: NSScrollView, _ view: Field, _ coordinator: Coordinator) {
+        coordinator.settling = true
+        NotificationCenter.default.addObserver(
+            coordinator, selector: #selector(Coordinator.scrolled),
+            name: NSView.boundsDidChangeNotification, object: scroll.contentView)
+        Self.note = view
+        view.settle = { [weak view, weak coordinator] in if let view { coordinator?.restore(view) } }
+        DispatchQueue.main.async { [weak view] in view?.settled() }
+    }
 
     func makeNSView(context: Context) -> NSScrollView {
+        if let scroll = kept?.scroll, let view = scroll.documentView as? Field {
+            context.coordinator.parent = self
+            enter(scroll, view, context.coordinator)
+            Self.active.append(WeakView(view))
+            return scroll
+        }
         let scroll: NSScrollView
         let view: NSTextView
         if page == nil {
@@ -169,19 +241,9 @@ struct PlainText: NSViewRepresentable {
             view.font = .systemFont(ofSize: TextRole.readingSize)
             view.textContainerInset = NSSize(width: 11, height: 12)
         } else {
-            // The older text system knows the exact height of every line, so a long note returns to its place.
-            scroll = NSScrollView()
-            view = Field(usingTextLayoutManager: false)
-            view.textContainerInset = NSSize(width: 24, height: 18)
-            view.textContainer?.lineFragmentPadding = 0
-            view.textContainer?.widthTracksTextView = false
-            view.isVerticallyResizable = true
-            view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
-            view.autoresizingMask = .width
-            view.usesFindBar = true
-            view.isIncrementalSearchingEnabled = true
-            scroll.hasVerticalScroller = true
-            scroll.documentView = view
+            let field = Field(usingTextLayoutManager: false)
+            scroll = Self.scrolling(field)
+            view = field
         }
         view.delegate = context.coordinator
         view.isRichText = false
@@ -201,22 +263,19 @@ struct PlainText: NSViewRepresentable {
         scroll.drawsBackground = false
         Self.active.removeAll { $0.value == nil }
         Self.active.append(WeakView(view))
-        guard page != nil else { return scroll }
+        guard page != nil, let field = view as? Field else { return scroll }
         view.string = text
         context.coordinator.shown = text
         context.coordinator.dress(view)
         view.setSelectedRange(NSRange(location: 0, length: 0))
-        scroll.contentView.postsBoundsChangedNotifications = true
-        NotificationCenter.default.addObserver(
-            context.coordinator, selector: #selector(Coordinator.scrolled),
-            name: NSView.boundsDidChangeNotification, object: scroll.contentView)
-        Self.note = view
-        DispatchQueue.main.async { [weak view, coordinator = context.coordinator] in if let view { coordinator.restore(view) } }
+        kept?.scroll = scroll
+        enter(scroll, field, context.coordinator)
         return scroll
     }
 
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
-        NotificationCenter.default.removeObserver(coordinator)
+        // Only this one: the text view itself has its delegate among the observers, and it may come back.
+        NotificationCenter.default.removeObserver(coordinator, name: NSView.boundsDidChangeNotification, object: scroll.contentView)
         if let view = scroll.documentView as? NSTextView {
             Self.active.removeAll { $0.value == nil || $0.value === view }
             if Self.note === view { Self.note = nil }

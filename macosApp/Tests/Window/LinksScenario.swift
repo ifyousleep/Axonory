@@ -145,7 +145,9 @@ import VaultCore
     // Notes open their text in their own list.
     follow("Решения")
     precondition(editor.session.place?.route == .notes(cedar) && editor.writer.doc?.id.path == ObsidianProject.shared.NOTES)
-    precondition(editor.writer.message == TextsKt.noSectionText(heading: "adr-1"))
+    // The page of the note shows the heading.
+    spin { editor.session.landing == nil }
+    precondition(editor.session.page != nil && editor.writer.message.isEmpty)
     editor.navigator.back()
     rest(editor)
     follow("Полив")

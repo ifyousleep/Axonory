@@ -49,11 +49,13 @@
 "Rename or Move…" = "Переименовать или перенести…";
 "Edit Properties" = "Править свойства";
 "Hide Properties" = "Скрыть свойства";
+"Read Note" = "Читать заметку";
+"Edit Note" = "Править заметку";
 "Show in Files" = "Показать в файлах";
 "Show Source" = "Показать исходник";
 "Show Card" = "Показать карточку";
 "Back to Link" = "Назад к ссылке";
-"Back to the card with the link" = "Назад к карточке со ссылкой";
+"Back to the text with the link" = "Назад к тексту со ссылкой";
 "Show Triage" = "Показать разбор";
 "Find in Note" = "Найти в заметке";
 "Find Next" = "Найти далее";
@@ -95,6 +97,7 @@
 "Triage" = "Разбор";
 "Card" = "Карточка";
 "Source" = "Исходник";
+"Editing" = "Правка";
 "Restore" = "Восстановить";
 "Delete…" = "Удалить…";
 "Delete Project…" = "Удалить проект…";

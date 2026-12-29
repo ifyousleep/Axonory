@@ -1,0 +1,380 @@
+import SwiftUI
+import VaultCore
+
+/// A note to read. It is one text view, so the selection, the search and VoiceOver go through the whole text,
+/// and a long note is laid out only as far as it is seen.
+struct PageText: NSViewRepresentable {
+    let details: Details
+    let label: String
+    /// The place is one of the source, so the editor and the page show the same part.
+    let page: Page
+    let landing: Landing?
+    let follow: (MarkdownLink) -> Void
+    let landed: () -> Void
+    let escape: () -> Void
+
+    /// A link by its block and run. No address, so nothing can go on to the system or the network.
+    final class Spot: NSObject {
+        let link: MarkdownLink
+        init(_ link: MarkdownLink) { self.link = link }
+    }
+
+    final class Field: PlainText.Field {
+        var escape: () -> Void = {}
+
+        override func cancelOperation(_ sender: Any?) { escape() }
+
+        override func keyDown(with event: NSEvent) {
+            // A text that cannot be edited does not make commands of all keys.
+            if event.charactersIgnoringModifiers == "\u{1B}" { escape() } else { super.keyDown(with: event) }
+        }
+
+        /// The clipboard gets words. The signs that are drawn become those of Markdown.
+        override var writablePasteboardTypes: [NSPasteboard.PasteboardType] { [.string] }
+        override func writeSelection(to board: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
+            guard type == .string, let text = textStorage else { return false }
+            return board.setString(selectedRanges.map { PageLayout.words(text, $0.rangeValue) }.joined(separator: "\n"), forType: .string)
+        }
+    }
+
+    @MainActor final class Coordinator: NSObject, NSTextViewDelegate {
+        var parent: PageText
+        fileprivate var layout: PageLayout?
+        fileprivate var size = 0.0
+        fileprivate var settling = true
+        private weak var shown: Landing?
+
+        init(_ parent: PageText) { self.parent = parent }
+
+        func textView(_ view: NSTextView, clickedOnLink link: Any, at index: Int) -> Bool {
+            if let spot = link as? Spot { parent.follow(spot.link) }
+            return true
+        }
+
+        @objc func scrolled(_ notification: Notification) {
+            guard !settling, let layout, let view = (notification.object as? NSClipView)?.documentView as? NSTextView,
+                !view.visibleRect.isInfinite, !view.visibleRect.isNull
+            else { return }
+            let top = view.visibleRect.minY > 0 ? layout.source(PlainText.top(view)) : nil
+            let mark = top.map { layout.end - $0 }
+            // The cursor of the editor stays where it is until the user reads somewhere else.
+            if let old = parent.page.mark, old.top == mark { return }
+            parent.page.moved(Mark(start: mark ?? layout.end, length: 0, top: mark))
+        }
+
+        fileprivate func dress(_ view: NSTextView) {
+            size = parent.page.size
+            let next = PageLayout(parent.details, size: size)
+            layout = next
+            view.textStorage?.setAttributedString(next.text)
+        }
+
+        fileprivate func restore(_ view: NSTextView) {
+            defer { settling = false }
+            guard let layout, let top = parent.page.mark?.top else { return }
+            PlainText.scroll(view, to: layout.shown(max(0, layout.end - top)))
+        }
+
+        fileprivate func land(_ view: Field) {
+            guard let landing = parent.landing, landing !== shown else { return }
+            shown = landing
+            DispatchQueue.main.async { [weak self, weak view] in
+                guard let self, let view, let layout else { return }
+                view.settled()
+                if layout.blocks.indices.contains(Int(landing.block)) {
+                    PlainText.scroll(view, to: layout.blocks[Int(landing.block)].location)
+                }
+                parent.landed()
+            }
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let view = Field(usingTextLayoutManager: false)
+        let coordinator = context.coordinator
+        let scroll = PlainText.scrolling(view)
+        view.isEditable = false
+        view.isSelectable = true
+        view.delegate = coordinator
+        view.escape = { [weak coordinator] in coordinator?.parent.escape() }
+        view.drawsBackground = false
+        view.displaysLinkToolTips = false
+        view.linkTextAttributes = [.cursor: NSCursor.pointingHand]
+        view.setAccessibilityLabel(label)
+        coordinator.dress(view)
+        view.setSelectedRange(NSRange(location: 0, length: 0))
+        NotificationCenter.default.addObserver(
+            coordinator, selector: #selector(Coordinator.scrolled), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
+        PlainText.note = view
+        view.settle = { [weak view, weak coordinator] in if let view { coordinator?.restore(view) } }
+        DispatchQueue.main.async { [weak view] in view?.settled() }
+        return scroll
+    }
+
+    static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
+        NotificationCenter.default.removeObserver(coordinator)
+        if PlainText.note === scroll.documentView { PlainText.note = nil }
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        let coordinator = context.coordinator
+        let view = scroll.documentView as! Field
+        let before = coordinator.parent.details
+        coordinator.parent = self
+        // Most looks at the files find nothing new, and then the selection stays.
+        if coordinator.size != page.size || (before !== details && coordinator.layout?.shows(details) != true) {
+            coordinator.settling = true
+            coordinator.dress(view)
+            coordinator.restore(view)
+        }
+        coordinator.land(view)
+    }
+}
+
+/// The blocks of a text as one attributed string, and where each of them stands in it and in the source.
+@MainActor
+struct PageLayout {
+    let text: NSAttributedString
+    let blocks: [NSRange]
+    /// The length of the source.
+    let end: Int
+    private let source: String
+    private let starts: [Int]
+    private let places: [Int]
+    /// The words behind the links, which change with other files.
+    private let links: [(link: MarkdownLink, sign: String?)]
+
+    /// What the clipboard gets for a sign.
+    private static let copied = NSAttributedString.Key("axonory.copied")
+
+    init(_ details: Details, size: Double) {
+        let parts = MarkdownKt.markdown(source: details.text)
+        var writer = PageWriter(size: size, details: details)
+        for block in parts { writer.add(block) }
+        text = writer.text
+        blocks = writer.blocks
+        places = blocks.map(\.location)
+        links = writer.links
+        starts = parts.map { Int($0.start) }
+        source = details.text
+        end = details.text.utf16.count
+    }
+
+    /// The text and its signs are the same.
+    func shows(_ details: Details) -> Bool {
+        same(source, details.text) && links.allSatisfy { details.way(link: $0.link).sign == $0.sign }
+    }
+
+    /// The last block that begins at the place or before it.
+    private static func last(_ places: [Int], _ place: Int) -> Int? {
+        var (low, high) = (0, places.count)
+        while low < high {
+            let middle = (low + high) / 2
+            if places[middle] <= place { low = middle + 1 } else { high = middle }
+        }
+        return low > 0 ? low - 1 : nil
+    }
+
+    /// About the place in the source. The signs that the page leaves out make the difference inside a block.
+    func source(_ place: Int) -> Int {
+        guard let i = Self.last(places, place) else { return 0 }
+        let next = i + 1 < starts.count ? starts[i + 1] : end
+        return min(starts[i] + place - blocks[i].location, max(starts[i], next - 1))
+    }
+
+    /// The way back from it.
+    func shown(_ place: Int) -> Int {
+        guard let i = Self.last(starts, place) else { return 0 }
+        return blocks[i].location + min(place - starts[i], max(0, blocks[i].length - 1))
+    }
+
+    static func words(_ text: NSAttributedString, _ range: NSRange) -> String {
+        var words = ""
+        text.enumerateAttribute(copied, in: range) { sign, part, _ in
+            words += sign as? String ?? (text.string as NSString).substring(with: part)
+        }
+        return words.replacingOccurrences(of: "\u{2028}", with: "\n")
+    }
+
+    fileprivate static func sign(_ said: String) -> [NSAttributedString.Key: Any] { [copied: said] }
+}
+
+/// The ground under code. The colour of a plain block would fill its margin, too.
+private final class Plate: NSTextBlock {
+    override func drawBackground(withFrame frame: NSRect, in view: NSView?, characterRange: NSRange, layoutManager: NSLayoutManager) {
+        let margin = width(for: .margin, edge: .minY)
+        NSColor.quaternarySystemFill.setFill()
+        let ground = NSRect(x: frame.minX, y: frame.minY + margin, width: frame.width, height: frame.height - margin)
+        NSBezierPath(roundedRect: ground, xRadius: Radius.row, yRadius: Radius.row).fill()
+    }
+}
+
+/// Puts the blocks one below the other. The measures are those of MarkdownText.
+@MainActor
+private struct PageWriter {
+    let size: Double
+    let details: Details
+    let text = NSMutableAttributedString()
+    var blocks = [NSRange]()
+    var links = [(link: MarkdownLink, sign: String?)]()
+    private var previous: MarkdownKind?
+    /// The same few pictures stand behind every link and in front of every check.
+    private var pictures = [String: NSTextAttachment]()
+
+    init(size: Double, details: Details) { (self.size, self.details) = (size, details) }
+
+    private static let items: [MarkdownKind] = [.bullet, .number, .check]
+
+    private func gap(before kind: MarkdownKind) -> Double {
+        guard let previous else { return 0 }
+        if kind == .heading { return Space.xl }
+        if previous == .heading { return Space.xs }
+        return Self.items.contains(previous) && Self.items.contains(kind) ? Space.xs : Space.m
+    }
+
+    private func font(_ block: MarkdownBlock) -> NSFont {
+        guard block.kind == .heading else { return .systemFont(ofSize: size) }
+        let scale: Double =
+            switch block.level {
+            case 1: 1.6
+            case 2: 1.3
+            case 3: 1.15
+            default: 1
+            }
+        return .systemFont(ofSize: (size * scale).rounded(), weight: .semibold)
+    }
+
+    mutating func add(_ block: MarkdownBlock) {
+        let start = text.length
+        let style = NSMutableParagraphStyle()
+        style.lineSpacing = block.kind == .code ? 3 : 6
+        style.paragraphSpacingBefore = gap(before: block.kind)
+        let base = font(block)
+        let color: NSColor = block.kind == .quote || block.done ? .secondaryLabelColor : .labelColor
+        let plain: [NSAttributedString.Key: Any] = [.font: base, .foregroundColor: color]
+        switch block.kind {
+        case .bullet: item("•", "- ", block, style, plain)
+        case .number: item(block.number, block.number + " ", block, style, plain)
+        case .check:
+            item(nil, block.done ? "- [x] " : "- [ ] ", block, style, plain)
+        case .quote: style.textBlocks = [frame(bar: true)]
+        case .code: style.textBlocks = [frame(bar: false)]
+        case .rule:
+            let line = NSTextBlock()
+            line.setContentWidth(100, type: .percentageValueType)
+            line.setWidth(1, type: .absoluteValueType, for: .border, edge: .minY)
+            line.setWidth(style.paragraphSpacingBefore, type: .absoluteValueType, for: .margin, edge: .minY)
+            line.setBorderColor(.separatorColor)
+            style.textBlocks = [line]
+            text.append(
+                NSAttributedString(string: " ", attributes: PageLayout.sign("---").merging([.font: NSFont.systemFont(ofSize: 4)]) { $1 }))
+        default: break
+        }
+        if !style.textBlocks.isEmpty {
+            // Between paragraphs of one frame there is no gap, and above the frame there is a margin.
+            if block.kind != .rule {
+                style.textBlocks[0].setWidth(style.paragraphSpacingBefore, type: .absoluteValueType, for: .margin, edge: .minY)
+            }
+            style.paragraphSpacingBefore = 0
+        }
+        if block.kind == .code {
+            let font = NSFont.monospacedSystemFont(ofSize: size - 2, weight: .regular)
+            text.append(NSAttributedString(string: block.text, attributes: [.font: font, .foregroundColor: color]))
+        } else {
+            letters(block.runs, base, color)
+        }
+        blocks.append(NSRange(location: start, length: text.length - start))
+        text.append(NSAttributedString(string: "\n", attributes: plain))
+        text.addAttribute(.paragraphStyle, value: style, range: NSRange(location: start, length: text.length - start))
+        previous = block.kind
+    }
+
+    private func frame(bar: Bool) -> NSTextBlock {
+        let frame = bar ? NSTextBlock() : Plate()
+        // Without it the lines get no room at all.
+        frame.setContentWidth(100, type: .percentageValueType)
+        if bar {
+            frame.setWidth(3, type: .absoluteValueType, for: .border, edge: .minX)
+            frame.setBorderColor(.separatorColor)
+            frame.setWidth(Space.m, type: .absoluteValueType, for: .padding, edge: .minX)
+        } else {
+            frame.setWidth(Space.m, type: .absoluteValueType, for: .padding)
+        }
+        return frame
+    }
+
+    /// The sign hangs in front of the lines. A check has a picture.
+    private mutating func item(
+        _ sign: String?, _ said: String, _ block: MarkdownBlock, _ style: NSMutableParagraphStyle, _ plain: [NSAttributedString.Key: Any]
+    ) {
+        let first = Space.l * Double(block.level)
+        let mark = NSMutableAttributedString()
+        if let sign {
+            mark.append(NSAttributedString(string: sign))
+        } else {
+            mark.append(
+                picture(
+                    block.done ? "checkmark.square.fill" : "square", .secondaryLabelColor,
+                    said: block.done ? localized("Done") : localized("Open")))
+        }
+        mark.append(NSAttributedString(string: "\t"))
+        mark.addAttributes(
+            plain.merging([.foregroundColor: NSColor.secondaryLabelColor]) { $1 }.merging(PageLayout.sign(said)) { $1 },
+            range: NSRange(location: 0, length: mark.length))
+        let width = max(size * 1.5, ((sign ?? "") as NSString).size(withAttributes: plain).width + Space.s)
+        style.firstLineHeadIndent = first
+        style.headIndent = first + width
+        style.tabStops = [NSTextTab(textAlignment: .natural, location: first + width)]
+        text.append(mark)
+    }
+
+    private mutating func picture(_ symbol: String, _ color: NSColor, said: String) -> NSAttributedString {
+        let key = symbol + said
+        if let known = pictures[key] { return NSAttributedString(attachment: known) }
+        let look = NSImage.SymbolConfiguration(pointSize: size - 1, weight: .regular)
+            .applying(NSImage.SymbolConfiguration(hierarchicalColor: color))
+        let picture = NSTextAttachment()
+        picture.image = NSImage(systemSymbolName: symbol, accessibilityDescription: said)?.withSymbolConfiguration(look)
+        if let height = picture.image?.size.height, let width = picture.image?.size.width {
+            let middle = (NSFont.systemFont(ofSize: size).capHeight - height) / 2
+            picture.bounds = NSRect(x: 0, y: middle, width: width, height: height)
+        }
+        pictures[key] = picture
+        return NSAttributedString(attachment: picture)
+    }
+
+    /// A link that opens nothing has a sign behind it.
+    private mutating func letters(_ runs: [MarkdownRun], _ base: NSFont, _ color: NSColor) {
+        for (i, run) in runs.enumerated() {
+            var font = run.code ? NSFont.monospacedSystemFont(ofSize: base.pointSize * 0.93, weight: .regular) : base
+            let manager = NSFontManager.shared
+            if run.strong { font = manager.convert(font, toHaveTrait: .boldFontMask) }
+            if run.emphasis { font = manager.convert(font, toHaveTrait: .italicFontMask) }
+            var look: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
+            if run.struck { look[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+            if run.code { look[.backgroundColor] = NSColor.quaternarySystemFill }
+            // The lines of one block stay one paragraph.
+            let words = run.text.replacingOccurrences(of: "\n", with: "\u{2028}")
+            guard let link = run.link else {
+                text.append(NSAttributedString(string: words, attributes: look))
+                continue
+            }
+            let way = details.way(link: link)
+            look[.link] = PageText.Spot(link)
+            look[.underlineStyle] = NSUnderlineStyle.single.rawValue
+            look[.foregroundColor] = way.sign == nil ? NSColor.controlAccentColor : .secondaryLabelColor
+            look[.toolTip] = way.sign
+            text.append(NSAttributedString(string: words, attributes: look))
+            guard i + 1 == runs.count || runs[i + 1].link != link else { continue }
+            links.append((link, way.sign))
+            guard let sign = way.sign else { continue }
+            let mark = NSMutableAttributedString(string: "\u{202F}")
+            mark.append(picture(way.state.symbol, NSColor(way.state.color), said: sign))
+            mark.addAttributes(
+                PageLayout.sign("").merging([.font: base, .toolTip: sign]) { $1 }, range: NSRange(location: 0, length: mark.length))
+            text.append(mark)
+        }
+    }
+}

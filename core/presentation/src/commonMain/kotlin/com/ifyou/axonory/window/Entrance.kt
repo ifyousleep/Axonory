@@ -12,6 +12,7 @@ internal class Services(val vault: Browser, val scenarios: BoardController?, @Vo
 internal class Entrance(private val window: WindowSteps, private val checks: Checks) {
     fun enter(door: Door) {
         val columns = window.now.columns
+        val pages = window.now.pages
         val leaving = Leaving(window)
         window.desk.run(Attempt.ENTER, {
             // A copy of the vault should have the text, too.
@@ -22,7 +23,12 @@ internal class Entrance(private val window: WindowSteps, private val checks: Che
                 Triple(
                     it,
                     services,
-                    Reader(it.vault.notes, services.scenarios, columns).read(it.place, Look.GLANCE, lenient = true, whole = it.whole),
+                    Reader(
+                        it.vault.notes,
+                        services.scenarios,
+                        columns,
+                        pages = pages,
+                    ).read(it.place, Look.GLANCE, lenient = true, whole = it.whole),
                 )
             }
         }, {

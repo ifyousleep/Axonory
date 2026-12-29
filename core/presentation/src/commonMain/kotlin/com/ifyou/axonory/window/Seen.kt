@@ -51,4 +51,7 @@ internal sealed interface Seen {
     data object Returned : Seen
 
     class Landed(val landing: Landing?) : Seen
+
+    /** Null: the open text is edited, or there is none. */
+    class Paged(val page: Details?) : Seen
 }

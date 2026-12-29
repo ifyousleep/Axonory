@@ -37,6 +37,10 @@ data class MarkdownBlock(
     val done: Boolean = false,
 ) {
     val text get() = runs.joinToString("") { it.text }
+
+    /** Where its first line begins in the source. Blocks that look the same are equal wherever they stand. */
+    var start: Int = 0
+        internal set
 }
 
 /**
@@ -84,6 +88,7 @@ internal class MarkdownReader(found: List<TextLink>, private val marks: MutableL
 
     /** The block that the next line may go on with, without its runs, and its lines. */
     private var open: MarkdownBlock? = null
+    private var begun = 0
     private val lines = mutableListOf<Piece>()
 
     /** Where the current line begins in the source. */
@@ -225,6 +230,7 @@ internal class MarkdownReader(found: List<TextLink>, private val marks: MutableL
     private fun begin(block: MarkdownBlock, first: Piece? = null) {
         close()
         open = block
+        begun = offset
         if (first != null) lines += first
     }
 
@@ -242,7 +248,7 @@ internal class MarkdownReader(found: List<TextLink>, private val marks: MutableL
         lines.clear()
         starts.clear()
         if (block.kind == MarkdownKind.CODE && text.isEmpty()) return
-        blocks += block.copy(runs = runs)
+        blocks += block.copy(runs = runs).also { it.start = begun }
     }
 
     /** The links of the open block by their first sign. What the page leaves out, such as the mark of a quote, may break one. */

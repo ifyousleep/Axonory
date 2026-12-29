@@ -45,6 +45,21 @@ class LinkWaysTest {
         assertEquals(listOf("Дом/Лук.md", "Лес/Лук.md"), way("[[Лук]]").paths)
     }
 
+    @Test fun filesAloneAreEnough() {
+        val all = listOf("Лес/План.md", "Лес/Сад.md", "Лес/Лук.md", "Дом/Лук.md")
+        fun plain(text: String) = textLinks(text).single().let {
+            plainWays(text, "Лес/План.md") { all }.way(MarkdownLink(it.link, it.heading))
+        }
+        val garden = plain("[[Сад#Сосны|сад]]")
+        assertEquals(LinkState.NOTE to listOf("Лес/Сад.md"), garden.state to garden.paths)
+        assertEquals(LinkState.MISSING, plain("[[Нет]]").state)
+        val onion = plain("[[Лук]]")
+        assertEquals(LinkState.AMBIGUOUS to listOf("Дом/Лук.md", "Лес/Лук.md"), onion.state to onion.paths)
+        assertEquals(LinkState.SECTION, plain("[[#Сосны]]").state)
+        // Nobody lists the files for a text without links.
+        plainWays("Только текст.", "Лес/План.md") { error("read") }
+    }
+
     /** A link that has not been looked up is not opened. */
     @Test fun unknownLinksAreMissing() {
         assertEquals(LinkState.MISSING, LinkWays().way(MarkdownLink(textLinks("[[Сад]]").single().link, null)).state)

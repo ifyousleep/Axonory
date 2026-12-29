@@ -136,6 +136,8 @@ private struct ViewItems: View {
             action: editor.navigator.flip
         )
         .keyboardShortcut("u", modifiers: [.command, .option]).disabled(!editor.navigator.flips || editor.covered)
+        Button(editor.notes.page == nil ? localized("Read Note") : localized("Edit Note")) { editor.notes.read(editor.notes.page == nil) }
+            .keyboardShortcut("e").disabled(editor.notes.page == nil && !editor.notes.readable || editor.covered)
         Button(
             editor.writer.doc?.source == true ? localized("Hide Properties") : localized("Edit Properties"),
             action: editor.notes.toggleSource

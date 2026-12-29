@@ -129,6 +129,14 @@ class MarkdownMarksTest {
             }
             val blocks = markdown(text)
             assertEquals(blocks.joinToString("") { block -> block.text }.solid(), kept.concatToString().solid(), text)
+            // A page and the editor find the same place by the beginnings of the blocks.
+            for ((block, next) in blocks.zipWithNext()) assertTrue(block.start < next.start, text)
+            for (block in blocks) {
+                assertTrue(block.start == 0 || text[block.start - 1] == '\n', text)
+                val end = blocks.find { next -> next.start > block.start }?.start ?: text.length
+                val said = kept.concatToString(block.start, end).solid()
+                assertEquals(block.text.solid(), said, text)
+            }
             // The page finds the brackets of a check by its number.
             val checks = blocks.filter { block -> block.kind == MarkdownKind.CHECK }.map { block -> block.done }
             assertEquals(checks, marks.filter { mark -> mark.kind == CHECK }.map { mark -> mark.done }, text)
@@ -140,7 +148,8 @@ class MarkdownMarksTest {
     @Test fun marksScaleLinearly() {
         for (pattern in listOf("**a ", "**a**\n", "[a](b) ", "> *a\n", "\\*", "- [ ] a `b`\n", "~~a\n", "*_")) {
             val source = pattern.repeat(64 * 1024 / pattern.length)
-            val elapsed = measureTime { markdownMarks(source) }
+            // The best of three, because other work on the machine takes its time, too.
+            val elapsed = (1..3).minOf { measureTime { markdownMarks(source) } }
             assertTrue(elapsed < 500.milliseconds, "Pattern '$pattern' took $elapsed")
         }
     }

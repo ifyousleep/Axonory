@@ -1,7 +1,8 @@
 import SwiftUI
 import VaultCore
 
-/// A text for reading. It is only shown, the file keeps its signs. Android has the same blocks.
+/// A text for reading on a card. It is only shown, the file keeps its signs. Android has the same blocks,
+/// and PageText shows them for a whole note.
 struct MarkdownText: View, Equatable {
     /// Names a block for a ScrollViewReader.
     struct Block: Hashable { let index: Int }
@@ -147,7 +148,7 @@ struct MarkdownText: View, Equatable {
 }
 
 extension LinkState {
-    fileprivate var symbol: String {
+    var symbol: String {
         switch self {
         case .missing: "exclamationmark.triangle"
         case .ambiguous: "square.on.square"
@@ -155,7 +156,7 @@ extension LinkState {
         default: "arrow.up.right"
         }
     }
-    fileprivate var color: Color { self == .missing || self == .ambiguous ? .attention : .secondary }
+    var color: Color { self == .missing || self == .ambiguous ? .attention : .secondary }
 }
 
 #Preview("Markdown") {

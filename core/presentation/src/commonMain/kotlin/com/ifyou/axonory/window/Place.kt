@@ -45,6 +45,8 @@ data class Place(
     /** The file behind a card, the place under Trash, the card with the link that has led here,
      * or the list to return to after leaving the Files root. */
     val from: Place? = null,
+    /** Only behind a link: its text was read as a page, so the way back leads there, too. */
+    val page: Boolean = false,
 ) {
     val project get() = when (route) {
         is Route.Project -> route.name
@@ -57,8 +59,12 @@ data class Place(
     val opensText get() = route is Route.Notes || route == Route.Loose
     val whole get() = if (opensText) copy(source = pick != null) else this
 
-    /** The card whose link has led here. Every such card may have been opened from another one. */
-    val linked get() = from?.takeIf { route != Route.Trash && it.route is Route.Project && it.card != null }
+    /** The row is the text of a file and not a card. */
+    internal val showsNote get() = if (route is Route.Folder) pick is Pick.Note else opensText && pick != null
+
+    /** The card or page whose link has led here. Every one of them may have been opened from another one. */
+    val linked: Place?
+        get() = from?.takeIf { route != Route.Trash && (it.page || (it.route is Route.Project && it.card != null)) }?.copy(page = false)
 
     /** The same list without a row. */
     val list get() = Place(route, from = from.takeIf { route == Route.Trash || route is Route.Folder })
@@ -78,14 +84,17 @@ data class Place(
     }
 }
 
-/** The cards that links have led through, the last one first. */
+/** The cards and pages that links have led through, the last one first. */
 val Place.trail get() = generateSequence(linked) { it.linked }
+
+/** The place is the one that this has been opened from. */
+internal fun Place.returnsTo(place: Place) = (linked ?: from) == place
 
 /** The way back may not grow for ever when notes link to each other. */
 internal fun Place.shortened(steps: Int = MAX_TRAIL - 1): Place = when {
     linked == null -> this
     steps == 0 -> copy(from = null)
-    else -> copy(from = linked?.shortened(steps - 1))
+    else -> copy(from = from?.shortened(steps - 1))
 }
 
 private const val MAX_TRAIL = 32

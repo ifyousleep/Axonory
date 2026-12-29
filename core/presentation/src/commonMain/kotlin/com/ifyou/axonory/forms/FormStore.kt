@@ -426,18 +426,20 @@ private class FormSteps(
             when {
                 end.changed != null -> {
                     desk.show(end.changed, kept = false)
+                    window.page.again()
                     if (!end.changed.document.conflict) publish(FormLabel.Changed)
                 }
 
                 end.screen == null -> {
                     window.see(Seen.Placed(place.list))
                     desk.show(null, kept = false)
+                    window.page.close()
                     publish(FormLabel.Unread)
                 }
 
                 else -> {
                     if (moving != null) publish(FormLabel.Moving(moving.address.path, path))
-                    window.show(end.screen, kept = moving != null)
+                    window.show(end.screen, kept = moving != null, writes = moving == null)
                     window.focus(Column.DETAIL)
                     publish(FormLabel.Written)
                 }

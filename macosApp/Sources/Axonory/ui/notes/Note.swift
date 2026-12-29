@@ -27,32 +27,24 @@ struct NoteView: View {
     var body: some View {
         let session = editor.notes.opened
         let path = Exact(doc.id.path)
-        let text = editor.writer.draft
         VStack(alignment: .leading, spacing: 0) {
             bar
             Divider()
             properties
             notice
-            // A view on its way out is updated once more and must not take the text of the next note.
-            PlainText(
-                text: Binding(
-                    get: { session == editor.notes.opened ? editor.writer.draft : text }, set: { editor.notes.edit($0, session: session) }),
-                label: localized("Note text"),
-                editable: editor.writer.idle,
-                page: Page(size: doc.source ? size - 2 : size, source: doc.source, mark: editor.notes.marks[path]) {
-                    if session == editor.notes.opened { editor.notes.marks[path] = $0 }
-                }, accepts: { editor.writer.idle && session == editor.notes.opened }
-            ) {
-                editor.navigator.focus(.list)
-            }
-            .focused(column, equals: .detail)
-            .overlay(alignment: .topLeading) {
-                if editor.writer.draft.isEmpty {
-                    Text("Start writing").font(.system(size: size)).foregroundStyle(.tertiary)
-                        .padding(.leading, Space.xl).padding(.top, 18).allowsHitTesting(false).accessibilityHidden(true)
+            if let shown = editor.notes.page {
+                PageText(
+                    details: shown, label: localized("Note text"), page: place(session, path, size, source: false),
+                    landing: editor.session.landing.flatMap { $0.id == shown.id ? $0 : nil },
+                    follow: editor.navigator.follow, landed: editor.navigator.landed
+                ) {
+                    editor.navigator.focus(.list)
                 }
+                .focused(column, equals: .detail)
+                .id(session)
+            } else {
+                text(session, path)
             }
-            .id(session)
         }
         .background(Color.page)
         .onChange(of: session) { loss = nil }
@@ -77,6 +69,35 @@ struct NoteView: View {
                             : localized("The file is gone from disk. Its entry will be removed from the vault."))
                         : localized("Your draft for this note will be deleted. Save your text separately to keep both versions."))
         }
+    }
+
+    private func place(_ session: Int, _ path: Exact, _ size: Double, source: Bool) -> Page {
+        Page(size: size, source: source, mark: editor.notes.marks[path]) {
+            if session == editor.notes.opened { editor.notes.marks[path] = $0 }
+        }
+    }
+
+    /// A view on its way out is updated once more and must not take the text of the next note.
+    private func text(_ session: Int, _ path: Exact) -> some View {
+        let text = editor.writer.draft
+        return PlainText(
+            text: Binding(
+                get: { session == editor.notes.opened ? editor.writer.draft : text }, set: { editor.notes.edit($0, session: session) }),
+            label: localized("Note text"),
+            editable: editor.writer.idle,
+            page: place(session, path, doc.source ? size - 2 : size, source: doc.source), kept: editor.notes.kept,
+            accepts: { editor.writer.idle && session == editor.notes.opened }
+        ) {
+            editor.navigator.focus(.list)
+        }
+        .focused(column, equals: .detail)
+        .overlay(alignment: .topLeading) {
+            if editor.writer.draft.isEmpty {
+                Text("Start writing").font(.system(size: size)).foregroundStyle(.tertiary)
+                    .padding(.leading, Space.xl).padding(.top, 18).allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
+        .id(session)
     }
 
     /// The editor holds a text of the user, not only the version from the disk.

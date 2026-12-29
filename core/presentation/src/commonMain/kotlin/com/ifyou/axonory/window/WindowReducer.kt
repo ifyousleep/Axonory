@@ -5,28 +5,57 @@ import com.ifyou.axonory.views.BoardResult
 internal fun WindowState.reduce(seen: Seen): WindowState = next(seen).leaving(this)
 
 private fun WindowState.next(seen: Seen): WindowState = when (seen) {
-    is Seen.Entered -> WindowState(seen.vault, columns = columns, atNotes = seen.atNotes, last = seen.others.associateBy { it.route.area })
-    Seen.Left -> WindowState(columns = columns)
+    is Seen.Entered -> WindowState(
+        seen.vault,
+        columns = columns,
+        pages = pages,
+        atNotes = seen.atNotes,
+        last = seen.others.associateBy { it.route.area },
+    )
+
+    Seen.Left -> WindowState(columns = columns, pages = pages)
+
     is Seen.Shown -> shown(seen.screen, seen.stays).copy(origin = seen.origin, revealed = seen.revealed, landing = null)
+
     is Seen.Took -> took(seen.screen)
+
     is Seen.Placed -> placed(seen.place)
+
     is Seen.Settled -> place?.let { copy(place = held(it, seen.open)) } ?: this
+
     is Seen.Accepted -> accepted(seen.result)
+
     is Seen.Drafted -> copy(drafts = seen.drafts ?: drafts)
+
     is Seen.Listed -> copy(files = seen.files)
+
     is Seen.Progress -> copy(reading = seen.reading)
+
     is Seen.Expanded -> copy(expanded = if (seen.open) expanded + seen.folder else expanded - seen.folder)
+
     Seen.Hidden -> copy(browsing = false)
+
     is Seen.Tagged -> copy(tag = seen.tag)
+
     is Seen.Wanted -> copy(wanted = seen.column)
+
     is Seen.Told -> copy(moved = seen.moved)
+
     is Seen.Captured -> copy(captured = seen.id)
+
     is Seen.Changed -> copy(altered = seen.altered)
+
     Seen.Quiet -> copy(moved = null, captured = null, altered = null)
+
     is Seen.Blamed -> copy(trouble = seen.blame)
+
     is Seen.Preferred -> copy(atNotes = if (seen.notes) atNotes + seen.project else atNotes - seen.project)
+
     Seen.Returned -> copy(origin = null)
+
     is Seen.Landed -> copy(landing = seen.landing)
+
+    is Seen.Paged -> copy(page = seen.page)
 }
 
 /** Keeps the texts of the cards that the way back leads through, and of no others. */
