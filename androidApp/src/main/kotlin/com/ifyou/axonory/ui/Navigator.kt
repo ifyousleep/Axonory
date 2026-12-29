@@ -59,10 +59,10 @@ internal class Navigator(private val session: Session, private val notes: NoteCo
         if (taskPath != null && fromPath == taskPath) back() else session.send(WindowIntent.Flip)
     }
 
-    /** Where a link in the text of the open card leads. */
+    /** Where a link in the text of the open card or page leads. */
     fun follow(link: MarkdownLink) = session.send(WindowIntent.Follow(link))
 
-    /** The card shows the part that a link has asked for. */
+    /** The card or page shows the part that a link has asked for. */
     fun landed() = session.send(WindowIntent.Landed)
 
     /** The unsaved text of a note. */

@@ -8,6 +8,7 @@ import com.ifyou.axonory.views.BoardResult
 import com.ifyou.axonory.workflow.AssignProject
 import com.ifyou.axonory.workflow.ChangePriority
 import com.ifyou.axonory.workflow.ChangeStatus
+import com.ifyou.axonory.workflow.CreateNote
 import com.ifyou.axonory.workflow.Purge
 import com.ifyou.axonory.workflow.Removal
 import com.ifyou.axonory.workflow.Restore
@@ -91,6 +92,7 @@ internal class WindowCommands(private val window: WindowSteps) {
                 again = rejected || result.pending,
                 kept = window.desk.document != null && samePlace,
                 stays = stays,
+                writes = change is CreateNote,
             )
         } else {
             window.see(Seen.Accepted(result))
@@ -129,6 +131,7 @@ internal class WindowCommands(private val window: WindowSteps) {
                 window.show(screen)
             } else {
                 window.desk.show(null, false)
+                window.page.close()
                 window.see(Seen.Accepted(removed.result))
                 window.see(Seen.Placed(place.copy(pick = null, source = false)))
             }

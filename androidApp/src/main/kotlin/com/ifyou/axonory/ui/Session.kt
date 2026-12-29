@@ -29,7 +29,7 @@ internal fun joined(vararg parts: String) = parts.filter { it.isNotBlank() }.joi
 internal class Session(val writer: Writer) {
     val strings: AppStringResolver get() = writer.strings
     val desk = WindowDesk(writer)
-    val window = WindowStore(desk, columns = false)
+    val window = WindowStore(desk, columns = false, pages = true)
     private val held = StoreHolder(window) { tell(it) }
 
     /** The whole state, for what the core works out from it. */
@@ -64,7 +64,10 @@ internal class Session(val writer: Writer) {
     val task by part { it.task }
     val details by part { it.details }
 
-    /** The part of a card that a link has asked for, until the card shows it. */
+    /** The open note as a page to read. Null while it is edited. */
+    val page by part { it.page }
+
+    /** The part of a card or page that a link has asked for, until it is shown. */
     val landing by part { it.landing }
 
     /** Projects that were left at their notes and open there again. */

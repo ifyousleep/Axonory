@@ -22,6 +22,7 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
     internal val indexed = mutableListOf<() -> Unit>()
     val commands = WindowCommands(this)
     val note = OpenNote(this)
+    val page = NotePage(this)
     private val links = Links(this)
     private val checks = Checks(this)
     private val entrance = Entrance(this, checks)
@@ -39,6 +40,8 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
             ?: Unit
 
         is WindowIntent.Follow -> links.follow(intent.link)
+
+        is WindowIntent.Read -> if (intent.on) page.read() else page.close()
 
         WindowIntent.Landed -> see(Seen.Landed(null))
 
@@ -117,7 +120,7 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
     fun focus(column: Column?) = see(Seen.Wanted(column))
     fun quiet() = see(Seen.Quiet)
 
-    fun reader() = services?.let { Reader(it.vault.notes, it.scenarios, state.columns, state.board, state.scope) }
+    fun reader() = services?.let { Reader(it.vault.notes, it.scenarios, state.columns, state.board, state.scope, state.pages) }
 
     /** The file that a card was opened from was shown with its header. */
     private var header = false
@@ -149,7 +152,7 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
             focus?.let { focus(it) }
             return@next then()
         }
-        val returns = here?.from == next
+        val returns = here?.returnsTo(next) == true
         if (next.from == here && open != null) header = open.source
         if (!state.columns) quiet()
         val origin = if (next.source || next.pick is Pick.Note) null else revealed ?: origin(here, next, open)
@@ -233,7 +236,7 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
         if (state.columns) go(Place(folder, Pick.Note(path)), Column.DETAIL) else go(Place(folder), revealed = path.substringAfterLast('/'))
     }
 
-    /** Again looks for edits from outside, which a check has just done. */
+    /** Again looks for edits from outside, which a check has just done. Writes: the note is new, so it opens in the editor. */
     fun show(
         screen: Screen,
         again: Boolean = true,
@@ -241,10 +244,12 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
         revealed: String? = null,
         kept: Boolean = false,
         stays: Boolean = false,
+        writes: Boolean = false,
     ) {
         see(Seen.Shown(screen, origin, revealed, stays))
         val place = state.place
         val page = screen.page.takeIf { place?.pick != null }
+        this.page.show(page?.document, screen.text.takeUnless { writes })
         desk.show(page, kept)
         val result = screen.result
         if (result != null) publish(WindowLabel.Read(result, page != null))
@@ -293,18 +298,28 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
             screen.result?.let { publish(WindowLabel.Read(it, desk.document != null)) }
             if (state.reading != null || !state.columns) checks.look()
             if (fresh != null && desk.document != null) desk.refresh(fresh)
+            page.again()
         }
     }
 
     private fun discard() {
         if (desk.busy) return
         val place = state.place
+        // A page behind the text is opened again like any other note.
+        val linked = place?.linked?.takeIf { it.showsNote && place.showsNote }
+        if (place != null && linked != null) {
+            see(Seen.Placed(place.list))
+            desk.show(null, false)
+            page.close()
+            return go(linked)
+        }
         // Behind the text there is a card, unless the row is a note.
         if (place != null) {
             val left = if (!place.source || place.opensText) place.linked ?: place.list else place.copy(source = false)
             see(Seen.Placed(left))
         }
         desk.show(null, false)
+        page.close()
         reload()
     }
 }

@@ -76,12 +76,14 @@ The editor has a size of its own, chosen by the user. Android text grows with th
 
 ### Markdown
 
-`MarkdownText` shows a text for reading, such as the description of a task. The shared `markdown` function in `:core:presentation` splits it into blocks, and each platform draws them with tighter spacing inside lists than between distinct blocks. The editor keeps the signs. On Android, `MarkdownHighlighter` highlights a line-local subset incrementally (not a full block reader).
+`MarkdownText` shows a text for reading, such as the description of a task. The shared `markdown` function in `:core:presentation` splits it into blocks, and each platform draws them with tighter spacing inside lists than between distinct blocks. The editor keeps the signs. On both platforms its highlighter takes the marks from the reader of the page, so blocks of code, quotes and links look alike in both modes, and the signs step back in the muted colour.
 
 | Element | Role |
 | --- | --- |
-| H1 / H2 | `titleLarge` / `.role(.heading)` |
-| H3+ | `titleMedium` / `.role(.subheading)` |
+| H1 | `1.5×` reading, SemiBold | `1.6×` reading, Semibold |
+| H2 | `1.25×` reading, SemiBold | `1.3×` reading, Semibold |
+| H3 | `1.1×` reading, SemiBold | `1.15×` reading, Semibold |
+| H4+ | reading, SemiBold | reading, Semibold |
 | Paragraph, list | reading, ink |
 | Link to a note or a heading | accent, underlined |
 | Link that opens nothing | the quiet colour of the text, underlined, with a sign behind it: a warning for a missing note, layers for several files (both in the attention colour), a paper or a clip for an attachment, an arrow for an address out of the vault. The sign is read aloud as words |
@@ -114,7 +116,7 @@ The editor has a size of its own, chosen by the user. Android text grows with th
 | Project | `ProjectPlate` | `ProjectPlate` |
 | One of a few | `Options` (`designsystem/Controls.kt`) | segmented `Picker` |
 | A choice that opens a list | `Pill`, `ChoicePill` (`designsystem/Controls.kt`) | `Picker`, `Menu` |
-| Text for reading | `MarkdownText` | `MarkdownText` |
+| Text for reading | `MarkdownText`, `NotePage` | `MarkdownText`, `PageText` |
 | Badge of a priority | `PriorityBadge` | in `TaskLine` |
 | Draft badge | `StatusPill` | `DraftMark` |
 | State of a note in the editor | `NoteLine` | label in the bar of the note |

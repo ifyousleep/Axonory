@@ -25,7 +25,7 @@ struct Detail: View {
                 if editor.session.depth > 0 {
                     ToolbarItem(placement: .navigation) {
                         Button("Back to Link", systemImage: "chevron.backward", action: editor.navigator.back)
-                            .help("Back to the card with the link").disabled(editor.busy)
+                            .help("Back to the text with the link").disabled(editor.busy)
                     }
                 }
                 ToolbarItem { Spacer() }
@@ -44,6 +44,14 @@ struct Detail: View {
                             Text(editor.session.place?.route == .inbox ? localized("Triage") : localized("Card")).tag(false)
                             Text("Source").tag(true)
                         }.pickerStyle(.segmented).disabled(!editor.navigator.flips)
+                    }
+                }
+                if editor.notes.pageable {
+                    ToolbarItem {
+                        Picker("View", selection: .choice({ editor.notes.page == nil }, { editor.notes.read(!$0) })) {
+                            Text("Reading").tag(false)
+                            Text("Editing").tag(true)
+                        }.pickerStyle(.segmented).disabled(editor.notes.page == nil && !editor.notes.readable)
                     }
                 }
                 if let doc = editor.writer.doc {

@@ -16,6 +16,7 @@ import com.ifyou.axonory.inbox.Review
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.knowledge.projects
+import com.ifyou.axonory.presentation.markdown
 import com.ifyou.axonory.sample.Sample
 import com.ifyou.axonory.storage.WorkingVault
 import com.ifyou.axonory.trash.TrashIntent
@@ -267,6 +268,83 @@ class EditorTest {
         assertEquals(place, editor.vaults.place)
         threads.settle()
         assertEquals(place, editor.vaults.place)
+    }
+
+    @Test fun aNoteIsReadOrEditedAsBeforeTheEndOfTheProcess() {
+        openPlan()
+        val text = editor.notes.draft.text
+        assertEquals(text, editor.notes.page?.text)
+        restart()
+        assertEquals(text, editor.notes.page?.text)
+        did { notes.read(false) }
+        assertNull(editor.notes.page)
+        restart()
+        assertEquals("Лес/План.md", editor.notes.document?.id?.path)
+        assertNull(editor.notes.page)
+        // Another note opens as a page again.
+        did { navigator.back() }
+        did { navigator.open("Лес/План.md") }
+        assertNotNull(editor.notes.page)
+    }
+
+    @Test fun thePageHasTheUnsavedTextAndTheHeaderHasNoPage() {
+        openPlan()
+        did { notes.read(false) }
+        type(editor.notes.draft.text + "\nЕщё строка")
+        did { notes.read(true) }
+        assertTrue(editor.notes.page!!.text.endsWith("\nЕщё строка"))
+        assertEquals(Phase.DRAFT, editor.notes.status.phase)
+        assertTrue(editor.notes.readable)
+        did { notes.save() }
+        assertTrue(editor.notes.page!!.text.contains("Ещё строка"))
+        did { notes.toggleSource() }
+        assertNull(editor.notes.page)
+        assertFalse(editor.notes.readable)
+        did { notes.toggleSource() }
+        assertNotNull(editor.notes.page)
+        type(" \n")
+        assertFalse(editor.notes.readable)
+        did { notes.read(false) }
+        did { notes.read(true) }
+        assertNull(editor.notes.page)
+    }
+
+    @Test fun linksReturnToThePlaceInEveryNote() {
+        val vault = (editor.session.storage as WorkingBrowser).vault
+        vault.create("А.md", "Первый [[Б]]")
+        vault.create("Б.md", "Второй [[В]]")
+        vault.create("В.md", "Третий")
+        did { session.send(WindowIntent.Reload) }
+        did { navigator.turn(Area.FILES) }
+        did { navigator.browse("") }
+        did { navigator.open("А.md") }
+        fun link() = markdown(editor.notes.page!!.text).flatMap { it.runs }.firstNotNullOf { it.link }
+        editor.notes.anchor = 3
+        did { navigator.follow(link()) }
+        editor.notes.anchor = 2
+        did { navigator.follow(link()) }
+        assertEquals("В.md", editor.notes.document?.id?.path)
+        assertEquals(0, editor.notes.anchor)
+        restart()
+        assertEquals("В.md", editor.notes.document?.id?.path)
+        did { navigator.back() }
+        assertEquals("Б.md", editor.notes.document?.id?.path)
+        did { navigator.follow(link()) }
+        did { navigator.back() }
+        did { navigator.back() }
+        assertEquals("А.md", editor.notes.document?.id?.path)
+        did { navigator.follow(link()) }
+        editor.notes.anchor = 5
+        did { navigator.follow(link()) }
+        did { navigator.back() }
+        assertEquals("Б.md" to 5, editor.notes.document?.id?.path to editor.notes.anchor)
+        did { navigator.back() }
+        assertEquals("А.md" to 0, editor.notes.document?.id?.path to editor.notes.anchor)
+        did { navigator.back() }
+        assertNull(editor.notes.document)
+        // A note that is opened anew begins at its beginning.
+        did { navigator.open("Б.md") }
+        assertEquals(0, editor.notes.anchor)
     }
 
     @Test fun placeInsideACardSurvivesTheEndOfTheProcess() {
@@ -1097,5 +1175,12 @@ class EditorTest {
         assertNull(editor.inbox.thought)
         assertEquals(1, editor.session.board!!.inbox.size)
         assertFalse(draftFile.exists())
+    }
+
+    @Test fun outOfBoundsSelectionIsClampedOnEdit() {
+        openPlan()
+        val length = editor.notes.draft.text.length
+        did { notes.edit(notes.opened, notes.draft.copy(selection = TextRange(length + 999))) }
+        assertEquals(TextRange(length), editor.notes.draft.selection)
     }
 }

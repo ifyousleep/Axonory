@@ -129,7 +129,11 @@ internal class Checks(private val window: WindowSteps) {
         if (greeting != null && board != null) window.tell(WindowLabel.Greeted(greeting, board))
         val reader = window.reader() ?: return
         val place = window.now.place ?: return
-        if (window.desk.document != null) return window.see(Seen.Settled(open = true))
+        if (window.desk.document != null) {
+            window.see(Seen.Settled(open = true))
+            // Its links may lead elsewhere by now.
+            return window.page.again()
+        }
         // The card and the folder of the window may have changed, too. The user may be typing in a form, so this is not a step
         // that everybody waits for. A step that has begun meanwhile reads for itself.
         val services = window.services

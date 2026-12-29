@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +41,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
@@ -54,8 +56,10 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import com.ifyou.axonory.AppLocale
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Space
@@ -71,9 +75,9 @@ import com.ifyou.axonory.views.LinkState
 
 private val LIST_KINDS = setOf(MarkdownKind.BULLET, MarkdownKind.NUMBER, MarkdownKind.CHECK)
 
-private fun gapBefore(previous: MarkdownBlock?, current: MarkdownBlock): Dp = when {
+internal fun gapBefore(previous: MarkdownBlock?, current: MarkdownBlock, page: Boolean = false): Dp = when {
     previous == null -> 0.dp
-    current.kind == MarkdownKind.HEADING -> Space.m
+    current.kind == MarkdownKind.HEADING -> if (page) Space.l else Space.m
     previous.kind == MarkdownKind.HEADING -> Space.xs
     previous.kind in LIST_KINDS && current.kind in LIST_KINDS -> Space.xs
     else -> Space.m
@@ -93,35 +97,73 @@ internal fun MarkdownText(source: String, links: TextLinks, modifier: Modifier =
     }
 }
 
+/** The words of a block that a search has found, and the one that it stands at. */
+@Immutable
+internal class Found(val ranges: List<IntRange>, val active: IntRange?)
+
+/** The same style in letters of another size. */
+private fun TextStyle.scaled(scale: Float) = if (scale == 1f) this else copy(fontSize = fontSize * scale, lineHeight = lineHeight * scale)
+
 @Composable
-private fun MarkdownPart(block: MarkdownBlock, links: TextLinks, modifier: Modifier = Modifier) {
-    val style = MaterialTheme.typography.reading
+internal fun MarkdownPart(
+    block: MarkdownBlock,
+    links: TextLinks,
+    modifier: Modifier = Modifier,
+    /** The letters of the running text. Headings and code keep their proportion to it. */
+    size: TextUnit = MaterialTheme.typography.reading.fontSize,
+    found: Found? = null,
+) {
+    val scale = size.value / MaterialTheme.typography.reading.fontSize.value
+    val style = MaterialTheme.typography.reading.scaled(scale)
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     when (block.kind) {
-        MarkdownKind.TEXT -> Letters(block.runs, links, style, modifier)
+        MarkdownKind.TEXT -> Letters(block.runs, links, style, modifier, found = found)
 
         MarkdownKind.HEADING -> Letters(
             block.runs,
             links,
-            with(MaterialTheme.typography) { if (block.level < 3) titleLarge else titleMedium },
+            when (block.level) {
+                1 -> style.copy(
+                    fontSize = style.fontSize * 1.5f,
+                    lineHeight = style.lineHeight * 1.35f,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.3).sp,
+                )
+
+                2 -> style.copy(
+                    fontSize = style.fontSize * 1.25f,
+                    lineHeight = style.lineHeight * 1.2f,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.2).sp,
+                )
+
+                3 -> style.copy(
+                    fontSize = style.fontSize * 1.1f,
+                    lineHeight = style.lineHeight * 1.1f,
+                    fontWeight = FontWeight.SemiBold,
+                )
+
+                else -> style.copy(fontWeight = FontWeight.SemiBold)
+            },
             modifier.semantics { heading() },
+            found = found,
         )
 
-        MarkdownKind.BULLET -> MarkdownItem(block, links, modifier) {
+        MarkdownKind.BULLET -> MarkdownItem(block, links, style, found, modifier) {
             DisableSelection { Text("•", style = style, color = quiet) }
         }
 
-        MarkdownKind.NUMBER -> MarkdownItem(block, links, modifier) {
+        MarkdownKind.NUMBER -> MarkdownItem(block, links, style, found, modifier) {
             DisableSelection { Text(block.number, style = style, color = quiet) }
         }
 
-        MarkdownKind.CHECK -> MarkdownItem(block, links, modifier) {
+        MarkdownKind.CHECK -> MarkdownItem(block, links, style, found, modifier) {
             DisableSelection { MarkdownCheck(block.done) }
         }
 
         MarkdownKind.QUOTE -> Row(modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(Space.m)) {
             Box(Modifier.width(3.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant, CircleShape))
-            Letters(block.runs, links, style, color = quiet)
+            Letters(block.runs, links, style, color = quiet, found = found)
         }
 
         MarkdownKind.CODE -> Surface(
@@ -129,10 +171,11 @@ private fun MarkdownPart(block: MarkdownBlock, links: TextLinks, modifier: Modif
             MaterialTheme.shapes.small,
             MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
+            val marks = found.styles()
             Text(
-                block.text,
+                remember(block, marks) { buildAnnotatedString { append(block.text, 0, marks) } },
                 Modifier.horizontalScroll(rememberScrollState()).padding(Space.m),
-                style = MaterialTheme.typography.path,
+                style = MaterialTheme.typography.path.scaled(scale),
                 softWrap = false,
             )
         }
@@ -161,9 +204,16 @@ private fun MarkdownCheck(done: Boolean) {
 private val CheckShape = RoundedCornerShape(5.dp)
 
 @Composable
-private fun MarkdownItem(block: MarkdownBlock, links: TextLinks, modifier: Modifier = Modifier, sign: @Composable () -> Unit) {
+private fun MarkdownItem(
+    block: MarkdownBlock,
+    links: TextLinks,
+    style: TextStyle,
+    found: Found?,
+    modifier: Modifier = Modifier,
+    sign: @Composable () -> Unit,
+) {
     // The sign stands in the middle of the first line, however large the letters are.
-    val line = with(LocalDensity.current) { MaterialTheme.typography.reading.lineHeight.toDp() }
+    val line = with(LocalDensity.current) { style.lineHeight.toDp() }
     Row(
         modifier.padding(start = Space.l * block.level).semantics(mergeDescendants = true) {},
         Arrangement.spacedBy(if (block.kind == MarkdownKind.CHECK) Space.m else Space.s),
@@ -172,9 +222,31 @@ private fun MarkdownItem(block: MarkdownBlock, links: TextLinks, modifier: Modif
         Letters(
             block.runs,
             links,
-            MaterialTheme.typography.reading,
+            style,
             color = with(MaterialTheme.colorScheme) { if (block.done) onSurfaceVariant else onSurface },
+            found = found,
         )
+    }
+}
+
+/** The colour behind every found word. */
+@Composable
+private fun Found?.styles(): List<Pair<IntRange, SpanStyle>> {
+    val usual = MaterialTheme.colorScheme.secondaryContainer
+    val current = MaterialTheme.attention.container
+    return remember(this, usual, current) {
+        this?.ranges.orEmpty().map { it to SpanStyle(background = if (it == this?.active) current else usual) }
+    }
+}
+
+/** Start is the place of the run in its block. The signs of links stand between the runs and are no part of it. */
+private fun AnnotatedString.Builder.append(text: String, start: Int, marks: List<Pair<IntRange, SpanStyle>>) {
+    val shift = length - start
+    append(text)
+    for ((range, style) in marks) {
+        val from = maxOf(range.first, start)
+        val to = minOf(range.last + 1, start + text.length)
+        if (from < to) addStyle(style, from + shift, to + shift)
     }
 }
 
@@ -186,18 +258,23 @@ private fun Letters(
     style: TextStyle,
     modifier: Modifier = Modifier,
     color: Color = Color.Unspecified,
+    found: Found? = null,
 ) {
+    val marks = found.styles()
     val ground = MaterialTheme.colorScheme.surfaceContainerHigh
     val accent = MaterialTheme.colorScheme.primary
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     // The words of the signs change with the language of the app.
-    val text = remember(runs, links, ground, accent, quiet, AppLocale.version) {
+    val text = remember(runs, links, marks, ground, accent, quiet, AppLocale.version) {
         buildAnnotatedString {
+            var start = 0
             for ((i, run) in runs.withIndex()) {
+                val at = start
+                start += run.text.length
                 val look = run.look(ground)
                 val link = run.link
                 if (link == null) {
-                    withStyle(look) { append(run.text) }
+                    withStyle(look) { append(run.text, at, marks) }
                     continue
                 }
                 val way = links.way(link)
@@ -207,7 +284,7 @@ private fun Letters(
                     textDecoration = TextDecoration.combine(listOfNotNull(TextDecoration.Underline, look.textDecoration)),
                 )
                 withLink(LinkAnnotation.Clickable(way.state.name, TextLinkStyles(shown)) { links.follow(link) }) {
-                    append(run.text)
+                    append(run.text, at, marks)
                     if (sign != null && runs.getOrNull(i + 1)?.link != link) appendInlineContent(way.state.name, " ($sign)")
                 }
             }

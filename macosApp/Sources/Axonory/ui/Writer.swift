@@ -75,6 +75,10 @@ private final class Counter: Sendable {
     private(set) var draft = "" { didSet { compare() } }
     /// The text is the one in the file. Asked many times for every key, so it is compared only once.
     private(set) var clean = true
+    /// Nothing is written yet.
+    private(set) var blank = true
+    /// Too much for a page to read.
+    private(set) var long = false
     private var state = EditorState.companion.empty()
     var keeping: Keeping {
         if state.unwritten { return .failed }
@@ -144,6 +148,10 @@ private final class Counter: Sendable {
     private func compare() {
         let next = same(draft, doc?.body ?? "")
         if next != clean { clean = next }
+        let empty = !draft.contains { !$0.isWhitespace }
+        if empty != blank { blank = empty }
+        let much = draft.utf16.count > Int(ReaderKt.PAGE_LIMIT)
+        if much != long { long = much }
         if next, unsaved != nil, doc?.conflict != true { state = state.clearFailure() }  // nothing is left to save
     }
 
@@ -447,7 +455,7 @@ private final class Counter: Sendable {
 
     func retry() { transition({}, apply: { self.announce(localized("Draft saved")) }) }
 
-    /// Around is read on the queue after the save, applied comes before the window learns about the text.
+    /// Around is read on the queue after the save, applied runs once the saved document and text are in place.
     func save<T>(around: @escaping () -> T, applied: @escaping (Outcome, T) -> Void) {
         guard !busy else { return }
         PlainText.finish()
@@ -463,7 +471,6 @@ private final class Counter: Sendable {
             },
             apply: { result, lists in
                 let typed = !self.draft.utf8.elementsEqual(text.utf8)
-                applied(result, lists)
                 self.state = self.state.finished(outcome: result, latest: !typed)
                 if result.success {
                     self.doc = result.document
@@ -476,6 +483,7 @@ private final class Counter: Sendable {
                     self.stored = result.document.hasDraft
                     self.follow()
                 }
+                applied(result, lists)
                 self.announce(result.message)
             }
         )

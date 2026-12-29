@@ -27,6 +27,7 @@ private struct Menus: Commands {
         CommandGroup(after: .textEditing) { FindItems(editor: editor) }
         CommandGroup(before: .sidebar) { ViewItems(editor: editor) }
         SidebarCommands()
+        CommandMenu("Format") { FormatItems(editor: editor) }
         CommandMenu("Entry") { Waiting(editor: editor) { ReviewMenu(editor: editor) } }
         CommandMenu("Task") { Waiting(editor: editor) { TaskMenu(editor: editor) } }
     }
@@ -101,6 +102,18 @@ private struct FindItems: View {
     }
 }
 
+/// They work on the source, so a page has none.
+private struct FormatItems: View {
+    let editor: Editor
+
+    var body: some View {
+        Group {
+            Button("Bold") { PlainText.toggle(.strong) }.keyboardShortcut("b")
+            Button("Italic") { PlainText.toggle(.emphasis) }.keyboardShortcut("i")
+        }.disabled(editor.writer.doc == nil || editor.notes.page != nil || !editor.writer.idle || editor.covered)
+    }
+}
+
 private struct ViewItems: View {
     let editor: Editor
     @AppStorage("textSize") private var size = TextSize.normal
@@ -136,6 +149,8 @@ private struct ViewItems: View {
             action: editor.navigator.flip
         )
         .keyboardShortcut("u", modifiers: [.command, .option]).disabled(!editor.navigator.flips || editor.covered)
+        Button(editor.notes.page == nil ? localized("Read Note") : localized("Edit Note")) { editor.notes.read(editor.notes.page == nil) }
+            .keyboardShortcut("e").disabled(editor.notes.page == nil && !editor.notes.readable || editor.covered)
         Button(
             editor.writer.doc?.source == true ? localized("Hide Properties") : localized("Edit Properties"),
             action: editor.notes.toggleSource

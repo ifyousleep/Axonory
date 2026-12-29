@@ -5,6 +5,7 @@ import com.ifyou.axonory.knowledge.KnowledgeIndex
 import com.ifyou.axonory.knowledge.LinkIndex
 import com.ifyou.axonory.knowledge.NoteLink
 import com.ifyou.axonory.knowledge.Resolution
+import com.ifyou.axonory.knowledge.knowledgeIndex
 import com.ifyou.axonory.notes.textLinks
 
 /** Where a link of a text leads, as the text says it. Without a note it stays in the same text.
@@ -52,6 +53,24 @@ class LinkWays(private val known: Map<NoteLink, LinkWay>) {
         link.heading != null -> section
         else -> external
     }
+}
+
+/** The same in a vault that knows only its files. Their paths stand for the ids. */
+fun plainWays(text: String, path: String, files: () -> List<String>): LinkWays {
+    val links = textLinks(text).mapNotNull { it.link }.distinct()
+    if (links.isEmpty()) return LinkWays()
+    val index = LinkIndex(knowledgeIndex(emptyList()), files().map { FileRef(it, it) })
+    return LinkWays(
+        links.associateWith { link ->
+            val result = index.resolve(link, path)
+            val state = when (result.resolution) {
+                Resolution.FOUND -> LinkState.NOTE
+                Resolution.MISSING -> LinkState.MISSING
+                Resolution.AMBIGUOUS -> LinkState.AMBIGUOUS
+            }
+            LinkWay(state, paths = result.candidates.map { it.path })
+        },
+    )
 }
 
 /** Keeps the last index of the files, which takes a moment to build in a large vault. Used on the worker only. */

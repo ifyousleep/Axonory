@@ -346,8 +346,13 @@ fun NewFilePreview() = PreviewPage { PathPage(Samples.form(FormKind.Note, "Soil"
 @Composable
 fun NotePreview() = NotePreviewContent()
 
+@PreviewTest
+@ThemePreviews
 @Composable
-private fun NotePreviewContent(dispatcher: CoroutineDispatcher = Dispatchers.Unconfined) = PreviewPage {
+fun ReadNotePreview() = NotePreviewContent(Details(Samples.plan.version.noteId, Samples.text, null, Samples.ways))
+
+@Composable
+private fun NotePreviewContent(page: Details? = null, dispatcher: CoroutineDispatcher = Dispatchers.Unconfined) = PreviewPage {
     val scope = rememberCoroutineScope()
     val strings = ResourceAppStrings(LocalContext.current)
     val notes = remember {
@@ -355,7 +360,13 @@ private fun NotePreviewContent(dispatcher: CoroutineDispatcher = Dispatchers.Unc
         NoteController(Session(Writer(scope, dispatcher, scope, strings)))
             .apply { show(Page(document, Samples.plan), kept = false) }
     }
-    val note = OpenNote(requireNotNull(notes.document), notes.opened, notes.title, notes.status, notes.textState, message = "")
+    val note =
+        OpenNote(
+            requireNotNull(
+                notes.document,
+            ),
+            notes.opened, notes.title, notes.status, notes.textState, message = "", page, pageable = true, readable = true,
+        )
     NoteEditor(notes, note, enabled = true, writable = true, beside = false, NoteActions())
 }
 

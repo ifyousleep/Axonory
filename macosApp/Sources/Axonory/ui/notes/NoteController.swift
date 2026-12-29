@@ -12,6 +12,10 @@ import VaultCore
     @ObservationIgnored var marks = [Exact: Mark]()
     /// The place in the text while the whole file is shown.
     @ObservationIgnored private var aside: Mark?
+    /// The editor behind the page of the open note.
+    @ObservationIgnored private(set) var kept = PlainText.Kept()
+    /// The note was read before its header was shown.
+    @ObservationIgnored private var paged = false
     /// The question before the unsaved text of the open note is given up.
     var discarding = false
 
@@ -23,8 +27,10 @@ import VaultCore
     func show(_ next: VaultCore.Document?, _ text: String = "") {
         let typing = next != nil && PlainText.typing
         if next?.source != true { aside = nil }
+        if next?.id.path != writer.doc?.id.path { paged = false }
         writer.show(next, text)
         opened += 1
+        kept = PlainText.Kept()
         discarding = false
         if typing, session.wanted == nil { session.focus(.detail) }  // the new text view takes over the keyboard
     }
@@ -32,6 +38,29 @@ import VaultCore
     /// A text view that is on its way out still reports, so it names its session.
     func edit(_ text: String, session: Int) {
         if session == opened { writer.type(text) }
+    }
+
+    /// The page of the open note. Its header is only for the editor.
+    var page: Details? { writer.doc.flatMap { $0.source ? nil : session.page } }
+
+    /// The row is a note and not the source of a card.
+    var pageable: Bool {
+        guard writer.doc != nil, let place = session.place else { return false }
+        if case .note = place.pick { return true }
+        return place.opensText
+    }
+
+    /// There is something to read, and no conflict about a text of the user.
+    var readable: Bool {
+        guard pageable, let doc = writer.doc, !doc.source, !doc.conflict || writer.clean && !writer.stored else { return false }
+        return !writer.blank && !writer.long
+    }
+
+    /// The page or the editor, at the same place of the text.
+    func read(_ on: Bool) {
+        guard on != (page != nil), !on || readable else { return }
+        session.send(WindowIntentRead(on: on))
+        session.focus(.detail)
     }
 
     func retryDraft() { writer.retry() }
@@ -59,7 +88,10 @@ import VaultCore
                 if doc.source { self.marks[key] = self.aside ?? self.marks[key] }
                 self.aside = doc.source ? nil : self.marks[key]
                 if !doc.source { self.marks[key] = nil }
+                let read = self.session.page != nil
                 if let target { self.show(target, target.notice?.text ?? "") }
+                if doc.source ? self.paged : read { self.session.send(WindowIntentRead(on: doc.source)) }
+                self.paged = !doc.source && read
                 self.session.focus(.detail)
             }
         )

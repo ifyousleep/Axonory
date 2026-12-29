@@ -130,6 +130,8 @@ internal class VaultController(
         }
 
         override fun entered(arrival: Arrival?, lists: BoardResult?) {
+            // A note that was edited when the process ended goes on in the editor.
+            if (arrival != null && back?.edited == true) notes.read(false)
             start = null
             list()
             val opened = arrival?.greeting?.let { text -> lists?.board?.let { "$text ${it.summary}" } ?: text }
@@ -156,6 +158,7 @@ internal class VaultController(
         notes.mark?.selection?.start ?: 0,
         notes.mark?.selection?.end ?: 0,
         notes.mark?.anchor ?: 0,
+        edited = notes.document != null && notes.page == null,
     )
 
     fun export(tree: Uri) {

@@ -8,6 +8,7 @@ import com.ifyou.axonory.views.Backlog
 import com.ifyou.axonory.views.BoardController
 import com.ifyou.axonory.views.BoardResult
 import com.ifyou.axonory.views.LinkWays
+import com.ifyou.axonory.views.plainWays
 import com.ifyou.axonory.workflow.TrashList
 
 /** Why the window does not show the row that was asked for. */
@@ -38,12 +39,20 @@ internal data class Screen(
     val path: String? = null,
     /** Notes with unsaved text. Null when they were not looked for or could not be told. */
     val drafts: Set<String>? = null,
+    /** The same note to read, if the window shows it so. */
+    val text: Details? = null,
 )
+
+/** A longer text opens in the editor. Its page would keep the window waiting. */
+const val PAGE_LIMIT = 300_000
 
 /** How the lists are read for a place: not at all, as they were confirmed last, or with every file. */
 internal enum class Look { NONE, GLANCE, FILES }
 
 internal val Document.unsettled get() = conflict || initial != body
+
+/** Tells the notes apart. A file of the demo has only its path. */
+internal val Document.key get() = version?.noteId ?: id.path
 
 /** The files of a vault as the window needs them. Known and scope are those of the window when the step began. */
 internal class Reader(
@@ -52,6 +61,7 @@ internal class Reader(
     private val columns: Boolean,
     private val known: Backlog? = null,
     private val scope: String? = null,
+    private val pages: Boolean = false,
 ) {
     fun glance(project: String?) = scenarios?.glance(project ?: scope)
     fun drafts() = scenarios?.drafts()
@@ -95,8 +105,22 @@ internal class Reader(
     ): Screen {
         val screen = look(next, look, lenient, whole, leaving, keepDetails)
         // Opening a note removes a draft that says the same as its file, so they are counted after it.
-        return screen.copy(drafts = drafts())
+        val document = screen.page?.document?.takeIf { pages && screen.place.showsNote }
+        return screen.copy(text = document?.let { text(it) }, drafts = drafts())
     }
+
+    /** A note as a page. Null when only the editor can show it: the header, nothing written yet, a very long text,
+     * or a text of the user in conflict. */
+    fun text(document: Document, text: String = document.initial): Details? {
+        val disputed = document.conflict && (document.hasDraft || text != document.initial)
+        val readable = text.length <= PAGE_LIMIT && text.isNotBlank()
+        if (document.source || disputed || !readable) return null
+        val path = document.id.path
+        val ways = scenarios?.ways(text, path) ?: plainWays(text, path) { (listOf("") + notes.folders().orEmpty()).flatMap(::paths) }
+        return Details(document.key, text, hindrance(document), ways)
+    }
+
+    private fun paths(folder: String) = notes.list(folder).items.filterNot { it.directory }.map { Paths.child(folder, it.name) }
 
     private fun look(
         next: Place,
@@ -149,7 +173,7 @@ internal class Reader(
 
     /** The place after a command, which has brought the lists along. */
     fun again(result: BoardResult, place: Place, whole: Boolean = false, keepDetails: Details? = null) = runCatching {
-        Reader(notes, scenarios, columns, result.board, scope)
+        Reader(notes, scenarios, columns, result.board, scope, pages)
             .read(place, Look.NONE, lenient = true, whole = whole, keepDetails = keepDetails)
     }.getOrNull()?.let { if (it.result == null) it.copy(result = result) else it }
 

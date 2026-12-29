@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -33,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -50,10 +52,12 @@ import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -72,16 +76,24 @@ import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.attention
 import com.ifyou.axonory.designsystem.path
 import com.ifyou.axonory.notes.Document
+import com.ifyou.axonory.texts.fileTitle
 import com.ifyou.axonory.texts.message
 import com.ifyou.axonory.trash.TrashIntent
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.Lasting
 import com.ifyou.axonory.ui.LocalVisualBusy
 import com.ifyou.axonory.ui.ScreenKey
+import com.ifyou.axonory.ui.common.TextLinks
 import com.ifyou.axonory.ui.common.Tone
 import com.ifyou.axonory.ui.drafts.DiscardDialog
 import com.ifyou.axonory.vault.Version
+import com.ifyou.axonory.views.LinkState
+import com.ifyou.axonory.views.LinkWay
+import com.ifyou.axonory.views.MarkdownLink
+import com.ifyou.axonory.window.Details
+import com.ifyou.axonory.window.Landing
 import com.ifyou.axonory.window.Route
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun NoteScreen(editor: Editor, key: ScreenKey.NoteEditor, beside: Boolean) {
@@ -97,11 +109,27 @@ internal fun NoteScreen(editor: Editor, key: ScreenKey.NoteEditor, beside: Boole
             delete = { editor.trash.send(TrashIntent.Ask(it)) },
             discard = editor.navigator::discard,
             tell = editor::showMessage,
+            follow = editor.navigator::follow,
+            landed = editor.navigator::landed,
         )
     }
     val notes = editor.notes
     val note = notes.document?.takeIf { it.id.path == key.path && notes.opened == key.sessionId }
-        ?.let { OpenNote(it, notes.opened, notes.title, notes.status, notes.textState, editor.message) }
+        ?.let {
+            val page = notes.page
+            OpenNote(
+                it,
+                notes.opened,
+                notes.title,
+                notes.status,
+                notes.textState,
+                editor.message,
+                page,
+                notes.pageable,
+                notes.readable,
+                editor.session.landing?.takeIf { landing -> landing.id == page?.id },
+            )
+        }
     val visualBusy = LocalVisualBusy.current
     Lasting(note) { state, live ->
         NoteEditor(notes, state, live && !visualBusy, live && (!editor.busy || notes.saving), beside, actions)
@@ -118,6 +146,13 @@ internal class OpenNote(
     val status: NoteStatus,
     val text: TextFieldState,
     val message: String,
+    /** The text to read instead of the field. Null while the note is edited. */
+    val page: Details? = null,
+    /** The note has a page at all, and there is something to read now. */
+    val pageable: Boolean = false,
+    val readable: Boolean = false,
+    /** The part of the page that a link has asked for. */
+    val landing: Landing? = null,
 )
 
 /** What the editor asks of the window. The note itself belongs to its controller. */
@@ -134,6 +169,9 @@ internal class NoteActions(
     /** Leaves the note without its last changes. */
     val discard: () -> Unit = {},
     val tell: (message: String) -> Unit = {},
+    val follow: (MarkdownLink) -> Unit = {},
+    /** The part of the page that a link has asked for is in sight. */
+    val landed: () -> Unit = {},
 )
 
 /** The document is closed while its card is visible. A back gesture must not reopen it or start another writer. */
@@ -146,6 +184,24 @@ internal fun FilePreview(path: String, text: String?) {
         }
     }
 }
+
+/** The same for a note that was read: its page, where it was left. */
+@Composable
+internal fun PagePreview(path: String, page: Details, mark: Mark?) {
+    val text = remember(page.text) { NotePage(page.text) }
+    val links = remember(page) { TextLinks(page::way) {} }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val compact = maxHeight < COMPACT
+        Column {
+            NoteBar(mark?.title ?: fileTitle(path.substringAfterLast('/')), NoteStatus.empty(), path, compact, false, true, {}) {
+                for (icon in listOf(R.drawable.search, R.drawable.write, R.drawable.more)) BarButton(icon, null, true) {}
+            }
+            PageBelow(text, links, mark?.anchor ?: 0, Modifier.weight(1f))
+        }
+    }
+}
+
+private val COMPACT = 250.dp
 
 @Composable
 internal fun NoteEditor(
@@ -166,18 +222,36 @@ internal fun NoteEditor(
     val root = remember { FocusRequester() }
     val findFocus = remember { FocusRequester() }
     var find by remember(note.session) { mutableStateOf(FindState()) }
-    LaunchedEffect(note.session, find.open) {
+    val reading = note.page
+    val page = reading?.let { remember(it.text) { NotePage(it.text) } }
+    val list = remember(note.session, page != null) { LazyListState(page?.spot(notes.anchor)?.block ?: 0) }
+    val links = remember(reading, enabled, actions) {
+        TextLinks({ reading?.way(it) ?: LinkWay(LinkState.MISSING) }, { if (enabled) actions.follow(it) })
+    }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val scope = rememberCoroutineScope()
+    // One-way observation: BasicTextField owns mutations directly in Writer.draftState
+    // so fast typing and IME composition are never rewritten or lost. The page may come before the last of them is noticed.
+    LaunchedEffect(note.text) { notes.observeEdits(note.text) }
+    LaunchedEffect(note.session, find.open, page) {
         if (!find.open) return@LaunchedEffect
+        if (page != null) {
+            find = find.updated(page.text)
+            return@LaunchedEffect
+        }
         snapshotFlow { note.text.text.toString() }.collect { currentText ->
             find = find.updated(currentText)
         }
     }
+
+    /** What is looked through: the words of the page or the whole source. */
+    fun searched() = page?.text ?: note.text.text.toString()
     fun openFind() {
-        find = find.opened().updated(note.text.text.toString())
+        find = find.opened().updated(searched())
     }
     fun closeFind() {
         val active = find.activeRange
-        if (active != null) {
+        if (active != null && page == null) {
             note.text.edit {
                 val start = active.first.coerceIn(0, length)
                 val end = (active.last + 1).coerceIn(start, length)
@@ -202,7 +276,10 @@ internal fun NoteEditor(
             LossDialog(it, status, close) { if (it == Loss.DISK) notes.acceptDisk() else actions.discard() }
         }
     }
-    LaunchedEffect(note.session) { root.requestFocus() }
+    LaunchedEffect(note.session, page != null) {
+        if (!notes.typing) root.requestFocus()
+        if (page != null) keyboard?.hide()
+    }
     LaunchedEffect(find.open) {
         if (find.open) {
             try {
@@ -217,9 +294,25 @@ internal fun NoteEditor(
     BoxWithConstraints(
         Modifier.fillMaxSize().focusRequester(root).focusTarget().onPreviewKeyEvent {
             val down = it.type == KeyEventType.KeyDown
+            val plainCtrl = it.isCtrlPressed && !it.isAltPressed && !it.isShiftPressed
+            val canFormat = page == null && notes.typing && writable
+            val isFormatKey = it.key == Key.B || it.key == Key.I
             when {
                 it.key == Key.S && it.isCtrlPressed -> {
                     if (down) notes.save()
+                    true
+                }
+
+                it.key == Key.E && it.isCtrlPressed && note.pageable -> {
+                    if (down && enabled && it.nativeKeyEvent.repeatCount == 0) notes.read(page == null, types = true)
+                    true
+                }
+
+                isFormatKey && plainCtrl && canFormat && trouble == null -> {
+                    if (down && enabled && it.nativeKeyEvent.repeatCount == 0) {
+                        val action = if (it.key == Key.B) MarkdownAction.BOLD else MarkdownAction.ITALIC
+                        notes.edit(notes.opened, applyMarkdownAction(notes.draft, action, doc.source))
+                    }
                     true
                 }
 
@@ -253,9 +346,13 @@ internal fun NoteEditor(
 
                 else -> false
             }
+        }.onKeyEvent {
+            val turns = page != null && it.key in PAGE_KEYS && !it.isCtrlPressed && !it.isAltPressed
+            if (turns && it.type == KeyEventType.KeyDown) scope.launch { list.turn(it.key) }
+            turns
         },
     ) {
-        val compact = maxHeight < 250.dp
+        val compact = maxHeight < COMPACT
         val large = LocalDensity.current.fontScale > 1.3f
         val half = maxHeight * 0.55f
         val savable = trouble == null && status.phase != Phase.SAVED
@@ -279,34 +376,13 @@ internal fun NoteEditor(
             }
         }
         Column(Modifier.fillMaxSize()) {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = if (compact) 48.dp else 56.dp).padding(horizontal = Space.xs),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(actions.back, enabled = enabled) {
-                    if (beside) {
-                        Icon(painterResource(R.drawable.close), stringResource(R.string.editor_close_note_cd))
-                    } else {
-                        Icon(painterResource(R.drawable.back), stringResource(R.string.action_back))
-                    }
-                }
-                Column(Modifier.weight(1f).padding(horizontal = Space.s)) {
-                    Text(
-                        note.title,
-                        Modifier.semantics { heading() },
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = if (compact) 1 else 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    NoteLine(status, doc.id.path, compact)
-                }
+            NoteBar(note.title, status, doc.id.path, compact, beside, enabled, actions.back) {
                 if (!large || compact) save()
-                IconButton(::openFind, enabled = enabled) {
-                    Icon(
-                        painterResource(R.drawable.search),
-                        stringResource(R.string.editor_find_in_note),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                BarButton(R.drawable.search, stringResource(R.string.editor_find_in_note), enabled, ::openFind)
+                if (page != null) {
+                    BarButton(R.drawable.write, stringResource(R.string.editor_edit_note), enabled) { notes.read(false) }
+                } else if (note.pageable) {
+                    BarButton(R.drawable.read, stringResource(R.string.editor_read_note), enabled && note.readable) { notes.read(true) }
                 }
                 if (doc.version != null) NoteMenu(notes, doc, enabled, actions, onFind = ::openFind) { loss = Loss.EDIT }
             }
@@ -315,7 +391,7 @@ internal fun NoteEditor(
                     find = find,
                     enabled = enabled,
                     focus = findFocus,
-                    onQuery = { q -> find = find.updated(note.text.text.toString(), q) },
+                    onQuery = { q -> find = find.updated(searched(), q) },
                     onPrev = { find = find.previous() },
                     onNext = { find = find.next() },
                     onClose = ::closeFind,
@@ -348,17 +424,63 @@ internal fun NoteEditor(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            NoteTextArea(notes, note, writable, Modifier.weight(1f), bottomInset = compact || trouble != null || !writable, find = find)
-            if (!compact && trouble == null && writable) {
-                MarkdownToolbar(
-                    onAction = { action ->
-                        val session = notes.opened
-                        notes.edit(session, applyMarkdownAction(notes.draft, action))
-                    },
-                )
+            if (page != null) {
+                OpenPage(notes, note, page, links, list, find, actions.landed, Modifier.weight(1f))
+            } else {
+                NoteTextArea(notes, note, writable, Modifier.weight(1f), bottomInset = compact || trouble != null || !writable, find = find)
+                if (!compact && trouble == null && writable) {
+                    MarkdownToolbar(
+                        onAction = { action ->
+                            val session = notes.opened
+                            notes.edit(session, applyMarkdownAction(notes.draft, action, doc.source))
+                        },
+                    )
+                }
             }
         }
     }
+}
+
+/** The way out of the note, its title and its commands. */
+@Composable
+private fun NoteBar(
+    title: String,
+    status: NoteStatus,
+    path: String,
+    compact: Boolean,
+    beside: Boolean,
+    enabled: Boolean,
+    back: () -> Unit,
+    commands: @Composable () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = if (compact) 48.dp else 56.dp).padding(horizontal = Space.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(back, enabled = enabled) {
+            if (beside) {
+                Icon(painterResource(R.drawable.close), stringResource(R.string.editor_close_note_cd))
+            } else {
+                Icon(painterResource(R.drawable.back), stringResource(R.string.action_back))
+            }
+        }
+        Column(Modifier.weight(1f).padding(horizontal = Space.s)) {
+            Text(
+                title,
+                Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = if (compact) 1 else 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            NoteLine(status, path, compact)
+        }
+        commands()
+    }
+}
+
+@Composable
+private fun BarButton(icon: Int, label: String?, enabled: Boolean, onClick: () -> Unit) = IconButton(onClick, enabled = enabled) {
+    Icon(painterResource(icon), label)
 }
 
 /** Whether the text is on the disk, and where. A panel of its own tells about trouble. */

@@ -40,6 +40,7 @@ import com.ifyou.axonory.designsystem.aboveBar
 import com.ifyou.axonory.designsystem.attention
 import com.ifyou.axonory.designsystem.end
 import com.ifyou.axonory.designsystem.proseKeyboard
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -66,8 +67,9 @@ internal fun NoteTextArea(
     val codeBg = MaterialTheme.colorScheme.surfaceContainerHigh
     val matchBg = MaterialTheme.colorScheme.secondaryContainer
     val activeMatchBg = MaterialTheme.attention.container
-    val findHighlights = if (find.open) find.matches else emptyList()
-    val activeRange = if (find.open) find.activeRange else null
+    val matchesForText = find.open && find.forText(textFieldState.text.toString())
+    val findHighlights = if (matchesForText) find.matches else emptyList()
+    val activeRange = if (matchesForText) find.activeRange else null
     val palette = remember(accent, muted, codeBg, matchBg, activeMatchBg) {
         MarkdownHighlightPalette(
             accent = accent,
@@ -79,7 +81,11 @@ internal fun NoteTextArea(
             activeMatchBackground = activeMatchBg,
         )
     }
-    val highlighter = remember(palette) { MarkdownHighlighter(palette) }
+    val source = note.document.source
+    val highlighter = remember(palette, session, source) { MarkdownHighlighter(palette, source) }
+    LaunchedEffect(highlighter, textFieldState) {
+        snapshotFlow { textFieldState.text }.conflate().collect { highlighter.follow(it.toString()) }
+    }
     val transformation = remember(palette, highlighter, findHighlights, activeRange) {
         MarkdownOutputTransformation(
             palette = palette,
@@ -99,11 +105,6 @@ internal fun NoteTextArea(
             val focus = remember { FocusRequester() }
             val typing = remember { notes.typing }
             val layout = remember { mutableStateOf<TextLayoutResult?>(null) }
-            // One-way observation: BasicTextField owns mutations directly in Writer.draftState
-            // so fast typing and IME composition are never rewritten or lost.
-            LaunchedEffect(textFieldState) {
-                notes.observeEdits(textFieldState)
-            }
             LaunchedEffect(Unit) {
                 val first = snapshotFlow { layout.value }.filterNotNull().first()
                 val anchor = notes.anchor.coerceAtMost(first.layoutInput.text.length)

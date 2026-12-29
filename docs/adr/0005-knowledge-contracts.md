@@ -46,13 +46,13 @@ The ID is not written into the file. A copied file would bring a second note wit
 
 ### Following a link
 
-The description of a task card is the only place where links can be followed. A note has no reading mode yet, so its links stay text in the editor.
+Links can be followed in the description of a task card and on the page of a note. In the editor they stay text.
 
 - `textLinks` finds the links for the index and for the page alike, and `LinkIndex` is the only one that resolves them. The ways are worked out together with the text of the card, on the worker. A tap reads nothing and writes nothing.
-- **One note** opens where its list has it: a task as a card, a note in the editor, an entry in triage. A note that no list has opens in its folder.
+- **One note** opens where its list has it: a task as a card, a note as a page or in the editor, an entry in triage. A note that no list has opens in its folder. The demo has no lists, so its links are resolved by the paths of its files.
 - **Missing, ambiguous, attachment, external**: nothing opens. The link has a sign next to it and its reason in words. An address out of the vault is never handed to the system or the network.
-- **A heading** is looked up among the headings of the target, compared like names. A card shows this part. When the heading is not there, names a paragraph (`#^id`) or belongs to a note in the editor, the target opens at its beginning and the window says so.
-- **The way back** is kept in `Place.from`, at most 32 cards. It leads through every card, also when a card comes twice. A deleted or filed target returns to the card with the link. On Android the way survives a restart, on macOS only the open place does.
+- **A heading** is looked up among the headings of the target, compared like names. A card and a page show this part. When the heading is not there, names a paragraph (`#^id`) or belongs to a note in the editor, the target opens at its beginning and the window says so.
+- **The way back** is kept in `Place.from`, at most 32 places. It leads through every card and page, also when one comes twice. `Place.page` marks a page behind a link, so that it is not taken for another kind of `from`. A deleted or filed target returns to the text with the link. On Android the way survives a restart, on macOS only the open place does.
 
 Not read as links: `[[…]]` in properties, reference links (`[text][label]`), autolinks and HTML. A rename neither changes nor counts them.
 

@@ -186,6 +186,6 @@ extension Place {
             case .folder(let path): PickFolder(path: path.text)
             case nil: nil
             }
-        return VaultCore.Place(route: route.core, pick: row, source: source, from: nil)
+        return VaultCore.Place(route: route.core, pick: row, source: source, from: nil, page: false)
     }
 }

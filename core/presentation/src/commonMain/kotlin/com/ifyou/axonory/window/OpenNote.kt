@@ -46,6 +46,7 @@ internal class OpenNote(private val window: WindowSteps) {
         around?.let { window.see(Seen.Drafted(it.drafts)) }
         if (window.now.place?.route is Route.Folder) around?.files?.let { window.see(Seen.Listed(it)) }
         if (outcome.success) follow(outcome.document.takeUnless { outcome.removed }) // a conflict may have opened a copy
+        window.page.again()
     }
 
     private fun KnowledgeNote.relocatedFrom(here: String?, nextRoute: Route): Boolean {

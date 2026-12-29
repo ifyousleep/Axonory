@@ -24,8 +24,7 @@ data class MarkdownRun(
         link == other.link
 }
 
-/**
- * A part of a text that stands on lines of its own.
+/** A part of a text that stands on lines of its own.
  * [level] is the rank of a heading from 1 to 6, or how deep an item of a list lies, from 0.
  * [number] is what stands before an item of a numbered list, and [done] belongs to a check.
  */
@@ -37,7 +36,67 @@ data class MarkdownBlock(
     val done: Boolean = false,
 ) {
     val text get() = runs.joinToString("") { it.text }
+
+    /** Where its first line begins in the source. Blocks that look the same are equal wherever they stand. */
+    var start: Int = 0
+        internal set
+
+    /** Where the shown content ends in the source. */
+    var end: Int = 0
+        internal set
+
+    private var shownPts: IntArray = EMPTY
+    private var sourcePts: IntArray = EMPTY
+
+    val mapSize: Int get() = shownPts.size
+    fun mapShown(index: Int): Int = shownPts[index]
+    fun mapSource(index: Int): Int = sourcePts[index]
+
+    internal fun bounds(start: Int, end: Int) {
+        this.start = start
+        this.end = end
+    }
+
+    internal fun mapped(start: Int, end: Int, shown: IntArray, source: IntArray) {
+        this.start = start
+        this.end = end
+        shownPts = shown
+        sourcePts = source
+    }
+
+    /** The source offset corresponding to [offset] inside [text]. */
+    fun sourceOf(offset: Int): Int {
+        val k = lastAtOrBefore(shownPts, offset)
+        if (k < 0) return start
+        val next = if (k + 1 < sourcePts.size) sourcePts[k + 1] else end
+        return minOf(sourcePts[k] + (offset - shownPts[k]), maxOf(sourcePts[k], next))
+    }
+
+    /** The offset inside [text] corresponding to source offset [place]. */
+    fun shownOf(place: Int): Int {
+        val k = lastAtOrBefore(sourcePts, place)
+        if (k < 0) return 0
+        val next = if (k + 1 < shownPts.size) shownPts[k + 1] else text.length
+        return minOf(shownPts[k] + (place - sourcePts[k]), maxOf(shownPts[k], next))
+    }
+
+    private companion object {
+        val EMPTY = IntArray(0)
+
+        fun lastAtOrBefore(points: IntArray, target: Int): Int {
+            var low = 0
+            var high = points.size
+            while (low < high) {
+                val mid = (low + high) ushr 1
+                if (points[mid] <= target) low = mid + 1 else high = mid
+            }
+            return low - 1
+        }
+    }
 }
+
+/** A whole inline span in source coordinates, even when it crosses line breaks. */
+internal class InlineSpan(val kind: MarkdownMarkKind, val start: Int, val end: Int, val innerStart: Int, val innerEnd: Int)
 
 /**
  * A text for reading only. The file is never written from it, so what is not known here stays as it is written:
@@ -45,10 +104,11 @@ data class MarkdownBlock(
  */
 fun markdown(source: String): List<MarkdownBlock> = MarkdownReader(textLinks(source)).read(source)
 
-private val HEADING = Regex("""^ {0,3}(#{1,6})[ \t]+(.*)$""")
-private val ITEM = Regex("""^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+(.*)$""")
-private val CHECK = Regex("""^\[([ xX])](?:[ \t]+(.*)|)$""")
-private val QUOTE = Regex("""^ {0,3}>[ \t]?(.*)$""")
+// The last group goes up to the very end, whatever stands there: a dot and $ would leave out a separator such as U+2028.
+private val HEADING = Regex("""^ {0,3}(#{1,6})[ \t]+([\s\S]*)$""")
+private val ITEM = Regex("""^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+([\s\S]*)$""")
+private val CHECK = Regex("""^\[([ xX])](?:[ \t]+([\s\S]*)|)$""")
+private val QUOTE = Regex("""^ {0,3}>[ \t]?([\s\S]*)$""")
 private val FENCE = Regex("""^[ \t]*(`{3,}|~{3,})([^`]*)$""")
 
 /** Three equal signs or more, and nothing else but spaces. */
@@ -77,11 +137,19 @@ private class Spot(val first: Int, val name: IntRange, val last: Int, val link: 
     }
 }
 
-private class MarkdownReader(found: List<TextLink>) {
+/** Marks and spans are collected only for an editor. */
+internal class MarkdownReader(
+    found: List<TextLink>,
+    private val marks: MutableList<MarkdownMark>? = null,
+    private val spans: MutableList<InlineSpan>? = null,
+    private val mapped: Boolean = true,
+) {
     private val blocks = mutableListOf<MarkdownBlock>()
 
     /** The block that the next line may go on with, without its runs, and its lines. */
     private var open: MarkdownBlock? = null
+    private var begun = 0
+    private var ended = 0
     private val lines = mutableListOf<Piece>()
 
     /** Where the current line begins in the source. */
@@ -97,7 +165,8 @@ private class MarkdownReader(found: List<TextLink>) {
     /** The indents of the lists around the last item. */
     private val indents = mutableListOf<Int>()
 
-    fun read(source: String): List<MarkdownBlock> {
+    fun read(source: String, start: Int = 0): List<MarkdownBlock> {
+        offset = start
         while (offset <= source.length) {
             val end = source.indexOf('\n', offset).let { if (it < 0) source.length else it }
             line(source.substring(offset, end).removeSuffix("\r"))
@@ -110,9 +179,19 @@ private class MarkdownReader(found: List<TextLink>) {
     private fun line(line: String) {
         val marker = fence
         when {
-            marker != null -> if (closes(line, marker)) close() else lines += Piece(line, offset)
+            marker != null -> code(line, closes(line, marker))
             line.isBlank() -> close()
             else -> start(line)
+        }
+    }
+
+    private fun code(line: String, last: Boolean) {
+        mark(MarkdownMarkKind.CODE_BLOCK, offset, offset + line.length)
+        if (last) {
+            mark(MarkdownMarkKind.SIGN, offset, offset + line.length)
+            close()
+        } else {
+            lines += Piece(line, offset)
         }
     }
 
@@ -124,19 +203,27 @@ private class MarkdownReader(found: List<TextLink>) {
             indents.clear()
             begin(MarkdownBlock(MarkdownKind.CODE))
             fence = code.groupValues[1]
+            mark(MarkdownMarkKind.CODE_BLOCK, offset, offset + line.length)
+            mark(MarkdownMarkKind.SIGN, offset, offset + line.length)
             return
         }
         val heading = HEADING.find(line)
         if (heading != null) {
             indents.clear()
             val text = heading.groupValues[2].trimStart()
-            begin(MarkdownBlock(MarkdownKind.HEADING, level = heading.groupValues[1].length), rest(line, text, headingText(text)))
+            val level = heading.groupValues[1].length
+            val shown = rest(line, text, headingText(text))
+            begin(MarkdownBlock(MarkdownKind.HEADING, level = level), shown)
+            signed(MarkdownMarkKind.HEADING, line, shown, level)
+            mark(MarkdownMarkKind.SIGN, shown.at + shown.text.length, offset + line.length)
             close()
             return
         }
         if (isRule(line)) {
             indents.clear()
             begin(MarkdownBlock(MarkdownKind.RULE))
+            ended = offset + line.trimEnd().length
+            mark(MarkdownMarkKind.RULE, offset + line.indent(), ended)
             close()
             return
         }
@@ -149,14 +236,31 @@ private class MarkdownReader(found: List<TextLink>) {
         if (quote != null) {
             indents.clear()
             if (open?.kind != MarkdownKind.QUOTE) begin(MarkdownBlock(MarkdownKind.QUOTE))
-            lines += rest(line, quote.groupValues[1])
+            val shown = rest(line, quote.groupValues[1])
+            lines += shown
+            signed(MarkdownMarkKind.QUOTE, line, shown)
             return
         }
         if (open == null) {
             indents.clear()
             begin(MarkdownBlock(MarkdownKind.TEXT))
         }
+        // A quote goes on without its sign, too.
+        if (open?.kind == MarkdownKind.QUOTE) mark(MarkdownMarkKind.QUOTE, offset + line.indent(), offset + line.length)
         lines += rest(line, line.trimStart(), line.trim())
+    }
+
+    /** A line that begins with a sign of its block. */
+    private fun signed(kind: MarkdownMarkKind, line: String, shown: Piece, level: Int = 0) {
+        val first = offset + line.indent()
+        mark(kind, first, offset + line.length, level)
+        mark(MarkdownMarkKind.SIGN, first, shown.at)
+    }
+
+    private fun String.indent() = indexOfFirst { it != ' ' && it != '\t' }
+
+    private fun mark(kind: MarkdownMarkKind, start: Int, end: Int, level: Int = 0, done: Boolean = false) {
+        if (marks != null && start < end) marks += MarkdownMark(kind, start, end, level, done)
     }
 
     /** The end of the line from some place on. It may be shown without its last signs. */
@@ -168,13 +272,18 @@ private class MarkdownReader(found: List<TextLink>) {
         while (indents.isNotEmpty() && indents.last() > indent) indents.removeAt(indents.lastIndex)
         if (indents.isEmpty() || indents.last() < indent) indents += indent
         val level = (indents.size - 1).coerceAtMost(DEPTH)
+        val first = offset + space.length
+        mark(if (sign[0].isDigit()) MarkdownMarkKind.NUMBER else MarkdownMarkKind.BULLET, first, first + sign.length)
         if (sign[0].isDigit()) {
             begin(MarkdownBlock(MarkdownKind.NUMBER, level = level, number = sign), rest(line, rest))
             return
         }
         val check = CHECK.find(rest)
         if (check != null) {
-            begin(MarkdownBlock(MarkdownKind.CHECK, level = level, done = check.groupValues[1] != " "), rest(line, check.groupValues[2]))
+            val done = check.groupValues[1] != " "
+            val box = offset + line.length - rest.length
+            begin(MarkdownBlock(MarkdownKind.CHECK, level = level, done = done), rest(line, check.groupValues[2]))
+            mark(MarkdownMarkKind.CHECK, box, box + BOX, done = done)
         } else {
             begin(MarkdownBlock(MarkdownKind.BULLET, level = level), rest(line, rest))
         }
@@ -183,6 +292,8 @@ private class MarkdownReader(found: List<TextLink>) {
     private fun begin(block: MarkdownBlock, first: Piece? = null) {
         close()
         open = block
+        begun = offset
+        ended = first?.let { it.at + it.text.length } ?: offset
         if (first != null) lines += first
     }
 
@@ -190,17 +301,38 @@ private class MarkdownReader(found: List<TextLink>) {
         val block = open ?: return
         val text = lines.joinToString("\n") { it.text }
         val spots = spots()
+        measure()
+        val map = if (mapped) SourceMap(lines, starts) else null
+        val blockEnd = lines.lastOrNull()?.let { it.at + it.text.length } ?: ended
+        val runs = when {
+            text.isEmpty() -> emptyList()
+
+            block.kind == MarkdownKind.CODE -> {
+                map?.add(0, text.length)
+                listOf(MarkdownRun(text, code = true))
+            }
+
+            else -> merged(
+                inline(
+                    text,
+                    MarkdownRun(""),
+                    Inside(
+                        spots,
+                        if (marks == null) null else ::markInside,
+                        if (spans == null) null else ::recordSpan,
+                        map?.let { it::add },
+                    ),
+                ),
+            )
+        }
         open = null
         fence = null
         lines.clear()
         starts.clear()
         if (block.kind == MarkdownKind.CODE && text.isEmpty()) return
-        val runs = when {
-            text.isEmpty() -> emptyList()
-            block.kind == MarkdownKind.CODE -> listOf(MarkdownRun(text, code = true))
-            else -> merged(inline(text, MarkdownRun(""), spots))
+        blocks += block.copy(runs = runs).also {
+            if (map != null) it.mapped(begun, blockEnd, map.shown(), map.source()) else it.bounds(begun, blockEnd)
         }
-        blocks += block.copy(runs = runs)
     }
 
     /** The links of the open block by their first sign. What the page leaves out, such as the mark of a quote, may break one. */
@@ -220,9 +352,40 @@ private class MarkdownReader(found: List<TextLink>) {
     /** Where every line of the open block begins in its text. */
     private val starts = mutableListOf<Int>()
 
+    private fun measure() {
+        while (starts.size < lines.size) starts += starts.lastOrNull()?.let { it + lines[starts.lastIndex].text.length + 1 } ?: 0
+    }
+
+    private fun sourcePos(place: Int): Int {
+        measure()
+        val at = starts.binarySearch(place).let { if (it >= 0) it else -it - 2 }.coerceIn(0, lines.lastIndex)
+        return lines[at].at + (place - starts[at])
+    }
+
+    private fun recordSpan(kind: MarkdownMarkKind, start: Int, end: Int, innerStart: Int, innerEnd: Int) {
+        val dst = spans ?: return
+        val srcStart = sourcePos(start)
+        val srcEnd = sourcePos(end - 1) + 1
+        val srcInnerStart = sourcePos(innerStart)
+        val srcInnerEnd = if (innerEnd > innerStart) sourcePos(innerEnd - 1) + 1 else srcInnerStart
+        dst += InlineSpan(kind, srcStart, srcEnd, srcInnerStart, srcInnerEnd)
+    }
+
+    /** Marks a part of the text of the block in every line of the source that it touches. */
+    private fun markInside(kind: MarkdownMarkKind, start: Int, end: Int) {
+        measure()
+        var at = starts.binarySearch(start).let { if (it >= 0) it else -it - 2 }
+        while (at < lines.size && starts[at] < end) {
+            val line = lines[at]
+            val first = maxOf(start - starts[at], 0)
+            mark(kind, line.at + first, line.at + minOf(end - starts[at], line.text.length))
+            at++
+        }
+    }
+
     /** The place in the text of the block. Null for what the page leaves out. */
     private fun within(place: Int): Int? {
-        while (starts.size < lines.size) starts += starts.lastOrNull()?.let { it + lines[starts.lastIndex].text.length + 1 } ?: 0
+        measure()
         val at = lines.binarySearchBy(place) { it.at }.let { if (it >= 0) it else -it - 2 }
         val line = lines.getOrNull(at) ?: return null
         return if (place - line.at < line.text.length) starts[at] + place - line.at else null
@@ -232,10 +395,58 @@ private class MarkdownReader(found: List<TextLink>) {
         const val PLACES = 4
         const val TAB = 4
         const val DEPTH = 5
+
+        /** The length of [ ]. */
+        const val BOX = 3
     }
 }
 
-private fun merged(runs: List<MarkdownRun>): List<MarkdownRun> {
+/** Records piecewise-constant offset deltas between shown block text and source offsets. */
+private class SourceMap(private val lines: List<Piece>, private val starts: List<Int>) {
+    private val shownPts = mutableListOf<Int>()
+    private val sourcePts = mutableListOf<Int>()
+    private var lineIdx = 0
+    private var shownCount = 0
+    private var lastDelta = Int.MIN_VALUE
+
+    fun add(rawStart: Int, length: Int) {
+        if (length <= 0 || lines.isEmpty()) return
+        var pos = rawStart
+        var remaining = length
+        while (remaining > 0 && lineIdx < lines.size) {
+            while (lineIdx + 1 < lines.size && starts[lineIdx + 1] <= pos) lineIdx++
+            val line = lines[lineIdx]
+            val offsetInLine = pos - starts[lineIdx]
+            val src = line.at + offsetInLine
+            record(src)
+            if (offsetInLine == line.text.length) {
+                shownCount++
+                pos++
+                remaining--
+                lineIdx++
+            } else {
+                val take = minOf(remaining, line.text.length - offsetInLine)
+                shownCount += take
+                pos += take
+                remaining -= take
+            }
+        }
+    }
+
+    private fun record(src: Int) {
+        val delta = src - shownCount
+        if (delta != lastDelta) {
+            shownPts += shownCount
+            sourcePts += src
+            lastDelta = delta
+        }
+    }
+
+    fun shown(): IntArray = shownPts.toIntArray()
+    fun source(): IntArray = sourcePts.toIntArray()
+}
+
+internal fun merged(runs: List<MarkdownRun>): List<MarkdownRun> {
     if (runs.isEmpty()) return emptyList()
     return buildList {
         var current = runs.first()
@@ -283,20 +494,56 @@ private class InlineScan(val text: String) {
     }
 }
 
+/** What is known about a block besides its text: the links by their places in it, and who wants to hear of the places of the signs. */
+private class Inside(
+    val links: Map<Int, Spot>,
+    private val mark: ((kind: MarkdownMarkKind, start: Int, end: Int) -> Unit)?,
+    private val span: ((kind: MarkdownMarkKind, start: Int, end: Int, innerStart: Int, innerEnd: Int) -> Unit)?,
+    val emit: ((rawStart: Int, length: Int) -> Unit)?,
+) {
+    fun found(found: Span, start: Int, base: Int) {
+        val end = base + found.end
+        val innerStart = base + found.start
+        val innerEnd = innerStart + found.inner.length
+        span?.invoke(found.kind, start, end, innerStart, innerEnd)
+        val mark = mark ?: return
+        mark(found.kind, start, end)
+        mark(MarkdownMarkKind.SIGN, start, innerStart)
+        mark(MarkdownMarkKind.SIGN, innerEnd, end)
+    }
+
+    fun escape(at: Int) {
+        mark?.invoke(MarkdownMarkKind.SIGN, at, at + 1)
+    }
+}
+
 /** The runs inside [text], which all look at least like [style]. An unpaired sign is a letter like any other.
  * The links are known by their places in the block, where the text stands at [base]. */
-private fun inline(text: String, style: MarkdownRun, links: Map<Int, Spot>, base: Int = 0, depth: Int = 0): List<MarkdownRun> = buildList {
+private fun inline(text: String, style: MarkdownRun, block: Inside, base: Int = 0, depth: Int = 0): List<MarkdownRun> = buildList {
     val plain = StringBuilder()
     val scan = InlineScan(text)
+    val emit = block.emit
+    var chunkStart = 0
+    var chunkLen = 0
+    fun flushChunk() {
+        if (chunkLen > 0) {
+            emit?.invoke(chunkStart, chunkLen)
+            chunkLen = 0
+        }
+    }
     fun flush() {
+        flushChunk()
         if (plain.isNotEmpty()) add(style.copy(text = plain.toString()))
         plain.clear()
     }
     var i = 0
     while (i < text.length) {
-        val span = if (depth < NESTING) links[base + i]?.span(text, base) ?: span(scan, i) else null
+        val span = if (depth < NESTING) block.links[base + i]?.span(text, base) ?: span(scan, i) else null
         when {
             text[i] == '\\' && i + 1 < text.length && text[i + 1] in ESCAPED -> {
+                flushChunk()
+                block.escape(base + i)
+                emit?.invoke(base + i + 1, 1)
                 plain.append(text[i + 1])
                 i += 2
             }
@@ -304,16 +551,22 @@ private fun inline(text: String, style: MarkdownRun, links: Map<Int, Spot>, base
             span == null -> {
                 // A run of the same sign that pairs with nothing is passed at once.
                 val end = if (text[i] in "`*_~") runEnd(text, i) else i + 1
+                if (emit != null) {
+                    if (chunkLen == 0) chunkStart = base + i
+                    chunkLen += end - i
+                }
                 plain.append(text, i, end)
                 i = end
             }
 
             else -> {
                 flush()
+                block.found(span, base + i, base)
                 if (span.code) {
+                    emit?.invoke(base + span.start, span.inner.length)
                     add(style.copy(text = span.inner, code = true))
                 } else {
-                    addAll(inline(span.inner, span.on(style), links, base + span.start, depth + 1))
+                    addAll(inline(span.inner, span.on(style), block, base + span.start, depth + 1))
                 }
                 i = span.end
             }
@@ -325,6 +578,14 @@ private fun inline(text: String, style: MarkdownRun, links: Map<Int, Spot>, base
 /** What a pair of signs holds, where it stands, and where the text goes on. */
 private class Span(val inner: String, val start: Int, val end: Int, val sign: String = "", val link: MarkdownLink? = null) {
     val code get() = sign == "`"
+    val kind get() = when (sign) {
+        "**", "__" -> MarkdownMarkKind.STRONG
+        "*", "_" -> MarkdownMarkKind.EMPHASIS
+        "~~" -> MarkdownMarkKind.STRUCK
+        "`" -> MarkdownMarkKind.CODE
+        else -> MarkdownMarkKind.LINK
+    }
+
     fun on(style: MarkdownRun) = when (sign) {
         "**", "__" -> style.copy(strong = true)
 
@@ -360,7 +621,7 @@ private fun codeSpan(scan: InlineScan, i: Int): Span? {
     val at = scan.nextBacktickRun(start, size) ?: return null
     val inner = text.substring(start, at)
     val padded = inner.length > 2 && inner.first() == ' ' && inner.last() == ' ' && inner.isNotBlank()
-    return Span(if (padded) inner.substring(1, inner.length - 1) else inner, start, at + size, "`")
+    return if (padded) Span(inner.substring(1, inner.length - 1), start + 1, at + size, "`") else Span(inner, start, at + size, "`")
 }
 
 private fun signSpan(scan: InlineScan, i: Int, sign: String): Span? {

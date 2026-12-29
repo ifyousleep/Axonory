@@ -43,7 +43,9 @@ import VaultCore
     /// Why the vault refused the last command, when it is known.
     var refusal: String? { state.refusal?.text }
     private(set) var details: Details?
-    /// The part of the open card that a link has asked for, until the card shows it.
+    /// The open note as a page to read. Nil while its text is edited.
+    private(set) var page: Details?
+    /// The part of the open card or page that a link has asked for, until it is shown.
     private(set) var landing: Landing?
     /// How many cards links have led through.
     private(set) var depth = 0
@@ -68,7 +70,7 @@ import VaultCore
     init(_ writer: Writer) {
         self.writer = writer
         desk = WindowDesk(writer)
-        window = WindowStore(desk: desk, columns: true)
+        window = WindowStore(desk: desk, columns: true, pages: true)
         state = window.state
         watch = window.watch(state: { [weak self] in self?.take($0) }, label: { [weak self] in self?.tell($0) })
     }
@@ -117,6 +119,7 @@ import VaultCore
         // The card on the way back is shown at once, even before its file is read again.
         let shown = next.place?.card.flatMap { next.details(id: $0) } ?? next.details
         if shown !== details { details = shown }
+        if next.page !== page { page = next.page }
         if next.landing !== landing { landing = next.landing }
         if next.trash !== old.trash { trash = next.trash?.items }
         if next.altered !== old.altered { altered = next.altered }

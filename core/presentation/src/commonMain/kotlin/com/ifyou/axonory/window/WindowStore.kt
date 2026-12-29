@@ -27,10 +27,13 @@ sealed interface WindowIntent {
     /** A card and the text of its file are two views of the same row. */
     data object Flip : WindowIntent
 
-    /** Where a link in the text of the open card leads. */
+    /** Where a link in the text of the open card or page leads. */
     class Follow(val link: MarkdownLink) : WindowIntent
 
-    /** The card shows the part that a link has asked for. From now on it stays where the user scrolls it. */
+    /** The open note as a page to read, or its text in the editor. Neither changes the text. */
+    class Read(val on: Boolean) : WindowIntent
+
+    /** The card or page shows the part that a link has asked for. From now on it stays where the user scrolls it. */
     data object Landed : WindowIntent
 
     /** From any card or list to its file among the others of the folder. */
@@ -93,12 +96,12 @@ sealed interface WindowLabel {
 }
 
 /** The place of the window and what was read for it. Every step to another place goes through here.
- * Columns: the lists stay in sight next to the open row. */
-class WindowStore private constructor(internal val steps: WindowSteps, columns: Boolean) :
+ * Columns: the lists stay in sight next to the open row. Pages: a note opens to be read, and is edited on request. */
+class WindowStore private constructor(internal val steps: WindowSteps, columns: Boolean, pages: Boolean) :
     Feature<WindowIntent, WindowState, WindowLabel>(
-        store("Window", WindowState(columns = columns), { steps }, Reducer { reduce(it) }),
+        store("Window", WindowState(columns = columns, pages = pages), { steps }, Reducer { reduce(it) }),
     ) {
-    constructor(desk: Desk, columns: Boolean) : this(WindowSteps(desk), columns)
+    constructor(desk: Desk, columns: Boolean, pages: Boolean = false) : this(WindowSteps(desk), columns, pages)
 
     /** The open vault, as the platform has handed it over. */
     val vault: Browser? get() = steps.services?.vault

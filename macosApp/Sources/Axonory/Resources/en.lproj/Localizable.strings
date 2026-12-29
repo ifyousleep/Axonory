@@ -48,11 +48,13 @@
 "Rename or Move…" = "Rename or Move…";
 "Edit Properties" = "Edit Properties";
 "Hide Properties" = "Hide Properties";
+"Read Note" = "Read Note";
+"Edit Note" = "Edit Note";
 "Show in Files" = "Show in Files";
 "Show Source" = "Show Source";
 "Show Card" = "Show Card";
 "Back to Link" = "Back to Link";
-"Back to the card with the link" = "Back to the card with the link";
+"Back to the text with the link" = "Back to the text with the link";
 "Show Triage" = "Show Triage";
 "Find in Note" = "Find in Note";
 "Find Next" = "Find Next";
@@ -94,6 +96,7 @@
 "Triage" = "Triage";
 "Card" = "Card";
 "Source" = "Source";
+"Editing" = "Editing";
 "Restore" = "Restore";
 "Delete…" = "Delete…";
 "Delete Project…" = "Delete Project…";
@@ -120,6 +123,9 @@
 "Actions" = "Actions";
 "Backlog" = "Backlog";
 "Notes" = "Notes";
+"Format" = "Format";
+"Bold" = "Bold";
+"Italic" = "Italic";
 "Entry" = "Entry";
 "Task" = "Task";
 "Select a note" = "Select a note";

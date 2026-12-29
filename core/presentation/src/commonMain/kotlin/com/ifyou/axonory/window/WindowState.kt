@@ -25,14 +25,14 @@ class Listing(val items: List<Item>?)
 /** Child folders of every folder that has them. */
 class Tree(val children: Map<String, List<String>>)
 
-/** The text behind a task card. Properties wait while the file has something unresolved. */
+/** The text behind a task card, or the open note as a page. Properties wait while the file has something unresolved. */
 class Details(val id: String, val text: String, val obstacle: Hindrance?, private val ways: LinkWays = LinkWays()) {
     /** Where a link of the text leads. */
     fun way(link: MarkdownLink): LinkWay = ways.way(link)
 }
 enum class Hindrance { DRAFT, CONFLICT }
 
-/** A link has asked for this part of the card. */
+/** A link has asked for this part of the card or page. */
 class Landing(
     val id: String,
     /** The place among the blocks of its text. */
@@ -83,9 +83,11 @@ data class WindowState(
     /** The folders are in the sidebar only while the user works with files. */
     val browsing: Boolean = false,
     val details: Details? = null,
-    /** The texts of the cards that links have led away from. They are still on the screen while the window returns to them. */
+    /** The texts of the cards and pages that links have led away from. They are still on the screen while the window returns to them. */
     val behind: Map<String, Details> = emptyMap(),
-    /** Null once the card shows the part that a link has asked for. */
+    /** The open note as a page to read, unsaved text included. Null while it is edited, and without a note. */
+    val page: Details? = null,
+    /** Null once the card or page shows the part that a link has asked for. */
     val landing: Landing? = null,
     /** Null until the trash is opened. */
     val trash: TrashList? = null,
@@ -110,6 +112,8 @@ data class WindowState(
     val revealed: String? = null,
     /** The lists stay in sight next to the open row. Otherwise a row takes the whole window. */
     val columns: Boolean = true,
+    /** Notes open as pages to read. Otherwise their text opens in the editor at once. */
+    val pages: Boolean = false,
 ) {
     val portable get() = vault?.portable == true
 
@@ -127,6 +131,9 @@ data class WindowState(
 
     /** The text of the open card, or of one on the way back to it. */
     fun details(id: String): Details? = details?.takeIf { it.id == id } ?: behind[id]
+
+    /** The page that the way back leads to, as it was when a link or a card has covered it. */
+    fun below(place: Place): Details? = place.note?.let { behind[it] }
 
     /** Where a link to the note leads: to its card or its text in the list that has it, and to its folder when no list does. */
     internal fun target(note: KnowledgeNote): Place {

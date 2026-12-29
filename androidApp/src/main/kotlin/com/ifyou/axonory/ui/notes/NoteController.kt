@@ -2,6 +2,7 @@ package com.ifyou.axonory.ui.notes
 
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -16,19 +17,33 @@ import com.ifyou.axonory.texts.fileTitle
 import com.ifyou.axonory.texts.message
 import com.ifyou.axonory.texts.text
 import com.ifyou.axonory.ui.Session
+import com.ifyou.axonory.window.Details
+import com.ifyou.axonory.window.PAGE_LIMIT
 import com.ifyou.axonory.window.Page
+import com.ifyou.axonory.window.Pick
+import com.ifyou.axonory.window.Place
 import com.ifyou.axonory.window.Route
 import com.ifyou.axonory.window.WindowIntent
 
 private val Document.key get() = version?.noteId ?: id.path
 
 /** Where the user has left a note. After a restart only the positions are known. */
-internal class Mark(private val key: String?, private val text: String?, val selection: TextRange, val anchor: Int) {
-    fun preview(id: String): String? {
-        val body = text?.takeIf { key == id } ?: return null
+internal class Mark(
+    private val key: String?,
+    private val text: String?,
+    val selection: TextRange,
+    val anchor: Int,
+    private val path: String? = null,
+    val title: String? = null,
+) {
+    /** The first lines that were in sight. */
+    fun preview(): String? {
+        val body = text ?: return null
         val start = anchor.coerceIn(0, body.length)
         return body.substring(start, start + minOf(4096, body.length - start))
     }
+
+    fun at(place: Place) = (key != null && place.card == key) || (path != null && (place.pick as? Pick.Note)?.path == path)
 
     fun of(doc: Document) = key == null || key == doc.key
 
@@ -38,6 +53,9 @@ internal class Mark(private val key: String?, private val text: String?, val sel
         return if (value.selection == TextRange.Zero) value.copy(selection = TextRange(anchor.coerceIn(0, next.length))) else value
     }
 }
+
+/** What is seen of a note that is closed while something covers it. Without a page it was edited. */
+internal class Below(val page: Details?, val mark: Mark?)
 
 /** The note editor: the open note and its text field. */
 @Stable
@@ -67,12 +85,34 @@ internal class NoteController(private val session: Session) {
     /** The project of the open note can be chosen. */
     val assignable get() = known?.assignable == true && document?.version != null
 
+    /** The open note as a page to read. Its header is only for the editor. */
+    val page get() = session.page?.takeIf { document?.source == false }
+
+    /** The row is a note and not the source of a card. */
+    val pageable get() = document != null && session.place?.let { it.pick is Pick.Note || it.opensText } == true
+
+    /** There is something to read, and no conflict about a text of the user. */
+    val readable by derivedStateOf {
+        val text = textState.text
+        pageable && document?.source == false && !(status.conflict && status.own) && text.length <= PAGE_LIMIT && text.isNotBlank()
+    }
+
+    /** The note was read before its header was shown. */
+    private var paged = false
+
     private var left: Mark? = null
 
-    fun preview(id: String) = left?.preview(id)
+    /** Where the notes under the open one were left. One note may lie there twice, at different lines. */
+    private var behind = emptyMap<Place, Mark>()
+    private val Place.step get() = copy(page = false)
+
+    private fun left(place: Place) = behind[place.step] ?: left?.takeIf { it.at(place) }
+
+    /** The note that the way back leads to, as it was left. */
+    fun below(place: Place) = Below(session.state.below(place), left(place))
 
     /** The place in the open note or in the one that was open last. */
-    val mark get() = writer.document?.let { Mark(it.key, writer.draft.text, writer.draft.selection, anchor) } ?: left
+    val mark get() = writer.document?.let { Mark(it.key, writer.draft.text, writer.draft.selection, anchor, it.id.path, title) } ?: left
 
     init {
         session.desk.attachPagePresenter(::show)
@@ -82,18 +122,23 @@ internal class NoteController(private val session: Session) {
     fun restore(mark: Mark?) {
         writer.close()
         left = mark
+        behind = emptyMap()
     }
 
     /** Null closes the note. Kept returns to the place where the user has left it. */
     fun show(page: Page?, kept: Boolean) {
         left = mark
+        val returned = session.place?.let { behind[it.step] } ?: left
+        val under = generateSequence(session.place?.from) { it.from }
+        behind = under.mapNotNull { place -> left(place)?.let { place.step to it } }.toMap()
         if (page == null) {
             writer.close()
             known = null
             return
         }
         val doc = page.document
-        val before = left?.takeIf { kept && it.of(doc) }
+        val before = returned?.takeIf { kept && it.of(doc) }
+        paged = false
         open(page, before?.on(doc.initial) ?: TextFieldValue(doc.initial), before?.anchor ?: 0)
     }
 
@@ -106,6 +151,13 @@ internal class NoteController(private val session: Session) {
         anchor = top.coerceIn(0, value.text.length)
         typing = false
         opened++
+    }
+
+    /** The page or the editor, at the same place of the text. Types: the keyboard goes on in the text at once. */
+    fun read(on: Boolean, types: Boolean = false) {
+        if (on == (page != null) || (on && !readable)) return
+        typing = !on && types
+        session.send(WindowIntent.Read(on))
     }
 
     suspend fun observeEdits(field: TextFieldState) = writer.observeEdits(field)
@@ -165,6 +217,7 @@ internal class NoteController(private val session: Session) {
         val doc = writer.document ?: return
         val value = writer.draft
         val top = anchor
+        val read = page != null
         writer.perform(session.strings.couldNotReopenNote, {
             val result = if (doc.source) store.notes.read(doc.id.path) else store.notes.readSource(doc.id.path)
             requireNotNull(result.checked().document).let { Page(it, it.describe()) }
@@ -172,6 +225,8 @@ internal class NoteController(private val session: Session) {
             val next = it.document.initial
             // From the very top the header itself should come into view.
             open(it, value.withText(next), if (top == 0) 0 else TextFieldValue(value.text, TextRange(top)).withText(next).selection.start)
+            if (if (doc.source) paged else read) session.send(WindowIntent.Read(doc.source))
+            paged = !doc.source && read
         }
     }
 }

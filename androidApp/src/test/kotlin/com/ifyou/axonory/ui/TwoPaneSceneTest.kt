@@ -1,6 +1,9 @@
 package com.ifyou.axonory.ui
 
 import androidx.navigation3.runtime.NavEntry
+import com.ifyou.axonory.window.Pick
+import com.ifyou.axonory.window.Place
+import com.ifyou.axonory.window.Route
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
@@ -101,6 +104,36 @@ class TwoPaneSceneTest {
             base + ScreenKey.Review("e1"),
             buildBackStack(true, "Forest", ScreenKey.Review("e1"), trail = listOf(first, second), reviewEntryId = "e1"),
         )
+    }
+
+    /** A back step may only take the last page away. Any other change would look like a step forward. */
+    @Test fun pagesKeepTheirKeysOnTheWholeWayBack() {
+        val first = Place(Route.Folder(""), Pick.Note("А.md"))
+        val card = Place(Route.Project("Forest"), Pick.Card("t1"))
+        val second = Place(Route.Loose, Pick.Card("n1"), source = true)
+        val names = mapOf("n1" to "Б.md")
+        fun keys(trail: List<Place>, opened: Int) = trailKeys(trail, opened, names::get).map { it.first }
+        val top = ScreenKey.NoteEditor("В.md", 5)
+        val full = buildBackStack(false, null, top, openNote = top, trail = keys(listOf(first, card, second), 5))
+        assertEquals(
+            listOf(
+                ScreenKey.Home,
+                ScreenKey.NoteEditor("А.md", 7),
+                ScreenKey.TaskCard("Forest", "t1", 1),
+                ScreenKey.NoteEditor("Б.md", 6),
+                top,
+            ),
+            full,
+        )
+        // Every note that opens again takes the next session, and a card closes the note above it.
+        val back = ScreenKey.NoteEditor("Б.md", 6)
+        assertEquals(full.dropLast(1), buildBackStack(false, null, back, openNote = back, trail = keys(listOf(first, card), 6)))
+        val task = ScreenKey.TaskCard("Forest", "t1", 1)
+        assertEquals(full.dropLast(2), buildBackStack(false, null, task, task, trail = keys(listOf(first), 6)))
+        val start = ScreenKey.NoteEditor("А.md", 7)
+        assertEquals(full.dropLast(3), buildBackStack(false, null, start, openNote = start, trail = keys(emptyList(), 7)))
+        // A note that is gone has no page to return to.
+        assertEquals(emptyList<ScreenKey>(), trailKeys(listOf(second), 5) { null })
     }
 
     @Test fun backStackPreservesReviewBeneathNoteEditor() {

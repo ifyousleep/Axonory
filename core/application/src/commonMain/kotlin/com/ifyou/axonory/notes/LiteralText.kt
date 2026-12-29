@@ -80,11 +80,14 @@ private class Cursor(private val source: String, start: Int, end: Int) {
     /** How far the lines of the item that begins here are indented. Few marks may stand right under a paragraph. */
     fun item(underText: Boolean): Int? {
         val before = indent
-        if (footnote.matchesAt(source, at)) {
-            pass(footnote.matchAt(source, at)?.value.orEmpty().length)
+        // Only the line: on Android every match copies all of the text that it is given.
+        val line = rest
+        val note = footnote.matchAt(line, 0)?.value
+        if (note != null) {
+            pass(note.length)
             return CODE
         }
-        val mark = itemMark.matchAt(source, at)?.value ?: return null
+        val mark = itemMark.matchAt(line, 0)?.value ?: return null
         val empty = at + mark.length >= end
         val number = mark.dropLast(1).toIntOrNull() ?: 1
         if (underText && (empty || number != 1)) return null

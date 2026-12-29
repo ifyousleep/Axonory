@@ -22,10 +22,15 @@ class WindowSnapshotTest {
             ),
             Place(Route.Inbox, Pick.Card("a"), source = true), Place(Route.Problems), Place(Route.Projects), Place(Route.Loose),
             Place(Route.Project("Сад"), Pick.Card("a"), from = file), Place(Route.Notes("Сад"), Pick.Card("a"), source = true),
-            Place(Route.Folder("")), file, Place(Route.Trash, from = file),
+            Place(
+                Route.Folder(""),
+            ),
+            file, Place(Route.Folder(""), Pick.Note("Б.md"), from = file.copy(page = true)), Place(Route.Trash, from = file),
         )) {
             val saved = WindowSnapshot("vault", place, "Лес", setOf("Сад"), true, 1, 2, 3)
             assertEquals(saved, WindowSnapshot.from(saved.bundle()))
+            val edited = saved.copy(edited = true)
+            assertEquals(edited, WindowSnapshot.from(edited.bundle()))
         }
         assertNull(WindowSnapshot.from(WindowSnapshot(null, null).bundle()))
     }

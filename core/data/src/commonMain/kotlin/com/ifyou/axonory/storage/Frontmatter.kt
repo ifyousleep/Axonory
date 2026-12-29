@@ -1,6 +1,7 @@
 package com.ifyou.axonory.storage
 
 import com.ifyou.axonory.knowledge.Property
+import com.ifyou.axonory.notes.bodyStart
 
 internal fun yamlString(value: String) = "'" + value.replace("'", "''") + "'"
 
