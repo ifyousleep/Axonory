@@ -35,7 +35,7 @@ Axonory is a second brain that keeps your notes, projects and tasks in plain Mar
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/android-editor-dark.png">
-    <img src="docs/images/android-editor.png" width="24%" alt="Markdown editor with highlighted syntax">
+    <img src="docs/images/android-editor.png" width="24%" alt="Markdown editor with Live Preview">
   </picture>
 </p>
 
