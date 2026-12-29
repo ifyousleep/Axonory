@@ -52,11 +52,15 @@ internal class Navigator(private val session: Session, private val notes: NoteCo
         go(Place(Route.Project(note.project ?: return), Pick.Card(note.version.noteId), from = session.place))
     }
 
-    /** The text behind the open card or entry. A card that was opened from its file returns there. */
-    fun openFile() {
-        val taskPath = session.task?.path
-        val fromPath = (session.place?.from?.pick as? Pick.Note)?.path
-        if (taskPath != null && fromPath == taskPath) back() else session.send(WindowIntent.Flip)
+    /** The text behind the open entry, or that of the open card in its place. */
+    fun openFile() = session.send(WindowIntent.Flip)
+
+    /** The text of the open card goes on in the editor, at the same place of it. */
+    fun edit(at: Int) {
+        val card = session.place?.card ?: return
+        if (session.writer.busy || !session.state.flips) return
+        notes.enter(card, at)
+        openFile()
     }
 
     /** Where a link in the text of the open card or page leads. */

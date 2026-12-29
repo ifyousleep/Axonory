@@ -50,9 +50,12 @@
 "Hide Properties" = "Скрыть свойства";
 "Read Note" = "Читать заметку";
 "Edit Note" = "Править заметку";
+"Read Description" = "Читать описание";
+"Edit Description" = "Править описание";
+"Edit Markdown File" = "Править файл Markdown";
+"Back to Description" = "Вернуться к описанию";
 "Show in Files" = "Показать в файлах";
 "Show Source" = "Показать исходник";
-"Show Card" = "Показать карточку";
 "Back to Link" = "Назад к ссылке";
 "Back to the text with the link" = "Назад к тексту со ссылкой";
 "Show Triage" = "Показать разбор";
@@ -82,7 +85,9 @@
 "Medium" = "Средний";
 "Low" = "Низкий";
 "Description" = "Описание";
+"Open Text" = "Открыть текст";
 "Open Source" = "Открыть исходник";
+"This description is too long to read here. The editor shows all of it." = "Описание слишком длинное для чтения здесь. Редактор показывает его целиком.";
 "All tags" = "Все теги";
 "Create Description" = "Создать описание";
 "No description" = "Без описания";
@@ -94,7 +99,6 @@
 "Create Task" = "Сделать задачей";
 "Create Note" = "Сделать заметкой";
 "Triage" = "Разбор";
-"Card" = "Карточка";
 "Source" = "Исходник";
 "Editing" = "Правка";
 "Restore" = "Восстановить";

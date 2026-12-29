@@ -107,7 +107,7 @@ import VaultCore
     editor.navigator.back()
     rest(editor)
     precondition(editor.session.place == roots && editor.session.depth == 1)
-    // The source of a card is a side step.
+    // Editing the text of a card is a side step.
     editor.navigator.flip()
     rest(editor)
     editor.navigator.flip()

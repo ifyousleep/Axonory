@@ -41,8 +41,9 @@ struct Detail: View {
                                     if $0 != editor.session.place?.source { editor.navigator.flip() }
                                 })
                         ) {
-                            Text(editor.session.place?.route == .inbox ? localized("Triage") : localized("Card")).tag(false)
-                            Text("Source").tag(true)
+                            let triage = editor.session.place?.route == .inbox
+                            Text(triage ? localized("Triage") : localized("Reading")).tag(false)
+                            Text(triage ? localized("Source") : localized("Editing")).tag(true)
                         }.pickerStyle(.segmented).disabled(!editor.navigator.flips)
                     }
                 }
@@ -63,7 +64,7 @@ struct Detail: View {
                             Menu("Actions", systemImage: "ellipsis") {
                                 Group {
                                     Button(
-                                        doc.source ? localized("Hide Properties") : localized("Edit Properties"),
+                                        editor.notes.wholeTitle(doc.source),
                                         action: editor.notes.toggleSource)
                                     Button("Rename or Move…") { editor.forms.move() }
                                     if let id = doc.version?.noteId, !editor.session.showsFiles {
@@ -73,8 +74,17 @@ struct Detail: View {
                                 Divider()
                                 Button("Discard Changes…") { editor.notes.discarding = true }.disabled(editor.writer.clean || doc.conflict)
                                 Button("Delete…") { editor.trash.ask(doc.version) }.disabled(!editor.session.settledNote)
+                                if editor.projects.card != nil { PathItem(path: doc.id.path) }
                             }.menuIndicator(.hidden).disabled(editor.busy)
                         }
+                    }
+                } else if editor.projects.card != nil, let note = editor.projects.task {
+                    ToolbarItem(placement: .primaryAction) {
+                        Menu("Actions", systemImage: "ellipsis") {
+                            Button("Show in Files") { editor.navigator.reveal(note.version.noteId) }
+                            Button("Delete…") { editor.trash.ask(note.version) }.disabled(editor.projects.locks(note))
+                            PathItem(path: note.path)
+                        }.menuIndicator(.hidden).disabled(editor.busy)
                     }
                 }
             }
@@ -88,7 +98,9 @@ struct Detail: View {
     }
 
     @ViewBuilder private var content: some View {
-        if let doc = editor.writer.doc {
+        if let card = editor.projects.card {
+            TaskCard(id: card, editor: editor, column: column).id([card, "\(editor.session.depth)"])
+        } else if let doc = editor.writer.doc {
             NoteView(editor: editor, doc: doc, column: column)
         } else if editor.session.place?.route == .trash, case .card(let id) = editor.session.place?.pick {
             if let item = editor.session.trash?.first(where: { $0.version.noteId == id }) {
@@ -97,8 +109,6 @@ struct Detail: View {
         } else if case .card(let id) = editor.session.place?.pick, editor.session.board != nil {
             if let row = editor.session.lists.inbox.first(where: { $0.expected.noteId == id }) {
                 ReviewCard(row: row, editor: editor, column: column).id(id)
-            } else if let note = editor.projects.task {
-                TaskCard(note: note, editor: editor, offset: editor.session.offset, column: column).id([id, "\(editor.session.depth)"])
             }
         } else if editor.session.vault == Place.demo, editor.session.files.isEmpty == false {
             ContentUnavailableView {
@@ -120,5 +130,15 @@ struct Detail: View {
             default: Color.clear
             }
         }
+    }
+}
+
+/// Where the file of a card lies. The card itself does not show it.
+private struct PathItem: View {
+    let path: String
+
+    var body: some View {
+        Divider()
+        Text(verbatim: path)
     }
 }

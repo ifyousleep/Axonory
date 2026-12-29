@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.notes.Document
+import com.ifyou.axonory.ui.common.PathLine
 
 @Composable
 internal fun NoteMenu(
@@ -29,6 +30,8 @@ internal fun NoteMenu(
     enabled: Boolean,
     actions: NoteActions,
     onFind: () -> Unit = {},
+    /** The note is edited in its card, which has properties and a title of its own. */
+    card: Boolean = false,
     discard: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -44,12 +47,19 @@ internal fun NoteMenu(
                 action()
             }, enabled = active)
             entry(stringResource(R.string.editor_find_in_note), enabled, onFind)
+            if (card) entry(stringResource(R.string.action_save), enabled && notes.savable, notes::save)
             if (notes.status.phase != Phase.SAVED && !notes.status.conflict) {
                 entry(stringResource(R.string.unsaved_discard_ellipsis), enabled, discard)
             }
             if (notes.card != null) entry(stringResource(R.string.editor_open_task_card), enabled, actions.openCard)
             entry(
-                stringResource(if (doc.source) R.string.editor_hide_properties else R.string.editor_edit_properties),
+                stringResource(
+                    when {
+                        card -> if (doc.source) R.string.task_edit_text else R.string.task_edit_file
+                        doc.source -> R.string.editor_hide_properties
+                        else -> R.string.editor_edit_properties
+                    },
+                ),
                 action = notes::toggleSource,
             )
             entry(stringResource(R.string.editor_rename_or_move), action = actions.move)
@@ -60,6 +70,7 @@ internal fun NoteMenu(
                 entry(stringResource(R.string.action_reveal_in_files), enabled) { actions.reveal(doc.id.path) }
             }
             entry(stringResource(R.string.editor_delete_ellipsis)) { doc.version?.let(actions.delete) }
+            if (card) PathLine(doc.id.path)
             if (!clean) {
                 Text(
                     stringResource(R.string.editor_clean_required_hint),

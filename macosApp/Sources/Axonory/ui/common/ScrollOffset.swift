@@ -16,6 +16,9 @@ import SwiftUI
 
     func enter() { active = true }
 
+    /// Only the given view lets go. Another one may have taken its place already.
+    func leave(_ view: NSClipView) { if clip === view { leave() } }
+
     func leave() {
         remembered = offset
         active = false
@@ -23,13 +26,14 @@ import SwiftUI
         clip = nil
     }
 
-    func attach(_ view: NSClipView) {
+    /// The view goes to the remembered place, unless it is at a better one.
+    func attach(_ view: NSClipView, moves: Bool = true) {
         guard active, clip !== view else { return }
         let center = NotificationCenter.default
         center.removeObserver(self, name: NSView.boundsDidChangeNotification, object: nil)
         remembered = offset
         clip = view
-        if remembered > 0 {
+        if moves, remembered > 0 {
             var bounds = view.bounds
             bounds.origin.y = remembered
             view.scroll(to: view.constrainBoundsRect(bounds).origin)

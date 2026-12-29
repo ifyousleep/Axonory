@@ -23,7 +23,7 @@ internal fun draftsOf(session: Session): DraftsHeld = StoreHolder(DraftStore(ses
 
 /** The ways out of a page that is locked by unsaved text. */
 internal fun Editor.draftActions(note: KnowledgeNote) = DraftActions(
-    open = { if (!busy) navigator.openFile() },
+    open = { navigator.edit(0) },
     save = { drafts.send(DraftIntent.Save(note)) },
     discard = { drafts.send(DraftIntent.Ask(note)) },
 )

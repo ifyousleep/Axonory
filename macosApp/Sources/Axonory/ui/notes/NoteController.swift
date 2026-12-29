@@ -73,15 +73,22 @@ import VaultCore
         writer.announce(writer.message)
     }
 
+    /// The command that shows the whole file or leaves it. In a card it belongs to the description.
+    func wholeTitle(_ shown: Bool) -> String {
+        guard case .project = session.place?.route else { return shown ? localized("Hide Properties") : localized("Edit Properties") }
+        return shown ? localized("Back to Description") : localized("Edit Markdown File")
+    }
+
     /// Switch between the text alone and the whole file with its header.
     func toggleSource() {
         guard let own = session.own, let doc = writer.doc else { return }
         let key = Exact(doc.id.path)
+        let fitting = session.window.fitting()
         writer.transition(
             {
                 let path = doc.id.path
                 return try (doc.source ? own.notes.read(path: path) : own.notes.readSource(path: path))
-                    .checked().document
+                    .checked().document.map { fitting.of(document: $0) }
             },
             apply: { target in
                 // YAML opens at its beginning. Without it the text returns to its place.

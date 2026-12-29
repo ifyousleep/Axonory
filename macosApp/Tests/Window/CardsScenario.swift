@@ -17,7 +17,7 @@ import VaultCore
     editor.navigator.go(.project(garden), .card(water))
     rest(editor)
     // The title stands above the text. The indent of the first line stays, it may be the depth of a list.
-    precondition(editor.session.details?.text == "  Текст 🌱" && editor.session.details?.obstacle == nil)
+    precondition(editor.session.details?.text == "  Текст 🌱  \r\n" && editor.session.details?.obstacle == nil)
     var expected = plain
     @MainActor func step(_ from: String, _ to: String, _ act: (KnowledgeNote) -> Void) throws {
         act(editor.session.board!.note(id: water)!)
@@ -119,6 +119,46 @@ import VaultCore
         (try! bytes()) == expected && editor.session.details?.obstacle == nil && editor.session.details?.text.contains("дописано") == true)
     try step("status: open", "status: done") { editor.projects.toggle($0) }
     try step("status: done", "status: open") { editor.projects.toggle($0) }
+
+    // The text is edited in the card without its title. A property changes next to it, and both reach the file.
+    editor.navigator.flip()
+    rest(editor)
+    precondition(editor.projects.card == water && editor.writer.draft.hasPrefix("  Текст 🌱  \r\n") && editor.writer.clean)
+    type(editor.writer.draft + " рядом", editor)
+    let field = editor.notes.opened
+    precondition(!editor.writer.clean && !editor.projects.locks(editor.projects.task!))
+    editor.projects.set(editor.projects.task!, status: .blocked)
+    rest(editor)
+    expected = expected.replacingOccurrences(of: "status: open", with: "status: blocked") + " рядом"
+    precondition((try! bytes()) == expected && editor.projects.task?.status == .blocked && editor.session.trouble == nil)
+    precondition(editor.notes.opened == field, "The text view must keep its cursor and undo history")
+    precondition(editor.writer.clean && !editor.writer.stored && editor.writer.keeping == .settled)
+
+    // The whole file is one command away, and the way back hides the title again.
+    editor.notes.toggleSource()
+    rest(editor)
+    precondition(editor.writer.draft == expected && editor.projects.card == water)
+    editor.notes.toggleSource()
+    rest(editor)
+    precondition(editor.writer.doc?.source == false && !editor.writer.draft.contains("# Полить"))
+
+    // A text that cannot be saved holds the property back. The draft stays.
+    type(editor.writer.draft + " ещё", editor)
+    let mine = editor.writer.draft
+    let outside = expected + " чужое"
+    try Data(outside.utf8).write(to: index.appendingPathComponent(water + ".md"))
+    editor.projects.set(editor.projects.task!, status: .open)
+    rest(editor)
+    precondition((try! bytes()) == outside && editor.writer.draft == mine && editor.writer.doc?.conflict == true)
+    precondition(editor.projects.card == water && (editor.projects.task.map(editor.projects.locks) ?? true))
+    editor.notes.settle(keepMine: false, session: editor.notes.opened)
+    rest(editor)
+    expected = outside
+    precondition(editor.writer.clean && editor.writer.draft.hasSuffix(" рядом чужое") && !editor.writer.draft.contains("# Полить"))
+    editor.navigator.flip()
+    rest(editor)
+    precondition(editor.writer.doc == nil && editor.projects.card == water)
+    try step("status: blocked", "status: open") { editor.projects.set($0, status: .open) }
 
     // A version that is already old is refused, and the card shows the current one.
     editor.navigator.go(.project(yard), .card(water))

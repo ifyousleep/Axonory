@@ -50,9 +50,12 @@
 "Hide Properties" = "Hide Properties";
 "Read Note" = "Read Note";
 "Edit Note" = "Edit Note";
+"Read Description" = "Read Description";
+"Edit Description" = "Edit Description";
+"Edit Markdown File" = "Edit Markdown File";
+"Back to Description" = "Back to Description";
 "Show in Files" = "Show in Files";
 "Show Source" = "Show Source";
-"Show Card" = "Show Card";
 "Back to Link" = "Back to Link";
 "Back to the text with the link" = "Back to the text with the link";
 "Show Triage" = "Show Triage";
@@ -82,7 +85,9 @@
 "Medium" = "Medium";
 "Low" = "Low";
 "Description" = "Description";
+"Open Text" = "Open Text";
 "Open Source" = "Open Source";
+"This description is too long to read here. The editor shows all of it." = "This description is too long to read here. The editor shows all of it.";
 "All tags" = "All tags";
 "Create Description" = "Create Description";
 "No description" = "No description";
@@ -94,7 +99,6 @@
 "Create Task" = "Create Task";
 "Create Note" = "Create Note";
 "Triage" = "Triage";
-"Card" = "Card";
 "Source" = "Source";
 "Editing" = "Editing";
 "Restore" = "Restore";

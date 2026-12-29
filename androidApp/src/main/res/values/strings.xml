@@ -253,6 +253,11 @@
     <string name="task_draft_locked">This task has unsaved changes. Save or discard them to change its status, priority, or project.</string>
     <string name="task_conflict_locked">The file was changed on disk, and this task has unsaved changes. Choose a version in the editor.</string>
     <string name="task_body_heading">Description</string>
+    <string name="task_edit_body">Edit description</string>
+    <string name="task_body_done">Done</string>
+    <string name="task_edit_file">Edit Markdown file</string>
+    <string name="task_edit_text">Back to description</string>
+    <string name="task_body_long">This description is too long to read here. The editor shows all of it.</string>
     <string name="task_saving">Saving…</string>
     <string name="task_reopen">Reopen</string>
     <string name="task_close">Close task</string>

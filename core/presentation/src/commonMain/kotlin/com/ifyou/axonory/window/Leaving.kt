@@ -2,7 +2,12 @@ package com.ifyou.axonory.window
 
 import com.ifyou.axonory.notes.Outcome
 import com.ifyou.axonory.presentation.safely
+import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.views.BoardResult
+import com.ifyou.axonory.workflow.AssignProject
+import com.ifyou.axonory.workflow.ChangePriority
+import com.ifyou.axonory.workflow.ChangeStatus
+import com.ifyou.axonory.workflow.WorkflowCommand
 import kotlin.concurrent.Volatile
 
 /** The open text on its way into its file, because the user goes elsewhere. The step has written the draft before,
@@ -23,6 +28,14 @@ internal class Leaving(private val window: WindowSteps) {
 
     /** The same after a command that has brought its lists along. */
     fun save(lists: BoardResult, again: () -> BoardResult) = if (save()) again().takeIf { it.board != null } ?: lists else lists
+
+    /** A property of the same file changes. The core refuses that next to unsaved text, so the text goes first, and the command
+     * names the revision that it has left. A text that cannot be saved stays, and the command is refused as it is. */
+    fun before(change: WorkflowCommand): WorkflowCommand {
+        val version = document?.version
+        if (version == null || change.expected != version || !save()) return change
+        return saved?.document?.version?.let(change::from) ?: change
+    }
 
     /** Where the note is after the save. Its card may be in another list by then, and a mere note has no card to return to. */
     fun follow(next: Place): Place {
@@ -49,4 +62,19 @@ internal class Leaving(private val window: WindowSteps) {
             },
         )
     }
+}
+
+/** The revision of the note whose property changes. Null for every other command. */
+internal val WorkflowCommand.expected: Version? get() = when (this) {
+    is ChangeStatus -> expected
+    is ChangePriority -> expected
+    is AssignProject -> expected
+    else -> null
+}
+
+private fun WorkflowCommand.from(version: Version): WorkflowCommand = when (this) {
+    is ChangeStatus -> copy(expected = version)
+    is ChangePriority -> copy(expected = version)
+    is AssignProject -> copy(expected = version)
+    else -> this
 }

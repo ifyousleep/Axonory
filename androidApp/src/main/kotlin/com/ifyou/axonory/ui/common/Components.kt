@@ -59,6 +59,7 @@ import com.ifyou.axonory.designsystem.ProjectTone
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.aboveBar
 import com.ifyou.axonory.designsystem.attention
+import com.ifyou.axonory.designsystem.path
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.presentation.ProjectShade
 import com.ifyou.axonory.presentation.projectInitial
@@ -342,6 +343,8 @@ internal fun CardMenu(
     reveal: () -> Unit,
     removable: Boolean = true,
     edit: (() -> Unit)? = null,
+    /** Where the file is, for those who look for it. */
+    path: String? = null,
     delete: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -362,9 +365,19 @@ internal fun CardMenu(
                 open = false
                 delete()
             }, enabled = removable, leadingIcon = { AppIcon(R.drawable.trash) })
+            if (path != null) PathLine(path)
         }
     }
 }
+
+/** The path of a file at the end of its menu. */
+@Composable
+internal fun PathLine(path: String) = Text(
+    path,
+    Modifier.widthIn(max = 260.dp).padding(horizontal = Space.m, vertical = Space.s),
+    style = MaterialTheme.typography.path,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+)
 
 /** One choice out of a few. In large letters the choices stand one under another. */
 @Composable

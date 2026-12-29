@@ -184,12 +184,12 @@ internal class CardSteps(window: WindowSteps) : VaultSteps<CardIntent, CardState
     private fun assignDestination(place: Place, now: WindowState, id: String, task: Boolean, project: String): Place = when {
         place.card != id -> place
         now.columns -> now.without(place)
-        task && !place.source -> place.copy(route = Route.Project(project))
+        task -> place.copy(route = Route.Project(project))
         else -> place
     }
 
     /** Where the window goes when a note leaves its project. With columns the neighbour is next, otherwise a card stays
-     * open in its new project and an open text above the list it was opened from. */
+     * open in its new project, read or edited, and an open note above the list it was opened from. */
     fun assign(id: String, project: String, to: Place? = null) {
         val now = window.now
         val place = now.place ?: return

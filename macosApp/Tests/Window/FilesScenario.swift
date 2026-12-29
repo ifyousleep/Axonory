@@ -34,7 +34,8 @@ import VaultCore
     rest(editor)
     precondition(editor.session.place?.source == true)  // the same row again changes nothing
     type("текст задачи и правка", editor)
-    precondition(editor.projects.locks(editor.projects.task!) && !editor.session.settledNote)
+    // The text is saved before a property changes, so it locks nothing.
+    precondition(!editor.projects.locks(editor.projects.task!) && !editor.session.settledNote)
     editor = start()
     precondition(
         editor.session.place == Place(route: .project(yard), pick: .card(viewed), source: true) && editor.writer.keeping == .restored)

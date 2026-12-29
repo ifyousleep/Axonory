@@ -11,12 +11,14 @@ import com.ifyou.axonory.window.Page
 /** The writer and the text of the open note as the shared stores see them. */
 internal class WindowDesk(private val writer: Writer) : Desk {
     private var pagePresenter: ((Page?, Boolean) -> Unit)? = null
+    private var pageRefresher: ((Page) -> Unit)? = null
 
     /** What to say when a vault does not open. It depends on the way into it. */
     var entering = ""
 
-    fun attachPagePresenter(present: (Page?, Boolean) -> Unit) {
+    fun attachPagePresenter(present: (Page?, Boolean) -> Unit, refresh: (Page) -> Unit) {
         pagePresenter = present
+        pageRefresher = refresh
     }
 
     override val busy get() = writer.busy
@@ -29,9 +31,8 @@ internal class WindowDesk(private val writer: Writer) : Desk {
         pagePresenter?.invoke(page, kept)
     }
 
-    /** Nothing is typed while the lists are read, so the draft that was written before has the text of the screen. */
     override fun refresh(page: Page) {
-        pagePresenter?.invoke(page, true)
+        pageRefresher?.invoke(page)
     }
 
     override fun step(attempt: Attempt, work: () -> Then, failed: () -> Unit) = writer.perform(words(attempt), {

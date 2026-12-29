@@ -5,9 +5,6 @@ import com.ifyou.axonory.presentation.run
 import com.ifyou.axonory.trash.Removing
 import com.ifyou.axonory.views.Backlog
 import com.ifyou.axonory.views.BoardResult
-import com.ifyou.axonory.workflow.AssignProject
-import com.ifyou.axonory.workflow.ChangePriority
-import com.ifyou.axonory.workflow.ChangeStatus
 import com.ifyou.axonory.workflow.CreateNote
 import com.ifyou.axonory.workflow.Purge
 import com.ifyou.axonory.workflow.Removal
@@ -32,21 +29,25 @@ internal class WindowCommands(private val window: WindowSteps) {
         val scenarios = services.scenarios ?: return
         val reader = window.reader() ?: return
         val next = to ?: place
-        val whole = window.desk.document?.source == true && next == place
+        val same = next == place || keepsText(place, next)
+        val whole = window.desk.document?.source == true && same
         val scope = window.now.scope
         // Something new takes the place of the open text. An edit of the text itself waits for its own step.
         val leaving = if (attempt == Attempt.CREATE && next != place) Leaving(window) else null
+        val settling = if (settles(change, place)) Leaving(window) else null
         val currentDetails = window.now.details.takeIf { preservesCard(change) && it?.obstacle == null }
         window.desk.run(attempt, {
-            executeRun(scenarios, reader, change, place, next, scope, whole, leaving, currentDetails, proof)
+            executeRun(scenarios, reader, change, place, next, scope, whole, leaving, settling, currentDetails, proof)
         }, {
             if (window.services !== services) return@run
             leaving?.stay()
+            settling?.stay()
             failed()
         }) { (result, rejected, screen) ->
             if (window.services !== services) return@run
             if (screen == null) leaving?.stay()
-            applyRunResult(change, result, rejected, screen, next == place, stays, done)
+            if (screen == null || rejected) settling?.stay()
+            applyRunResult(change, result, rejected, screen, same, stays, done)
         }
     }
 
@@ -59,10 +60,11 @@ internal class WindowCommands(private val window: WindowSteps) {
         scope: String?,
         whole: Boolean,
         leaving: Leaving?,
+        settling: Leaving?,
         currentDetails: Details?,
         proof: (Backlog) -> Boolean,
     ): Triple<BoardResult, Boolean, Screen?> {
-        val first = scenarios.show(next.project ?: scope, change)
+        val first = scenarios.show(next.project ?: scope, settling?.before(change) ?: change)
         val result = if (first.board == null) scenarios.glance(place.project ?: scope) else first
         val rejected = !first.confirmed && result.board?.let(proof) != true
         // The command is over by now. Trouble with the lists must not look like its failure.
@@ -72,8 +74,13 @@ internal class WindowCommands(private val window: WindowSteps) {
         return Triple(lists, rejected, reader.again(lists, if (rejected) place else next, whole, keepDetails = keep))
     }
 
-    private fun preservesCard(change: WorkflowCommand): Boolean =
-        change is ChangeStatus || change is ChangePriority || change is AssignProject
+    /** A task may take its open text along into another project. */
+    private fun keepsText(place: Place, next: Place) = place.source && next.source && place.card.let { it != null && it == next.card }
+
+    /** The text of a card is edited next to its properties. A note of its own is saved by the user. */
+    private fun settles(change: WorkflowCommand, place: Place) = change.expected != null && place.source && place.route is Route.Project
+
+    private fun preservesCard(change: WorkflowCommand): Boolean = change.expected != null
 
     private fun applyRunResult(
         change: WorkflowCommand,

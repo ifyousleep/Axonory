@@ -12,11 +12,38 @@ extension Property {
     }
 }
 
+/// How the text of the open file is kept.
+struct NoteState: View {
+    let writer: Writer
+    let doc: VaultCore.Document
+
+    var body: some View {
+        if let state {
+            Label(state.text, systemImage: state.symbol).fixedSize()
+                .foregroundStyle(state.tone.map { AnyShapeStyle($0.color) } ?? AnyShapeStyle(.secondary))
+        }
+    }
+
+    private var state: (text: String, symbol: String, tone: Tone?)? {
+        if writer.saving { return (localized("Saving…"), "pencil", nil) }
+        if writer.stuck { return (localized("Draft not saved"), "exclamationmark.triangle", .danger) }
+        if writer.unsaved != nil, !doc.conflict { return (localized("File not saved"), "exclamationmark.triangle", .danger) }
+        switch writer.keeping {
+        case .writing: return (localized("Writing draft…"), "pencil", .attention)
+        case .restored: return (localized("Draft restored"), "pencil", .attention)
+        case .written: return (localized("Draft saved"), "pencil", .attention)
+        default: return doc.conflict ? nil : (localized("Saved"), "checkmark", nil)
+        }
+    }
+}
+
 /// The open file: where it lies, how its text is kept, its properties and the text itself.
 struct NoteView: View {
     let editor: Editor
     let doc: VaultCore.Document
     var column: FocusState<Column?>.Binding
+    /// The card around it has the title, the state and the properties.
+    var framed = false
     @AppStorage("textSize") private var size = TextSize.normal
     @AppStorage("properties") private var unfolded = false
     @State private var loss: Loss?
@@ -28,8 +55,10 @@ struct NoteView: View {
         let session = editor.notes.opened
         let path = Exact(doc.id.path)
         VStack(alignment: .leading, spacing: 0) {
-            bar
-            Divider()
+            if !framed {
+                bar
+                Divider()
+            }
             properties
             notice
             if let shown = editor.notes.page {
@@ -83,7 +112,7 @@ struct NoteView: View {
         return PlainText(
             text: Binding(
                 get: { session == editor.notes.opened ? editor.writer.draft : text }, set: { editor.notes.edit($0, session: session) }),
-            label: localized("Note text"),
+            label: framed && !doc.source ? localized("Description") : localized("Note text"),
             editable: editor.writer.idle,
             page: place(session, path, doc.source ? size - 2 : size, source: doc.source), kept: editor.notes.kept,
             accepts: { editor.writer.idle && session == editor.notes.opened }
@@ -103,19 +132,7 @@ struct NoteView: View {
     /// The editor holds a text of the user, not only the version from the disk.
     private var own: Bool { !editor.writer.clean || editor.writer.stored }
 
-    // MARK: Path and state
-
-    private var state: (text: String, symbol: String, tone: Tone?)? {
-        if editor.writer.saving { return (localized("Saving…"), "pencil", nil) }
-        if editor.writer.stuck { return (localized("Draft not saved"), "exclamationmark.triangle", .danger) }
-        if editor.writer.unsaved != nil, !doc.conflict { return (localized("File not saved"), "exclamationmark.triangle", .danger) }
-        switch editor.writer.keeping {
-        case .writing: return (localized("Writing draft…"), "pencil", .attention)
-        case .restored: return (localized("Draft restored"), "pencil", .attention)
-        case .written: return (localized("Draft saved"), "pencil", .attention)
-        default: return doc.conflict ? nil : (localized("Saved"), "checkmark", nil)
-        }
-    }
+    // MARK: Path
 
     private var bar: some View {
         let folder = doc.id.folder.isEmpty ? "" : doc.id.folder.replacingOccurrences(of: "/", with: " › ") + " › "
@@ -128,10 +145,7 @@ struct NoteView: View {
                     .accessibilityLabel(doc.id.path)
             }
             Spacer(minLength: 0)
-            if let state {
-                Label(state.text, systemImage: state.symbol).fixedSize()
-                    .foregroundStyle(state.tone.map { AnyShapeStyle($0.color) } ?? AnyShapeStyle(.secondary))
-            }
+            NoteState(writer: editor.writer, doc: doc)
         }
         .font(.callout).padding(.horizontal, Space.xl).padding(.vertical, Space.s)
     }
@@ -154,8 +168,10 @@ struct NoteView: View {
             strip {
                 Text("Full file including frontmatter properties").foregroundStyle(.secondary)
                 Spacer(minLength: 0)
-                yaml(localized("Hide Properties"))
+                yaml(framed ? localized("Back to Description") : localized("Hide Properties"))
             }
+        } else if framed {
+            EmptyView()
         } else if editor.writer.header?.invalidHeader == true {
             strip {
                 Label("Properties Not Recognized", systemImage: "exclamationmark.triangle").foregroundStyle(Color.attention)

@@ -203,6 +203,16 @@ internal fun PagePreview(path: String, page: Details, mark: Mark?) {
 
 private val COMPACT = 250.dp
 
+/** The card whose text is edited in its place. */
+@Immutable
+internal class CardFrame(
+    val title: String,
+    /** Back to reading. The text is saved on the way. */
+    val done: () -> Unit,
+    /** The properties, which can be changed next to the text. */
+    val properties: @Composable () -> Unit,
+)
+
 @Composable
 internal fun NoteEditor(
     notes: NoteController,
@@ -213,6 +223,8 @@ internal fun NoteEditor(
     /** The list stays in sight next to the note. */
     beside: Boolean,
     actions: NoteActions,
+    /** Null for a note that has the page to itself. */
+    card: CardFrame? = null,
 ) {
     val doc = note.document
     val message = note.message
@@ -303,6 +315,11 @@ internal fun NoteEditor(
                     true
                 }
 
+                it.key == Key.E && it.isCtrlPressed && card != null -> {
+                    if (down && enabled && it.nativeKeyEvent.repeatCount == 0) card.done()
+                    true
+                }
+
                 it.key == Key.E && it.isCtrlPressed && note.pageable -> {
                     if (down && enabled && it.nativeKeyEvent.repeatCount == 0) notes.read(page == null, types = true)
                     true
@@ -357,7 +374,15 @@ internal fun NoteEditor(
         val half = maxHeight * 0.55f
         val savable = trouble == null && status.phase != Phase.SAVED
         val save: @Composable () -> Unit = {
-            if (savable) {
+            if (card != null) {
+                FilledTonalButton(
+                    card.done,
+                    enabled = enabled && status.phase != Phase.SAVING,
+                    contentPadding = PaddingValues(horizontal = Space.m, vertical = Space.xs),
+                ) {
+                    Text(stringResource(R.string.task_body_done), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                }
+            } else if (savable) {
                 FilledTonalButton(
                     notes::save,
                     enabled = enabled && status.phase != Phase.SAVING,
@@ -376,15 +401,17 @@ internal fun NoteEditor(
             }
         }
         Column(Modifier.fillMaxSize()) {
-            NoteBar(note.title, status, doc.id.path, compact, beside, enabled, actions.back) {
-                if (!large || compact) save()
-                BarButton(R.drawable.search, stringResource(R.string.editor_find_in_note), enabled, ::openFind)
+            NoteBar(card?.title ?: note.title, status, doc.id.path.takeIf { card == null }, compact, beside, enabled, actions.back) {
+                if (!large || compact || card != null) save()
+                if (card == null) BarButton(R.drawable.search, stringResource(R.string.editor_find_in_note), enabled, ::openFind)
                 if (page != null) {
                     BarButton(R.drawable.write, stringResource(R.string.editor_edit_note), enabled) { notes.read(false) }
                 } else if (note.pageable) {
                     BarButton(R.drawable.read, stringResource(R.string.editor_read_note), enabled && note.readable) { notes.read(true) }
                 }
-                if (doc.version != null) NoteMenu(notes, doc, enabled, actions, onFind = ::openFind) { loss = Loss.EDIT }
+                if (doc.version != null) {
+                    NoteMenu(notes, doc, enabled, actions, onFind = ::openFind, card = card != null) { loss = Loss.EDIT }
+                }
             }
             if (find.open) {
                 InNoteFindBar(
@@ -413,7 +440,7 @@ internal fun NoteEditor(
             }
             if (!compact) {
                 if (trouble != null) TroublePanel(notes, status, trouble, enabled, half, {}, actions.tell) { loss = it }
-                if (large) Box(Modifier.padding(horizontal = Space.l, vertical = Space.s)) { save() }
+                if (large && card == null) Box(Modifier.padding(horizontal = Space.l, vertical = Space.s)) { save() }
             }
             if (message.isNotEmpty()) {
                 Text(
@@ -424,6 +451,7 @@ internal fun NoteEditor(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            if (!compact) card?.properties()
             if (page != null) {
                 OpenPage(notes, note, page, links, list, find, actions.landed, Modifier.weight(1f))
             } else {
@@ -446,7 +474,8 @@ internal fun NoteEditor(
 private fun NoteBar(
     title: String,
     status: NoteStatus,
-    path: String,
+    /** Null in a card, whose menu has it. */
+    path: String?,
     compact: Boolean,
     beside: Boolean,
     enabled: Boolean,
@@ -469,7 +498,7 @@ private fun NoteBar(
                 title,
                 Modifier.semantics { heading() },
                 style = MaterialTheme.typography.titleMedium,
-                maxLines = if (compact) 1 else 2,
+                maxLines = if (compact || path == null) 1 else 2,
                 overflow = TextOverflow.Ellipsis,
             )
             NoteLine(status, path, compact)
@@ -485,7 +514,7 @@ private fun BarButton(icon: Int, label: String?, enabled: Boolean, onClick: () -
 
 /** Whether the text is on the disk, and where. A panel of its own tells about trouble. */
 @Composable
-private fun NoteLine(status: NoteStatus, path: String, compact: Boolean) {
+private fun NoteLine(status: NoteStatus, path: String?, compact: Boolean) {
     val trouble = status.trouble
     val shown = if (compact) trouble == null else !(trouble == Trouble.DRAFT || (trouble == Trouble.CONFLICT && !status.own))
     val saved = status.phase == Phase.SAVED
@@ -499,9 +528,10 @@ private fun NoteLine(status: NoteStatus, path: String, compact: Boolean) {
                 style = MaterialTheme.typography.bodySmall,
                 color = if (saved) quiet else MaterialTheme.attention.color,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
-        if (!compact) {
+        if (!compact && path != null) {
             Text(
                 (if (shown) "· " else "") + path.replace("/", " / "),
                 Modifier.weight(1f, fill = false),

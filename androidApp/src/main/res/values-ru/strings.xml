@@ -253,6 +253,11 @@
     <string name="task_draft_locked">У задачи есть несохранённая правка. Сохраните или отмените её, чтобы менять статус, приоритет и проект.</string>
     <string name="task_conflict_locked">Файл изменён на диске, а у задачи есть несохранённая правка. Выберите версию в редакторе.</string>
     <string name="task_body_heading">Описание</string>
+    <string name="task_edit_body">Править описание</string>
+    <string name="task_body_done">Готово</string>
+    <string name="task_edit_file">Править файл Markdown</string>
+    <string name="task_edit_text">Вернуться к описанию</string>
+    <string name="task_body_long">Описание слишком длинное для чтения здесь. Редактор показывает его целиком.</string>
     <string name="task_saving">Сохранение…</string>
     <string name="task_reopen">Вернуть в открытые</string>
     <string name="task_close">Закрыть задачу</string>

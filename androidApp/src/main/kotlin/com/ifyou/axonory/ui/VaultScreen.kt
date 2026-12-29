@@ -294,7 +294,8 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
             val projectOpen = root?.project != null || root?.route == Route.Loose
             val projectName = root?.project
             val name = newVaultState.value
-            val openNote = doc?.let { ScreenKey.NoteEditor(it.id.path, opened) }
+            // The text of a card is edited in the card itself.
+            val openNote = doc?.takeUnless { taskCard != null && place.source }?.let { ScreenKey.NoteEditor(it.id.path, opened) }
             val active: ScreenKey = when {
                 name != null -> ScreenKey.NewVault
                 editor.search.open -> ScreenKey.Search
@@ -346,6 +347,7 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
             val saveableDecorator = rememberSaveableStateHolderNavEntryDecorator<ScreenKey>()
             val entryDecorators = remember(saveableDecorator) { listOf(saveableDecorator, opaquePage()) }
             val folderPanesState = rememberUpdatedState(folderPanes)
+            val projectPanesState = rememberUpdatedState(paired)
             val belowState = rememberUpdatedState(
                 remember(under, sourceFile, origin) { under.toMap() + listOfNotNull(origin?.let { sourceFile?.to(it) }) },
             )
@@ -358,7 +360,7 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
                         ProjectScreen(editor, lists, key.projectName)
                     }
                     entry<ScreenKey.TaskCard>(metadata = TwoPaneScene.detailPane(PaneList.PROJECT)) { key ->
-                        TaskCardScreen(editor, key.noteId)
+                        TaskCardScreen(editor, key, beside = projectPanesState.value)
                     }
                     entry<ScreenKey.Review>(metadata = TwoPaneScene.detailPane(PaneList.HOME)) { key ->
                         ReviewScreen(editor, key.entryId)

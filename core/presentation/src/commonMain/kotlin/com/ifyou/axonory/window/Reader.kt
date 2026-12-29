@@ -62,13 +62,16 @@ internal class Reader(
     private val known: Backlog? = null,
     private val scope: String? = null,
     private val pages: Boolean = false,
+    /** The text on the screen. When it is read again, the same lines of it stay hidden. */
+    private val open: Document? = null,
 ) {
     fun glance(project: String?) = scenarios?.glance(project ?: scope)
     fun drafts() = scenarios?.drafts()
 
-    fun page(path: String, whole: Boolean = false): Page {
+    fun page(path: String, whole: Boolean = false, fitting: Fitting = Fitting.NONE): Page {
         val document = checkNotNull((if (whole) notes.readSource(path) else notes.read(path)).checked().document)
-        return Page(document, document.describe())
+        val note = document.describe()
+        return Page(fitting.of(document, note), note)
     }
 
     fun files(folder: String) = Listing(notes.list(folder).checked().items)
@@ -156,12 +159,13 @@ internal class Reader(
             return if (place.opensText) screen.copy(place = place.list) else screen
         }
         val note = board.note(id) ?: return screen // the list tells that it is gone
+        val fitting = fitting(place, note)
         val page = if (!place.source) {
             null
         } else if (lenient) {
-            runCatching { page(note.path, whole) }.getOrNull()
+            runCatching { page(note.path, whole, fitting) }.getOrNull()
         } else {
-            page(note.path, whole)
+            page(note.path, whole, fitting)
         }
         return when {
             page != null -> screen.copy(place = place, page = page)
@@ -173,7 +177,7 @@ internal class Reader(
 
     /** The place after a command, which has brought the lists along. */
     fun again(result: BoardResult, place: Place, whole: Boolean = false, keepDetails: Details? = null) = runCatching {
-        Reader(notes, scenarios, columns, result.board, scope, pages)
+        Reader(notes, scenarios, columns, result.board, scope, pages, open)
             .read(place, Look.NONE, lenient = true, whole = whole, keepDetails = keepDetails)
     }.getOrNull()?.let { if (it.result == null) it.copy(result = result) else it }
 
@@ -200,9 +204,18 @@ internal class Reader(
         }
     }
 
+    private fun fitting(place: Place, note: KnowledgeNote): Fitting {
+        val like = open?.takeIf { it.version?.noteId == note.version.noteId }
+        return Fitting(place.route is Route.Project && note.isCard, note.title, like)
+    }
+
+    /** A card has a title of its own above the text. Of a very long one it only says that the editor shows it.
+     * Otherwise it is the text of the editor to the last sign, so that both count the same places. */
     private fun described(document: Document, note: KnowledgeNote): Details {
-        val text = preview(document, note)
-        return Details(note.version.noteId, text, hindrance(document), scenarios?.ways(text, note.path) ?: LinkWays())
+        val text = if (document.source) "" else document.body.let { it.substring(it.lead(note.title)) }.ifBlank { "" }
+        val long = text.length > PAGE_LIMIT
+        val ways = if (long) LinkWays() else scenarios?.ways(text, note.path) ?: LinkWays()
+        return Details(note.version.noteId, if (long) "" else text, hindrance(document), ways, long)
     }
 
     private fun hindrance(document: Document): Hindrance? = when {
@@ -211,26 +224,5 @@ internal class Reader(
         else -> null
     }
 
-    /** A card has a title of its own above the text. */
-    private fun preview(document: Document, note: KnowledgeNote): String {
-        if (document.source) return ""
-        val body = document.body.trimStart('\n', '\r')
-        val titled = body.lineSequence().first().trim() == "# " + note.title.orEmpty()
-        // The indent of the first line may be the depth of a list.
-        return (if (titled) body.substringAfter('\n', "") else body).trimStart('\n', '\r').trimEnd().cut(LONG)
-    }
-
-    /** A long text ends with a whole line, so that no link and no sign is cut in two. */
-    private fun String.cut(limit: Int): String {
-        if (length <= limit) return this
-        val line = lastIndexOf('\n', limit).takeIf { it > limit / 2 }
-        return take(line ?: if (this[limit].isLowSurrogate()) limit - 1 else limit).trimEnd() + "\n\n…"
-    }
-
     private fun tree() = Tree(checkNotNull(notes.folders()).groupBy { Paths.parent(it) })
-
-    private companion object {
-        /** A card with more than that is read in its file. */
-        const val LONG = 20_000
-    }
 }

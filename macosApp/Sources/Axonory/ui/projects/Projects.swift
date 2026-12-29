@@ -415,96 +415,72 @@ struct ProjectNotes: View {
     }
 }
 
-/// Properties of a task change at once, one command for one value.
+/// A task as one place to work in: its properties stay above its text, which is read and edited below them.
+/// Every property changes at once, one command for one value.
 struct TaskCard: View {
-    let note: KnowledgeNote
+    let id: String
     let editor: Editor
-    let offset: ScrollOffset
     var column: FocusState<Column?>.Binding
+    @AppStorage("textSize") private var size = TextSize.normal
+    /// A conflict keeps the lists from being read. The card still knows its title.
+    @State private var known: KnowledgeNote?
 
-    private var id: String { note.version.noteId }
     private var details: Details? { editor.session.details.flatMap { $0.id == id ? $0 : nil } }
-
     private var landing: Landing? { editor.session.landing.flatMap { $0.id == id ? $0 : nil } }
 
     var body: some View {
-        let locked = details?.obstacle != nil
-        ScrollViewReader { page in
-            ScrollView {
-                VStack(alignment: .leading, spacing: Space.l) {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .firstTextBaseline, spacing: Space.l) {
-                            title.lineLimit(2)
-                            Spacer(minLength: 0)
-                            toggle(locked)
-                        }
-                        VStack(alignment: .leading, spacing: Space.s) {
-                            title
-                            toggle(locked)
-                        }
-                    }
-                    propertyPills.disabled(locked || editor.busy)
-                    if details?.obstacle == .draft {
-                        DraftNotice(
-                            note: note, text: localized("Save or discard them to change the status, priority, or project of this task."),
-                            editor: editor)
-                    } else if details?.obstacle == .conflict {
-                        Notice(
-                            title: localized("File Modified Outside App"),
-                            text: localized("Open it and choose a version before changing task properties.")
-                        ) {
-                            Button("Open Source", action: editor.navigator.flip)
-                        }
-                    } else if let trouble = editor.session.trouble, trouble.id == id {
-                        Notice(title: localized("Change Not Confirmed"), text: trouble.text, tone: .danger) {}
-                    }
-                    VStack(alignment: .leading, spacing: Space.m) {
-                        HStack {
-                            Text("Description").role(.section).accessibilityAddTraits(.isHeader)
-                            Spacer()
-                            Button("Open Source", action: editor.navigator.flip)
-                                .buttonStyle(.bordered).controlSize(.small)
-                        }
-                        if let details, !details.text.isEmpty {
-                            MarkdownText(details: details, follow: editor.navigator.follow).equatable()
-                        } else {
-                            Text(details == nil ? localized("Text not read") : localized("No text yet")).foregroundStyle(.secondary)
-                        }
-                    }
-                    .panel()
-
-                    HStack(spacing: Space.m) {
-                        Text(verbatim: note.path).role(.path).foregroundStyle(.secondary)
-                            .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-                        Spacer(minLength: 0)
-                        Button("Show in Files") { editor.navigator.reveal(id) }.controlSize(.small).fixedSize()
-                    }
-                }
-                .padding(Space.xl).frame(maxWidth: .infinity, alignment: .leading)
-                .background(ScrollProbe(position: offset))
-            }
-            .task(id: landing.map(ObjectIdentifier.init)) {
-                guard let landing else { return }
-                // The text has to be laid out first.
-                try? await Task.sleep(for: .milliseconds(50))
-                guard !Task.isCancelled else { return }
-                page.scrollTo(MarkdownText.Block(index: Int(landing.block)), anchor: .top)
-                editor.navigator.landed()
+        let note = editor.projects.task
+        VStack(alignment: .leading, spacing: 0) {
+            head(note)
+            Divider()
+            if let doc = editor.writer.doc {
+                NoteView(editor: editor, doc: doc, column: column, framed: true)
+            } else if let note {
+                notices(note)
+                text(note)
             }
         }
-        .onAppear { offset.enter() }.onDisappear { offset.leave() }
+        .background(Color.page)
+        .onChange(of: note, initial: true) { _, next in if let next { known = next } }
     }
 
-    private var title: some View {
-        Text(verbatim: note.displayTitle).role(.title).textSelection(.enabled).accessibilityAddTraits(.isHeader)
+    // MARK: Title and properties
+
+    private func head(_ note: KnowledgeNote?) -> some View {
+        VStack(alignment: .leading, spacing: Space.m) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: Space.l) {
+                    title(note).lineLimit(2)
+                    Spacer(minLength: 0)
+                    end(note)
+                }
+                VStack(alignment: .leading, spacing: Space.s) {
+                    title(note).lineLimit(2)
+                    end(note)
+                }
+            }
+            if let note { properties(note).disabled(editor.busy || editor.projects.locks(note)) }
+        }
+        .padding(.horizontal, Space.xl).padding(.vertical, Space.m).frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func toggle(_ locked: Bool) -> some View {
-        Button(note.status == .done ? localized("Reopen") : localized("Close Task")) { editor.projects.toggle(note) }
-            .buttonStyle(.borderedProminent).controlSize(.large).fixedSize().disabled(locked || editor.busy)
+    private func title(_ note: KnowledgeNote?) -> some View {
+        let name = (note ?? known)?.displayTitle ?? editor.writer.doc.map { TextsKt.fileTitle(name: $0.id.name) } ?? ""
+        return Text(verbatim: name).role(.title).textSelection(.enabled).accessibilityAddTraits(.isHeader).help(Text(verbatim: name))
     }
 
-    private var propertyPills: some View {
+    @ViewBuilder private func end(_ note: KnowledgeNote?) -> some View {
+        HStack(spacing: Space.m) {
+            if let doc = editor.writer.doc { NoteState(writer: editor.writer, doc: doc).font(.callout) }
+            if let note {
+                Button(note.status == .done ? localized("Reopen") : localized("Close Task")) { editor.projects.toggle(note) }
+                    .buttonStyle(.borderedProminent).controlSize(.large).fixedSize()
+                    .disabled(editor.busy || editor.projects.locks(note))
+            }
+        }
+    }
+
+    private func properties(_ note: KnowledgeNote) -> some View {
         let statuses = TaskStatus.all
         let priorities = Priority.all
         let projects = editor.projects.receivers
@@ -512,7 +488,7 @@ struct TaskCard: View {
         let missing = project.map { !projects.contains($0) } ?? true
         let unreadable = !(note.property(key: "priority") is Property.Missing)
         return Flow(spacing: Space.m) {
-            propertyField(localized("Status")) {
+            field(localized("Status")) {
                 Image(systemName: note.status?.symbol ?? "circle").foregroundStyle(note.status?.tint ?? .secondary)
             } control: {
                 PopUp(
@@ -520,9 +496,8 @@ struct TaskCard: View {
                     titles: statuses.map(\.caption),
                     selected: note.status.flatMap(statuses.firstIndex)
                 ) { editor.projects.set(note, status: statuses[$0]) }
-                .focused(column, equals: .detail)
             }
-            propertyField(localized("Priority")) {
+            field(localized("Priority")) {
                 Image(systemName: "flag").foregroundStyle(.secondary)
             } control: {
                 PopUp(
@@ -532,7 +507,7 @@ struct TaskCard: View {
                     selected: note.priority.flatMap(priorities.firstIndex) ?? priorities.count
                 ) { editor.projects.set(note, priority: $0 < priorities.count ? priorities[$0] : nil) }
             }
-            propertyField(localized("Project")) {
+            field(localized("Project")) {
                 if let name = note.project {
                     ProjectPlate(name: name, size: 18)
                 } else {
@@ -547,10 +522,9 @@ struct TaskCard: View {
                 .disabled(projects.isEmpty)
             }
         }
-        .panel()
     }
 
-    private func propertyField(_ title: String, @ViewBuilder icon: () -> some View, @ViewBuilder control: () -> some View) -> some View {
+    private func field(_ title: String, @ViewBuilder icon: () -> some View, @ViewBuilder control: () -> some View) -> some View {
         HStack(spacing: Space.s) {
             Label {
                 Text(title).foregroundStyle(.secondary)
@@ -559,6 +533,57 @@ struct TaskCard: View {
             }
             .font(.callout.weight(.medium))
             control()
+        }
+    }
+
+    // MARK: Text
+
+    @ViewBuilder private func notices(_ note: KnowledgeNote) -> some View {
+        Group {
+            if details?.obstacle == .draft {
+                DraftNotice(
+                    note: note, text: localized("Save or discard them to change the status, priority, or project of this task."),
+                    editor: editor)
+            } else if details?.obstacle == .conflict {
+                Notice(
+                    title: localized("File Modified Outside App"),
+                    text: localized("Open it and choose a version before changing task properties.")
+                ) {
+                    Button("Open Text", action: editor.navigator.flip)
+                }
+            } else if let trouble = editor.session.trouble, trouble.id == id {
+                Notice(title: localized("Change Not Confirmed"), text: trouble.text, tone: .danger) {}
+            }
+        }
+        .frame(maxWidth: PlainText.Field.width).padding(.horizontal, Space.xl).padding(.top, Space.m)
+    }
+
+    @ViewBuilder private func text(_ note: KnowledgeNote) -> some View {
+        let path = Exact(note.path)
+        if let details {
+            PageText(
+                details: details, label: localized("Description"),
+                page: Page(size: size, source: false, mark: editor.notes.marks[path]) { mark in
+                    // A view on its way out must not move the editor that takes its place, nor one that shows nothing of the text.
+                    let shown = editor.projects.card == id && editor.session.place?.source != true && !details.tooLong
+                    if shown { editor.notes.marks[path] = mark }
+                },
+                offset: editor.session.offset, resumes: editor.session.edited, landing: landing,
+                follow: editor.navigator.follow, landed: editor.navigator.landed
+            ) {
+                editor.navigator.focus(.list)
+            }
+            .focused(column, equals: .detail)
+            .overlay(alignment: .topLeading) {
+                if details.text.isEmpty {
+                    let long = localized("This description is too long to read here. The editor shows all of it.")
+                    Text(details.tooLong ? long : localized("No text yet"))
+                        .foregroundStyle(.secondary).padding(.horizontal, Space.xl).padding(.top, 18).allowsHitTesting(false)
+                }
+            }
+        } else {
+            Text("Text not read").foregroundStyle(.secondary).padding(Space.xl)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
 }

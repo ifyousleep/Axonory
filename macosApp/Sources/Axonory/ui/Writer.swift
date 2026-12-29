@@ -409,7 +409,9 @@ private final class Counter: Sendable {
     /// The same text behind a newer session keeps its cursor. The window may hold its last copy, then it is written at once.
     func adopt(_ fresh: VaultCore.Document, writing: Bool) {
         doc = fresh
-        state = state.clearFailure()
+        // A command may have saved the text on its way.
+        let saved = !writing && clean && !stored && !fresh.conflict
+        state = saved ? EditorState.companion.opened(doc: fresh) : state.clearFailure()
         if writing { keep(fresh) }
         tell(fresh.notice?.text ?? "")
     }

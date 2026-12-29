@@ -59,6 +59,9 @@ internal fun NoteTextArea(
 
     /** The page that is going away must not touch the note that is opened next. */
     fun current() = notes.textState === textFieldState
+
+    // A task may take its text along to another project. The field there goes on with the keyboard of this one.
+    val route = notes.route
     val keyboard = LocalSoftwareKeyboardController.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     fun live() = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
@@ -136,7 +139,7 @@ internal fun NoteTextArea(
                 .let { if (bottomInset) it.aboveBar() else it }
                 .focusRequester(focus)
                 .onFocusChanged {
-                    if (live() && current()) {
+                    if (live() && current() && notes.route == route) {
                         if (notes.typing && !it.isFocused) keyboard?.hide()
                         notes.typing = it.isFocused
                     }

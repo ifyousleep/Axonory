@@ -98,7 +98,7 @@ private struct FindItems: View {
             Button("Find in Note") { PlainText.find(.showFindInterface) }.keyboardShortcut("f")
             Button("Find Next") { PlainText.find(.nextMatch) }.keyboardShortcut("g")
             Button("Find Previous") { PlainText.find(.previousMatch) }.keyboardShortcut("g", modifiers: [.command, .shift])
-        }.disabled(editor.writer.doc == nil || editor.covered)
+        }.disabled(editor.writer.doc == nil && editor.projects.card == nil || editor.covered)
     }
 }
 
@@ -127,6 +127,8 @@ private struct ViewItems: View {
         showWindow()
     }
 
+    private var triage: Bool { editor.session.place?.source == true && editor.session.place?.route == .inbox }
+
     var body: some View {
         Button("Inbox") { show(section: 1) }.keyboardShortcut("1").disabled(!editor.session.working || editor.asking)
         Button("Projects") { show(section: 2) }.keyboardShortcut("2")
@@ -143,19 +145,23 @@ private struct ViewItems: View {
         Divider()
         Button("Back to Link", action: editor.navigator.back).keyboardShortcut("[")
             .disabled(editor.session.depth == 0 || editor.busy || editor.covered)
-        Button(
-            editor.session.place?.source != true
-                ? localized("Show Source") : editor.session.place?.route == .inbox ? localized("Show Triage") : localized("Show Card"),
-            action: editor.navigator.flip
-        )
-        .keyboardShortcut("u", modifiers: [.command, .option]).disabled(!editor.navigator.flips || editor.covered)
-        Button(editor.notes.page == nil ? localized("Read Note") : localized("Edit Note")) { editor.notes.read(editor.notes.page == nil) }
+        Button(triage ? localized("Show Triage") : localized("Show Source"), action: editor.navigator.flip)
+            .keyboardShortcut("u", modifiers: [.command, .option])
+            .disabled(!editor.navigator.flips || editor.projects.card != nil || editor.covered)
+        if editor.projects.card != nil {
+            Button(
+                editor.session.place?.source == true ? localized("Read Description") : localized("Edit Description"),
+                action: editor.navigator.flip
+            )
+            .keyboardShortcut("e").disabled(!editor.navigator.flips || editor.covered)
+        } else {
+            Button(editor.notes.page == nil ? localized("Read Note") : localized("Edit Note")) {
+                editor.notes.read(editor.notes.page == nil)
+            }
             .keyboardShortcut("e").disabled(editor.notes.page == nil && !editor.notes.readable || editor.covered)
-        Button(
-            editor.writer.doc?.source == true ? localized("Hide Properties") : localized("Edit Properties"),
-            action: editor.notes.toggleSource
-        )
-        .keyboardShortcut("y", modifiers: [.command, .option]).disabled(!editor.session.settledNote || editor.covered)
+        }
+        Button(editor.notes.wholeTitle(editor.writer.doc?.source == true), action: editor.notes.toggleSource)
+            .keyboardShortcut("y", modifiers: [.command, .option]).disabled(!editor.session.settledNote || editor.covered)
         Button("Reload", action: editor.navigator.reload).keyboardShortcut("r").disabled(editor.session.store == nil || editor.covered)
         Divider()
         Button("Larger Text") { size = TextSize.larger(size) }.keyboardShortcut("+")

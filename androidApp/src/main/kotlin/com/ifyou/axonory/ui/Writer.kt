@@ -102,6 +102,16 @@ internal class Writer(
         status = NoteStatus.opened(doc)
     }
 
+    /** The open note was read again with the text that the running step has written. The field goes on with its cursor, its keyboard
+     * and everything that was typed meanwhile. False when the text is another one. */
+    fun adopt(doc: Document): Boolean {
+        val open = document?.takeIf { it.version != null && it.version?.noteId == doc.version?.noteId } ?: return false
+        if (open.source != doc.source || doc.initial != submitted.text) return false
+        document = doc
+        status = NoteStatus.opened(doc)
+        return true
+    }
+
     fun close() {
         document = null
         draftState = TextFieldState()

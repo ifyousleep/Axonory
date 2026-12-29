@@ -67,9 +67,20 @@ internal class NoteController(private val session: Session) {
     val status get() = writer.status
     val saving get() = writer.saving
 
+    /** There is something that the next save would write. */
+    val savable get() = status.run { trouble == null && phase != Phase.SAVED && phase != Phase.SAVING }
+
     /** The first visible character. It survives a new width, unlike an offset in pixels. */
     var anchor = 0
     var typing = false
+
+    /** The list that the open note is seen in. */
+    val route get() = session.place?.route
+
+    /** Where the text of a card was read when its editing has begun. */
+    private var entering: Entry? = null
+
+    private class Entry(val key: String, val at: Int)
 
     /** Identity of the text field. A save keeps it, together with the cursor and focus. */
     var opened by mutableIntStateOf(0)
@@ -115,8 +126,11 @@ internal class NoteController(private val session: Session) {
     val mark get() = writer.document?.let { Mark(it.key, writer.draft.text, writer.draft.selection, anchor, it.id.path, title) } ?: left
 
     init {
-        session.desk.attachPagePresenter(::show)
+        session.desk.attachPagePresenter(::show, ::refresh)
     }
+
+    /** Where the text of the place was left a moment ago. */
+    fun leftAt(place: Place?) = place?.let { left?.takeIf { mark -> mark.at(it) } }?.anchor ?: 0
 
     /** The window shows the note next, in the vault that it was left in. */
     fun restore(mark: Mark?) {
@@ -125,9 +139,21 @@ internal class NoteController(private val session: Session) {
         behind = emptyMap()
     }
 
+    /** The text of the card opens next, at the place where it is read, and the keyboard goes on in it. */
+    fun enter(card: String, at: Int) {
+        entering = Entry(card, at)
+    }
+
+    /** The open note was read again. */
+    private fun refresh(page: Page) {
+        if (writer.adopt(page.document)) known = page.note else show(page, kept = true)
+    }
+
     /** Null closes the note. Kept returns to the place where the user has left it. */
     fun show(page: Page?, kept: Boolean) {
         left = mark
+        val entry = entering
+        entering = null
         val returned = session.place?.let { behind[it.step] } ?: left
         val under = generateSequence(session.place?.from) { it.from }
         behind = under.mapNotNull { place -> left(place)?.let { place.step to it } }.toMap()
@@ -139,6 +165,13 @@ internal class NoteController(private val session: Session) {
         val doc = page.document
         val before = returned?.takeIf { kept && it.of(doc) }
         paged = false
+        // Another note opens when the text of the card could not be read.
+        if (entry?.key == doc.key && session.place?.source == true) {
+            val at = entry.at.coerceIn(0, doc.initial.length)
+            open(page, TextFieldValue(doc.initial, TextRange(at)), at)
+            typing = !doc.conflict
+            return
+        }
         open(page, before?.on(doc.initial) ?: TextFieldValue(doc.initial), before?.anchor ?: 0)
     }
 
@@ -217,10 +250,11 @@ internal class NoteController(private val session: Session) {
         val doc = writer.document ?: return
         val value = writer.draft
         val top = anchor
+        val fitting = session.window.fitting()
         val read = page != null
         writer.perform(session.strings.couldNotReopenNote, {
             val result = if (doc.source) store.notes.read(doc.id.path) else store.notes.readSource(doc.id.path)
-            requireNotNull(result.checked().document).let { Page(it, it.describe()) }
+            requireNotNull(result.checked().document).let { Page(fitting.of(it), it.describe()) }
         }) {
             val next = it.document.initial
             // From the very top the header itself should come into view.

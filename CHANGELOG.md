@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A task is one place to work in, on both platforms. Its description is read and edited in the card itself, below the title, the status, the priority and the project, which can be changed in both modes. The text is shown in full at any length up to 300,000 characters. A first heading with the words of the title stays in the file and is not repeated. On Android the pencil or Ctrl+E opens the editor at the line that is read, and Done, Back or Ctrl+E saves and returns to it. On macOS the switch above the card or ⌘E does the same. When a property changes next to unsaved text, the text is saved first; if that is refused, the property stays as it was and the text stays as a draft. The whole Markdown file, its path and "Show in Files" are in the menu of the card.
 - First launch now separates creating or opening a local vault, trying an isolated sample and importing a separate copy of a folder. The interface explains which notes survive uninstall and how to save a durable copy. Both platforms distinguish private vaults from user-selected folders.
 - Global vault search and quick switching on both platforms: title, path, properties, tags and body, type/project/open-only filters, sorting and recent/context ordering. Search uses a rebuildable device-local full-text index and never opens a stale result. Android also has find-in-note.
 - Project backlog filters on both platforms use the same shared rules for status, priority, counts and collapsed done groups.

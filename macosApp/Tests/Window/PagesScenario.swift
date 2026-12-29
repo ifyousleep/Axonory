@@ -164,7 +164,7 @@ import VaultCore
     let wikiLinks = (1...6).map { "[[Очень длинное имя целевой заметки номер \($0) для проверки смещения|с\($0)]]" }.joined(separator: " ")
     let targetPhrase = "Целевая фраза после ссылок"
     let wikiSource = "\(wikiLinks) \(targetPhrase)"
-    let wikiLayout = PageLayout(Details(id: "wiki", text: wikiSource, obstacle: nil, ways: LinkWays()), size: 15)
+    let wikiLayout = PageLayout(Details(id: "wiki", text: wikiSource, obstacle: nil, ways: LinkWays(), tooLong: false), size: 15)
     let expectedSrc = (wikiSource as NSString).range(of: targetPhrase).location
     let shownAt = (wikiLayout.text.string as NSString).range(of: targetPhrase).location
     precondition(expectedSrc >= 390, "\(expectedSrc)")

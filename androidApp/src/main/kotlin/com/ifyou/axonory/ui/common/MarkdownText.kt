@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -23,7 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.selection.DisableSelection
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -69,7 +67,6 @@ import com.ifyou.axonory.designsystem.reading
 import com.ifyou.axonory.presentation.MarkdownBlock
 import com.ifyou.axonory.presentation.MarkdownKind
 import com.ifyou.axonory.presentation.MarkdownRun
-import com.ifyou.axonory.presentation.markdown
 import com.ifyou.axonory.texts.sign
 import com.ifyou.axonory.views.LinkState
 
@@ -81,20 +78,6 @@ internal fun gapBefore(previous: MarkdownBlock?, current: MarkdownBlock, page: B
     previous.kind == MarkdownKind.HEADING -> Space.xs
     previous.kind in LIST_KINDS && current.kind in LIST_KINDS -> Space.xs
     else -> Space.m
-}
-
-/** A text for reading. It is only shown, the file keeps its signs. Aim is the block that has to be in sight. */
-@Composable
-internal fun MarkdownText(source: String, links: TextLinks, modifier: Modifier = Modifier, aim: Int? = null, aimed: Modifier = Modifier) {
-    val blocks = remember(source) { markdown(source) }
-    SelectionContainer(modifier) {
-        Column {
-            blocks.forEachIndexed { index, block ->
-                val gap = gapBefore(blocks.getOrNull(index - 1), block)
-                MarkdownPart(block, links, (if (index == aim) aimed else Modifier).padding(top = gap))
-            }
-        }
-    }
 }
 
 /** The words of a block that a search has found, and the one that it stands at. */

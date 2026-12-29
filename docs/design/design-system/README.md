@@ -7,7 +7,7 @@ Tokens and drawing stay per platform without a token generator: each app renders
 | | Android | macOS |
 | --- | --- | --- |
 | Tokens | `android/designsystem` (`com.ifyou.axonory.designsystem`): `Theme.kt`, `Tokens.kt` | `macosApp/Sources/Axonory/ui/common`: `Colors.swift`, `Tokens.swift` |
-| Components | `android/designsystem` (`com.ifyou.axonory.designsystem`): `Blocks.kt`, `Fields.kt`, `Controls.kt`; with app resources `androidApp/ui/common`: `Components.kt`, `Status.kt`, `MarkdownText.kt` | `macosApp/Sources/Axonory/ui/common`: `Notice.swift`, `Rows.swift`, `Flow.swift`, `Plate.swift`, `MarkdownText.swift` |
+| Components | `android/designsystem` (`com.ifyou.axonory.designsystem`): `Blocks.kt`, `Fields.kt`, `Controls.kt`; with app resources `androidApp/ui/common`: `Components.kt`, `Status.kt`, `MarkdownText.kt` | `macosApp/Sources/Axonory/ui/common`: `Notice.swift`, `Rows.swift`, `Flow.swift`, `Plate.swift` |
 | Contrast tests | `ThemeTest.kt` | `TintTests.swift` |
 
 ## Colour
@@ -76,7 +76,7 @@ The editor has a size of its own, chosen by the user. Android text grows with th
 
 ### Markdown
 
-`MarkdownText` shows a text for reading, such as the description of a task. The shared `markdown` function in `:core:presentation` splits it into blocks, and each platform draws them with tighter spacing inside lists than between distinct blocks. Formatted notes open in reading mode, and the editor keeps the source signs (Live Preview is deferred). On both platforms its highlighter takes the marks from the reader of the page, so blocks of code, quotes and links look alike in both modes, and the signs step back in the muted colour.
+`NotePage` on Android and `PageText` on macOS show a text for reading: a note or the description of a task. The shared `markdown` function in `:core:presentation` splits it into blocks, and each platform draws them with tighter spacing inside lists than between distinct blocks. Formatted notes open in reading mode, and the editor keeps the source signs (Live Preview is deferred). On both platforms its highlighter takes the marks from the reader of the page, so blocks of code, quotes and links look alike in both modes, and the signs step back in the muted colour.
 
 | Element | Role |
 | --- | --- |
@@ -116,7 +116,7 @@ The editor has a size of its own, chosen by the user. Android text grows with th
 | Project | `ProjectPlate` | `ProjectPlate` |
 | One of a few | `Options` (`designsystem/Controls.kt`) | segmented `Picker` |
 | A choice that opens a list | `Pill`, `ChoicePill` (`designsystem/Controls.kt`) | `Picker`, `Menu` |
-| Text for reading | `MarkdownText`, `NotePage` | `MarkdownText`, `PageText` |
+| Text for reading | `NotePage` with `MarkdownPart` | `PageText` |
 | Badge of a priority | `PriorityBadge` | in `TaskLine` |
 | Draft badge | `StatusPill` | `DraftMark` |
 | State of a note in the editor | `NoteLine` | label in the bar of the note |
