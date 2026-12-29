@@ -132,6 +132,14 @@ class MarkdownEditTest {
         assertEquals("- **|**а", toggle("|- а"))
         both("**|**", "***|***", EMPHASIS)
         both("*|*", "***|***")
+        both("**кедр|**", "**кедр*|***", EMPHASIS)
+        both("**|кедр**", "***|*кедр**", EMPHASIS)
+        both("*кедр|*", "*кедр**|***", STRONG)
+        both("*|кедр*", "***|**кедр*", STRONG)
+        assertEquals("кедр*|*", toggle("**кедр*|***", STRONG))
+        val typed = toggle("**кедр|**", EMPHASIS)!!.replace("|", "а|")
+        assertEquals("**кедр*а*|**", toggle(typed, EMPHASIS))
+        assertEquals("**кедр*а***|", toggle("**кедр*а*|**", STRONG))
         // Two bold words without a space become one.
         assertEquals("**а|б**", toggle("**а**|**б**"))
     }

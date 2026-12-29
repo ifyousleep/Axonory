@@ -52,6 +52,11 @@ data class MarkdownBlock(
     fun mapShown(index: Int): Int = shownPts[index]
     fun mapSource(index: Int): Int = sourcePts[index]
 
+    internal fun bounds(start: Int, end: Int) {
+        this.start = start
+        this.end = end
+    }
+
     internal fun mapped(start: Int, end: Int, shown: IntArray, source: IntArray) {
         this.start = start
         this.end = end
@@ -137,6 +142,7 @@ internal class MarkdownReader(
     found: List<TextLink>,
     private val marks: MutableList<MarkdownMark>? = null,
     private val spans: MutableList<InlineSpan>? = null,
+    private val mapped: Boolean = true,
 ) {
     private val blocks = mutableListOf<MarkdownBlock>()
 
@@ -296,13 +302,13 @@ internal class MarkdownReader(
         val text = lines.joinToString("\n") { it.text }
         val spots = spots()
         measure()
-        val map = SourceMap(lines, starts)
+        val map = if (mapped) SourceMap(lines, starts) else null
         val blockEnd = lines.lastOrNull()?.let { it.at + it.text.length } ?: ended
         val runs = when {
             text.isEmpty() -> emptyList()
 
             block.kind == MarkdownKind.CODE -> {
-                map.add(0, text.length)
+                map?.add(0, text.length)
                 listOf(MarkdownRun(text, code = true))
             }
 
@@ -314,7 +320,7 @@ internal class MarkdownReader(
                         spots,
                         if (marks == null) null else ::markInside,
                         if (spans == null) null else ::recordSpan,
-                        map::add,
+                        map?.let { it::add },
                     ),
                 ),
             )
@@ -324,7 +330,9 @@ internal class MarkdownReader(
         lines.clear()
         starts.clear()
         if (block.kind == MarkdownKind.CODE && text.isEmpty()) return
-        blocks += block.copy(runs = runs).also { it.mapped(begun, blockEnd, map.shown(), map.source()) }
+        blocks += block.copy(runs = runs).also {
+            if (map != null) it.mapped(begun, blockEnd, map.shown(), map.source()) else it.bounds(begun, blockEnd)
+        }
     }
 
     /** The links of the open block by their first sign. What the page leaves out, such as the mark of a quote, may break one. */
@@ -491,7 +499,7 @@ private class Inside(
     val links: Map<Int, Spot>,
     private val mark: ((kind: MarkdownMarkKind, start: Int, end: Int) -> Unit)?,
     private val span: ((kind: MarkdownMarkKind, start: Int, end: Int, innerStart: Int, innerEnd: Int) -> Unit)?,
-    val emit: (rawStart: Int, length: Int) -> Unit,
+    val emit: ((rawStart: Int, length: Int) -> Unit)?,
 ) {
     fun found(found: Span, start: Int, base: Int) {
         val end = base + found.end
@@ -514,7 +522,17 @@ private class Inside(
 private fun inline(text: String, style: MarkdownRun, block: Inside, base: Int = 0, depth: Int = 0): List<MarkdownRun> = buildList {
     val plain = StringBuilder()
     val scan = InlineScan(text)
+    val emit = block.emit
+    var chunkStart = 0
+    var chunkLen = 0
+    fun flushChunk() {
+        if (chunkLen > 0) {
+            emit?.invoke(chunkStart, chunkLen)
+            chunkLen = 0
+        }
+    }
     fun flush() {
+        flushChunk()
         if (plain.isNotEmpty()) add(style.copy(text = plain.toString()))
         plain.clear()
     }
@@ -523,8 +541,9 @@ private fun inline(text: String, style: MarkdownRun, block: Inside, base: Int = 
         val span = if (depth < NESTING) block.links[base + i]?.span(text, base) ?: span(scan, i) else null
         when {
             text[i] == '\\' && i + 1 < text.length && text[i + 1] in ESCAPED -> {
+                flushChunk()
                 block.escape(base + i)
-                block.emit(base + i + 1, 1)
+                emit?.invoke(base + i + 1, 1)
                 plain.append(text[i + 1])
                 i += 2
             }
@@ -532,7 +551,10 @@ private fun inline(text: String, style: MarkdownRun, block: Inside, base: Int = 
             span == null -> {
                 // A run of the same sign that pairs with nothing is passed at once.
                 val end = if (text[i] in "`*_~") runEnd(text, i) else i + 1
-                block.emit(base + i, end - i)
+                if (emit != null) {
+                    if (chunkLen == 0) chunkStart = base + i
+                    chunkLen += end - i
+                }
                 plain.append(text, i, end)
                 i = end
             }
@@ -541,7 +563,7 @@ private fun inline(text: String, style: MarkdownRun, block: Inside, base: Int = 
                 flush()
                 block.found(span, base + i, base)
                 if (span.code) {
-                    block.emit(base + span.start, span.inner.length)
+                    emit?.invoke(base + span.start, span.inner.length)
                     add(style.copy(text = span.inner, code = true))
                 } else {
                     addAll(inline(span.inner, span.on(style), block, base + span.start, depth + 1))

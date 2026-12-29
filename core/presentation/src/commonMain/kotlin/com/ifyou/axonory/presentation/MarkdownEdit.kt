@@ -1,5 +1,6 @@
 package com.ifyou.axonory.presentation
 
+import com.ifyou.axonory.notes.textLinks
 import com.ifyou.axonory.window.PAGE_LIMIT
 
 /** [text] takes the place of the source from [start] until [end]. Then the new source is selected from [from] until [to]. */
@@ -20,7 +21,6 @@ fun markdownToggle(source: String, kind: MarkdownMarkKind, start: Int, end: Int,
 }
 
 private val ATOMS = setOf(MarkdownMarkKind.CODE, MarkdownMarkKind.LINK)
-private val INLINE = ATOMS + setOf(MarkdownMarkKind.STRONG, MarkdownMarkKind.EMPHASIS, MarkdownMarkKind.STRUCK)
 private val ITEMS = setOf(MarkdownMarkKind.BULLET, MarkdownMarkKind.NUMBER, MarkdownMarkKind.CHECK)
 private val CLOSED = setOf(MarkdownMarkKind.CODE_BLOCK, MarkdownMarkKind.RULE)
 private val MARKS_OF_LETTERS = setOf(CharCategory.NON_SPACING_MARK, CharCategory.COMBINING_SPACING_MARK, CharCategory.ENCLOSING_MARK)
@@ -42,7 +42,8 @@ private class MarkdownToggle(private val source: String, private val kind: Markd
     private val size = if (kind == MarkdownMarkKind.STRONG) 2 else 1
     private val reading = readForEdit(source, body)
     private val marks = reading.marks
-    private val inlineSpans = reading.spans.filter { it.kind in INLINE }.sortedBy { it.start }
+    private val blocks = reading.blocks
+    private val inlineSpans = reading.spans
     private val maxEnd = IntArray(inlineSpans.size).also { ends ->
         var best = 0
         for (i in inlineSpans.indices) {
@@ -50,7 +51,7 @@ private class MarkdownToggle(private val source: String, private val kind: Markd
             ends[i] = best
         }
     }
-    private val signs = marks.filter { it.kind == MarkdownMarkKind.SIGN }.associate { it.start to it.end }
+    private val signs by lazy { marks.filter { it.kind == MarkdownMarkKind.SIGN }.associate { it.start to it.end } }
 
     /** Visits every inline span that intersects [start]..[end] (or strictly contains [start] when [start] == [end]). */
     private inline fun forEachSpan(start: Int, end: Int, action: (InlineSpan) -> Unit) {
@@ -74,6 +75,33 @@ private class MarkdownToggle(private val source: String, private val kind: Markd
         return false
     }
 
+    private fun enclosingOf(target: MarkdownMarkKind, place: Int): InlineSpan? {
+        var around: InlineSpan? = null
+        forEachSpan(place, place) {
+            val current = around
+            if (it.kind == target && (current == null || it.end - it.start < current.end - current.start)) around = it
+        }
+        return around
+    }
+
+    private fun enclosingInner(place: Int): IntRange? {
+        var best: InlineSpan? = null
+        forEachSpan(place, place) {
+            val current = best
+            val inside = place in it.innerStart..it.innerEnd
+            if (inside && (current == null || it.end - it.start < current.end - current.start)) best = it
+        }
+        return best?.let { it.innerStart..it.innerEnd }
+    }
+
+    private fun waitingStars(place: Int, lo: Int, hi: Int): Int? {
+        var before = 0
+        while (place - before > lo && source[place - before - 1] == '*') before++
+        var after = 0
+        while (place + after < hi && source[place + after] == '*') after++
+        return before.takeIf { it == after && it in 1..BOTH }
+    }
+
     fun over(start: Int, end: Int): MarkdownEdit? {
         val words = lines(start, end).mapNotNull { line -> trimmed(line, maxOf(start, line.first), minOf(end, line.last)) }
         if (words.isEmpty()) return null
@@ -86,12 +114,7 @@ private class MarkdownToggle(private val source: String, private val kind: Markd
         if (inCode(place)) return null
         if (!insideAtom(place)) waiting(place)?.let { return it }
         val line = lines(place, place).firstOrNull() ?: return null
-        var around: InlineSpan? = null
-        forEachSpan(place, place) {
-            val current = around
-            if (it.kind == kind && (current == null || it.end - it.start < current.end - current.start)) around = it
-        }
-        val hit = around
+        val hit = enclosingOf(kind, place)
         if (hit != null) {
             // The signs at the end are left behind. Everywhere else the letters become plain.
             if (place == hit.end - size) return MarkdownEdit(place, place, "", hit.end, hit.end)
@@ -108,14 +131,14 @@ private class MarkdownToggle(private val source: String, private val kind: Markd
 
     /** The signs around the cursor that no letter has come between yet. */
     private fun waiting(place: Int): MarkdownEdit? {
-        var before = 0
-        while (place - before > body && source[place - before - 1] == '*') before++
-        var after = 0
-        while (place + after < source.length && source[place + after] == '*') after++
         val closes = marks.any { it.kind == MarkdownMarkKind.SIGN && it.start < place && place <= it.end }
-        if (before != after || before !in 1..BOTH || closes) return null
-        val holds = if (size == 1) before % 2 == 1 else before >= 2
-        return if (holds) MarkdownEdit(place - size, place + size, "", place - size, place - size) else pair(place)
+        if (closes) return null
+        val stars = waitingStars(place, body, source.length)
+            ?: enclosingInner(place)?.let { waitingStars(place, it.first, it.last) }
+            ?: return null
+        val holds = if (size == 1) stars % 2 == 1 else stars >= 2
+        if (holds) return MarkdownEdit(place - size, place + size, "", place - size, place - size)
+        return if (enclosingOf(kind, place) != null) null else pair(place)
     }
 
     /** New signs with the cursor between them. */
@@ -222,7 +245,7 @@ private class MarkdownToggle(private val source: String, private val kind: Markd
     private fun signRange(start: Int, end: Int): List<Change> {
         val old = cleared(start, end)
         val window = validationWindow(start, end, old)
-        val expected = said(source.substring(window.first, window.last + 1))
+        val expected = expectedSaid(window)
         for (sign in listOf("*", "_")) {
             val pair = sign.repeat(size)
             val changes = old + Change(start, start, pair) + Change(end, end, pair)
@@ -230,9 +253,37 @@ private class MarkdownToggle(private val source: String, private val kind: Markd
             val text = applied(changes, window.first, window.last + 1)
             val from = place(changes, start, false) - window.first
             val to = place(changes, end, true) - window.first
-            if (said(text) == expected && covers(text, markdownMarks(text), from, to)) return changes
+            val checkMarks = mutableListOf<MarkdownMark>()
+            val afterBlocks = MarkdownReader(textLinks(text), checkMarks, mapped = false).read(text)
+            if (saidBlocks(afterBlocks) == expected && covers(text, checkMarks, from, to)) return changes
         }
         return emptyList()
+    }
+
+    private fun expectedSaid(window: IntRange): List<Pair<MarkdownKind, List<MarkdownRun>>> {
+        val winStart = window.first
+        val winEnd = window.last + 1
+        var low = 0
+        var high = blocks.size
+        while (low < high) {
+            val mid = (low + high) ushr 1
+            if (blocks[mid].end <= winStart) low = mid + 1 else high = mid
+        }
+        if (low < blocks.size && blocks[low].start < winStart) {
+            val slice = source.substring(winStart, winEnd)
+            return saidBlocks(MarkdownReader(textLinks(slice), mapped = false).read(slice))
+        }
+        val sliceBlocks = mutableListOf<MarkdownBlock>()
+        var i = low
+        while (i < blocks.size && blocks[i].start < winEnd) {
+            if (blocks[i].end > winEnd) {
+                val slice = source.substring(winStart, winEnd)
+                return saidBlocks(MarkdownReader(textLinks(slice), mapped = false).read(slice))
+            }
+            sliceBlocks += blocks[i]
+            i++
+        }
+        return saidBlocks(sliceBlocks)
     }
 
     private fun validationWindow(start: Int, end: Int, old: List<Change>): IntRange {
@@ -258,7 +309,7 @@ private class MarkdownToggle(private val source: String, private val kind: Markd
         return start >= span.innerStart && end <= span.innerEnd
     }
 
-    private fun said(text: String) = markdown(text).map { block ->
+    private fun saidBlocks(blocks: List<MarkdownBlock>) = blocks.map { block ->
         block.kind to merged(
             block.runs.map {
                 if (kind == MarkdownMarkKind.STRONG) it.copy(strong = false) else it.copy(emphasis = false)

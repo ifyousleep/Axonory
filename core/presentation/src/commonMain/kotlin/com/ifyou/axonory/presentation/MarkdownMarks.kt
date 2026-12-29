@@ -42,19 +42,19 @@ private val order = Comparator<MarkdownMark> { a, b ->
  * A mark never leaves its line: what goes on in the next one has a mark there, too. Marks stand in the order of their
  * beginnings, and an outer one comes before those inside of it. The text before [start], such as a header, has none.
  */
-internal class EditReading(val marks: List<MarkdownMark>, val spans: List<InlineSpan>)
+internal class EditReading(val marks: List<MarkdownMark>, val spans: List<InlineSpan>, val blocks: List<MarkdownBlock>)
 
 internal fun readForEdit(source: String, start: Int = 0): EditReading {
     val marks = mutableListOf<MarkdownMark>()
     val spans = mutableListOf<InlineSpan>()
-    MarkdownReader(textLinks(source, start), marks, spans).read(source, start)
+    val blocks = MarkdownReader(textLinks(source, start), marks, spans, mapped = false).read(source, start)
     marks.sortWith(order)
-    return EditReading(marks, spans)
+    return EditReading(marks, spans, blocks)
 }
 
 fun markdownMarks(source: String, start: Int = 0): List<MarkdownMark> {
     val marks = mutableListOf<MarkdownMark>()
-    MarkdownReader(textLinks(source, start), marks).read(source, start)
+    MarkdownReader(textLinks(source, start), marks, mapped = false).read(source, start)
     marks.sortWith(order)
     return marks
 }
