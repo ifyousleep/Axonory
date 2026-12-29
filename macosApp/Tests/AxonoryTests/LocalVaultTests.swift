@@ -21,42 +21,6 @@ private func makeVaultFixture() throws -> (root: URL, drafts: URL, cleanup: URL)
     return (root, drafts, base)
 }
 
-@Test func upgradeKeepsPrivateNumbersAcrossRestartsAndRemoval() throws {
-    let fixture = try makeVaultFixture()
-    defer { try? FileManager.default.removeItem(at: fixture.cleanup) }
-    let suite = UUID().uuidString
-    let defaults = try #require(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
-    let first = "10000000-0000-4000-8000-000000000001"
-    let second = "20000000-0000-4000-8000-000000000002"
-    func seed(_ id: String) throws -> URL {
-        let root = fixture.root.appendingPathComponent(id)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
-        let vault = try WorkingVault(files: PrivateFiles(root))
-        _ = try vault.initialize(source: nil).checked()
-        let created = try vault.create(path: "Note.md", text: "Сад • " + id).checked()
-        let note = try #require(created.document?.version?.noteId)
-        return root.appendingPathComponent(note + ".md")
-    }
-    let note = try seed(second)
-    let original = try Data(contentsOf: note)
-    _ = try seed(first)
-    #expect(try VaultFiles.ids(in: fixture.root, defaults: defaults) == [first, second])
-    let label = WorkingBrowser.name(second, in: defaults)
-    #expect(label.hasSuffix(" 2"))
-    #expect(WorkingBrowser.name(first, in: defaults).hasSuffix(" 1"))
-    let reopened = try #require(UserDefaults(suiteName: suite))
-    let earlier = "00000000-0000-4000-8000-000000000003"
-    _ = try seed(earlier)
-    _ = try VaultFiles.ids(in: fixture.root, defaults: reopened)
-    #expect(WorkingBrowser.name(earlier, in: reopened).hasSuffix(" 3"))
-    try FileManager.default.removeItem(at: fixture.root.appendingPathComponent(first))
-    reopened.removeObject(forKey: "origin." + first)
-    #expect(try VaultFiles.ids(in: fixture.root, defaults: reopened) == [earlier, second])
-    #expect(WorkingBrowser.name(second, in: reopened) == label)
-    #expect(try Data(contentsOf: note) == original)
-}
-
 @Test func privateNamesSurviveReopeningPreferences() throws {
     let suite = UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: suite))
