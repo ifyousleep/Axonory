@@ -2,7 +2,7 @@
 
 One set of roles for two native apps. A role says what a colour, a size or a component means; each platform draws it with its own controls. Approved on 2026-12-26, softened on 2026-12-28. The mark has its own page in [`../branding`](../branding/README.md).
 
-Tokens and drawing stay per platform without a token generator: each app renders with its own controls. Shared deterministic project marks (`ProjectShade`, `projectShade`, `projectInitial`) and Markdown reading blocks (`markdown`, `MarkdownBlock`, `MarkdownRun`), source marks (`markdownMarks`) and formatting commands (`markdownToggle`, `markdownCheck`) live in `:core:presentation`. When a role changes, change it on both platforms and in this table.
+Tokens and drawing stay per platform without a token generator: each app renders with its own controls. Shared deterministic project marks (`ProjectShade`, `projectShade`, `projectInitial`) and Markdown reading blocks (`markdown`, `MarkdownBlock`, `MarkdownRun`), source marks (`markdownMarks`) and formatting commands (`markdownToggle`, `markdownCheck`, `markdownTick`) live in `:core:presentation`. When a role changes, change it on both platforms and in this table.
 
 | | Android | macOS |
 | --- | --- | --- |

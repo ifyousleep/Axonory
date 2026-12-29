@@ -27,6 +27,7 @@ import com.ifyou.axonory.notes.bodyStart
 import com.ifyou.axonory.presentation.MarkdownEdit
 import com.ifyou.axonory.presentation.MarkdownMarkKind
 import com.ifyou.axonory.presentation.markdownCheck
+import com.ifyou.axonory.presentation.markdownTick
 import com.ifyou.axonory.presentation.markdownToggle
 
 /** It floats above the keyboard like the bar with the areas above the system bar. */
@@ -58,9 +59,9 @@ internal enum class MarkdownAction(val icon: Int, val descriptionRes: Int) {
     CODE(R.drawable.code, R.string.markdown_code_cd),
 }
 
-/** The check at [place] is ticked, or its tick is taken away. The cursor stays where it is. */
+/** The check at [place] is ticked, or its tick is taken away. If none is there, nothing changes. */
 internal fun ticked(value: TextFieldValue, place: Int): TextFieldValue {
-    val edit = markdownCheck(value.text, place, place) ?: return value
+    val edit = markdownTick(value.text, place) ?: return value
     return TextFieldValue(value.text.replaceRange(edit.start, edit.end, edit.text), value.selection)
 }
 

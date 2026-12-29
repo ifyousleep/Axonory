@@ -191,20 +191,29 @@ struct PlainText: NSViewRepresentable {
             view.scrollRangeToVisible(view.selectedRange())
         }
 
-        /// Ticks the task at the place, or the one of the cursor. A click leaves the cursor and the scrolling alone.
-        func check(_ view: NSTextView, at place: Int? = nil) {
+        /// Ticks the task in the line of the cursor, or makes the line a task.
+        func check(_ view: NSTextView) {
             guard let page = parent.page, view.isEditable, !view.hasMarkedText() else { return }
             let range = view.selectedRange()
             let text = view.string
             let edit = MarkdownCheckKt.markdownCheck(
-                source: text, start: Int32(place ?? range.location), end: Int32(place ?? range.upperBound),
+                source: text, start: Int32(range.location), end: Int32(range.upperBound),
                 body: page.source ? HeaderKt.bodyStart(text: text) : 0)
             guard let edit else { return NSSound.beep() }
             guard apply(view, edit) else { return }
-            if place == nil { view.scrollRangeToVisible(view.selectedRange()) } else { view.setSelectedRange(range) }
+            view.scrollRangeToVisible(view.selectedRange())
         }
 
-        private func apply(_ view: NSTextView, _ edit: MarkdownEdit) -> Bool {
+        /// Ticks or unticks the existing checkbox at `place`. Leaves text and selection alone if none is there.
+        func tick(_ view: NSTextView, at place: Int) {
+            guard let page = parent.page, !page.source, view.isEditable, !view.hasMarkedText() else { return }
+            let range = view.selectedRange()
+            let edit = MarkdownCheckKt.markdownTick(source: view.string, place: Int32(place), body: 0)
+            guard let edit else { return }
+            _ = apply(view, edit, select: range)
+        }
+
+        private func apply(_ view: NSTextView, _ edit: MarkdownEdit, select: NSRange? = nil) -> Bool {
             let place = NSRange(Int(edit.start)..<Int(edit.end))
             if place.length > 0 || !edit.text.isEmpty {
                 view.breakUndoCoalescing()
@@ -213,7 +222,8 @@ struct PlainText: NSViewRepresentable {
                 view.didChangeText()
                 view.breakUndoCoalescing()
             }
-            view.setSelectedRange(NSRange(Int(edit.from)..<Int(edit.to)))
+            let next = select ?? NSRange(Int(edit.from)..<Int(edit.to))
+            if view.selectedRange() != next { view.setSelectedRange(next) }
             return true
         }
 
@@ -406,7 +416,7 @@ struct PlainText: NSViewRepresentable {
             painter.select(view)
         }
         field.turned = { [weak view, weak coordinator] in if let view { coordinator?.painter.select(view) } }
-        field.ticked = { [weak view, weak coordinator] in if let view { coordinator?.check(view, at: $0) } }
+        field.ticked = { [weak view, weak coordinator] in if let view { coordinator?.tick(view, at: $0) } }
         view.setSelectedRange(NSRange(location: 0, length: 0))
         kept?.scroll = scroll
         enter(scroll, field, context.coordinator)

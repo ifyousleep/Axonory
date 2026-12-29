@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.InputMode
@@ -72,6 +73,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.TextLayoutResult
@@ -561,6 +563,44 @@ class ScreenTest {
         touch(text.indexOf("maple") + 2)
         assertEquals("Words\n\n- [x] cedar\n- [ ] maple\n", editor.notes.draft.text)
         assertTrue(editor.notes.textState.selection.min >= text.indexOf("maple"))
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun draggingFromACheckboxScrollsWithoutTicking() {
+        val text = "Water the maple.\n".repeat(10) + "- [ ] cedar\n" + "Water the maple.\n".repeat(100)
+        edit(text)
+        fun scrolled() = rule.onNode(hasScrollAction() and hasAnyDescendant(hasContentDescription("Note text")))
+            .fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+        // Move cursor off the checkbox so it stays collapsed in Live Preview.
+        rule.runOnIdle { editor.notes.textState.edit { selection = TextRange(3) } }
+        rule.waitForIdle()
+        val box = layoutOfField().getBoundingBox(text.indexOf("[ ]") + 1).center
+        // Swiping vertically starting directly on the checkbox scrolls instead of toggling it.
+        val before = scrolled()
+        noteField().performTouchInput {
+            swipe(start = box, end = box + Offset(0f, -260f), durationMillis = 100)
+        }
+        rule.waitForIdle()
+        assertTrue("expected scroll above $before, got ${scrolled()}", scrolled() > before)
+        assertEquals(text, editor.notes.draft.text)
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun draggingAwayFromACheckboxCancelsTick() {
+        val text = "Water the maple.\n".repeat(10) + "- [ ] cedar\n" + "Water the maple.\n".repeat(100)
+        edit(text)
+        rule.runOnIdle { editor.notes.textState.edit { selection = TextRange(3) } }
+        rule.waitForIdle()
+        val box = layoutOfField().getBoundingBox(text.indexOf("[ ]") + 1).center
+        noteField().performTouchInput {
+            down(box)
+            moveBy(Offset(140f, 0f))
+            up()
+        }
+        rule.waitForIdle()
+        assertEquals(text, editor.notes.draft.text)
     }
 
     /** The address of a link takes many lines while the cursor is in the link. */

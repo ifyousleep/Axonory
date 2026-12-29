@@ -25,6 +25,7 @@ struct Look: Hashable, Sendable {
         case .mark(let kind, let level): add(kind, level: level)
         case .live(let live): self.live = live
         case .plate: plate = true
+        case .bar: bar = true
         case .quiet: quiet = true
         }
     }
@@ -40,7 +41,7 @@ struct Look: Hashable, Sendable {
         case .codeBlock: code = .block
         case .sign: sign = true
         case .check: (quiet, check) = (true, true)
-        case .quote: (quiet, bar) = (true, true)
+        case .quote: quiet = true
         default: quiet = true
         }
     }
@@ -52,7 +53,7 @@ enum Live: Int, Sendable { case none, hidden, clear, dot, open, done, rule }
 enum Part {
     case mark(MarkdownMarkKind, level: Int)
     case live(Live)
-    case plate, quiet
+    case plate, bar, quiet
 }
 
 /// A mark of the core, read once for all places of the cursor.
@@ -76,6 +77,8 @@ struct Markup: Sendable {
     let length: Int
     /// Where the header of a whole file ends.
     var body = 0
+    /// A whole file keeps plain Markdown without bars, grounds or dimmed completed lines.
+    var source = false
     var signs = [Sign]()
     /// The ends of the lines of tasks that are done, by the ends of their brackets.
     var tails = [Int: Int]()
@@ -104,6 +107,7 @@ enum Highlighter {
     static func read(_ text: String, source: Bool) -> Markup {
         let letters = text as NSString
         var found = Markup(length: letters.length)
+        found.source = source
         guard letters.length <= limit else { return found }
         found.body = source ? Int(HeaderKt.bodyStart(text: text)) : 0
         let marks = MarkdownMarksKt.markdownMarks(source: text, start: Int32(found.body))
@@ -113,7 +117,7 @@ enum Highlighter {
                 kind: mark.kind, start: Int(mark.start), end: Int(mark.end), level: Int(mark.level), done: mark.done,
                 owner: mark.hides && !source ? Int(mark.from)...Int(mark.to) : nil)
             found.signs.append(sign)
-            guard sign.kind == .check, sign.done else { continue }
+            guard !source, sign.kind == .check, sign.done else { continue }
             let line = letters.range(of: "\n", range: NSRange(location: sign.end, length: letters.length - sign.end)).location
             found.tails[sign.end] = line == NSNotFound ? letters.length : line
         }
@@ -154,6 +158,7 @@ enum Highlighter {
             if sign.kind == .codeBlock { code = sign.end }
             let fence = sign.kind == .sign && sign.end <= code
             if fence, let owner = sign.owner, owner.lowerBound == sign.start { open.append((owner.upperBound, .plate)) }
+            if !markup.source, sign.kind == .quote { open.append((sign.end, .bar)) }
             if sign.hidden(touched), let owner = sign.owner {
                 let live: Live =
                     switch sign.kind {
@@ -288,9 +293,10 @@ final class Painter: NSObject, @preconcurrency NSTextStorageDelegate {
 
     var plain: [NSAttributedString.Key: Any] { paint.plain }
 
-    /// The place of the keyboard in the text. Without it all signs are out of the way.
+    /// The place of the keyboard in the text. Without it all signs are out of the way, unless searching.
     static func touched(_ view: NSTextView) -> NSRange? {
-        guard (view as? PlainText.Field)?.focused == true else { return nil }
+        let active = (view as? PlainText.Field)?.focused == true || view.enclosingScrollView?.isFindBarVisible == true
+        guard active else { return nil }
         let range = view.selectedRange()
         return range.location == NSNotFound ? nil : range
     }
@@ -388,8 +394,11 @@ final class Painter: NSObject, @preconcurrency NSTextStorageDelegate {
         }
         let before = line()
         change()
-        guard let before, let after = line(), after != before, view.visibleRect.minY > 0 else { return }
-        view.scroll(NSPoint(x: view.visibleRect.minX, y: max(0, view.visibleRect.minY + after - before)))
+        guard let before, let after = line(), after != before else { return }
+        let top = Double(view.visibleRect.minY)
+        let y = max(0, top + after - before)
+        guard y != top else { return }
+        view.scroll(NSPoint(x: view.visibleRect.minX, y: y))
     }
 
     private func put(_ next: [Stretch], _ storage: NSTextStorage, _ part: ([Stretch]) -> [Stretch]) {

@@ -110,7 +110,7 @@ final class LiveLayout: NSLayoutManager, NSLayoutManagerDelegate {
         guard glyphs.length > 0 else { return nil }
         let line = lineFragmentRect(forGlyphAt: glyphs.location, effectiveRange: nil)
         let base = line.minY + location(forGlyphAt: glyphs.location).y
-        return (boundingRect(forGlyphRange: glyphs, in: container), base - font.capHeight / 2, font.pointSize)
+        return (boundingRect(forGlyphRange: glyphs, in: container), Double(base - font.capHeight / 2), Double(font.pointSize))
     }
 
     private func draw(_ live: Live, _ part: NSRange, _ container: NSTextContainer, _ origin: NSPoint) {

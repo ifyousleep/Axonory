@@ -139,6 +139,35 @@ import VaultCore
     view.undoManager!.undo()
     precondition(text == opened, text)
 
+    // Clicking a stale drawn checkbox offset does nothing (never creates a new task).
+    let stale = "- [ ] а\n- б\n- x[ ] в\nпросто"
+    view = open(stale)
+    put("просто", view)
+    let staleCaret = view.selectedRange()
+    let staleField = view as! PlainText.Field
+    for bad in [place("- б", view).location, place("x[ ]", view).location + 1, place("просто", view).location] {
+        staleField.ticked?(bad)
+    }
+    precondition(text == stale && view.selectedRange() == staleCaret, text)
+    // Check command refuses multiline code, multiline links, and CRLF closing fences.
+    for (blocked, target) in [
+        ("`первое\nвторое`", "второе"),
+        ("[первая\nчасть](https://example.com)", "часть"),
+        ("```\r\na\r\n```\r\n", "\r\n"),
+    ] {
+        view = open(blocked)
+        let at = target == "\r\n" ? (blocked as NSString).length - 1 : place(target, view).location
+        view.setSelectedRange(NSRange(location: at, length: 0))
+        PlainText.check()
+        precondition(text == blocked, blocked)
+    }
+    // Whole file keeps quotes, code blocks and completed tasks plain (no bar, plate, or dimmed text).
+    view = open("---\ntitle: \"**а**\"\n---\n> цитата\n\n```\nlet a = 1\n```\n\n- [x] готово\n", source: true)
+    precondition(look("цитата", view)[.bar] == nil, "No quote bar in whole file")
+    precondition(look("let a", view)[.plate] == nil, "No code plate in whole file")
+    precondition(color("готово", view) == .textColor, "Done task is not dimmed in whole file")
+    agree(view, "whole file plain", source: true)
+
     // Lines above the cursor become shorter, and its own line stays in sight where it was.
     let wide = "**" + String(repeating: "кедр ", count: 18) + "[сосна](" + String(repeating: "а", count: 60) + ".md) и ель**\n\n"
     view = open(wide + String(repeating: "Шаг\n\n", count: 60) + "Конец")
@@ -150,6 +179,16 @@ import VaultCore
     put("Шаг", view)
     precondition(middle("Конец", view).y < tall, "The signs above have gone")
     precondition(abs(line("Шаг", view) - before) < 1, "\(line("Шаг", view)) \(before)")
+    // At the very top (minY == 0), expanding a hidden link target above the cursor still keeps its line in place.
+    view = open("[[" + String(repeating: "а", count: 140) + "|хвост]]\n\n" + String(repeating: "Шаг\n\n", count: 40))
+    put("Шаг", view)
+    view.layoutManager!.ensureLayout(for: view.textContainer!)
+    view.scroll(.zero)
+    let beforeExpand = line("хвост", view)
+    precondition(view.visibleRect.minY == 0)
+    put("хвост", view)
+    precondition(view.visibleRect.minY > 0, "Expected scroll down when signs expand above cursor at top")
+    precondition(abs(line("хвост", view) - beforeExpand) < 1, "\(line("хвост", view)) \(beforeExpand)")
 
     // A text of nothing but signs, and a last line that shows no letter.
     for odd in ["> ", "а\n> ", "```", "# а\n```\n```", "- [ ] ", "---", "а\n---", "**а**\n> \n> "] {
