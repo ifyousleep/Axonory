@@ -328,4 +328,90 @@ class SearchStoreTest {
         assertEquals(Route.Notes("Forest"), window.state.place?.route)
         watch.stop()
     }
+
+    /** Sends [intents] while the answer to the last typed query is still on its way, then lets the answers come. */
+    private fun TestWindow.beforeAnswer(search: SearchStore, vararg intents: SearchIntent) {
+        val answers = mutableListOf<() -> Unit>()
+        desk.beside = answers
+        intents.forEach(search::accept)
+        desk.settle()
+        desk.beside = null
+        answers.forEach { it() }
+        desk.settle()
+    }
+
+    private fun TestWindow.found(search: SearchStore, query: String): SearchHit {
+        search.accept(SearchIntent.Open)
+        search.accept(SearchIntent.Type(query))
+        desk.settle()
+        return search.state.hits.single()
+    }
+
+    @Test fun previousAnswerIsNotOpenedForNewQuery() {
+        val (window, search) = setup(columns = true)
+        val cedar = window.found(search, "cedar")
+        val before = window.state.place
+
+        window.beforeAnswer(search, SearchIntent.Type("soil"), SearchIntent.Select(cedar))
+
+        assertTrue(search.state.open)
+        assertTrue(search.state.fresh)
+        assertEquals(before, window.state.place)
+        assertEquals(listOf("Soil notes"), search.state.hits.map { it.title })
+    }
+
+    @Test fun hitThatStaysInNewAnswerOpensAfterIt() {
+        val (window, search) = setup(columns = true)
+        val cedar = window.found(search, "ceda")
+
+        window.beforeAnswer(search, SearchIntent.Type("cedar"), SearchIntent.Select(cedar))
+
+        assertFalse(search.state.open)
+        assertEquals(cedar.version.noteId, window.state.place?.card)
+    }
+
+    @Test fun submitBeforeAnswerOpensFirstHitOfNewQuery() {
+        val (window, search) = setup(columns = true)
+        val cedar = window.found(search, "cedar")
+
+        window.beforeAnswer(search, SearchIntent.Type("soil"), SearchIntent.Submit(cedar.version.noteId))
+
+        assertFalse(search.state.open)
+        assertEquals(Route.Notes("Forest"), window.state.place?.route)
+    }
+
+    @Test fun submitWithFreshAnswerOpensChosenHitOrFirst() {
+        val (window, search) = setup(columns = true)
+        search.accept(SearchIntent.Open)
+        window.desk.settle()
+        val chosen = search.state.hits.last { it.title == "Soil notes" }
+        search.accept(SearchIntent.Submit(chosen.version.noteId))
+        window.desk.settle()
+        assertFalse(search.state.open)
+        assertEquals(Route.Notes("Forest"), window.state.place?.route)
+
+        window.found(search, "cedar")
+        search.accept(SearchIntent.Submit(null))
+        window.desk.settle()
+        assertFalse(search.state.open)
+        assertEquals(Route.Project("Forest"), window.state.place?.route)
+    }
+
+    @Test fun typingClosingOrEmptyAnswerTakesSubmitBack() {
+        val (window, search) = setup(columns = true)
+        window.found(search, "cedar")
+        val before = window.state.place
+
+        window.beforeAnswer(search, SearchIntent.Type("soil"), SearchIntent.Submit(null), SearchIntent.Type("loose"))
+        assertTrue(search.state.open)
+        assertEquals(listOf("Loose thoughts"), search.state.hits.map { it.title })
+
+        window.beforeAnswer(search, SearchIntent.Type("nothing like this"), SearchIntent.Submit(null))
+        assertTrue(search.state.open)
+        assertTrue(search.state.hits.isEmpty())
+
+        window.beforeAnswer(search, SearchIntent.Type("soil"), SearchIntent.Submit(null), SearchIntent.Close)
+        assertFalse(search.state.open)
+        assertEquals(before, window.state.place)
+    }
 }

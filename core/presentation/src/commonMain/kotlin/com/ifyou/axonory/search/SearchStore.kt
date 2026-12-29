@@ -40,8 +40,13 @@ public data class SearchState(
     val projects: List<String> = emptyList(),
     val contextProject: String? = null,
     val working: Boolean = true,
+    val answered: SearchQuery? = null,
 ) {
     public val hasFilters: Boolean get() = filter.active || sort != SearchSort.RELEVANCE
+    internal val asked: SearchQuery get() = SearchQuery(query, filter, sort)
+
+    /** Whether [hits] answer the current query. They stay from the previous one until the next answer. */
+    public val fresh: Boolean get() = answered == asked
 }
 
 public sealed interface SearchIntent {
@@ -54,6 +59,9 @@ public sealed interface SearchIntent {
     public data class Sort(val sort: SearchSort) : SearchIntent
     public data object Clear : SearchIntent
     public data class Select(val hit: SearchHit) : SearchIntent
+
+    /** Opens the hit with [noteId], or the first one. Before the answer to the current query, opens the first hit of that answer. */
+    public data class Submit(val noteId: String?) : SearchIntent
 }
 
 public sealed interface SearchLabel {
@@ -69,7 +77,7 @@ internal sealed interface SearchMessage {
     data class Sorted(val sort: SearchSort) : SearchMessage
     data object Cleared : SearchMessage
     data object Searching : SearchMessage
-    data class Answered(val answer: SearchAnswer, val projects: List<String>, val working: Boolean) : SearchMessage
+    data class Answered(val query: SearchQuery, val answer: SearchAnswer, val projects: List<String>, val working: Boolean) : SearchMessage
     data object Reset : SearchMessage
 }
 
@@ -107,6 +115,7 @@ private fun SearchState.reduce(message: SearchMessage): SearchState = when (mess
         loading = false,
         projects = message.projects,
         working = message.working,
+        answered = message.query,
     )
 
     SearchMessage.Reset -> SearchState()
@@ -117,6 +126,9 @@ private class SearchSteps(window: com.ifyou.axonory.window.WindowSteps) :
 
     @Volatile private var generation = 0
     private val recent = mutableListOf<String>()
+
+    /** What to open once the current query is answered. Any other intent takes it back. */
+    private var awaited: ((List<SearchHit>) -> SearchHit?)? = null
     private val unindexed = window.whenIndexed {
         if (state.open && state.partial) runSearch()
     }
@@ -128,11 +140,13 @@ private class SearchSteps(window: com.ifyou.axonory.window.WindowSteps) :
 
     override fun forget() {
         generation++
+        awaited = null
         recent.clear()
         dispatch(SearchMessage.Reset)
     }
 
     override fun executeIntent(intent: SearchIntent) {
+        awaited = null
         when (intent) {
             SearchIntent.Open -> open()
 
@@ -171,7 +185,17 @@ private class SearchSteps(window: com.ifyou.axonory.window.WindowSteps) :
                 runSearch()
             }
 
-            is SearchIntent.Select -> select(intent.hit)
+            is SearchIntent.Select -> if (state.fresh) {
+                select(intent.hit)
+            } else {
+                awaited = { hits -> hits.find { it.version.noteId == intent.hit.version.noteId } }
+            }
+
+            is SearchIntent.Submit -> if (state.fresh) {
+                (state.hits.find { it.version.noteId == intent.noteId } ?: state.hits.firstOrNull())?.let(::select)
+            } else {
+                awaited = { hits -> hits.firstOrNull() }
+            }
         }
     }
 
@@ -188,7 +212,7 @@ private class SearchSteps(window: com.ifyou.axonory.window.WindowSteps) :
     private fun runSearch() {
         val services = window.services ?: return
         val ticket = ++generation
-        val query = SearchQuery(state.query, state.filter, state.sort)
+        val query = state.asked
         val recentSnapshot = recent.toList()
         val context = state.contextProject
         val working = services.scenarios != null
@@ -211,7 +235,10 @@ private class SearchSteps(window: com.ifyou.axonory.window.WindowSteps) :
                 }
             }) { outcome ->
                 if (outcome == null || window.services !== services || ticket != generation) return@safely
-                dispatch(SearchMessage.Answered(outcome.first, outcome.second, working))
+                dispatch(SearchMessage.Answered(query, outcome.first, outcome.second, working))
+                val pick = awaited
+                awaited = null
+                pick?.invoke(state.hits)?.let(::select)
             },
         )
     }
@@ -219,7 +246,7 @@ private class SearchSteps(window: com.ifyou.axonory.window.WindowSteps) :
     private fun select(hit: SearchHit) {
         val services = window.services ?: return
         if (window.desk.busy) return
-        val query = SearchQuery(state.query, state.filter, state.sort)
+        val query = state.asked
         val recentSnapshot = recent.toList()
         val context = state.contextProject
         val origin = window.now.place
@@ -233,7 +260,7 @@ private class SearchSteps(window: com.ifyou.axonory.window.WindowSteps) :
             when (result) {
                 is VerifyOutcome.Missing -> {
                     result.answer?.let { (answer, projects) ->
-                        dispatch(SearchMessage.Answered(answer, projects, working))
+                        dispatch(SearchMessage.Answered(query, answer, projects, working))
                     }
                     publish(SearchLabel.Stale(hit.path))
                 }

@@ -13,6 +13,8 @@ typealias SearchHeld = StoreHolder<any SearchIntent, SearchState, any SearchLabe
     private(set) var hits: [SearchHit] = []
     private(set) var projects: [String] = []
     var selectedId: String?
+    /// The query has changed since the selection was made, so the next answer selects its first hit.
+    @ObservationIgnored private var outdated = false
     var notice: String?
 
     init(_ session: Session) {
@@ -30,6 +32,12 @@ typealias SearchHeld = StoreHolder<any SearchIntent, SearchState, any SearchLabe
     private func apply(_ current: SearchState) {
         hits = current.hits
         projects = current.projects
+        if !current.fresh {
+            outdated = true
+        } else if outdated {
+            outdated = false
+            selectedId = nil
+        }
         syncSelection()
     }
 
@@ -109,9 +117,9 @@ typealias SearchHeld = StoreHolder<any SearchIntent, SearchState, any SearchLabe
     }
 
     func openSelected() {
-        let items = hits
-        guard let target = items.first(where: { $0.version.noteId == selectedId }) ?? items.first else { return }
-        select(target)
+        guard !writer.busy else { return }
+        notice = nil
+        held.send(SearchIntentSubmit(noteId: selectedId))
     }
 
     func select(_ hit: SearchHit) {

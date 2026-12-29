@@ -49,6 +49,20 @@ func searchScenario() throws {
     editor.search.close()
     precondition(!editor.search.isOpen, "Close should dismiss quick switcher")
 
+    // Enter right after typing opens a hit of the new query, never one of the previous answer.
+    editor.search.open()
+    waitSearch()
+    editor.search.type("apples")
+    waitSearch()
+    precondition(editor.search.hits.map(\.title) == ["Harvest apples"], "The previous answer should hold another task")
+    editor.search.type("cedar")
+    editor.search.openSelected()
+    spin { !editor.search.isOpen }
+    rest(editor)
+    precondition(editor.projects.task?.title == "Plant cedar", "Enter must open the first hit of the new query")
+    editor.navigator.go(forest)
+    rest(editor)
+
     // Re-open inside same vault preserves query.
     editor.search.open()
     waitSearch()
