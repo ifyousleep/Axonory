@@ -166,9 +166,11 @@ internal fun NoteEditor(
     val root = remember { FocusRequester() }
     val findFocus = remember { FocusRequester() }
     var find by remember(note.session) { mutableStateOf(FindState()) }
-    val bodyText = note.text.text.toString()
-    LaunchedEffect(bodyText, find.open) {
-        if (find.open) find = find.updated(bodyText)
+    LaunchedEffect(note.session, find.open) {
+        if (!find.open) return@LaunchedEffect
+        snapshotFlow { note.text.text.toString() }.collect { currentText ->
+            find = find.updated(currentText)
+        }
     }
     fun openFind() {
         find = find.opened().updated(note.text.text.toString())
@@ -176,10 +178,17 @@ internal fun NoteEditor(
     fun closeFind() {
         val active = find.activeRange
         if (active != null) {
-            note.text.edit { selection = TextRange(active.first, active.last + 1) }
+            note.text.edit {
+                val start = active.first.coerceIn(0, length)
+                val end = (active.last + 1).coerceIn(start, length)
+                selection = TextRange(start, end)
+            }
         }
         find = find.closed()
-        root.requestFocus()
+        try {
+            root.requestFocus()
+        } catch (_: IllegalStateException) {
+        }
     }
     var loss by rememberSaveable(note.session) { mutableStateOf<Loss?>(null) }
     loss?.let {
@@ -225,8 +234,8 @@ internal fun NoteEditor(
                     true
                 }
 
-                (it.key == Key.G && it.isCtrlPressed) || it.key == Key.F3 -> {
-                    if (down && find.open) {
+                ((it.key == Key.G && it.isCtrlPressed) || it.key == Key.F3) && find.open -> {
+                    if (down) {
                         find = if (it.isShiftPressed) find.previous() else find.next()
                     }
                     true
@@ -395,15 +404,22 @@ private fun InNoteFindBar(
 ) {
     val findCd = stringResource(R.string.editor_find_in_note)
     val fieldState = rememberTextFieldState(initialText = find.query)
+    var lastTyped by remember { mutableStateOf(find.query) }
     val latestQuery by rememberUpdatedState(find.query)
     val latestOnQuery by rememberUpdatedState(onQuery)
     val latestOnNext by rememberUpdatedState(onNext)
     LaunchedEffect(find.query) {
-        if (fieldState.text.toString() != find.query) fieldState.setTextAndPlaceCursorAtEnd(find.query)
+        if (find.query != lastTyped && fieldState.text.toString() != find.query) {
+            lastTyped = find.query
+            fieldState.setTextAndPlaceCursorAtEnd(find.query)
+        }
     }
     LaunchedEffect(fieldState) {
         snapshotFlow { fieldState.text.toString() }.collect { text ->
-            if (text != latestQuery) latestOnQuery(text)
+            if (text != latestQuery) {
+                lastTyped = text
+                latestOnQuery(text)
+            }
         }
     }
     val countText = if (find.query.isEmpty()) {

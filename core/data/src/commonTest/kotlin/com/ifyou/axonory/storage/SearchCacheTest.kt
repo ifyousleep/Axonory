@@ -215,4 +215,59 @@ class SearchCacheTest {
                 .mapNotNull { id -> board.search(SearchQuery("")).hits.find { it.version.noteId == id }?.path },
         )
     }
+
+    @Test fun matchesMultiLinePunctuatedBodyQueriesAndPurgesIndexedTokens() {
+        val disk = DeviceFiles()
+        val vault = WorkingVault(disk)
+        assertEquals(Status.OK, vault.initialize(null).status)
+        assertEquals(
+            Status.OK,
+            vault.create(
+                "report.md",
+                "---\ntype: note\ntitle: Отчёт\n---\nКраткая сводка\nДата 2026-04-01 секретныйтокен слово-42 чай и кофе\n",
+            ).status,
+        )
+        val board = BoardController(vault.store)
+        assertTrue(board.show(null, null).confirmed)
+        assertTrue(board.indexSearch { _, _ -> true })
+
+        assertEquals(listOf("report.md"), board.search(SearchQuery("2026-04-01")).hits.map { it.path })
+        assertEquals(listOf("report.md"), board.search(SearchQuery("слово-42")).hits.map { it.path })
+        assertEquals(listOf("report.md"), board.search(SearchQuery("чай и кофе")).hits.map { it.path })
+        assertTrue(disk.searchCache.orEmpty().contains("секретныйтокен"))
+
+        val version = board.search(SearchQuery("секретныйтокен")).hits.single().version
+        assertEquals(Status.OK, vault.delete(version).status)
+        val trashed = board.trash().items!!.single { it.version.noteId == version.noteId }
+        assertEquals(Status.OK, vault.purge(trashed.version).status)
+        assertFalse(disk.searchCache.orEmpty().contains("секретныйтокен"))
+        assertTrue(board.search(SearchQuery("секретныйтокен")).hits.isEmpty())
+    }
+
+    @Test fun editingOneNoteAfterRestartPreservesPersistedSearchCache() {
+        val disk = DeviceFiles()
+        val vault = WorkingVault(disk)
+        assertEquals(Status.OK, vault.initialize(null).status)
+        assertEquals(Status.OK, vault.create("keep.md", "---\ntype: note\ntitle: Первая\n---\nПервая строка\nУникальныйякорь\n").status)
+        assertEquals(Status.OK, vault.create("edit.md", "---\ntype: note\ntitle: Вторая\n---\nВторая строка\nСтарыймаркер\n").status)
+        val firstBoard = BoardController(vault.store)
+        assertTrue(firstBoard.show(null, null).confirmed)
+        assertTrue(firstBoard.indexSearch { _, _ -> true })
+
+        // Warm restart: notes.cache is populated, SearchCache.recalled starts false.
+        val restarted = WorkingVault(disk)
+        val board = BoardController(restarted.store)
+        assertTrue(board.show(null, null).confirmed)
+        val doc = restarted.read("edit.md").document!!
+        assertTrue(doc.save("---\ntype: note\ntitle: Вторая\n---\nВторая строка\nНовыймаркер\n").success)
+        assertTrue(board.show(null, null).confirmed)
+
+        // Persisted cache must still contain keep.md's token after another restart.
+        assertTrue(disk.searchCache.orEmpty().contains("уникальныйякорь"))
+        val reopened = WorkingVault(disk)
+        val reopenedBoard = BoardController(reopened.store)
+        assertTrue(reopenedBoard.show(null, null).confirmed)
+        assertEquals(listOf("keep.md"), reopenedBoard.search(SearchQuery("уникальныйякорь")).hits.map { it.path })
+        assertEquals(listOf("edit.md"), reopenedBoard.search(SearchQuery("новыймаркер")).hits.map { it.path })
+    }
 }

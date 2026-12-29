@@ -39,6 +39,14 @@ struct QuickSwitcher: View {
         .background(Color.card)
         .onAppear { queryFocused = true }
         .onExitCommand { search.close() }
+        .onKeyPress(.downArrow) {
+            search.moveSelection(1)
+            return .handled
+        }
+        .onKeyPress(.upArrow) {
+            search.moveSelection(-1)
+            return .handled
+        }
     }
 
     private var searchBar: some View {
@@ -91,11 +99,15 @@ struct QuickSwitcher: View {
             kindPicker
             Spacer(minLength: Space.s)
             Menu {
-                Button(localized("All projects")) { search.setProject(nil) }
+                Button(localized("All projects")) {
+                    search.setProject(nil)
+                    queryFocused = true
+                }
                 if !search.projects.isEmpty { Divider() }
                 ForEach(search.projects, id: \.self) { project in
                     Button {
                         search.setProject(project)
+                        queryFocused = true
                     } label: {
                         HStack {
                             Text(verbatim: project)
@@ -114,14 +126,20 @@ struct QuickSwitcher: View {
 
             Toggle(
                 localized("Open only"),
-                isOn: Binding(get: { search.filter.openOnly }, set: { search.setOpenOnly($0) })
+                isOn: Binding(
+                    get: { search.filter.openOnly },
+                    set: {
+                        search.setOpenOnly($0)
+                        queryFocused = true
+                    }
+                )
             )
             .toggleStyle(.checkbox)
             .controlSize(.small)
 
             Menu {
                 sortOption(.relevance, localized("Relevance"))
-                sortOption(.title, localized("Title"))
+                sortOption(.title, localized("By title"))
                 sortOption(.path, localized("Path"))
             } label: {
                 Text(verbatim: sortTitle(search.sort)).role(.caption)
@@ -155,19 +173,23 @@ struct QuickSwitcher: View {
 
     private func kindButton(_ kind: SearchKind?, _ title: String) -> some View {
         let selected = search.filter.kind == kind
-        return Button(title) { search.setKind(kind) }
-            .buttonStyle(.plain)
-            .font(.caption.weight(selected ? .semibold : .regular))
-            .padding(.horizontal, Space.s)
-            .padding(.vertical, 3)
-            .background(selected ? Color.accentColor.opacity(0.18) : Color.clear, in: Capsule())
-            .foregroundStyle(selected ? Color.accentColor : Color.secondary)
-            .accessibilityAddTraits(selected ? .isSelected : [])
+        return Button(title) {
+            search.setKind(kind)
+            queryFocused = true
+        }
+        .buttonStyle(.plain)
+        .font(.caption.weight(selected ? .semibold : .regular))
+        .padding(.horizontal, Space.s)
+        .padding(.vertical, 3)
+        .background(selected ? Color.accentColor.opacity(0.18) : Color.clear, in: Capsule())
+        .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func sortOption(_ sort: SearchSort, _ label: String) -> some View {
         Button {
             search.setSort(sort)
+            queryFocused = true
         } label: {
             HStack {
                 Text(verbatim: label)
@@ -179,7 +201,7 @@ struct QuickSwitcher: View {
     private func sortTitle(_ sort: SearchSort) -> String {
         switch sort {
         case .relevance: localized("Relevance")
-        case .title: localized("Title")
+        case .title: localized("By title")
         case .path: localized("Path")
         default: localized("Relevance")
         }
@@ -309,7 +331,31 @@ private struct SearchHitRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
+        .accessibilityLabel(spokenLabel)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var spokenLabel: String {
+        var parts = [
+            kindTitle(hit.kind),
+            hit.title ?? TextsKt.UNTITLED,
+        ]
+        if let priority = hit.priority {
+            parts.append(String(format: localized("%@ priority"), priority.caption))
+        }
+        if let project = hit.project { parts.append(project) }
+        parts.append(hit.path)
+        if let snippet = hit.snippet, !snippet.isEmpty { parts.append(snippet) }
+        return parts.joined(separator: ", ")
+    }
+
+    private func kindTitle(_ kind: SearchKind) -> String {
+        switch kind {
+        case .project: localized("Projects")
+        case .task: localized("Tasks")
+        case .inbox: localized("Inbox")
+        default: localized("Notes")
+        }
     }
 
     @ViewBuilder private var leadingIcon: some View {
@@ -358,6 +404,7 @@ private struct SearchHitRow: View {
 
     private func priorityBackground(_ priority: Priority) -> Color {
         switch priority {
+        case .urgent: Color.attention
         case .high: Color.attentionSoft
         case .medium: Color.accentColor.opacity(0.16)
         case .low: Color.secondary.opacity(0.16)
@@ -367,6 +414,7 @@ private struct SearchHitRow: View {
 
     private func priorityForeground(_ priority: Priority) -> Color {
         switch priority {
+        case .urgent: Color.attentionSoft
         case .high: Color.attention
         case .medium: Color.accentColor
         case .low: Color.secondary

@@ -251,6 +251,7 @@ internal class Vaults(
             eraseVault(roots, id)
         } else {
             folderDrafts.resolve(id).resolve(VaultFolder.COPY).delete()
+            folderDrafts.resolve(id).resolve(VaultFolder.SEARCH).delete()
             release(link)
         }
         return known()

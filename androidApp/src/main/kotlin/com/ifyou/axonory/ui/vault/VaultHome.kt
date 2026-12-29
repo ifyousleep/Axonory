@@ -113,14 +113,12 @@ internal fun VaultHome(
                     }
                     val vaultLabel = if (store is Demo) stringResource(R.string.vault_demo) else store.label
                     Box(Modifier.weight(1f)) { VaultButton(vaultLabel, enabled) { menu = true } }
-                    if (alone) {
-                        IconButton(editor.search::open, enabled = enabled) {
-                            Icon(
-                                painterResource(R.drawable.search),
-                                stringResource(R.string.search_vault_cd),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                    IconButton(editor.search::open, enabled = enabled) {
+                        Icon(
+                            painterResource(R.drawable.search),
+                            stringResource(R.string.search_vault_cd),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     if (managed && area != Area.INBOX && alone) {
                         CaptureButton(enabled, editor.inbox::startThought)

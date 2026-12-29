@@ -68,17 +68,22 @@ internal fun NoteTextArea(
     val activeMatchBg = MaterialTheme.attention.container
     val findHighlights = if (find.open) find.matches else emptyList()
     val activeRange = if (find.open) find.activeRange else null
-    val transformation = remember(accent, muted, codeBg, matchBg, activeMatchBg, findHighlights, activeRange) {
+    val palette = remember(accent, muted, codeBg, matchBg, activeMatchBg) {
+        MarkdownHighlightPalette(
+            accent = accent,
+            muted = muted,
+            codeBackground = codeBg,
+            link = accent,
+            frontmatter = muted,
+            matchBackground = matchBg,
+            activeMatchBackground = activeMatchBg,
+        )
+    }
+    val highlighter = remember(palette) { MarkdownHighlighter(palette) }
+    val transformation = remember(palette, highlighter, findHighlights, activeRange) {
         MarkdownOutputTransformation(
-            MarkdownHighlightPalette(
-                accent = accent,
-                muted = muted,
-                codeBackground = codeBg,
-                link = accent,
-                frontmatter = muted,
-                matchBackground = matchBg,
-                activeMatchBackground = activeMatchBg,
-            ),
+            palette = palette,
+            highlighter = highlighter,
             findMatches = findHighlights,
             activeMatch = activeRange,
         )

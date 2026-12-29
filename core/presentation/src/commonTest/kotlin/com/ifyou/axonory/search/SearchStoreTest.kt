@@ -276,4 +276,56 @@ class SearchStoreTest {
         watch.stop()
         search.close()
     }
+
+    @Test fun selectingCurrentlyOpenItemDoesNotCreateBackSelfLoop() {
+        val (window, search) = setup(columns = false)
+        search.accept(SearchIntent.Open)
+        window.desk.settle()
+        search.accept(SearchIntent.Type("cedar"))
+        window.desk.settle()
+        val hit = search.state.hits.single()
+        val taskPlace = Place(Route.Project("Forest"), Pick.Card(hit.version.noteId), from = Place(Route.Project("Garden")))
+        window.send(WindowIntent.Go(taskPlace, null))
+        window.desk.settle()
+
+        search.accept(SearchIntent.Open)
+        window.desk.settle()
+        search.accept(SearchIntent.Select(hit))
+        window.desk.settle()
+
+        assertFalse(search.state.open)
+        assertEquals(Place(Route.Project("Garden")), window.state.place?.from)
+    }
+
+    @Test fun externalDeleteWithoutDraftRemovesStaleHitWhileDraftRemainsOpenable() {
+        val (window, search) = setup(columns = true)
+        val labels = mutableListOf<SearchLabel>()
+        val watch = search.watch({}, { labels += it })
+        search.accept(SearchIntent.Open)
+        window.desk.settle()
+        search.accept(SearchIntent.Type("cedar"))
+        window.desk.settle()
+        val cedar = search.state.hits.single()
+
+        // Remove the file directly on disk (bypassing vault.delete).
+        window.outside(cedar.version) { null }
+        search.accept(SearchIntent.Select(cedar))
+        window.desk.settle()
+        assertTrue(search.state.open)
+        assertTrue(search.state.hits.none { it.version.noteId == cedar.version.noteId })
+        assertTrue(labels.any { it is SearchLabel.Stale && it.path == cedar.path })
+
+        // Now test a file with a saved draft removed directly on disk: stays openable for recovery.
+        search.accept(SearchIntent.Type("soil"))
+        window.desk.settle()
+        val soil = search.state.hits.single()
+        val doc = window.vault.read(soil.path).document!!
+        assertTrue(doc.checkpoint("unsaved draft text"))
+        window.outside(soil.version) { null }
+        search.accept(SearchIntent.Select(soil))
+        window.desk.settle()
+        assertFalse(search.state.open)
+        assertEquals(Route.Notes("Forest"), window.state.place?.route)
+        watch.stop()
+    }
 }

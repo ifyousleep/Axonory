@@ -127,7 +127,7 @@ public fun extractSnippet(text: String, terms: List<String>, phrase: String = ""
     if (text.isBlank()) return null
     val normPhrase = normalizeSearch(phrase).trim()
     var bestLine: String? = null
-    var bestScore = -1
+    var bestScore = if (terms.isEmpty() && normPhrase.isEmpty()) -1 else 0
     var bestPos = 0
 
     for (raw in text.lineSequence()) {
@@ -161,6 +161,10 @@ public fun extractSnippet(text: String, terms: List<String>, phrase: String = ""
     }
 
     val chosen = bestLine ?: return null
+    return formatSnippetWindow(chosen, bestPos, maxLength)
+}
+
+private fun formatSnippetWindow(chosen: String, bestPos: Int, maxLength: Int): String {
     if (chosen.length <= maxLength) return chosen
     val window = maxLength - 2
     val approxCenter = bestPos.coerceIn(0, chosen.length)

@@ -137,10 +137,10 @@ internal class MarkdownHighlighter(private val palette: MarkdownHighlightPalette
 /** Shows the syntax in the field. The caret and a redrawn screen find the spans ready. */
 internal class MarkdownOutputTransformation(
     private val palette: MarkdownHighlightPalette,
+    private val highlighter: MarkdownHighlighter = MarkdownHighlighter(palette),
     private val findMatches: List<IntRange> = emptyList(),
     private val activeMatch: IntRange? = null,
 ) : OutputTransformation {
-    private val highlighter = MarkdownHighlighter(palette)
     private var lastText: String? = null
     private var lastSpans: List<MarkdownSpan> = emptyList()
 

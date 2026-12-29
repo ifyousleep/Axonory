@@ -18,6 +18,7 @@ import VaultCore
     let host = NSHostingController(rootView: Shell(editor: editor))
     host.sceneBridgingOptions = .all
     let stage = NSWindow(contentViewController: host)
+    stage.isReleasedWhenClosed = false
     stage.setContentSize(NSSize(width: 1180, height: 740))
     stage.makeKeyAndOrderFront(nil)
     @MainActor func flip(to index: Int) {
@@ -67,6 +68,8 @@ import VaultCore
         precondition(stage.firstResponder === menu, "The keyboard has left the card")
     }
     stage.orderOut(nil)
+    stage.contentViewController = nil
+    stage.close()
 
     // The same without SwiftUI: AppKit offers the keyboard of a disabled control to the next one, which must not get it.
     let menu = PopUp.Button(frame: NSRect(x: 0, y: 40, width: 100, height: 24), pullsDown: false)

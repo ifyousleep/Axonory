@@ -44,9 +44,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -63,6 +66,7 @@ import com.ifyou.axonory.search.SearchKind
 import com.ifyou.axonory.search.SearchSort
 import com.ifyou.axonory.search.SearchState
 import com.ifyou.axonory.texts.UNTITLED
+import com.ifyou.axonory.texts.label
 import com.ifyou.axonory.texts.searchPartialHint
 import com.ifyou.axonory.texts.searchResultCount
 import com.ifyou.axonory.ui.Editor
@@ -129,7 +133,7 @@ internal fun SearchPage(state: SearchState, notice: String?, enabled: Boolean, a
         if (state.partial && state.working) {
             Text(
                 searchPartialHint(state.indexed, state.count),
-                inset.padding(top = Space.s),
+                inset.padding(top = Space.s).semantics { liveRegion = LiveRegionMode.Polite },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -138,7 +142,7 @@ internal fun SearchPage(state: SearchState, notice: String?, enabled: Boolean, a
         if (hits.isNotEmpty() || state.query.isNotEmpty() || state.hasFilters) {
             Text(
                 searchResultCount(hits.size, state.total),
-                inset.padding(top = Space.s, bottom = Space.xs),
+                inset.padding(top = Space.s, bottom = Space.xs).semantics { liveRegion = LiveRegionMode.Polite },
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -182,15 +186,23 @@ internal fun SearchPage(state: SearchState, notice: String?, enabled: Boolean, a
 @Composable
 private fun SearchBar(query: String, enabled: Boolean, focus: FocusRequester, actions: SearchActions) {
     val searchCd = stringResource(R.string.search_vault_cd)
+    val keyboard = LocalSoftwareKeyboardController.current
     val fieldState = rememberTextFieldState(initialText = query)
+    var lastTyped by remember { mutableStateOf(query) }
     val latestQuery by rememberUpdatedState(query)
     val latestActions by rememberUpdatedState(actions)
     LaunchedEffect(query) {
-        if (fieldState.text.toString() != query) fieldState.setTextAndPlaceCursorAtEnd(query)
+        if (query != lastTyped && fieldState.text.toString() != query) {
+            lastTyped = query
+            fieldState.setTextAndPlaceCursorAtEnd(query)
+        }
     }
     LaunchedEffect(fieldState) {
         snapshotFlow { fieldState.text.toString() }.collect { text ->
-            if (text != latestQuery) latestActions.type(text)
+            if (text != latestQuery) {
+                lastTyped = text
+                latestActions.type(text)
+            }
         }
     }
     Row(
@@ -235,6 +247,7 @@ private fun SearchBar(query: String, enabled: Boolean, focus: FocusRequester, ac
                         textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        onKeyboardAction = { keyboard?.hide() },
                     )
                 }
                 if (query.isNotEmpty()) {
@@ -378,7 +391,7 @@ private fun SearchHitContent(hit: SearchHit) {
                     )
                 }
             }
-            val meta = listOfNotNull(hit.project, hit.path.replace("/", " / ")).joinToString(" · ")
+            val meta = listOfNotNull(hit.kind.label, hit.project, hit.path.replace("/", " / ")).joinToString(" · ")
             Text(
                 meta,
                 style = MaterialTheme.typography.bodySmall,

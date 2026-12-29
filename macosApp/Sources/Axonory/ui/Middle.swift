@@ -115,7 +115,7 @@ struct Middle: View {
                 if editor.session.store != nil {
                     Button("Search", systemImage: "magnifyingglass") { editor.search.open() }
                         .help("Search Vault (⌘K)")
-                        .disabled(editor.inbox.typing)
+                        .disabled(editor.inbox.typing || editor.asking || editor.busy)
                 }
                 if editor.session.working {
                     Menu("Create", systemImage: "plus") {

@@ -140,9 +140,10 @@ internal class SearchCache(private val files: RowFiles) {
             active[row.id] = row.hash
             if (docs[row.id]?.hash == row.hash) indexed++
         }
-        if (terms.isEmpty()) return BodyMatches(emptySet(), indexed, rows.size)
+        val bodyTerms = terms.flatMap(::indexTokens).distinct()
+        if (bodyTerms.isEmpty() && partial.isEmpty()) return BodyMatches(emptySet(), indexed, rows.size)
 
-        val matched = intersectTerms(terms, active)
+        val matched = if (bodyTerms.isNotEmpty()) intersectTerms(bodyTerms, active) else HashSet()
         addPartialMatches(matched, partial, active)
         return BodyMatches(matched, indexed, rows.size)
     }
@@ -169,7 +170,9 @@ internal class SearchCache(private val files: RowFiles) {
             if (id in matched) continue
             val expectedHash = active[id] ?: continue
             val doc = docs[id] ?: continue
-            if (doc.hash == expectedHash && missing.all { m -> doc.tokens.any { it.startsWith(m) || m in it } }) {
+            val needed = missing.flatMap(::indexTokens).distinct()
+            if (needed.isEmpty()) continue
+            if (doc.hash == expectedHash && needed.all { m -> doc.tokens.any { it.startsWith(m) } }) {
                 matched += id
             }
         }
@@ -247,6 +250,7 @@ internal class SearchCache(private val files: RowFiles) {
     }
 
     fun trim(index: Index) {
+        remind()
         val active = index.entries.filter { it.kind == "md" }.mapTo(HashSet()) { it.id }
         val toRemove = docs.keys.filter { it !in active }
         var evicted = false

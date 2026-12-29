@@ -9,34 +9,32 @@ typealias SearchHeld = StoreHolder<any SearchIntent, SearchState, any SearchLabe
     private let session: Session
     private let writer: Writer
     @ObservationIgnored private var held: SearchHeld!
-    @ObservationIgnored private var lastHits: [SearchHit] = []
-    @ObservationIgnored private var cachedProjects: [String] = []
-    @ObservationIgnored private var cachedState: SearchState?
 
+    private(set) var hits: [SearchHit] = []
+    private(set) var projects: [String] = []
     var selectedId: String?
     var notice: String?
 
     init(_ session: Session) {
         (self.session, writer) = (session, session.writer)
-        held = SearchHeld(SearchStore(window: session.window)) { [weak self] label in
-            self?.handle(label)
-        }
-        syncSelection()
+        held = SearchHeld(
+            SearchStore(window: session.window),
+            { [weak self] label in self?.handle(label) },
+            onState: { [weak self] next in self?.apply(next) }
+        )
+        apply(held.state)
     }
 
     func end() { held.close() }
 
-    private func refreshCache() {
-        let current = held.state
-        if let cachedState, cachedState === current { return }
-        cachedState = current
-        lastHits = current.hits
-        cachedProjects = current.projects
+    private func apply(_ current: SearchState) {
+        hits = current.hits
+        projects = current.projects
         syncSelection()
     }
 
     private func syncSelection() {
-        let items = lastHits
+        let items = hits
         if let selectedId, items.contains(where: { $0.version.noteId == selectedId }) { return }
         selectedId = items.first?.version.noteId
     }
@@ -55,16 +53,6 @@ typealias SearchHeld = StoreHolder<any SearchIntent, SearchState, any SearchLabe
     var contextProject: String? { held.state.contextProject }
     var hasFilters: Bool { held.state.hasFilters }
 
-    var hits: [SearchHit] {
-        refreshCache()
-        return lastHits
-    }
-
-    var projects: [String] {
-        refreshCache()
-        return cachedProjects
-    }
-
     func open() {
         notice = nil
         held.send(SearchIntentOpen.shared)
@@ -82,37 +70,31 @@ typealias SearchHeld = StoreHolder<any SearchIntent, SearchState, any SearchLabe
     func type(_ text: String) {
         notice = nil
         held.send(SearchIntentType(text: text))
-        refreshCache()
     }
 
     func setKind(_ kind: SearchKind?) {
         notice = nil
         held.send(SearchIntentKind(kind: kind))
-        refreshCache()
     }
 
     func setProject(_ project: String?) {
         notice = nil
         held.send(SearchIntentProject(project: project))
-        refreshCache()
     }
 
     func setOpenOnly(_ enabled: Bool) {
         notice = nil
         held.send(SearchIntentOpenOnly(enabled: enabled))
-        refreshCache()
     }
 
     func setSort(_ sort: SearchSort) {
         notice = nil
         held.send(SearchIntentSort(sort: sort))
-        refreshCache()
     }
 
     func clear() {
         notice = nil
         held.send(SearchIntentClear.shared)
-        refreshCache()
     }
 
     func moveSelection(_ delta: Int) {
@@ -143,7 +125,6 @@ typealias SearchHeld = StoreHolder<any SearchIntent, SearchState, any SearchLabe
         case let stale as SearchLabelStale:
             let message = TextsKt.searchStale(path: stale.path)
             notice = message
-            refreshCache()
             writer.announce(message)
         case is SearchLabelOpened:
             notice = nil

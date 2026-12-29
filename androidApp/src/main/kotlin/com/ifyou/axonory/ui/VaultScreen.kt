@@ -88,11 +88,13 @@ internal fun buildBackStack(
     reviewEntryId: String? = null,
     openNote: ScreenKey.NoteEditor? = null,
     returnFrom: Place? = null,
+    usesOriginBack: Boolean = returnFrom != null && sourceFile == null,
 ): List<ScreenKey> = buildList {
     add(ScreenKey.Home)
     if (active == ScreenKey.Home) return@buildList
-    if (trail.isEmpty() && sourceFile == null && returnFrom != null && active.canReturnToOrigin()) {
-        addReturnLayer(returnFrom, active)
+    val origin = returnFrom?.takeIf { trail.isEmpty() && usesOriginBack && active.canReturnToOrigin() }
+    if (origin != null) {
+        addReturnLayer(origin, active)
     } else if (active !is ScreenKey.Project) {
         if (sourceFile != null) {
             add(sourceFile)
@@ -102,30 +104,27 @@ internal fun buildBackStack(
         addAll(trail)
         if (taskCard != null && active !is ScreenKey.TaskCard) add(taskCard)
     }
-    if (reviewEntryId != null && active !is ScreenKey.Review && active != ScreenKey.Search) {
+    if (reviewEntryId != null && active !is ScreenKey.Review) {
         add(ScreenKey.Review(reviewEntryId))
     }
-    if (openNote != null && active !is ScreenKey.NoteEditor && active != ScreenKey.Search) {
+    if (openNote != null && active !is ScreenKey.NoteEditor) {
         add(openNote)
     }
     add(active)
 }
 
-private fun ScreenKey.canReturnToOrigin() = this is ScreenKey.TaskCard || this is ScreenKey.Project || this is ScreenKey.NoteEditor
+private fun ScreenKey.canReturnToOrigin() =
+    this is ScreenKey.TaskCard || this is ScreenKey.Project || this is ScreenKey.NoteEditor || this is ScreenKey.Review
 
 private fun MutableList<ScreenKey>.addReturnLayer(returnFrom: Place, active: ScreenKey) {
     val originProject = returnFrom.project
     val originCard = returnFrom.card
-    val originPick = returnFrom.pick
     when {
-        returnFrom.route is Route.Folder && originPick is Pick.Note -> {
-            val key = ScreenKey.NoteEditor(originPick.path, 0)
-            if (key != active) add(key)
-        }
+        returnFrom.route is Route.Folder -> Unit
 
         originProject != null && active !is ScreenKey.Project -> {
             add(ScreenKey.Project(originProject))
-            if (originCard != null && active !is ScreenKey.TaskCard) {
+            if (originCard != null && !returnFrom.opensText && active !is ScreenKey.TaskCard) {
                 add(ScreenKey.TaskCard(originProject, originCard))
             }
         }
@@ -295,24 +294,29 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
             // Place.back returns directly to the file when its task card was opened from Files.
             val origin = root?.from
             val rootCard = cards.firstOrNull() ?: taskCard
+            val taskPath = editor.session.task?.path
             val sourceFile = if (rootCard != null && origin?.route is Route.Folder) {
-                (origin.pick as? Pick.Note)?.let { ScreenKey.NoteEditor(it.path, editor.notes.opened + 1) }
+                (origin.pick as? Pick.Note)?.takeIf { cards.isNotEmpty() || (taskPath != null && it.path == taskPath) }
+                    ?.let { ScreenKey.NoteEditor(it.path, editor.notes.opened + 1) }
             } else {
                 null
             }
-            val rawBackStack = remember(projectOpen, projectName, taskCard, active, sourceFile, cards, entry, openNote, origin) {
-                buildBackStack(
-                    projectOpen,
-                    projectName,
-                    active,
-                    taskCard,
-                    sourceFile,
-                    cards,
-                    reviewEntryId = entry,
-                    openNote = openNote,
-                    returnFrom = origin,
-                )
-            }
+            val usesOriginBack = origin != null && sourceFile == null && place?.route !is Route.Folder
+            val rawBackStack =
+                remember(projectOpen, projectName, taskCard, active, sourceFile, cards, entry, openNote, origin, usesOriginBack) {
+                    buildBackStack(
+                        projectOpen,
+                        projectName,
+                        active,
+                        taskCard,
+                        sourceFile,
+                        cards,
+                        reviewEntryId = entry,
+                        openNote = openNote,
+                        returnFrom = origin,
+                        usesOriginBack = usesOriginBack,
+                    )
+                }
             var pendingPopFrom by remember { mutableStateOf<List<ScreenKey>?>(null) }
             val optimisticPop = pendingPopFrom != null && pendingPopFrom == rawBackStack && editor.busy
             SideEffect {

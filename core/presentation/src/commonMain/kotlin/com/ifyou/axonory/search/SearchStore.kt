@@ -197,13 +197,17 @@ private class SearchSteps(window: com.ifyou.axonory.window.WindowSteps) :
         window.desk.aside(
             safely({
                 if (ticket != generation) return@safely null
-                val scenarios = services.scenarios
-                if (scenarios == null) {
-                    demoSearch(services.vault.notes, query, recentSnapshot) to emptyList<String>()
-                } else {
-                    val answer = scenarios.search(query, recentSnapshot, context)
-                    val projects = scenarios.glance(null).board?.projects ?: fallbackProjects
-                    answer to projects
+                try {
+                    val scenarios = services.scenarios
+                    if (scenarios == null) {
+                        demoSearch(services.vault.notes, query, recentSnapshot) to emptyList<String>()
+                    } else {
+                        val answer = scenarios.search(query, recentSnapshot, context)
+                        val projects = scenarios.projects().ifEmpty { fallbackProjects }
+                        answer to projects
+                    }
+                } catch (_: Exception) {
+                    SearchAnswer(emptyList(), 0, partial = true, indexed = 0, count = 0) to fallbackProjects
                 }
             }) { outcome ->
                 if (outcome == null || window.services !== services || ticket != generation) return@safely
@@ -241,11 +245,8 @@ private class SearchSteps(window: com.ifyou.axonory.window.WindowSteps) :
                         destinationFor(result.note, window.now, origin, columns)
                     } else {
                         val path = checkNotNull(result.demoPath)
-                        Place(
-                            Route.Folder(Paths.parent(path)),
-                            Pick.Note(path),
-                            from = returnFrom(origin, Route.Folder(Paths.parent(path)), columns),
-                        )
+                        val raw = Place(Route.Folder(Paths.parent(path)), Pick.Note(path))
+                        raw.copy(from = returnFrom(origin, raw, columns))
                     }
                     dispatch(SearchMessage.Closed)
                     publish(SearchLabel.Opened)
@@ -283,23 +284,23 @@ private class SearchSteps(window: com.ifyou.axonory.window.WindowSteps) :
                 VerifyOutcome.Found(demoPath = doc.id.path)
             }
         }
-        val glanced = scenarios.glance(null)
-        var fresh = glanced.board?.note(hit.version.noteId)
-        if (fresh != null) {
-            val doc = runCatching { notes.read(fresh.path).checked().document }.getOrNull()
-            if (doc == null || doc.missing) {
-                fresh = scenarios.glance(null).board?.note(hit.version.noteId)
-                if (doc == null || doc.missing) fresh = null
-            } else if (doc.version != fresh.version) {
-                fresh = scenarios.glance(null).board?.note(hit.version.noteId) ?: fresh
-            }
+        val verified = scenarios.verify(hit.version.noteId)
+        if (verified != null) return VerifyOutcome.Found(note = verified)
+
+        val existing = scenarios.note(hit.version.noteId)
+        if (existing != null && scenarios.drafts()?.contains(hit.version.noteId) == true) {
+            return VerifyOutcome.Found(note = existing)
         }
-        if (fresh == null) {
-            val answer = scenarios.search(query, recentIds, context)
-            val projects = scenarios.glance(null).board?.projects.orEmpty()
-            return VerifyOutcome.Missing(answer to projects)
+
+        val refreshed = scenarios.search(query, recentIds, context)
+        val filteredHits = refreshed.hits.filterNot { it.version.noteId == hit.version.noteId }
+        val removed = refreshed.hits.size - filteredHits.size
+        val cleaned = if (removed > 0) {
+            refreshed.copy(hits = filteredHits, total = (refreshed.total - removed).coerceAtLeast(0))
+        } else {
+            refreshed
         }
-        return VerifyOutcome.Found(note = fresh)
+        return VerifyOutcome.Missing(cleaned to scenarios.projects())
     }
 }
 
@@ -314,12 +315,12 @@ private fun destinationFor(note: KnowledgeNote, state: WindowState, origin: Plac
         note.plain && project == null -> Place(Route.Loose, Pick.Card(id), source = true)
         else -> Place(Route.Folder(Paths.parent(note.path)), Pick.Note(note.path))
     }
-    return raw.copy(from = returnFrom(origin, raw.route, columns))
+    return raw.copy(from = returnFrom(origin, raw, columns))
 }
 
-private fun returnFrom(origin: Place?, targetRoute: Route, columns: Boolean): Place? {
+private fun returnFrom(origin: Place?, target: Place, columns: Boolean): Place? {
     if (columns || origin == null) return null
-    if (origin.route == targetRoute && origin.pick == null) return null
+    if (origin.route == target.route && origin.pick == target.pick) return origin.from
     return trimFrom(origin, MAX_FROM_DEPTH)
 }
 

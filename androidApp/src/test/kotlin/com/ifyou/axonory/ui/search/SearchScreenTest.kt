@@ -167,4 +167,50 @@ class SearchScreenTest {
         findField.assertDoesNotExist()
         textField.performKeyInput { pressKey(Key.Enter) }
     }
+
+    @Test fun closingFindAfterDeletingTextClampsSelectionSafely() {
+        openExample()
+        rule.onNodeWithContentDescription("Search vault").performClick()
+        settle()
+        val searchField = rule.onNode(hasContentDescription("Search vault") and hasSetTextAction())
+        searchField.performTextInput("cedar")
+        settle()
+        rule.onNode(hasText("Plant cedar") and hasClickAction()).performClick()
+        settle()
+        rule.runOnIdle { editor.navigator.openFile() }
+        settle()
+
+        val textField = rule.onNode(hasContentDescription("Note text"))
+        textField.performTextInput("\nуникальноеслово")
+        settle()
+        rule.onNodeWithContentDescription("Find in note").performClick()
+        rule.waitForIdle()
+        rule.onNode(hasContentDescription("Find in note") and hasSetTextAction()).performTextInput("уникальноеслово")
+        rule.waitForIdle()
+        rule.onNodeWithText("1 / 1").assertIsDisplayed()
+
+        // Shrink the note buffer directly before closing Find so the cached match range exceeds length.
+        rule.runOnIdle { editor.notes.textState.edit { replace(0, length, "x") } }
+        rule.onNodeWithContentDescription("Close find").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("1 / 1").assertDoesNotExist()
+    }
+
+    @Test fun openFileFromTaskOpenedViaSearchFromFolderOpensTaskFile() {
+        openExample()
+        rule.runOnIdle { editor.navigator.browse("") }
+        settle()
+        rule.onNodeWithContentDescription("Search vault").performClick()
+        settle()
+        val searchField = rule.onNode(hasContentDescription("Search vault") and hasSetTextAction())
+        searchField.performTextInput("cedar")
+        settle()
+        rule.onNode(hasText("Plant cedar") and hasClickAction()).performClick()
+        settle()
+        assertEquals("Plant cedar", editor.session.task?.title)
+
+        rule.runOnIdle { editor.navigator.openFile() }
+        settle()
+        assertEquals("Forest/Plan.md", editor.notes.document?.id?.path)
+    }
 }

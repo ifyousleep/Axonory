@@ -18,9 +18,14 @@ import VaultCore
     let host = NSHostingController(rootView: Shell(editor: editor))
     host.sceneBridgingOptions = .all
     let stage = NSWindow(contentViewController: host)
+    stage.isReleasedWhenClosed = false
     stage.setContentSize(NSSize(width: 780, height: 520))
     stage.makeKeyAndOrderFront(nil)
-    defer { stage.orderOut(nil) }
+    defer {
+        stage.orderOut(nil)
+        stage.contentViewController = nil
+        stage.close()
+    }
 
     let settings = editor.session.backlog!.settings
     precondition(!settings.expanded && editor.session.backlog!.rows.count == 3)

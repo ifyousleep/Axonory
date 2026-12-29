@@ -160,6 +160,8 @@ enum VaultFiles {
             // It has the words of the notes and can be made again. Drafts exist nowhere else.
             try? FileManager.default.removeItem(
                 at: folderDrafts().appendingPathComponent(loss.id).appendingPathComponent(VaultFolder.shared.COPY))
+            try? FileManager.default.removeItem(
+                at: folderDrafts().appendingPathComponent(loss.id).appendingPathComponent(VaultFolder.shared.SEARCH))
         }
         return try ids()
     }

@@ -30,9 +30,14 @@ import VaultCore
     let shell = NSHostingController(rootView: Shell(editor: editor))
     shell.sceneBridgingOptions = .all
     let stage = NSWindow(contentViewController: shell)
+    stage.isReleasedWhenClosed = false
     stage.setContentSize(NSSize(width: 1100, height: 520))
     stage.makeKeyAndOrderFront(nil)
-    defer { stage.orderOut(nil) }
+    defer {
+        stage.orderOut(nil)
+        stage.contentViewController = nil
+        stage.close()
+    }
     editor.navigator.go(plan, focus: nil)
     rest(editor)
 

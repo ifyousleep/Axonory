@@ -104,12 +104,17 @@ internal class Checks(private val window: WindowSteps) {
         override fun read(go: Go): Then? {
             val active = services
             val scenarios = active?.scenarios ?: return Then(null) { searchIndexed = true }
-            val finished = runCatching { scenarios.indexSearch { _, _ -> go.on() } }.getOrDefault(false)
-            if (!finished) return null
+            var preempted = false
+            val finished = runCatching {
+                scenarios.indexSearch { _, _ -> go.on().also { if (!it) preempted = true } }
+            }.getOrDefault(false)
+            if (preempted) return null
             return Then(null) {
                 if (window.services !== active) return@Then
-                searchIndexed = true
-                window.notifyIndexed()
+                if (finished) {
+                    searchIndexed = true
+                    window.notifyIndexed()
+                }
             }
         }
     }

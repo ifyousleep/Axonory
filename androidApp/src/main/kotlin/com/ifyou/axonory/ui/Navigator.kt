@@ -53,7 +53,11 @@ internal class Navigator(private val session: Session, private val notes: NoteCo
     }
 
     /** The text behind the open card or entry. A card that was opened from its file returns there. */
-    fun openFile() = if (session.place?.from?.pick is Pick.Note) back() else session.send(WindowIntent.Flip)
+    fun openFile() {
+        val taskPath = session.task?.path
+        val fromPath = (session.place?.from?.pick as? Pick.Note)?.path
+        if (taskPath != null && fromPath == taskPath) back() else session.send(WindowIntent.Flip)
+    }
 
     /** Where a link in the text of the open card leads. */
     fun follow(link: MarkdownLink) = session.send(WindowIntent.Follow(link))

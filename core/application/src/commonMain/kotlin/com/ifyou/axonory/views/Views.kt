@@ -405,6 +405,16 @@ class BoardController(private val store: NoteStore) {
     /** Incrementally fills the derived body search index in cancellable chunks. */
     fun indexSearch(watch: (done: Int, total: Int) -> Boolean): Boolean = store.indexBodies(watch)
 
+    /** Project names for the current index without allocating a full [Backlog]. */
+    fun projects(): List<String> {
+        val index = workspace.index ?: return overview?.projects.orEmpty()
+        return overview?.takeIf { it.index === index }?.projects
+            ?: index.query().filter { it.inboxPreview == null }.mapNotNull { it.project }.distinct().sorted()
+    }
+
+    /** Current indexed note for [noteId], without re-reading files or allocating a [Backlog]. */
+    fun note(noteId: String): KnowledgeNote? = workspace.index?.get(noteId)
+
     /** Refreshes the workspace and returns the note only if its current file version is still held on disk. */
     fun verify(noteId: String): KnowledgeNote? {
         if (workspace.refresh() != Status.OK) return null
