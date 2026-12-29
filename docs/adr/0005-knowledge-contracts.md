@@ -6,11 +6,11 @@ Accepted on 2026-12-28.
 
 Markdown files with YAML properties are the only source of truth. Search, backlinks, attachments, boards, a calendar, custom fields, AI tools and synchronization will all read the same files. They need one answer to the same questions: what a note is, where a link leads, what a property means and what may be thrown away.
 
-This record fixes these answers. Each section says what works today and what is only agreed. The initial decision distinguishes implemented contracts from deferred work. This status table and section 5 reflect the global search implementation merged in PR #19 on 2026-12-29.
+This record fixes these answers. Each section says what works today and what is only agreed. The initial decision distinguishes implemented contracts from deferred work. This status table and section 5 reflect global search (PR #19); section 2 also reflects formatted note reading (PR #21), both merged on 2026-12-29.
 
 | Part | Works now | Agreed, not built |
 | --- | --- | --- |
-| Identity, links, rename with links | Core and tests | Window, notice and undo button |
+| Identity, links, rename with links | Core, tests and following links in task cards and note pages | UI for the rename-with-links plan and undo |
 | Properties | Reading, patching, unknown keys | Custom statuses, dates as a type |
 | Link index, views and search | Link/view computations in memory, pages; local metadata and full-text search in both apps | A graph, relative filters |
 | Attachments | Registry rows, links, backlinks | Import from the app, deletion, preview, streaming |
@@ -46,7 +46,7 @@ The ID is not written into the file. A copied file would bring a second note wit
 
 ### Following a link
 
-Links can be followed in the description of a task card and on the page of a note. In the editor they stay text.
+Links can be followed in the description of a task card and on a formatted note page. In the editor they stay source text. Reading and source highlighting share the same Markdown reader, and source/display offset maps keep the reading position when the user switches modes. Reading does not write the file; draft text is used when present. Live Preview is deferred.
 
 - `textLinks` finds the links for the index and for the page alike, and `LinkIndex` is the only one that resolves them. The ways are worked out together with the text of the card, on the worker. A tap reads nothing and writes nothing.
 - **One note** opens where its list has it: a task as a card, a note as a page or in the editor, an entry in triage. A note that no list has opens in its folder. The demo has no lists, so its links are resolved by the paths of its files.
