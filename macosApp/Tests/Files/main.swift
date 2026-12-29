@@ -431,7 +431,7 @@ func folderVault() throws {
 
 /// The same steps as in the tests of the core and of Android.
 func discoverMarkdown() throws {
-    let drafts = root.appendingPathComponent("discovery-drafts")
+    let drafts = root.appendingPathComponent("discovery-app/Folders")
     let (vault, home, _) = try FolderFiles.create(at: root.appendingPathComponent("Survey"), drafts: drafts)
     let note = home.appendingPathComponent("Новая.MD")
     let bytes = Data((prefix + "🌱").utf8)
