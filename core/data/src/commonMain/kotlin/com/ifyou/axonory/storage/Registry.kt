@@ -131,8 +131,8 @@ internal class Registry(private val files: WorkingFiles, kind: String) {
     private fun sealed(body: String) = files.digest(body) + "\n" + body
     private fun opened(text: String) = text.substringAfter('\n').also { require(text.substringBefore('\n') == files.digest(it)) }
 
-    private fun readBase(): Base {
-        val text = requireNotNull(files.get(VaultFolder.INDEX))
+    private fun readBase(survey: FolderSurvey?): Base {
+        val text = requireNotNull(readFile(VaultFolder.INDEX, survey))
         val lines = opened(text).split('\n')
         require(lines.first().substringBeforeLast('\t') == title)
         val rows = LinkedHashMap<String, Entry>(lines.size * 2)
@@ -140,15 +140,17 @@ internal class Registry(private val files: WorkingFiles, kind: String) {
         return Base(lines.first().substringAfterLast('\t').toInt(), text.substringBefore('\n'), rows)
     }
 
+    private fun readFile(name: String, survey: FolderSurvey?) = if (survey == null) files.get(name) else survey.inspect(name).text
+
     /** The log is read every time, so a change by somebody else is noticed. The index only when the log asks for it. */
-    fun read(check: (Index) -> Unit): Index {
-        val text = requireNotNull(files.get(VaultFolder.LOG))
+    fun read(survey: FolderSurvey? = null, check: (Index) -> Unit): Index {
+        val text = requireNotNull(readFile(VaultFolder.LOG, survey))
         if (text == snapshot) state?.let { return it }
         val lines = opened(text).split('\n')
         val head = lines[0].split('\t')
         require(head.size == 5 && lines[0].startsWith("$title\t"))
         val number = head[3].toInt()
-        val from = base?.takeIf { it.number == number && it.digest == head[4] } ?: readBase()
+        val from = base?.takeIf { it.number == number && it.digest == head[4] } ?: readBase(survey)
         // The index is renewed only between two steps, so such a log has no intent.
         val index = if (number == from.number - 1 && lines[1].isEmpty()) {
             Index(from.rows.values.toList())

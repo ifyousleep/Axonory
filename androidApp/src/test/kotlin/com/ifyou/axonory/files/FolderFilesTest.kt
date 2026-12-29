@@ -26,9 +26,10 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
+import kotlin.time.measureTimedValue
 
 /** Behaves like the storage provider of the system: never overwrites, renames to a free name. */
-private class DiskDocs(private val base: File) : Docs {
+internal class DiskDocs(private val base: File) : Docs {
     var budget = Int.MAX_VALUE
     var before: (String) -> Unit = {}
     private fun file(key: String) = base.resolve(key)
@@ -670,5 +671,53 @@ class FolderFilesTest {
         assertTrue(opened.vault.store.keepThoughtDraft(null))
         assertEquals(null, opened.vault.store.thoughtDraft())
         assertFalse(drafts.resolve(opened.vault.identity).resolve("thought.draft").exists())
+    }
+
+    @Test fun interruptedDiscoveryOnlyWritesTheRegistry() {
+        base.resolve("Документы").mkdir()
+        for (limit in 0..15) {
+            val opened = folders().create("Notes$limit")
+            val root = opened.link.key
+            val note = base.resolve("$root/new.md")
+            val original = "\uFEFF# Garden\r\n".encodeToByteArray()
+            note.writeBytes(original)
+            val before = tree()
+            val offer = opened.vault.discover { true }!!
+            assertEquals(before, tree())
+            docs.budget = limit
+            offer.accept()
+            docs.budget = Int.MAX_VALUE
+            val again = folders(root).open().vault
+            // The normal open reads the registry and recovers a torn SAF log first.
+            assertEquals(Status.OK, again.list("").status)
+            again.discover { true }?.accept()
+            assertEquals("new.md", again.list("").items.single().name)
+            assertEquals(1, again.contents()!!.notes)
+            assertArrayEquals(original, note.readBytes())
+        }
+    }
+
+    @Test fun discoverLargeFolderOnDisk() {
+        base.resolve("Документы").mkdir()
+        val opened = folders().create("Notes")
+        val dir = base.resolve(opened.link.key)
+        repeat(5000) { dir.resolve("old-$it.md").writeText("# $it") }
+        val vault = opened.vault
+        assertEquals(Status.OK, vault.discover { true }!!.accept().status)
+        repeat(1201) { dir.resolve("new-$it.md").writeText("# New $it") }
+        docs.resetCounts()
+        val (offer, elapsed) = measureTimedValue { vault.discover { true }!! }
+        assertEquals(1, docs.count("children"))
+        assertEquals(1201, docs.reads.get())
+        assertEquals(1201, offer.count)
+        val (result, added) = measureTimedValue { offer.accept() }
+        assertEquals(Status.OK, result.status)
+        docs.resetCounts()
+        val (empty, repeated) = measureTimedValue { vault.discover { true } }
+        assertEquals(null, empty)
+        assertEquals(0, docs.reads.get())
+        assertEquals(1, docs.count("children"))
+        assertEquals(6201, vault.contents()!!.notes)
+        println("DiskDocs 5000 + 1201: $elapsed, accept $added, unchanged $repeated")
     }
 }

@@ -69,6 +69,8 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
 
         is WindowIntent.Look -> checks.look(intent.returned)
 
+        is WindowIntent.DecideFiles -> checks.decide(intent)
+
         WindowIntent.Stop -> checks.stop()
 
         WindowIntent.Resume -> checks.resume()

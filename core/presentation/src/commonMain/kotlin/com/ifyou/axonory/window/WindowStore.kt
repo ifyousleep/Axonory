@@ -60,6 +60,7 @@ sealed interface WindowIntent {
 
     /** Looks for edits from outside. Returned: the user may have been in another app. */
     class Look(val returned: Boolean) : WindowIntent
+    class DecideFiles(val offer: FileOffer, val add: Boolean) : WindowIntent
     data object Stop : WindowIntent
     data object Resume : WindowIntent
 

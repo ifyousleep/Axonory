@@ -26,6 +26,7 @@ internal sealed interface Seen {
 
     class Listed(val files: Listing) : Seen
 
+    class Offered(val offer: FileOffer?) : Seen
     class Progress(val reading: Reading?) : Seen
 
     class Expanded(val folder: String, val open: Boolean) : Seen

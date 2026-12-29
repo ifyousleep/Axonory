@@ -8,6 +8,7 @@ import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.views.MarkdownLink
 import com.ifyou.axonory.window.Altered
 import com.ifyou.axonory.window.Area
+import com.ifyou.axonory.window.FileOffer
 import com.ifyou.axonory.window.Pick
 import com.ifyou.axonory.window.Place
 import com.ifyou.axonory.window.Relocated
@@ -99,6 +100,7 @@ internal class Navigator(private val session: Session, private val notes: NoteCo
     }
 
     /** Looks for edits from outside after the user may have been in another app. */
+    fun decideFiles(offer: FileOffer, add: Boolean) = session.send(WindowIntent.DecideFiles(offer, add))
     fun look() = session.send(WindowIntent.Look(returned = true))
     fun stop() = session.send(WindowIntent.Stop)
     fun resume() = session.send(WindowIntent.Resume)
