@@ -14,7 +14,7 @@ Axonory is currently in active early development (`0.1.x`). No first release has
 
 Please **do not** open a public GitHub issue for security vulnerabilities.
 
-The intended channel is private vulnerability reporting through **GitHub Security Advisories** (`Security` → `Report a vulnerability`). This feature is not currently enabled. Do not include sensitive details in a public issue; a working private reporting channel is required before the first release. When submitting a private report, include:
+Report vulnerabilities privately through **GitHub Security Advisories** (`Security` → [Report a vulnerability](https://github.com/ifyousleep/Axonory/security/advisories/new)). Private vulnerability reporting is enabled for this repository. When submitting a private report, include:
 
 1. A clear description of the issue and affected platform (`core`, `androidApp`, or `macosApp`).
 2. Minimal steps to reproduce or a proof of concept.
