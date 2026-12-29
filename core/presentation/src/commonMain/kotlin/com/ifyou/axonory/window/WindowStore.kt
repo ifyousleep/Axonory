@@ -108,6 +108,9 @@ class WindowStore private constructor(internal val steps: WindowSteps, columns: 
     val vault: Browser? get() = steps.services?.vault
     fun around(document: Document): Around? = steps.note.around(document)
 
+    /** For a text that the platform itself has read again, with its header or without it. */
+    fun fitting(): Fitting = steps.fitting()
+
     /** Persists or clears the unsent capture draft on the writer queue during synchronous shutdown or vault switch. */
     fun keepThought(text: String?): Boolean = runCatching { steps.services?.scenarios?.keepThoughtDraft(text) ?: true }.getOrDefault(false)
 }

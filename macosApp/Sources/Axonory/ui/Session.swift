@@ -52,6 +52,8 @@ import VaultCore
     /// Where the cards on this way were left. The last one is the open card.
     @ObservationIgnored private var offsets = [ScrollOffset()]
     var offset: ScrollOffset { offsets[depth] }
+    /// The text of the card was edited a moment ago, so it is read where the editor was left.
+    @ObservationIgnored private(set) var edited = false
     /// Nil until the trash is opened, and when it cannot be read.
     private(set) var trash: [Trashed]?
     /// Notes with unsaved text by their ids, as of the last step, and those of them that the lists know.
@@ -151,6 +153,7 @@ import VaultCore
         if kept == before.count && (cards.count > before.count || next?.source == true) {
             offset.leave()
         }
+        edited = kept == before.count && kept == cards.count && old?.source == true && next?.source != true
         offsets = Array(offsets.prefix(kept))
         while offsets.count < max(cards.count, 1) { offsets.append(ScrollOffset()) }
         if depth != offsets.count - 1 { depth = offsets.count - 1 }

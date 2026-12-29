@@ -3,11 +3,13 @@ import VaultCore
 
 /// The keyboard and VoiceOver follow the user through menus and lists.
 @MainActor func keyboardScenario() throws {
-    // The switch above the card is clicked while a menu of the card has the keyboard. The window must live through it.
+    // The switch between reading and editing is clicked while a menu of the card has the keyboard. The window must live through it.
     @MainActor func all<T: NSView>(_ type: T.Type, in view: NSView) -> [T] {
         (view as? T).map { [$0] } ?? view.subviews.flatMap { all(type, in: $0) }
     }
-    let watchdog = DispatchWorkItem { fatalError("The window has frozen") }
+    // It runs away from the main thread, so it must not belong to the main actor.
+    let frozen: @Sendable () -> Void = { fatalError("The window has frozen") }
+    let watchdog = DispatchWorkItem(block: frozen)
     DispatchQueue.global().asyncAfter(deadline: .now() + 20, execute: watchdog)
     editor = start()
     editor.vaults.select(.sample)
@@ -25,7 +27,7 @@ import VaultCore
         var control: NSSegmentedControl?
         spin {
             control = all(NSSegmentedControl.self, in: stage.contentView!.superview!).first {
-                $0.segmentCount == 2 && $0.label(forSegment: 1) == "Source"
+                $0.segmentCount == 2 && $0.label(forSegment: 1) == "Editing"
             }
             return control?.isEnabled == true
         }
@@ -40,9 +42,13 @@ import VaultCore
         }
         let menu = all(PopUp.Button.self, in: stage.contentView!)[index % 2]
         precondition(stage.makeFirstResponder(menu) && stage.firstResponder === menu)
+        // The keyboard goes on in the text, and the properties stay above it.
         flip(to: 1)
         precondition(editor.writer.doc != nil)
+        spin { PlainText.typing && PlainText.note?.isEditable == true }
+        precondition(menu.window === stage)
         flip(to: 0)
+        spin { PlainText.typing && PlainText.note is PageText.Field }
     }
 
     // A command disables the menus for a moment. The keyboard must come back to the same menu, not go to the sidebar.

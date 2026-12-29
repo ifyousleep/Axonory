@@ -49,6 +49,8 @@ internal class Links(private val window: WindowSteps) {
     }
 
     private fun land(card: Details, heading: String?) {
+        // The card says itself that only the editor shows such a text.
+        if (card.tooLong) return
         // A page has its title in the text.
         val title = if (card === window.now.page) null else window.now.board?.note(card.id)?.title
         val block = if (heading == null) 0 else section(markdown(card.text), title, heading)

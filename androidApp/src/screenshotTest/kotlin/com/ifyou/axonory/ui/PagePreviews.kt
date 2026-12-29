@@ -32,6 +32,7 @@ import com.ifyou.axonory.inbox.Review
 import com.ifyou.axonory.inbox.Thought
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.knowledge.TaskStatus
+import com.ifyou.axonory.presentation.markdown
 import com.ifyou.axonory.search.MatchSource
 import com.ifyou.axonory.search.SearchHit
 import com.ifyou.axonory.search.SearchKind
@@ -41,13 +42,14 @@ import com.ifyou.axonory.texts.filedText
 import com.ifyou.axonory.trash.Removing
 import com.ifyou.axonory.ui.common.Banner
 import com.ifyou.axonory.ui.common.EmptyState
-import com.ifyou.axonory.ui.common.MarkdownText
+import com.ifyou.axonory.ui.common.MarkdownPart
 import com.ifyou.axonory.ui.common.PageTitle
 import com.ifyou.axonory.ui.common.PriorityBadge
 import com.ifyou.axonory.ui.common.ScreenTopBar
 import com.ifyou.axonory.ui.common.StatusPill
 import com.ifyou.axonory.ui.common.TextLinks
 import com.ifyou.axonory.ui.common.Tone
+import com.ifyou.axonory.ui.common.gapBefore
 import com.ifyou.axonory.ui.common.inset
 import com.ifyou.axonory.ui.drafts.UnsavedNotice
 import com.ifyou.axonory.ui.forms.CreationPage
@@ -59,6 +61,7 @@ import com.ifyou.axonory.ui.inbox.FiledSnackbar
 import com.ifyou.axonory.ui.inbox.ReviewActions
 import com.ifyou.axonory.ui.inbox.ReviewPage
 import com.ifyou.axonory.ui.inbox.ReviewState
+import com.ifyou.axonory.ui.notes.CardFrame
 import com.ifyou.axonory.ui.notes.FolderActions
 import com.ifyou.axonory.ui.notes.FolderState
 import com.ifyou.axonory.ui.notes.NoteActions
@@ -72,6 +75,7 @@ import com.ifyou.axonory.ui.projects.NotesPage
 import com.ifyou.axonory.ui.projects.ProjectActions
 import com.ifyou.axonory.ui.projects.TaskActions
 import com.ifyou.axonory.ui.projects.TaskCard
+import com.ifyou.axonory.ui.projects.TaskProperties
 import com.ifyou.axonory.ui.projects.alteredText
 import com.ifyou.axonory.ui.search.SearchActions
 import com.ifyou.axonory.ui.search.SearchPage
@@ -224,13 +228,30 @@ fun TaskCardPreview() = PreviewPage {
     )
 }
 
+/** The same card while its text is edited. */
+@PreviewTest
+@ThemePreviews
+@Composable
+fun EditedTaskPreview() = PreviewPage {
+    val (notes, note) = sampleNote(Samples.text.substringAfter("\n\n"), pageable = false)
+    val card = CardFrame("Plant cedar", done = {}) {
+        val task = requireNotNull(Samples.plan.projectTask)
+        TaskProperties(task, Samples.projects, pending = null, editable = true, TaskActions(), slim = true)
+    }
+    NoteEditor(notes, note, enabled = true, writable = true, beside = false, NoteActions(), card)
+}
+
 /** A link to a note and all links that open nothing. */
 @PreviewTest
 @ThemePreviews
 @Composable
 fun LinkedCardPreview() = PreviewPage {
     Column(Modifier.padding(Space.l)) {
-        MarkdownText(Samples.links, TextLinks({ Samples.way(it.note?.target ?: "https") }, {}))
+        val links = TextLinks({ Samples.way(it.note?.target ?: "https") }, {})
+        val blocks = markdown(Samples.links)
+        blocks.forEachIndexed { i, block ->
+            MarkdownPart(block, links, Modifier.padding(top = gapBefore(blocks.getOrNull(i - 1), block)))
+        }
     }
 }
 
@@ -352,22 +373,27 @@ fun NotePreview() = NotePreviewContent()
 fun ReadNotePreview() = NotePreviewContent(Details(Samples.plan.version.noteId, Samples.text, null, Samples.ways))
 
 @Composable
-private fun NotePreviewContent(page: Details? = null, dispatcher: CoroutineDispatcher = Dispatchers.Unconfined) = PreviewPage {
+private fun NotePreviewContent(page: Details? = null) = PreviewPage {
+    val (notes, note) = sampleNote(Samples.text, page)
+    NoteEditor(notes, note, enabled = true, writable = true, beside = false, NoteActions())
+}
+
+@Composable
+private fun sampleNote(
+    text: String,
+    page: Details? = null,
+    pageable: Boolean = true,
+    dispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
+): Pair<NoteController, OpenNote> {
     val scope = rememberCoroutineScope()
     val strings = ResourceAppStrings(LocalContext.current)
     val notes = remember {
-        val document = SampleDocument(Samples.plan, Samples.text)
         NoteController(Session(Writer(scope, dispatcher, scope, strings)))
-            .apply { show(Page(document, Samples.plan), kept = false) }
+            .apply { show(Page(SampleDocument(Samples.plan, text), Samples.plan), kept = false) }
     }
-    val note =
-        OpenNote(
-            requireNotNull(
-                notes.document,
-            ),
-            notes.opened, notes.title, notes.status, notes.textState, message = "", page, pageable = true, readable = true,
-        )
-    NoteEditor(notes, note, enabled = true, writable = true, beside = false, NoteActions())
+    val document = requireNotNull(notes.document)
+    val status = notes.status
+    return notes to OpenNote(document, notes.opened, notes.title, status, notes.textState, "", page, pageable, readable = pageable)
 }
 
 @PreviewTest

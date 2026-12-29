@@ -51,9 +51,17 @@ final class ProjectController {
         return session.board?.note(id: id)
     }
 
+    /// The card in the window, read or edited. Its task is unknown while a conflict keeps the lists from being read.
+    var card: String? {
+        guard case .project = session.place?.route, case .card(let id) = session.place?.pick else { return nil }
+        return task != nil || session.place?.source == true && writer.doc != nil ? id : nil
+    }
+
     /// A conflict is known only for the selected task. The core refuses the others.
+    /// The text of an open card is no obstacle: it is saved before its property changes.
     func locks(_ note: KnowledgeNote) -> Bool {
-        session.details?.id == note.version.noteId && session.details?.obstacle != nil
+        if card == note.version.noteId, let doc = writer.doc { return doc.conflict || writer.stuck || writer.unsaved != nil }
+        return session.details?.id == note.version.noteId && session.details?.obstacle != nil
             || (writer.doc?.version?.noteId == note.version.noteId ? writer.locked : session.drafts.contains(note.version.noteId))
     }
 

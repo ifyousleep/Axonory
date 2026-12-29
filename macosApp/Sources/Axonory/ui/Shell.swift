@@ -12,6 +12,7 @@ struct Shell: View {
     @State private var details = false
     @State private var focusRequest: (id: UUID, column: Column)?
     @FocusState private var column: Column?
+    @State private var text = TextFocus()
 
     private var title: String {
         switch editor.session.place?.route {
@@ -40,6 +41,13 @@ struct Shell: View {
         case .folder: return localized("Notes: %d", editor.session.files.filter { !$0.directory }.count)
         case nil: return ""
         }
+    }
+
+    /// The text that the detail column shows, as a page or in the editor. Nil while it shows none.
+    private var aim: TextFocus.Aim? {
+        let editing = editor.writer.doc != nil
+        guard editing || editor.projects.card != nil else { return nil }
+        return TextFocus.Aim(place: editor.session.place, session: editor.notes.opened, page: !editing || editor.notes.page != nil)
     }
 
     private func requestFocus(_ next: Column) {
@@ -75,6 +83,7 @@ struct Shell: View {
         .safeAreaInset(edge: .top) { DiscoveredFilesBanner(editor: editor) }
         .navigationTitle(title)
         .frame(minWidth: 760, minHeight: 428)  // 480 with the title bar
+        .background(TextFocus.Anchor(focus: text).accessibilityHidden(true))
         .background(
             GeometryReader { space in
                 Color.clear.onChange(of: space.size.width, initial: true) { _, width in
@@ -88,17 +97,25 @@ struct Shell: View {
             details = false
         }
         .onChange(of: editor.session.wanted, initial: true) { _, next in
-            guard let next else { return }
+            guard let next, !text.yields else { return }
             editor.navigator.focused()
             let unread = next == .list && editor.session.failure != nil && !editor.session.showsFiles
             requestFocus(unread ? .sidebar : next)
         }
         .task(id: focusRequest?.id) {
             guard let request = focusRequest else { return }
+            if request.column == .detail, let aim { return await text.give(aim) { self.aim } }
+            if column == request.column, text.holds {
+                // The text took the keyboard by itself. Asking for the column that SwiftUI still remembers would do nothing.
+                column = nil
+                try? await Task.sleep(for: .milliseconds(10))
+                if Task.isCancelled { return }
+            }
             for attempt in 0..<5 {
                 column = request.column
                 if column == request.column || editor.session.wanted != nil || attempt == 4 { break }
                 try? await Task.sleep(for: .milliseconds(50))
+                if Task.isCancelled { break }  // a newer request has come
             }
         }
         .task(id: editor.writer.clean) {

@@ -53,6 +53,7 @@ import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -75,6 +76,7 @@ import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -90,11 +92,13 @@ import com.ifyou.axonory.files.open
 import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.storage.WorkingVault
 import com.ifyou.axonory.ui.notes.MarkdownHighlighter
+import com.ifyou.axonory.ui.notes.Phase
 import com.ifyou.axonory.ui.vault.AREA_BAR_TAG
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.window.Area
 import com.ifyou.axonory.window.WindowIntent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -105,6 +109,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -428,10 +433,15 @@ class ScreenTest {
         tap(ObsidianProject.NAME)
         tap("План посадки 🌲")
     }
-    private fun follow(name: String) {
+    private fun follow(name: String, below: Float = 0f) {
+        // Only the blocks in sight are laid out.
+        rule.onNode(hasScrollAction() and !hasSetTextAction()).run {
+            performScrollToNode(hasText(name, substring = true))
+            if (below > 0f) performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> assertTrue(scroll(0f, below)) }
+        }
+        rule.waitForIdle()
         // The sign of a list row is a text of its own, so the row is looked at in parts.
         val line = rule.onAllNodes(hasText(name, substring = true) and hasAnyAncestor(hasScrollAction()), useUnmergedTree = true).onFirst()
-        line.performScrollTo()
         val text = line.fetchSemanticsNode().config[SemanticsProperties.Text].single()
         line.performFirstLinkClick { text.substring(it.start, it.end).startsWith(name) }
         settle()
@@ -445,7 +455,7 @@ class ScreenTest {
         rule.onNodeWithText("Приёмка").assertIsDisplayed()
         assertNull(editor.session.landing)
         assertTrue(page() > 0)
-        follow("Корни")
+        follow("Корни", below = 60f)
         assertEquals(0f, page())
         rule.onNodeWithText("Корни: й и ё").assertIsDisplayed()
         follow("Назад к плану")
@@ -1197,8 +1207,8 @@ class ScreenTest {
         rule.onNode(hasText("Plant cedar") and hasClickAction()).performClick()
         settle()
         rule.onNodeWithText("Close task").assertIsDisplayed()
-        // Open raw file behind the task card, then pop back through TaskCard -> Backlog -> Projects.
-        button("Open in editor").performScrollTo().performClick()
+        // Edit the text in the card, then pop back through reading -> Backlog -> Projects.
+        button("Edit description").performClick()
         settle()
         assertTrue(editor.notes.document != null)
         rule.runOnIdle { editor.navigator.back() }
@@ -1807,13 +1817,230 @@ class ScreenTest {
         rule.onNodeWithText("Garden").assertIsDisplayed()
     }
 
-    @Test fun taskCardShowsPathAndPropertyLabels() {
+    @Test fun taskCardShowsPropertiesAndKeepsItsPathInTheMenu() {
         openProject()
         val task = editor.session.board!!.openTasks.first { it.note.title == "Plant cedar" }.note
         tap("Plant cedar")
-        rule.onNodeWithText(task.path).assertIsDisplayed()
         rule.onNodeWithContentDescription("Status").assertIsDisplayed()
         rule.onNodeWithContentDescription("Priority").assertIsDisplayed()
         rule.onNodeWithContentDescription("Project").assertIsDisplayed()
+        rule.onNodeWithText(task.path).assertDoesNotExist()
+        button("Actions").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(task.path).assertIsDisplayed()
+        rule.onNodeWithText("Show in Files").assertIsDisplayed()
+    }
+
+    private fun field() = rule.onNode(hasContentDescription("Note text") and hasSetTextAction())
+    private fun taskFile(title: String): File {
+        val note = editor.session.board!!.let { it.openTasks + it.doneTasks }.first { it.note.title == title }.note
+        val id = (editor.session.storage as WorkingBrowser).identity
+        return folder.root.canonicalFile.resolve("home/Working/$id/${note.version.noteId}.md")
+    }
+    private fun fileOf(title: String) = taskFile(title).readText()
+
+    @Test fun textIsEditedInItsCard() {
+        openProject()
+        tap("Plant cedar")
+        val before = fileOf("Plant cedar")
+        assertTrue("# Plant cedar" in before)
+        // The heading of the file is the title of the card, and it is there only once.
+        assertEquals(1, rule.onAllNodesWithText("Plant cedar").fetchSemanticsNodes().size)
+        button("Edit description").performClick()
+        settle()
+        field().assertIsFocused()
+        assertFalse("# Plant cedar" in editor.notes.draft.text)
+        rule.onNodeWithText("Plant cedar").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Status").assertIsDisplayed()
+        rule.onNodeWithText("Forest/Plan.md", substring = true).assertDoesNotExist()
+        rule.runOnIdle { editor.notes.edit(editor.notes.opened, TextFieldValue("Dig **deep**.")) }
+        settle()
+        tap("Done")
+        assertNull(editor.notes.document)
+        rule.onNodeWithText("Dig deep.").assertIsDisplayed()
+        assertEquals(before.substringBefore("# Plant cedar") + "# Plant cedar\nDig **deep**.", fileOf("Plant cedar"))
+        rule.onNodeWithText("Close task").assertIsDisplayed()
+    }
+
+    @Test fun propertiesChangeNextToTheTextThatIsTyped() {
+        openProject()
+        tap("Plant cedar")
+        button("Edit description").performClick()
+        settle()
+        val session = editor.notes.opened
+        field().performTextInput("Half a word")
+        rule.waitForIdle()
+        button("Close task").performClick()
+        // The command runs, and the letters go on.
+        assertTrue(editor.busy)
+        field().performTextInput(" and more")
+        settle()
+        settle()
+        assertEquals(Phase.DRAFT, editor.notes.status.phase)
+        assertEquals(session, editor.notes.opened)
+        field().assertIsFocused()
+        assertTrue(editor.notes.draft.text.startsWith("Half a word and more"))
+        assertEquals("Half a word and more".length, editor.notes.draft.selection.start)
+        assertTrue(fileOf("Plant cedar").let { "status: 'done'" in it && "Half a word" in it })
+        button("Reopen").performClick()
+        settle()
+        button("Priority").performClick()
+        rule.onNode(hasText("P3 · Low") and hasClickAction()).performClick()
+        settle()
+        assertEquals(session, editor.notes.opened)
+        tap("Done")
+        assertTrue(fileOf("Plant cedar").let { "status: 'open'" in it && "priority: high" !in it && "Half a word and more" in it })
+    }
+
+    /** Letters that are typed while the task moves stay, with the cursor and the keyboard. */
+    @Test fun textGoesOnInTheNewProjectOfItsTask() {
+        openProject()
+        val target = "Garden"
+        rule.runOnIdle {
+            (editor.session.storage as WorkingBrowser).vault.create("Garden.md", "---\ntype: project\nproject: $target\n---\n")
+            editor.session.send(WindowIntent.Reload)
+        }
+        settle()
+        tap("Plant cedar")
+        button("Edit description").performClick()
+        settle()
+        val session = editor.notes.opened
+        field().performTextInput("Half a word")
+        rule.waitForIdle()
+        button("Project").performScrollTo().performClick()
+        rule.onNode(hasText(target) and hasClickAction()).performClick()
+        assertTrue(editor.busy)
+        field().performTextInput(" and more")
+        settle()
+        settle()
+        assertEquals(target, editor.session.place?.project)
+        assertEquals(session, editor.notes.opened)
+        assertTrue(editor.notes.draft.text.startsWith("Half a word and more"))
+        assertEquals("Half a word and more".length, editor.notes.draft.selection.start)
+        field().assertIsFocused()
+        tap("Done")
+        assertTrue("Half a word and more" in fileOf("Plant cedar"))
+    }
+
+    /** A card that has just been opened takes the keys, too. */
+    @Test fun keyboardOpensTheTextOfACard() {
+        openProject()
+        tap("Plant cedar")
+        rule.onNode(isRoot()).performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.E) } }
+        settle()
+        field().assertIsFocused()
+    }
+
+    /** The place in a text that could not be opened means nothing to the next note. */
+    @Test fun placeInACardIsNotThatOfTheNextNote() {
+        openProject()
+        tap("Plant cedar")
+        val file = taskFile("Plant cedar")
+        val bytes = file.readBytes()
+        file.writeBytes(byteArrayOf(-1, -2, 0))
+        rule.runOnIdle { editor.navigator.edit(5) }
+        settle()
+        assertNull(editor.notes.document)
+        file.writeBytes(bytes)
+        rule.runOnIdle { editor.navigator.openText(editor.session.board!!.projectNotes.first()) }
+        settle()
+        assertTrue(editor.notes.document != null)
+        assertEquals(0, editor.notes.anchor)
+        assertFalse(editor.notes.typing)
+    }
+
+    @Test fun conflictIsSettledInTheCard() {
+        openProject()
+        tap("Plant cedar")
+        val file = taskFile("Plant cedar")
+        button("Edit description").performClick()
+        settle()
+        field().performTextInput("Mine. ")
+        settle()
+        file.writeText(file.readText() + "\nTheirs")
+        rule.runOnIdle { editor.session.send(WindowIntent.Reload) }
+        settle()
+        // The lists cannot be read by now, but the card knows its title, and the text waits for a choice.
+        rule.onNodeWithText("Plant cedar").assertIsDisplayed()
+        rule.onNodeWithText("File modified on disk").assertIsDisplayed()
+        assertTrue(editor.notes.draft.text.startsWith("Mine. "))
+        tap("Use disk version…")
+        tap("Use disk")
+        rule.onNodeWithText("File modified on disk").assertDoesNotExist()
+        assertTrue(editor.notes.draft.text.endsWith("Theirs"))
+        assertFalse("# Plant cedar" in editor.notes.draft.text)
+        button("Priority").assertIsEnabled()
+        tap("Done")
+        rule.onNodeWithText("Close task").assertIsEnabled()
+    }
+
+    @Test fun wholeFileIsAnActionOfTheMenu() {
+        openProject()
+        tap("Plant cedar")
+        button("Edit description").performClick()
+        settle()
+        button("Note actions").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Forest/Plan.md").assertIsDisplayed()
+        tap("Edit Markdown file")
+        assertTrue(editor.notes.draft.text.let { it.startsWith("---") && "# Plant cedar" in it })
+        rule.runOnIdle {
+            editor.notes.edit(editor.notes.opened, TextFieldValue(editor.notes.draft.text.replace("priority: high", "priority: P2")))
+        }
+        settle()
+        button("Note actions").performClick()
+        rule.waitForIdle()
+        tap("Save")
+        button("Priority").assertTextContains("P2")
+        button("Note actions").performClick()
+        rule.waitForIdle()
+        tap("Back to description")
+        assertFalse(editor.notes.draft.text.startsWith("---"))
+        assertFalse("# Plant cedar" in editor.notes.draft.text)
+    }
+
+    @Test fun longTextIsReadWholeAndEditedWhereItWasRead() {
+        openProject()
+        val text = (1..900).joinToString("\n\n") { "Step $it of a long description." }
+        rule.runOnIdle {
+            (editor.session.storage as WorkingBrowser).vault
+                .create("Long.md", "---\ntype: task\ntitle: Long\nproject: Forest\nstatus: open\n---\n# Long\n\n$text")
+            editor.session.send(WindowIntent.Reload)
+        }
+        settle()
+        tap("Long")
+        val page = rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Description")))
+        page.performScrollToNode(hasText("Step 900 of a long description."))
+        page.performScrollToNode(hasText("Step 450 of a long description."))
+        // The way to the editor stays in sight. The keyboard has the same way.
+        button("Edit description").assertIsDisplayed().performClick()
+        settle()
+        val at = editor.notes.draft.run { text.substring(selection.start) }.substringAfter("Step ").substringBefore(" ").toInt()
+        assertTrue("$at", at in 430..470)
+        field().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.E) } }
+        settle()
+        assertNull(editor.notes.document)
+        rule.onNodeWithText("Step $at of a long description.").assertIsDisplayed()
+        rule.onNode(isRoot()).performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.E) } }
+        settle()
+        field().assertIsFocused()
+    }
+
+    @Test fun cardIsEditedInLargeLetters() {
+        openProject()
+        scale = 2f
+        tap("Plant cedar")
+        button("Edit description").performClick()
+        settle()
+        // The names stand in one line, which scrolls.
+        val pill = button("Project").fetchSemanticsNode().size
+        assertTrue("$pill", pill.width > pill.height)
+        for (part in listOf("Done", "Status")) {
+            rule.onNode((hasText(part) or hasContentDescription(part)) and hasClickAction()).assertIsDisplayed()
+        }
+        field().performTextInput("Большие буквы ")
+        settle()
+        tap("Done")
+        rule.onNodeWithText("Большие буквы", substring = true).assertExists()
     }
 }

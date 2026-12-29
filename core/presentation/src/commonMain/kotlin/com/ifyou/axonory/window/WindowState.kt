@@ -26,7 +26,14 @@ class Listing(val items: List<Item>?)
 class Tree(val children: Map<String, List<String>>)
 
 /** The text behind a task card, or the open note as a page. Properties wait while the file has something unresolved. */
-class Details(val id: String, val text: String, val obstacle: Hindrance?, private val ways: LinkWays = LinkWays()) {
+class Details(
+    val id: String,
+    val text: String,
+    val obstacle: Hindrance?,
+    private val ways: LinkWays = LinkWays(),
+    /** The text of the card is longer than a page can be, so only the editor shows it. */
+    val tooLong: Boolean = false,
+) {
     /** Where a link of the text leads. */
     fun way(link: MarkdownLink): LinkWay = ways.way(link)
 }

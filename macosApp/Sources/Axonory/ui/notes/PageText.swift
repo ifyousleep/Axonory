@@ -8,6 +8,11 @@ struct PageText: NSViewRepresentable {
     let label: String
     /// The place is one of the source, so the editor and the page show the same part.
     let page: Page
+    let session: Int
+    /// Where a card was left on a way of links. A note returns to its place in the text alone.
+    var offset: ScrollOffset?
+    /// The editor of the card was left a moment ago, so its place in the text is newer.
+    var resumes = false
     let landing: Landing?
     let follow: (MarkdownLink) -> Void
     let landed: () -> Void
@@ -42,6 +47,8 @@ struct PageText: NSViewRepresentable {
         fileprivate var layout: PageLayout?
         fileprivate var size = 0.0
         fileprivate var settling = true
+        /// The view has just been made.
+        private var entering = true
         private weak var shown: Landing?
 
         init(_ parent: PageText) { self.parent = parent }
@@ -55,6 +62,10 @@ struct PageText: NSViewRepresentable {
             guard !settling, let layout, let view = (notification.object as? NSClipView)?.documentView as? NSTextView,
                 !view.visibleRect.isInfinite, !view.visibleRect.isNull
             else { return }
+            record(view, layout)
+        }
+
+        private func record(_ view: NSTextView, _ layout: PageLayout) {
             let top = view.visibleRect.minY > 0 ? layout.source(PlainText.top(view)) : nil
             let mark = top.map { layout.end - $0 }
             // The cursor of the editor stays where it is until the user reads somewhere else.
@@ -70,9 +81,30 @@ struct PageText: NSViewRepresentable {
         }
 
         fileprivate func restore(_ view: NSTextView) {
-            defer { settling = false }
-            guard let layout, let top = parent.page.mark?.top else { return }
-            PlainText.scroll(view, to: layout.shown(max(0, layout.end - top)))
+            defer {
+                settling = false
+                entering = false
+            }
+            guard let layout else { return }
+            let clip = view.enclosingScrollView?.contentView
+            if entering, !parent.resumes, let offset = parent.offset, let clip {
+                enter(view, offset, clip)
+                return record(view, layout)  // the editor opens at the same place
+            }
+            if let top = parent.page.mark?.top { PlainText.scroll(view, to: layout.shown(max(0, layout.end - top))) }
+            if entering, let offset = parent.offset, let clip {
+                offset.enter()
+                offset.attach(clip, moves: false)
+            }
+        }
+
+        private func enter(_ view: NSTextView, _ offset: ScrollOffset, _ clip: NSClipView) {
+            offset.enter()
+            if offset.offset > 0, let manager = view.layoutManager, let container = view.textContainer {
+                manager.ensureLayout(for: container)  // the end of the text limits the place
+                view.sizeToFit()
+            }
+            offset.attach(clip)
         }
 
         fileprivate func land(_ view: Field) {
@@ -107,7 +139,8 @@ struct PageText: NSViewRepresentable {
         view.setSelectedRange(NSRange(location: 0, length: 0))
         NotificationCenter.default.addObserver(
             coordinator, selector: #selector(Coordinator.scrolled), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
-        PlainText.note = view
+        view.session = session
+        PlainText.open(view)
         view.settle = { [weak view, weak coordinator] in if let view { coordinator?.restore(view) } }
         DispatchQueue.main.async { [weak view] in view?.settled() }
         return scroll
@@ -115,7 +148,8 @@ struct PageText: NSViewRepresentable {
 
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
         NotificationCenter.default.removeObserver(coordinator)
-        if PlainText.note === scroll.documentView { PlainText.note = nil }
+        coordinator.parent.offset?.leave(scroll.contentView)
+        if let view = scroll.documentView as? NSTextView { PlainText.close(view) }
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
@@ -123,6 +157,7 @@ struct PageText: NSViewRepresentable {
         let view = scroll.documentView as! Field
         let before = coordinator.parent.details
         coordinator.parent = self
+        view.session = session
         // Most looks at the files find nothing new, and then the selection stays.
         if coordinator.size != page.size || (before !== details && coordinator.layout?.shows(details) != true) {
             coordinator.settling = true
@@ -212,7 +247,7 @@ private final class Plate: NSTextBlock {
     }
 }
 
-/// Puts the blocks one below the other. The measures are those of MarkdownText.
+/// Puts the blocks one below the other. Android has the same ones.
 @MainActor
 private struct PageWriter {
     let size: Double
@@ -409,4 +444,16 @@ private struct PageWriter {
             text.append(mark)
         }
     }
+}
+
+extension LinkState {
+    var symbol: String {
+        switch self {
+        case .missing: "exclamationmark.triangle"
+        case .ambiguous: "square.on.square"
+        case .attachment: "paperclip"
+        default: "arrow.up.right"
+        }
+    }
+    var color: Color { self == .missing || self == .ambiguous ? .attention : .secondary }
 }
