@@ -140,9 +140,14 @@ import VaultCore
             guard let place else { return [] }
             return sequence(first: place) { $0.linked }.map { Place($0).pick }.reversed()
         }
+        let before = way(old)
         let cards = way(next)
         // A card keeps its offset while links lead away from it and under its own source. Another card begins at its top.
-        let kept = zip(way(old), cards).prefix { $0 == $1 }.count
+        let kept = zip(before, cards).prefix { $0 == $1 }.count
+        // Capture the actual origin while the previous card is still visible, before SwiftUI replaces the clip view.
+        if kept == before.count && (cards.count > before.count || next?.source == true) {
+            offset.leave()
+        }
         offsets = Array(offsets.prefix(kept))
         while offsets.count < max(cards.count, 1) { offsets.append(ScrollOffset()) }
         if depth != offsets.count - 1 { depth = offsets.count - 1 }

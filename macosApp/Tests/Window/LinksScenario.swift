@@ -82,7 +82,15 @@ import VaultCore
         let position = clip.bounds.minY
         return position > 200 && position < bottom(clip) - 200 && abs(editor.session.offset.offset - position) < 1
     }
-    let left = cardClip().bounds.minY
+    // A layout change can adjust the native origin without a second bounds notification, as when a
+    // transient status row disappears. Remember the actual position, even without that notification.
+    let clip = cardClip()
+    let previous = clip.bounds.minY
+    clip.postsBoundsChangedNotifications = false
+    clip.setBoundsOrigin(constrained(previous - 24, in: clip))
+    let left = clip.bounds.minY
+    precondition(abs(previous - left - 24) < 1)
+    precondition(abs(editor.session.offset.offset - left) < 1, "Use the actual native origin before leaving the card")
 
     // Through two cards and back, each one where it was left.
     follow("Корни")

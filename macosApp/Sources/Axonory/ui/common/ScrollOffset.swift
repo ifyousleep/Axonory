@@ -5,11 +5,19 @@ import SwiftUI
 @MainActor final class ScrollOffset: NSObject {
     private weak var clip: NSClipView?
     private var active = false
-    private(set) var offset: CGFloat = 0
+    private var remembered: CGFloat = 0
+
+    // AppKit may adjust the origin during layout without posting a bounds notification.
+    // The visible clip is the authority while it is attached.
+    var offset: CGFloat {
+        guard active, let clip, clip.window != nil, clip.bounds.height > 0 else { return remembered }
+        return max(0, clip.bounds.minY)
+    }
 
     func enter() { active = true }
 
     func leave() {
+        remembered = offset
         active = false
         NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: nil)
         clip = nil
@@ -19,10 +27,11 @@ import SwiftUI
         guard active, clip !== view else { return }
         let center = NotificationCenter.default
         center.removeObserver(self, name: NSView.boundsDidChangeNotification, object: nil)
+        remembered = offset
         clip = view
-        if offset > 0 {
+        if remembered > 0 {
             var bounds = view.bounds
-            bounds.origin.y = offset
+            bounds.origin.y = remembered
             view.scroll(to: view.constrainBoundsRect(bounds).origin)
             view.enclosingScrollView?.reflectScrolledClipView(view)
         }
@@ -32,7 +41,7 @@ import SwiftUI
 
     @objc private func scrolled(_ notice: Notification) {
         guard active, let clip, clip.window != nil, clip.bounds.height > 0 else { return }
-        offset = max(0, clip.bounds.minY)
+        remembered = max(0, clip.bounds.minY)
     }
 }
 
