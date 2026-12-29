@@ -12,9 +12,24 @@ struct Look: Hashable, Sendable {
     var quiet = false
     /// Only what the page leaves out.
     var sign = false
+    /// The brackets of a check. They are as wide with a tick as without it.
+    var check = false
+    /// What the letters are while the cursor is elsewhere.
+    var live = Live.none
+    /// The ground of a block of code, and the bar beside a quote.
+    var plate = false, bar = false
 
-    /// Something looks different inside of the mark.
-    mutating func add(_ kind: MarkdownMarkKind, level: Int) {
+    /// Something looks different inside of the part.
+    mutating func add(_ part: Part) {
+        switch part {
+        case .mark(let kind, let level): add(kind, level: level)
+        case .live(let live): self.live = live
+        case .plate: plate = true
+        case .quiet: quiet = true
+        }
+    }
+
+    private mutating func add(_ kind: MarkdownMarkKind, level: Int) {
         switch kind {
         case .heading: self.level = level
         case .strong: strong = true
@@ -24,8 +39,51 @@ struct Look: Hashable, Sendable {
         case .code: code = .words
         case .codeBlock: code = .block
         case .sign: sign = true
+        case .check: (quiet, check) = (true, true)
+        case .quote: (quiet, bar) = (true, true)
         default: quiet = true
         }
+    }
+}
+
+/// The source keeps its letters. These have no width, or something is drawn in their place.
+enum Live: Int, Sendable { case none, hidden, clear, dot, open, done, rule }
+
+enum Part {
+    case mark(MarkdownMarkKind, level: Int)
+    case live(Live)
+    case plate, quiet
+}
+
+/// A mark of the core, read once for all places of the cursor.
+struct Sign: Sendable {
+    /// One of a few fixed objects of the core, the same for every thread.
+    nonisolated(unsafe) let kind: MarkdownMarkKind
+    let start: Int, end: Int, level: Int
+    let done: Bool
+    /// What the sign belongs to. Nil when it always stays.
+    let owner: ClosedRange<Int>?
+
+    func hidden(_ touched: NSRange?) -> Bool {
+        guard let owner else { return false }
+        guard let touched else { return true }
+        return touched.upperBound < owner.lowerBound || touched.location > owner.upperBound
+    }
+}
+
+/// What is known about a text, wherever the cursor is.
+struct Markup: Sendable {
+    let length: Int
+    /// Where the header of a whole file ends.
+    var body = 0
+    var signs = [Sign]()
+    /// The ends of the lines of tasks that are done, by the ends of their brackets.
+    var tails = [Int: Int]()
+
+    /// The signs that the cursor brings back.
+    func shown(at touched: NSRange?) -> [Int] {
+        guard touched != nil else { return [] }
+        return signs.indices.filter { signs[$0].owner != nil && !signs[$0].hidden(touched) }
     }
 }
 
@@ -39,18 +97,38 @@ struct Stretch: Equatable, Sendable {
 enum Highlighter {
     /// A longer text stays plain, as it also has no page.
     static let limit = Int(ReaderKt.PAGE_LIMIT)
+    /// The length of [ ].
+    private static let box = 3
 
-    /// All of the text in stretches without gaps. The header of a whole file is plain.
-    static func stretches(_ text: String, source: Bool) -> [Stretch] {
+    /// The signs of a whole file always stay, and its header has none.
+    static func read(_ text: String, source: Bool) -> Markup {
         let letters = text as NSString
+        var found = Markup(length: letters.length)
+        guard letters.length <= limit else { return found }
+        found.body = source ? Int(HeaderKt.bodyStart(text: text)) : 0
+        let marks = MarkdownMarksKt.markdownMarks(source: text, start: Int32(found.body))
+        found.signs.reserveCapacity(marks.count)
+        for mark in marks {
+            let sign = Sign(
+                kind: mark.kind, start: Int(mark.start), end: Int(mark.end), level: Int(mark.level), done: mark.done,
+                owner: mark.hides && !source ? Int(mark.from)...Int(mark.to) : nil)
+            found.signs.append(sign)
+            guard sign.kind == .check, sign.done else { continue }
+            let line = letters.range(of: "\n", range: NSRange(location: sign.end, length: letters.length - sign.end)).location
+            found.tails[sign.end] = line == NSNotFound ? letters.length : line
+        }
+        return found
+    }
+
+    /// All of the text in stretches without gaps, while the selection is at `touched`. Nil when nobody types.
+    static func stretches(_ markup: Markup, at touched: NSRange?) -> [Stretch] {
         var found = [Stretch]()
-        guard letters.length <= limit else { return [Stretch(start: 0, end: letters.length, look: Look())] }
-        var open = [(end: Int, kind: MarkdownMarkKind, level: Int)]()
+        var open = [(end: Int, part: Part)]()
         var at = 0
         func add(until end: Int) {
             guard end > at else { return }
             var look = Look()
-            for mark in open { look.add(mark.kind, level: mark.level) }
+            for part in open { look.add(part.part) }
             if let last = found.last, last.look == look {
                 found[found.count - 1].end = end
             } else {
@@ -65,20 +143,32 @@ enum Highlighter {
             }
             add(until: place)
         }
-        let body = source ? Int(HeaderKt.bodyStart(text: text)) : 0
-        if body > 1 {
-            found.append(Stretch(start: 0, end: body, look: Look(quiet: true)))
-            at = body
+        if markup.body > 1 {
+            found.append(Stretch(start: 0, end: markup.body, look: Look(quiet: true)))
+            at = markup.body
         }
-        for mark in MarkdownMarksKt.markdownMarks(source: text, start: Int32(body)) {
-            go(to: Int(mark.start))
-            open.append((Int(mark.end), mark.kind, Int(mark.level)))
-            guard mark.kind == .check, mark.done else { continue }
-            let rest = NSRange(location: Int(mark.end), length: letters.length - Int(mark.end))
-            let line = letters.range(of: "\n", range: rest).location
-            open.append((line == NSNotFound ? letters.length : line, .quote, 0))
+        var code = 0
+        for sign in markup.signs {
+            go(to: sign.start)
+            open.append((sign.end, .mark(sign.kind, level: sign.level)))
+            if sign.kind == .codeBlock { code = sign.end }
+            let fence = sign.kind == .sign && sign.end <= code
+            if fence, let owner = sign.owner, owner.lowerBound == sign.start { open.append((owner.upperBound, .plate)) }
+            if sign.hidden(touched), let owner = sign.owner {
+                let live: Live =
+                    switch sign.kind {
+                    case .bullet: owner.upperBound == sign.end ? .dot : .hidden
+                    case .check: sign.done ? .done : .open
+                    case .rule: .rule
+                    // The line of a fence stays as high as it is.
+                    default: fence ? .clear : .hidden
+                    }
+                // The room between a dash and its box is a part of the sign.
+                open.append((sign.kind == .bullet && live == .hidden ? owner.upperBound - box : sign.end, .live(live)))
+            }
+            if let line = markup.tails[sign.end], sign.kind == .check { open.append((line, .quiet)) }
         }
-        go(to: letters.length)
+        go(to: markup.length)
         return found
     }
 
@@ -139,7 +229,7 @@ struct Paint {
     private func font(_ look: Look) -> NSFont {
         var font = plain[.font] as! NSFont
         if look.level > 0 { font = source ? .monospacedSystemFont(ofSize: size, weight: .semibold) : Self.heading(look.level, size) }
-        if look.code != .none, !source {
+        if look.code != .none || look.check, !source {
             let size = look.code == .block ? size - 2 : font.pointSize * 0.93
             font = .monospacedSystemFont(ofSize: size, weight: .regular)
         }
@@ -163,6 +253,14 @@ struct Paint {
             }
             if look.struck { all[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
         }
+        if look.live != .none {
+            all[.live] = look.live.rawValue
+            all[.foregroundColor] = NSColor.clear
+            // The box is narrower than the brackets that it stands for.
+            if look.live == .open || look.live == .done { all[.kern] = -size / 6 }
+        }
+        if look.plate { all[.plate] = true }
+        if look.bar { all[.bar] = true }
         known[look] = all
         return all
     }
@@ -178,6 +276,9 @@ final class Painter: NSObject, @preconcurrency NSTextStorageDelegate {
     private var paint = Paint(size: 0, source: false)
     private var source = false
     private var shown = [Stretch]()
+    /// What the shown looks were made of, and for which selection.
+    private var known = Markup(length: 0)
+    private var touched: NSRange?
     /// The letters that were typed since then, and by how much they have moved those behind them.
     private var edited: Range<Int>?
     private var shift = 0
@@ -186,6 +287,23 @@ final class Painter: NSObject, @preconcurrency NSTextStorageDelegate {
     private var reading = false
 
     var plain: [NSAttributedString.Key: Any] { paint.plain }
+
+    /// The place of the keyboard in the text. Without it all signs are out of the way.
+    static func touched(_ view: NSTextView) -> NSRange? {
+        guard (view as? PlainText.Field)?.focused == true else { return nil }
+        let range = view.selectedRange()
+        return range.location == NSNotFound ? nil : range
+    }
+
+    /// New letters take the look of those beside them, and undo brings old looks back. Neither may hide anything.
+    func textStorage(
+        _ storage: NSTextStorage, willProcessEditing mask: NSTextStorageEditActions, range: NSRange, changeInLength delta: Int
+    ) {
+        guard mask.contains(.editedCharacters), range.length > 0 else { return }
+        var hidden = [NSRange]()
+        storage.enumerateAttribute(.live, in: range) { live, part, _ in if live != nil { hidden.append(part) } }
+        for part in hidden { storage.setAttributes(paint.plain, range: part) }
+    }
 
     func textStorage(
         _ storage: NSTextStorage, didProcessEditing mask: NSTextStorageEditActions, range: NSRange, changeInLength delta: Int
@@ -202,15 +320,18 @@ final class Painter: NSObject, @preconcurrency NSTextStorageDelegate {
     }
 
     /// Everything anew: another text or another size.
-    func dress(_ view: NSTextView, size: Double, source: Bool) {
+    func dress(_ view: NSTextView, size: Double, source: Bool, at place: NSRange? = nil) {
         guard let storage = view.textStorage else { return }
         paint = Paint(size: size, source: source)
         self.source = source
         turn += 1
         storage.beginEditing()
         storage.setAttributes(paint.plain, range: NSRange(location: 0, length: storage.length))
-        put(Highlighter.stretches(storage.string, source: source), storage) { $0.filter { $0.look != Look() } }
+        known = Highlighter.read(storage.string, source: source)
+        touched = place ?? Self.touched(view)
+        put(Highlighter.stretches(known, at: touched), storage) { $0.filter { $0.look != Look() } }
         storage.endEditing()
+        view.needsDisplay = true
         view.typingAttributes = paint.plain
     }
 
@@ -218,28 +339,57 @@ final class Painter: NSObject, @preconcurrency NSTextStorageDelegate {
     func follow(_ view: NSTextView, _ text: String) {
         guard edited != nil, !view.hasMarkedText(), let storage = view.textStorage else { return }
         if storage.length <= Self.quick || storage.length > Highlighter.limit {
-            draw(Highlighter.stretches(text, source: source), storage)
+            draw(Highlighter.read(text, source: source), view, storage)
         } else if !reading {
             reading = true
             let (turn, source) = (turn, source)
             Task.detached(priority: .userInitiated) { [weak self, weak view] in
-                let found = Highlighter.stretches(text, source: source)
+                let found = Highlighter.read(text, source: source)
                 await self?.found(found, turn, view)
             }
         }
     }
 
-    private func found(_ next: [Stretch], _ turn: Int, _ view: NSTextView?) {
-        reading = false
-        guard let view, let storage = view.textStorage else { return }
-        if turn == self.turn, !view.hasMarkedText() { draw(next, storage) } else { follow(view, view.string) }
+    /// The cursor has moved, or the keyboard has come or gone. The signs beside it come back, and the others step aside.
+    func select(_ view: NSTextView) {
+        // The looks of a text that is being typed follow with the text.
+        guard !source, edited == nil, !view.hasMarkedText(), let storage = view.textStorage, storage.length == known.length else { return }
+        let next = Self.touched(view)
+        guard known.shown(at: next) != known.shown(at: touched) else {
+            touched = next
+            return
+        }
+        steady(view) { draw(known, view, storage) }
     }
 
-    private func draw(_ next: [Stretch], _ storage: NSTextStorage) {
+    private func found(_ next: Markup, _ turn: Int, _ view: NSTextView?) {
+        reading = false
+        guard let view, let storage = view.textStorage else { return }
+        if turn == self.turn, !view.hasMarkedText() { draw(next, view, storage) } else { follow(view, view.string) }
+    }
+
+    private func draw(_ next: Markup, _ view: NSTextView, _ storage: NSTextStorage) {
         let edited = edited ?? 0..<0
+        known = next
+        touched = Self.touched(view)
         storage.beginEditing()
-        put(next, storage) { Highlighter.changes(from: shown, to: $0, edited: edited, shift: shift) }
+        put(Highlighter.stretches(next, at: touched), storage) { Highlighter.changes(from: shown, to: $0, edited: edited, shift: shift) }
         storage.endEditing()
+        // The bars and grounds reach beyond the letters.
+        view.needsDisplay = true
+    }
+
+    /// Lines above may become longer or shorter. The line of the cursor stays where it is.
+    private func steady(_ view: NSTextView, _ change: () -> Void) {
+        func line() -> Double? {
+            guard Self.touched(view) != nil, let layout = view.layoutManager, layout.numberOfGlyphs > 0 else { return nil }
+            let glyph = min(layout.glyphIndexForCharacter(at: view.selectedRange().location), layout.numberOfGlyphs - 1)
+            return layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY
+        }
+        let before = line()
+        change()
+        guard let before, let after = line(), after != before, view.visibleRect.minY > 0 else { return }
+        view.scroll(NSPoint(x: view.visibleRect.minX, y: max(0, view.visibleRect.minY + after - before)))
     }
 
     private func put(_ next: [Stretch], _ storage: NSTextStorage, _ part: ([Stretch]) -> [Stretch]) {

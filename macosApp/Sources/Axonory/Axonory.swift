@@ -110,6 +110,7 @@ private struct FormatItems: View {
         Group {
             Button("Bold") { PlainText.toggle(.strong) }.keyboardShortcut("b")
             Button("Italic") { PlainText.toggle(.emphasis) }.keyboardShortcut("i")
+            Button("Checklist Item") { PlainText.check() }.keyboardShortcut("l")
         }.disabled(editor.writer.doc == nil || editor.notes.page != nil || !editor.writer.idle || editor.covered)
     }
 }

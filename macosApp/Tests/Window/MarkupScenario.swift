@@ -39,13 +39,25 @@ import VaultCore
     @MainActor func agree(_ view: NSTextView, _ after: String, source: Bool = false) {
         let fresh = NSTextView(usingTextLayoutManager: false)
         fresh.string = view.string
-        Painter().dress(fresh, size: size, source: source)
+        Painter().dress(fresh, size: size, source: source, at: Painter.touched(view))
         precondition(view.textStorage!.isEqual(to: fresh.textStorage!), after)
     }
     @MainActor func press(_ kind: MarkdownMarkKind) {
         RunLoop.main.run(until: Date().addingTimeInterval(0.01))
         PlainText.toggle(kind)
         RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+    }
+    @MainActor func live(_ words: String, _ view: NSTextView) -> Live? { (look(words, view)[.live] as? Int).flatMap(Live.init) }
+    /// The room that the words take in their line, up to the letter behind them.
+    @MainActor func width(_ words: String, _ view: NSTextView) -> Double {
+        let layout = view.layoutManager!
+        layout.ensureLayout(for: view.textContainer!)
+        let range = place(words, view)
+        let ends = [range.location, range.upperBound].map { layout.location(forGlyphAt: layout.glyphIndexForCharacter(at: $0)).x }
+        return ends[1] - ends[0]
+    }
+    @MainActor func put(_ words: String, _ view: NSTextView) {
+        view.setSelectedRange(NSRange(location: place(words, view).location, length: 0))
     }
     let anywhere = NSRange(location: NSNotFound, length: 0)
 
@@ -54,14 +66,105 @@ import VaultCore
         "# Лес 🌲\n\nСажаем **кедр** и *сосну*, ~~ель~~ `код` [[Почва|там]].\n\n- [x] готово\n- [ ] копать\n\n> цитата\n\n```\nlet a = 1\n```\n"
     )
     precondition(font("Лес", view).pointSize == 24 && font("# ", view).pointSize == 24 && color("# ", view) == .secondaryLabelColor)
-    precondition(bold("кедр", view) && !bold("**", view) && !bold("Сажаем", view) && color("**", view) == .secondaryLabelColor)
+    precondition(bold("кедр", view) && !bold("**", view) && !bold("Сажаем", view) && live("**", view) == .hidden)
     precondition(font("сосну", view).fontDescriptor.symbolicTraits.contains(.italic) && look("ель", view)[.strikethroughStyle] != nil)
     precondition(font("код", view).isFixedPitch && look("код", view)[.backgroundColor] != nil && font("let a", view).isFixedPitch)
     precondition(
-        color("там", view) == .controlAccentColor && look("там", view)[.link] == nil && color("[[Почва", view) == .secondaryLabelColor)
+        color("там", view) == .controlAccentColor && look("там", view)[.link] == nil && live("[[Почва", view) == .hidden)
     precondition(color("готово", view) == .secondaryLabelColor && color("копать", view) == .textColor)
     precondition(color("цитата", view) == .secondaryLabelColor && !view.writablePasteboardTypes.contains(.rtf))
     agree(view, "opened")
+
+    // The signs come back where the cursor is, and nothing of it reaches the text, undo or the clipboard.
+    let opened = view.string
+    precondition(live("# ", view) == nil && live("- [x]", view) == .hidden && live("[x]", view) == .done && live("[ ]", view) == .open)
+    precondition(live("> ", view) == .hidden && live("```", view) == .clear && look("цитата", view)[.bar] != nil)
+    precondition(look("let a", view)[.plate] != nil && look("цитата", view)[.plate] == nil)
+    let (hidden, bare) = (width("**", view), width("**кедр**", view))
+    precondition(abs(hidden) < 1 && abs(bare - width("кедр", view)) < 1, "\(hidden) \(bare)")
+    let row = view.layoutManager!.lineFragmentRect(forGlyphAt: 0, effectiveRange: nil).height
+    put("едр", view)
+    precondition(live("**", view) == nil && color("**", view) == .secondaryLabelColor && width("**кедр**", view) > bare + 8)
+    precondition(live("# ", view) == .hidden && live("*сосну", view) == .hidden)
+    precondition(view.layoutManager!.lineFragmentRect(forGlyphAt: 0, effectiveRange: nil).height == row, "A heading keeps its height")
+    agree(view, "in bold")
+    put("] копать", view)
+    precondition(live("- [ ]", view) == nil && live("[ ]", view) == nil && live("[x]", view) == .done && live("**", view) == .hidden)
+    put("let a", view)
+    precondition(live("```", view) == nil)
+    view.selectAll(nil)
+    precondition(["# ", "**", "[[", "[x]", "> ", "```"].allSatisfy { live($0, view) == nil })
+    let clipboard = NSPasteboard.withUniqueName()
+    precondition(view.writeSelection(to: clipboard, types: view.writablePasteboardTypes) && clipboard.string(forType: .string) == opened)
+    clipboard.releaseGlobally()
+    window.makeFirstResponder(nil)
+    precondition(["# ", "**", "[[", "> "].allSatisfy { live($0, view) == .hidden })
+    precondition(view.string == opened && text == opened && !view.undoManager!.canUndo)
+    window.makeFirstResponder(view)
+    precondition(live("# ", view) == nil)
+
+    // A click on a check is one step for undo, and the cursor stays. A click beside it is a click in the text.
+    @MainActor func middle(_ words: String, _ view: NSTextView) -> NSPoint {
+        let layout = view.layoutManager!
+        let rect = layout.boundingRect(
+            forGlyphRange: layout.glyphRange(forCharacterRange: place(words, view), actualCharacterRange: nil), in: view.textContainer!)
+        return NSPoint(x: rect.midX + view.textContainerOrigin.x, y: rect.midY + view.textContainerOrigin.y)
+    }
+    @MainActor func click(_ point: NSPoint, _ view: NSTextView) {
+        let event = NSEvent.mouseEvent(
+            with: .leftMouseDown, location: view.convert(point, to: nil), modifierFlags: [], timestamp: 0,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        view.mouseDown(with: event)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+    }
+    put("едр", view)
+    let caret = view.selectedRange()
+    let page = view as! PlainText.Field
+    precondition(page.check(at: middle("копать", view)) == nil && page.check(at: middle("цитата", view)) == nil)
+    click(middle("[ ]", view), view)
+    precondition(text == opened.replacingOccurrences(of: "[ ]", with: "[x]") && view.selectedRange() == caret, text)
+    agree(view, "ticked")
+    click(middle("[x] готово".replacingOccurrences(of: " готово", with: ""), view), view)
+    precondition(text.contains("- [ ] готово") && text.contains("- [x] копать"), text)
+    view.undoManager!.undo()
+    view.undoManager!.undo()
+    precondition(text == opened, text)
+    agree(view, "ticks undone")
+    put("Сажаем", view)
+    PlainText.check()
+    precondition(text.contains("\n- [ ] Сажаем") && live("[ ] Сажаем", view) == .open, text)
+    PlainText.check()
+    precondition(text.contains("\n- [x] Сажаем"), text)
+    view.undoManager!.undo()
+    view.undoManager!.undo()
+    precondition(text == opened, text)
+
+    // Lines above the cursor become shorter, and its own line stays in sight where it was.
+    let wide = "**" + String(repeating: "кедр ", count: 18) + "[сосна](" + String(repeating: "а", count: 60) + ".md) и ель**\n\n"
+    view = open(wide + String(repeating: "Шаг\n\n", count: 60) + "Конец")
+    put("сосна", view)
+    view.layoutManager!.ensureLayout(for: view.textContainer!)
+    view.scroll(NSPoint(x: 0, y: 30))
+    @MainActor func line(_ words: String, _ view: NSTextView) -> Double { middle(words, view).y - view.visibleRect.minY }
+    let (tall, before) = (middle("Конец", view).y, line("Шаг", view))
+    put("Шаг", view)
+    precondition(middle("Конец", view).y < tall, "The signs above have gone")
+    precondition(abs(line("Шаг", view) - before) < 1, "\(line("Шаг", view)) \(before)")
+
+    // A text of nothing but signs, and a last line that shows no letter.
+    for odd in ["> ", "а\n> ", "```", "# а\n```\n```", "- [ ] ", "---", "а\n---", "**а**\n> \n> "] {
+        view = open(odd)
+        window.makeFirstResponder(nil)
+        view.layoutManager!.ensureLayout(for: view.textContainer!)
+        view.display()
+        window.makeFirstResponder(view)
+        view.setSelectedRange(NSRange(location: (odd as NSString).length, length: 0))
+        view.insertText("б", replacementRange: anywhere)
+        precondition(text == odd + "б" && look("б", view)[.live] == nil, odd)
+        agree(view, odd)
+    }
+
+    view = open(opened)
 
     // Keys, a fence that changes everything below it, input methods and undo.
     view.setSelectedRange(NSRange(location: place("Сажаем", view).location, length: 0))
@@ -153,6 +256,7 @@ import VaultCore
     view.setSelectedRange(place("title", view))
     press(.strong)
     precondition(text == header + "# Лес\n")
+    precondition(live("# ", view) == nil, "The whole file is plain Markdown")
     agree(view, "whole file", source: true)
 
     // Multi-line inline code and Markdown links stay intact under Bold/Italic.
@@ -186,6 +290,15 @@ import VaultCore
     spin { bold("а**", view) }
     agree(view, "long")
     precondition(slowest < 0.1, "\(slowest)")
+    // The cursor goes from word to word of a long text.
+    slowest = 0
+    for step in 1...20 {
+        let start = Date()
+        view.setSelectedRange(NSRange(location: step * part.utf16.count * 90 + 20, length: 0))
+        slowest = max(slowest, Date().timeIntervalSince(start))
+    }
+    precondition(slowest < 0.1, "\(slowest)")
+    agree(view, "long, elsewhere")
     // Longer than any page: plain.
     view = open(String(repeating: part, count: 300_000 / part.utf16.count + 1))
     precondition(!bold("кедр", view) && font("Шаг", view).pointSize == 20)
