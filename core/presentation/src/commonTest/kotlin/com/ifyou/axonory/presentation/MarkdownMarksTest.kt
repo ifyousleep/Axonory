@@ -126,6 +126,12 @@ class MarkdownMarksTest {
             for (mark in marks) {
                 assertTrue(mark.start < mark.end && '\n' !in text.substring(mark.start, mark.end), text)
                 if (mark.kind in omitted) kept.fill(' ', mark.start, mark.end)
+                if (mark.hides) {
+                    assertTrue(
+                        mark.kind in omitted && mark.from <= mark.start && mark.end <= mark.to && mark.to <= text.length,
+                        text,
+                    )
+                }
             }
             val blocks = markdown(text)
             assertEquals(blocks.joinToString("") { block -> block.text }.solid(), kept.concatToString().solid(), text)
@@ -181,6 +187,49 @@ class MarkdownMarksTest {
     }
 
     private fun String.solid() = filterNot { it.isWhitespace() }
+
+    /** What is seen while the cursor is at ^ in the text: signs out of the way are left out. */
+    private fun live(marked: String): String {
+        val place = marked.indexOf('^')
+        val text = if (place < 0) marked else marked.removeRange(place, place + 1)
+        val kept = text.toCharArray()
+        // Without a cursor nothing is touched.
+        for (mark in markdownMarks(text)) if (if (place < 0) mark.hides else mark.hidden(place, place)) kept.fill('·', mark.start, mark.end)
+        return kept.concatToString().replace("·", "")
+    }
+
+    @Test fun signsComeBackAtTheCursor() {
+        assertEquals("а б в", live("а **б** *в*"))
+        for (text in listOf("а ^**б** *в*", "а **б^** *в*", "а **б**^ *в*")) assertEquals("а **б** в", live(text), text)
+        // An inner pair has its signs only when the cursor is at it.
+        assertEquals("**б в**", live("**^б *в***"))
+        assertEquals("**б *в***", live("**б *^в***"))
+        assertEquals("я там и `к`", live("я [[Лес|там]] и `к^`"))
+        assertEquals("я [[Лес|там]] и к", live("я [[Лес|т^ам]] и `к`"))
+        assertEquals("[а](б.md) *", live("[а^](б.md) \\*"))
+        assertEquals("а \\*", live("[а](б.md) \\^*"))
+        assertEquals("Лес\n## Кедр ##", live("# Лес\n## Ке^др ##"))
+        assertEquals("а\n> б", live("> а\n> б^"))
+        // The whole line of an item shows no signs, only the place of the bullet does.
+        assertEquals(" а\n  б", live("- а^\n- [ ] б"))
+        assertEquals("- а\n  б", live("-^ а\n- [ ] б"))
+        assertEquals(" а\n- [ ] б", live("- а\n- [ ]^ б"))
+    }
+
+    /** The signs of one text come and go together, on every line that it stands on, and so do both fences. */
+    @Test fun signsBelongToTheWhole() {
+        assertEquals("**а\nб**", live("**а\n^б**"))
+        assertEquals("а\r\nб", live("> **а\r\n> б**"))
+        assertEquals("```kt\nа\n\nб\n```\nв", live("```kt\nа\n^\nб\n```\nв"))
+        assertEquals("\nа\n\nв", live("```kt\nа\n```\nв^"))
+        assertEquals("```\nа\n\nб", live("```\nа\n\nб^"))
+        assertEquals("\nа", live("```\nа"))
+    }
+
+    /** What would leave nothing to see stays. */
+    @Test fun signsWithoutWordsStay() {
+        for (text in listOf("# ", "## ##", "` `")) assertEquals(text, live(text), text)
+    }
 
     @Test fun marksScaleLinearly() {
         for (pattern in listOf("**a ", "**a**\n", "[a](b) ", "> *a\n", "\\*", "- [ ] a `b`\n", "~~a\n", "*_")) {
