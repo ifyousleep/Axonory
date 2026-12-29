@@ -185,16 +185,11 @@ private class SearchSteps(window: com.ifyou.axonory.window.WindowSteps) :
                 runSearch()
             }
 
-            is SearchIntent.Select -> if (state.fresh) {
-                select(intent.hit)
-            } else {
-                awaited = { hits -> hits.find { it.version.noteId == intent.hit.version.noteId } }
-            }
+            is SearchIntent.Select -> choose { hits -> hits.withId(intent.hit.version.noteId) }
 
-            is SearchIntent.Submit -> if (state.fresh) {
-                (state.hits.find { it.version.noteId == intent.noteId } ?: state.hits.firstOrNull())?.let(::select)
-            } else {
-                awaited = { hits -> hits.firstOrNull() }
+            is SearchIntent.Submit -> {
+                val noteId = intent.noteId.takeIf { state.fresh }
+                choose { hits -> hits.withId(noteId) ?: hits.firstOrNull() }
             }
         }
     }
@@ -242,6 +237,13 @@ private class SearchSteps(window: com.ifyou.axonory.window.WindowSteps) :
             },
         )
     }
+
+    /** Opens only a hit of the current answer. A tap may still carry a row of the previous one. */
+    private fun choose(pick: (List<SearchHit>) -> SearchHit?) {
+        if (state.fresh) pick(state.hits)?.let(::select) else awaited = pick
+    }
+
+    private fun List<SearchHit>.withId(noteId: String?) = find { it.version.noteId == noteId }
 
     private fun select(hit: SearchHit) {
         val services = window.services ?: return

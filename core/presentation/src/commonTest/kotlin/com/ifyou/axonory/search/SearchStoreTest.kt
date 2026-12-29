@@ -360,6 +360,20 @@ class SearchStoreTest {
         assertEquals(listOf("Soil notes"), search.state.hits.map { it.title })
     }
 
+    @Test fun previousHitIsNotOpenedRightAfterNewAnswer() {
+        val (window, search) = setup(columns = true)
+        val cedar = window.found(search, "cedar")
+        val before = window.state.place
+        val soil = window.found(search, "soil")
+
+        search.accept(SearchIntent.Select(cedar))
+        window.desk.settle()
+
+        assertTrue(search.state.open)
+        assertEquals(before, window.state.place)
+        assertEquals(listOf(soil), search.state.hits)
+    }
+
     @Test fun hitThatStaysInNewAnswerOpensAfterIt() {
         val (window, search) = setup(columns = true)
         val cedar = window.found(search, "ceda")
