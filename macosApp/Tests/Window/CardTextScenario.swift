@@ -17,24 +17,56 @@ import VaultCore
     rest(editor)
     editor.navigator.go(.project(Exact("Лес")), .card(task))
     rest(editor)
-    let shell = NSHostingController(rootView: Shell(editor: editor))
-    shell.sceneBridgingOptions = .all
-    let stage = NSWindow(contentViewController: shell)
-    stage.setContentSize(NSSize(width: 1100, height: 620))
-    stage.makeKeyAndOrderFront(nil)
-    defer { stage.orderOut(nil) }
+    @MainActor func window() -> NSWindow {
+        let shell = NSHostingController(rootView: Shell(editor: editor))
+        shell.sceneBridgingOptions = .all
+        let window = NSWindow(contentViewController: shell)
+        window.isReleasedWhenClosed = false
+        window.setContentSize(NSSize(width: 1100, height: 620))
+        window.makeKeyAndOrderFront(nil)
+        return window
+    }
+    @MainActor func destroy(_ window: NSWindow) {
+        window.orderOut(nil)
+        window.contentViewController = nil
+        window.close()
+    }
     @MainActor func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.3)) }
+    @MainActor func top(_ view: NSTextView) -> String {
+        let text = view.string as NSString
+        return text.substring(with: text.paragraphRange(for: NSRange(location: PlainText.top(view), length: 0)))
+            .trimmingCharacters(in: CharacterSet(charactersIn: "# \n"))
+    }
+
+    // A window that was put away is still alive and shows the same card. It neither takes a request nor gets the keyboard for it.
+    let old = window()
+    spin { PlainText.note is PageText.Field && PlainText.note?.window === old }
+    settle()
+    let hidden = PlainText.note!
+    old.orderOut(nil)
+    let stage = window()
+    defer { destroy(stage) }
     /// The text in the window, once it is a page or an editor.
     @MainActor func shown(page: Bool) -> NSTextView {
         spin { PlainText.note.map { ($0 is PageText.Field) == page && $0.window === stage } ?? false }
         settle()
         return PlainText.note!
     }
-    @MainActor func top(_ view: NSTextView) -> String {
-        let text = view.string as NSString
-        return text.substring(with: text.paragraphRange(for: NSRange(location: PlainText.top(view), length: 0)))
-            .trimmingCharacters(in: CharacterSet(charactersIn: "# \n"))
+    _ = shown(page: true)
+    precondition(hidden.window === old && PlainText.note !== hidden)
+    precondition(old.makeFirstResponder(nil))
+    for _ in 0..<3 {
+        editor.navigator.focus(.list)
+        spin { stage.firstResponder is NSTableView }
+        settle()
+        editor.navigator.focus(.detail)
+        spin { stage.firstResponder === PlainText.note }
+        settle()
+        precondition(PlainText.typing && PlainText.note?.window === stage && old.firstResponder !== hidden)
+        precondition(editor.session.wanted == nil)
     }
+    destroy(old)
+    settle()
 
     // The command of ⌘E, while the keyboard is in the text that goes away. The editor opens at the line that was read.
     var view = shown(page: true)
@@ -84,6 +116,25 @@ import VaultCore
     precondition(stage.makeFirstResponder(nil))
     settle()
     precondition(stage.firstResponder !== text, "The text has taken the keyboard back")
+    editor.navigator.flip()
+    rest(editor)
+    view = shown(page: true)
+    spin { stage.firstResponder === view }
+
+    // Even right after the text has got it.
+    @MainActor func menus(_ view: NSView) -> [PopUp.Button] { (view as? PopUp.Button).map { [$0] } ?? view.subviews.flatMap(menus) }
+    editor.navigator.flip()
+    spin { PlainText.typing && PlainText.note?.isEditable == true && menus(stage.contentView!).contains(where: \.isEnabled) }
+    let menu = menus(stage.contentView!).first(where: \.isEnabled)!
+    precondition(stage.makeFirstResponder(menu))
+    settle()
+    precondition(stage.firstResponder === menu, "The text has taken the keyboard back")
+
+    // Looking at the files again asks for nothing, so it leaves the keyboard alone.
+    editor.navigator.reload()
+    rest(editor)
+    settle()
+    precondition(stage.firstResponder !== PlainText.note, "The text has taken the keyboard at a refresh")
 
     // The whole file has another view, too. Nothing is written for a look at it.
     editor.notes.toggleSource()

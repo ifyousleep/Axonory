@@ -31,6 +31,8 @@ struct PlainText: NSViewRepresentable {
     let label: String
     var editable = true
     var page: Page?
+    /// Tells the text of one opened note from that of the next.
+    var session = 0
     /// Only the open note holds it. Its coordinator has this view, and together they would never go.
     weak var kept: Kept?
     /// Asked for every change: the window may have moved on before the view hears of it.
@@ -44,6 +46,16 @@ struct PlainText: NSViewRepresentable {
         var unmarked: (() -> Void)?
         /// Scrolls to the remembered place. Before the first drawing, so that the beginning does not flash up.
         var settle: (() -> Void)?
+        /// The note that the view was made for.
+        var session = 0
+        /// The keyboard has gone from here.
+        var left: (() -> Void)?
+
+        override func resignFirstResponder() -> Bool {
+            let gone = super.resignFirstResponder()
+            if gone { left?() }
+            return gone
+        }
 
         override func unmarkText() {
             super.unmarkText()
@@ -176,14 +188,18 @@ struct PlainText: NSViewRepresentable {
     /// All live PlainText editors (main note view and CapturePanel) so IME commits finish regardless of key window.
     private static var active = [WeakView]()
 
-    /// The views of the open note, the newest one last. SwiftUI may make a view once more while it takes it away,
-    /// so a view that goes must not take the place of the one that stays.
+    /// The views of notes that are alive, the newest one last. A window that was put away may still hold one.
     private static var notes = [WeakView]()
 
     /// The text view of the open note, in the editor or as a page.
     static var note: NSTextView? {
         let views = notes.compactMap(\.value)
-        return views.last { $0.window != nil } ?? views.last
+        return views.last { $0.window?.isVisible == true } ?? views.last
+    }
+    /// The view of exactly this text in this window, once it is there.
+    static func field(in window: NSWindow, session: Int, page: Bool) -> Field? {
+        notes.compactMap { $0.value as? Field }
+            .last { $0.window === window && $0.session == session && ($0 is PageText.Field) == page }
     }
     static func open(_ view: NSTextView) {
         close(view)
@@ -191,11 +207,6 @@ struct PlainText: NSViewRepresentable {
     }
     static func close(_ view: NSTextView) { notes.removeAll { $0.value == nil || $0.value === view } }
 
-    /// The keyboard goes to the open note. False while its view is not in the window yet.
-    static func focus() -> Bool {
-        guard let note, let window = note.window else { return false }
-        return window.firstResponder === note || window.makeFirstResponder(note)
-    }
     static var typing: Bool { note.map { $0.window?.firstResponder === $0 } ?? false }
 
     /// More characters than any window shows.
@@ -273,6 +284,7 @@ struct PlainText: NSViewRepresentable {
         NotificationCenter.default.addObserver(
             coordinator, selector: #selector(Coordinator.scrolled),
             name: NSView.boundsDidChangeNotification, object: scroll.contentView)
+        view.session = session
         Self.open(view)
         view.settle = { [weak view, weak coordinator] in if let view { coordinator?.restore(view) } }
         DispatchQueue.main.async { [weak view] in view?.settled() }

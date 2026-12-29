@@ -568,7 +568,7 @@ struct TaskCard: View {
                     let shown = editor.projects.card == id && editor.session.place?.source != true && !details.tooLong
                     if shown { editor.notes.marks[path] = mark }
                 },
-                offset: editor.session.offset, resumes: editor.session.edited, landing: landing,
+                session: editor.notes.opened, offset: editor.session.offset, resumes: editor.session.edited, landing: landing,
                 follow: editor.navigator.follow, landed: editor.navigator.landed
             ) {
                 editor.navigator.focus(.list)

@@ -63,7 +63,7 @@ struct NoteView: View {
             notice
             if let shown = editor.notes.page {
                 PageText(
-                    details: shown, label: localized("Note text"), page: place(session, path, size, source: false),
+                    details: shown, label: localized("Note text"), page: place(session, path, size, source: false), session: session,
                     landing: editor.session.landing.flatMap { $0.id == shown.id ? $0 : nil },
                     follow: editor.navigator.follow, landed: editor.navigator.landed
                 ) {
@@ -114,7 +114,7 @@ struct NoteView: View {
                 get: { session == editor.notes.opened ? editor.writer.draft : text }, set: { editor.notes.edit($0, session: session) }),
             label: framed && !doc.source ? localized("Description") : localized("Note text"),
             editable: editor.writer.idle,
-            page: place(session, path, doc.source ? size - 2 : size, source: doc.source), kept: editor.notes.kept,
+            page: place(session, path, doc.source ? size - 2 : size, source: doc.source), session: session, kept: editor.notes.kept,
             accepts: { editor.writer.idle && session == editor.notes.opened }
         ) {
             editor.navigator.focus(.list)

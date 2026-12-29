@@ -8,6 +8,7 @@ struct PageText: NSViewRepresentable {
     let label: String
     /// The place is one of the source, so the editor and the page show the same part.
     let page: Page
+    let session: Int
     /// Where a card was left on a way of links. A note returns to its place in the text alone.
     var offset: ScrollOffset?
     /// The editor of the card was left a moment ago, so its place in the text is newer.
@@ -138,6 +139,7 @@ struct PageText: NSViewRepresentable {
         view.setSelectedRange(NSRange(location: 0, length: 0))
         NotificationCenter.default.addObserver(
             coordinator, selector: #selector(Coordinator.scrolled), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
+        view.session = session
         PlainText.open(view)
         view.settle = { [weak view, weak coordinator] in if let view { coordinator?.restore(view) } }
         DispatchQueue.main.async { [weak view] in view?.settled() }
@@ -155,6 +157,7 @@ struct PageText: NSViewRepresentable {
         let view = scroll.documentView as! Field
         let before = coordinator.parent.details
         coordinator.parent = self
+        view.session = session
         // Most looks at the files find nothing new, and then the selection stays.
         if coordinator.size != page.size || (before !== details && coordinator.layout?.shows(details) != true) {
             coordinator.settling = true
