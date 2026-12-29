@@ -99,11 +99,6 @@ internal fun NoteTextArea(
             val focus = remember { FocusRequester() }
             val typing = remember { notes.typing }
             val layout = remember { mutableStateOf<TextLayoutResult?>(null) }
-            // One-way observation: BasicTextField owns mutations directly in Writer.draftState
-            // so fast typing and IME composition are never rewritten or lost.
-            LaunchedEffect(textFieldState) {
-                notes.observeEdits(textFieldState)
-            }
             LaunchedEffect(Unit) {
                 val first = snapshotFlow { layout.value }.filterNotNull().first()
                 val anchor = notes.anchor.coerceAtMost(first.layoutInput.text.length)

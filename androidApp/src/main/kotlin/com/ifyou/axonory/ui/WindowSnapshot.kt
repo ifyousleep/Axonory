@@ -57,7 +57,13 @@ private sealed interface PickDto {
 }
 
 @Serializable
-private data class PlaceDto(val route: RouteDto, val pick: PickDto? = null, val source: Boolean = false, val from: PlaceDto? = null)
+private data class PlaceDto(
+    val route: RouteDto,
+    val pick: PickDto? = null,
+    val source: Boolean = false,
+    val from: PlaceDto? = null,
+    val page: Boolean = false,
+)
 
 @Serializable
 private data class WindowSnapshotDto(
@@ -69,6 +75,7 @@ private data class WindowSnapshotDto(
     val start: Int = 0,
     val end: Int = 0,
     val anchor: Int = 0,
+    val edited: Boolean = false,
 )
 
 /** Restores the current window location after process death. Note text comes back from drafts, never from here. */
@@ -83,9 +90,11 @@ internal data class WindowSnapshot(
     val start: Int = 0,
     val end: Int = 0,
     val anchor: Int = 0,
+    /** The open note was in the editor and not read as a page. */
+    val edited: Boolean = false,
 ) {
     fun bundle() = Bundle().apply {
-        val dto = WindowSnapshotDto(vault, place?.toDto(), folder, atNotes, whole, start, end, anchor)
+        val dto = WindowSnapshotDto(vault, place?.toDto(), folder, atNotes, whole, start, end, anchor, edited)
         putString(KEY_JSON, snapshotJson.encodeToString(dto))
     }
 
@@ -97,7 +106,7 @@ internal data class WindowSnapshot(
             val raw = data?.getString(KEY_JSON) ?: return null
             val dto = runCatching { snapshotJson.decodeFromString<WindowSnapshotDto>(raw) }.getOrNull() ?: return null
             val place = dto.place?.toPlace() ?: return null
-            return WindowSnapshot(dto.vault, place, dto.folder, dto.atNotes, dto.whole, dto.start, dto.end, dto.anchor)
+            return WindowSnapshot(dto.vault, place, dto.folder, dto.atNotes, dto.whole, dto.start, dto.end, dto.anchor, dto.edited)
         }
     }
 }
@@ -120,6 +129,7 @@ private fun Place.toDto(): PlaceDto = PlaceDto(
     },
     source = source,
     from = from?.toDto(),
+    page = page,
 )
 
 private fun PlaceDto.toPlace(): Place = Place(
@@ -140,4 +150,5 @@ private fun PlaceDto.toPlace(): Place = Place(
     },
     source = source,
     from = from?.toPlace(),
+    page = page,
 )

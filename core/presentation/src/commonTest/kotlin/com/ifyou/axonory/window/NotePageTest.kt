@@ -19,16 +19,17 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** A note opens to be read. The editor is one step away, and reading leaves every file as it is. */
 class NotePageTest {
     private val project = Route.Project(ObsidianProject.NAME)
 
-    private fun open(pages: Boolean = true): TestWindow {
+    private fun open(pages: Boolean = true, columns: Boolean = true): TestWindow {
         val shelf = Shelf(Disk())
         assertEquals(Status.OK, shelf.vault.initialize(ObsidianProject).status)
-        return TestWindow(columns = true, shelf, pages).also { it.enter() }
+        return TestWindow(columns, shelf, pages).also { it.enter() }
     }
 
     private fun TestWindow.id(path: String) = checkNotNull(vault.read(path).document?.version).noteId
@@ -172,6 +173,55 @@ class NotePageTest {
         assertEquals(spec, window.place)
         assertNotNull(window.state.page)
         assertEquals(before, window.disk.files.toMap())
+    }
+
+    /** Without columns every note takes the whole window, and the way back shows what it has covered. */
+    @Test fun aPhoneReturnsThroughPagesAndCards() {
+        val window = open(columns = false)
+        val before = window.disk.files.toMap()
+        window.go(Route.Projects)
+        window.show(ObsidianProject.BARE)
+        val folder = window.place!!.list
+        val note = window.place!!
+        val text = window.state.page!!
+        window.follow("task-plan")
+        val plan = window.place!!
+        assertEquals(note, plan.linked)
+        assertSame(text, window.state.below(note))
+        val card = window.state.details!!
+        window.follow("Решения")
+        assertSame(text, window.state.below(note))
+        assertSame(card, window.state.below(plan))
+        assertNotNull(window.state.page)
+        window.back()
+        assertEquals(plan, window.place)
+        assertNull(window.state.page)
+        window.back()
+        assertEquals(note, window.place)
+        assertEquals(text.text, window.state.page?.text)
+        assertEquals(emptyMap(), window.state.behind)
+        window.back()
+        assertEquals(folder, window.place)
+        assertNull(window.state.page)
+        assertEquals(before, window.disk.files.toMap())
+    }
+
+    @Test fun theFileUnderItsCardIsKeptAsItWasRead() {
+        val window = open(columns = false)
+        window.show(ObsidianProject.SOIL)
+        val file = window.place!!
+        val text = window.state.page!!
+        window.send(WindowIntent.Go(Place(project, Pick.Card(window.id(ObsidianProject.SOIL)), from = file), null))
+        window.desk.settle()
+        assertNull(window.place!!.linked)
+        assertSame(text, window.state.below(file))
+        window.back()
+        assertEquals(file, window.place)
+        // An edited note leaves no page.
+        window.send(WindowIntent.Read(false))
+        window.send(WindowIntent.Go(Place(project, Pick.Card(window.id(ObsidianProject.SOIL)), from = file), null))
+        window.desk.settle()
+        assertNull(window.state.below(file))
     }
 
     @Test fun aHeadingOfThePageIsFoundInItsText() {

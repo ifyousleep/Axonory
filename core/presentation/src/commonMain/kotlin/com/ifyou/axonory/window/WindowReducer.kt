@@ -58,12 +58,18 @@ private fun WindowState.next(seen: Seen): WindowState = when (seen) {
     is Seen.Paged -> copy(page = seen.page)
 }
 
-/** Keeps the texts of the cards that the way back leads through, and of no others. */
+/** Keeps the texts of the cards and pages that the way back leads through, and of no others. */
 private fun WindowState.leaving(last: WindowState): WindowState {
     if (place === last.place && details === last.details) return this
-    val cards = place?.trail?.mapNotNull { it.card }?.toSet().orEmpty()
-    if (cards.isEmpty() && behind.isEmpty()) return this
-    return copy(behind = cards.mapNotNull { id -> (details?.takeIf { it.id == id } ?: last.details(id))?.let { id to it } }.toMap())
+    val under = place?.texts?.mapNotNull { it.note }?.toSet().orEmpty()
+    if (under.isEmpty() && behind.isEmpty()) return this
+    val page = last.place?.note?.takeIf { last.page != null }
+    return copy(
+        behind = under.mapNotNull { id ->
+            val text = details?.takeIf { it.id == id } ?: last.page.takeIf { id == page } ?: last.details(id)
+            text?.let { id to it }
+        }.toMap(),
+    )
 }
 
 private fun WindowState.accepted(result: BoardResult) = copy(

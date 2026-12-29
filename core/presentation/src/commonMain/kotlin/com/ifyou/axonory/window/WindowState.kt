@@ -83,7 +83,7 @@ data class WindowState(
     /** The folders are in the sidebar only while the user works with files. */
     val browsing: Boolean = false,
     val details: Details? = null,
-    /** The texts of the cards that links have led away from. They are still on the screen while the window returns to them. */
+    /** The texts of the cards and pages that links have led away from. They are still on the screen while the window returns to them. */
     val behind: Map<String, Details> = emptyMap(),
     /** The open note as a page to read, unsaved text included. Null while it is edited, and without a note. */
     val page: Details? = null,
@@ -131,6 +131,9 @@ data class WindowState(
 
     /** The text of the open card, or of one on the way back to it. */
     fun details(id: String): Details? = details?.takeIf { it.id == id } ?: behind[id]
+
+    /** The page that the way back leads to, as it was when a link or a card has covered it. */
+    fun below(place: Place): Details? = place.note?.let { behind[it] }
 
     /** Where a link to the note leads: to its card or its text in the list that has it, and to its folder when no list does. */
     internal fun target(note: KnowledgeNote): Place {

@@ -105,6 +105,8 @@
     <string name="editor_open_task_card">Открыть карточку задачи</string>
     <string name="editor_hide_properties">Скрыть свойства</string>
     <string name="editor_edit_properties">Править свойства</string>
+    <string name="editor_edit_note">Править заметку</string>
+    <string name="editor_read_note">Читать заметку</string>
     <string name="editor_rename_or_move">Переименовать или перенести</string>
     <string name="editor_project_ellipsis">Проект…</string>
     <string name="editor_delete_ellipsis">Удалить…</string>
@@ -306,7 +308,7 @@
     <string name="appearance_theme_dark">Тёмная</string>
     <string name="appearance_dynamic_color">Динамические цвета</string>
     <string name="appearance_dynamic_color_desc">Адаптировать палитру к обоям (Material You)</string>
-    <string name="appearance_editor_text_label">Размер текста в редакторе</string>
+    <string name="appearance_editor_text_label">Размер текста заметок</string>
     <string name="appearance_text_compact">Компактный</string>
     <string name="appearance_text_default">Обычный</string>
     <string name="appearance_text_large">Крупный</string>

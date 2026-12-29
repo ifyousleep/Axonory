@@ -87,6 +87,13 @@ data class Place(
 /** The cards and pages that links have led through, the last one first. */
 val Place.trail get() = generateSequence(linked) { it.linked }
 
+/** Tells the note of a row apart: a card by its UUID, a file by its path. */
+internal val Place.note: String? get() = card ?: (pick as? Pick.Note)?.path
+
+/** The places whose text the way back shows again: the [trail], and the file that its first card was opened from. */
+internal val Place.texts: Sequence<Place> get() = generateSequence(text) { it.text }
+private val Place.text get() = linked ?: from?.takeIf { route != Route.Trash && it.showsNote }
+
 /** The place is the one that this has been opened from. */
 internal fun Place.returnsTo(place: Place) = (linked ?: from) == place
 

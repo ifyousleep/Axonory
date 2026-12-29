@@ -37,6 +37,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -61,8 +62,11 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -371,7 +375,7 @@ class ScreenTest {
     }
     private fun follow(name: String) {
         // The sign of a list row is a text of its own, so the row is looked at in parts.
-        val line = rule.onAllNodes(hasText(name, substring = true), useUnmergedTree = true).onFirst()
+        val line = rule.onAllNodes(hasText(name, substring = true) and hasAnyAncestor(hasScrollAction()), useUnmergedTree = true).onFirst()
         line.performScrollTo()
         val text = line.fetchSemanticsNode().config[SemanticsProperties.Text].single()
         line.performFirstLinkClick { text.substring(it.start, it.end).startsWith(name) }
@@ -414,6 +418,165 @@ class ScreenTest {
         settle()
         rule.onNodeWithText("Description").assertDoesNotExist()
         assertEquals(ObsidianProject.NAME, editor.session.place?.project)
+    }
+
+    /** A long note with a heading far below and links on its first lines. */
+    private fun openLongNote() {
+        openExample()
+        rule.runOnIdle {
+            val vault = (editor.session.storage as WorkingBrowser).vault
+            val lines = (1..200).joinToString("\n\n") { "Line $it of the forest" }
+            vault.create("Long.md", "# Long\n\n[[Short]] and [[#Far]]\n\n$lines\n\n## Far\n\nThe end.\n")
+            vault.create("Short.md", "Back to [[Long#Far]]")
+            editor.session.send(WindowIntent.Reload)
+        }
+        settle()
+        rule.runOnIdle { editor.navigator.open("Long.md") }
+        settle()
+    }
+    private fun pageOfNote() = rule.onNode(hasContentDescription("Note text") and hasScrollAction())
+
+    /** The title of a note may have the same words. */
+    private fun onPage(text: String) = rule.onNode(hasText(text) and hasAnyAncestor(hasContentDescription("Note text")))
+
+    @Test fun noteIsReadAndEditedAtTheSamePlace() {
+        openLongNote()
+        rule.onNodeWithText("Line 1 of the forest").assertIsDisplayed()
+        rule.onNode(hasSetTextAction()).assertDoesNotExist()
+        pageOfNote().performScrollToNode(hasText("Line 90 of the forest"))
+        rule.waitForIdle()
+        val top = editor.notes.anchor
+        assertTrue(top > 0)
+        button("Edit note").performClick()
+        rule.waitForIdle()
+        val field = rule.onNode(hasSetTextAction())
+        field.assertTextContains("Line 90 of the forest", substring = true)
+        assertEquals(top.toFloat(), editor.notes.anchor.toFloat(), 40f)
+        assertEquals(false, editor.notes.typing)
+        button("Read note").performClick()
+        settle()
+        field.assertDoesNotExist()
+        rule.onNodeWithText("Line 90 of the forest").assertIsDisplayed()
+        // The keyboard goes on in the text, and the page shows what it has written.
+        rule.runOnIdle { assertTrue(input.requestInputMode(InputMode.Keyboard)) }
+        rule.onNode(isRoot()).performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.E) } }
+        rule.waitForIdle()
+        field.assertIsFocused().performTextInput("NEW ")
+        rule.onNode(isRoot()).performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.E) } }
+        settle()
+        field.assertDoesNotExist()
+        rule.onNodeWithText("NEW ", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("Save").assertIsEnabled()
+    }
+
+    @Test fun linksOfAPageLeadToHeadingsAndBack() {
+        openLongNote()
+        follow("#Far")
+        rule.onNodeWithText("The end.").assertIsDisplayed()
+        assertNull(editor.session.landing)
+        pageOfNote().performScrollToNode(hasText("Long"))
+        rule.waitForIdle()
+        follow("Short")
+        assertEquals("Short.md", editor.notes.document?.id?.path)
+        // The page below is seen during the gesture.
+        swipe()
+        rule.onNodeWithText("Line 1 of the forest").assertExists()
+        rule.runOnIdle { back.dispatchOnBackCancelled() }
+        settle()
+        follow("Long")
+        rule.onNodeWithText("The end.").assertIsDisplayed()
+        swipe()
+        rule.onNode(hasText("Back to", substring = true) and hasAnyAncestor(hasContentDescription("Note text"))).assertExists()
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertEquals("Short.md", editor.notes.document?.id?.path)
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertEquals("Long.md", editor.notes.document?.id?.path)
+        rule.onNodeWithText("Line 1 of the forest").assertIsDisplayed()
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertNull(editor.notes.document)
+    }
+
+    @Test fun openSearchDoesNotMoveThePageWhenItReplacesTheEditor() {
+        openLongNote()
+        button("Edit note").performClick()
+        rule.waitForIdle()
+        button("Find in note").performClick()
+        rule.waitForIdle()
+        rule.onNode(hasContentDescription("Find in note") and hasSetTextAction()).performTextInput("line")
+        rule.waitForIdle()
+        // The search stands at its first match, and the user reads on.
+        repeat(3) { rule.onNode(hasContentDescription("Note text")).performTouchInput { swipeUp() } }
+        rule.waitForIdle()
+        val top = editor.notes.anchor
+        assertTrue(top > 0)
+        button("Read note").performClick()
+        settle()
+        rule.onNodeWithText("1 / 200").assertIsDisplayed()
+        rule.onNodeWithText("Line 1 of the forest").assertDoesNotExist()
+        assertEquals(top.toFloat(), editor.notes.anchor.toFloat(), 60f)
+    }
+
+    @Test fun lettersTypedRightBeforeThePageReachTheDraft() {
+        openLongNote()
+        button("Edit note").performClick()
+        rule.waitForIdle()
+        // One frame takes both the letters and the page.
+        rule.runOnIdle {
+            editor.notes.textState.edit { append("Last letters") }
+            editor.notes.read(true)
+        }
+        settle()
+        assertTrue(editor.notes.page!!.text.endsWith("Last letters"))
+        rule.onNodeWithText("Save").assertIsEnabled()
+        val note = (editor.session.storage as WorkingBrowser).vault.read("Long.md").document!!
+        assertTrue(note.hasDraft && note.initial.endsWith("Last letters"))
+    }
+
+    @Test fun placeAfterAHeadingIsKnownToTheEditor() {
+        openLongNote()
+        follow("Short")
+        follow("Long")
+        rule.onNodeWithText("The end.").assertIsDisplayed()
+        assertTrue(editor.notes.anchor > editor.notes.draft.text.indexOf("Line 150"))
+        pageOfNote().performScrollToNode(hasText("Line 60 of the forest"))
+        rule.waitForIdle()
+        button("Edit note").performClick()
+        rule.waitForIdle()
+        val text = editor.notes.draft.text
+        assertTrue(editor.notes.anchor in text.indexOf("Line 30 ")..text.indexOf("Line 61 "))
+    }
+
+    @Test fun pageTurnsByKeysAndFindsItsWords() {
+        openLongNote()
+        rule.runOnIdle { assertTrue(input.requestInputMode(InputMode.Keyboard)) }
+        rule.onNode(isRoot()).performKeyInput { pressKey(Key.MoveEnd) }
+        rule.waitForIdle()
+        rule.onNodeWithText("The end.").assertIsDisplayed()
+        rule.onNode(isRoot()).performKeyInput { pressKey(Key.MoveHome) }
+        rule.waitForIdle()
+        rule.onNodeWithText("Line 1 of the forest").assertIsDisplayed()
+        rule.onNode(isRoot()).performKeyInput { pressKey(Key.PageDown) }
+        rule.waitForIdle()
+        assertTrue(editor.notes.anchor > 0)
+        button("Find in note").performClick()
+        rule.waitForIdle()
+        val query = rule.onNode(hasContentDescription("Find in note") and hasSetTextAction())
+        query.performTextInput("line 15")
+        rule.waitForIdle()
+        rule.onNodeWithText("1 / 11").assertIsDisplayed()
+        rule.onNodeWithText("Line 15 of the forest").assertIsDisplayed()
+        button("Next match").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Line 150 of the forest").assertIsDisplayed()
+        val caret = editor.notes.draft.selection
+        button("Close find").performClick()
+        rule.waitForIdle()
+        query.assertDoesNotExist()
+        assertEquals(caret, editor.notes.draft.selection)
+        rule.onNodeWithText("Line 150 of the forest").assertIsDisplayed()
     }
 
     @Test fun unclearLinksAreMarkedAndExplained() {
@@ -840,6 +1003,9 @@ class ScreenTest {
         rule.onNode(hasText("Status not recognized", substring = true) and hasClickAction()).performClick()
         settle()
         assertEquals("Спор.md", editor.notes.document?.id?.path)
+        onPage("Текст").assertIsDisplayed()
+        button("Edit note").performClick()
+        rule.waitForIdle()
         rule.onNode(hasSetTextAction()).assertTextContains("Текст").checkKeyboard(sentences = true, multiline = true)
     }
 
@@ -918,15 +1084,28 @@ class ScreenTest {
         val original = editor.notes.draft.text
         rule.runOnIdle { editor.navigator.openCard() }
         settle()
-        rule.onNodeWithText(original).assertDoesNotExist()
+        // The page of the file, as it was left. Its heading is the title of the note.
+        val page = rule.onNode(hasContentDescription("Note text") and hasScrollAction())
+        page.assertDoesNotExist()
         swipe()
-        rule.onNodeWithText(original).assertIsDisplayed()
+        page.assertIsDisplayed()
         assertNull(editor.notes.document)
         rule.runOnIdle { back.dispatchOnBackCancelled() }
         settle()
         rule.onNodeWithText("Close task").assertIsDisplayed()
         assertNull(editor.notes.document)
-        rule.onNodeWithText(original).assertDoesNotExist()
+        page.assertDoesNotExist()
+        // An edited file is seen as plain text.
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        button("Edit note").performClick()
+        rule.waitForIdle()
+        rule.runOnIdle { editor.navigator.openCard() }
+        settle()
+        swipe()
+        rule.onNodeWithText(original).assertIsDisplayed()
+        rule.runOnIdle { back.dispatchOnBackCancelled() }
+        settle()
         swipe()
         rule.runOnIdle { back.onBackPressed() }
         settle()
@@ -997,6 +1176,8 @@ class ScreenTest {
         settle()
         val id = editor.notes.document!!.version!!.noteId
         val file = folder.root.walkTopDown().single { it.name == "$id.md" }
+        button("Edit note").performClick()
+        rule.waitForIdle()
         val field = rule.onNode(hasSetTextAction())
         field.performTextInput("Mine")
         settle()
@@ -1018,8 +1199,15 @@ class ScreenTest {
         (editor.session.storage as WorkingBrowser).vault.create("Fast.md", "Alpha")
         rule.runOnIdle { editor.navigator.open("Fast.md") }
         settle()
-        rule.onNode(hasSetTextAction()).assertTextContains("Alpha")
+        onPage("Alpha").assertIsDisplayed()
+        whileLeaving({ editor.navigator.back() }) { onPage("Alpha").assertExists() }
+        onPage("Alpha").assertDoesNotExist()
+        rule.runOnIdle { editor.navigator.open("Fast.md") }
+        settle()
+        button("Edit note").performClick()
+        rule.waitForIdle()
         val field = SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText)
+        rule.onNode(field).assertTextContains("Alpha")
         whileLeaving({ editor.navigator.back() }) { rule.onNode(field).assertTextContains("Alpha") }
         rule.onNode(field).assertDoesNotExist()
     }
@@ -1381,8 +1569,8 @@ class ScreenTest {
         (editor.session.storage as WorkingBrowser).vault.create("Slide.md", "# Slide\nBody text")
         rule.runOnIdle { editor.navigator.open("Slide.md") }
         settle()
-        val field = SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText)
-        rule.onNode(field).assertTextContains("Body text", substring = true)
+        val field = hasText("Body text")
+        rule.onNode(field).assertIsDisplayed()
         fun titleX() = rule.onNode(field).fetchSemanticsNode().positionInRoot.x
         swipe()
         val beforeRelease = titleX()

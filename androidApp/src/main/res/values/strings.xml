@@ -105,6 +105,8 @@
     <string name="editor_open_task_card">Open task card</string>
     <string name="editor_hide_properties">Hide properties</string>
     <string name="editor_edit_properties">Edit properties</string>
+    <string name="editor_edit_note">Edit note</string>
+    <string name="editor_read_note">Read note</string>
     <string name="editor_rename_or_move">Rename or move</string>
     <string name="editor_project_ellipsis">Project…</string>
     <string name="editor_delete_ellipsis">Delete…</string>
@@ -306,7 +308,7 @@
     <string name="appearance_theme_dark">Dark</string>
     <string name="appearance_dynamic_color">Dynamic color</string>
     <string name="appearance_dynamic_color_desc">Match system wallpaper colors (Material You)</string>
-    <string name="appearance_editor_text_label">Editor text size</string>
+    <string name="appearance_editor_text_label">Note text size</string>
     <string name="appearance_text_compact">Compact</string>
     <string name="appearance_text_default">Default</string>
     <string name="appearance_text_large">Large</string>
