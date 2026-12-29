@@ -61,13 +61,14 @@ let scenarios: [(name: String, run: @MainActor () throws -> Void)] = [
     ("Files", filesScenario),
     ("Closing", closingScenario),
     ("TextView", textViewScenario),
+    ("Probe", probeScenario),
+    ("CardText", cardTextScenario),
     ("Keyboard", keyboardScenario),
     ("Removal", removalScenario),
     ("ProjectNotes", projectNotesScenario),
     ("LargeVault", largeVaultScenario),
     ("Backlog", backlogScenario),
     ("Links", linksScenario),
-    ("CardText", cardTextScenario),
     ("Pages", pagesScenario),
     ("Markup", markupScenario),
     ("Search", searchScenario),
@@ -75,6 +76,7 @@ let scenarios: [(name: String, run: @MainActor () throws -> Void)] = [
 for scenario in scenarios {
     // stderr is not buffered when the runner traps on a failed precondition.
     FileHandle.standardError.write(Data("Window: \(scenario.name) started\n".utf8))
+    Trace.on = scenario.name == "CardText"
     try scenario.run()
     FileHandle.standardError.write(Data("Window: \(scenario.name) OK\n".utf8))
 }

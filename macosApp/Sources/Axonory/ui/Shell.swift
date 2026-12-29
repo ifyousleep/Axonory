@@ -83,6 +83,7 @@ struct Shell: View {
                 }
             }
         )
+        .onChange(of: column) { old, next in Trace.log("column \(String(describing: old)) -> \(String(describing: next))") }
         .onChange(of: columns) { _, next in if !rule.narrow { sidebar = next == .all } }
         .onChange(of: editor.session.vault) {
             details = false
@@ -95,6 +96,7 @@ struct Shell: View {
         }
         .task(id: focusRequest?.id) {
             guard let request = focusRequest else { return }
+            Trace.log("request \(request.column) column \(String(describing: column)) card \(editor.projects.card != nil)")
             for attempt in 0..<5 {
                 if request.column == .detail, editor.projects.card != nil {
                     // Reading and editing replace the text view of a card. SwiftUI still counts the column of the old one

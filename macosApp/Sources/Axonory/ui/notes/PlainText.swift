@@ -50,6 +50,23 @@ struct PlainText: NSViewRepresentable {
             unmarked?()
         }
 
+        override func becomeFirstResponder() -> Bool {
+            let took = super.becomeFirstResponder()
+            Trace.log("become \(Trace.name(self)) \(took)")
+            return took
+        }
+        override func resignFirstResponder() -> Bool {
+            let gave = super.resignFirstResponder()
+            Trace.log(
+                "resign \(Trace.name(self)) \(gave) \(Thread.callStackSymbols.dropFirst(2).prefix(14).map { $0.suffix(90) }.joined(separator: " | "))"
+            )
+            return gave
+        }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            Trace.log("window \(Trace.name(self)) \(window != nil)")
+        }
+
         override func viewWillDraw() {
             settled()
             super.viewWillDraw()
@@ -186,15 +203,22 @@ struct PlainText: NSViewRepresentable {
         return views.last { $0.window != nil } ?? views.last
     }
     static func open(_ view: NSTextView) {
+        Trace.log("open \(Trace.name(view))")
         close(view)
         notes.append(WeakView(view))
     }
-    static func close(_ view: NSTextView) { notes.removeAll { $0.value == nil || $0.value === view } }
+    static func close(_ view: NSTextView) {
+        Trace.log("close \(Trace.name(view)) window \(view.window != nil)")
+        notes.removeAll { $0.value == nil || $0.value === view }
+    }
 
     /// The keyboard goes to the open note. False while its view is not in the window yet.
     static func focus() -> Bool {
+        Trace.log("focus() note \(Trace.name(note)) window \(note?.window != nil) first \(Trace.name(note?.window?.firstResponder))")
         guard let note, let window = note.window else { return false }
-        return window.firstResponder === note || window.makeFirstResponder(note)
+        let took = window.firstResponder === note || window.makeFirstResponder(note)
+        Trace.log("focus() took \(took) first \(Trace.name(window.firstResponder))")
+        return took
     }
     static var typing: Bool { note.map { $0.window?.firstResponder === $0 } ?? false }
 
