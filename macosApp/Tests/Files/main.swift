@@ -430,6 +430,26 @@ func folderVault() throws {
 }
 
 /// The same steps as in the tests of the core and of Android.
+func discoverMarkdown() throws {
+    let drafts = root.appendingPathComponent("discovery-app/Folders")
+    let (vault, home, _) = try FolderFiles.create(at: root.appendingPathComponent("Survey"), drafts: drafts)
+    let note = home.appendingPathComponent("Новая.MD")
+    let bytes = Data((prefix + "🌱").utf8)
+    try bytes.write(to: note)
+    try Data([0xff]).write(to: home.appendingPathComponent("invalid.md"))
+    try FileManager.default.createSymbolicLink(at: home.appendingPathComponent("link.md"), withDestinationURL: url)
+    let log = home.appendingPathComponent(".axonory/log")
+    let before = try Data(contentsOf: log)
+    let offer = vault.discover { KotlinBoolean(bool: true) }
+    precondition(offer?.count == 1)
+    precondition(try! Data(contentsOf: log) == before)
+    precondition(offer?.accept().status == .ok)
+    let (again, _) = try FolderFiles.open(home, drafts: drafts)
+    precondition(again.discover { KotlinBoolean(bool: true) } == nil)
+    precondition(again.list(folder: "").items.map { $0.name } == ["Новая.MD"])
+    precondition(try! Data(contentsOf: note) == bytes)
+}
+
 func storeContract() throws {
     let base = root.appendingPathComponent("contract")
     let work = base.appendingPathComponent(UUID().uuidString.lowercased())
@@ -449,6 +469,7 @@ func storeContract() throws {
     print("Store contract OK")
 }
 try folderVault()
+try discoverMarkdown()
 try storeContract()
 
 // Where the window returns after a restart.

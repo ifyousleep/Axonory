@@ -1,13 +1,16 @@
 package com.ifyou.axonory.storage
 
 import com.ifyou.axonory.notes.Contents
+import com.ifyou.axonory.notes.Discoverable
 import com.ifyou.axonory.notes.Notes
 import com.ifyou.axonory.notes.VaultResult
 import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.workflow.NoteStore
 
 /** One writer per managed vault. The work is done by the parts below, which share one registry and one memory of notes. */
-class WorkingVault(files: WorkingFiles) : Notes {
+class WorkingVault(files: WorkingFiles) :
+    Notes,
+    Discoverable {
     private val own = RowFiles(files)
     private val ledger = Ledger(own)
     private val readings = Readings(own)
@@ -15,6 +18,9 @@ class WorkingVault(files: WorkingFiles) : Notes {
     private val trash = Trash(own, ledger, readings, revisions)
     private val catalog = Catalog(own, ledger, readings)
     private val transfer = Transfer(own, ledger)
+    private val discovery = (files as? FolderSurvey)?.takeIf { files.visible }?.let { Discovery(own, ledger, it) }
+
+    override fun discover(proceed: () -> Boolean) = runCatching { discovery?.discover(proceed) }.getOrNull()
 
     override val identity = own.identity
 

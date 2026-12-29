@@ -1,6 +1,10 @@
 package com.ifyou.axonory.window
 
+import com.ifyou.axonory.notes.Discoverable
+import com.ifyou.axonory.notes.NewFiles
+import com.ifyou.axonory.presentation.Attempt
 import com.ifyou.axonory.presentation.Then
+import com.ifyou.axonory.presentation.run
 import com.ifyou.axonory.presentation.safely
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.views.BoardReply
@@ -11,6 +15,9 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
+/** Identity binds a click to the exact offer shown, even if a later check finds the same count. */
+class FileOffer internal constructor(val count: Int)
+
 /** Edits from outside. Every step of the user goes first, then the reading goes on from where it was. */
 internal class Checks(private val window: WindowSteps) {
     /** What was opened, until its notes are counted. */
@@ -19,12 +26,16 @@ internal class Checks(private val window: WindowSteps) {
     /** The last check has found something that the window does not show yet. */
     @Volatile private var owed = false
     private var searchIndexed = false
+    private var offered: NewFiles? = null
+    private var discover = true
     private var took = Duration.ZERO
     private var ended = TimeSource.Monotonic.markNow()
 
     /** Another vault has notes of its own. */
     fun forget() {
         window.desk.whenIdle(null)
+        offered = null
+        discover = true
         greeting = null
         owed = false
         searchIndexed = false
@@ -45,16 +56,50 @@ internal class Checks(private val window: WindowSteps) {
     fun look(returned: Boolean = false) {
         if (window.scenarios == null || window.now.reading?.stopped == true) return
         val fresh = window.now.reading == null && took > LONG && ended.elapsedNow() < PAUSE
-        if (!returned && fresh) return
+        if (returned) discover = true
+        if (!discover && !returned && fresh) return
         window.desk.whenIdle(Check())
     }
 
+    fun decide(intent: WindowIntent.DecideFiles) {
+        if (intent.offer !== window.now.offer || window.desk.busy) return
+        val files = offered ?: return
+        offered = null
+        window.see(Seen.Offered(null))
+        if (!intent.add) return
+        val services = window.services ?: return
+        val scenarios = services.scenarios ?: return
+        val project = window.now.place?.project ?: window.now.scope
+        val folder = (window.now.place?.route as? Route.Folder)?.takeIf { window.desk.document != null }
+        val reader = window.reader()
+        window.desk.run(Attempt.CHANGE, {
+            val result = files.accept()
+            if (result.status != Status.OK) throw Unread(result)
+            val board = scenarios.glance(project)
+            val listing = folder?.let { runCatching { reader?.files(it.path) }.getOrNull() }
+            Triple(board, result.skipped.isNotEmpty(), listing)
+        }, { look(true) }) { (board, skipped, listing) ->
+            if (window.services === services) {
+                if (listing != null && window.now.place?.route == folder) window.see(Seen.Listed(listing))
+                adopt(board)
+                searchIndexed = false
+                if (skipped || board.pending) {
+                    look(true)
+                } else if (!discover) {
+                    window.desk.whenIdle(IndexSearch())
+                }
+            }
+        }
+    }
+
     private inner class Check : Idle {
+        private var survey = false
         private var services: Services? = null
         private var project: String? = null
 
         override fun prepare() {
             // Any other project would need a step, and a step comes first.
+            survey = discover
             services = window.services
             project = window.now.place?.project ?: window.now.scope
         }
@@ -80,8 +125,17 @@ internal class Checks(private val window: WindowSteps) {
             }
             if (found?.pending == true) return null
             owed = found != null
+            val source = services.vault.notes as? Discoverable
+            val offer = if (survey) source?.discover(go::on) else null
+            if (survey && !go.on()) return null
             val spent = begun.elapsedNow()
             return Then(null) {
+                if (window.services !== services) return@Then
+                if (survey) {
+                    discover = false
+                    offered = offer
+                    window.see(Seen.Offered(offer?.let { FileOffer(it.count) }))
+                }
                 took = spent
                 ended = TimeSource.Monotonic.markNow()
                 owed = false

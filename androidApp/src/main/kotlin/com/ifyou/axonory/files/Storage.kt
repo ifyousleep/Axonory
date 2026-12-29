@@ -3,6 +3,7 @@ package com.ifyou.axonory.files
 import android.content.ContentResolver
 import android.database.Cursor
 import android.net.Uri
+import android.os.Bundle
 import android.system.ErrnoException
 import android.system.Os
 import com.ifyou.axonory.android.storage.DemoFile
@@ -152,7 +153,7 @@ internal class Saf(private val resolver: ContentResolver, val tree: Uri) : Docs 
             D.COLUMN_SIZE,
         )
         val query = DC.buildChildDocumentsUriUsingTree(tree, parent)
-        checkNotNull(resolver.query(query, columns, null, null, null)).use { cursor ->
+        checkNotNull(resolver.query(query, columns, Bundle.EMPTY, null)).use { cursor ->
             while (cursor.moveToNext()) {
                 val name = cursor.getString(0)
                 val key = cursor.getString(1)
@@ -188,7 +189,7 @@ internal class Saf(private val resolver: ContentResolver, val tree: Uri) : Docs 
 
     override fun find(key: String): Node {
         val columns = arrayOf(D.COLUMN_DISPLAY_NAME, D.COLUMN_MIME_TYPE, D.COLUMN_FLAGS, D.COLUMN_LAST_MODIFIED, D.COLUMN_SIZE)
-        return checkNotNull(resolver.query(uri(key), columns, null, null, null)).use {
+        return checkNotNull(resolver.query(uri(key), columns, Bundle.EMPTY, null)).use {
             check(it.moveToFirst())
             Node(it.getString(0), key, it.getString(1) == D.MIME_TYPE_DIR, it.getInt(2), it.stamp(3))
         }

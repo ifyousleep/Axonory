@@ -139,3 +139,13 @@ class VaultResult(
 
 /** What disappears together with a vault. */
 class Contents(val notes: Int, val drafts: Int, val trashed: Int, val attachments: Int)
+
+/** Optional for a visible folder. The offer belongs to this open vault and only the writer may accept it. */
+interface Discoverable {
+    fun discover(proceed: () -> Boolean): NewFiles?
+}
+
+interface NewFiles {
+    val count: Int
+    fun accept(): VaultResult
+}

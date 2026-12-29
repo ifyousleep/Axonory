@@ -197,6 +197,12 @@ The pilot changes the shared core and gives the adapters of the apps one questio
 - **Obsidian `.base` or JSON for views.** `.base` has formulas, which need an expression engine, and it would tie the app to a foreign format. JSON would be a new kind of file next to the notes.
 - **A schema of types.** It has to be migrated, and files edited elsewhere would break it.
 
+## Markdown added outside the app
+
+When a visible vault opens or the app returns to the foreground, the window asks its existing interruptible idle check to look for new Markdown. Discovery lists the root and follows only exact, unambiguous directory entries already in the registry. It skips nonportable, hidden, temporary and conflict names, unsupported entries, ambiguous NFC/lowercase keys, unreadable files, invalid UTF-8 and notes over 4 MiB. It keeps paths and digests in memory. **Later** dismisses the offer until the next check on open or return.
+
+**Add** runs on the window writer. It checks the registry, listings and offered bytes again. Only unchanged, still unclaimed paths get fresh IDs and revisions in one registry commit. The files are never written. A retry skips committed paths. An external move leaves the missing row in place and the new path needs confirmation as a separate note, even with identical bytes. External programs can still change a file after its last read. The usual revision checks apply.
+
 ## Deferred
 
 - The forms still use the plain rename. A window for the plan, its list of notes and the undo needs a design and an intent in `FormStore`.
@@ -205,4 +211,4 @@ The pilot changes the shared core and gives the adapters of the apps one questio
 - An undo that survives a restart.
 - Views in the apps, comparisons, properties of files, instants with offsets.
 - Custom statuses, the graph, and every command for attachments.
-- New files that other programs put into the vault stay unknown until they are registered, notes and attachments alike.
+- Discovery of new directories and attachments, and reconciliation of external moves.
