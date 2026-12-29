@@ -176,8 +176,26 @@ struct PlainText: NSViewRepresentable {
     /// All live PlainText editors (main note view and CapturePanel) so IME commits finish regardless of key window.
     private static var active = [WeakView]()
 
+    /// The views of the open note, the newest one last. SwiftUI may make a view once more while it takes it away,
+    /// so a view that goes must not take the place of the one that stays.
+    private static var notes = [WeakView]()
+
     /// The text view of the open note, in the editor or as a page.
-    static weak var note: NSTextView?
+    static var note: NSTextView? {
+        let views = notes.compactMap(\.value)
+        return views.last { $0.window != nil } ?? views.last
+    }
+    static func open(_ view: NSTextView) {
+        close(view)
+        notes.append(WeakView(view))
+    }
+    static func close(_ view: NSTextView) { notes.removeAll { $0.value == nil || $0.value === view } }
+
+    /// The keyboard goes to the open note. False while its view is not in the window yet.
+    static func focus() -> Bool {
+        guard let note, let window = note.window else { return false }
+        return window.firstResponder === note || window.makeFirstResponder(note)
+    }
     static var typing: Bool { note.map { $0.window?.firstResponder === $0 } ?? false }
 
     /// More characters than any window shows.
@@ -255,7 +273,7 @@ struct PlainText: NSViewRepresentable {
         NotificationCenter.default.addObserver(
             coordinator, selector: #selector(Coordinator.scrolled),
             name: NSView.boundsDidChangeNotification, object: scroll.contentView)
-        Self.note = view
+        Self.open(view)
         view.settle = { [weak view, weak coordinator] in if let view { coordinator?.restore(view) } }
         DispatchQueue.main.async { [weak view] in view?.settled() }
     }
@@ -317,7 +335,7 @@ struct PlainText: NSViewRepresentable {
         NotificationCenter.default.removeObserver(coordinator, name: NSView.boundsDidChangeNotification, object: scroll.contentView)
         if let view = scroll.documentView as? NSTextView {
             Self.active.removeAll { $0.value == nil || $0.value === view }
-            if Self.note === view { Self.note = nil }
+            Self.close(view)
         }
     }
 

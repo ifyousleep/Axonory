@@ -138,7 +138,7 @@ struct PageText: NSViewRepresentable {
         view.setSelectedRange(NSRange(location: 0, length: 0))
         NotificationCenter.default.addObserver(
             coordinator, selector: #selector(Coordinator.scrolled), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
-        PlainText.note = view
+        PlainText.open(view)
         view.settle = { [weak view, weak coordinator] in if let view { coordinator?.restore(view) } }
         DispatchQueue.main.async { [weak view] in view?.settled() }
         return scroll
@@ -147,7 +147,7 @@ struct PageText: NSViewRepresentable {
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
         NotificationCenter.default.removeObserver(coordinator)
         coordinator.parent.offset?.leave(scroll.contentView)
-        if PlainText.note === scroll.documentView { PlainText.note = nil }
+        if let view = scroll.documentView as? NSTextView { PlainText.close(view) }
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {

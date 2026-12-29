@@ -124,6 +124,10 @@ private fun headingText(raw: String): String {
     return if (bare.isEmpty() || bare.last().isWhitespace()) bare.trimEnd() else text
 }
 
+/** What a heading of the first level says, with the signs inside of it. Null for any other line, as the reader of a page sees it. */
+internal fun titleOf(line: String): String? =
+    HEADING.find(line)?.takeIf { it.groupValues[1].length == 1 }?.let { headingText(it.groupValues[2].trimStart()) }
+
 /** A line of a block, and where it begins in the source. */
 private class Piece(val text: String, val at: Int)
 

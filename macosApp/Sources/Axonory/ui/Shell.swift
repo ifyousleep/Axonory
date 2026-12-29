@@ -96,9 +96,17 @@ struct Shell: View {
         .task(id: focusRequest?.id) {
             guard let request = focusRequest else { return }
             for attempt in 0..<5 {
-                column = request.column
-                if column == request.column || editor.session.wanted != nil || attempt == 4 { break }
+                if request.column == .detail, editor.projects.card != nil {
+                    // Reading and editing replace the text view of a card. SwiftUI still counts the column of the old one
+                    // as focused, so asking for it again does nothing. The new view takes the keyboard by itself.
+                    if PlainText.focus() { break }
+                } else {
+                    column = request.column
+                    if column == request.column { break }
+                }
+                if editor.session.wanted != nil || attempt == 4 { break }
                 try? await Task.sleep(for: .milliseconds(50))
+                if Task.isCancelled { break }  // a newer request has come
             }
         }
         .task(id: editor.writer.clean) {

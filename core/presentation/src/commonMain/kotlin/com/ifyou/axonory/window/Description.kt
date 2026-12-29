@@ -3,13 +3,14 @@ package com.ifyou.axonory.window
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.notes.Document
 import com.ifyou.axonory.notes.Outcome
+import com.ifyou.axonory.presentation.titleOf
 
 /** How long the beginning is that a card shows as its title: blank lines, the heading with the same words, blank lines. */
 internal fun String.lead(title: String?): Int {
     fun after(place: Int) = (place until length).firstOrNull { this[it] != '\n' && this[it] != '\r' } ?: length
     val start = after(0)
     val end = indexOf('\n', start).let { if (it < 0) length else it }
-    return if (title != null && substring(start, end).trim() == "# $title") after(end) else start
+    return if (title != null && titleOf(substring(start, end).removeSuffix("\r")) == title) after(end) else start
 }
 
 /** The text of a file as the card above it needs it. Made on the main thread, used away from it.

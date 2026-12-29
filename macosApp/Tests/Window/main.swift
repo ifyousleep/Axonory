@@ -67,6 +67,7 @@ let scenarios: [(name: String, run: @MainActor () throws -> Void)] = [
     ("LargeVault", largeVaultScenario),
     ("Backlog", backlogScenario),
     ("Links", linksScenario),
+    ("CardText", cardTextScenario),
     ("Pages", pagesScenario),
     ("Markup", markupScenario),
     ("Search", searchScenario),

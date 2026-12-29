@@ -17,7 +17,8 @@ import VaultCore
     editor.navigator.go(.project(garden), .card(water))
     rest(editor)
     // The title stands above the text. The indent of the first line stays, it may be the depth of a list.
-    precondition(editor.session.details?.text == "  Текст 🌱  \r\n" && editor.session.details?.obstacle == nil)
+    // The window has its own line ends, and the file keeps those that it had.
+    precondition(editor.session.details?.text == "  Текст 🌱  \n" && editor.session.details?.obstacle == nil)
     var expected = plain
     @MainActor func step(_ from: String, _ to: String, _ act: (KnowledgeNote) -> Void) throws {
         act(editor.session.board!.note(id: water)!)
@@ -123,7 +124,7 @@ import VaultCore
     // The text is edited in the card without its title. A property changes next to it, and both reach the file.
     editor.navigator.flip()
     rest(editor)
-    precondition(editor.projects.card == water && editor.writer.draft.hasPrefix("  Текст 🌱  \r\n") && editor.writer.clean)
+    precondition(editor.projects.card == water && editor.writer.draft.hasPrefix("  Текст 🌱  \n") && editor.writer.clean)
     type(editor.writer.draft + " рядом", editor)
     let field = editor.notes.opened
     precondition(!editor.writer.clean && !editor.projects.locks(editor.projects.task!))
@@ -137,10 +138,12 @@ import VaultCore
     // The whole file is one command away, and the way back hides the title again.
     editor.notes.toggleSource()
     rest(editor)
-    precondition(editor.writer.draft == expected && editor.projects.card == water)
+    precondition(editor.writer.draft == expected.replacingOccurrences(of: "\r\n", with: "\n") && editor.projects.card == water)
+    precondition(expected.contains("\r\n") && (try! bytes()).utf8.elementsEqual(expected.utf8))
     editor.notes.toggleSource()
     rest(editor)
     precondition(editor.writer.doc?.source == false && !editor.writer.draft.contains("# Полить"))
+    precondition((try! bytes()).utf8.elementsEqual(expected.utf8), "Looking at the file must not change it")
 
     // A text that cannot be saved holds the property back. The draft stays.
     type(editor.writer.draft + " ещё", editor)

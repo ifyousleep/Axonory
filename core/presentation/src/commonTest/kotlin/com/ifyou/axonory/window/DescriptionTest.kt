@@ -81,10 +81,40 @@ class DescriptionTest {
         assertNull(draft)
     }
 
+    /** Up to three spaces stand before a heading, and one space or tab at least behind its sign. All of it stays in the file. */
+    @Test fun titleIsAHeadingOfTheFirstLevel() {
+        val titles = listOf("# Полив", " # Полив", "  # Полив", "   # Полив", "#\tПолив", "#  Полив  ", "# Полив #", "   #\t Полив \t##  ")
+        for (title in titles) for (eol in listOf("\n", "\r\n")) edited(title, eol, hidden = true)
+    }
+
+    /** Four spaces or a tab make code of the line, and the card must not lose it. */
+    @Test fun lineThatOnlyLooksLikeTheTitleIsShown() {
+        val lines = listOf(
+            "    # Полив", "     # Полив", "\t# Полив", " \t# Полив", "#Полив", "#\u00A0Полив", "\\# Полив", "## Полив", "> # Полив",
+            "- # Полив", "# Полив#", "# полив", "# Полив сада", "#",
+        )
+        for (line in lines) for (eol in listOf("\n", "\r\n")) edited(line, eol, hidden = false)
+    }
+
+    private fun edited(first: String, eol: String, hidden: Boolean) {
+        val header = HEADER.replace("\n", eol)
+        for (gap in listOf("", eol + eol)) {
+            open(columns = true, "$header$gap$first$eol${eol}Лить.$eol")
+            val shown = if (hidden) "Лить.\n" else "$first\n\nЛить.\n"
+            assertEquals(shown, window.state.details?.text, first)
+            edit()
+            assertEquals(shown, text, first)
+            text += "Ещё."
+            read()
+            assertEquals("$header$gap$first$eol${eol}Лить.${eol}Ещё.", file, first)
+        }
+    }
+
     @Test fun everyByteAroundTheTextStays() {
         val headers =
             listOf(HEADER, HEADER.replace("\n", "\r\n"), HEADER.replace("---\ntype", "---\n# своё: 1\nalias: [\"а\", б]  # да\ntype"))
-        val leads = listOf("# Полив\n\n", "\n\n# Полив\n", "#  Полив\n", "# Полив  \n\n\n", "\n", "", "# Другое\n\n", "## Полив\n")
+        val leads =
+            listOf("# Полив\n\n", "\n\n# Полив\n", "#  Полив\n", "# Полив  \n\n\n", "\n", "", "# Другое\n\n", "## Полив\n", "    # Полив\n")
         for (header in headers) {
             for (lead in leads) {
                 val eol = if ("\r\n" in header) "\r\n" else "\n"

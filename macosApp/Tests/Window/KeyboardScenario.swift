@@ -7,7 +7,9 @@ import VaultCore
     @MainActor func all<T: NSView>(_ type: T.Type, in view: NSView) -> [T] {
         (view as? T).map { [$0] } ?? view.subviews.flatMap { all(type, in: $0) }
     }
-    let watchdog = DispatchWorkItem { fatalError("The window has frozen") }
+    // It runs away from the main thread, so it must not belong to the main actor.
+    let frozen: @Sendable () -> Void = { fatalError("The window has frozen") }
+    let watchdog = DispatchWorkItem(block: frozen)
     DispatchQueue.global().asyncAfter(deadline: .now() + 20, execute: watchdog)
     editor = start()
     editor.vaults.select(.sample)

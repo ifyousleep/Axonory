@@ -85,10 +85,12 @@ import VaultCore
         let key = Exact(doc.id.path)
         let fitting = session.window.fitting()
         writer.transition(
-            {
+            { () -> VaultCore.Document? in
                 let path = doc.id.path
-                return try (doc.source ? own.notes.read(path: path) : own.notes.readSource(path: path))
-                    .checked().document.map { fitting.of(document: $0) }
+                let read = try (doc.source ? own.notes.read(path: path) : own.notes.readSource(path: path)).checked()
+                // This runs on the queue of the writer. A closure in here would belong to the main actor and stop the app.
+                guard let target = read.document else { return nil }
+                return fitting.of(document: target)
             },
             apply: { target in
                 // YAML opens at its beginning. Without it the text returns to its place.
