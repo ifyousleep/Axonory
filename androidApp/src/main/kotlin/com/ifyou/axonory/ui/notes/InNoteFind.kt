@@ -24,8 +24,11 @@ internal data class FindState(
     val matches: List<IntRange> = emptyList(),
     val current: Int = 0,
     val jump: Int = 0,
+    private val target: String? = null,
 ) {
     val activeRange: IntRange? get() = matches.getOrNull(current)
+
+    fun forText(text: String): Boolean = target == null || target == text
 
     fun opened(): FindState = copy(open = true)
 
@@ -35,7 +38,7 @@ internal data class FindState(
         val found = findMatches(text, nextQuery)
         val kept = if (found.isEmpty()) 0 else current.coerceIn(0, found.lastIndex)
         val bumped = if (nextQuery != query && found.isNotEmpty()) jump + 1 else jump
-        return copy(query = nextQuery, matches = found, current = kept, jump = bumped)
+        return copy(query = nextQuery, matches = found, current = kept, jump = bumped, target = text)
     }
 
     fun next(): FindState {

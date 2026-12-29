@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import com.ifyou.axonory.AppLocale
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Space
@@ -74,9 +75,9 @@ import com.ifyou.axonory.views.LinkState
 
 private val LIST_KINDS = setOf(MarkdownKind.BULLET, MarkdownKind.NUMBER, MarkdownKind.CHECK)
 
-internal fun gapBefore(previous: MarkdownBlock?, current: MarkdownBlock): Dp = when {
+internal fun gapBefore(previous: MarkdownBlock?, current: MarkdownBlock, page: Boolean = false): Dp = when {
     previous == null -> 0.dp
-    current.kind == MarkdownKind.HEADING -> Space.m
+    current.kind == MarkdownKind.HEADING -> if (page) Space.l else Space.m
     previous.kind == MarkdownKind.HEADING -> Space.xs
     previous.kind in LIST_KINDS && current.kind in LIST_KINDS -> Space.xs
     else -> Space.m
@@ -121,7 +122,29 @@ internal fun MarkdownPart(
         MarkdownKind.HEADING -> Letters(
             block.runs,
             links,
-            with(MaterialTheme.typography) { if (block.level < 3) titleLarge else titleMedium }.scaled(scale),
+            when (block.level) {
+                1 -> style.copy(
+                    fontSize = style.fontSize * 1.5f,
+                    lineHeight = style.lineHeight * 1.35f,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.3).sp,
+                )
+
+                2 -> style.copy(
+                    fontSize = style.fontSize * 1.25f,
+                    lineHeight = style.lineHeight * 1.2f,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.2).sp,
+                )
+
+                3 -> style.copy(
+                    fontSize = style.fontSize * 1.1f,
+                    lineHeight = style.lineHeight * 1.1f,
+                    fontWeight = FontWeight.SemiBold,
+                )
+
+                else -> style.copy(fontWeight = FontWeight.SemiBold)
+            },
             modifier.semantics { heading() },
             found = found,
         )

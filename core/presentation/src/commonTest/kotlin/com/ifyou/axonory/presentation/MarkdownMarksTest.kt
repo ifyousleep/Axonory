@@ -136,11 +136,48 @@ class MarkdownMarksTest {
                 val end = blocks.find { next -> next.start > block.start }?.start ?: text.length
                 val said = kept.concatToString(block.start, end).solid()
                 assertEquals(block.text.solid(), said, text)
+                var prevSource = -1
+                for (pos in 0..block.text.length) {
+                    val src = block.sourceOf(pos)
+                    assertTrue(src in block.start..text.length, "$text pos=$pos src=$src start=${block.start}")
+                    assertTrue(src >= prevSource, "$text pos=$pos src=$src prev=$prevSource")
+                    prevSource = src
+                }
+                if (block.text.isNotEmpty()) {
+                    var prevShown = -1
+                    for (src in block.start..block.end) {
+                        val pos = block.shownOf(src)
+                        assertTrue(pos in 0..block.text.length, "$text src=$src pos=$pos")
+                        assertTrue(pos >= prevShown, "$text src=$src pos=$pos prev=$prevShown")
+                        prevShown = pos
+                    }
+                }
             }
             // The page finds the brackets of a check by its number.
             val checks = blocks.filter { block -> block.kind == MarkdownKind.CHECK }.map { block -> block.done }
             assertEquals(checks, marks.filter { mark -> mark.kind == CHECK }.map { mark -> mark.done }, text)
         }
+    }
+
+    @Test fun sourceAndShownOffsetsMatchAcrossLongWikiLinks() {
+        val links = (1..6).joinToString(" ") { "[[Очень длинное имя целевой заметки номер $it для проверки смещения|с$it]]" }
+        val phrase = "Целевая фраза в конце"
+        val source = "$links $phrase"
+        val block = markdown(source).single()
+        val srcPhrase = source.indexOf(phrase)
+        val shownPhrase = block.text.indexOf(phrase)
+        assertTrue(srcPhrase >= 390, "srcPhrase=$srcPhrase")
+        assertEquals(srcPhrase, block.sourceOf(shownPhrase))
+        assertEquals(shownPhrase, block.shownOf(srcPhrase))
+        // Quotes, escapes and CRLF code blocks keep exact offsets as well.
+        val quoted = "> \\*а\\* [[Длинная цель|б]] в\r\n> г"
+        val qBlock = markdown(quoted).single()
+        assertEquals(quoted.indexOf('в'), qBlock.sourceOf(qBlock.text.indexOf('в')))
+        assertEquals(quoted.indexOf('г'), qBlock.sourceOf(qBlock.text.indexOf('г')))
+        val code = "```\r\nпервая\r\nвторая\r\n```"
+        val cBlock = markdown(code).single()
+        assertEquals(code.indexOf("вторая"), cBlock.sourceOf(cBlock.text.indexOf("вторая")))
+        assertEquals(cBlock.text.indexOf("вторая"), cBlock.shownOf(code.indexOf("вторая")))
     }
 
     private fun String.solid() = filterNot { it.isWhitespace() }

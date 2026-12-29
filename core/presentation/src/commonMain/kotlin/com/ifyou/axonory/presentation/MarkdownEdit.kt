@@ -1,5 +1,7 @@
 package com.ifyou.axonory.presentation
 
+import com.ifyou.axonory.window.PAGE_LIMIT
+
 /** [text] takes the place of the source from [start] until [end]. Then the new source is selected from [from] until [to]. */
 data class MarkdownEdit(val start: Int, val end: Int, val text: String, val from: Int, val to: Int)
 
@@ -9,10 +11,13 @@ data class MarkdownEdit(val start: Int, val end: Int, val text: String, val from
  * bold letters the cursor steps out of them.
  *
  * Every line gets signs of its own, behind the sign of its item, heading or quote. Links and code are taken as a whole.
- * Null when there is nothing to change: in a block of code, in the header before [body] and in blank lines.
+ * Null when there is nothing to change: in a block of code, in the header before [body], in blank lines, or when the
+ * source is longer than [PAGE_LIMIT].
  */
-fun markdownToggle(source: String, kind: MarkdownMarkKind, start: Int, end: Int, body: Int = 0): MarkdownEdit? =
-    MarkdownToggle(source, kind, body).run { if (start == end) atCursor(start) else over(start, end) }
+fun markdownToggle(source: String, kind: MarkdownMarkKind, start: Int, end: Int, body: Int = 0): MarkdownEdit? {
+    if (source.length > PAGE_LIMIT) return null
+    return MarkdownToggle(source, kind, body).run { if (start == end) atCursor(start) else over(start, end) }
+}
 
 private val ATOMS = setOf(MarkdownMarkKind.CODE, MarkdownMarkKind.LINK)
 private val INLINE = ATOMS + setOf(MarkdownMarkKind.STRONG, MarkdownMarkKind.EMPHASIS, MarkdownMarkKind.STRUCK)
@@ -35,36 +40,69 @@ private class MarkdownToggle(private val source: String, private val kind: Markd
     }
 
     private val size = if (kind == MarkdownMarkKind.STRONG) 2 else 1
-    private val marks = markdownMarks(source, body)
-
-    /** The marks of the same [kind], and where every sign ends by its beginning. */
-    private val same = marks.filter { it.kind == kind }
+    private val reading = readForEdit(source, body)
+    private val marks = reading.marks
+    private val inlineSpans = reading.spans.filter { it.kind in INLINE }.sortedBy { it.start }
+    private val maxEnd = IntArray(inlineSpans.size).also { ends ->
+        var best = 0
+        for (i in inlineSpans.indices) {
+            if (inlineSpans[i].end > best) best = inlineSpans[i].end
+            ends[i] = best
+        }
+    }
     private val signs = marks.filter { it.kind == MarkdownMarkKind.SIGN }.associate { it.start to it.end }
+
+    /** Visits every inline span that intersects [start]..[end] (or strictly contains [start] when [start] == [end]). */
+    private inline fun forEachSpan(start: Int, end: Int, action: (InlineSpan) -> Unit) {
+        val limit = if (start == end) start else end
+        var low = 0
+        var high = inlineSpans.size
+        while (low < high) {
+            val mid = (low + high) ushr 1
+            if (inlineSpans[mid].start < limit) low = mid + 1 else high = mid
+        }
+        var i = low - 1
+        while (i >= 0 && maxEnd[i] > start) {
+            val span = inlineSpans[i]
+            if (span.end > start) action(span)
+            i--
+        }
+    }
+
+    private fun insideAtom(place: Int): Boolean {
+        forEachSpan(place, place) { if (it.kind in ATOMS) return true }
+        return false
+    }
 
     fun over(start: Int, end: Int): MarkdownEdit? {
         val words = lines(start, end).mapNotNull { line -> trimmed(line, maxOf(start, line.first), minOf(end, line.last)) }
         if (words.isEmpty()) return null
         val plain = words.filterNot { covers(source, it.line.marks, it.start, it.end) }
-        val changes = if (plain.isEmpty()) words.flatMap(::cleared) else plain.flatMap(::signed)
+        val changes = if (plain.isEmpty()) words.flatMap { cleared(it.start, it.end) } else signed(plain)
         return edit(changes, words.first().start, words.last().end)
     }
 
     fun atCursor(place: Int): MarkdownEdit? {
         if (inCode(place)) return null
-        waiting(place)?.let { return it }
+        if (!insideAtom(place)) waiting(place)?.let { return it }
         val line = lines(place, place).firstOrNull() ?: return null
-        val around = line.marks.find { it.kind == kind && it.start < place && place < it.end }
-        if (around != null) {
+        var around: InlineSpan? = null
+        forEachSpan(place, place) {
+            val current = around
+            if (it.kind == kind && (current == null || it.end - it.start < current.end - current.start)) around = it
+        }
+        val hit = around
+        if (hit != null) {
             // The signs at the end are left behind. Everywhere else the letters become plain.
-            if (place == around.end - size && closes(around)) return MarkdownEdit(place, place, "", around.end, around.end)
-            return edit(cleared(Words(line, place, place)), place, place)
+            if (place == hit.end - size) return MarkdownEdit(place, place, "", hit.end, hit.end)
+            return edit(cleared(place, place), place, place)
         }
         if (place in line.first..line.last) {
             val word = word(place, line)
-            if (word != null) return edit(signed(word), place, place)
+            if (word != null) return edit(signed(listOf(word)), place, place)
         }
         val at = place.coerceIn(line.first, line.last)
-        val whole = line.marks.any { (it.kind in ATOMS || it.kind == MarkdownMarkKind.SIGN) && at in it.start + 1 until it.end }
+        val whole = insideAtom(at) || line.marks.any { it.kind == MarkdownMarkKind.SIGN && at in it.start + 1 until it.end }
         return if (whole) null else pair(at)
     }
 
@@ -89,11 +127,12 @@ private class MarkdownToggle(private val source: String, private val kind: Markd
 
     /** The lines of the text that the places touch, without blocks of code. */
     private fun lines(start: Int, end: Int): List<Line> = buildList {
-        var at = source.lastIndexOf('\n', start - 1) + 1
-        if (start == 0) at = 0
+        var at = if (start == 0) 0 else source.lastIndexOf('\n', start - 1) + 1
+        val bomOnly = body == 1 && source.startsWith('\uFEFF')
         while (at <= end) {
             val next = source.indexOf('\n', at).let { if (it < 0) source.length else it }
-            if (at >= body) line(at, if (next > at && source[next - 1] == '\r') next - 1 else next)?.let(::add)
+            val lineStart = if (at == 0 && bomOnly) body else at
+            if (lineStart >= body) line(lineStart, if (next > lineStart && source[next - 1] == '\r') next - 1 else next)?.let(::add)
             at = next + 1
         }
     }
@@ -137,68 +176,95 @@ private class MarkdownToggle(private val source: String, private val kind: Markd
         return own.any { it.kind == kind } && known.indices.all { known[it] || text[start + it].isWhitespace() }
     }
 
-    private fun touches(mark: MarkdownMark, words: Words) = mark.kind == kind &&
-        if (words.start ==
-            words.end
-        ) {
-            mark.start < words.start && words.start < mark.end
-        } else {
-            mark.start < words.end && words.start < mark.end
+    private fun cleared(start: Int, end: Int): List<Change> {
+        val len = size
+        return buildList {
+            forEachSpan(start, end) {
+                if (it.kind == kind) {
+                    add(Change(it.start, it.start + len, ""))
+                    add(Change(it.end - len, it.end, ""))
+                }
+            }
         }
-
-    private fun cleared(words: Words): List<Change> =
-        words.line.marks.filter { touches(it, words) }.flatMap(::pair).map { Change(it, it + size, "") }
-
-    private fun isSign(at: Int) = signs[at] == at + size && source[at] in "*_"
-
-    private fun opens(mark: MarkdownMark) = isSign(mark.start)
-    private fun closes(mark: MarkdownMark) = mark.end - size > mark.start && isSign(mark.end - size)
-
-    /** Both signs of the mark. They may stand in different lines, and every line in between has a mark. */
-    private fun pair(mark: MarkdownMark): List<Int> {
-        val at = same.binarySearch { if (it.start < mark.start) -1 else 1 }.let { -it - 1 }
-        val first = (at downTo 0).find { opens(same[it]) }
-        val last = (at..same.lastIndex).find { closes(same[it]) }
-        return listOfNotNull(first?.let { same[it].start }, last?.let { same[it].end - size })
     }
 
-    /** Signs around the words. The first ones that leave the rest of the line as it was are taken. */
-    private fun signed(words: Words): List<Change> {
-        val inline = words.line.marks.filter { it.kind in INLINE }
-        var (start, end) = words.start to words.end
+    /** Signs around every target range, widened to keep inline code and links whole and merged when they overlap. */
+    private fun signed(targets: List<Words>): List<Change> {
+        val widened = targets.map { widen(it.start, it.end) }.sortedBy { it.first }
+        val mergedRanges = mutableListOf<IntRange>()
+        for (range in widened) {
+            val last = mergedRanges.lastOrNull()
+            if (last != null && range.first <= last.last) {
+                mergedRanges[mergedRanges.lastIndex] = last.first..maxOf(last.last, range.last)
+            } else {
+                mergedRanges += range
+            }
+        }
+        return mergedRanges.flatMap { signRange(it.first, it.last) }
+    }
+
+    private fun widen(initialStart: Int, initialEnd: Int): IntRange {
+        var start = initialStart
+        var end = initialEnd
         do {
-            val wider = inline.find {
-                it.start < end && start < it.end && (it.start < start || end < it.end) &&
-                    !holds(words.line, it, start, end)
+            val oldStart = start
+            val oldEnd = end
+            forEachSpan(start, end) {
+                if ((it.start < start || end < it.end) && !holds(it, start, end)) {
+                    start = minOf(start, it.start)
+                    end = maxOf(end, it.end)
+                }
             }
-            if (wider != null) {
-                start = minOf(start, wider.start)
-                end = maxOf(end, wider.end)
-            }
-        } while (wider != null)
-        val old = cleared(Words(words.line, start, end))
-        val line = words.line.start until words.line.end
-        val said = said(source.substring(line))
+        } while (start != oldStart || end != oldEnd)
+        return start..end
+    }
+
+    private fun signRange(start: Int, end: Int): List<Change> {
+        val old = cleared(start, end)
+        val window = validationWindow(start, end, old)
+        val expected = said(source.substring(window.first, window.last + 1))
         for (sign in listOf("*", "_")) {
             val pair = sign.repeat(size)
             val changes = old + Change(start, start, pair) + Change(end, end, pair)
-            if (changes.any { it.at < line.first || it.end > line.last + 1 }) continue
-            val text = applied(changes, line.first, line.last + 1)
-            val (from, to) = listOf(place(changes, start, false), place(changes, end, true)).map { it - line.first }
-            if (said(text) == said && covers(text, markdownMarks(text), from, to)) return changes
+            if (changes.any { it.at < window.first || it.end > window.last + 1 }) continue
+            val text = applied(changes, window.first, window.last + 1)
+            val from = place(changes, start, false) - window.first
+            val to = place(changes, end, true) - window.first
+            if (said(text) == expected && covers(text, markdownMarks(text), from, to)) return changes
         }
         return emptyList()
     }
 
-    /** The words are only a part of what the mark holds, so new signs fit between its own. */
-    private fun holds(line: Line, mark: MarkdownMark, start: Int, end: Int): Boolean {
-        if (mark.kind in ATOMS || mark.kind == kind) return false
-        val opened = signs[mark.start] ?: mark.start
-        val own = line.marks.find { it.kind == MarkdownMarkKind.SIGN && it.end == mark.end && it.start >= opened }?.start ?: mark.end
-        return start >= opened && end <= own
+    private fun validationWindow(start: Int, end: Int, old: List<Change>): IntRange {
+        var minPos = minOf(start, old.minOfOrNull { it.at } ?: start)
+        var maxPos = maxOf(end, old.maxOfOrNull { it.end } ?: end)
+        forEachSpan(start, end) { span ->
+            val encloses = span.start <= start && end <= span.end
+            val touchesBoundary = span.innerStart == start || span.innerEnd == end
+            if (encloses && touchesBoundary) {
+                minPos = minOf(minPos, span.start)
+                maxPos = maxOf(maxPos, span.end)
+            }
+        }
+        val winStart = maxOf(body, if (minPos == 0) 0 else source.lastIndexOf('\n', minPos - 1) + 1)
+        val lineEnd = source.indexOf('\n', maxPos).let { if (it < 0) source.length else it }
+        val winEnd = if (lineEnd > maxPos && source[lineEnd - 1] == '\r') lineEnd - 1 else lineEnd
+        return winStart until winEnd
     }
 
-    private fun said(line: String) = markdown(line).map { it.kind to it.text }
+    /** The words are only a part of what the span holds, so new signs fit between its own. */
+    private fun holds(span: InlineSpan, start: Int, end: Int): Boolean {
+        if (span.kind in ATOMS || span.kind == kind) return false
+        return start >= span.innerStart && end <= span.innerEnd
+    }
+
+    private fun said(text: String) = markdown(text).map { block ->
+        block.kind to merged(
+            block.runs.map {
+                if (kind == MarkdownMarkKind.STRONG) it.copy(strong = false) else it.copy(emphasis = false)
+            },
+        )
+    }
 
     private fun applied(changes: List<Change>, start: Int, end: Int) = buildString {
         var at = start

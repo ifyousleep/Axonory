@@ -27,7 +27,10 @@ internal class NotePage(private val window: WindowSteps) {
         window.desk.aside(
             safely({ reader.text(document, text) }) { page ->
                 val open = window.desk.document
-                if (turn != this.turn || window.services !== services || open?.key != document.key) return@safely
+                val sameDocument = open?.key == document.key && open.source == document.source
+                if (turn != this.turn || window.services !== services || !sameDocument) {
+                    return@safely
+                }
                 // Somebody has gone on typing.
                 if (window.desk.text() != text) read() else window.see(Seen.Paged(page))
             },

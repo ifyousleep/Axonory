@@ -145,14 +145,28 @@ import VaultCore
     view.insertText(" ", replacementRange: anywhere)
     precondition(text == "**Лес** Сажаем кедр и сосну\n" && bold("Лес", view) && !bold("Сажаем", view), text)
 
-    // The whole file has one width. Its header is plain, and no command changes it.
+    // The whole file has one width. Its header is quiet, and no command changes it.
     let header = "---\ntitle: \"**а**\"\n---\n"
     view = open(header + "# Лес\n", source: true)
     precondition(font("Лес", view).isFixedPitch && font("Лес", view).pointSize == 15 && bold("Лес", view) && !bold("а**", view))
+    precondition(color("title", view) == .secondaryLabelColor)
     view.setSelectedRange(place("title", view))
     press(.strong)
     precondition(text == header + "# Лес\n")
     agree(view, "whole file", source: true)
+
+    // Multi-line inline code and Markdown links stay intact under Bold/Italic.
+    view = open("`первое слово\nвторое`")
+    view.setSelectedRange(place("второе", view))
+    press(.strong)
+    precondition(text == "**`первое слово\nвторое`**", text)
+    view.undoManager!.undo()
+    precondition(text == "`первое слово\nвторое`", text)
+    view = open("[первая\nчасть](https://example.com)")
+    view.setSelectedRange(place("часть", view))
+    press(.emphasis)
+    precondition(text == "*[первая\nчасть](https://example.com)*", text)
+    agree(view, "multiline link")
 
     // Another size, and a long text that is read behind the scenes while the user goes on typing.
     let part = "## Шаг\n\nСажаем **кедр** и поливаем.\n\n"

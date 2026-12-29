@@ -65,7 +65,12 @@ enum Highlighter {
             }
             add(until: place)
         }
-        for mark in MarkdownMarksKt.markdownMarks(source: text, start: source ? HeaderKt.bodyStart(text: text) : 0) {
+        let body = source ? Int(HeaderKt.bodyStart(text: text)) : 0
+        if body > 1 {
+            found.append(Stretch(start: 0, end: body, look: Look(quiet: true)))
+            at = body
+        }
+        for mark in MarkdownMarksKt.markdownMarks(source: text, start: Int32(body)) {
             go(to: Int(mark.start))
             open.append((Int(mark.end), mark.kind, Int(mark.level)))
             guard mark.kind == .check, mark.done else { continue }

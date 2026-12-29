@@ -613,6 +613,54 @@ class ScreenTest {
         rule.onNodeWithText("Line 150 of the forest").assertIsDisplayed()
     }
 
+    @Test fun switchingToReadingWithEmptyCodeBlockAndOpenFindDoesNotCrash() {
+        openExample()
+        rule.runOnIdle {
+            (editor.session.storage as WorkingBrowser).vault.create("Fence.md", "```\n```\n")
+            editor.session.send(WindowIntent.Reload)
+        }
+        settle()
+        rule.runOnIdle { editor.navigator.open("Fence.md") }
+        settle()
+        button("Edit note").performClick()
+        rule.waitForIdle()
+        button("Find in note").performClick()
+        rule.waitForIdle()
+        rule.onNode(hasContentDescription("Find in note") and hasSetTextAction()).performTextInput("`")
+        rule.waitForIdle()
+        button("Read note").performClick()
+        settle()
+        rule.onNodeWithText("0 / 0").assertIsDisplayed()
+    }
+
+    @Test fun ctrlBAndCtrlIToggleBoldAndItalic() {
+        openExample()
+        rule.runOnIdle {
+            (editor.session.storage as WorkingBrowser).vault.create("Keys.md", "Plant cedar")
+            editor.session.send(WindowIntent.Reload)
+        }
+        settle()
+        rule.runOnIdle { editor.navigator.open("Keys.md") }
+        settle()
+        button("Edit note").performClick()
+        rule.waitForIdle()
+        rule.runOnIdle {
+            assertTrue(input.requestInputMode(InputMode.Keyboard))
+            editor.notes.textState.edit { selection = TextRange(6, 11) }
+        }
+        val field = rule.onNode(hasSetTextAction())
+        field.requestFocus()
+        field.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.B) } }
+        rule.waitForIdle()
+        assertEquals("Plant **cedar**", editor.notes.draft.text)
+        field.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.I) } }
+        rule.waitForIdle()
+        assertEquals("Plant ***cedar***", editor.notes.draft.text)
+        field.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.B) } }
+        rule.waitForIdle()
+        assertEquals("Plant *cedar*", editor.notes.draft.text)
+    }
+
     @Test fun unclearLinksAreMarkedAndExplained() {
         scale = 2f
         openPlan()

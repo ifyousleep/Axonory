@@ -1,7 +1,10 @@
 package com.ifyou.axonory.ui.notes
 
+import com.ifyou.axonory.ui.common.Found
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NotePageTest {
@@ -16,13 +19,39 @@ class NotePageTest {
             assertEquals(Spot(block), page.spot(anchor))
         }
         // The place inside a long block is kept, too.
-        val half = page.spot(source.indexOf("**кедр"))
+        val half = page.spot(source.indexOf("кедр"))
         assertEquals(1, half.block)
-        assertEquals(source.indexOf("**кедр").toFloat(), page.anchor(half).toFloat(), 1f)
+        assertEquals(source.indexOf("кедр").toFloat(), page.anchor(half).toFloat(), 1f)
         assertEquals(Spot(0), page.spot(0))
         assertEquals(page.blocks.lastIndex, page.spot(source.length + 5).block)
         assertEquals(Spot(0), NotePage("\n\nтекст").spot(0))
         assertEquals(0, NotePage("").anchor(Spot(3)))
+    }
+
+    @Test fun emptyBlocksAndStaleFindDoNotCrash() {
+        val raw = "```\n```\n"
+        val emptyPage = NotePage(raw)
+        assertTrue(emptyPage.blocks.isEmpty())
+        val stale = FindState(open = true).updated(raw, "`")
+        assertTrue(stale.matches.isNotEmpty())
+        assertEquals(emptyMap<Int, Found>(), emptyPage.found(stale))
+        assertEquals(Spot(0), emptyPage.spot(stale.matches.first()))
+    }
+
+    @Test fun longWikiLinksAndEmojiKeepValidAnchors() {
+        val links = (1..6).joinToString(" ") { "[[Очень длинное имя целевой заметки номер $it|с$it]]" }
+        val phrase = "Фраза"
+        val text = "$links $phrase"
+        val wikiPage = NotePage(text)
+        val shownPart = wikiPage.blocks.single().text.indexOf(phrase).toFloat() / wikiPage.blocks.single().text.length
+        val expected = text.indexOf(phrase)
+        assertEquals(expected.toFloat(), wikiPage.anchor(Spot(0, shownPart)).toFloat(), 1f)
+        val emojiSource = "🌲".repeat(40)
+        val emojiPage = NotePage(emojiSource)
+        for (step in 0..100) {
+            val anchor = emojiPage.anchor(Spot(0, step / 100f))
+            assertFalse(anchor in 1 until emojiSource.length && emojiSource[anchor].isLowSurrogate())
+        }
     }
 
     @Test fun theSearchSeesWordsAndNoSigns() {

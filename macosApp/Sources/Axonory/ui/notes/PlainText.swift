@@ -157,8 +157,8 @@ struct PlainText: NSViewRepresentable {
             let start = whole(max(0, end - mark.start))
             let stop = whole(min(end, start + mark.length))
             view.setSelectedRange(NSRange(location: start, length: max(0, stop - start)))
-            guard let top = mark.top.map({ max(0, end - $0) }), top > 0 else { return }
-            PlainText.scroll(view, to: top)
+            let top = mark.top.map { max(0, end - $0) } ?? 0
+            if top > 0 { PlainText.scroll(view, to: top) } else { view.scroll(.zero) }
         }
     }
 

@@ -67,8 +67,9 @@ internal fun NoteTextArea(
     val codeBg = MaterialTheme.colorScheme.surfaceContainerHigh
     val matchBg = MaterialTheme.colorScheme.secondaryContainer
     val activeMatchBg = MaterialTheme.attention.container
-    val findHighlights = if (find.open) find.matches else emptyList()
-    val activeRange = if (find.open) find.activeRange else null
+    val matchesForText = find.open && find.forText(textFieldState.text.toString())
+    val findHighlights = if (matchesForText) find.matches else emptyList()
+    val activeRange = if (matchesForText) find.activeRange else null
     val palette = remember(accent, muted, codeBg, matchBg, activeMatchBg) {
         MarkdownHighlightPalette(
             accent = accent,

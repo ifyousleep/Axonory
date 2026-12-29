@@ -141,8 +141,8 @@ struct PageLayout {
     /// The length of the source.
     let end: Int
     private let source: String
-    private let starts: [Int]
-    private let places: [Int]
+    private let shownPoints: [Int]
+    private let sourcePoints: [Int]
     /// The words behind the links, which change with other files.
     private let links: [(link: MarkdownLink, sign: String?)]
 
@@ -155,9 +155,9 @@ struct PageLayout {
         for block in parts { writer.add(block) }
         text = writer.text
         blocks = writer.blocks
-        places = blocks.map(\.location)
+        shownPoints = writer.shownPoints
+        sourcePoints = writer.sourcePoints
         links = writer.links
-        starts = parts.map { Int($0.start) }
         source = details.text
         end = details.text.utf16.count
     }
@@ -167,7 +167,7 @@ struct PageLayout {
         same(source, details.text) && links.allSatisfy { details.way(link: $0.link).sign == $0.sign }
     }
 
-    /// The last block that begins at the place or before it.
+    /// The last entry that begins at the place or before it.
     private static func last(_ places: [Int], _ place: Int) -> Int? {
         var (low, high) = (0, places.count)
         while low < high {
@@ -177,17 +177,18 @@ struct PageLayout {
         return low > 0 ? low - 1 : nil
     }
 
-    /// About the place in the source. The signs that the page leaves out make the difference inside a block.
+    /// Exact place in the source corresponding to a displayed offset.
     func source(_ place: Int) -> Int {
-        guard let i = Self.last(places, place) else { return 0 }
-        let next = i + 1 < starts.count ? starts[i + 1] : end
-        return min(starts[i] + place - blocks[i].location, max(starts[i], next - 1))
+        guard let i = Self.last(shownPoints, place) else { return 0 }
+        let next = i + 1 < sourcePoints.count ? sourcePoints[i + 1] : end
+        return min(sourcePoints[i] + place - shownPoints[i], max(sourcePoints[i], next))
     }
 
-    /// The way back from it.
+    /// The way back from a source offset to its displayed offset.
     func shown(_ place: Int) -> Int {
-        guard let i = Self.last(starts, place) else { return 0 }
-        return blocks[i].location + min(place - starts[i], max(0, blocks[i].length - 1))
+        guard let i = Self.last(sourcePoints, place) else { return 0 }
+        let next = i + 1 < shownPoints.count ? shownPoints[i + 1] : text.length
+        return min(shownPoints[i] + place - sourcePoints[i], max(shownPoints[i], next))
     }
 
     static func words(_ text: NSAttributedString, _ range: NSRange) -> String {
@@ -218,12 +219,26 @@ private struct PageWriter {
     let details: Details
     let text = NSMutableAttributedString()
     var blocks = [NSRange]()
+    var shownPoints = [Int]()
+    var sourcePoints = [Int]()
     var links = [(link: MarkdownLink, sign: String?)]()
     private var previous: MarkdownKind?
     /// The same few pictures stand behind every link and in front of every check.
     private var pictures = [String: NSTextAttachment]()
 
     init(size: Double, details: Details) { (self.size, self.details) = (size, details) }
+
+    private mutating func pin(_ shown: Int, _ source: Int) {
+        if let last = shownPoints.last, last == shown {
+            sourcePoints[sourcePoints.count - 1] = source
+            return
+        }
+        if let lastShown = shownPoints.last, let lastSource = sourcePoints.last, source - shown == lastSource - lastShown {
+            return
+        }
+        shownPoints.append(shown)
+        sourcePoints.append(source)
+    }
 
     private static let items: [MarkdownKind] = [.bullet, .number, .check]
 
@@ -241,6 +256,7 @@ private struct PageWriter {
 
     mutating func add(_ block: MarkdownBlock) {
         let start = text.length
+        pin(start, Int(block.start))
         let style = NSMutableParagraphStyle()
         style.lineSpacing = block.kind == .code ? 3 : 6
         style.paragraphSpacingBefore = gap(before: block.kind)
@@ -273,10 +289,17 @@ private struct PageWriter {
             style.paragraphSpacingBefore = 0
         }
         if block.kind == .code {
+            let baseOffset = text.length
             let font = NSFont.monospacedSystemFont(ofSize: size - 2, weight: .regular)
             text.append(NSAttributedString(string: block.text, attributes: [.font: font, .foregroundColor: color]))
+            for k in 0..<Int(block.mapSize) {
+                pin(baseOffset + Int(block.mapShown(index: Int32(k))), Int(block.mapSource(index: Int32(k))))
+            }
         } else {
-            letters(block.runs, base, color)
+            letters(block, base, color)
+        }
+        if block.kind != .rule {
+            pin(text.length, Int(block.end))
         }
         blocks.append(NSRange(location: start, length: text.length - start))
         text.append(NSAttributedString(string: "\n", attributes: plain))
@@ -339,8 +362,24 @@ private struct PageWriter {
     }
 
     /// A link that opens nothing has a sign behind it.
-    private mutating func letters(_ runs: [MarkdownRun], _ base: NSFont, _ color: NSColor) {
+    private mutating func letters(_ block: MarkdownBlock, _ base: NSFont, _ color: NSColor) {
+        let runs = block.runs
+        let mapCount = Int(block.mapSize)
+        var mapIdx = 0
+        var blockOffset = 0
         for (i, run) in runs.enumerated() {
+            let runLen = run.text.utf16.count
+            let runShown = text.length
+            pin(runShown, Int(block.sourceOf(offset: Int32(blockOffset))))
+            while mapIdx < mapCount {
+                let ptShown = Int(block.mapShown(index: Int32(mapIdx)))
+                if ptShown >= blockOffset + runLen { break }
+                if ptShown >= blockOffset {
+                    pin(runShown + ptShown - blockOffset, Int(block.mapSource(index: Int32(mapIdx))))
+                }
+                mapIdx += 1
+            }
+            blockOffset += runLen
             var font = run.code ? NSFont.monospacedSystemFont(ofSize: base.pointSize * 0.93, weight: .regular) : base
             let manager = NSFontManager.shared
             if run.strong { font = manager.convert(font, toHaveTrait: .boldFontMask) }

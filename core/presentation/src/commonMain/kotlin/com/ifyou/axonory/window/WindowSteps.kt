@@ -319,6 +319,7 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
             see(Seen.Placed(left))
         }
         desk.show(null, false)
+        page.close()
         reload()
     }
 }

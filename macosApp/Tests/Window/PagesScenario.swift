@@ -143,6 +143,34 @@ import VaultCore
     rest(editor)
     _ = page()
 
+    // Scrolling to the very top in reading mode scrolls the reused editor back to the top as well.
+    editor.notes.read(false)
+    text = field()
+    PlainText.scroll(text, to: (text.string as NSString).range(of: "Шаг 60").location)
+    settle()
+    precondition(text.visibleRect.minY > 0)
+    editor.notes.read(true)
+    view = page()
+    view.scroll(.zero)
+    settle()
+    precondition(view.visibleRect.minY == 0)
+    editor.notes.read(false)
+    text = field()
+    precondition(text.visibleRect.minY == 0 && top(text) == "Лес", "\(text.visibleRect.minY) \(top(text))")
+    editor.notes.read(true)
+    _ = page()
+
+    // Exact offset mapping across six long wiki links with short aliases.
+    let wikiLinks = (1...6).map { "[[Очень длинное имя целевой заметки номер \($0) для проверки смещения|с\($0)]]" }.joined(separator: " ")
+    let targetPhrase = "Целевая фраза после ссылок"
+    let wikiSource = "\(wikiLinks) \(targetPhrase)"
+    let wikiLayout = PageLayout(Details(id: "wiki", text: wikiSource, obstacle: nil, ways: LinkWays()), size: 15)
+    let expectedSrc = (wikiSource as NSString).range(of: targetPhrase).location
+    let shownAt = (wikiLayout.text.string as NSString).range(of: targetPhrase).location
+    precondition(expectedSrc >= 390, "\(expectedSrc)")
+    precondition(wikiLayout.source(shownAt) == expectedSrc, "\(wikiLayout.source(shownAt)) != \(expectedSrc)")
+    precondition(wikiLayout.shown(expectedSrc) == shownAt, "\(wikiLayout.shown(expectedSrc)) != \(shownAt)")
+
     // Another program has changed a file that nobody edits here. The page shows it, and the links are looked up again.
     try Data("Лес вырублен, [[Почва]].\n".utf8).write(to: folder.appendingPathComponent("Лес.md"))
     editor.navigator.reload()

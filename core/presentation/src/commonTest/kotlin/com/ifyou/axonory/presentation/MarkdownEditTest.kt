@@ -2,6 +2,7 @@ package com.ifyou.axonory.presentation
 
 import com.ifyou.axonory.presentation.MarkdownMarkKind.EMPHASIS
 import com.ifyou.axonory.presentation.MarkdownMarkKind.STRONG
+import com.ifyou.axonory.window.PAGE_LIMIT
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -74,6 +75,43 @@ class MarkdownEditTest {
         assertEquals("**`а |б` в|**", toggle("`а |б` в|"))
         assertEquals("**~~а |б~~ в|**", toggle("~~а |б~~ в|"))
         assertEquals("**[а|б](в.md)**", toggle("[а|б](в.md)"))
+    }
+
+    @Test fun multilineCodeAndLinksStayWhole() {
+        // Multi-line inline code keeps stars outside the backticks.
+        val codeSel = "`первое |слово\nвторое|`"
+        val codeBold = toggle(codeSel)!!
+        assertEquals("**`первое |слово\nвторое|`**", codeBold)
+        assertEquals(codeSel, toggle(codeBold))
+        assertTrue(markdown(codeBold.replace("|", "")).single().runs.single().code)
+        assertEquals("**`первое сло|во\nвторое`**", toggle("`первое сло|во\nвторое`"))
+        assertEquals("*`первое\nвто|рое`*", toggle("`первое\nвто|рое`", EMPHASIS))
+        assertNull(toggle("`первое\n| второе`"))
+
+        // Multi-line Markdown link keeps stars outside brackets and target.
+        val linkSel = "[первая\n|часть|](https://example.com)"
+        val linkBold = toggle(linkSel)!!
+        assertEquals("**[первая\n|часть|](https://example.com)**", linkBold)
+        assertEquals(linkSel, toggle(linkBold))
+        assertTrue(markdown(linkBold.replace("|", "")).single().runs.single().isLink)
+        assertEquals("**[пер|вая\nчасть](https://example.com)**", toggle("[пер|вая\nчасть](https://example.com)"))
+        assertEquals("*[первая\nча|сть](https://example.com)*", toggle("[первая\nча|сть](https://example.com)", EMPHASIS))
+        assertNull(toggle("[первая\n| часть](https://example.com)"))
+
+        // Inside a blockquote too.
+        val quotedLink = "> [первая\n> |часть|](https://example.com)"
+        val quotedBold = toggle(quotedLink)!!
+        assertEquals("> **[первая\n> |часть|](https://example.com)**", quotedBold)
+        assertTrue(markdown(quotedBold.replace("|", "")).single().runs.single().isLink)
+    }
+
+    @Test fun nestedMultilineAndBomFilesWorkCleanly() {
+        assertEquals("а\n__б__\nв|г", toggle("**а\n__б__\nв|г**"))
+        assertEquals("а\n_б_\nв|г", toggle("*а\n_б_\nв|г*", EMPHASIS))
+        assertEquals("*__|а|__\nб*", toggle("*|а|\nб*"))
+        assertEquals("\uFEFF**|привет|**\nвторая", toggle("\uFEFF|привет|\nвторая", body = 1))
+        assertEquals("\uFEFF**при|вет**\nвторая", toggle("\uFEFFпри|вет\nвторая", body = 1))
+        assertNull(markdownToggle("a".repeat(PAGE_LIMIT + 1), STRONG, 0, 5))
     }
 
     @Test fun cursorTakesItsWord() {

@@ -17,8 +17,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
@@ -48,9 +50,8 @@ internal data class Spot(val block: Int, val part: Float = 0f)
 
 /** The text of a note in blocks. Places are kept as characters of the source, which the editor has, too. */
 @Immutable
-internal class NotePage(source: String) {
+internal class NotePage(private val source: String) {
     val blocks = markdown(source)
-    private val length = source.length
 
     /** Where every block begins in [text]. */
     private val starts = IntArray(blocks.size)
@@ -64,26 +65,28 @@ internal class NotePage(source: String) {
         }
     }
 
-    private fun end(block: Int) = blocks.getOrNull(block + 1)?.start ?: length
-
     fun anchor(spot: Spot): Int {
-        val start = blocks.getOrNull(spot.block)?.start ?: return 0
-        return start + ((end(spot.block) - start) * spot.part.coerceIn(0f, 1f)).toInt()
+        val block = blocks.getOrNull(spot.block) ?: return 0
+        if (spot.part <= 0f || block.text.isEmpty()) return block.start
+        val pos = block.sourceOf((block.text.length * spot.part.coerceIn(0f, 1f)).toInt()).coerceIn(0, source.length)
+        return if (pos in 1 until source.length && source[pos].isLowSurrogate()) pos - 1 else pos
     }
 
     fun spot(anchor: Int): Spot {
         val found = blocks.binarySearchBy(anchor) { it.start }
         val block = if (found < 0) -found - 2 else found
         if (block < 0) return Spot(0)
-        val start = blocks[block].start
-        return Spot(block, ((anchor - start).toFloat() / (end(block) - start).coerceAtLeast(1)).coerceIn(0f, 1f))
+        val length = blocks[block].text.length
+        if (length == 0) return Spot(block)
+        return Spot(block, (blocks[block].shownOf(anchor).toFloat() / length).coerceIn(0f, 1f))
     }
 
     private fun block(match: IntRange) = starts.binarySearch(match.first).let { if (it < 0) -it - 2 else it }
 
     /** A query has no line breaks, so a match never leaves its block. */
     fun spot(match: IntRange): Spot {
-        val block = block(match)
+        if (blocks.isEmpty()) return Spot(0)
+        val block = block(match).coerceAtLeast(0)
         val words = blocks[block].text
         val before = match.first - starts[block]
         // The lines of a code are not wrapped, and one of them may be very long.
@@ -97,9 +100,9 @@ internal class NotePage(source: String) {
 
     /** The matches by their blocks, as places in the text of the block. */
     fun found(find: FindState): Map<Int, Found> {
-        if (!find.open) return emptyMap()
+        if (!find.open || blocks.isEmpty() || !find.forText(text)) return emptyMap()
         val active = find.activeRange
-        return find.matches.groupBy(::block).mapValues { (block, matches) ->
+        return find.matches.groupBy(::block).filterKeys { it >= 0 }.mapValues { (block, matches) ->
             val start = starts[block]
             fun IntRange.inside() = first - start..last - start
             Found(matches.map { it.inside() }, active?.takeIf { it in matches }?.inside())
@@ -186,9 +189,17 @@ internal fun OpenPage(
         landed()
     }
     // A search that was open over the editor leaves the page at the place of the text.
-    val before = remember(list) { find }
+    var skip by remember(list) { mutableStateOf(find.open) }
     LaunchedEffect(list, find.open, find.jump) {
-        val match = find.activeRange?.takeIf { find.open && !(before.open && before.jump == find.jump) } ?: return@LaunchedEffect
+        if (!find.open) {
+            skip = false
+            return@LaunchedEffect
+        }
+        if (skip) {
+            skip = false
+            return@LaunchedEffect
+        }
+        val match = find.activeRange?.takeIf { find.forText(latest.text) } ?: return@LaunchedEffect
         list.reveal(latest.spot(match))
     }
     PageColumn(page, links, list, modifier, remember(page, find) { page.found(find) })
@@ -215,7 +226,10 @@ private fun PageColumn(
                 PaddingValues(start = Space.l, end = Space.l, top = Space.m, bottom = Space.xxl),
             ) {
                 itemsIndexed(page.blocks, contentType = { _, block -> block.kind }) { i, block ->
-                    Box(Modifier.widthIn(max = width).fillMaxWidth().padding(top = gapBefore(page.blocks.getOrNull(i - 1), block))) {
+                    Box(
+                        Modifier.widthIn(max = width).fillMaxWidth()
+                            .padding(top = gapBefore(page.blocks.getOrNull(i - 1), block, page = true)),
+                    ) {
                         MarkdownPart(block, links, size = fontSize, found = found[i])
                     }
                 }

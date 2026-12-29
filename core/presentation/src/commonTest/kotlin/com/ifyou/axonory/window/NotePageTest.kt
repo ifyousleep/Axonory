@@ -261,6 +261,11 @@ class NotePageTest {
         assertEquals(spec, window.place)
         assertEquals("Projects/Кедр/spec.md", window.desk.document?.id?.path)
         assertNotNull(window.state.page)
+        // Discarding a standalone note clears its page right away before reload finishes.
+        window.show("README.md")
+        assertNotNull(window.state.page)
+        window.send(WindowIntent.Discard)
+        assertNull(window.state.page)
     }
 
     @Test fun theWayBackStaysShort() {

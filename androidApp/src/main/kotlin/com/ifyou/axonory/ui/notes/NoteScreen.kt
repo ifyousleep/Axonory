@@ -305,6 +305,15 @@ internal fun NoteEditor(
                     true
                 }
 
+                (it.key == Key.B || it.key == Key.I) && it.isCtrlPressed && !it.isAltPressed && !it.isShiftPressed &&
+                    page == null && writable && trouble == null -> {
+                    if (down && enabled && it.nativeKeyEvent.repeatCount == 0) {
+                        val action = if (it.key == Key.B) MarkdownAction.BOLD else MarkdownAction.ITALIC
+                        notes.edit(notes.opened, applyMarkdownAction(notes.draft, action, doc.source))
+                    }
+                    true
+                }
+
                 it.key == Key.F && it.isCtrlPressed -> {
                     if (down) {
                         openFind()

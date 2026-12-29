@@ -27,6 +27,7 @@ import VaultCore
     func show(_ next: VaultCore.Document?, _ text: String = "") {
         let typing = next != nil && PlainText.typing
         if next?.source != true { aside = nil }
+        if next?.id.path != writer.doc?.id.path { paged = false }
         writer.show(next, text)
         opened += 1
         kept = PlainText.Kept()

@@ -33,7 +33,7 @@ internal data class MarkdownHighlightPalette(
 
 internal data class MarkdownSpan(val style: SpanStyle, val start: Int, val end: Int)
 
-private val HEADING_SIZES = listOf(1.5.em, 1.25.em)
+private val HEADING_SIZES = listOf(1.5.em, 1.25.em, 1.1.em)
 
 /** The same looks without overlaps. A field takes much longer to lay out with every span that it is given. */
 private fun flat(nested: List<MarkdownSpan>): List<MarkdownSpan> {
@@ -118,7 +118,11 @@ internal class MarkdownHighlighter(
         turns
         shown?.let { if (it.text == raw) return it.spans }
         val before = known
-        val next = if (raw.length <= QUICK || before == null) read(raw).also { known = it } else before.moved(raw)
+        val next = when {
+            raw.length <= QUICK -> read(raw).also { known = it }
+            before == null -> Reading(raw, emptyList())
+            else -> before.moved(raw)
+        }
         shown = next
         return next.spans
     }

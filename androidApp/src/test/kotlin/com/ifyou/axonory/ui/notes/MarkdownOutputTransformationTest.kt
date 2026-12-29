@@ -7,7 +7,6 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.isSpecified
 import com.ifyou.axonory.window.PAGE_LIMIT
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -47,7 +46,7 @@ class MarkdownOutputTransformationTest {
         )
         looks.has("Heading") { it.fontSize == 1.5.em && it.fontWeight == FontWeight.Bold }
         looks.has("Second") { it.fontSize == 1.25.em }
-        looks.has("Third") { !it.fontSize.isSpecified && it.fontWeight == FontWeight.Bold }
+        looks.has("Third") { it.fontSize == 1.1.em && it.fontWeight == FontWeight.Bold }
         for (sign in listOf("# ", "**", "*", "_", "~~", "[[Link|", "]]", "> Quote")) {
             looks.has(sign) { it.color == palette.muted && it.fontWeight == null && it.textDecoration == null }
         }
@@ -107,6 +106,9 @@ class MarkdownOutputTransformationTest {
         val part = "## Step\n\nPlant the **cedar** and water it.\n\n"
         val text = part.repeat(MarkdownHighlighter.QUICK / part.length + 2)
         val highlighter = MarkdownHighlighter(palette)
+        // First frame stays plain until follow() reads the long note off the main thread.
+        assertTrue(highlighter.spansFor(text).isEmpty())
+        highlighter.follow(text)
         assertEquals(highlighter.highlight(text), highlighter.spansFor(text))
         val random = Random(20261229)
         repeat(200) {
