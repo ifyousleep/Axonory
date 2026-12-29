@@ -4,9 +4,16 @@ package com.ifyou.axonory.files
 
 import com.ifyou.axonory.TestAppStrings
 import com.ifyou.axonory.android.storage.PrivateFiles
+import com.ifyou.axonory.contract.BackupContract
+import com.ifyou.axonory.contract.BackupSample
+import com.ifyou.axonory.contract.BackupWriter
+import com.ifyou.axonory.contract.MemorySource
 import com.ifyou.axonory.contract.StoreContract
+import com.ifyou.axonory.storage.Backup
+import com.ifyou.axonory.storage.BackupIssue
 import com.ifyou.axonory.storage.FileValue
 import com.ifyou.axonory.storage.ImportSource
+import com.ifyou.axonory.storage.RestoreAs
 import com.ifyou.axonory.storage.WorkingVault
 import com.ifyou.axonory.vault.Item
 import com.ifyou.axonory.vault.Paths
@@ -131,6 +138,38 @@ class FolderFilesTest {
         val drafts = temporary.newFolder("contractDrafts").canonicalFile
         val key = Folders(docs, "tree", "Документы", drafts, TestAppStrings).create("Заметки").link.key
         StoreContract.verify { Folders(docs, "tree", key, drafts, TestAppStrings).open().vault.store }
+    }
+
+    /** The folder that a vault gets before it is filled, with private files for its drafts. */
+    private fun files(name: String, id: String, drafts: File): FolderFiles {
+        base.resolve("$name/.axonory").mkdirs()
+        return FolderFiles(FolderStore(docs, name, ::sha), PrivateFiles(drafts.resolve(id).also { it.mkdirs() }))
+    }
+
+    @Test fun aBackupIsRestoredIntoAFolder() {
+        val drafts = temporary.newFolder("restoredDrafts").canonicalFile
+        BackupContract.verify(true, ::sha) { id -> files(id, id, drafts) }
+    }
+
+    /** The app stops before every change of the disk. What is left is never opened as a part of a vault. */
+    @Test fun aStoppedRestorationIsNoVault() {
+        val sample = BackupSample(true, ::sha)
+        val backup = checkNotNull(Backup.check(MemorySource(BackupWriter(::sha).write(sample.files()))).backup)
+        var stop = 0
+        do {
+            val name = "Копия $stop"
+            val drafts = temporary.newFolder("stopped$stop").canonicalFile
+            val target = files(name, sample.identity, drafts)
+            docs.budget = stop++
+            val problem = backup.restore(target, RestoreAs.ORIGINAL)
+            docs.budget = Int.MAX_VALUE
+            val opened = runCatching { Folders(docs, "tree", name, drafts, TestAppStrings).open().vault }.getOrNull()
+            if (problem != null) assertEquals(BackupIssue.NOT_WRITTEN, problem.issue)
+            if (problem == null) checkNotNull(opened)
+            // Only the last renaming can still be finished, and then everything is there.
+            opened?.contents()?.let { assertEquals(listOf(2, 1, 1, 1), listOf(it.notes, it.drafts, it.trashed, it.attachments)) }
+        } while (problem != null)
+        assertTrue(stop > 30)
     }
 
     @Test fun createdVaultIsFoundAgainAfterReinstallation() {

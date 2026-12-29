@@ -3,6 +3,9 @@
 package com.ifyou.axonory.files
 
 import com.ifyou.axonory.android.storage.PrivateFiles
+import com.ifyou.axonory.contract.BackupContract
+import com.ifyou.axonory.contract.BackupSample
+import com.ifyou.axonory.contract.BackupWriter
 import com.ifyou.axonory.contract.StoreContract
 import com.ifyou.axonory.storage.ExportTarget
 import com.ifyou.axonory.storage.FileValue
@@ -25,6 +28,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.nio.file.Files
 import java.util.UUID
+import java.util.zip.ZipFile
 
 class PrivateFilesTest {
     @get:Rule val folder = TemporaryFolder()
@@ -33,6 +37,23 @@ class PrivateFilesTest {
         val root = folder.newFolder(UUID.randomUUID().toString()).canonicalFile
         WorkingVault(PrivateFiles(root)).initialize(null).checked()
         StoreContract.verify { WorkingVault(PrivateFiles(root)).store }
+    }
+
+    @Test fun aBackupIsRestoredIntoPrivateFiles() {
+        val base = folder.newFolder().canonicalFile
+        BackupContract.verify(false, ::sha) { id -> PrivateFiles(base.resolve(id).also { it.mkdirs() }) }
+    }
+
+    /** A backup must be of use without the app, too. */
+    @Test fun anyProgramCanTakeTheNotesOutOfABackup() {
+        val sample = BackupSample(false, ::sha)
+        val file = folder.newFile("backup.zip").also { it.writeBytes(BackupWriter(::sha).write(sample.files())) }
+        ZipFile(file).use { zip ->
+            fun bytes(name: String) = zip.getInputStream(zip.getEntry(name)).readBytes()
+            assertEquals(sample.files().map { it.name }, zip.entries().toList().map { it.name }.drop(1))
+            assertEquals(sample.homeText, bytes("notes/Дом.md").decodeToString())
+            assertArrayEquals(sample.pictureBytes, bytes("notes/Сад/Фото/план.png"))
+        }
     }
 
     @Test fun importEditExportAndConflict() {

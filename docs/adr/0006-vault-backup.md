@@ -1,0 +1,159 @@
+# ADR 0006 — Vault format after the release, backup and restoration
+
+Accepted on 2026-12-29.
+
+## Context
+
+Markdown files with YAML properties are the only source of truth for what a person has written. The identity of a vault and its notes, revisions, previous versions and the trash are not in these files. They are lost when only the Markdown is copied, and **Save copy to folder** does exactly that: `Transfer.exportTo` writes the live notes and attachments, and nothing else.
+
+This record says what a vault consists of, how its format may change after the first release, what a backup holds and how it becomes a vault again. The core of the check and the restoration works and is tested on invented vaults. No app can make or restore a backup yet.
+
+| Part | Works now | Agreed, not built |
+| --- | --- | --- |
+| Backup format `AXB1` | The reader in `:core:data`, a writer for tests in `:core:contract` | A writer for a vault that is in use |
+| Check | The whole backup, before anything is written | Progress and cancellation |
+| Restoration | Into new files behind `WorkingFiles`, as the same vault or as a fork | Making and publishing the new files on both platforms, UI |
+| Vault format `SBV3` | Unchanged | Rules for the next version (section 2) |
+
+## 1. What a vault consists of
+
+The audit covers `Registry`, `Ledger`, `Settlement`, `RowFiles`, `WorkingVault`, `Transfer`, `Revisions`, `Trash`, the drafts and the file adapters of both platforms.
+
+| State | Where | Class | In a backup |
+| --- | --- | --- | --- |
+| Texts of notes, attachments | A folder: under their own names. A private vault: `<id>.md`, `<id>.bin` | Authoritative | Yes, byte by byte |
+| Vault ID, note IDs, paths, revisions, folders, marks of erased notes (`gone`) | `index` and `log` | Authoritative | Yes, as one settled text |
+| Notes in the trash | `<id>.trash`, private `<id>.md` | Authoritative | Yes |
+| The previous version that a row names | `<id>.0` or `<id>.1` | Authoritative | Yes |
+| The other slot of the two | The same names | Left over, nothing refers to it | No |
+| Drafts of notes, the unsent thought | `<id>.draft`, `thought.draft`, always private to the device | The only copy of a text that is not saved | Yes, unless the user leaves them out (section 5) |
+| A discard that has not finished | `<id>.spare.draft` | Read as the draft | As that draft |
+| An intent in the log | `log` | A step that has not ended | Never. The step is settled first |
+| Descriptions and the full-text index | `notes.cache`, `search.cache` | Derived, device only | No. They are made again |
+| Unfinished stages, `log.next` | Beside the target | Left over | No |
+| Files that the registry does not know | A folder | Belong to other programs | No (section 7) |
+| The name of a private vault, links to folders, bookmarks and permissions, appearance | DataStore, `UserDefaults` | Private to the device | No |
+
+There is no second registry. A backup holds the rows in the format of `index`, and a restoration hands them to `Ledger.create`, which has written every new registry so far.
+
+Two properties of `SBV3` matter for a backup:
+
+- `index` alone may be old. Only `index` and `log` together say what a vault is, and an intent may wait between them. Copying the two files while the app is running is not a backup.
+- A row has the hash of its text, but not that of its previous version. The hash of an attachment is taken from its Base64, and an attachment that was edited in a folder keeps the old one. So a backup needs checksums of its own.
+
+## 2. Compatibility after the release
+
+- `SBV3` is the first published format. `SBV1` and `SBV2` were never released and get no migration.
+- The formats of the registry (`SBV`), of a backup (`AXB`), of drafts (`SB1`, `SB2`, `SBT1`) and of the caches (`SBS2` and others) have versions of their own. A cache with another version is thrown away. All others are refused and stay untouched.
+- A reader accepts the versions that it knows and never guesses. Any change that an older app would misread, an additional column included, needs a new version.
+- A later app reads every version that was ever released. It writes the new version only after the whole vault has been read and a backup of it exists, and it does so through the owner of the writes. A step back to an older app is a restoration of that backup.
+- `AXB1` holds an `SBV3` registry. A backup with another registry is refused with `UNKNOWN_VERSION` until a reader for it exists, also when the version of the backup itself is known.
+
+## 3. The backup
+
+A backup is one ordinary ZIP file. Every system can open it, so the notes can be taken out without Axonory.
+
+| Name | Contents |
+| --- | --- |
+| `axonory-backup.txt` | The manifest, always the first file |
+| `registry` | All rows as `index` of `SBV3` holds them: digest, title with the kind and ID of the vault, rows |
+| `notes/<path>` | Live notes and attachments |
+| `service/<id>.trash` | The text of a note in the trash |
+| `service/<id>.0`, `service/<id>.1` | The previous version that the row names |
+| `drafts/<id>.draft`, `drafts/thought.draft` | Drafts as they lie on the device |
+
+The manifest is UTF-8 with `\n` and tabs, and without a line end after the last line:
+
+```
+AXB1
+<SHA-256 of everything below this line>
+drafts
+<SHA-256>	<size in bytes>	<name>
+…
+```
+
+- The first line is the version. It comes first in every future version, too, so an older app can say that a backup is newer before it looks at anything else.
+- The third line is `drafts` or `no drafts`. A backup that has left drafts out says so.
+- The kind and the ID of the vault are only in `registry`. They are not repeated.
+
+The ZIP has one strict shape: files are stored without compression, one directly behind the other in the order of the list at the end. Names are UTF-8 (flag `0x0800`). There are no comments, extra fields, folders, links, data descriptors, ZIP64 or bytes between the files. A backup that was unpacked and packed again is therefore refused. This is the price for a format in which nothing can overlap, unfold into gigabytes or be seen by one program and not by another.
+
+**Limits of `AXB1`:** 4 GiB and 65,534 files in a backup, 4 MiB for a note, an attachment and a previous version, 16 MiB for the registry, the manifest and a draft. The sizes of files are the limits that the storage ports have for writing. With a previous version for every note about 32,000 notes fit, which is less than the 80,000 of a registry. More needs ZIP64 and is a new version of the format.
+
+## 4. Check and restoration
+
+`Backup.check(source)` reads everything and writes nothing. The source offers its size and `read(offset, count)`. The steps:
+
+1. The version.
+2. The list of the archive: limits, kinds of files, names, twins, places. No contents have been read so far except the first bytes of the manifest.
+3. The manifest against the list: a missing and an additional file are both refused.
+4. The registry, with the rules of `Ledger` and those for new names. The names of the files that may be there are worked out from its rows. So a name in the archive is only ever compared and never used as a path, and there is no place for a cache, a setting or a key.
+5. All contents, one after another: the checksum, UTF-8, the hash of the row, the form of a draft.
+
+| Issue | Meaning |
+| --- | --- |
+| `NOT_A_BACKUP`, `UNKNOWN_VERSION` | Another file, or a later version of the backup or of the registry in it |
+| `UNREADABLE` | The storage gave no bytes or too few |
+| `DAMAGED`, `CHECKSUM` | Cut or changed. The second one names the file |
+| `LIMIT` | Larger than section 3 allows |
+| `BAD_NAME` | `..`, an absolute path, a backslash, a control character. For a folder also what `FolderNames` refuses, `.axonory` included |
+| `COLLISION` | Two names that are equal after NFC and in lower case. This applies to private vaults, too, because a backup may be unpacked anywhere |
+| `LINK`, `UNEXPECTED`, `MISSING` | A symbolic link, any other special or unexplained file, a file that is not there |
+| `INCONSISTENT` | Whole files that do not belong together |
+
+`backup.restore(target, how)` then fills new files behind the port `WorkingFiles`:
+
+- The platform makes them: a new directory for a private vault, a new folder with an empty `.axonory` for a visible one, and new private files for the drafts. No `WorkingVault` may be opened on them before the restoration has ended.
+- A target that shows a registry, a draft or any file in its folder is refused. Beyond that every file is written with `put(name, null, …)`, which never replaces one. A folder that cannot be listed is refused.
+- Every file is read and compared again before it is written, because the backup may have changed since the check. Every write is compared by the adapter.
+- The registry comes last. A stop at any point leaves files without a registry, which no app opens. Only when the last confirmation is lost can the registry be there, and then the vault is whole. The caller removes the target in both cases and starts again. The backup is never changed.
+- A private vault is restored into private files and a folder into a folder. To change the kind, open the restored vault and copy it, as today. That copy has no previous versions and no drafts.
+
+At most one file is in memory. The ports take a file as one text, so an attachment cannot be written in pieces. This is why the limit of 4 MiB exists.
+
+### The same vault or a fork
+
+The target has its ID before the restoration, and the caller says what it expects. If the two do not agree, nothing is written (`WRONG_IDENTITY`).
+
+- `ORIGINAL`: the ID of the backup. This is the lost vault again. Drafts belong to a vault ID on a device, so two connected folders with one ID would share them. Both apps already refuse to connect a second one. The next stage has to ask this before a restoration, too. Drafts of a folder that was removed from the list wait on the device under the same ID and stop a restoration with `NOT_EMPTY`. The user has to decide about them.
+- `FORK`: any other ID. The notes keep their IDs and revisions, as in a copy of a private vault to a folder, and also their previous versions, drafts and the trash. The vault is another one for drafts and for a future server.
+
+Synchronization (see [SYNC_DESIGN](../SYNC_DESIGN.md)) will meet an `ORIGINAL` that is older than what the server knows. A backup carries no cursor, so such a vault starts with a full reconciliation. It must not take a lower state for a deletion.
+
+## 5. Private data
+
+- **Keys, tokens and passwords** have no name in the format, and unknown names are refused. A future sync keeps them in private storage outside the vault. A backup is not encrypted: it is as private as the notes in it. The app cannot know what a person has written into a note.
+- **Drafts are in a backup by default.** A draft is the only copy of a text that was typed and not saved. A draft also holds the text that it was made from. Drafts otherwise never leave the device, so the UI has to name their number and offer to leave them out.
+- **Not in any backup:** text typed after the last checkpoint of the editor, undo, the cursor, open windows, and files that were never registered. The name of a private vault is a setting of the app. The user chooses one again.
+
+## 6. What the tests show
+
+The contract `BackupContract` in `:core:contract` restores a vault whose registry is written out by hand and opens it without caches or settings: IDs, revisions, bytes (BOM, CRLF, unknown YAML), links, an attachment, the trash, the previous version, a draft and the unsent thought. It is a common test in memory, for the JVM and Kotlin/Native, and runs on the Android adapters for private files and folders. `BackupTest` adds a vault that was made with real commands, one changed bit in every byte, a cut at every length, a stop before every write, and the negative cases of section 4. `FolderFilesTest` stops the Android folder adapter before every change of the disk. The archives are also read with `java.util.zip`.
+
+The Swift adapters have not run this contract. `macosApp/Tests/Files/main.swift` should call `BackupContract.verify` as it calls `StoreContract`, on Apple Silicon.
+
+## 7. What is still needed
+
+**Making a backup** needs the single owner of the writes (task 14) and does not exist outside of tests. That owner has to:
+
+1. Checkpoint the open editor and stop other writes in its queue. `Ledger.current()` settles a waiting intent. Edits from outside are taken over by a scan.
+2. Read the rows, then every file once, and compare its hash with the row. In a folder other programs go on writing: if a file differs, that note is settled and read again, a few times at most. Then the backup is refused, with the path. It never mixes two states of one note.
+3. Compare the registry again at the end and write the archive to a new file beside its target. Run `Backup.check` on that file and only then give it its name.
+
+A long backup must not hold the queue for minutes. Whether it copies first or repeats changed notes at the end is decided there.
+
+**Restoring in an app** needs a staging place that the list of vaults does not show, the check of free space against `Backup.bytes`, publication by renaming, and the removal of what a crash has left. `File.renameTo` and `renameatx_np` publish a directory in one step. A document provider of Android promises no such thing for folders. There the missing registry is the only protection, and the folder is connected after it exists.
+
+**Blockers and open questions:**
+
+- **Attachments over 4 MiB** cannot be restored: `WorkingFiles.put` takes one Base64 text, and the adapters refuse more. A folder may hold such a file, because other programs can enlarge a registered attachment. A backup of such a vault has to be refused by name until the ports can stream. This is a change of the storage contract and of the hash in the row ([ADR 0005](0005-knowledge-contracts.md), section 7), so it is not worked around here.
+- **A registered file that is gone** has a row and no text. `AXB1` refuses it (`MISSING`), because it looks the same as a damaged backup. Before backups are offered, the user has to accept the deletion, or the format needs a mark for it.
+- **Files that the registry does not know** in a folder, such as pictures added with Obsidian and its settings, are not in a backup. The UI has to say this and offer to register Markdown files first (`Discovery`).
+- **The owner of a private vault with twins** (`é.md` in two spellings) from an early version has to rename one of them before a backup.
+
+## Alternatives
+
+- **A copy of the folder with `.axonory`**: has no drafts, may catch the log between two steps, and a part that was not copied is noticed late. It remains a good second copy while the app is closed.
+- **A container of our own**: a simpler reader without the limits of ZIP, but useless without the app. A backup is most needed when the app is of no help.
+- **Any ZIP, with a library of the platform**: two readers with different ideas about broken archives, and compression to defend against.
+- **Rows in the manifest**: a second format of the registry that would have to follow every change of the first.

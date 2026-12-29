@@ -178,11 +178,11 @@ open macosApp/Package.swift
 
 ## Engineering and releases
 
-See the architecture decisions ([ADR 0001](docs/adr/0001-editor-and-boundaries.md), [ADR 0002](docs/adr/0002-platform-architecture-and-concurrency.md), [ADR 0003](docs/adr/0003-feature-contracts.md), [ADR 0004](docs/adr/0004-verification.md), [ADR 0005](docs/adr/0005-knowledge-contracts.md)), [design system](docs/design/design-system/README.md), [contributor workflow](CONTRIBUTING.md), and [changelog](CHANGELOG.md). Tagged builds run both platform checks before packaging and publish SHA-256 checksums. The APK is unsigned and requires signing before installation. The macOS archive is ad-hoc signed without notarization.
+See the architecture decisions ([ADR 0001](docs/adr/0001-editor-and-boundaries.md), [ADR 0002](docs/adr/0002-platform-architecture-and-concurrency.md), [ADR 0003](docs/adr/0003-feature-contracts.md), [ADR 0004](docs/adr/0004-verification.md), [ADR 0005](docs/adr/0005-knowledge-contracts.md), [ADR 0006](docs/adr/0006-vault-backup.md)), [design system](docs/design/design-system/README.md), [contributor workflow](CONTRIBUTING.md), and [changelog](CHANGELOG.md). Tagged builds run both platform checks before packaging and publish SHA-256 checksums. The APK is unsigned and requires signing before installation. The macOS archive is ad-hoc signed without notarization.
 
 ## Roadmap
 
-- Reliable backup and restore, then end-to-end encrypted self-hosted sync (planned Ktor + SQLite server, Docker Compose; see [`docs/SYNC_DESIGN.md`](docs/SYNC_DESIGN.md)).
+- Reliable backup and restore (the format and the restoring core exist, see [ADR 0006](docs/adr/0006-vault-backup.md); neither app offers them yet), then end-to-end encrypted self-hosted sync (planned Ktor + SQLite server, Docker Compose; see [`docs/SYNC_DESIGN.md`](docs/SYNC_DESIGN.md)).
 - SKIE integration once Kotlin `2.5.0` compiler support is released.
 - Optional AI-assisted workflows and a future MCP interface. Neither an MCP server nor remote AI access is implemented.
 

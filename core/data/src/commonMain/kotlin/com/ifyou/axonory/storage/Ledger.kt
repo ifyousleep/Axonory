@@ -9,11 +9,8 @@ private val BACKUPS = setOf("-", "0", "1")
 private val LIVE_KINDS = setOf("md", "dir", "bin")
 private val INACTIVE_KINDS = setOf(DELETED, GONE)
 
-/** The registry of a vault together with the files that it describes. Every step first writes its intent here. */
-internal class Ledger(private val files: RowFiles) {
-    private val registry = Registry(files, if (files.visible) VISIBLE else PRIVATE)
-    private val settlement = Settlement(files, ::validate)
-
+/** The rules of a registry, whether its files are there or not. */
+internal class RowRules(private val identity: String) {
     fun validate(rows: List<Entry>) {
         val names = mutableMapOf<String, String>()
         val ids = mutableSetOf<String>()
@@ -42,10 +39,20 @@ internal class Ledger(private val files: RowFiles) {
             require(row.path.isNotEmpty() && Paths.validFolder(row.path) && row.path.count { it == '/' } < 64)
             val note = row.kind == "md" || row.kind == DELETED
             require(row.kind == "dir" || note == row.path.endsWith(".md", true))
-            if (note) requireNotNull(Paths.document(files.identity, row.path))
+            if (note) requireNotNull(Paths.document(identity, row.path))
         }
         row.sound = true
     }
+}
+
+/** The registry of a vault together with the files that it describes. Every step first writes its intent here. */
+internal class Ledger(private val files: RowFiles) {
+    private val rules = RowRules(files.identity)
+    private val registry = Registry(files, if (files.visible) VISIBLE else PRIVATE)
+    private val settlement = Settlement(files, ::validate)
+
+    fun validate(rows: List<Entry>) = rules.validate(rows)
+    fun checkAlone(row: Entry) = rules.checkAlone(row)
 
     /** The registry of a new vault, written after everything that it names. */
     fun create(rows: List<Entry>) {
