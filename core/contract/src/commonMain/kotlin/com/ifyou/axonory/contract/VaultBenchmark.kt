@@ -3,6 +3,7 @@ package com.ifyou.axonory.contract
 import com.ifyou.axonory.knowledge.LinkIndex
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.knowledge.TaskStatus
+import com.ifyou.axonory.search.SearchQuery
 import com.ifyou.axonory.storage.WorkingVault
 import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.vault.Status
@@ -117,6 +118,8 @@ class VaultBenchmark(private val rounds: Int = 5, private val open: () -> Workin
             time("delete a task") { check(board.remove(name, Delete(afterRapid.version)).done) }
             val trashed = checkNotNull(time("open the trash") { board.trash() }.items).first { it.version.noteId == created.noteId }
             time("restore a task") { check(board.remove(name, Restore(trashed.version)).done) }
+            time("search by title") { check(board.search(SearchQuery("Новая")).hits.isNotEmpty()) }
+            time("search by body") { check(board.search(SearchQuery("лес река")).hits.isNotEmpty()) }
             knowledge(vault, note.version.noteId, round)
         }
         return times.entries.joinToString("\n") { (step, all) ->

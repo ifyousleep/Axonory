@@ -392,4 +392,31 @@
     <string name="markdown_wiki_link_cd">Вики-ссылка</string>
     <string name="markdown_code_cd">Встроенный код</string>
     <string name="editor_text_cd">Текст заметки</string>
+
+    <!-- Search -->
+    <string name="search_vault_cd">Поиск по хранилищу</string>
+    <string name="search_placeholder">Поиск по хранилищу…</string>
+    <string name="search_clear_cd">Очистить поиск</string>
+    <string name="search_all">Все</string>
+    <string name="search_projects">Проекты</string>
+    <string name="search_tasks">Задачи</string>
+    <string name="search_notes">Заметки</string>
+    <string name="search_inbox">Inbox</string>
+    <string name="search_all_projects">Все проекты</string>
+    <string name="search_open_only">Только открытые</string>
+    <string name="search_sort_relevance">По релевантности</string>
+    <string name="search_sort_title">По названию</string>
+    <string name="search_sort_path">По пути</string>
+    <string name="search_reset">Сбросить</string>
+    <string name="search_empty_initial">Нет записей для показа.</string>
+    <string name="search_empty_matches">Ничего не найдено.</string>
+    <string name="search_invalid_cd">Требует исправления</string>
+
+    <!-- Find in note -->
+    <string name="editor_find_in_note">Поиск в заметке</string>
+    <string name="editor_find_placeholder">Найти в этой заметке…</string>
+    <string name="editor_find_count">%1$d / %2$d</string>
+    <string name="editor_find_prev_cd">Предыдущее совпадение</string>
+    <string name="editor_find_next_cd">Следующее совпадение</string>
+    <string name="editor_find_close_cd">Закрыть поиск</string>
 </resources>

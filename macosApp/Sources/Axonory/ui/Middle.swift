@@ -112,6 +112,11 @@ struct Middle: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { UnsavedNotes(editor: editor) }
         .toolbar {
             ToolbarItemGroup {
+                if editor.session.store != nil {
+                    Button("Search", systemImage: "magnifyingglass") { editor.search.open() }
+                        .help("Search Vault (⌘K)")
+                        .disabled(editor.inbox.typing)
+                }
                 if editor.session.working {
                     Menu("Create", systemImage: "plus") {
                         Creation(editor: editor)

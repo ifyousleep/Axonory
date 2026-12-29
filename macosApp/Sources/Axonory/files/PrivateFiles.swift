@@ -179,7 +179,7 @@ func fetchTogether(_ names: [String], _ fetch: @escaping (String) throws -> File
     return result.withLock { $0 }
 }
 
-final class PrivateFiles: NSObject, WorkingFiles, StampedFiles, ListedFiles, BatchFiles {
+final class PrivateFiles: NSObject, WorkingFiles, StampedFiles, SearchFiles, ListedFiles, BatchFiles {
     let identity: String
     let visible = false
     private let shelf: Shelf
@@ -215,4 +215,6 @@ final class PrivateFiles: NSObject, WorkingFiles, StampedFiles, ListedFiles, Bat
     }
     func recall() -> String? { try? shelf.copy(VaultFolder.shared.COPY) }
     func remember(data: String) { try? shelf.keep(VaultFolder.shared.COPY, data) }
+    func recallSearch() -> String? { try? shelf.copy(VaultFolder.shared.SEARCH) }
+    func rememberSearch(data: String) { try? shelf.keep(VaultFolder.shared.SEARCH, data) }
 }

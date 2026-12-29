@@ -12,6 +12,7 @@ import com.ifyou.axonory.ui.forms.FormController
 import com.ifyou.axonory.ui.inbox.InboxController
 import com.ifyou.axonory.ui.notes.NoteController
 import com.ifyou.axonory.ui.projects.ProjectController
+import com.ifyou.axonory.ui.search.SearchController
 import com.ifyou.axonory.ui.trash.trashOf
 import com.ifyou.axonory.ui.vault.VaultController
 import dev.zacsweers.metro.Assisted
@@ -52,6 +53,7 @@ internal class Editor(
     val forms = FormController(session, projects, inbox)
     val trash = trashOf(session)
     val drafts = draftsOf(session)
+    val search = SearchController(session)
 
     /** Notes with unsaved text. The open one is asked itself, because the lists know only what the last step has seen. */
     val drafted by derivedStateOf {
@@ -72,6 +74,7 @@ internal class Editor(
         forms.end()
         trash.close()
         drafts.close()
+        search.end()
         projects.end()
         inbox.end()
         session.close()

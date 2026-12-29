@@ -225,6 +225,14 @@ class TextsTest {
             assertTrue(filedText(true, "Сад", bare = true).isNotBlank())
             assertTrue(AxonoryTexts.current.assignHint(true).isNotBlank())
             assertTrue(Backlog(knowledgeIndex(emptyList()), null, emptyList()).summary.isNotBlank())
+            assertEquals("Текст заметок индексируется в фоне (3 из 10). Названия и свойства уже доступны.", searchPartialHint(3, 10))
+            assertEquals("«a.md» перемещён или удалён. Результаты обновлены.", searchStale("a.md"))
+            assertEquals("5 результатов", searchResultCount(5, 5))
+            assertEquals("Показано 100 из 250", searchResultCount(100, 250))
+            assertEquals(
+                listOf("Проект", "Задача", "Заметка", "Inbox"),
+                com.ifyou.axonory.search.SearchKind.entries.map { it.label },
+            )
         } finally {
             AxonoryTexts.useLanguage("en")
         }
@@ -238,5 +246,13 @@ class TextsTest {
         assertTrue(filedText(true, "Garden", bare = true).isNotBlank())
         assertTrue(AxonoryTexts.current.assignHint(true).isNotBlank())
         assertTrue(Backlog(knowledgeIndex(emptyList()), null, emptyList()).summary.isNotBlank())
+        assertEquals("Indexing note text in background (3 of 10). Titles and properties are ready.", searchPartialHint(3, 10))
+        assertEquals("“a.md” was moved or deleted. Results refreshed.", searchStale("a.md"))
+        assertEquals("1 result", searchResultCount(1, 1))
+        assertEquals("Showing 100 of 250", searchResultCount(100, 250))
+        assertEquals(
+            listOf("Project", "Task", "Note", "Inbox"),
+            com.ifyou.axonory.search.SearchKind.entries.map { it.label },
+        )
     }
 }

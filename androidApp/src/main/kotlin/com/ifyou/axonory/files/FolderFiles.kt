@@ -8,6 +8,7 @@ import com.ifyou.axonory.android.storage.PrivateFiles
 import com.ifyou.axonory.storage.BatchFiles
 import com.ifyou.axonory.storage.FileValue
 import com.ifyou.axonory.storage.ListedFiles
+import com.ifyou.axonory.storage.SearchFiles
 import com.ifyou.axonory.storage.StampedFiles
 import com.ifyou.axonory.storage.UncheckedSlots
 import com.ifyou.axonory.storage.VaultFolder
@@ -481,7 +482,8 @@ internal class FolderFiles(private val store: FolderStore, private val drafts: P
     BatchFiles,
     UncheckedSlots,
     ListedFiles,
-    StampedFiles by drafts {
+    StampedFiles by drafts,
+    SearchFiles by drafts {
     override val identity = drafts.identity
     override val visible = true
     override fun digest(text: String) = drafts.digest(text)

@@ -4,6 +4,9 @@ import com.ifyou.axonory.knowledge.FileRef
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.knowledge.Property
 import com.ifyou.axonory.knowledge.leadLine
+import com.ifyou.axonory.search.BodyMatches
+import com.ifyou.axonory.search.extractSnippet
+import com.ifyou.axonory.search.indexTokens
 import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.vault.Problem
 import com.ifyou.axonory.vault.Reason
@@ -202,6 +205,43 @@ class MemoryStore : NoteStore {
     override fun keepThoughtDraft(draft: ThoughtDraft?): Boolean {
         if (refuse("thought.draft") != null) return false
         thought = draft?.takeIf { it.text.isNotBlank() }
+        return true
+    }
+
+    /** Optional full-text bodies for tests that exercise search ranking and snippets. */
+    val bodies = mutableMapOf<String, String>()
+    var bodiesIndexed = true
+    var bodyIndexCalls = 0
+
+    override fun matchBodies(terms: List<String>, partial: Map<String, List<String>>): BodyMatches {
+        val total = notes.size
+        val indexed = if (bodiesIndexed) total else minOf(total, bodies.size)
+        if (terms.isEmpty()) return BodyMatches(emptySet(), indexed, total)
+        val matched = mutableSetOf<String>()
+        for ((id, body) in bodies) {
+            if (id !in notes) continue
+            val tokens = indexTokens(body)
+            if (terms.all { term -> tokens.any { it.startsWith(term) } }) matched += id
+        }
+        for ((id, missing) in partial) {
+            if (id in matched || id !in notes) continue
+            val tokens = bodies[id]?.let(::indexTokens) ?: continue
+            if (missing.all { m -> tokens.any { it.startsWith(m) || m in it } }) matched += id
+        }
+        return BodyMatches(matched, indexed, total)
+    }
+
+    override fun bodySnippets(noteIds: List<String>, terms: List<String>, phrase: String): Map<String, String> = buildMap {
+        for (id in noteIds) {
+            val body = bodies[id] ?: continue
+            extractSnippet(body, terms, phrase)?.let { put(id, it) }
+        }
+    }
+
+    override fun indexBodies(watch: ((done: Int, total: Int) -> Boolean)?): Boolean {
+        bodyIndexCalls++
+        if (watch?.invoke(notes.size, notes.size) == false) return false
+        bodiesIndexed = true
         return true
     }
 

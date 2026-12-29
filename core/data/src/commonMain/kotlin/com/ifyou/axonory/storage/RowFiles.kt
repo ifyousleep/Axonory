@@ -16,6 +16,7 @@ internal class RowFiles(private val files: WorkingFiles) : WorkingFiles by files
     override val identity = files.identity
     override val visible = files.visible
     val stamped = files as? StampedFiles
+    val search = files as? SearchFiles
     val batch = files as? BatchFiles
     val uncheckedSlots = files as? UncheckedSlots
     private val listed = files as? ListedFiles

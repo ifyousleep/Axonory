@@ -1,6 +1,7 @@
 package com.ifyou.axonory.android.storage
 import com.ifyou.axonory.storage.FileValue
 import com.ifyou.axonory.storage.ListedFiles
+import com.ifyou.axonory.storage.SearchFiles
 import com.ifyou.axonory.storage.StampedFiles
 import com.ifyou.axonory.storage.VaultFolder
 import com.ifyou.axonory.storage.WorkingFiles
@@ -20,7 +21,8 @@ import java.util.UUID
 public class PrivateFiles(private val root: File) :
     WorkingFiles,
     ListedFiles,
-    StampedFiles {
+    StampedFiles,
+    SearchFiles {
     public override val identity: String = root.name
     public override val visible: Boolean = false
     init {
@@ -64,11 +66,17 @@ public class PrivateFiles(private val root: File) :
 
     private val copy get() = home.resolve(VaultFolder.COPY)
     public override fun recall(): String? = copy.takeIf { it.isFile }?.readText()
-    public override fun remember(data: String) {
+    public override fun remember(data: String): Unit = writeAtomically(copy, data)
+
+    private val searchCopy get() = home.resolve(VaultFolder.SEARCH)
+    public override fun recallSearch(): String? = searchCopy.takeIf { it.isFile }?.readText()
+    public override fun rememberSearch(data: String): Unit = writeAtomically(searchCopy, data)
+
+    private fun writeAtomically(target: File, data: String) {
         val next = File.createTempFile("stage", ".tmp", home)
         try {
             next.writeText(data)
-            Files.move(next.toPath(), copy.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+            Files.move(next.toPath(), target.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
         } finally {
             next.delete()
         }

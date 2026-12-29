@@ -19,6 +19,7 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
     val scenarios get() = services?.scenarios
     internal val guests = mutableListOf<() -> Unit>()
     internal val stayed = mutableListOf<() -> Unit>()
+    internal val indexed = mutableListOf<() -> Unit>()
     val commands = WindowCommands(this)
     val note = OpenNote(this)
     private val links = Links(this)
@@ -99,6 +100,13 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
     fun whenStayed(stay: () -> Unit): () -> Unit {
         stayed += stay
         return { stayed -= stay }
+    }
+
+    fun notifyIndexed() = indexed.toList().forEach { it() }
+
+    fun whenIndexed(listener: () -> Unit): () -> Unit {
+        indexed += listener
+        return { indexed -= listener }
     }
 
     /** The writer may outlive the window and must not read for it any more. */

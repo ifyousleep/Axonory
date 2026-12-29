@@ -37,6 +37,7 @@ import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.LocalEditorFontSize
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.aboveBar
+import com.ifyou.axonory.designsystem.attention
 import com.ifyou.axonory.designsystem.end
 import com.ifyou.axonory.designsystem.proseKeyboard
 import kotlinx.coroutines.flow.drop
@@ -44,7 +45,14 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 
 @Composable
-internal fun NoteTextArea(notes: NoteController, note: OpenNote, writable: Boolean, modifier: Modifier, bottomInset: Boolean) {
+internal fun NoteTextArea(
+    notes: NoteController,
+    note: OpenNote,
+    writable: Boolean,
+    modifier: Modifier,
+    bottomInset: Boolean,
+    find: FindState = FindState(),
+) {
     val session = note.session
     val textFieldState = note.text
 
@@ -56,7 +64,11 @@ internal fun NoteTextArea(notes: NoteController, note: OpenNote, writable: Boole
     val accent = MaterialTheme.colorScheme.primary
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val codeBg = MaterialTheme.colorScheme.surfaceContainerHigh
-    val transformation = remember(accent, muted, codeBg) {
+    val matchBg = MaterialTheme.colorScheme.secondaryContainer
+    val activeMatchBg = MaterialTheme.attention.container
+    val findHighlights = if (find.open) find.matches else emptyList()
+    val activeRange = if (find.open) find.activeRange else null
+    val transformation = remember(accent, muted, codeBg, matchBg, activeMatchBg, findHighlights, activeRange) {
         MarkdownOutputTransformation(
             MarkdownHighlightPalette(
                 accent = accent,
@@ -64,7 +76,11 @@ internal fun NoteTextArea(notes: NoteController, note: OpenNote, writable: Boole
                 codeBackground = codeBg,
                 link = accent,
                 frontmatter = muted,
+                matchBackground = matchBg,
+                activeMatchBackground = activeMatchBg,
             ),
+            findMatches = findHighlights,
+            activeMatch = activeRange,
         )
     }
     val fontSize = LocalEditorFontSize.current
@@ -100,6 +116,14 @@ internal fun NoteTextArea(notes: NoteController, note: OpenNote, writable: Boole
                         notes.edit(session, notes.draft.copy(selection = TextRange(notes.anchor)))
                     }
                 }
+            }
+            LaunchedEffect(find.open, find.jump) {
+                val range = find.activeRange ?: return@LaunchedEffect
+                if (!find.open) return@LaunchedEffect
+                val textLayout = layout.value ?: return@LaunchedEffect
+                val safeOffset = range.first.coerceIn(0, textLayout.layoutInput.text.length)
+                val targetY = textLayout.getLineTop(textLayout.getLineForOffset(safeOffset)).toInt()
+                scroll.animateScrollTo(targetY.coerceIn(0, scroll.maxValue))
             }
             val padModifier = Modifier.widthIn(max = width).fillMaxWidth().heightIn(min = height)
                 .padding(start = Space.l, end = Space.l, top = Space.m, bottom = Space.xxl)

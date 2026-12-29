@@ -34,6 +34,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -63,6 +65,7 @@ import com.ifyou.axonory.ui.notes.NoteScreen
 import com.ifyou.axonory.ui.projects.ProjectQuestion
 import com.ifyou.axonory.ui.projects.ProjectScreen
 import com.ifyou.axonory.ui.projects.TaskCardScreen
+import com.ifyou.axonory.ui.search.SearchScreen
 import com.ifyou.axonory.ui.trash.RemovalDialog
 import com.ifyou.axonory.ui.trash.TrashScreen
 import com.ifyou.axonory.ui.vault.NewVaultScreen
@@ -84,10 +87,13 @@ internal fun buildBackStack(
     trail: List<ScreenKey.TaskCard> = emptyList(),
     reviewEntryId: String? = null,
     openNote: ScreenKey.NoteEditor? = null,
+    returnFrom: Place? = null,
 ): List<ScreenKey> = buildList {
     add(ScreenKey.Home)
     if (active == ScreenKey.Home) return@buildList
-    if (active !is ScreenKey.Project) {
+    if (trail.isEmpty() && sourceFile == null && returnFrom != null && active.canReturnToOrigin()) {
+        addReturnLayer(returnFrom, active)
+    } else if (active !is ScreenKey.Project) {
         if (sourceFile != null) {
             add(sourceFile)
         } else if (projectOpen) {
@@ -96,15 +102,39 @@ internal fun buildBackStack(
         addAll(trail)
         if (taskCard != null && active !is ScreenKey.TaskCard) add(taskCard)
     }
-    if (reviewEntryId != null && active !is ScreenKey.Review) {
+    if (reviewEntryId != null && active !is ScreenKey.Review && active != ScreenKey.Search) {
         add(ScreenKey.Review(reviewEntryId))
     }
-    if (openNote != null && active !is ScreenKey.NoteEditor) {
+    if (openNote != null && active !is ScreenKey.NoteEditor && active != ScreenKey.Search) {
         add(openNote)
     }
     add(active)
 }
 
+private fun ScreenKey.canReturnToOrigin() = this is ScreenKey.TaskCard || this is ScreenKey.Project || this is ScreenKey.NoteEditor
+
+private fun MutableList<ScreenKey>.addReturnLayer(returnFrom: Place, active: ScreenKey) {
+    val originProject = returnFrom.project
+    val originCard = returnFrom.card
+    val originPick = returnFrom.pick
+    when {
+        returnFrom.route is Route.Folder && originPick is Pick.Note -> {
+            val key = ScreenKey.NoteEditor(originPick.path, 0)
+            if (key != active) add(key)
+        }
+
+        originProject != null && active !is ScreenKey.Project -> {
+            add(ScreenKey.Project(originProject))
+            if (originCard != null && active !is ScreenKey.TaskCard) {
+                add(ScreenKey.TaskCard(originProject, originCard))
+            }
+        }
+
+        returnFrom.route == Route.Loose && active !is ScreenKey.Project -> add(ScreenKey.Project(null))
+
+        returnFrom.route == Route.Inbox && originCard != null && active !is ScreenKey.Review -> add(ScreenKey.Review(originCard))
+    }
+}
 private fun FormKind.keyName() = when (this) {
     FormKind.Task -> "task"
     FormKind.Project -> "project"
@@ -215,6 +245,18 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
             Modifier.fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
                 .imePadding().onPreviewKeyEvent {
+                    val isCommandK = (it.isCtrlPressed || it.isMetaPressed) && it.key == Key.K
+                    if (isCommandK && it.type == KeyEventType.KeyDown) {
+                        val canSearch = editor.session.storage != null && !editor.busy &&
+                            editor.inbox.thought == null && editor.forms.form == null &&
+                            editor.trash.state.removing == null && editor.drafts.state.discarding == null &&
+                            editor.projects.asking == null && editor.vaults.loss == null &&
+                            newVaultState.value == null
+                        if (canSearch) {
+                            editor.search.toggle()
+                            return@onPreviewKeyEvent true
+                        }
+                    }
                     if (it.key != Key.Back && (it.key != Key.Escape || back?.hasEnabledCallbacks() != true)) {
                         return@onPreviewKeyEvent false
                     }
@@ -240,6 +282,7 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
             val openNote = doc?.let { ScreenKey.NoteEditor(it.id.path, editor.notes.opened) }
             val active: ScreenKey = when {
                 name != null -> ScreenKey.NewVault
+                editor.search.open -> ScreenKey.Search
                 thought != null -> ScreenKey.Capture
                 form != null -> ScreenKey.Form(form.kind.keyName())
                 place?.route == Route.Trash -> ScreenKey.Trash
@@ -257,7 +300,7 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
             } else {
                 null
             }
-            val rawBackStack = remember(projectOpen, projectName, taskCard, active, sourceFile, cards, entry, openNote) {
+            val rawBackStack = remember(projectOpen, projectName, taskCard, active, sourceFile, cards, entry, openNote, origin) {
                 buildBackStack(
                     projectOpen,
                     projectName,
@@ -267,6 +310,7 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
                     cards,
                     reviewEntryId = entry,
                     openNote = openNote,
+                    returnFrom = origin,
                 )
             }
             var pendingPopFrom by remember { mutableStateOf<List<ScreenKey>?>(null) }
@@ -308,6 +352,7 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
                         )
                     }
                     entry<ScreenKey.Trash> { TrashScreen(editor) }
+                    entry<ScreenKey.Search> { SearchScreen(editor) }
                     entry<ScreenKey.Form> { FormScreen(editor) }
                     entry<ScreenKey.Capture> { CaptureScreen(editor) }
                     entry<ScreenKey.NewVault> {
@@ -333,6 +378,8 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
                 onBack = {
                     when (val top = backStack.lastOrNull()) {
                         ScreenKey.NewVault -> newVaultState.value = null
+
+                        ScreenKey.Search -> editor.search.close()
 
                         ScreenKey.Capture -> if (!editor.busy) editor.inbox.drop()
 

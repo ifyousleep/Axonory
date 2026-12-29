@@ -18,6 +18,7 @@ internal class Checks(private val window: WindowSteps) {
 
     /** The last check has found something that the window does not show yet. */
     @Volatile private var owed = false
+    private var searchIndexed = false
     private var took = Duration.ZERO
     private var ended = TimeSource.Monotonic.markNow()
 
@@ -26,6 +27,7 @@ internal class Checks(private val window: WindowSteps) {
         window.desk.whenIdle(null)
         greeting = null
         owed = false
+        searchIndexed = false
         took = Duration.ZERO
     }
 
@@ -85,6 +87,29 @@ internal class Checks(private val window: WindowSteps) {
                 owed = false
                 window.see(Seen.Progress(null))
                 if (found != null) adopt(found)
+                if (!searchIndexed && (found == null || found.board != null)) {
+                    window.desk.whenIdle(IndexSearch())
+                }
+            }
+        }
+    }
+
+    private inner class IndexSearch : Idle {
+        private var services: Services? = null
+
+        override fun prepare() {
+            services = window.services
+        }
+
+        override fun read(go: Go): Then? {
+            val active = services
+            val scenarios = active?.scenarios ?: return Then(null) { searchIndexed = true }
+            val finished = runCatching { scenarios.indexSearch { _, _ -> go.on() } }.getOrDefault(false)
+            if (!finished) return null
+            return Then(null) {
+                if (window.services !== active) return@Then
+                searchIndexed = true
+                window.notifyIndexed()
             }
         }
     }

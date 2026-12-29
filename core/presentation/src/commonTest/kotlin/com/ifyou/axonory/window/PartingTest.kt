@@ -9,6 +9,9 @@ import com.ifyou.axonory.contract.TestWindow
 import com.ifyou.axonory.forms.FormIntent
 import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.forms.FormStore
+import com.ifyou.axonory.search.SearchIntent
+import com.ifyou.axonory.search.SearchState
+import com.ifyou.axonory.search.SearchStore
 import com.ifyou.axonory.trash.TrashIntent
 import com.ifyou.axonory.trash.TrashState
 import com.ifyou.axonory.trash.TrashStore
@@ -25,6 +28,7 @@ class PartingTest {
     private lateinit var trash: TrashStore
     private lateinit var cards: CardStore
     private lateinit var forms: FormStore
+    private lateinit var search: SearchStore
 
     private fun open(columns: Boolean) {
         window = TestWindow(columns).apply {
@@ -35,12 +39,15 @@ class PartingTest {
         trash = TrashStore(window.store)
         cards = CardStore(window.store)
         forms = FormStore(window.store, cards, { null }, { "Без названия" })
+        search = SearchStore(window.store)
     }
 
     private fun begin() {
         val home = window.board.description("Дом")!!.version
         forms.accept(FormIntent.Propose(FormKind.Task, "Полив", null, null))
         trash.accept(TrashIntent.Ask(home))
+        search.accept(SearchIntent.Open)
+        search.accept(SearchIntent.Type("мысль"))
         window.desk.settle()
         assertNotNull(trash.state.removing)
         assertNotNull(forms.state.form)
@@ -52,6 +59,7 @@ class PartingTest {
         assertNull(forms.state.form)
         assertNull(forms.state.refused)
         assertEquals(emptyList<String>(), forms.state.folders.paths)
+        assertEquals(SearchState(), search.state)
     }
 
     @Test fun anotherVaultStartsClean() = listOf(true, false).forEach { columns ->

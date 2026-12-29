@@ -111,6 +111,22 @@ A full reading alone, 12 times in a row, takes 390 ms before and 340 ms after (m
 
 Real folders have not been measured with this change. Run `androidApp/bench.sh` and `macosApp/bench.sh` for them, the new steps are included.
 
+## Global Search
+
+`SearchScaleTest` measures global search on a 10,000-note synthetic `LargeVault` in memory on the JVM (Apple Silicon, JDK 25, SHA-256). `VaultBenchmark` also includes `search by title` and `search by body` steps for real-folder runs via `androidApp/bench.sh` and `macosApp/bench.sh`.
+
+| Measurement (10,000 notes) | Value |
+| --- | ---: |
+| `scan` (full vault read + index build) | 600.8 ms |
+| `coldFirst` (first query before cache warm-up) | 85.2 ms |
+| `warmBodyUnique` (unique full-text body term) | 14.5 ms |
+| `warmTitle` (title match) | 20.9 ms |
+| `warmBodyCommon` (common full-text body term) | 83.4 ms |
+| `keystrokeFetches` (disk reads per warm keystroke) | 0 |
+| `cacheBytes` (`search.cache`, format `SBS1`) | 3.97 MB (`3,968,135` bytes) |
+
+Metadata queries run against a cached `SearchSnapshot` per `KnowledgeIndex` reference on `BoardController` using an ASCII normalization fast-path, single-pass evaluation, and `Scanner.shown` reuse. Body matches resolve through the incremental, recoverable `SBS1` inverted index stored in device-local private storage (`search.cache`).
+
 ## Key Optimizations & Safety Invariants
 
 1. **In-fd SAF verification (`Saf.writeFd` / `Os.pread`):** Verifies written bytes directly on the open descriptor without a second Binder `openInputStream` round-trip (falls back to `read(key)` on `ErrnoException`). Fast paths in `Saf.create` and `Saf.rename` avoid redundant `find()` queries when the provider returns a standard child document ID.

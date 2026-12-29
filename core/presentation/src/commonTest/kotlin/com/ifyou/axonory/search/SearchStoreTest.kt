@@ -1,0 +1,279 @@
+package com.ifyou.axonory.search
+
+import com.ifyou.axonory.contract.Disk
+import com.ifyou.axonory.contract.Forest
+import com.ifyou.axonory.contract.Shelf
+import com.ifyou.axonory.contract.TestWindow
+import com.ifyou.axonory.vault.Status
+import com.ifyou.axonory.window.Pick
+import com.ifyou.axonory.window.Place
+import com.ifyou.axonory.window.Route
+import com.ifyou.axonory.window.WindowIntent
+import com.ifyou.axonory.window.run
+import com.ifyou.axonory.workflow.Classification
+import com.ifyou.axonory.workflow.Triage
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class SearchStoreTest {
+    private fun setup(columns: Boolean = false): Pair<TestWindow, SearchStore> {
+        val window = TestWindow(columns).apply {
+            project("Forest")
+            project("Garden")
+            task("Plant cedar", "Forest")
+            note("Soil.md", "---\ntype: note\ntitle: Soil notes\nproject: Forest\nstatus: filed\n---\nRich loam details\n")
+            note("Loose.md", "---\ntype: note\ntitle: Loose thoughts\n---\nFloating note text\n")
+            note("Broken.md", "---\ntype: task\nproject: Forest\nstatus: weird\n---\nFix me\n")
+            thought("Buy watering can")
+            enter()
+        }
+        val search = SearchStore(window.store)
+        return window to search
+    }
+
+    @Test fun opensFiltersSortsClearsAndPreservesContextWithinVault() {
+        val (window, search) = setup(columns = false)
+        window.go(Route.Project("Forest"))
+        search.accept(SearchIntent.Open)
+        window.desk.settle()
+        assertTrue(search.state.open)
+        assertEquals("Forest", search.state.contextProject)
+        assertTrue(search.state.hits.isNotEmpty())
+
+        search.accept(SearchIntent.Type("cedar"))
+        window.desk.settle()
+        assertEquals(listOf("Plant cedar"), search.state.hits.map { it.title })
+
+        search.accept(SearchIntent.Kind(SearchKind.PROJECT))
+        window.desk.settle()
+        assertTrue(search.state.hits.isEmpty())
+
+        search.accept(SearchIntent.Kind(null))
+        search.accept(SearchIntent.Project("Forest"))
+        search.accept(SearchIntent.OpenOnly(true))
+        search.accept(SearchIntent.Sort(SearchSort.TITLE))
+        window.desk.settle()
+        assertTrue(search.state.hasFilters)
+        assertEquals(listOf("Plant cedar"), search.state.hits.map { it.title })
+
+        search.accept(SearchIntent.Clear)
+        window.desk.settle()
+        assertEquals("", search.state.query)
+        assertFalse(search.state.hasFilters)
+
+        search.accept(SearchIntent.Type("soil"))
+        window.desk.settle()
+        search.accept(SearchIntent.Close)
+        assertFalse(search.state.open)
+        // Re-opening inside the same vault restores previous query.
+        search.accept(SearchIntent.Open)
+        window.desk.settle()
+        assertEquals("soil", search.state.query)
+        assertEquals(listOf("Soil notes"), search.state.hits.map { it.title })
+    }
+
+    @Test fun navigatesToEveryKindAndReturnsToOrigin() {
+        val (window, search) = setup(columns = false)
+        val origin = Place(Route.Project("Garden"))
+        window.send(WindowIntent.Go(origin, null))
+        window.desk.settle()
+
+        val cases = listOf(
+            "Forest" to Route.Project("Forest"),
+            "Plant cedar" to Route.Project("Forest"),
+            "Soil notes" to Route.Notes("Forest"),
+            "Loose thoughts" to Route.Loose,
+            "Buy watering can" to Route.Inbox,
+        )
+        for ((query, expectedRoute) in cases) {
+            window.send(WindowIntent.Go(origin, null))
+            window.desk.settle()
+            search.accept(SearchIntent.Open)
+            window.desk.settle()
+            search.accept(SearchIntent.Type(query))
+            window.desk.settle()
+            val hit = search.state.hits.first { it.title.orEmpty().contains(query, ignoreCase = true) }
+            search.accept(SearchIntent.Select(hit))
+            window.desk.settle()
+            assertFalse(search.state.open)
+            assertEquals(expectedRoute, window.state.place?.route, "Failed for $query")
+            assertEquals(origin, window.state.place?.from, "Back origin missing for $query")
+        }
+
+        // Invalid/broken note opens in its folder.
+        search.accept(SearchIntent.Open)
+        window.desk.settle()
+        search.accept(SearchIntent.Type("Broken"))
+        window.desk.settle()
+        val broken = search.state.hits.first { it.path == "Broken.md" }
+        search.accept(SearchIntent.Select(broken))
+        window.desk.settle()
+        assertEquals(Route.Folder(""), window.state.place?.route)
+        assertEquals(Pick.Note("Broken.md"), window.state.place?.pick)
+    }
+
+    @Test fun reVerifiesStaleHitAndReportsStaleLabel() {
+        val (window, search) = setup(columns = true)
+        val labels = mutableListOf<SearchLabel>()
+        val watch = search.watch({}, { labels += it })
+        search.accept(SearchIntent.Open)
+        window.desk.settle()
+        search.accept(SearchIntent.Type("cedar"))
+        window.desk.settle()
+        val hit = search.state.hits.single()
+
+        // Delete the note behind Search's back.
+        assertEquals(Status.OK, window.vault.delete(hit.version).status)
+        search.accept(SearchIntent.Select(hit))
+        window.desk.settle()
+
+        assertTrue(search.state.open)
+        assertTrue(search.state.hits.isEmpty())
+        assertEquals(listOf<SearchLabel>(SearchLabel.Stale(hit.path)), labels)
+        watch.stop()
+    }
+
+    @Test fun resetsOnVaultSwitchAndHandlesRapidTyping() {
+        val (window, search) = setup(columns = true)
+        search.accept(SearchIntent.Open)
+        window.desk.settle()
+        // Rapid consecutive intents without settling: only final query wins.
+        search.accept(SearchIntent.Type("a"))
+        search.accept(SearchIntent.Type("ab"))
+        search.accept(SearchIntent.Type("soil"))
+        window.desk.settle()
+        assertEquals("soil", search.state.query)
+        assertEquals(listOf("Soil notes"), search.state.hits.map { it.title })
+
+        val other = Shelf(Disk()).also { it.vault.initialize(Forest) }
+        window.enter(shelf = other)
+        assertEquals(SearchState(), search.state)
+        assertFalse(search.state.open)
+    }
+
+    @Test fun inboxEntryTriagedBeforeSelectionFollowsFreshNote() {
+        val (window, search) = setup(columns = false)
+        search.accept(SearchIntent.Open)
+        window.desk.settle()
+        search.accept(SearchIntent.Type("watering"))
+        window.desk.settle()
+        val hit = search.state.hits.single()
+        val target = window.board.destinations.first { it.project == "Garden" }.version
+        window.run(Triage(hit.version, target, Classification.TASK, "Buy watering can", null))
+        window.desk.settle()
+
+        search.accept(SearchIntent.Select(hit))
+        window.desk.settle()
+        assertFalse(search.state.open)
+        assertEquals(Route.Project("Garden"), window.state.place?.route)
+        assertNotNull(window.state.place?.card)
+        assertNull(window.state.place?.source.takeIf { it == true })
+    }
+
+    @Test fun searchesDemoVaultSortsVerifiesMissingFileAndDisposes() {
+        val window = TestWindow(columns = false)
+        val demoFiles = linkedMapOf("Alpha.md" to "First demo", "Beta.md" to "Second demo")
+        val demoNotes = object : com.ifyou.axonory.notes.Notes {
+            override val identity = "demo"
+            override fun list(folder: String) = com.ifyou.axonory.notes.VaultResult(
+                Status.OK,
+                items = if (folder.isEmpty()) demoFiles.keys.map { com.ifyou.axonory.vault.Item(it, false) } else emptyList(),
+            )
+            override fun folders(): List<String> = emptyList()
+            override fun read(path: String): com.ifyou.axonory.notes.VaultResult {
+                val text = demoFiles[path] ?: return com.ifyou.axonory.notes.VaultResult(Status.FAILED)
+                val id = checkNotNull(com.ifyou.axonory.vault.Paths.document(identity, path))
+                val doc = object : com.ifyou.axonory.notes.Document {
+                    override val id = id
+                    override val version: com.ifyou.axonory.vault.Version? = null
+                    override val source = false
+                    override val body = text
+                    override val initial = text
+                    override val notice: com.ifyou.axonory.notes.OpenNotice? = null
+                    override val conflict = false
+                    override val missing = false
+                    override val hasDraft = false
+                    override fun describe(): com.ifyou.axonory.knowledge.KnowledgeNote? = null
+                    override fun finished(value: String) = false
+                    override fun checkpoint(value: String) = true
+                    override fun save(value: String) =
+                        com.ifyou.axonory.notes.Outcome(this, com.ifyou.axonory.notes.SaveReply.UNSUPPORTED, false)
+                    override fun discard() = com.ifyou.axonory.notes.Outcome(this, com.ifyou.axonory.notes.SaveReply.UNSUPPORTED, false)
+                    override fun acceptDisk() = com.ifyou.axonory.notes.Outcome(this, com.ifyou.axonory.notes.SaveReply.UNSUPPORTED, false)
+                    override fun saveCopy(value: String) =
+                        com.ifyou.axonory.notes.Outcome(this, com.ifyou.axonory.notes.SaveReply.UNSUPPORTED, false)
+                }
+                return com.ifyou.axonory.notes.VaultResult(Status.OK, document = doc)
+            }
+            override fun readSource(path: String) = read(path)
+            override fun create(path: String, text: String) = com.ifyou.axonory.notes.VaultResult(Status.FAILED)
+            override fun rename(version: com.ifyou.axonory.vault.Version, path: String) = com.ifyou.axonory.notes.VaultResult(Status.FAILED)
+        }
+        val browser = object : com.ifyou.axonory.window.Browser {
+            override val key = "demo"
+            override val label = "Demo"
+            override val notes = demoNotes
+            override val portable = false
+        }
+        window.send(
+            com.ifyou.axonory.window.WindowIntent.Enter(
+                object : com.ifyou.axonory.window.Door {
+                    override fun open() = com.ifyou.axonory.window.Found(
+                        com.ifyou.axonory.window.Arrival(
+                            browser,
+                            null,
+                            Place(Route.Folder("")),
+                            emptyList(),
+                            emptySet(),
+                            false,
+                            null,
+                        ),
+                    )
+                    override fun leaving() = Unit
+                    override fun entered(arrival: com.ifyou.axonory.window.Arrival?, lists: com.ifyou.axonory.views.BoardResult?) = Unit
+                    override fun failed() = Unit
+                },
+            ),
+        )
+        val search = SearchStore(window.store)
+        val labels = mutableListOf<SearchLabel>()
+        val watch = search.watch({}, { labels += it })
+        search.accept(SearchIntent.Open)
+        window.desk.settle()
+        assertFalse(search.state.working)
+        assertEquals(listOf("Alpha.md", "Beta.md"), search.state.hits.map { it.path })
+
+        search.accept(SearchIntent.Sort(SearchSort.TITLE))
+        window.desk.settle()
+        assertEquals(listOf("Alpha.md", "Beta.md"), search.state.hits.map { it.path })
+        search.accept(SearchIntent.Sort(SearchSort.PATH))
+        window.desk.settle()
+        assertEquals(listOf("Alpha.md", "Beta.md"), search.state.hits.map { it.path })
+
+        search.accept(SearchIntent.Type("alp"))
+        window.desk.settle()
+        val alpha = search.state.hits.single()
+        search.accept(SearchIntent.Select(alpha))
+        window.desk.settle()
+        assertFalse(search.state.open)
+        assertEquals(Pick.Note("Alpha.md"), window.state.place?.pick)
+
+        // Delete demo file and verify stale detection.
+        search.accept(SearchIntent.Open)
+        search.accept(SearchIntent.Type("beta"))
+        window.desk.settle()
+        val beta = search.state.hits.single()
+        demoFiles.remove("Beta.md")
+        search.accept(SearchIntent.Select(beta))
+        window.desk.settle()
+        assertTrue(search.state.open)
+        assertTrue(labels.any { it is SearchLabel.Stale && it.path == "Beta.md" })
+
+        watch.stop()
+        search.close()
+    }
+}
