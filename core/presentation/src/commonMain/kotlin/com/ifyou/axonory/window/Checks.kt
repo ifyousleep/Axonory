@@ -83,7 +83,11 @@ internal class Checks(private val window: WindowSteps) {
                 if (listing != null && window.now.place?.route == folder) window.see(Seen.Listed(listing))
                 adopt(board)
                 searchIndexed = false
-                if (skipped || board.pending) look(true) else if (!discover) window.desk.whenIdle(IndexSearch())
+                if (skipped || board.pending) {
+                    look(true)
+                } else if (!discover) {
+                    window.desk.whenIdle(IndexSearch())
+                }
             }
         }
     }

@@ -115,6 +115,7 @@ class SafTest {
         root.resolve("big.md").writeBytes(ByteArray(4194305))
         root.resolve("nested").mkdir()
         root.resolve("nested/extra.md").writeText("extra")
+        assertTrue(saf.children("primary:$key").any { it.name == ".axonory" && it.directory })
         val vault = Folders(saf, saf.tree.toString(), "primary:$key", folder.newFolder("other"), TestAppStrings).open().vault
         val offer = vault.discover { true }!!
         assertEquals(1, offer.count)

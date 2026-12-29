@@ -33,7 +33,7 @@ internal class Discovery(private val files: WorkingFiles, private val ledger: Le
 
         override fun accept() = attempt {
             val index = ledger.stable(folder)
-            val now = survey(index, offered, { true })
+            val now = survey(index, offered) { true }
             val added = now.filter { (path, hash) -> offered[path] == hash }
             val rows = added.map { (path, hash) -> Entry(uuid(), uuid(), "md", hash, "-", path) }
             if (rows.isNotEmpty()) ledger.commit(Index(index.entries + rows))

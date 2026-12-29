@@ -79,6 +79,31 @@ class DiscoveryTest {
         assertEquals(0, vault.contents()!!.notes)
     }
 
+    @Test fun noNestedVaultOrClaimAfterAnotherWriter() {
+        files["/known/.axonory"] = ""
+        files["/known/foreign.md"] = "foreign"
+        files["/mine.md"] = "new"
+        val offered = vault.discover { true }!!
+        assertEquals(1, offered.count)
+        assertEquals(listOf("/mine.md"), read)
+        val other = WorkingVault(source)
+        assertEquals(Status.OK, other.discover { true }!!.accept().status)
+        val before = files.toMap()
+        assertEquals(Status.OK, offered.accept().status)
+        assertEquals(before, files)
+        assertNull(vault.discover { true })
+    }
+
+    @Test fun corruptRegistryBlocksAcceptanceAndNeverTriggersRepair() {
+        files["/new.md"] = "x"
+        val offer = vault.discover { true }!!
+        files[VaultFolder.LOG] = "damaged"
+        val before = files.toMap()
+        assertNull(vault.discover { true })
+        assertEquals(Status.FAILED, offer.accept().status)
+        assertEquals(before, files)
+    }
+
     @Test fun failureRetryAndExistingViews() {
         val board = BoardController(vault.store)
         board.show("Garden", null)

@@ -513,7 +513,7 @@ internal class FolderFiles(private val store: FolderStore, private val drafts: P
     override fun children(folder: String) = store.children(folder)
 
     override fun inspect(name: String): FileValue {
-        require(VaultFolder.registry(name) || name.startsWith('/') && Paths.document(identity, name.drop(1)) != null)
+        require(VaultFolder.registry(name) || (name.startsWith('/') && Paths.document(identity, name.drop(1)) != null))
         return value(name, store.inspect(name))
     }
 
