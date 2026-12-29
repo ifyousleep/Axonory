@@ -52,6 +52,21 @@ class TextLinkTest {
         }
     }
 
+    @Test fun malformedWikiOpeningsDoNotHideLaterLinks() {
+        for (text in listOf(
+            "[[[Сад]]",
+            "[[broken [[Сад]]",
+            "[[]][[Сад]]",
+            "[[broken] [[Сад]]",
+            "[[broken\n[[Сад]]",
+            "[[broken\r\n[[Сад]]",
+            "[[a".repeat(4096) + "[[Сад]]",
+        )) {
+            assertEquals(listOf(NoteLink("Сад", null)), links(text), text.takeLast(120))
+            assertEquals(listOf("Сад", "Сад", "[[Сад]]"), parts(text))
+        }
+    }
+
     @Test fun literalTextHasNoLinks() {
         val cases = listOf(
             // Escaped brackets.

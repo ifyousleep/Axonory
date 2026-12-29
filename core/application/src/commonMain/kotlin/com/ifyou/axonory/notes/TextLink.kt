@@ -9,7 +9,6 @@ private const val BLANK = " \t"
 
 /** The name of a Markdown link is looked for on this way back only. */
 private const val MAX_NAME = 1024
-private val wiki = Regex("""\[\[([^\[\]\r\n]+)]]""")
 
 /** Another program opens these. */
 private val external = Regex("""[A-Za-z][A-Za-z0-9+.-]*:|//""")
@@ -41,9 +40,9 @@ fun textLinks(source: String, start: Int = 0): List<TextLink> {
     val found = mutableListOf<TextLink>()
     val targets = PlainTargets(source)
     while (open >= 0) {
-        val match = wiki.matchAt(source, open)
-        if (match != null && open !in literal && match.range.last !in literal) wikiSpan(source, start, match)?.let(found::add)
-        open = source.indexOf("[[", if (match == null) open + 1 else match.range.last + 1)
+        val last = source.wikiEnd(open)
+        if (last != null && open !in literal && last !in literal) wikiSpan(source, start, open, last)?.let(found::add)
+        open = source.indexOf("[[", if (last == null) open + 1 else last + 1)
     }
     while (middle >= 0) {
         if (middle !in literal) markdownSpan(source, start, middle, literal, targets)?.let(found::add)
@@ -54,27 +53,35 @@ fun textLinks(source: String, start: Int = 0): List<TextLink> {
 
 private fun String.embeds(start: Int, open: Int) = open > start && this[open - 1] == '!' && !escaped(open - 1)
 
-private fun wikiSpan(source: String, start: Int, match: MatchResult): TextLink? {
-    if (source.escaped(match.range.first) || source.escaped(match.range.last - 1)) return null
-    val embed = source.embeds(start, match.range.first)
-    val raw = match.groupValues[1]
+/** Find the closing pair without allocating a regex matcher for each unfinished opening. */
+private fun String.wikiEnd(open: Int): Int? {
+    val first = open + 2
+    var i = first
+    while (i < length && this[i] !in "[]\r\n") i++
+    return if (i > first && getOrNull(i) == ']' && getOrNull(i + 1) == ']') i + 1 else null
+}
+
+private fun wikiSpan(source: String, start: Int, open: Int, last: Int): TextLink? {
+    if (source.escaped(open) || source.escaped(last - 1)) return null
+    val embed = source.embeds(start, open)
+    val raw = source.substring(open + 2, last - 1)
     // In a table the sign in front of an alias is escaped.
     val said = raw.substringBefore('|').let { if ('|' in raw) it.removeSuffix("\\") else it }
     val target = said.substringBefore('#').trim()
     val heading = said.substringAfter('#', "").trim().ifEmpty { null }
     if (target.isEmpty() && heading == null) return null
     val alias = raw.substringAfter('|', "").trim().ifEmpty { null }
-    val inside = match.range.first + 2
+    val inside = open + 2
     val first = inside + said.indexOf(target.ifEmpty { "#" })
     val name = source.trimmed(
-        if (alias == null) inside until inside + said.length else inside + raw.indexOf('|') + 1 until match.range.last - 1,
+        if (alias == null) inside until inside + said.length else inside + raw.indexOf('|') + 1 until last - 1,
     )
     return TextLink(
         if (target.isEmpty()) null else NoteLink(target, alias, LinkForm.WIKI, embed),
         heading,
         first until first + target.length,
         name,
-        match.range.first - (if (embed) 1 else 0)..match.range.last,
+        open - (if (embed) 1 else 0)..last,
     )
 }
 
