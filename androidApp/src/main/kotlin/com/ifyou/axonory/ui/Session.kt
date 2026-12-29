@@ -57,6 +57,7 @@ internal class Session(val writer: Writer) {
 
     /** Set while the notes are read for the first time. There are no lists until all of them are. */
     val reading by part { it.reading }
+    val offer by part { it.offer }
 
     val project by part { it.place?.project }
 

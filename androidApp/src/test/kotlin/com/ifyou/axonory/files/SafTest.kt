@@ -8,6 +8,9 @@ import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.provider.DocumentsProvider
+import com.ifyou.axonory.TestAppStrings
+import com.ifyou.axonory.vault.Status
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -100,6 +103,24 @@ class SafTest {
         provider.created = { it.writeText("чужой текст") }
         assertThrows(IllegalStateException::class.java) { saf.create(saf.root, "a.md", "мысль".encodeToByteArray()) }
         assertEquals("чужой текст", folder.root.resolve("Notes/a.md").readText())
+        assertTrue(provider.deleted.isEmpty())
+    }
+
+    @Test fun discoveryUsesGrantedTreeAndSkipsInvalidBytes() {
+        val key = Folders(DiskDocs(folder.root), "tree", "Notes", folder.newFolder("drafts"), TestAppStrings).create("Vault").link.key
+        val root = folder.root.resolve(key)
+        val bytes = "\uFEFFПривет\r\n".encodeToByteArray()
+        root.resolve("ok.md").writeBytes(bytes)
+        root.resolve("broken.md").writeBytes(byteArrayOf(-1))
+        root.resolve("big.md").writeBytes(ByteArray(4194305))
+        root.resolve("nested").mkdir()
+        root.resolve("nested/extra.md").writeText("extra")
+        val vault = Folders(saf, saf.tree.toString(), "primary:$key", folder.newFolder("other"), TestAppStrings).open().vault
+        val offer = vault.discover { true }!!
+        assertEquals(1, offer.count)
+        assertEquals(Status.OK, offer.accept().status)
+        assertEquals("ok.md", vault.list("").items.single().name)
+        assertArrayEquals(bytes, root.resolve("ok.md").readBytes())
         assertTrue(provider.deleted.isEmpty())
     }
 }

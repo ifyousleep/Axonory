@@ -72,6 +72,19 @@ struct Shell: View {
                 .navigationSubtitle(subtitle)
             }
         }
+        .safeAreaInset(edge: .top) {
+            if let offer = editor.session.state.offer {
+                HStack {
+                    Text(verbatim: TextsKt.newFiles(n: offer.count))
+                    Spacer()
+                    Button("Later") { editor.navigator.decideFiles(offer, add: false) }
+                    Button("Add") { editor.navigator.decideFiles(offer, add: true) }
+                        .buttonStyle(.borderedProminent)
+                }
+                .padding()
+                .disabled(editor.writer.busy)
+            }
+        }
         .navigationTitle(title)
         .frame(minWidth: 760, minHeight: 428)  // 480 with the title bar
         .background(

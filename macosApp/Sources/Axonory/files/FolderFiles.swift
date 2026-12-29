@@ -3,6 +3,7 @@ import VaultCore
 
 private var fs: FileManager { .default }
 private let service = VaultFolder.shared.SERVICE
+private let denied = CocoaError(.fileReadNoPermission)
 
 /// A choice that cannot be carried out, in words for the user. Nothing in the folder has changed.
 struct Refusal: LocalizedError {
@@ -47,7 +48,7 @@ struct FolderLink: Codable, Equatable {
 
 /// Notes under their own names in a folder of the user, the registry and previous versions in .axonory beside them.
 /// Drafts are private to this Mac: they are written with every pause in typing and are not confirmed text.
-final class FolderFiles: NSObject, WorkingFiles, StampedFiles, SearchFiles, ListedFiles, BatchFiles {
+final class FolderFiles: NSObject, WorkingFiles, FolderSurvey, StampedFiles, SearchFiles, ListedFiles, BatchFiles {
     let identity: String
     let visible = true
     private let root: Int32
@@ -218,6 +219,40 @@ final class FolderFiles: NSObject, WorkingFiles, StampedFiles, SearchFiles, List
         defer { close(fd) }
         return try work(
             Shelf(fd: fd, stage: shelf.fd, keeps: true), path.components(separatedBy: "/").last!, !path.lowercased().hasSuffix(".md"))
+    }
+
+    func inspect(name: String) throws -> FileValue {
+        guard VaultFolder.shared.registry(name: name)
+            || (name.hasPrefix("/") && Paths.shared.document(vault: identity, path: String(name.dropFirst())) != nil)
+        else { throw denied }
+        return try fetch(name: name)
+    }
+
+    func children(folder: String) throws -> [Item] {
+        let fd = try descend(root, folder)
+        guard let dir = fdopendir(fd) else {
+            close(fd)
+            throw denied
+        }
+        defer { closedir(dir) }
+        var result = [Item]()
+        while true {
+            errno = 0
+            guard let entry = readdir(dir) else {
+                if errno != 0 { throw denied }
+                return result
+            }
+            let name = withUnsafePointer(to: &entry.pointee.d_name) {
+                String(validatingCString: UnsafeRawPointer($0).assumingMemoryBound(to: CChar.self))
+            }
+            guard let name, name != ".", name != ".." else { continue }
+            var info = stat()
+            let present = fstatat(fd, name, &info, AT_SYMLINK_NOFOLLOW) == 0
+            let kind = info.st_mode & S_IFMT
+            let regular = kind == S_IFREG && info.st_nlink == 1 && info.st_size <= 4_194_304
+            let unsupported = !present || (kind != S_IFDIR && !regular) || info.st_flags & UInt32(UF_HIDDEN) != 0
+            result.append(Item(name: name, directory: kind == S_IFDIR, hasDraft: false, unsupported: unsupported, note: nil))
+        }
     }
 
     func fetch(name: String) throws -> FileValue {

@@ -61,6 +61,7 @@ internal interface TextBundle {
     fun extent(open: Int, notes: Int): String
     fun notesCount(count: Int): String
     fun openCount(count: Int): String
+    fun newFiles(count: Int): String
     fun waitingCount(count: Int): String
     fun doneCount(done: Int, total: Int): String
     fun assignHint(bare: Boolean): String
@@ -171,6 +172,8 @@ internal object EnglishTextBundle : TextBundle {
     override fun notesCount(count: Int) = if (count == 0) "no notes" else count(count, "note", "notes")
 
     override fun openCount(count: Int) = if (count == 0) "No open tasks" else count(count, "open task", "open tasks")
+
+    override fun newFiles(count: Int) = count(count, "new file", "new files") + " in the folder"
 
     override fun waitingCount(count: Int) =
         if (count == 0) "Everything is triaged" else count(count, "entry waits", "entries wait") + " for triage"
@@ -419,6 +422,8 @@ internal object RussianTextBundle : TextBundle {
 
     override fun openCount(count: Int) =
         if (count == 0) "Нет открытых задач" else pluralRu(count, "открытая задача", "открытые задачи", "открытых задач")
+
+    override fun newFiles(count: Int) = "В папке есть " + pluralRu(count, "новый файл", "новых файла", "новых файлов")
 
     override fun waitingCount(count: Int) =
         if (count == 0) "Всё разобрано" else pluralRu(count, "запись ждёт", "записи ждут", "записей ждут") + " разбора"

@@ -50,6 +50,7 @@ final class Navigator {
     func discard() { session.send(WindowIntentDiscard.shared) }
 
     /// Looks for edits from outside after the user may have been in another app.
+    func decideFiles(_ offer: FileOffer, add: Bool) { session.send(WindowIntentDecideFiles(offer: offer, add: add)) }
     func look() { session.send(WindowIntentLook(returned: true)) }
     func stop() { session.send(WindowIntentStop.shared) }
     func resume() { session.send(WindowIntentResume.shared) }

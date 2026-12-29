@@ -93,6 +93,7 @@ data class WindowState(
     val trash: TrashList? = null,
     /** Set while the notes are read for the first time. There are no lists until all of them are. */
     val reading: Reading? = null,
+    val offer: FileOffer? = null,
     val moved: Relocated? = null,
     /** The thought that has just been written down. */
     val captured: String? = null,

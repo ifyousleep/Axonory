@@ -64,6 +64,8 @@ internal class Ledger(private val files: RowFiles) {
         registry.write(index)
     }
 
+    fun stable(folder: FolderSurvey): Index = registry.read(folder) { validate(it.entries) }.also { ensure(it.pending == null) }
+
     fun current(): Index {
         val index = registry.read { validate(it.entries) }
         val next = index.pending ?: return index.also { it.validated = true }

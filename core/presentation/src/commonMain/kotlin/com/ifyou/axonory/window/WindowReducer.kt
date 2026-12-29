@@ -29,6 +29,8 @@ private fun WindowState.next(seen: Seen): WindowState = when (seen) {
 
     is Seen.Listed -> copy(files = seen.files)
 
+    is Seen.Offered -> copy(offer = seen.offer)
+
     is Seen.Progress -> copy(reading = seen.reading)
 
     is Seen.Expanded -> copy(expanded = if (seen.open) expanded + seen.folder else expanded - seen.folder)

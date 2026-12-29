@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="files_add">Добавить</string>
+    <string name="files_later">Позже</string>
     <!-- Common -->
     <string name="app_name">Axonory</string>
     <string name="action_back">Назад</string>

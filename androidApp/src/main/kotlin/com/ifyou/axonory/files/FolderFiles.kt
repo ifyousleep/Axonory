@@ -7,6 +7,7 @@ import com.ifyou.axonory.AppStringResolver
 import com.ifyou.axonory.android.storage.PrivateFiles
 import com.ifyou.axonory.storage.BatchFiles
 import com.ifyou.axonory.storage.FileValue
+import com.ifyou.axonory.storage.FolderSurvey
 import com.ifyou.axonory.storage.ListedFiles
 import com.ifyou.axonory.storage.SearchFiles
 import com.ifyou.axonory.storage.StampedFiles
@@ -16,6 +17,7 @@ import com.ifyou.axonory.storage.WorkingFiles
 import com.ifyou.axonory.storage.WorkingVault
 import com.ifyou.axonory.texts.report
 import com.ifyou.axonory.vault.FolderNames
+import com.ifyou.axonory.vault.Item
 import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.vault.Status
 import java.io.File
@@ -64,6 +66,17 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
     private fun leaf(name: String) = name.substringAfterLast('/').also {
         require(Paths.validName(it) && Paths.validFolder(name.removePrefix("/")))
     }
+
+    fun children(folder: String): List<Item> {
+        require(Paths.validFolder(folder) && (folder.isEmpty() || folder.split('/').all(FolderNames::valid)))
+        val parent = Paths.child(root, folder).trimEnd('/')
+        return docs.children(parent).map {
+            Item(it.name, it.directory, unsupported = it.key != "$parent/${it.name}")
+        }
+    }
+
+    /** Discovery already has a listing. Never look for stages or list again on a failed read. */
+    fun inspect(name: String) = docs.read("${parent(name)}/${leaf(name)}")
 
     private class Kept(val nodes: HashMap<String, Node> = HashMap())
 
@@ -479,6 +492,7 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
 /** Drafts are private to the device: they are written with every pause in typing and are not confirmed text. */
 internal class FolderFiles(private val store: FolderStore, private val drafts: PrivateFiles) :
     WorkingFiles,
+    FolderSurvey,
     BatchFiles,
     UncheckedSlots,
     ListedFiles,
@@ -494,6 +508,13 @@ internal class FolderFiles(private val store: FolderStore, private val drafts: P
         Base64.getDecoder().decode(value)
     } else {
         value.encodeToByteArray(throwOnInvalidSequence = true)
+    }
+
+    override fun children(folder: String) = store.children(folder)
+
+    override fun inspect(name: String): FileValue {
+        require(VaultFolder.registry(name) || name.startsWith('/') && Paths.document(identity, name.drop(1)) != null)
+        return value(name, store.inspect(name))
     }
 
     override fun fetch(name: String): FileValue {
