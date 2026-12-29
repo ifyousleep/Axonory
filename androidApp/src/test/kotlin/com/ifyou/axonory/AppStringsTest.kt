@@ -25,7 +25,8 @@ class AppStringsTest {
         assertEquals("Export complete", en.vaultExportComplete)
         assertEquals("New note 3.md", en.newNoteFileName(3))
         assertEquals("Check Notes/a.md in Files.", en.missFile("Notes/a.md"))
-        assertEquals("Vault · abcdef12", en.vaultName("abcdef12"))
+        assertEquals("Create local vault", base.createConfigurationContext(enConfig).getString(R.string.welcome_create_new))
+        assertEquals("Создать локальное хранилище", base.createConfigurationContext(ruConfig).getString(R.string.welcome_create_new))
 
         assertEquals("Пусто", ru.emptyEntry)
         assertEquals("Хранилище удалено", ru.vaultDeleted)

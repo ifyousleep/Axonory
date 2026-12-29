@@ -12,6 +12,9 @@ import kotlin.concurrent.Volatile
 
 /** Localized user-facing strings produced by the shared KMP core. */
 internal interface TextBundle {
+    val sampleVault: String
+    val importedVault: String
+    val privateVault: String
     val untitled: String
     val root: String
     val kindProject: String
@@ -91,6 +94,9 @@ internal interface TextBundle {
 }
 
 internal object EnglishTextBundle : TextBundle {
+    override val sampleVault = "Sample vault"
+    override val importedVault = "Imported copy"
+    override val privateVault = "Private vault"
     override val untitled = "Untitled"
     override val root = "Root"
     override val kindProject = "Project description"
@@ -325,6 +331,9 @@ internal object EnglishTextBundle : TextBundle {
 }
 
 internal object RussianTextBundle : TextBundle {
+    override val sampleVault = "Учебное хранилище"
+    override val importedVault = "Импортированная копия"
+    override val privateVault = "Внутреннее хранилище"
     override val untitled = "Без названия"
     override val root = "Корень"
     override val kindProject = "Описание проекта"

@@ -102,7 +102,7 @@ import kotlinx.coroutines.flow.flowOf
 @PreviewTest
 @ThemePreviews
 @Composable
-fun WelcomePreview() = PreviewPage { Welcome("", emptyMap(), listOf("7b1f4c52-3f0e"), WelcomeActions()) }
+fun WelcomePreview() = PreviewPage { Welcome("", emptyMap(), mapOf("sample" to "Sample vault"), WelcomeActions()) }
 
 @PreviewTest
 @ThemePreviews

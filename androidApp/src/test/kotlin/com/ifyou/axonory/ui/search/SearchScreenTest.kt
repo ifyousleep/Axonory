@@ -78,8 +78,8 @@ class SearchScreenTest {
     private fun settle() = rule.runOnIdle { threads.settle() }.also { rule.waitForIdle() }
 
     private fun openExample() {
-        rule.onNodeWithText("Create sample tasks").performScrollTo()
-        rule.onNode(hasText("Create sample tasks") and hasClickAction()).performClick()
+        rule.onNodeWithText("Try a sample").performScrollTo()
+        rule.onNode(hasText("Try a sample") and hasClickAction()).performClick()
         settle()
     }
 

@@ -115,22 +115,36 @@ enum VaultFiles {
         guard UUID(uuidString: key)?.uuidString.lowercased() == key else { throw CocoaError(.fileReadUnknown) }
         let root = roots.appendingPathComponent(key)
         let source: ImportSource
+        let sourceName: String?
         switch selection {
-        case .folder(let folder): source = try LocalVault(root: folder, drafts: drafts)
-        case .sample: source = Example.shared
+        case .folder(let folder):
+            source = try LocalVault(root: folder, drafts: drafts)
+            sourceName = folder.lastPathComponent
+        case .sample:
+            source = Example.shared
+            sourceName = nil
         default:
-            return Connection(key: key, browser: WorkingBrowser(try WorkingVault(files: PrivateFiles(root))), report: "")
+            let vault = try WorkingVault(files: PrivateFiles(root))
+            return Connection(key: key, browser: WorkingBrowser(vault, privateRoot: root), report: "")
         }
         try fs.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         do {
             let vault = try WorkingVault(files: PrivateFiles(root))
             let report = try vault.initialize(source: source).checked().report
-            return Connection(key: key, browser: WorkingBrowser(vault), report: report)
+            rememberOrigin(key, folder: sourceName)
+            return Connection(key: key, browser: WorkingBrowser(vault, privateRoot: root), report: report)
         } catch {
             // A vault that was not filled completely is unusable and must not keep a copy of the data.
             try? fs.removeItem(at: root)
             throw error
         }
+    }
+
+    static func rememberOrigin(_ id: String, folder: String?, in defaults: UserDefaults = .standard) {
+        let origins = defaults.dictionaryRepresentation().compactMap { key, value in
+            key.hasPrefix("origin.") ? value as? String : nil
+        }
+        defaults.set(VaultNames.shared.origin(folder: folder, existing: origins), forKey: "origin." + id)
     }
 
     /// Tells what was left out or renamed. Empty when everything went as it is.
@@ -178,6 +192,9 @@ enum VaultFiles {
     /// The settings of a removed vault.
     static func forget(_ loss: VaultLoss) {
         if last == loss.id { last = nil }
-        if loss.link == nil { UserDefaults.standard.removeObject(forKey: "place." + loss.id) }
+        if loss.link == nil {
+            UserDefaults.standard.removeObject(forKey: "place." + loss.id)
+            UserDefaults.standard.removeObject(forKey: "origin." + loss.id)
+        }
     }
 }

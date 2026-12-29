@@ -11,13 +11,12 @@
 "Where to store your notes?" = "Where to store your notes?";
 "Axonory uses plain Markdown files. No account required." = "Axonory uses plain Markdown files. No account required.";
 "Local Vault" = "Local Vault";
-"Create New…" = "Create New…";
+"Create Local Vault…" = "Create Local Vault…";
 "Open Existing…" = "Open Existing…";
-"Try It First" = "Try It First";
+"Sample Notes" = "Sample Notes";
 "Create Sample Tasks" = "Create Sample Tasks";
-"Create Sample" = "Create Sample";
-"Open Demo" = "Open Demo";
-"Import Copy…" = "Import Copy…";
+"Try a Sample" = "Try a Sample";
+"Import creates a separate copy in Application Support. Edits to the copy do not change the original folder." = "Import creates a separate copy in Application Support. Edits to the copy do not change the original folder.";
 "Import Folder Copy…" = "Import Folder Copy…";
 "Already on This Mac" = "Already on This Mac";
 "Vault Info" = "Vault Info";
@@ -27,7 +26,7 @@
 "Open Vault…" = "Open Vault…";
 "Save Copy to Folder…" = "Save Copy to Folder…";
 "Export to Empty Folder…" = "Export to Empty Folder…";
-"For Testing" = "For Testing";
+"More Options" = "More Options";
 "Remove Vault" = "Remove Vault";
 "Demo" = "Demo";
 "New Thought" = "New Thought";
@@ -155,7 +154,7 @@
 "Write" = "Write";
 "You can capture a new thought from any section." = "You can capture a new thought from any section.";
 "Notes live in a folder you choose on this Mac." = "Notes live in a folder you choose on this Mac.";
-"A sample vault is created inside the app. You can remove it anytime." = "A sample vault is created inside the app. You can remove it anytime.";
+"Explore a separate sample vault in Application Support. Your folders stay untouched." = "Explore a separate sample vault in Application Support. Your folders stay untouched.";
 "Saved notes stay in the folder even if you uninstall Axonory. To return to them, click “Open Existing…” and select the same folder." = "Saved notes stay in the folder even if you uninstall Axonory. To return to them, click “Open Existing…” and select the same folder.";
 "inside the app" = "inside the app";
 "Workspace" = "Workspace";
@@ -275,7 +274,7 @@
 "This location is inside vault “%@”. Open it or choose another folder." = "This location is inside vault “%@”. Open it or choose another folder.";
 "This project does not accept new entries. Make sure it has a single description." = "This project does not accept new entries. Make sure it has a single description.";
 "This thought may already be saved. Check Inbox. Retrying will not create a duplicate." = "This thought may already be saved. Check Inbox. Retrying will not create a duplicate.";
-"This vault is stored inside app data and will be removed with the app. To keep notes in your own folder, choose “Save Copy to Folder…”." = "This vault is stored inside app data and will be removed with the app. To keep notes in your own folder, choose “Save Copy to Folder…”.";
+"%@\n\nReopen from the vault list. Removing Axonory alone normally leaves Application Support intact. Deleting its data removes this vault. Use “Save Copy to Folder…” to keep a separate copy." = "%@\n\nReopen from the vault list. Removing Axonory alone normally leaves Application Support intact. Deleting its data removes this vault. Use “Save Copy to Folder…” to keep a separate copy.";
 "This vault will be removed from the list. Files remain unchanged in %@. To reconnect it, choose “Open Vault…” and select that folder." = "This vault will be removed from the list. Files remain unchanged in %@. To reconnect it, choose “Open Vault…” and select that folder.";
 "This volume does not support safe atomic file writes. Choose a folder on your Mac drive." = "This volume does not support safe atomic file writes. Choose a folder on your Mac drive.";
 "Thought" = "Thought";
@@ -292,7 +291,6 @@
 "Vault folder unavailable: %@. Reconnect the drive or reopen the folder." = "Vault folder unavailable: %@. Reconnect the drive or reopen the folder.";
 "Vault folder “%@” is in the Trash. Move it back and reopen it." = "Vault folder “%@” is in the Trash. Move it back and reopen it.";
 "Vault opened: %@." = "Vault opened: %@.";
-"Vault · " = "Vault · ";
 "Your draft for this note will be deleted. Save your text separately to keep both versions." = "Your draft for this note will be deleted. Save your text separately to keep both versions.";
 "Your text remains in the editor. You can save it as a separate note." = "Your text remains in the editor. You can save it as a separate note.";
 "Your text remains in the editor. You can save it next to the original file." = "Your text remains in the editor. You can save it next to the original file.";

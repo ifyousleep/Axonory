@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.core.net.toUri
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.ifyou.axonory.TestAppStrings
+import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.storage.VaultFolder
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.Threads
@@ -200,6 +201,62 @@ class VaultsDurabilityTest {
     private fun readNoteFromActive(noteName: String): String {
         val result = editor.session.storage!!.notes.read(noteName)
         return checkNotNull(result.document).initial
+    }
+
+    @Test fun firstEntryAndProjectRemainInTheFolderAcrossSampleRestartAndFreshInstall() {
+        assertNull(editor.session.storage)
+        assertTrue(editor.vaults.ids.isEmpty())
+        val parent = "content://com.android.externalstorage.documents/tree/primary%3ADocs".toUri()
+        assertTrue(diskRoot.resolve("Docs").mkdir())
+        folderAccess.register(parent, "Docs")
+        did { vaults.createIn(parent, "Garden", copy = false) }
+        val id = requireNotNull(editor.session.own).identity
+        assertEquals("Garden", editor.session.own?.label)
+        did { inbox.startThought() }
+        editor.inbox.type("First entry")
+        did { inbox.capture() }
+        did { forms.propose(FormKind.Project, title = "Spring") }
+        did { forms.submit() }
+
+        fun verifyFolder() {
+            assertEquals(id, editor.session.own?.identity)
+            assertEquals("First entry", editor.session.board!!.inbox.single().text)
+            assertEquals(listOf("Spring"), editor.session.board!!.projects.toList())
+        }
+        startSession()
+        verifyFolder()
+        did { vaults.openExample() }
+        val sample = requireNotNull(editor.session.own)
+        assertTrue(sample.identity != id)
+        assertEquals("Sample vault", sample.label)
+        assertFalse("Spring" in editor.session.board!!.projects)
+        startSession()
+        assertEquals(sample.label, editor.vaults.names[sample.identity])
+        assertEquals(sample.identity, editor.session.own?.identity)
+        did { vaults.open(id) }
+        verifyFolder()
+
+        // New app storage, no preferences or grants. Only the user's folder survives.
+        home = folder.newFolder("reinstalled").canonicalFile
+        prefsFile = home.resolve("vault.preferences_pb")
+        folderAccess = SyntheticFolderAccess(diskRoot)
+        startSession()
+        assertNull(editor.session.storage)
+        val tree = "content://com.android.externalstorage.documents/tree/primary%3ADocs%2FGarden".toUri()
+        folderAccess.register(tree, "Docs/Garden")
+        did { vaults.openIn(tree) }
+        verifyFolder()
+        assertTrue(editor.vaults.ids.isEmpty())
+    }
+
+    @Test fun failedSamplePreferenceWriteLeavesNoHiddenVault() {
+        faultyDataStore.writeFailure = IOException("disk full")
+        did { vaults.openExample() }
+        assertNull(editor.session.storage)
+        assertTrue(home.resolve("Working").listFiles()!!.isEmpty())
+        startSession()
+        assertNull(editor.session.storage)
+        assertTrue(editor.vaults.ids.isEmpty())
     }
 
     @Test fun switchFromAToBFailsDurablyOnDataStoreErrorThenSucceedsOnRetry() {

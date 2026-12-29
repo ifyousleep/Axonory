@@ -129,8 +129,8 @@ struct Shell: View {
                         $0.path)
                 }
                     ?? localized(
-                        "This vault is stored inside app data and will be removed with the app. To keep notes in your own folder, choose “Save Copy to Folder…”."
-                    ))
+                        "%@\n\nReopen from the vault list. Removing Axonory alone normally leaves Application Support intact. Deleting its data removes this vault. Use “Save Copy to Folder…” to keep a separate copy.",
+                        editor.session.own?.privateRoot?.path ?? ""))
                 + Text(verbatim: "\n\nID: \(editor.session.vault ?? "")")
         }
     }
@@ -165,8 +165,8 @@ private struct Welcome: View {
                         .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 }
                 card("Local Vault", "folder", "Notes live in a folder you choose on this Mac.") {
-                    HStack {
-                        Button("Create New…") { editor.vaults.create() }.buttonStyle(.borderedProminent)
+                    VStack(alignment: .leading, spacing: Space.s) {
+                        Button("Create Local Vault…") { editor.vaults.create() }.buttonStyle(.borderedProminent)
                         Button("Open Existing…") { editor.vaults.open() }
                     }.controlSize(.large).padding(.top, Space.s)
                     Text(
@@ -174,12 +174,11 @@ private struct Welcome: View {
                     )
                     .role(.caption).foregroundStyle(.secondary).padding(.top, Space.xs)
                 }
-                card("Try It First", "square.grid.2x2", "A sample vault is created inside the app. You can remove it anytime.") {
-                    HStack {
-                        Button("Create Sample") { editor.vaults.select(.sample) }
-                        Button("Open Demo") { editor.vaults.select(.demo) }
-                        Button("Import Copy…") { editor.vaults.choose() }
-                    }.fixedSize().padding(.top, Space.s)
+                card(
+                    "Sample Notes", "square.grid.2x2",
+                    "Explore a separate sample vault in Application Support. Your folders stay untouched."
+                ) {
+                    Button("Try a Sample") { editor.vaults.select(.sample) }.padding(.top, Space.s)
                 }
                 if !editor.vaults.ids.isEmpty {
                     VStack(alignment: .leading, spacing: Space.s) {
@@ -213,7 +212,7 @@ private struct Welcome: View {
         HStack(alignment: .top, spacing: Space.m) {
             Image(systemName: symbol).font(.title2).foregroundStyle(.secondary).frame(width: 28).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Space.xs) {
-                Text(localized(title)).role(.section).frame(maxWidth: .infinity, alignment: .leading)
+                Text(localized(title)).role(.section).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
                 Text(localized(text)).fixedSize(horizontal: false, vertical: true)
                 actions()
             }

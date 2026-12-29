@@ -12,6 +12,7 @@ import com.ifyou.axonory.sample.Example
 import com.ifyou.axonory.storage.ImportSource
 import com.ifyou.axonory.storage.VaultFolder
 import com.ifyou.axonory.storage.WorkingVault
+import com.ifyou.axonory.texts.VaultNames
 import com.ifyou.axonory.texts.report
 import com.ifyou.axonory.window.Browser
 import java.io.File
@@ -86,7 +87,7 @@ internal class Vaults(
     }
 
     /** Private vaults by UUID and the ways to the folders. Everything else about a folder lies in it. */
-    class Known(val ids: List<String>, val links: Map<String, FolderLink>)
+    class Known(val names: Map<String, String>, val links: Map<String, FolderLink>)
 
     /** A vault that has just been made or found, with what the user should know about it. */
     class Entered(val browser: Browser, val report: String = "", val remembered: Boolean = false)
@@ -97,7 +98,9 @@ internal class Vaults(
 
     private fun write(change: MutableMap<String, Any?>.() -> Unit) = prefs.update(change)
 
-    fun known() = Known(privateVaults(roots), links())
+    private fun privateName(id: String) = VaultNames.label(prefs.getString("origin.$id"))
+
+    fun known() = Known(privateVaults(roots).associateWith(::privateName), links())
 
     private fun links() = prefs.all().filterKeys { it.startsWith("folder.") }.mapNotNull { (key, value) ->
         FolderLink.decode(value as? String)?.let { key.removePrefix("folder.") to it }
@@ -126,8 +129,9 @@ internal class Vaults(
         return if (link != null) {
             openFolder(id, link).browser()
         } else {
-            val vault = WorkingVault(PrivateFiles(root(id)))
-            WorkingBrowser(vault, label = privateName(vault.identity, strings))
+            val root = root(id)
+            val vault = WorkingVault(PrivateFiles(root))
+            WorkingBrowser(vault, label = privateName(id), privatePath = root.path)
         }
     }
 
@@ -147,8 +151,18 @@ internal class Vaults(
         check(root.mkdirs())
         try {
             val vault = WorkingVault(PrivateFiles(root))
-            val browser = WorkingBrowser(vault, label = privateName(vault.identity, strings))
-            return Entered(browser, vault.initialize(from).checked().report)
+            val report = vault.initialize(from).checked().report
+            vault.list("").checked()
+            val folder = (from as? Tree)?.folderName
+            val origins = prefs.all().filterKeys { it.startsWith("origin.") }.values.filterIsInstance<String>()
+            val origin = VaultNames.origin(folder, origins)
+            val browser = WorkingBrowser(vault, label = VaultNames.label(origin), privatePath = root.path)
+            write {
+                put("origin.${vault.identity}", origin)
+                put("working", vault.identity)
+                put("demo", false)
+            }
+            return Entered(browser, report, remembered = true)
         } catch (e: Exception) {
             root.deleteRecursively()
             throw e
@@ -237,13 +251,14 @@ internal class Vaults(
             contents == null -> strings.vaultLossUnreadable
             else -> strings.vaultLossPrivate(contents.notes, contents.drafts, contents.attachments, contents.trashed)
         }
-        return VaultLoss(id, link?.name ?: privateName(id, strings), link, contents, waiting, open, text)
+        return VaultLoss(id, link?.name ?: privateName(id), link, contents, waiting, open, text)
     }
 
     /** A vault in a folder is only forgotten. Its files are never touched, its drafts wait on the device. */
     fun remove(id: String, link: FolderLink?): Known {
         write {
             remove("folder.$id")
+            remove("origin.$id")
             if (get("working") == id) remove("working")
         }
         // The copy has the words of the notes and can be made again. Drafts exist nowhere else.

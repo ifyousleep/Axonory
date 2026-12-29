@@ -20,16 +20,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
@@ -42,11 +39,10 @@ import com.ifyou.axonory.files.FolderLink
 import com.ifyou.axonory.ui.common.AppIcon
 import com.ifyou.axonory.ui.common.Banner
 import com.ifyou.axonory.ui.common.RowText
-import com.ifyou.axonory.ui.common.icon
 
 /** The first launch, and every launch that finds no vault to open. */
 @Composable
-internal fun Welcome(message: String, links: Map<String, FolderLink>, ids: List<String>, actions: WelcomeActions) {
+internal fun Welcome(message: String, links: Map<String, FolderLink>, names: Map<String, String>, actions: WelcomeActions) {
     Box(Modifier.fillMaxSize(), Alignment.TopCenter) {
         LazyColumn(
             Modifier.widthIn(max = 580.dp),
@@ -114,20 +110,12 @@ internal fun Welcome(message: String, links: Map<String, FolderLink>, ids: List<
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    FilledTonalButton(actions.sample, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.welcome_create_sample))
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                        OutlinedButton({ actions.open(null) }, Modifier.weight(1f)) {
-                            Text(stringResource(R.string.welcome_try_editor))
-                        }
-                        TextButton(actions.import, Modifier.weight(1f)) {
-                            Text(stringResource(R.string.welcome_import_copy))
-                        }
+                    OutlinedButton(actions.sample, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.welcome_sample))
                     }
                 }
             }
-            if (links.isNotEmpty() || ids.isNotEmpty()) {
+            if (links.isNotEmpty() || names.isNotEmpty()) {
                 item(key = "/existing", contentType = "heading") {
                     Text(
                         stringResource(R.string.welcome_existing_heading),
@@ -143,8 +131,8 @@ internal fun Welcome(message: String, links: Map<String, FolderLink>, ids: List<
                     actions.remove(id)
                 }) { actions.open(id) }
             }
-            items(ids, key = { "private $it" }, contentType = { "vault" }) { id ->
-                Known(stringResource(R.string.vault_name, id.take(8)), stringResource(R.string.vault_private_location), false, {
+            items(names.keys.toList(), key = { "private $it" }, contentType = { "vault" }) { id ->
+                Known(names.getValue(id), stringResource(R.string.vault_private_location), false, {
                     actions.remove(id)
                 }) { actions.open(id) }
             }
@@ -158,10 +146,8 @@ internal fun Welcome(message: String, links: Map<String, FolderLink>, ids: List<
 internal class WelcomeActions(
     val create: () -> Unit = {},
     val openFolder: () -> Unit = {},
-    val import: () -> Unit = {},
     val sample: () -> Unit = {},
-    /** Null opens the demo. */
-    val open: (id: String?) -> Unit = {},
+    val open: (id: String) -> Unit = {},
     val remove: (id: String) -> Unit = {},
 )
 
