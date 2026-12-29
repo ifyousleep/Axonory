@@ -4,8 +4,10 @@ import android.net.Uri
 import androidx.core.net.toUri
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.ifyou.axonory.TestAppStrings
+import com.ifyou.axonory.android.storage.PrivateFiles
 import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.storage.VaultFolder
+import com.ifyou.axonory.storage.WorkingVault
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.Threads
 import kotlinx.coroutines.CoroutineScope
@@ -16,6 +18,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -476,6 +479,41 @@ class VaultsDurabilityTest {
         } catch (e: Refusal) {
             assertEquals(TestAppStrings.folderNoAccess(link.displayPath(TestAppStrings.internalStoragePrefix)), e.message)
         }
+    }
+
+    @Test fun upgradeNumbersOldVaultsOnceWithoutRewritingNotes() {
+        val ids = listOf("10000000-0000-4000-8000-000000000001", "20000000-0000-4000-8000-000000000002")
+        val originals = ids.reversed().associateWith { id ->
+            val root = home.resolve("Working/$id")
+            assertTrue(root.mkdir())
+            val vault = WorkingVault(PrivateFiles(root))
+            vault.initialize(null).checked()
+            vault.create("Note.md", "Сад • $id").checked()
+            val file = root.listFiles()!!.single { it.extension == "md" }
+            file to file.readBytes()
+        }
+        val (first, second) = ids
+        startSession()
+        assertEquals(mapOf(first to "Private vault 1", second to "Private vault 2"), editor.vaults.names)
+        for ((file, bytes) in originals.values) assertArrayEquals(bytes, file.readBytes())
+        did { vaults.open(second) }
+        startSession()
+        assertEquals(second, editor.session.own?.identity)
+        assertEquals("Private vault 2", editor.session.own?.label)
+        did { vaults.openExample() }
+        assertEquals("Private vault 2", editor.vaults.names[second])
+        did { vaults.askRemoval(first) }
+        assertEquals("Private vault 1", editor.vaults.loss?.name)
+        did { vaults.remove() }
+        assertFalse(home.resolve("Working/$first").exists())
+        startSession()
+        assertEquals("Private vault 2", editor.vaults.names[second])
+        did { vaults.open(second) }
+        assertEquals("Private vault 2", editor.session.own?.label)
+        did { vaults.askRemoval(second) }
+        assertEquals("Private vault 2", editor.vaults.loss?.name)
+        val (file, bytes) = originals.getValue(second)
+        assertArrayEquals(bytes, file.readBytes())
     }
 
     @Test fun removePrivateVaultFailureKeepsVaultFilesOnDisk() {

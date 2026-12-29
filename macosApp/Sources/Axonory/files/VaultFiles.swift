@@ -53,15 +53,24 @@ enum VaultFiles {
 
     /// Private vaults by UUID.
     static func ids() throws -> [String] {
+        try ids(in: privateRoots(), defaults: .standard)
+    }
+
+    static func ids(in roots: URL, defaults: UserDefaults) throws -> [String] {
         let fs = FileManager.default
-        let roots = try privateRoots()
         // What an interrupted removal has left.
         for name in try fs.contentsOfDirectory(atPath: roots.path) where name.hasSuffix(erased) {
             try? fs.removeItem(at: roots.appendingPathComponent(name))
         }
-        return try fs.contentsOfDirectory(atPath: roots.path).filter {
+        let found = try fs.contentsOfDirectory(atPath: roots.path).filter {
             UUID(uuidString: $0) != nil && fs.fileExists(atPath: roots.appendingPathComponent($0 + "/" + VaultFolder.shared.INDEX).path)
         }.sorted()
+        var existing = [String: String]()
+        for id in found { existing[id] = defaults.string(forKey: "origin." + id) }
+        for (id, origin) in VaultNames.shared.legacyOrigins(ids: found, existing: existing) {
+            defaults.set(origin, forKey: "origin." + id)
+        }
+        return found
     }
 
     /// Nil means that no vault has been chosen on this Mac yet.

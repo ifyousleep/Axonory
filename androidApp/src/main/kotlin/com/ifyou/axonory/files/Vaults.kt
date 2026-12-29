@@ -100,7 +100,15 @@ internal class Vaults(
 
     private fun privateName(id: String) = VaultNames.label(prefs.getString("origin.$id"))
 
-    fun known() = Known(privateVaults(roots).associateWith(::privateName), links())
+    fun known(): Known {
+        val ids = privateVaults(roots)
+        val existing = ids.mapNotNull { id -> prefs.getString("origin.$id")?.let { id to it } }.toMap()
+        val missing = VaultNames.legacyOrigins(ids, existing)
+        if (missing.isNotEmpty()) {
+            write { missing.forEach { (id, origin) -> put("origin.$id", origin) } }
+        }
+        return Known(ids.associateWith(::privateName), links())
+    }
 
     private fun links() = prefs.all().filterKeys { it.startsWith("folder.") }.mapNotNull { (key, value) ->
         FolderLink.decode(value as? String)?.let { key.removePrefix("folder.") to it }

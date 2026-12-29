@@ -112,7 +112,7 @@ struct Shell: View {
         ) { QuickSwitcher(editor: editor) }
         .modifier(DeletionDialogs(editor: editor))
         .modifier(DiscardDialog(editor: editor))
-        .alert("Vault Info", isPresented: $details) {
+        .alert(Text(verbatim: editor.session.own?.label ?? localized("Vault Info")), isPresented: $details) {
             Button("Copy ID") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(editor.session.vault ?? "", forType: .string)
