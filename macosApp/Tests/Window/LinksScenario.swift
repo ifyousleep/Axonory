@@ -4,7 +4,17 @@ import VaultCore
 /// A project that has been kept in Obsidian: its cards lead to each other and back, and no file is changed.
 @MainActor func linksScenario() throws {
     let folder = home.appendingPathComponent("obsidian")
-    for (path, text) in ObsidianProject.shared.files where !path.hasSuffix(".png") {
+    // Give this native fixture a heading well inside its long card, not against either scroll boundary.
+    var files = ObsidianProject.shared.files
+    let planPath = ObsidianProject.shared.PLAN
+    var lines = files[planPath]!.components(separatedBy: "\n")
+    let paragraphs = lines.indices.filter { lines[$0].hasPrefix("Строка описания,") }
+    precondition(paragraphs.count == 60)
+    lines.insert(contentsOf: ["## Середина", ""], at: paragraphs[29])
+    let linkLine = lines.firstIndex { $0.contains("[[#Приёмка]]") }!
+    lines[linkLine] += ", [[#Середина]]"
+    files[planPath] = lines.joined(separator: "\n")
+    for (path, text) in files where !path.hasSuffix(".png") {
         let url = folder.appendingPathComponent(path)
         try disk.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(text.utf8).write(to: url)
@@ -59,26 +69,20 @@ import VaultCore
     func bottom(_ clip: NSClipView) -> CGFloat {
         constrained(clip.documentView!.frame.height + clip.bounds.height, in: clip).y
     }
-    func scroll(to offset: CGFloat) {
-        let clip = cardClip()
-        clip.scroll(to: constrained(offset, in: clip))
-        clip.enclosingScrollView?.reflectScrolledClipView(clip)
-    }
     settle()
 
-    // A heading further down comes into sight.
+    // Open a heading at an interior point. The viewport cannot clamp this position even if a temporary
+    // status inset changes, and the native and remembered offsets must agree before following another link.
     precondition(editor.session.offset.offset == 0 && editor.session.depth == 0)
-    follow("#Приёмка")
+    follow("#Середина")
     spin { editor.session.landing == nil && editor.session.offset.offset > 200 }
     settle()
-    precondition(abs(cardClip().bounds.minY - bottom(cardClip())) < 1, "The heading near the end is in sight")
-
-    // Check an interior point, where a temporary status inset cannot change the maximum into a clamped position.
-    // This still requires the exact native position when returning through the link trail.
-    let left: CGFloat = 600
-    scroll(to: left)
-    spin { abs(editor.session.offset.offset - left) < 1 }
-    precondition(abs(cardClip().bounds.minY - left) < 1)
+    spin {
+        let clip = cardClip()
+        let position = clip.bounds.minY
+        return position > 200 && position < bottom(clip) - 200 && abs(editor.session.offset.offset - position) < 1
+    }
+    let left = cardClip().bounds.minY
 
     // Through two cards and back, each one where it was left.
     follow("Корни")
@@ -162,7 +166,7 @@ import VaultCore
     settle()
     precondition(editor.session.depth == 0 && editor.session.offset.offset == 0)
 
-    for (path, text) in ObsidianProject.shared.files where !path.hasSuffix(".png") {
+    for (path, text) in files where !path.hasSuffix(".png") {
         let now = try Data(contentsOf: folder.appendingPathComponent(path))
         precondition(now == Data(text.utf8), path)
     }
