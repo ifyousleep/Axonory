@@ -32,6 +32,10 @@ import com.ifyou.axonory.inbox.Review
 import com.ifyou.axonory.inbox.Thought
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.knowledge.TaskStatus
+import com.ifyou.axonory.search.MatchSource
+import com.ifyou.axonory.search.SearchHit
+import com.ifyou.axonory.search.SearchKind
+import com.ifyou.axonory.search.SearchState
 import com.ifyou.axonory.texts.fileRows
 import com.ifyou.axonory.texts.filedText
 import com.ifyou.axonory.trash.Removing
@@ -69,6 +73,8 @@ import com.ifyou.axonory.ui.projects.ProjectActions
 import com.ifyou.axonory.ui.projects.TaskActions
 import com.ifyou.axonory.ui.projects.TaskCard
 import com.ifyou.axonory.ui.projects.alteredText
+import com.ifyou.axonory.ui.search.SearchActions
+import com.ifyou.axonory.ui.search.SearchPage
 import com.ifyou.axonory.ui.trash.RemovalDialog
 import com.ifyou.axonory.ui.trash.TrashList
 import com.ifyou.axonory.ui.vault.AppearanceSection
@@ -400,6 +406,56 @@ fun ComponentsPreview() = PreviewPage {
         Field("Call: the nursery", {}, "File name", inset, hint = "The name has a symbol that files cannot have", isError = true)
         EmptyState(R.drawable.inbox, "Everything is triaged", subtitle = "Capture a new thought here.")
     }
+}
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun SearchPreview() = PreviewPage {
+    val hits = listOf(
+        SearchHit(
+            Samples.plan.version,
+            SearchKind.TASK,
+            Samples.plan.title,
+            Samples.plan.path,
+            Samples.plan.project,
+            Samples.plan.status,
+            Samples.plan.priority,
+            "Buy cedar saplings from the nursery",
+            MatchSource.TITLE,
+            1000,
+            invalid = false,
+        ),
+        SearchHit(
+            Samples.note("Forest/Soil.md").version,
+            SearchKind.NOTE,
+            "Soil notes",
+            "Forest/Soil.md",
+            "Forest",
+            null,
+            null,
+            "Rich loam and drainage notes",
+            MatchSource.BODY,
+            240,
+            invalid = false,
+        ),
+    )
+    SearchPage(
+        SearchState(
+            open = true,
+            query = "cedar",
+            hits = hits,
+            total = hits.size,
+            partial = true,
+            indexed = 12,
+            count = 40,
+            projects = Samples.projects,
+            working = true,
+        ),
+        notice = null,
+        enabled = true,
+        actions = SearchActions(),
+    )
 }
 
 /** 15 April 2026 at noon in Greenwich: almost everywhere the same day. */

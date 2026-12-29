@@ -89,6 +89,10 @@ private struct FindItems: View {
     let editor: Editor
 
     var body: some View {
+        Button("Search Vault…") { editor.search.toggle() }
+            .keyboardShortcut("k")
+            .disabled(editor.session.store == nil || editor.inbox.typing || (editor.asking && !editor.search.isOpen))
+        Divider()
         Group {
             Button("Find in Note") { PlainText.find(.showFindInterface) }.keyboardShortcut("f")
             Button("Find Next") { PlainText.find(.nextMatch) }.keyboardShortcut("g")

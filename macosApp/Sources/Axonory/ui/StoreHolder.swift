@@ -8,10 +8,16 @@ import VaultCore
     @ObservationIgnored private let feature: Feature<Intent, State, Label>
     @ObservationIgnored private var watch: Watch?
 
-    init(_ feature: Feature<Intent, State, Label>, _ label: @escaping (Label) -> Void) {
+    init(_ feature: Feature<Intent, State, Label>, _ label: @escaping (Label) -> Void, onState: ((State) -> Void)? = nil) {
         self.feature = feature
         state = feature.state
-        watch = feature.watch(state: { [weak self] in self?.state = $0 }, label: label)
+        watch = feature.watch(
+            state: { [weak self] next in
+                self?.state = next
+                onState?(next)
+            },
+            label: label
+        )
     }
 
     func send(_ intent: Intent) { feature.accept(intent: intent) }

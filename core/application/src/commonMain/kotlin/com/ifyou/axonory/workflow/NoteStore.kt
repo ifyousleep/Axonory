@@ -5,6 +5,7 @@ import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.knowledge.validLabel
 import com.ifyou.axonory.knowledge.validProject
+import com.ifyou.axonory.search.BodyMatches
 import com.ifyou.axonory.vault.Problem
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.vault.Version
@@ -138,4 +139,17 @@ interface NoteStore {
 
     /** Stores or clears (when null or blank) the unsent capture text for this vault. */
     @HiddenFromObjC fun keepThoughtDraft(draft: ThoughtDraft?): Boolean
+
+    /** Searches the derived full-text body index in memory without scanning note files. */
+    @HiddenFromObjC fun matchBodies(terms: List<String>, partial: Map<String, List<String>> = emptyMap()): BodyMatches = BodyMatches(
+        emptySet(),
+        0,
+        0,
+    )
+
+    /** Extracts short body snippets for the requested note ids whose disk content still matches the registry hash. */
+    @HiddenFromObjC fun bodySnippets(noteIds: List<String>, terms: List<String>, phrase: String): Map<String, String> = emptyMap()
+
+    /** Incrementally indexes missing or changed note bodies. Returns true when complete, false if stopped by watch. */
+    @HiddenFromObjC fun indexBodies(watch: ((done: Int, total: Int) -> Boolean)? = null): Boolean = true
 }

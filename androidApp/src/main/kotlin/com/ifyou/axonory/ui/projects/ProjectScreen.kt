@@ -7,6 +7,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -15,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import com.ifyou.axonory.R
 import com.ifyou.axonory.forms.FormKind
@@ -83,6 +87,13 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder, project: 
                 enabled = enabled,
                 heading = pinned != null,
                 actions = {
+                    IconButton(editor.search::open, enabled = enabled) {
+                        Icon(
+                            painterResource(R.drawable.search),
+                            stringResource(R.string.search_vault_cd),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     if (project != null && editor.session.own != null) CaptureButton(enabled, editor.inbox::startThought)
                     val description = project?.let { board?.description(it) }
                     if (description != null) {

@@ -13,6 +13,7 @@ final class Editor {
     let forms: FormController
     let trash: TrashHeld
     let drafts: DraftsHeld
+    let search: SearchController
     let vaults: VaultController
 
     init() {
@@ -24,6 +25,7 @@ final class Editor {
         forms = FormController(session, notes, projects, inbox)
         trash = TrashHeld(session)
         drafts = DraftsHeld(session)
+        search = SearchController(session)
         vaults = VaultController(session, notes, inbox)
         vaults.select(.restore)
     }
@@ -35,6 +37,7 @@ final class Editor {
         forms.end()
         trash.close()
         drafts.close()
+        search.end()
         projects.end()
         inbox.end()
         session.close()
@@ -43,6 +46,7 @@ final class Editor {
     /// A question is open, so the commands of the window behind it must wait.
     var asking: Bool {
         forms.form != nil || trash.state.removing != nil || trash.state.purging != nil || vaults.loss != nil || discarding != nil
+            || search.isOpen
     }
 
     /// Notes with unsaved text. The open one is asked itself, because the lists know only what the last step has seen.

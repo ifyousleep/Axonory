@@ -11,6 +11,12 @@ import com.ifyou.axonory.knowledge.projectKey
 import com.ifyou.axonory.knowledge.projectName
 import com.ifyou.axonory.knowledge.projects
 import com.ifyou.axonory.knowledge.validProject
+import com.ifyou.axonory.search.MatchSource
+import com.ifyou.axonory.search.SearchAnswer
+import com.ifyou.axonory.search.SearchQuery
+import com.ifyou.axonory.search.SearchSnapshot
+import com.ifyou.axonory.search.normalizeSearch
+import com.ifyou.axonory.search.searchTerms
 import com.ifyou.axonory.vault.Problem
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.vault.nfc
@@ -357,6 +363,64 @@ class BoardController(private val store: NoteStore) {
         (overview?.index ?: workspace.index)?.let { pathfinder.ways(it, text, path) } ?: LinkWays()
 
     fun trash(): TrashList = workspace.trash()
+
+    /** Cached pre-normalized search metadata for the latest [KnowledgeIndex]. Used on the worker only. */
+    private var searchSnapshot: SearchSnapshot? = null
+
+    /** Searches the current index and derived body index without triggering a full vault scan. */
+    fun search(query: SearchQuery, recentIds: List<String> = emptyList(), currentProject: String? = null): SearchAnswer {
+        if (workspace.unread() || workspace.refresh() != Status.OK) {
+            return SearchAnswer(emptyList(), 0, partial = true, indexed = 0, count = 0)
+        }
+        val index = workspace.index ?: return SearchAnswer(emptyList(), 0, partial = true, indexed = 0, count = 0)
+        val snapshot = searchSnapshot?.takeIf { it.index === index } ?: SearchSnapshot(index).also { searchSnapshot = it }
+        val terms = searchTerms(query.text)
+        val phrase = normalizeSearch(query.text).trim()
+        val preliminary = snapshot.search(
+            query = query,
+            matchBodies = { qTerms, partial -> store.matchBodies(qTerms, partial) },
+            snippets = emptyMap(),
+            recentIds = recentIds,
+            currentProject = currentProject,
+        )
+        val bodyIds = preliminary.hits.asSequence()
+            .filter { it.source == MatchSource.BODY && it.snippet == null }
+            .map { it.version.noteId }
+            .take(25)
+            .toList()
+        if (bodyIds.isEmpty()) return preliminary
+        val snippets = store.bodySnippets(bodyIds, terms, phrase)
+        if (snippets.isEmpty()) return preliminary
+        return preliminary.copy(
+            hits = preliminary.hits.map { hit ->
+                if (hit.source == MatchSource.BODY && hit.snippet == null) {
+                    snippets[hit.version.noteId]?.let { hit.copy(snippet = it) } ?: hit
+                } else {
+                    hit
+                }
+            },
+        )
+    }
+
+    /** Incrementally fills the derived body search index in cancellable chunks. */
+    fun indexSearch(watch: (done: Int, total: Int) -> Boolean): Boolean = store.indexBodies(watch)
+
+    /** Project names for the current index without allocating a full [Backlog]. */
+    fun projects(): List<String> {
+        val index = workspace.index ?: return overview?.projects.orEmpty()
+        return overview?.takeIf { it.index === index }?.projects
+            ?: index.query().filter { it.inboxPreview == null }.mapNotNull { it.project }.distinct().sorted()
+    }
+
+    /** Current indexed note for [noteId], without re-reading files or allocating a [Backlog]. */
+    fun note(noteId: String): KnowledgeNote? = workspace.index?.get(noteId)
+
+    /** Refreshes the workspace and returns the note only if its current file version is still held on disk. */
+    fun verify(noteId: String): KnowledgeNote? {
+        if (workspace.refresh() != Status.OK) return null
+        val note = workspace.index?.get(noteId) ?: return null
+        return note.takeIf { store.holds(it.version) }
+    }
 
     /** Notes with unsaved text, by their ids. Null when it cannot be told. */
     fun drafts(): Set<String>? = store.drafts()

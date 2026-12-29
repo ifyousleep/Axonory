@@ -10,6 +10,7 @@ import com.ifyou.axonory.notes.OpenNotice
 import com.ifyou.axonory.notes.Outcome
 import com.ifyou.axonory.notes.SaveReply
 import com.ifyou.axonory.notes.VaultResult
+import com.ifyou.axonory.search.SearchKind
 import com.ifyou.axonory.vault.Item
 import com.ifyou.axonory.vault.Problem
 import com.ifyou.axonory.vault.Status
@@ -245,3 +246,8 @@ val Backlog.destinationHint: String? get() {
 val TitleFlaw.text get() = AxonoryTexts.current.titleFlaw(this)
 
 val PathFlaw.text get() = AxonoryTexts.current.pathFlaw(this)
+
+fun searchPartialHint(indexed: Int, total: Int) = AxonoryTexts.current.searchPartialHint(indexed, total)
+fun searchStale(path: String) = AxonoryTexts.current.searchStale(path)
+fun searchResultCount(shown: Int, total: Int) = AxonoryTexts.current.searchResultCount(shown, total)
+val SearchKind.label get() = AxonoryTexts.current.searchKindLabel(this)

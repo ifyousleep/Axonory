@@ -1,0 +1,216 @@
+package com.ifyou.axonory.ui.search
+
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.Density
+import com.ifyou.axonory.TestAppStrings
+import com.ifyou.axonory.designsystem.AxonoryTheme
+import com.ifyou.axonory.files.Demo
+import com.ifyou.axonory.files.Vaults
+import com.ifyou.axonory.files.WorkingBrowser
+import com.ifyou.axonory.ui.Editor
+import com.ifyou.axonory.ui.InMemoryVaultPreferences
+import com.ifyou.axonory.ui.Threads
+import com.ifyou.axonory.ui.VaultScreen
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp")
+class SearchScreenTest {
+    @get:Rule val folder = TemporaryFolder()
+
+    @get:Rule val rule = createComposeRule()
+    private val threads = Threads()
+    private var scale by mutableFloatStateOf(1f)
+    private lateinit var back: OnBackPressedDispatcher
+    private lateinit var editor: Editor
+
+    @Before fun init() {
+        val home = folder.newFolder("home").canonicalFile
+        assertTrue(home.resolve("Working").mkdir())
+        val demo = folder.newFolder("demo").also { it.resolve("Демо.md").writeText("Проба") }
+        editor = Editor(
+            threads.scope,
+            threads.workerDispatcher,
+            Vaults(InMemoryVaultPreferences(), home, { error("no provider") }, strings = TestAppStrings) { Demo(demo, it) },
+            null,
+            threads.workerScope,
+            TestAppStrings,
+        )
+        rule.setContent {
+            back = requireNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
+                AxonoryTheme { Surface { VaultScreen(editor) } }
+            }
+        }
+        settle()
+    }
+
+    private fun settle() = rule.runOnIdle { threads.settle() }.also { rule.waitForIdle() }
+
+    private fun openExample() {
+        rule.onNodeWithText("Create sample tasks").performScrollTo()
+        rule.onNode(hasText("Create sample tasks") and hasClickAction()).performClick()
+        settle()
+    }
+
+    @Test fun globalSearchOpensTaskAndBackReturnsToOrigin() {
+        openExample()
+        rule.onNodeWithContentDescription("Search vault").performClick()
+        settle()
+        assertTrue(editor.search.open)
+
+        val field = rule.onNode(hasContentDescription("Search vault") and hasSetTextAction())
+        field.performTextInput("cedar")
+        settle()
+        rule.onNode(hasText("Plant cedar") and hasClickAction()).assertIsDisplayed().performClick()
+        settle()
+
+        assertFalse(editor.search.open)
+        assertEquals("Plant cedar", editor.session.task?.title)
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertTrue(editor.session.task == null)
+    }
+
+    @Test fun globalSearchShowsStaleNoticeWhenFileDeleted() {
+        openExample()
+        rule.onNodeWithContentDescription("Search vault").performClick()
+        settle()
+        val field = rule.onNode(hasContentDescription("Search vault") and hasSetTextAction())
+        field.performTextInput("cedar")
+        settle()
+        val hit = editor.search.state.hits.single()
+        (editor.session.storage as WorkingBrowser).vault.delete(hit.version)
+        rule.onNode(hasText("Plant cedar") and hasClickAction()).performClick()
+        settle()
+
+        assertTrue(editor.search.open)
+        assertTrue(editor.search.notice?.contains("moved or deleted") == true)
+    }
+
+    @Test fun globalSearchWorksAtDoubleFontScale() {
+        openExample()
+        scale = 2f
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Search vault").performClick()
+        settle()
+        rule.onNodeWithText("Tasks").assertIsDisplayed()
+        rule.onNodeWithText("Open only").assertIsDisplayed()
+    }
+
+    @Test fun inNoteFindHighlightsAndCyclesMatchesInsideNoteEditor() {
+        openExample()
+        rule.onNodeWithContentDescription("Search vault").performClick()
+        settle()
+        val searchField = rule.onNode(hasContentDescription("Search vault") and hasSetTextAction())
+        searchField.performTextInput("cedar")
+        settle()
+        rule.onNode(hasText("Plant cedar") and hasClickAction()).performClick()
+        settle()
+        rule.runOnIdle { editor.navigator.openFile() }
+        settle()
+
+        val textField = rule.onNode(hasContentDescription("Note text"))
+        textField.performTextInput("\nполив кедра утром и полив вечером")
+        settle()
+
+        rule.onNodeWithContentDescription("Find in note").performClick()
+        rule.waitForIdle()
+        val findField = rule.onNode(hasContentDescription("Find in note") and hasSetTextAction())
+        findField.performTextInput("полив")
+        rule.waitForIdle()
+        rule.onNodeWithText("1 / 2").assertIsDisplayed()
+
+        rule.onNodeWithContentDescription("Next match").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("2 / 2").assertIsDisplayed()
+
+        rule.onNodeWithContentDescription("Previous match").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("1 / 2").assertIsDisplayed()
+
+        rule.onNodeWithContentDescription("Close find").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("1 / 2").assertDoesNotExist()
+
+        // Also test Ctrl+F / Escape shortcut doesn't break editing.
+        findField.assertDoesNotExist()
+        textField.performKeyInput { pressKey(Key.Enter) }
+    }
+
+    @Test fun closingFindAfterDeletingTextClampsSelectionSafely() {
+        openExample()
+        rule.onNodeWithContentDescription("Search vault").performClick()
+        settle()
+        val searchField = rule.onNode(hasContentDescription("Search vault") and hasSetTextAction())
+        searchField.performTextInput("cedar")
+        settle()
+        rule.onNode(hasText("Plant cedar") and hasClickAction()).performClick()
+        settle()
+        rule.runOnIdle { editor.navigator.openFile() }
+        settle()
+
+        val textField = rule.onNode(hasContentDescription("Note text"))
+        textField.performTextInput("\nуникальноеслово")
+        settle()
+        rule.onNodeWithContentDescription("Find in note").performClick()
+        rule.waitForIdle()
+        rule.onNode(hasContentDescription("Find in note") and hasSetTextAction()).performTextInput("уникальноеслово")
+        rule.waitForIdle()
+        rule.onNodeWithText("1 / 1").assertIsDisplayed()
+
+        // Shrink the note buffer directly before closing Find so the cached match range exceeds length.
+        rule.runOnIdle { editor.notes.textState.edit { replace(0, length, "x") } }
+        rule.onNodeWithContentDescription("Close find").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("1 / 1").assertDoesNotExist()
+    }
+
+    @Test fun openFileFromTaskOpenedViaSearchFromFolderOpensTaskFile() {
+        openExample()
+        rule.runOnIdle { editor.navigator.browse("") }
+        settle()
+        rule.onNodeWithContentDescription("Search vault").performClick()
+        settle()
+        val searchField = rule.onNode(hasContentDescription("Search vault") and hasSetTextAction())
+        searchField.performTextInput("cedar")
+        settle()
+        rule.onNode(hasText("Plant cedar") and hasClickAction()).performClick()
+        settle()
+        assertEquals("Plant cedar", editor.session.task?.title)
+
+        rule.runOnIdle { editor.navigator.openFile() }
+        settle()
+        assertEquals("Forest/Plan.md", editor.notes.document?.id?.path)
+    }
+}

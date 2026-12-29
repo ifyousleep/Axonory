@@ -56,6 +56,12 @@ interface StampedFiles {
     fun remember(data: String)
 }
 
+/** Derived full-text search index kept on this device only. May be lost or ignored at any time. */
+interface SearchFiles {
+    fun recallSearch(): String?
+    fun rememberSearch(data: String)
+}
+
 /** Storage that finds out whether files are there without reading them. */
 interface ListedFiles {
     /** Those of these names that certainly have no file. One that cannot be looked at is not among them. */
@@ -99,6 +105,9 @@ object VaultFolder {
 
     /** The file with StampedFiles.remember, beside the drafts on the device. */
     const val COPY = "notes.cache"
+
+    /** Derived full-text search index, stored beside the note drafts on the device. */
+    const val SEARCH = "search.cache"
 
     /** Unsent capture text for this vault, stored beside the note drafts on the device. */
     const val THOUGHT_DRAFT = "thought.draft"

@@ -104,6 +104,12 @@ struct Shell: View {
             vaultWindow?.isDocumentEdited = !editor.writer.clean  // the dot in the red button
         }
         .sheet(item: editor.forms.bind(\.form)) { CreateSheet(editor: editor, shown: $0) }
+        .sheet(
+            isPresented: Binding(
+                get: { editor.search.isOpen },
+                set: { if !$0 { editor.search.close() } }
+            )
+        ) { QuickSwitcher(editor: editor) }
         .modifier(DeletionDialogs(editor: editor))
         .modifier(DiscardDialog(editor: editor))
         .alert("Vault Info", isPresented: $details) {

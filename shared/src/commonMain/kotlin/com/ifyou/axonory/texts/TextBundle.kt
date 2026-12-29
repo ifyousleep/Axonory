@@ -5,6 +5,7 @@ import com.ifyou.axonory.knowledge.Issue
 import com.ifyou.axonory.knowledge.TitleFlaw
 import com.ifyou.axonory.notes.OpenNotice
 import com.ifyou.axonory.notes.SaveReply
+import com.ifyou.axonory.search.SearchKind
 import com.ifyou.axonory.vault.Reason
 import com.ifyou.axonory.views.LinkState
 import kotlin.concurrent.Volatile
@@ -83,6 +84,10 @@ internal interface TextBundle {
     fun obstacleOtherSpelling(path: String): String
     fun titleFlaw(flaw: TitleFlaw): String
     fun pathFlaw(flaw: PathFlaw): String
+    fun searchPartialHint(indexed: Int, total: Int): String
+    fun searchStale(path: String): String
+    fun searchResultCount(shown: Int, total: Int): String
+    fun searchKindLabel(kind: SearchKind): String
 }
 
 internal object EnglishTextBundle : TextBundle {
@@ -301,6 +306,21 @@ internal object EnglishTextBundle : TextBundle {
         PathFlaw.SEPARATOR -> "Filename cannot contain / or \\"
         PathFlaw.ONLY_CASE -> "Cannot change only letter case in this folder. Choose a different name."
         PathFlaw.TAKEN -> "This path is already taken. Change the filename."
+    }
+
+    override fun searchPartialHint(indexed: Int, total: Int) =
+        "Indexing note text in background ($indexed of $total). Titles and properties are ready."
+
+    override fun searchStale(path: String) = "“$path” was moved or deleted. Results refreshed."
+
+    override fun searchResultCount(shown: Int, total: Int) =
+        if (total > shown) "Showing $shown of $total" else count(total, "result", "results")
+
+    override fun searchKindLabel(kind: SearchKind) = when (kind) {
+        SearchKind.PROJECT -> "Project"
+        SearchKind.TASK -> "Task"
+        SearchKind.NOTE -> "Note"
+        SearchKind.INBOX -> "Inbox"
     }
 }
 
@@ -531,6 +551,21 @@ internal object RussianTextBundle : TextBundle {
         PathFlaw.SEPARATOR -> "Имя файла не должно содержать / или \\"
         PathFlaw.ONLY_CASE -> "Нельзя менять только регистр в этой папке. Выберите другое имя."
         PathFlaw.TAKEN -> "Путь уже занят. Измените имя файла."
+    }
+
+    override fun searchPartialHint(indexed: Int, total: Int) =
+        "Текст заметок индексируется в фоне ($indexed из $total). Названия и свойства уже доступны."
+
+    override fun searchStale(path: String) = "«$path» перемещён или удалён. Результаты обновлены."
+
+    override fun searchResultCount(shown: Int, total: Int) =
+        if (total > shown) "Показано $shown из $total" else pluralRu(total, "результат", "результата", "результатов")
+
+    override fun searchKindLabel(kind: SearchKind) = when (kind) {
+        SearchKind.PROJECT -> "Проект"
+        SearchKind.TASK -> "Задача"
+        SearchKind.NOTE -> "Заметка"
+        SearchKind.INBOX -> "Inbox"
     }
 }
 

@@ -14,10 +14,10 @@ androidApp, macosApp ──► :shared ──► :core:data ──────�
 | Module | Responsibilities | Depends on |
 | --- | --- | --- |
 | `:core:domain` | `DocumentId`, `Version`, `Paths`, `Status`, `Problem`, `KnowledgeNote`, `KnowledgeIndex`, `LinkIndex`, `TaskStatus`, `Priority`, title and filename rules, Unicode NFC normalization | — |
-| `:core:application` | Commands, `Workspace`, `BoardController`, `Backlog`, `SavedView`, `CardRules`, ports `NoteStore`, `Notes`, `Document`, `@RunsCommands` guard | `:core:domain` |
+| `:core:application` | Commands, `Workspace`, `BoardController` (including `search`, `indexSearch`, `verify`), `Backlog`, `SavedView`, `CardRules`, ports `NoteStore`, `Notes`, `Document`, `@RunsCommands` guard | `:core:domain` |
 | `:feature:editor` | `EditorState` transitions and `EditorWrites` revision tracking | `:core:application` |
 | `:feature:inbox` | `InboxStore`: capture state, intents, labels, receiver selection and triage validation. Reaches the window only through the `FeatureWindow` port | `:core:presentation` |
-| `:core:presentation` | The window and its unidirectional stores (`WindowStore`, `CardStore`, `FormStore`, `TrashStore`, `DraftStore`), `FeatureWindow` port, `ProjectShade` (`projectShade`, `projectInitial`), and read-only `Markdown` (`markdown`, `MarkdownBlock`, `MarkdownRun`), whose links come from `textLinks` of `:core:application`. MVIKotlin stays encapsulated inside this module | `:core:application` |
+| `:core:presentation` | The window and its unidirectional stores (`WindowStore`, `CardStore`, `FormStore`, `TrashStore`, `DraftStore`, `SearchStore`), `FeatureWindow` port, `ProjectShade` (`projectShade`, `projectInitial`), and read-only `Markdown` (`markdown`, `MarkdownBlock`, `MarkdownRun`), whose links come from `textLinks` of `:core:application`. MVIKotlin stays encapsulated inside this module | `:core:application` |
 | `:core:data` | `WorkingVault`, SBV registry, Markdown/YAML frontmatter parser and patcher, SB1/SB2 draft recovery, import/export, sample vault generator | `:core:application`, `:core:domain` |
 | `:shared` | Aggregates core layers and features, exports `VaultCore.framework` for Swift, holds localized string mappings | core and feature modules |
 | `:core:contract` | Test-only contracts (`StoreContract`, `WriterContract`, `MemoryStore`, `VaultBenchmark`) | `:core:application`, `:shared` |
@@ -49,6 +49,7 @@ Inside `:core:data`, `WorkingVault` coordinates focused internal components shar
 - `Trash` — soft-delete, restore, and permanent purge.
 - `Transfer` — vault initialization, import, and export.
 - `Readings` & `Scanner` & `Catalog` — cached metadata, incremental/full scans, folder listings.
+- `SearchCache` — incremental, recoverable device-local full-text inverted index (`search.cache`, format `SBS2`, length-prefixed with SHA-256 verification) backed by `WorkingFiles.SearchFiles`, with bounded body LRU cache and compaction.
 
 ## Unidirectional Presentation Flow
 
@@ -77,6 +78,7 @@ Screen ──► Controller ──► Intent ──► Steps ──► Queue (dr
 | `FormStore` | Creating tasks, projects, notes, and moving/renaming files |
 | `TrashStore` | Deletion confirmation prompts, soft-delete, restore, and purge |
 | `DraftStore` | Saving or discarding the unsaved text behind a card, with a confirmation prompt |
+| `SearchStore` | Global search and quick-switcher state, generation-based cancellation, context memory, demo search, kind/project/open-only filters, sorting, and stale-result re-verification on open |
 
 ### Key Guarantees
 
@@ -128,7 +130,7 @@ The macOS SwiftPM package follows standard `Sources/Axonory` and `Tests/AxonoryT
 | `Keeping` | Preserving user-entered text, drafts, and unknown YAML fields, comments, BOM, and line endings across saves, errors, and conflicts. |
 | `Ledger` | Write-ahead registry coordinator in `:core:data` enforcing row rules and the intent → file publish → commit protocol. |
 | `Settlement` | Recovery step run by `Ledger` on vault reopen to finish or roll back any interrupted write-ahead operation. |
-| `SBV / SB1 / SB2` | On-disk format headers: `SBV3` identifies the vault registry/log format; `SB1`/`SB2` identify draft checkpoint headers (rendered text vs. raw source with byte lengths). |
+| `SBV / SB1 / SB2 / SBS2` | On-disk format headers: `SBV3` identifies the vault registry/log format; `SB1`/`SB2` identify draft checkpoint headers (rendered text vs. raw source with byte lengths); `SBS2` identifies the device-local length-prefixed SHA-256 full-text search index (`search.cache`). |
 
 See [ADR 0005](adr/0005-knowledge-contracts.md) for identity, links, properties, derived indexes, saved views and attachments.
 

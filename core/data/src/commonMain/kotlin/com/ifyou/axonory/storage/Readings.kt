@@ -19,6 +19,7 @@ internal fun KnowledgeNote.at(row: Entry, vault: String) = row.version(vault).le
 /** Descriptions of notes, kept as long as their files stay the same. */
 internal class Readings(private val files: RowFiles) {
     private val known = mutableMapOf<String, Known>()
+    internal val search = SearchCache(files)
     private var recalled = false
 
     /** Notes whose descriptions the copy on the device does not have yet. */
@@ -61,6 +62,7 @@ internal class Readings(private val files: RowFiles) {
                 // The stamp is older than the reading, so a change in between shows itself the next time.
                 val next = Known(files.digest(text), stamps[files.name(row)], describe(row.version(files.identity), text))
                 known[row.id] = next
+                search.record(row.id, next.hash, text)
                 fresh += row.id
                 result[row.id] = Reading(next.hash, next.note)
             }
@@ -96,6 +98,7 @@ internal class Readings(private val files: RowFiles) {
     /** A text that was just written and compared. */
     fun remember(row: Entry, text: String) {
         known[row.id] = Known(row.hash, null, describe(row.version(files.identity), text))
+        search.record(row.id, row.hash, text)
         fresh += row.id
     }
 
@@ -110,6 +113,7 @@ internal class Readings(private val files: RowFiles) {
         remind()
         val removed = known.remove(id) != null
         fresh.remove(id)
+        search.evict(id)
         val device = files.stamped ?: return
         if (removed || runCatching { device.recall() }.getOrNull() != null) writeCache(device)
     }
@@ -137,6 +141,7 @@ internal class Readings(private val files: RowFiles) {
 
     /** The whole copy is written at once, so a few changed notes wait: reading them again costs less. */
     fun trim(index: Index) {
+        search.trim(index)
         val rows = index.entries.filter { it.kind == "md" || it.kind == DELETED }
         val evicted = known.keys.retainAll(rows.mapTo(HashSet()) { it.id })
         val device = files.stamped ?: return

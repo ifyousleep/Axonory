@@ -2,6 +2,7 @@ package com.ifyou.axonory.storage
 
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.notes.VaultResult
+import com.ifyou.axonory.search.BodyMatches
 import com.ifyou.axonory.vault.Problem
 import com.ifyou.axonory.vault.Reason
 import com.ifyou.axonory.vault.Status
@@ -98,6 +99,25 @@ internal class Scanner(private val files: RowFiles, private val ledger: Ledger, 
         val drafted = readings.drafts()
         ledger.current().entries.filter { it.kind == "md" && drafted(it) }.mapTo(HashSet()) { it.id }
     }.getOrNull()
+
+    fun matchBodies(terms: List<String>, partial: Map<String, List<String>>): BodyMatches {
+        val rows = shown?.rows?.values?.toList()
+            ?: runCatching { ledger.current().entries.filter { it.kind == "md" } }.getOrElse {
+                return BodyMatches(emptySet(), 0, 0)
+            }
+        return readings.search.match(rows, terms, partial)
+    }
+
+    fun bodySnippets(noteIds: List<String>, terms: List<String>, phrase: String): Map<String, String> {
+        val rows = shown?.rows?.values?.toList()
+            ?: runCatching { ledger.current().entries.filter { it.kind == "md" } }.getOrNull() ?: return emptyMap()
+        return readings.search.snippets(rows, noteIds, terms, phrase)
+    }
+
+    fun indexBodies(watch: ((Int, Int) -> Boolean)?): Boolean {
+        val rows = runCatching { ledger.current().entries.filter { it.kind == "md" } }.getOrNull() ?: return false
+        return readings.search.indexMissing(rows, watch)
+    }
 
     /** The registry tells what has changed since then, so nothing else is looked at. */
     fun update(visit: (KnowledgeNote) -> Unit, gone: (String) -> Unit): VaultResult = attempt {

@@ -47,7 +47,7 @@ struct FolderLink: Codable, Equatable {
 
 /// Notes under their own names in a folder of the user, the registry and previous versions in .axonory beside them.
 /// Drafts are private to this Mac: they are written with every pause in typing and are not confirmed text.
-final class FolderFiles: NSObject, WorkingFiles, StampedFiles, ListedFiles, BatchFiles {
+final class FolderFiles: NSObject, WorkingFiles, StampedFiles, SearchFiles, ListedFiles, BatchFiles {
     let identity: String
     let visible = true
     private let root: Int32
@@ -249,6 +249,8 @@ final class FolderFiles: NSObject, WorkingFiles, StampedFiles, ListedFiles, Batc
     func drafts() throws -> [String] { try device.drafts() }
     func recall() -> String? { device.recall() }
     func remember(data: String) { device.remember(data: data) }
+    func recallSearch() -> String? { device.recallSearch() }
+    func rememberSearch(data: String) { device.rememberSearch(data: data) }
 
     func mkdir(path: String) throws -> Status {
         try note("/" + path) { shelf, name, _ in

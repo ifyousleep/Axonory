@@ -12,7 +12,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -28,14 +33,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -49,9 +57,12 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -153,6 +164,32 @@ internal fun NoteEditor(
     val trouble = status.trouble
     val manager = LocalFocusManager.current
     val root = remember { FocusRequester() }
+    val findFocus = remember { FocusRequester() }
+    var find by remember(note.session) { mutableStateOf(FindState()) }
+    LaunchedEffect(note.session, find.open) {
+        if (!find.open) return@LaunchedEffect
+        snapshotFlow { note.text.text.toString() }.collect { currentText ->
+            find = find.updated(currentText)
+        }
+    }
+    fun openFind() {
+        find = find.opened().updated(note.text.text.toString())
+    }
+    fun closeFind() {
+        val active = find.activeRange
+        if (active != null) {
+            note.text.edit {
+                val start = active.first.coerceIn(0, length)
+                val end = (active.last + 1).coerceIn(start, length)
+                selection = TextRange(start, end)
+            }
+        }
+        find = find.closed()
+        try {
+            root.requestFocus()
+        } catch (_: IllegalStateException) {
+        }
+    }
     var loss by rememberSaveable(note.session) { mutableStateOf<Loss?>(null) }
     loss?.let {
         val close = { loss = null }
@@ -166,6 +203,14 @@ internal fun NoteEditor(
         }
     }
     LaunchedEffect(note.session) { root.requestFocus() }
+    LaunchedEffect(find.open) {
+        if (find.open) {
+            try {
+                findFocus.requestFocus()
+            } catch (_: IllegalStateException) {
+            }
+        }
+    }
     LaunchedEffect(trouble, status.leaving) {
         if (status.leaving || trouble == Trouble.CONFLICT || trouble == Trouble.SAVE) root.requestFocus()
     }
@@ -175,6 +220,29 @@ internal fun NoteEditor(
             when {
                 it.key == Key.S && it.isCtrlPressed -> {
                     if (down) notes.save()
+                    true
+                }
+
+                it.key == Key.F && it.isCtrlPressed -> {
+                    if (down) {
+                        openFind()
+                        try {
+                            findFocus.requestFocus()
+                        } catch (_: IllegalStateException) {
+                        }
+                    }
+                    true
+                }
+
+                ((it.key == Key.G && it.isCtrlPressed) || it.key == Key.F3) && find.open -> {
+                    if (down) {
+                        find = if (it.isShiftPressed) find.previous() else find.next()
+                    }
+                    true
+                }
+
+                it.key == Key.Escape && find.open -> {
+                    if (down) closeFind()
                     true
                 }
 
@@ -233,7 +301,25 @@ internal fun NoteEditor(
                     NoteLine(status, doc.id.path, compact)
                 }
                 if (!large || compact) save()
-                if (doc.version != null) NoteMenu(notes, doc, enabled, actions) { loss = Loss.EDIT }
+                IconButton(::openFind, enabled = enabled) {
+                    Icon(
+                        painterResource(R.drawable.search),
+                        stringResource(R.string.editor_find_in_note),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (doc.version != null) NoteMenu(notes, doc, enabled, actions, onFind = ::openFind) { loss = Loss.EDIT }
+            }
+            if (find.open) {
+                InNoteFindBar(
+                    find = find,
+                    enabled = enabled,
+                    focus = findFocus,
+                    onQuery = { q -> find = find.updated(note.text.text.toString(), q) },
+                    onPrev = { find = find.previous() },
+                    onNext = { find = find.next() },
+                    onClose = ::closeFind,
+                )
             }
             if (compact && trouble != null) {
                 Row(Modifier.padding(start = Space.l), verticalAlignment = Alignment.CenterVertically) {
@@ -262,7 +348,7 @@ internal fun NoteEditor(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            NoteTextArea(notes, note, writable, Modifier.weight(1f), bottomInset = compact || trouble != null || !writable)
+            NoteTextArea(notes, note, writable, Modifier.weight(1f), bottomInset = compact || trouble != null || !writable, find = find)
             if (!compact && trouble == null && writable) {
                 MarkdownToolbar(
                     onAction = { action ->
@@ -302,6 +388,96 @@ private fun NoteLine(status: NoteStatus, path: String, compact: Boolean) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+    }
+}
+
+@Composable
+private fun InNoteFindBar(
+    find: FindState,
+    enabled: Boolean,
+    focus: FocusRequester,
+    onQuery: (String) -> Unit,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val findCd = stringResource(R.string.editor_find_in_note)
+    val fieldState = rememberTextFieldState(initialText = find.query)
+    var lastTyped by remember { mutableStateOf(find.query) }
+    val latestQuery by rememberUpdatedState(find.query)
+    val latestOnQuery by rememberUpdatedState(onQuery)
+    val latestOnNext by rememberUpdatedState(onNext)
+    LaunchedEffect(find.query) {
+        if (find.query != lastTyped && fieldState.text.toString() != find.query) {
+            lastTyped = find.query
+            fieldState.setTextAndPlaceCursorAtEnd(find.query)
+        }
+    }
+    LaunchedEffect(fieldState) {
+        snapshotFlow { fieldState.text.toString() }.collect { text ->
+            if (text != latestQuery) {
+                lastTyped = text
+                latestOnQuery(text)
+            }
+        }
+    }
+    val countText = if (find.query.isEmpty()) {
+        ""
+    } else if (find.matches.isEmpty()) {
+        stringResource(R.string.editor_find_count, 0, 0)
+    } else {
+        stringResource(R.string.editor_find_count, find.current + 1, find.matches.size)
+    }
+    Surface(
+        Modifier.fillMaxWidth().padding(horizontal = Space.m, vertical = Space.xs),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = Space.m, end = Space.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.xs),
+        ) {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                if (find.query.isEmpty()) {
+                    Text(
+                        stringResource(R.string.editor_find_placeholder),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                BasicTextField(
+                    state = fieldState,
+                    enabled = enabled,
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = findCd },
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    onKeyboardAction = { latestOnNext() },
+                )
+            }
+            if (countText.isNotEmpty()) {
+                Text(
+                    countText,
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+            IconButton(onPrev, enabled = enabled && find.matches.isNotEmpty()) {
+                Icon(painterResource(R.drawable.up), stringResource(R.string.editor_find_prev_cd))
+            }
+            IconButton(onNext, enabled = enabled && find.matches.isNotEmpty()) {
+                Icon(painterResource(R.drawable.down), stringResource(R.string.editor_find_next_cd))
+            }
+            IconButton(onClose, enabled = enabled) {
+                Icon(painterResource(R.drawable.close), stringResource(R.string.editor_find_close_cd))
+            }
         }
     }
 }

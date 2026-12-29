@@ -2,6 +2,7 @@ package com.ifyou.axonory.storage
 
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.notes.VaultResult
+import com.ifyou.axonory.search.BodyMatches
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.workflow.NewNote
@@ -146,6 +147,13 @@ internal class MarkdownStore(
     override fun thoughtDraft(): ThoughtDraft? = revisions.thoughtDraft()
 
     override fun keepThoughtDraft(draft: ThoughtDraft?): Boolean = revisions.keepThoughtDraft(draft)
+
+    override fun matchBodies(terms: List<String>, partial: Map<String, List<String>>): BodyMatches = scanner.matchBodies(terms, partial)
+
+    override fun bodySnippets(noteIds: List<String>, terms: List<String>, phrase: String): Map<String, String> =
+        scanner.bodySnippets(noteIds, terms, phrase)
+
+    override fun indexBodies(watch: ((done: Int, total: Int) -> Boolean)?): Boolean = scanner.indexBodies(watch)
 
     private fun VaultResult.scan() = Scan(status, problem, skipped)
     private fun VaultResult.written(text: String? = null): Written {

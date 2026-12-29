@@ -102,7 +102,7 @@ class PrivateFilesTest {
         assertEquals("два", vault.restore(control.trash().items!!.single().version).checked().document!!.body)
         vault.delete(vault.read("a.md").document!!.version!!).checked()
         vault.purge(control.trash().items!!.single().version).checked()
-        assertEquals(listOf("index", "log"), root.list()!!.sorted() - "notes.cache")
+        assertEquals(listOf("index", "log"), root.list()!!.sorted() - "notes.cache" - "search.cache")
         for (name in listOf("index", "log")) assertThrows(IllegalArgumentException::class.java) { PrivateFiles(root).put(name, "", null) }
     }
 
@@ -138,6 +138,8 @@ class PrivateFilesTest {
         refused { disk.fetch("a.md") }
         refused { disk.remember("x") }
         refused { disk.recall() }
+        refused { disk.rememberSearch("x") }
+        refused { disk.recallSearch() }
         refused { disk.drafts() }
         assertEquals(emptyMap<String, String>(), disk.stamps(listOf("a.md")))
         assertEquals(listOf("a.md"), outside.list()!!.toList())

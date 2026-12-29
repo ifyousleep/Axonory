@@ -16,6 +16,8 @@ internal data class MarkdownHighlightPalette(
     val codeBackground: Color,
     val link: Color,
     val frontmatter: Color,
+    val matchBackground: Color = link.copy(alpha = 0.25f),
+    val activeMatchBackground: Color = accent.copy(alpha = 0.45f),
 )
 
 internal data class MarkdownSpan(val style: SpanStyle, val start: Int, val end: Int)
@@ -133,8 +135,12 @@ internal class MarkdownHighlighter(private val palette: MarkdownHighlightPalette
 }
 
 /** Shows the syntax in the field. The caret and a redrawn screen find the spans ready. */
-internal class MarkdownOutputTransformation(palette: MarkdownHighlightPalette) : OutputTransformation {
-    private val highlighter = MarkdownHighlighter(palette)
+internal class MarkdownOutputTransformation(
+    private val palette: MarkdownHighlightPalette,
+    private val highlighter: MarkdownHighlighter = MarkdownHighlighter(palette),
+    private val findMatches: List<IntRange> = emptyList(),
+    private val activeMatch: IntRange? = null,
+) : OutputTransformation {
     private var lastText: String? = null
     private var lastSpans: List<MarkdownSpan> = emptyList()
 
@@ -149,6 +155,13 @@ internal class MarkdownOutputTransformation(palette: MarkdownHighlightPalette) :
     override fun TextFieldBuffer.transformOutput() {
         for (span in spansFor(asCharSequence().toString())) {
             if (span.start < span.end && span.end <= length) addStyle(span.style, span.start, span.end)
+        }
+        for (range in findMatches) {
+            val end = range.last + 1
+            if (range.first >= 0 && range.first < end && end <= length) {
+                val color = if (range == activeMatch) palette.activeMatchBackground else palette.matchBackground
+                addStyle(SpanStyle(background = color), range.first, end)
+            }
         }
     }
 }

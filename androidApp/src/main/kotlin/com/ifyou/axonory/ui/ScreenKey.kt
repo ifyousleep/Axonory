@@ -18,6 +18,8 @@ internal sealed interface ScreenKey : NavKey {
 
     @Serializable data object Trash : ScreenKey
 
+    @Serializable data object Search : ScreenKey
+
     @Serializable data class Form(val kind: String) : ScreenKey
 
     @Serializable data object Capture : ScreenKey

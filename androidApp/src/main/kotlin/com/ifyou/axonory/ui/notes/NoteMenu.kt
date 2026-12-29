@@ -23,7 +23,14 @@ import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.notes.Document
 
 @Composable
-internal fun NoteMenu(notes: NoteController, doc: Document, enabled: Boolean, actions: NoteActions, discard: () -> Unit) {
+internal fun NoteMenu(
+    notes: NoteController,
+    doc: Document,
+    enabled: Boolean,
+    actions: NoteActions,
+    onFind: () -> Unit = {},
+    discard: () -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     val clean = enabled && notes.status.phase == Phase.SAVED && notes.status.trouble == null
     Box {
@@ -36,6 +43,7 @@ internal fun NoteMenu(notes: NoteController, doc: Document, enabled: Boolean, ac
                 open = false
                 action()
             }, enabled = active)
+            entry(stringResource(R.string.editor_find_in_note), enabled, onFind)
             if (notes.status.phase != Phase.SAVED && !notes.status.conflict) {
                 entry(stringResource(R.string.unsaved_discard_ellipsis), enabled, discard)
             }
