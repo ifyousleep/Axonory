@@ -1,0 +1,147 @@
+package com.ifyou.axonory.presentation
+
+import com.ifyou.axonory.presentation.MarkdownMarkKind.BULLET
+import com.ifyou.axonory.presentation.MarkdownMarkKind.CHECK
+import com.ifyou.axonory.presentation.MarkdownMarkKind.CODE
+import com.ifyou.axonory.presentation.MarkdownMarkKind.CODE_BLOCK
+import com.ifyou.axonory.presentation.MarkdownMarkKind.EMPHASIS
+import com.ifyou.axonory.presentation.MarkdownMarkKind.HEADING
+import com.ifyou.axonory.presentation.MarkdownMarkKind.LINK
+import com.ifyou.axonory.presentation.MarkdownMarkKind.NUMBER
+import com.ifyou.axonory.presentation.MarkdownMarkKind.QUOTE
+import com.ifyou.axonory.presentation.MarkdownMarkKind.RULE
+import com.ifyou.axonory.presentation.MarkdownMarkKind.SIGN
+import com.ifyou.axonory.presentation.MarkdownMarkKind.STRONG
+import com.ifyou.axonory.presentation.MarkdownMarkKind.STRUCK
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.measureTime
+
+class MarkdownMarksTest {
+    private fun marks(text: String) = markdownMarks(text).map { it.kind to text.substring(it.start, it.end) }
+
+    @Test fun blocksShowTheirSigns() {
+        assertEquals(listOf(HEADING to "## Кедр ##", SIGN to "## ", SIGN to " ##"), marks("## Кедр ##"))
+        assertEquals(listOf(2, 0, 0), markdownMarks("## Кедр ##").map { it.level })
+        assertEquals(listOf(QUOTE to "> а", SIGN to "> ", QUOTE to ">б", SIGN to ">"), marks("> а\r\n  >б\r\n"))
+        assertEquals(listOf(RULE to "* * *"), marks("  * * * \n"))
+        assertEquals(listOf(BULLET to "-", NUMBER to "12.", BULLET to "+"), marks("- а\n  12. б\n+ в"))
+    }
+
+    @Test fun checksKnowTheirBrackets() {
+        val text = "- [ ] а\n\t* [x] б\n- [X]\n1. [x] в"
+        assertEquals(listOf("[ ]", "[x]", "[X]"), marks(text).filter { it.first == CHECK }.map { it.second })
+        assertEquals(listOf(false, true, true), markdownMarks(text).filter { it.kind == CHECK }.map { it.done })
+    }
+
+    @Test fun codeIsMarkedLineByLine() {
+        assertEquals(
+            listOf(
+                CODE_BLOCK to "```kotlin", SIGN to "```kotlin", CODE_BLOCK to "**a** [[б]]", CODE_BLOCK to "# в", CODE_BLOCK to "```",
+                SIGN to "```", STRONG to "**г**", SIGN to "**", SIGN to "**",
+            ),
+            marks("```kotlin\n**a** [[б]]\n\n# в\n```\n**г**"),
+        )
+        assertEquals(listOf(CODE_BLOCK to "~~~", SIGN to "~~~", CODE_BLOCK to "а"), marks("~~~\nа"))
+    }
+
+    @Test fun signsNest() {
+        assertEquals(
+            listOf(
+                STRONG to "**b *c***", SIGN to "**", EMPHASIS to "*c*", SIGN to "*", SIGN to "*", SIGN to "**",
+                STRUCK to "~~d~~", SIGN to "~~", SIGN to "~~", CODE to "`` *e* ``", SIGN to "`` ", SIGN to " ``", SIGN to "\\",
+            ),
+            marks("a **b *c*** ~~d~~ `` *e* `` \\*"),
+        )
+        for (text in listOf("2 * 3 * 4", "snake_case_name", "**open", "[ ] x", "#tag", "[а] (б)", "[[а]")) {
+            assertEquals(emptyList(), marks(text), text)
+        }
+    }
+
+    @Test fun linksStepBackBehindTheirNames() {
+        assertEquals(listOf(LINK to "[[Лес|там]]", SIGN to "[[Лес|", SIGN to "]]"), marks("я [[Лес|там]]"))
+        assertEquals(listOf(LINK to "![я](а.png)", SIGN to "![", SIGN to "](а.png)"), marks("![я](а.png)"))
+        assertEquals(
+            listOf(LINK to "[**я**](https://a.b)", SIGN to "[", STRONG to "**я**", SIGN to "**", SIGN to "**", SIGN to "](https://a.b)"),
+            marks("[**я**](https://a.b)"),
+        )
+    }
+
+    /** The signs of the quote in between belong to the quote. */
+    @Test fun nothingLeavesItsLine() {
+        assertEquals(
+            listOf(
+                QUOTE to "> **а",
+                SIGN to "> ",
+                STRONG to "**а",
+                SIGN to "**",
+                QUOTE to "> б** в",
+                SIGN to "> ",
+                STRONG to "б**",
+                SIGN to "**",
+            ),
+            marks("> **а\r\n> б** в"),
+        )
+    }
+
+    @Test fun quoteGoesOnWithoutItsSign() {
+        assertEquals(listOf(QUOTE to "> а", SIGN to "> ", QUOTE to "б"), marks("> а\n  б\n\nв"))
+    }
+
+    /** Only a line feed ends a line. Other separators belong to the text and move nothing. */
+    @Test fun otherSeparatorsMoveNothing() {
+        for (end in listOf("\u2028", "\u2029", "\u0085", "\r\r\n", "\u2028б")) {
+            assertEquals("[x]", marks("- [x] а$end").single { it.first == CHECK }.second)
+            for (line in listOf("## **а**", "> **а**", "- **а**", "1. **а**")) {
+                val found = marks(line + end)
+                assertEquals(listOf("**а**"), found.filter { it.first == STRONG }.map { it.second }, line)
+                assertEquals(listOf("**", "**"), found.filter { it.first == SIGN && '*' in it.second }.map { it.second }, line)
+            }
+        }
+    }
+
+    @Test fun headerHasNoMarks() {
+        val header = "---\ntitle: \"[[а]]\"\n---\n"
+        val text = "$header# б [[в]]"
+        val body = markdownMarks(text.substring(header.length))
+        val moved = body.map { it.copy(start = it.start + header.length, end = it.end + header.length) }
+        assertEquals(moved, markdownMarks(text, header.length))
+    }
+
+    /** Without its signs the source says the same as the page, whatever was typed. */
+    @Test fun marksAgreeWithThePage() {
+        val random = Random(20261229)
+        val pieces = listOf(
+            "\n", "\r\n", "\n\n", "# ", " ##", "- ", "- [x] ", "1. ", "> ", "***\n", "```\n", "`", "``", "**", "*", "_", "~~", "[[", "]]",
+            "|", "[", "](", ")", "!", "\\", "\t", " ", "    ", "слово", "a", "😀", "и\u0306",
+        )
+        val omitted = setOf(SIGN, BULLET, NUMBER, CHECK, RULE)
+        repeat(20_000) {
+            val text = (0..random.nextInt(24)).joinToString("") { pieces.random(random) }
+            val marks = markdownMarks(text)
+            val kept = text.toCharArray()
+            for (mark in marks) {
+                assertTrue(mark.start < mark.end && '\n' !in text.substring(mark.start, mark.end), text)
+                if (mark.kind in omitted) kept.fill(' ', mark.start, mark.end)
+            }
+            val blocks = markdown(text)
+            assertEquals(blocks.joinToString("") { block -> block.text }.solid(), kept.concatToString().solid(), text)
+            // The page finds the brackets of a check by its number.
+            val checks = blocks.filter { block -> block.kind == MarkdownKind.CHECK }.map { block -> block.done }
+            assertEquals(checks, marks.filter { mark -> mark.kind == CHECK }.map { mark -> mark.done }, text)
+        }
+    }
+
+    private fun String.solid() = filterNot { it.isWhitespace() }
+
+    @Test fun marksScaleLinearly() {
+        for (pattern in listOf("**a ", "**a**\n", "[a](b) ", "> *a\n", "\\*", "- [ ] a `b`\n", "~~a\n", "*_")) {
+            val source = pattern.repeat(64 * 1024 / pattern.length)
+            val elapsed = measureTime { markdownMarks(source) }
+            assertTrue(elapsed < 500.milliseconds, "Pattern '$pattern' took $elapsed")
+        }
+    }
+}
