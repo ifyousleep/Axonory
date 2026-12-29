@@ -35,13 +35,50 @@ import VaultCore
     }
     // Let the card be laid out and attach to its native clip view.
     func settle() { RunLoop.main.run(until: Date().addingTimeInterval(0.4)) }
+    // Inspect the actual AppKit position, not just the value retained by the session.
+    // This fixture has one long scroll view: the task description, not the sidebar or the backlog.
+    func longClip(_ view: NSView) -> NSClipView? {
+        if let clip = view as? NSClipView, let document = clip.documentView,
+            document.frame.height > clip.bounds.height + 400
+        {
+            return clip
+        }
+        return view.subviews.lazy.compactMap(longClip).first
+    }
+    func cardClip() -> NSClipView {
+        guard let content = stage.contentView, let clip = longClip(content) else {
+            preconditionFailure("The long task card must have a native scroll view")
+        }
+        return clip
+    }
+    func constrained(_ offset: CGFloat, in clip: NSClipView) -> CGPoint {
+        var bounds = clip.bounds
+        bounds.origin.y = offset
+        return clip.constrainBoundsRect(bounds).origin
+    }
+    func bottom(_ clip: NSClipView) -> CGFloat {
+        constrained(clip.documentView!.frame.height + clip.bounds.height, in: clip).y
+    }
+    func scroll(to offset: CGFloat) {
+        let clip = cardClip()
+        clip.scroll(to: constrained(offset, in: clip))
+        clip.enclosingScrollView?.reflectScrolledClipView(clip)
+    }
     settle()
 
     // A heading further down comes into sight.
     precondition(editor.session.offset.offset == 0 && editor.session.depth == 0)
     follow("#Приёмка")
     spin { editor.session.landing == nil && editor.session.offset.offset > 200 }
-    let left = editor.session.offset.offset
+    settle()
+    precondition(abs(cardClip().bounds.minY - bottom(cardClip())) < 1, "The heading near the end is in sight")
+
+    // Check an interior point, where a temporary status inset cannot change the maximum into a clamped position.
+    // This still requires the exact native position when returning through the link trail.
+    let left: CGFloat = 600
+    scroll(to: left)
+    spin { abs(editor.session.offset.offset - left) < 1 }
+    precondition(abs(cardClip().bounds.minY - left) < 1)
 
     // Through two cards and back, each one where it was left.
     follow("Корни")
@@ -64,7 +101,29 @@ import VaultCore
     settle()
     precondition(editor.session.place == plan && editor.session.depth == 0)
     precondition(
-        abs(editor.session.offset.offset - left) < 1, "Return to the same part of the card: \(editor.session.offset.offset), \(left)")
+        abs(editor.session.offset.offset - left) < 1 && abs(cardClip().bounds.minY - left) < 1,
+        "Return to the same part of the card: \(cardClip().bounds.minY), \(left)")
+
+    // A heading at the very end is limited by the actual viewport. If that viewport gets taller while the
+    // card is away (for example when the status inset disappears), the old absolute offset may be impossible.
+    // Make the change deterministic rather than relying on how fast the CI machine lays out a status message.
+    stage.setContentSize(NSSize(width: 1100, height: 496))
+    settle()
+    follow("#Приёмка")
+    spin { editor.session.landing == nil && editor.session.offset.offset > 200 }
+    settle()
+    let lower = cardClip().bounds.minY
+    precondition(abs(lower - bottom(cardClip())) < 1)
+    follow("Корни")
+    stage.setContentSize(NSSize(width: 1100, height: 520))
+    settle()
+    editor.navigator.back()
+    rest(editor)
+    settle()
+    precondition(editor.session.place == plan && editor.session.depth == 0)
+    let limit = bottom(cardClip())
+    precondition(lower > limit, "The larger viewport must have a smaller maximum: \(lower), \(limit)")
+    precondition(abs(cardClip().bounds.minY - limit) < 1, "Return to the same end of the card: \(cardClip().bounds.minY), \(limit)")
 
     // Notes open their text in their own list.
     follow("Решения")
