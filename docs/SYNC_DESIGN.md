@@ -22,9 +22,11 @@ Axonory's planned synchronization engine lets users run a lightweight self-hoste
 | Git / Syncthing / WebDAV | Unaware of note IDs or YAML properties; renames and property edits produce text conflicts or duplicate files |
 | **Agreed-version comparison** | Builds directly on stable note IDs, monotonic revisions, and hashes; retries after drops are naturally idempotent |
 
-## On-Disk Format (`SBV4`)
+## Proposed On-Disk Format (`SBV4`)
 
-Registry rows extend the existing `index` and `log` files with two fields (existing `SBV3` vaults migrate seamlessly on first write):
+The active registry format is still `SBV3`. The following describes the planned migration, not an available feature.
+
+Registry rows would extend the existing `index` and `log` files with two fields (the planned migration would upgrade existing `SBV3` vaults on first write):
 
 - **`agreed`:** `-` (not on server yet), `=` (server matches current row), or the revision/kind/hash/path tuple last agreed with the server.
 - **`sent`:** revision currently in flight to the server, or `-`.

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- First launch now separates creating or opening a local vault, trying an isolated sample and importing a separate copy of a folder. The interface explains which notes survive uninstall and how to save a durable copy. Both platforms distinguish private vaults from user-selected folders.
+- Global vault search and quick switching on both platforms: title, path, properties, tags and body, type/project/open-only filters, sorting and recent/context ordering. Search uses a rebuildable device-local full-text index and never opens a stale result. Android also has find-in-note.
+- Project backlog filters on both platforms use the same shared rules for status, priority, counts and collapsed done groups.
+- Android: wider windows show a list and matching detail side by side, with a rail and compact list controls. Narrow windows retain single-pane navigation and Back behavior.
+- Project/task forms hide advanced path and file-name controls by default. New tasks may have no priority; the absent field is omitted from new Markdown files. Android focuses the title, announces the current vault and gives editor actions accessible labels and touch targets.
+- macOS completes draft and Inbox writes asynchronously before allowing the app to quit, without blocking the main thread. A refused write keeps the app and data available.
+- Android: returning from Files or Trash returns to the originating area; quick capture and its Back path preserve project context.
+
 - New look on both platforms: softer shapes, a plate with a letter and a colour for every project, and the progress of a project above its tasks. The status word stands only next to blocked tasks and tasks in progress.
 - Android: Inbox and Projects are switched in a floating bar within reach of a thumb, with the main action next to it. The appearance settings have a button of their own. Fields and choices are filled and have no borders, the icons are rounder, and the Markdown tools float above the text.
 - The description of a task is shown as formatted text on both platforms: headings, lists, checkboxes, quotes and code.
@@ -13,7 +21,7 @@
 - Android: a long note with many list items no longer holds up the lists for half a minute.
 - Triage says how many entries wait besides the open one and shows the future file name right under the title on Android.
 - Android: a task is closed, reopened and given another priority from the list, without opening its card. A notice takes the last change back, unless the file has changed since. A task with unsaved text says why it stays. The list keeps its place and the focus when a row moves to another group.
-- A priority can be taken away: "No priority" stands next to P1–P3 on both platforms. A comment beside it stays in the file, and the undo restores the line as it was.
+- A priority can be taken away: "No priority" stands next to P0–P3 on both platforms. A comment beside it stays in the file, and the undo restores the line as it was.
 - P0 is a priority of its own above P1 on both platforms: in the lists, the filter, the cards and the forms. Notes with `priority: P0` are no longer listed as unrecognized. No file is changed for that, and a word such as `urgent` stays unknown.
 - Inbox triage proposes a title from the first line of the thought and a file name from the title. The file name is shown when it needs attention or on request. The project that was opened last is proposed, and nothing is guessed when no project has been opened.
 - Triage can be undone from the notice about the filed entry. The entry returns to Inbox with its former text, properties, file name and place, and its form keeps what was entered. A file that has changed since, or a former name that is taken, stops the undo and nothing is changed. A project created during triage stays.

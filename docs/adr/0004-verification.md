@@ -8,9 +8,9 @@ Use the same script for local verification and both CI jobs. Each leaf module ne
 
 ## JVM coverage
 
-JaCoCo counts each module's own JVM tests. The initial limits round measured line coverage down to whole percentage points. A large module cannot compensate for a smaller one. Review changes to limits alongside changes in behavior and tests.
+JaCoCo counts each module's own JVM tests. The initial measurements below are historical, not current coverage results. The minimum column remains the enforced policy in `build-logic/src/main/kotlin/axonory.coverage.gradle.kts`; CI publishes each run’s actual reports. The initial limits round measured line coverage down to whole percentage points. A large module cannot compensate for a smaller one. Review changes to limits alongside changes in behavior and tests.
 
-| Module | Covered lines | Minimum |
+| Module | Initial covered lines (2026-12-26) | Minimum |
 | --- | ---: | ---: |
 | Domain | 220 / 221 | 99% |
 | Application | 511 / 614 | 83% |
@@ -31,7 +31,7 @@ The previews of the stateless pages are compared with pictures in the repository
 - The build fixes the language, country and time zone of the renderer. In a language with a decimal comma it misreads `strokeWidth="1.8"` and draws the lines of vector icons too thin.
 - There is no tolerance. That difference was up to 0.35% of the pixels, while an arrow that points the wrong way changes only 0.12%.
 - Only the macOS job compares them, because they are recorded on macOS. Other systems have not been tried.
-- The vault menu and the bottom sheets have no pictures. Behavior is covered by the screen tests on Robolectric.
+- Screenshot coverage is defined by the current previews and their reference images under `androidApp/src/screenshotTestDefaultDebug/reference`. Not every menu or transient sheet has a golden image; Robolectric screen tests cover behavior.
 
 ## Swift boundary
 
@@ -51,7 +51,7 @@ Run `./gradlew --continue :detekt :detektTyped` with the same JDK as the build. 
 | Source | Check |
 | --- | --- |
 | core/{domain,application,data,presentation,contract}, feature/{editor,inbox}, shared | `detektMainJvm` and `detektTestJvm` include common code and JVM implementations. Contract has test helpers in main and no test sources. |
-| androidApp, android/{designsystem,storage} | `detektDebug`, `detektDebugUnitTest`, `detektDebugAndroidTest`. The two libraries currently have no tests. Debug covers all current production Kotlin. Release packaging and lint still run. |
+| androidApp, android/{designsystem,storage} | `detektDebug`, `detektDebugUnitTest`, `detektDebugAndroidTest`. The two libraries have JVM unit tests (`ThemeTest`, `DemoFileTest`), run by `scripts/check.sh android` together with their lint tasks. Debug covers all current production Kotlin. Release packaging and lint still run. |
 | androidApp/src/screenshotTest | `detektDebugScreenshotTest` uses the real suite compiler's libraries, friend paths, JVM target, language/API options, opt-ins and free arguments. AGP exposes no nested variant for this suite and the stock source-set task found no files. The macOS job compares rendered images. |
 | macosArm64Main (Unicode.macos.kt) | Root `:detekt` checks syntax. Kotlin/Native compiles the Foundation implementation with warnings as errors and runs native tests. JVM type resolution cannot model Foundation or validate unused native imports. |
 | build-logic | Root `:detekt` checks the precompiled convention scripts. Gradle compiles them in its included build. Spotless checks Kotlin and Gradle scripts including settings and build files. There is no typed Detekt check of Kotlin DSL scripts. |

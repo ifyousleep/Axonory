@@ -143,9 +143,11 @@ The editor has a size of its own, chosen by the user. Android text grows with th
 5. Check light and dark, 200 % text, TalkBack or VoiceOver, the keyboard, and all states from the table.
 6. Add a new pair of text and fill to the contrast test, and the component to this page.
 
-## Screens
+## Screens and newer UI
 
-Taken from builds with a sample vault, in English, on 2026-12-28.
+Project backlog filters use status and priority choices, result count and Reset; the count includes matches in collapsed groups. Vault search has separate type/project/open-only filters and a sort choice. On a constrained window, controls should remain readable and wrap or move to another row rather than truncate individual letters. Android wide-window layouts use a rail and a list/detail pair. First launch distinguishes a persistent folder, opening an existing Axonory vault, an isolated sample and a separate imported copy. Advanced path/file-name controls remain hidden until needed.
+
+These screenshots illustrate the redesign in English with a sample vault on 2026-12-28; they are not an exhaustive catalog of the latest screens. The golden previews maintained under `androidApp/src/screenshotTestDefaultDebug/reference` are the regression snapshots. Refresh public marketing screenshots from a reviewed build on a sample vault when the visible UI changes.
 
 Android, light and dark: projects, backlog, card of a task, editor.
 
