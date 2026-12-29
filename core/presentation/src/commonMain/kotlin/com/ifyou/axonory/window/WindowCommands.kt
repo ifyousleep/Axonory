@@ -146,9 +146,10 @@ internal class WindowCommands(private val window: WindowSteps) {
                 Place(Route.Project(impact.targets.find { it.version == removing.target }?.project ?: impact.project))
             }
 
-            place.card == removing.version.noteId -> place.from?.takeIf { place.route != Route.Trash }?.list ?: window.now.without(place)
+            place.card == removing.version.noteId -> place.linked ?: place.from?.takeIf { place.route != Route.Trash }?.list
+                ?: window.now.without(place)
 
-            place.pick == Pick.Note(removing.version.address.path) -> place.list
+            place.pick == Pick.Note(removing.version.address.path) -> place.linked ?: place.list
 
             else -> place
         }

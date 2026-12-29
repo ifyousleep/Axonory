@@ -31,12 +31,30 @@ extension TaskStatus {
 }
 
 extension Priority {
-    static var all: [Priority] { [.high, .medium, .low] }
+    static var all: [Priority] { [.urgent, .high, .medium, .low] }
     var caption: String {
         switch self {
+        case .urgent: localized("Urgent")
         case .high: localized("High")
         case .medium: localized("Medium")
         default: localized("Low")
+        }
+    }
+    /// P0 has the colours of P1 the other way round, so the two differ at a glance and nothing looks like a failure.
+    fileprivate var letter: AnyShapeStyle {
+        switch self {
+        case .urgent: AnyShapeStyle(Color.attentionSoft)
+        case .high: AnyShapeStyle(Color.attention)
+        case .medium: AnyShapeStyle(Color.accentColor)
+        default: AnyShapeStyle(.secondary)
+        }
+    }
+    fileprivate var plate: AnyShapeStyle {
+        switch self {
+        case .urgent: AnyShapeStyle(Color.attention)
+        case .high: AnyShapeStyle(Color.attentionSoft)
+        case .medium: AnyShapeStyle(Color.accentColor.opacity(0.12))
+        default: AnyShapeStyle(.quaternary)
         }
     }
 }
@@ -129,26 +147,9 @@ struct TaskLine: View {
             if draft { DraftMark(chosen: selected) }
             if let priority = note.priority {
                 Text(priority.token).font(.caption.weight(.semibold))
-                    .foregroundStyle(
-                        selected
-                            ? AnyShapeStyle(.primary)
-                            : priority == .high
-                                ? AnyShapeStyle(Color.attention)
-                                : priority == .medium
-                                    ? AnyShapeStyle(Color.accentColor)
-                                    : AnyShapeStyle(.secondary)
-                    )
+                    .foregroundStyle(selected ? AnyShapeStyle(.primary) : priority.letter)
                     .padding(.horizontal, Space.s).padding(.vertical, 2)
-                    .background(
-                        selected
-                            ? AnyShapeStyle(.white.opacity(0.22))
-                            : priority == .high
-                                ? AnyShapeStyle(Color.attentionSoft)
-                                : priority == .medium
-                                    ? AnyShapeStyle(Color.accentColor.opacity(0.12))
-                                    : AnyShapeStyle(.quaternary),
-                        in: Capsule()
-                    )
+                    .background(selected ? AnyShapeStyle(.white.opacity(0.22)) : priority.plate, in: Capsule())
             }
         }
         .padding(.vertical, Space.row).contentShape(Rectangle())
@@ -418,65 +419,80 @@ struct ProjectNotes: View {
 struct TaskCard: View {
     let note: KnowledgeNote
     let editor: Editor
+    let offset: ScrollOffset
     var column: FocusState<Column?>.Binding
 
     private var id: String { note.version.noteId }
     private var details: Details? { editor.session.details.flatMap { $0.id == id ? $0 : nil } }
 
+    private var landing: Landing? { editor.session.landing.flatMap { $0.id == id ? $0 : nil } }
+
     var body: some View {
         let locked = details?.obstacle != nil
-        ScrollView {
-            VStack(alignment: .leading, spacing: Space.l) {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: Space.l) {
-                        title.lineLimit(2)
-                        Spacer(minLength: 0)
-                        toggle(locked)
+        ScrollViewReader { page in
+            ScrollView {
+                VStack(alignment: .leading, spacing: Space.l) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: Space.l) {
+                            title.lineLimit(2)
+                            Spacer(minLength: 0)
+                            toggle(locked)
+                        }
+                        VStack(alignment: .leading, spacing: Space.s) {
+                            title
+                            toggle(locked)
+                        }
                     }
-                    VStack(alignment: .leading, spacing: Space.s) {
-                        title
-                        toggle(locked)
+                    propertyPills.disabled(locked || editor.busy)
+                    if details?.obstacle == .draft {
+                        DraftNotice(
+                            note: note, text: localized("Save or discard them to change the status, priority, or project of this task."),
+                            editor: editor)
+                    } else if details?.obstacle == .conflict {
+                        Notice(
+                            title: localized("File Modified Outside App"),
+                            text: localized("Open it and choose a version before changing task properties.")
+                        ) {
+                            Button("Open Source", action: editor.navigator.flip)
+                        }
+                    } else if let trouble = editor.session.trouble, trouble.id == id {
+                        Notice(title: localized("Change Not Confirmed"), text: trouble.text, tone: .danger) {}
                     }
-                }
-                propertyPills.disabled(locked || editor.busy)
-                if details?.obstacle == .draft {
-                    DraftNotice(
-                        note: note, text: localized("Save or discard them to change the status, priority, or project of this task."),
-                        editor: editor)
-                } else if details?.obstacle == .conflict {
-                    Notice(
-                        title: localized("File Modified Outside App"),
-                        text: localized("Open it and choose a version before changing task properties.")
-                    ) {
-                        Button("Open Source", action: editor.navigator.flip)
+                    VStack(alignment: .leading, spacing: Space.m) {
+                        HStack {
+                            Text("Description").role(.section).accessibilityAddTraits(.isHeader)
+                            Spacer()
+                            Button("Open Source", action: editor.navigator.flip)
+                                .buttonStyle(.bordered).controlSize(.small)
+                        }
+                        if let details, !details.text.isEmpty {
+                            MarkdownText(details: details, follow: editor.navigator.follow).equatable()
+                        } else {
+                            Text(details == nil ? localized("Text not read") : localized("No text yet")).foregroundStyle(.secondary)
+                        }
                     }
-                } else if let trouble = editor.session.trouble, trouble.id == id {
-                    Notice(title: localized("Change Not Confirmed"), text: trouble.text, tone: .danger) {}
-                }
-                VStack(alignment: .leading, spacing: Space.m) {
-                    HStack {
-                        Text("Description").role(.section).accessibilityAddTraits(.isHeader)
-                        Spacer()
-                        Button("Open Source", action: editor.navigator.flip)
-                            .buttonStyle(.bordered).controlSize(.small)
-                    }
-                    if let text = details?.text, !text.isEmpty {
-                        MarkdownText(source: text).equatable()
-                    } else {
-                        Text(details == nil ? localized("Text not read") : localized("No text yet")).foregroundStyle(.secondary)
-                    }
-                }
-                .panel()
+                    .panel()
 
-                HStack(spacing: Space.m) {
-                    Text(verbatim: note.path).role(.path).foregroundStyle(.secondary)
-                        .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-                    Spacer(minLength: 0)
-                    Button("Show in Files") { editor.navigator.reveal(id) }.controlSize(.small).fixedSize()
+                    HStack(spacing: Space.m) {
+                        Text(verbatim: note.path).role(.path).foregroundStyle(.secondary)
+                            .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                        Spacer(minLength: 0)
+                        Button("Show in Files") { editor.navigator.reveal(id) }.controlSize(.small).fixedSize()
+                    }
                 }
+                .padding(Space.xl).frame(maxWidth: .infinity, alignment: .leading)
+                .background(ScrollProbe(position: offset))
             }
-            .padding(Space.xl).frame(maxWidth: .infinity, alignment: .leading)
+            .task(id: landing.map(ObjectIdentifier.init)) {
+                guard let landing else { return }
+                // The text has to be laid out first.
+                try? await Task.sleep(for: .milliseconds(50))
+                guard !Task.isCancelled else { return }
+                page.scrollTo(MarkdownText.Block(index: Int(landing.block)), anchor: .top)
+                editor.navigator.landed()
+            }
         }
+        .onAppear { offset.enter() }.onDisappear { offset.leave() }
     }
 
     private var title: some View {

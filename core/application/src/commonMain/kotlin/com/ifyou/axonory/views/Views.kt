@@ -350,6 +350,12 @@ class BoardController(private val store: NoteStore) {
         return Backlog(all, project, workspace.skipped)
     }
 
+    private val pathfinder = Pathfinder { store.attachments().orEmpty() }
+
+    /** Where the links in the text of this note lead, as the board that the window has just got knows it. */
+    fun ways(text: String, path: String): LinkWays =
+        (overview?.index ?: workspace.index)?.let { pathfinder.ways(it, text, path) } ?: LinkWays()
+
     fun trash(): TrashList = workspace.trash()
 
     /** Notes with unsaved text, by their ids. Null when it cannot be told. */

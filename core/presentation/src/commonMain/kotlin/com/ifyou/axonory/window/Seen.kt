@@ -49,4 +49,6 @@ internal sealed interface Seen {
     class Preferred(val project: String, val notes: Boolean) : Seen
 
     data object Returned : Seen
+
+    class Landed(val landing: Landing?) : Seen
 }

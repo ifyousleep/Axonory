@@ -28,7 +28,7 @@ class BacklogRowsTest {
     }
 
     @Test fun largeBoardPreservesKnowledgeOrderAndCountsCollapsedMatches() {
-        val levels = listOf("P1", "P2", "P3", null)
+        val levels = listOf("P0", "P1", "P2", "P3", null)
         val notes = List(10_000) { index ->
             val path = "Forest/$index.md"
             val status = TaskStatus.entries[index % 4]
@@ -49,7 +49,7 @@ class BacklogRowsTest {
         val board = Backlog(knowledgeIndex(notes), "Forest")
         for (priority in PriorityFilter.entries) {
             val rows = BacklogRows(board, BacklogFilter(priority = priority))
-            val count = if (priority == PriorityFilter.ALL) 10_000 else 2_500
+            val count = if (priority == PriorityFilter.ALL) 10_000 else 2_000
             assertEquals(10_000, rows.total)
             assertEquals(count, rows.count)
             val collapsed = rows.groups(doneExpanded = false)
@@ -68,7 +68,7 @@ class BacklogRowsTest {
         for (status in TaskStatus.entries) {
             val rows = BacklogRows(board, BacklogFilter(status, PriorityFilter.NONE))
             val group = rows.groups(doneExpanded = true).single()
-            assertEquals(625, rows.count)
+            assertEquals(500, rows.count)
             assertEquals(status == TaskStatus.DONE, group.done)
             val source = if (group.done) board.doneTasks else board.openTasks
             assertEquals(source.filter { it.task.status == status && it.note.priority == null }, group.rows)

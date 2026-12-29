@@ -1,15 +1,23 @@
 import SwiftUI
 
-/// A List on macOS 14 has no SwiftUI binding for its scroll offset. Observe the enclosing clip view
-/// once per list, without taking over its delegate, selection or keyboard handling.
-@MainActor final class BacklogPosition: NSObject {
+/// Lists and scroll views on macOS 14 have no SwiftUI binding for their offset. Observe the enclosing clip view
+/// once per view, without taking over its delegate, selection or keyboard handling.
+@MainActor final class ScrollOffset: NSObject {
     private weak var clip: NSClipView?
     private var active = false
-    private(set) var offset: CGFloat = 0
+    private var remembered: CGFloat = 0
+
+    // AppKit may adjust the origin during layout without posting a bounds notification.
+    // The visible clip is the authority while it is attached.
+    var offset: CGFloat {
+        guard active, let clip, clip.window != nil, clip.bounds.height > 0 else { return remembered }
+        return max(0, clip.bounds.minY)
+    }
 
     func enter() { active = true }
 
     func leave() {
+        remembered = offset
         active = false
         NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: nil)
         clip = nil
@@ -19,10 +27,11 @@ import SwiftUI
         guard active, clip !== view else { return }
         let center = NotificationCenter.default
         center.removeObserver(self, name: NSView.boundsDidChangeNotification, object: nil)
+        remembered = offset
         clip = view
-        if offset > 0 {
+        if remembered > 0 {
             var bounds = view.bounds
-            bounds.origin.y = offset
+            bounds.origin.y = remembered
             view.scroll(to: view.constrainBoundsRect(bounds).origin)
             view.enclosingScrollView?.reflectScrolledClipView(view)
         }
@@ -32,16 +41,16 @@ import SwiftUI
 
     @objc private func scrolled(_ notice: Notification) {
         guard active, let clip, clip.window != nil, clip.bounds.height > 0 else { return }
-        offset = max(0, clip.bounds.minY)
+        remembered = max(0, clip.bounds.minY)
     }
 }
 
 /// A visible row gives us the native scroll view even when a section header is off screen.
-struct BacklogScrollProbe: NSViewRepresentable {
-    let position: BacklogPosition
+struct ScrollProbe: NSViewRepresentable {
+    let position: ScrollOffset
 
     final class Probe: NSView {
-        weak var position: BacklogPosition?
+        weak var position: ScrollOffset?
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()

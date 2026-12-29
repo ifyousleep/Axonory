@@ -189,11 +189,13 @@
     <string name="status_active">В работе</string>
     <string name="status_blocked">Заблокирована</string>
     <string name="status_done">Готово</string>
+    <string name="priority_urgent">Срочный</string>
     <string name="priority_high">Высокий</string>
     <string name="priority_medium">Средний</string>
     <string name="priority_low">Низкий</string>
     <string name="priority_none">Без приоритета</string>
     <string name="priority_none_short">Нет</string>
+    <string name="priority_urgent_spoken">срочный приоритет</string>
     <string name="priority_high_spoken">высокий приоритет</string>
     <string name="priority_medium_spoken">средний приоритет</string>
     <string name="priority_low_spoken">низкий приоритет</string>

@@ -43,7 +43,7 @@ struct ReviewCard: View {
         Binding(get: { editor.inbox.review(id) }, set: { editor.inbox.reviews[id] = $0 })
     }
     private let kinds = [Classification.task, .note]
-    private let priorities: [Priority?] = [nil, .high, .medium, .low]
+    private let priorities: [Priority?] = [nil] + Priority.all
 
     var body: some View {
         let task = review.wrappedValue.kind == .task
@@ -138,7 +138,7 @@ struct ReviewCard: View {
                         } else {
                             Text("None").tag(Priority?.none)
                         }
-                        ForEach([Priority.high, .medium, .low], id: \.token) { Text($0.token).tag(Priority?.some($0)) }
+                        ForEach(Priority.all, id: \.token) { Text($0.token).tag(Priority?.some($0)) }
                     }.pickerStyle(.segmented)
                 }
             }
@@ -228,9 +228,10 @@ struct ReviewMenu: View {
             }
             Menu("Priority") {
                 item(localized("Unchanged"), \.priority, nil)
-                item("P1", \.priority, .high).keyboardShortcut(key("1", [.command, .control]))
-                item("P2", \.priority, .medium).keyboardShortcut(key("2", [.command, .control]))
-                item("P3", \.priority, .low).keyboardShortcut(key("3", [.command, .control]))
+                ForEach(Priority.all, id: \.token) { priority in
+                    item(priority.token, \.priority, priority)
+                        .keyboardShortcut(key(KeyEquivalent(priority.token.last!), [.command, .control]))
+                }
             }.disabled(id.map { editor.inbox.review($0).kind == .note } ?? true)
             Divider()
         }.disabled(id == nil)

@@ -176,7 +176,9 @@ internal fun PriorityBadge(priority: Priority?, spoken: String, modifier: Modifi
         Icon(painterResource(R.drawable.flag), spoken, modifier.size(20.dp), MaterialTheme.colorScheme.outline)
         return
     }
+    // P0 has the colours of P1 the other way round, so the two differ at a glance and nothing looks like a failure.
     val (bg, fg) = when (priority) {
+        Priority.URGENT -> MaterialTheme.attention.color to MaterialTheme.attention.container
         Priority.HIGH -> MaterialTheme.attention.container to MaterialTheme.attention.onContainer
         Priority.MEDIUM -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
         Priority.LOW -> MaterialTheme.colorScheme.surfaceContainerHigh to MaterialTheme.colorScheme.onSurfaceVariant

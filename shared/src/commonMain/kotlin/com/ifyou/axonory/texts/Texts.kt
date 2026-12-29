@@ -19,6 +19,7 @@ import com.ifyou.axonory.views.BoardReply
 import com.ifyou.axonory.views.BoardResult
 import com.ifyou.axonory.views.Extent
 import com.ifyou.axonory.views.Impact
+import com.ifyou.axonory.views.LinkWay
 import com.ifyou.axonory.views.Obstacle
 import com.ifyou.axonory.views.Removed
 import com.ifyou.axonory.workflow.Moved
@@ -100,6 +101,15 @@ val KnowledgeNote.assignHint get() = AxonoryTexts.current.assignHint(bare)
 fun assignedText(project: String, bare: Boolean = false) = AxonoryTexts.current.assigned(project, bare)
 val NOT_ASSIGNED: String get() = AxonoryTexts.current.notAssigned
 fun filedText(task: Boolean, project: String, bare: Boolean = false) = AxonoryTexts.current.filed(task, project, bare)
+
+/** What stands next to a link that opens nothing. Null for all others. */
+val LinkWay.sign: String? get() = AxonoryTexts.current.linkSign(state)
+
+/** Why the link with this name has opened nothing. */
+fun LinkWay.obstacle(name: String) = AxonoryTexts.current.linkObstacle(state, name, paths.joinToString(", "))
+
+/** The note was opened, but not where the link leads. */
+fun noSectionText(heading: String) = AxonoryTexts.current.noSection(heading)
 
 /** Name: the file is back in the Inbox under it, because the former one could not be restored. */
 fun returnedText(name: String?) = AxonoryTexts.current.returned(name)

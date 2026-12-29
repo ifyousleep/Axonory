@@ -70,20 +70,32 @@ import com.ifyou.axonory.ui.vault.VaultActions
 import com.ifyou.axonory.ui.vault.VaultHome
 import com.ifyou.axonory.ui.vault.VaultLossDialog
 import com.ifyou.axonory.window.Pick
+import com.ifyou.axonory.window.Place
 import com.ifyou.axonory.window.Route
+import com.ifyou.axonory.window.trail
 
 internal fun buildBackStack(
     projectOpen: Boolean,
     projectName: String?,
     active: ScreenKey,
-    taskCardId: String? = null,
+    taskCard: ScreenKey.TaskCard? = null,
     sourceFile: ScreenKey.NoteEditor? = null,
+    /** The cards whose links have led here, the first one first. The project below them is that of the first one. */
+    trail: List<ScreenKey.TaskCard> = emptyList(),
     reviewEntryId: String? = null,
     openNote: ScreenKey.NoteEditor? = null,
 ): List<ScreenKey> = buildList {
     add(ScreenKey.Home)
     if (active == ScreenKey.Home) return@buildList
-    addProjectLayers(projectOpen, projectName, active, taskCardId, sourceFile)
+    if (active !is ScreenKey.Project) {
+        if (sourceFile != null) {
+            add(sourceFile)
+        } else if (projectOpen) {
+            add(ScreenKey.Project(projectName))
+        }
+        addAll(trail)
+        if (taskCard != null && active !is ScreenKey.TaskCard) add(taskCard)
+    }
     if (reviewEntryId != null && active !is ScreenKey.Review) {
         add(ScreenKey.Review(reviewEntryId))
     }
@@ -91,26 +103,6 @@ internal fun buildBackStack(
         add(openNote)
     }
     add(active)
-}
-
-private fun MutableList<ScreenKey>.addProjectLayers(
-    projectOpen: Boolean,
-    projectName: String?,
-    active: ScreenKey,
-    taskCardId: String?,
-    sourceFile: ScreenKey.NoteEditor?,
-) {
-    val isBelowProject = active !is ScreenKey.Project
-    if (sourceFile != null && isBelowProject) {
-        add(sourceFile)
-    } else if (projectOpen && isBelowProject) {
-        add(ScreenKey.Project(projectName))
-    }
-    val hasTaskCard = projectOpen && projectName != null && taskCardId != null
-    val isBelowTaskCard = isBelowProject && active !is ScreenKey.TaskCard
-    if (hasTaskCard && isBelowTaskCard) {
-        add(ScreenKey.TaskCard(projectName, taskCardId))
-    }
 }
 
 private fun FormKind.keyName() = when (this) {
@@ -123,6 +115,9 @@ private fun FormKind.keyName() = when (this) {
 private const val PAGE_LEAVES_MS = 250
 private val EnterEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
 private val ExitEasing = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
+
+/** Null when the place is no card of a task. */
+private fun Place.key(depth: Int) = project?.takeIf { !opensText }?.let { name -> card?.let { ScreenKey.TaskCard(name, it, depth) } }
 
 /** Two pages overlap while one replaces the other, so neither may be seen through. */
 private fun opaquePage() = NavEntryDecorator<ScreenKey> { entry -> Surface(Modifier.fillMaxSize()) { entry.Content() } }
@@ -233,10 +228,14 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
             val thought = editor.inbox.thought
             val form = editor.forms.form
             val entry = editor.inbox.entry
-            val folderPanes = tall && wide && place?.route is Route.Folder
-            val projectOpen = place?.project != null || place?.route == Route.Loose
-            val projectName = place?.project
-            val taskCardId = if (projectName != null && !place.opensText) place.card else null
+            // What a link has opened lies on the card with the link, and all of them on the list of the first card.
+            val trail = remember(place) { place?.trail?.toList().orEmpty().reversed() }
+            val root = trail.firstOrNull() ?: place
+            val cards = trail.mapIndexedNotNull { depth, card -> card.key(depth) }
+            val taskCard = place?.key(trail.size)
+            val folderPanes = tall && wide && place?.route is Route.Folder && trail.isEmpty()
+            val projectOpen = root?.project != null || root?.route == Route.Loose
+            val projectName = root?.project
             val name = newVaultState.value
             val openNote = doc?.let { ScreenKey.NoteEditor(it.id.path, editor.notes.opened) }
             val active: ScreenKey = when {
@@ -246,24 +245,26 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
                 place?.route == Route.Trash -> ScreenKey.Trash
                 openNote != null -> openNote
                 entry != null -> ScreenKey.Review(entry)
-                projectOpen && projectName != null && taskCardId != null -> ScreenKey.TaskCard(projectName, taskCardId)
-                projectOpen -> ScreenKey.Project(projectName)
+                taskCard != null -> taskCard
+                place?.project != null || place?.route == Route.Loose -> ScreenKey.Project(place.project)
                 else -> ScreenKey.Home
             }
             // Place.back returns directly to the file when its task card was opened from Files.
-            val origin = place?.from
-            val sourceFile = if (taskCardId != null && origin?.route is Route.Folder) {
+            val origin = root?.from
+            val rootCard = cards.firstOrNull() ?: taskCard
+            val sourceFile = if (rootCard != null && origin?.route is Route.Folder) {
                 (origin.pick as? Pick.Note)?.let { ScreenKey.NoteEditor(it.path, editor.notes.opened + 1) }
             } else {
                 null
             }
-            val rawBackStack = remember(projectOpen, projectName, taskCardId, active, sourceFile, entry, openNote) {
+            val rawBackStack = remember(projectOpen, projectName, taskCard, active, sourceFile, cards, entry, openNote) {
                 buildBackStack(
                     projectOpen,
                     projectName,
                     active,
-                    taskCardId,
+                    taskCard,
                     sourceFile,
+                    cards,
                     reviewEntryId = entry,
                     openNote = openNote,
                 )
@@ -276,13 +277,13 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
             val backStack = remember(rawBackStack, optimisticPop) {
                 if (optimisticPop) rawBackStack.dropLast(1) else rawBackStack
             }
-            val paired = folderPanes || (tall && wide && (entry != null || (taskCardId != null && sourceFile == null)))
+            val paired = folderPanes || (tall && wide && trail.isEmpty() && (entry != null || (taskCard != null && sourceFile == null)))
             val twoPaneStrategy = rememberTwoPaneSceneStrategy<ScreenKey>(enabled = paired)
             val saveableDecorator = rememberSaveableStateHolderNavEntryDecorator<ScreenKey>()
             val entryDecorators = remember(saveableDecorator) { listOf(saveableDecorator, opaquePage()) }
             val folderPanesState = rememberUpdatedState(folderPanes)
             val sourceFileState = rememberUpdatedState(sourceFile)
-            val taskCardIdState = rememberUpdatedState(taskCardId)
+            val rootCardState = rememberUpdatedState(rootCard?.noteId)
             val entryProvider = remember(editor, lists, actions, appearance, newVaultState, copyingState, placePicker) {
                 entryProvider<ScreenKey> {
                     entry<ScreenKey.Home>(metadata = TwoPaneScene.listPane(PaneList.HOME)) {
@@ -302,7 +303,7 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
                             editor,
                             key,
                             isSourcePreview = key == sourceFileState.value,
-                            cardId = taskCardIdState.value,
+                            cardId = rootCardState.value,
                             beside = folderPanesState.value,
                         )
                     }

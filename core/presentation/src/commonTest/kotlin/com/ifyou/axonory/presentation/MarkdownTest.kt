@@ -1,5 +1,7 @@
 package com.ifyou.axonory.presentation
 
+import com.ifyou.axonory.knowledge.LinkForm
+import com.ifyou.axonory.knowledge.NoteLink
 import com.ifyou.axonory.presentation.MarkdownKind.BULLET
 import com.ifyou.axonory.presentation.MarkdownKind.CHECK
 import com.ifyou.axonory.presentation.MarkdownKind.CODE
@@ -8,6 +10,7 @@ import com.ifyou.axonory.presentation.MarkdownKind.NUMBER
 import com.ifyou.axonory.presentation.MarkdownKind.QUOTE
 import com.ifyou.axonory.presentation.MarkdownKind.RULE
 import com.ifyou.axonory.presentation.MarkdownKind.TEXT
+import com.ifyou.axonory.views.MarkdownLink
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -16,6 +19,9 @@ import kotlin.time.measureTime
 
 class MarkdownTest {
     private fun runs(text: String) = markdown(text).single().runs
+    private fun wiki(target: String, alias: String? = null, heading: String? = null) = MarkdownLink(NoteLink(target, alias), heading)
+    private fun way(target: String, alias: String?, heading: String? = null, embed: Boolean = false) =
+        MarkdownLink(NoteLink(target, alias, LinkForm.MARKDOWN, embed), heading)
 
     @Test fun blocksStandOnLinesOfTheirOwn() {
         val blocks = markdown("# Кедр ##\nОдин\nдва\n\n> мысль\n> дальше\n***\n```kotlin\nval a = **1**\n\n```\nконец")
@@ -59,40 +65,63 @@ class MarkdownTest {
         )
     }
 
-    @Test fun linksKeepTheirTargetsAndAllowBalancedParens() {
-        val wiki = MarkdownLink.Wiki("Лес/Пробы")
-        val plan = MarkdownLink.Wiki("Plan")
-        val site = MarkdownLink.External("https://a.b")
-        val rust = MarkdownLink.External("https://en.wikipedia.org/wiki/Rust_(programming_language)")
-        val titled = MarkdownLink.External("https://example.com")
+    @Test fun linksShowTheirNames() {
         assertEquals(
             listOf(
-                MarkdownRun("Пробы", link = wiki),
+                MarkdownRun("Пробы", link = wiki("Лес/Пробы", "Пробы")),
                 MarkdownRun(" and "),
-                MarkdownRun("Plan", link = plan),
+                MarkdownRun("Plan", link = wiki("Plan")),
                 MarkdownRun(", "),
-                MarkdownRun("site", strong = true, link = site),
-                MarkdownRun(" "),
-                MarkdownRun("Rust", link = rust),
-                MarkdownRun(" "),
-                MarkdownRun("Docs", link = titled),
+                MarkdownRun("site", strong = true, link = MarkdownLink(null, null)),
             ),
-            runs(
-                "[[Лес/Пробы|Пробы]] and [[Plan]], [**site**](https://a.b) " +
-                    "[Rust](https://en.wikipedia.org/wiki/Rust_(programming_language)) " +
-                    "[Docs](https://example.com \"Title\")",
-            ),
+            runs("[[Лес/Пробы|Пробы]] and [[Plan]], [**site**](https://a.b)"),
         )
-        assertTrue(runs("[[Plan]]").single().isLink)
+        val named = mapOf(
+            "[[Лес#Сосны]]" to MarkdownRun("Лес#Сосны", link = wiki("Лес", heading = "Сосны")),
+            "[[Лес#Сосны|там]]" to MarkdownRun("там", link = wiki("Лес", "там", "Сосны")),
+            "[[#Сосны]]" to MarkdownRun("#Сосны", link = MarkdownLink(null, "Сосны")),
+            "[там](#%D0%A1)" to MarkdownRun("там", link = MarkdownLink(null, "С")),
+            "[там](<../Лес и сад.md#a b> \"Имя\")" to MarkdownRun("там", link = way("../Лес и сад.md", "там", "a b")),
+            "[](Лес_(1).md)" to MarkdownRun("Лес_(1).md", link = way("Лес_(1).md", null)),
+            "![[схема.png]]" to MarkdownRun("схема.png", link = MarkdownLink(NoteLink("схема.png", null, embed = true), null)),
+            "[![я](схема.png)](Лес.md)" to MarkdownRun("я", link = way("Лес.md", "![я](схема.png)")),
+        )
+        for ((text, run) in named) assertEquals(listOf(run), runs(text), text)
     }
 
-    @Test fun imagesAreNotLinks() {
-        assertEquals(listOf(MarkdownRun("alt")), runs("![alt](img.png)"))
-        assertEquals(listOf(MarkdownRun("img.png")), runs("![](img.png)"))
-        assertEquals(listOf(MarkdownRun("photo.png")), runs("![[photo.png]]"))
-        assertEquals(listOf(MarkdownRun("Sunset")), runs("![[photo.png|Sunset]]"))
-        assertTrue(markdown("![]()").single().runs.isEmpty())
-        assertEquals(listOf(MarkdownRun("bang!")), runs("bang!"))
+    /** The place of a link in the source is another one than on the page. */
+    @Test fun linksAreFoundInEveryBlock() {
+        val text = "я **\\* [[а]]** ~~[[б|*в*]]~~ [г](д.md)"
+        val expected = runs(text)
+        assertEquals(listOf("а", "в", "г"), expected.filter { it.link != null }.map { it.text })
+        assertTrue(expected.single { it.text == "в" }.let { it.struck && it.emphasis })
+        for (mark in listOf("## ", "- ", "  12. ", "- [x] ", "> ", "  ", "- а\n  ", "> а\n> ")) {
+            for (end in listOf("\n", "\r\n")) {
+                val block = markdown("[[х]]\n\n$mark$text\n\n[[х]]".replace("\n", end))[1]
+                val shown = block.runs.dropWhile { !it.strong }
+                assertEquals(expected.dropWhile { !it.strong }, shown, mark)
+            }
+        }
+        assertEquals("г\nд", runs("[г\n  д](е.md)").single().text)
+    }
+
+    /** The index of the vault does not count these, so the page does not offer them. */
+    @Test fun literalTextHasNoLinks() {
+        for (text in listOf("`[[а]]`", "\\[[а]]", "<!-- [[а]] -->", "```\n[[а]]\n```", "[а]()", "[а](б в.md)", "[[а]")) {
+            assertTrue(markdown(text).flatMap { it.runs }.none { it.link != null }, text)
+        }
+    }
+
+    @Test fun sectionsAreFoundByTheirWords() {
+        val blocks = markdown("текст\n## Первый шаг\n### Итог\n## Second: *step*!\n### Итог\n")
+        fun at(heading: String) = section(blocks, "Моя задача", heading)
+        for ((heading, place) in listOf(
+            "Первый шаг" to 1, "первый-шаг" to 1, "Итог" to 2, "Second step#Итог" to 4, "second-step" to 3, "Моя задача" to 0,
+            "Моя задача#Итог" to 2, "Итог#Первый шаг" to null, "Нет" to null, "^абзац" to null, "Итог#^абзац" to null, "" to null,
+            "#" to null,
+        )) {
+            assertEquals(place, at(heading), heading)
+        }
     }
 
     @Test fun unknownAndUnpairedSignsStay() {
@@ -108,12 +137,10 @@ class MarkdownTest {
             "[a] (b)",
             "a ****",
             "[unclosed",
-            "[](https://a.b)",
             "[a](https://a.b (oops",
             "[a](https://a.b\n)",
             "[a](https://a.b \"unterminated",
             "[a](https://a.b \"ok\" extra)",
-            "[a](https://a.b 'bad')",
             "[a](https://a.b(oops \"Title\")",
             "[a](https://a.b\nx)",
         )
@@ -125,19 +152,19 @@ class MarkdownTest {
         assertEquals(
             listOf(
                 MarkdownRun("[a](foo"),
-                MarkdownRun("b", link = MarkdownLink.External("bar")),
+                MarkdownRun("b", link = way("bar", "b")),
             ),
             runs("[a](foo[b](bar)"),
         )
         assertEquals(
             listOf(
                 MarkdownRun("[a](foo"),
-                MarkdownRun("b", link = MarkdownLink.External("bar")),
+                MarkdownRun("b", link = way("bar", "b")),
             ),
             runs("[a](foo[b](bar \"Title\")"),
         )
         assertEquals(
-            listOf(MarkdownRun("Docs", link = MarkdownLink.External("https://en.wikipedia.org/wiki/Rust_(lang)"))),
+            listOf(MarkdownRun("Docs", link = MarkdownLink(null, null))),
             runs("[Docs](https://en.wikipedia.org/wiki/Rust_(lang) \"Title\")"),
         )
         assertEquals(

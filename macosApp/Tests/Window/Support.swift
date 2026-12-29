@@ -10,18 +10,18 @@ let app = support.appendingPathComponent(Bundle.main.bundleIdentifier!)
 /// Stands in for the app itself, which has its own entry point.
 enum Axonory { static let window = "vault" }
 
-func spin(_ done: () -> Bool) {
+func spin(file: StaticString = #fileID, line: UInt = #line, _ done: () -> Bool) {
     let limit = Date().addingTimeInterval(20)
     while !done() {
-        precondition(Date() < limit, "Timed out")
+        precondition(Date() < limit, "Timed out", file: file, line: line)
         RunLoop.main.run(until: Date().addingTimeInterval(0.005))
     }
 }
 /// Waits for the current step, the queued one and the draft.
-@MainActor func rest(_ editor: Editor) {
-    spin { !editor.busy && editor.writer.keeping != .writing }
+@MainActor func rest(_ editor: Editor, file: StaticString = #fileID, line: UInt = #line) {
+    spin(file: file, line: line) { !editor.busy && editor.writer.keeping != .writing }
     RunLoop.main.run(until: Date().addingTimeInterval(0.02))
-    spin { editor.writer.resting }
+    spin(file: file, line: line) { editor.writer.resting }
 }
 @MainActor func start() -> Editor {
     let editor = Editor()

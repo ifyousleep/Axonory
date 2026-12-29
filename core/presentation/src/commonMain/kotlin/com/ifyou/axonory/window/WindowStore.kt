@@ -7,6 +7,8 @@ import com.ifyou.axonory.presentation.Feature
 import com.ifyou.axonory.presentation.store
 import com.ifyou.axonory.views.Backlog
 import com.ifyou.axonory.views.BoardResult
+import com.ifyou.axonory.views.LinkWay
+import com.ifyou.axonory.views.MarkdownLink
 import com.ifyou.axonory.views.Removed
 import com.ifyou.axonory.workflow.Removal
 import com.ifyou.axonory.workflow.WorkflowCommand
@@ -24,6 +26,12 @@ sealed interface WindowIntent {
 
     /** A card and the text of its file are two views of the same row. */
     data object Flip : WindowIntent
+
+    /** Where a link in the text of the open card leads. */
+    class Follow(val link: MarkdownLink) : WindowIntent
+
+    /** The card shows the part that a link has asked for. From now on it stays where the user scrolls it. */
+    data object Landed : WindowIntent
 
     /** From any card or list to its file among the others of the folder. */
     class Reveal(val path: String) : WindowIntent
@@ -63,6 +71,12 @@ sealed interface WindowLabel {
     /** The lists were read. Text: a note is open, and the window has no place for more words. */
     class Read(val result: BoardResult, val text: Boolean) : WindowLabel
     class Missed(val miss: Miss, val path: String?) : WindowLabel
+
+    /** Nothing was opened, and the way tells why. The name is what the link says. */
+    class Unfollowed(val way: LinkWay, val name: String) : WindowLabel
+
+    /** The note is there, but not the part of it that the link names, so it stands at its beginning. */
+    class Unlanded(val heading: String) : WindowLabel
 
     /** The command was not confirmed. The lists may have come after it. */
     class Refused(val change: WorkflowCommand, val result: BoardResult) : WindowLabel

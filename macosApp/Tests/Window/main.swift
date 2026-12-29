@@ -66,8 +66,11 @@ let scenarios: [(name: String, run: @MainActor () throws -> Void)] = [
     ("ProjectNotes", projectNotesScenario),
     ("LargeVault", largeVaultScenario),
     ("Backlog", backlogScenario),
+    ("Links", linksScenario),
 ]
 for scenario in scenarios {
+    // stderr is not buffered when the runner traps on a failed precondition.
+    FileHandle.standardError.write(Data("Window: \(scenario.name) started\n".utf8))
     try scenario.run()
-    print("Window: \(scenario.name) OK")
+    FileHandle.standardError.write(Data("Window: \(scenario.name) OK\n".utf8))
 }

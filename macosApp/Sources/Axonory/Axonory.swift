@@ -124,6 +124,8 @@ private struct ViewItems: View {
             showWindow()
         }.disabled(!editor.session.working || editor.asking)
         Divider()
+        Button("Back to Link", action: editor.navigator.back).keyboardShortcut("[")
+            .disabled(editor.session.depth == 0 || editor.busy || editor.covered)
         Button(
             editor.session.place?.source != true
                 ? localized("Show Source") : editor.session.place?.route == .inbox ? localized("Show Triage") : localized("Show Card"),

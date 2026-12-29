@@ -47,11 +47,13 @@ import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performFirstLinkClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
@@ -65,12 +67,15 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.TestAppStrings
+import com.ifyou.axonory.android.storage.PrivateFiles
+import com.ifyou.axonory.contract.ObsidianProject
 import com.ifyou.axonory.designsystem.AxonoryTheme
 import com.ifyou.axonory.files.Demo
 import com.ifyou.axonory.files.Vaults
 import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.files.open
 import com.ifyou.axonory.forms.FormKind
+import com.ifyou.axonory.storage.WorkingVault
 import com.ifyou.axonory.ui.vault.AREA_BAR_TAG
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.window.Area
@@ -350,6 +355,77 @@ class ScreenTest {
             editor.session.send(WindowIntent.Reload)
         }
         settle()
+    }
+
+    /** The card of the plan in a project that has been kept in Obsidian. */
+    private fun openPlan() {
+        val id = java.util.UUID.randomUUID().toString()
+        val vault = folder.root.canonicalFile.resolve("home/Working/$id").also { assertTrue(it.mkdir()) }
+        assertEquals(Status.OK, WorkingVault(PrivateFiles(vault)).initialize(ObsidianProject).status)
+        rule.runOnIdle { editor.vaults.open(id) }
+        settle()
+        tap("Projects")
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText(ObsidianProject.NAME))
+        tap(ObsidianProject.NAME)
+        tap("План посадки 🌲")
+    }
+    private fun follow(name: String) {
+        // The sign of a list row is a text of its own, so the row is looked at in parts.
+        val line = rule.onAllNodes(hasText(name, substring = true), useUnmergedTree = true).onFirst()
+        line.performScrollTo()
+        val text = line.fetchSemanticsNode().config[SemanticsProperties.Text].single()
+        line.performFirstLinkClick { text.substring(it.start, it.end).startsWith(name) }
+        settle()
+    }
+    private fun page() = rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Description")))
+        .fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+
+    @Test fun linksLeadThroughCardsAndBackToTheSameLine() {
+        openPlan()
+        follow("#Приёмка")
+        rule.onNodeWithText("Приёмка").assertIsDisplayed()
+        assertNull(editor.session.landing)
+        assertTrue(page() > 0)
+        follow("Корни")
+        assertEquals(0f, page())
+        rule.onNodeWithText("Корни: й и ё").assertIsDisplayed()
+        follow("Назад к плану")
+        assertEquals(0f, page())
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        // The card below is seen during the gesture, with its text and where it was left.
+        swipe()
+        rule.onNodeWithText("Что связано").assertExists()
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertNull(editor.session.place?.linked)
+        rule.onNodeWithText("План посадки 🌲").assertExists()
+        assertTrue(page() > 0)
+        follow("Решения")
+        assertEquals(ObsidianProject.NOTES, editor.notes.document?.id?.path)
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        follow("мысль")
+        assertEquals(Area.INBOX, editor.session.area)
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        rule.onNodeWithText("План посадки 🌲").assertExists()
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        rule.onNodeWithText("Description").assertDoesNotExist()
+        assertEquals(ObsidianProject.NAME, editor.session.place?.project)
+    }
+
+    @Test fun unclearLinksAreMarkedAndExplained() {
+        scale = 2f
+        openPlan()
+        for (sign in listOf("Удалённая (not found)", "README (several files)", "схема.png (attachment)", "сайт (outside the vault)")) {
+            rule.onNodeWithText(sign, substring = true).assertExists()
+        }
+        val place = editor.session.place
+        follow("README")
+        assertEquals(place, editor.session.place)
+        rule.onNodeWithText("Several files fit the link \"README\"", substring = true).assertIsDisplayed()
     }
 
     @Test fun doneGroupAndStatusFollowReopenAndUndo() {

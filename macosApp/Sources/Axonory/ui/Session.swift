@@ -43,6 +43,13 @@ import VaultCore
     /// Why the vault refused the last command, when it is known.
     var refusal: String? { state.refusal?.text }
     private(set) var details: Details?
+    /// The part of the open card that a link has asked for, until the card shows it.
+    private(set) var landing: Landing?
+    /// How many cards links have led through.
+    private(set) var depth = 0
+    /// Where the cards on this way were left. The last one is the open card.
+    @ObservationIgnored private var offsets = [ScrollOffset()]
+    var offset: ScrollOffset { offsets[depth] }
     /// Nil until the trash is opened, and when it cannot be read.
     private(set) var trash: [Trashed]?
     /// Notes with unsaved text by their ids, as of the last step, and those of them that the lists know.
@@ -106,7 +113,11 @@ import VaultCore
         }
         if next.reading != reading { reading = next.reading }
         if next.failure !== old.failure { failure = next.failure.map { ($0.message, $0.problem?.path) } }
-        if next.details !== details { details = next.details }
+        if next.place != old.place { step(from: old.place, to: next.place) }
+        // The card on the way back is shown at once, even before its file is read again.
+        let shown = next.place?.card.flatMap { next.details(id: $0) } ?? next.details
+        if shown !== details { details = shown }
+        if next.landing !== landing { landing = next.landing }
         if next.trash !== old.trash { trash = next.trash?.items }
         if next.altered !== old.altered { altered = next.altered }
         if next.moved !== old.moved { moved = next.moved.map { ($0.id, Exact($0.project), $0.task, $0.bare) } }
@@ -121,6 +132,25 @@ import VaultCore
             chosen = place
             place.store(vault, in: .standard)
         }
+    }
+
+    private func step(from old: VaultCore.Place?, to next: VaultCore.Place?) {
+        // The cards that links have led through, and the row that is open now.
+        func way(_ place: VaultCore.Place?) -> [Pick?] {
+            guard let place else { return [] }
+            return sequence(first: place) { $0.linked }.map { Place($0).pick }.reversed()
+        }
+        let before = way(old)
+        let cards = way(next)
+        // A card keeps its offset while links lead away from it and under its own source. Another card begins at its top.
+        let kept = zip(before, cards).prefix { $0 == $1 }.count
+        // Capture the actual origin while the previous card is still visible, before SwiftUI replaces the clip view.
+        if kept == before.count && (cards.count > before.count || next?.source == true) {
+            offset.leave()
+        }
+        offsets = Array(offsets.prefix(kept))
+        while offsets.count < max(cards.count, 1) { offsets.append(ScrollOffset()) }
+        if depth != offsets.count - 1 { depth = offsets.count - 1 }
     }
 
     private func reason(_ blame: Blame) -> String {
@@ -142,6 +172,12 @@ import VaultCore
         case is WindowLabelUnread: writer.message = localized("Could not refresh list. Reload the vault.")
         case let gone as WindowLabelGone:
             writer.message = gone.removed.message
+            writer.announce(writer.message)
+        case let unfollowed as WindowLabelUnfollowed:
+            writer.message = unfollowed.way.obstacle(name: unfollowed.name)
+            writer.announce(writer.message)
+        case let unlanded as WindowLabelUnlanded:
+            writer.message = TextsKt.noSectionText(heading: unlanded.heading)
             writer.announce(writer.message)
         case let greeted as WindowLabelGreeted:
             writer.message = greeted.greeting + " " + greeted.board.summary

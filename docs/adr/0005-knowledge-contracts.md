@@ -44,6 +44,16 @@ The ID is not written into the file. A copied file would bring a second note wit
 - A link that is not closed in its line is only text, too.
 - **Missing**: no file has the name, or the path leaves the vault. **Ambiguous**: several files fit. Both are results, not errors. All candidates are returned in the order of their paths, and nobody chooses for the user, not even the file next door.
 
+### Following a link
+
+The description of a task card is the only place where links can be followed. A note has no reading mode yet, so its links stay text in the editor.
+
+- `textLinks` finds the links for the index and for the page alike, and `LinkIndex` is the only one that resolves them. The ways are worked out together with the text of the card, on the worker. A tap reads nothing and writes nothing.
+- **One note** opens where its list has it: a task as a card, a note in the editor, an entry in triage. A note that no list has opens in its folder.
+- **Missing, ambiguous, attachment, external**: nothing opens. The link has a sign next to it and its reason in words. An address out of the vault is never handed to the system or the network.
+- **A heading** is looked up among the headings of the target, compared like names. A card shows this part. When the heading is not there, names a paragraph (`#^id`) or belongs to a note in the editor, the target opens at its beginning and the window says so.
+- **The way back** is kept in `Place.from`, at most 32 cards. It leads through every card, also when a card comes twice. A deleted or filed target returns to the card with the link. On Android the way survives a restart, on macOS only the open place does.
+
 Not read as links: `[[…]]` in properties, reference links (`[text][label]`), autolinks and HTML. A rename neither changes nor counts them.
 
 ## 3. Rename and move
@@ -106,7 +116,7 @@ statuses:
   review: in-progress
 ```
 
-Each name stands for one of the four built-in statuses, so `Backlog`, progress and older versions need no other rules. An app without this feature shows `waiting` as it does today: the task is listed as one that needs repair, and its file stays as it is. The priority stays a fixed scale of three. A finer one is a property of the user, which a view can sort by. There will be no conditions, transitions or typed schemas.
+Each name stands for one of the four built-in statuses, so `Backlog`, progress and older versions need no other rules. An app without this feature shows `waiting` as it does today: the task is listed as one that needs repair, and its file stays as it is. The priority stays a fixed scale, `P0` to `P3`. A finer one is a property of the user, which a view can sort by. There will be no conditions, transitions or typed schemas.
 
 ## 5. Derived index
 
@@ -149,7 +159,7 @@ group: status
 - `filter`: every key has to match, and one of its values is enough. `[]` finds notes without the property. A property with several values matches by any of them.
 - `sort`: keys in their order, `-` for descending. Notes without a value are last in both directions. A list sorts by its first value.
 - `group`: a note stands in the group of each of its values. Notes without one come last.
-- `high` and `P1` are the same priority. Projects are compared like names.
+- `high` and `P1` are the same priority. `P0` stands above them and has no word: `urgent` stays an unknown value. Projects are compared like names.
 - Other keys, such as a layout or colors, belong to the user or to a later version and stay untouched.
 
 Keys that begin with `file.` and values that begin with `<`, `>`, `=`, `!` or `~` are **reserved** for properties of files and for comparisons (`due: "<= today"`). A version that does not know them refuses the whole view. A wrong list that looks right is worse than none.
@@ -171,7 +181,7 @@ The pilot changes the shared core and gives the adapters of the apps one questio
 - `NoteStore` got `vacant`, `relink` and `attachments`. `StoreContract` checks them against the real store and the one in memory.
 - `RenameTest` renames, moves, undoes, stops at every single write, edits from outside, deletes an attachment, mixes links with literal text, and compares the texts byte for byte, in a private vault and in a folder of the user.
 - `SavedViewTest` reads views over unknown properties, reopens the vault and compares a view with `Backlog`.
-- `LinkIndexTest` and `LinkSpansTest` cover Cyrillic, NFC and NFD, namesakes, broken and foreign links.
+- `LinkIndexTest`, `TextLinkTest` and `LinkSpansTest` cover Cyrillic, NFC and NFD, namesakes, broken and foreign links.
 - `KnowledgeScaleTest` counts the files that a rename touches among 10,000 notes. Times are in [PERFORMANCE.md](../PERFORMANCE.md#links-and-views).
 
 ## Alternatives
@@ -188,6 +198,7 @@ The pilot changes the shared core and gives the adapters of the apps one questio
 
 - The forms still use the plain rename. A window for the plan, its list of notes and the undo needs a design and an intent in `FormStore`.
 - Links in properties and reference links, the property `aliases`.
+- Following links from the text of a note, and links to paragraphs.
 - An undo that survives a restart.
 - Views in the apps, comparisons, properties of files, instants with offsets.
 - Custom statuses, full text, the graph, and every command for attachments.

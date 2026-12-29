@@ -36,6 +36,7 @@ internal val TaskStatus.tint: Color
     }
 
 internal val Priority.captionRes get() = when (this) {
+    Priority.URGENT -> R.string.priority_urgent
     Priority.HIGH -> R.string.priority_high
     Priority.MEDIUM -> R.string.priority_medium
     Priority.LOW -> R.string.priority_low
@@ -54,6 +55,7 @@ internal fun PriorityPicker(selected: Priority?, dismiss: () -> Unit, choose: (P
 
 /** A sign such as P1 says nothing aloud. */
 internal val Priority?.spokenRes get() = when (this) {
+    Priority.URGENT -> R.string.priority_urgent_spoken
     Priority.HIGH -> R.string.priority_high_spoken
     Priority.MEDIUM -> R.string.priority_medium_spoken
     Priority.LOW -> R.string.priority_low_spoken

@@ -32,6 +32,9 @@ internal class ProjectController(private val session: Session) {
     /** Unconfirmed edits by the ids of their notes, shown immediately while the single writer commits them. */
     val pending get() = held.state.pending
 
+    /** The text of the open card, or of one on the way back to it. */
+    fun details(id: String) = session.state.details(id)
+
     /** From the open note or from the list without projects. */
     fun askProject(version: Version) = held.send(CardIntent.Ask(version))
     fun keep() = held.send(CardIntent.Keep)

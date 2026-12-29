@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -19,6 +20,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.HorizontalDivider
@@ -37,24 +40,34 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import com.ifyou.axonory.AppLocale
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Space
+import com.ifyou.axonory.designsystem.attention
 import com.ifyou.axonory.designsystem.path
 import com.ifyou.axonory.designsystem.reading
 import com.ifyou.axonory.presentation.MarkdownBlock
 import com.ifyou.axonory.presentation.MarkdownKind
 import com.ifyou.axonory.presentation.MarkdownRun
 import com.ifyou.axonory.presentation.markdown
+import com.ifyou.axonory.texts.sign
+import com.ifyou.axonory.views.LinkState
 
 private val LIST_KINDS = setOf(MarkdownKind.BULLET, MarkdownKind.NUMBER, MarkdownKind.CHECK)
 
@@ -66,48 +79,49 @@ private fun gapBefore(previous: MarkdownBlock?, current: MarkdownBlock): Dp = wh
     else -> Space.m
 }
 
-/** A text for reading. It is only shown, the file keeps its signs. */
+/** A text for reading. It is only shown, the file keeps its signs. Aim is the block that has to be in sight. */
 @Composable
-internal fun MarkdownText(source: String, modifier: Modifier = Modifier) {
+internal fun MarkdownText(source: String, links: TextLinks, modifier: Modifier = Modifier, aim: Int? = null, aimed: Modifier = Modifier) {
     val blocks = remember(source) { markdown(source) }
     SelectionContainer(modifier) {
         Column {
             blocks.forEachIndexed { index, block ->
                 val gap = gapBefore(blocks.getOrNull(index - 1), block)
-                MarkdownPart(block, Modifier.padding(top = gap))
+                MarkdownPart(block, links, (if (index == aim) aimed else Modifier).padding(top = gap))
             }
         }
     }
 }
 
 @Composable
-private fun MarkdownPart(block: MarkdownBlock, modifier: Modifier = Modifier) {
+private fun MarkdownPart(block: MarkdownBlock, links: TextLinks, modifier: Modifier = Modifier) {
     val style = MaterialTheme.typography.reading
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     when (block.kind) {
-        MarkdownKind.TEXT -> Text(letters(block.runs), modifier, style = style)
+        MarkdownKind.TEXT -> Letters(block.runs, links, style, modifier)
 
-        MarkdownKind.HEADING -> Text(
-            letters(block.runs),
+        MarkdownKind.HEADING -> Letters(
+            block.runs,
+            links,
+            with(MaterialTheme.typography) { if (block.level < 3) titleLarge else titleMedium },
             modifier.semantics { heading() },
-            style = with(MaterialTheme.typography) { if (block.level < 3) titleLarge else titleMedium },
         )
 
-        MarkdownKind.BULLET -> MarkdownItem(block, modifier) {
+        MarkdownKind.BULLET -> MarkdownItem(block, links, modifier) {
             DisableSelection { Text("•", style = style, color = quiet) }
         }
 
-        MarkdownKind.NUMBER -> MarkdownItem(block, modifier) {
+        MarkdownKind.NUMBER -> MarkdownItem(block, links, modifier) {
             DisableSelection { Text(block.number, style = style, color = quiet) }
         }
 
-        MarkdownKind.CHECK -> MarkdownItem(block, modifier) {
+        MarkdownKind.CHECK -> MarkdownItem(block, links, modifier) {
             DisableSelection { MarkdownCheck(block.done) }
         }
 
         MarkdownKind.QUOTE -> Row(modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(Space.m)) {
             Box(Modifier.width(3.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant, CircleShape))
-            Text(letters(block.runs), style = style, color = quiet)
+            Letters(block.runs, links, style, color = quiet)
         }
 
         MarkdownKind.CODE -> Surface(
@@ -147,7 +161,7 @@ private fun MarkdownCheck(done: Boolean) {
 private val CheckShape = RoundedCornerShape(5.dp)
 
 @Composable
-private fun MarkdownItem(block: MarkdownBlock, modifier: Modifier = Modifier, sign: @Composable () -> Unit) {
+private fun MarkdownItem(block: MarkdownBlock, links: TextLinks, modifier: Modifier = Modifier, sign: @Composable () -> Unit) {
     // The sign stands in the middle of the first line, however large the letters are.
     val line = with(LocalDensity.current) { MaterialTheme.typography.reading.lineHeight.toDp() }
     Row(
@@ -155,40 +169,76 @@ private fun MarkdownItem(block: MarkdownBlock, modifier: Modifier = Modifier, si
         Arrangement.spacedBy(if (block.kind == MarkdownKind.CHECK) Space.m else Space.s),
     ) {
         Box(Modifier.widthIn(min = 20.dp).heightIn(min = line), Alignment.Center) { sign() }
-        Text(
-            letters(block.runs),
-            style = MaterialTheme.typography.reading,
+        Letters(
+            block.runs,
+            links,
+            MaterialTheme.typography.reading,
             color = with(MaterialTheme.colorScheme) { if (block.done) onSurfaceVariant else onSurface },
         )
     }
 }
 
+/** The runs of a block. A link that opens nothing has a sign behind it, which is read aloud as words. */
 @Composable
-private fun letters(runs: List<MarkdownRun>): AnnotatedString {
-    val codeBg = MaterialTheme.colorScheme.surfaceContainerHigh
-    val linkBg = MaterialTheme.colorScheme.secondaryContainer
-    val linkFg = MaterialTheme.colorScheme.onSecondaryContainer
-    return remember(runs, codeBg, linkBg, linkFg) {
+private fun Letters(
+    runs: List<MarkdownRun>,
+    links: TextLinks,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+) {
+    val ground = MaterialTheme.colorScheme.surfaceContainerHigh
+    val accent = MaterialTheme.colorScheme.primary
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    // The words of the signs change with the language of the app.
+    val text = remember(runs, links, ground, accent, quiet, AppLocale.version) {
         buildAnnotatedString {
-            for (run in runs) {
-                val style = SpanStyle(
-                    color = if (run.isLink) linkFg else Color.Unspecified,
-                    fontWeight = when {
-                        run.strong -> FontWeight.SemiBold
-                        run.isLink && !run.code -> FontWeight.Medium
-                        else -> null
-                    },
-                    fontStyle = FontStyle.Italic.takeIf { run.emphasis },
-                    fontFamily = FontFamily.Monospace.takeIf { run.code },
-                    background = when {
-                        run.isLink -> linkBg
-                        run.code -> codeBg
-                        else -> Color.Unspecified
-                    },
-                    textDecoration = TextDecoration.LineThrough.takeIf { run.struck },
+            for ((i, run) in runs.withIndex()) {
+                val look = run.look(ground)
+                val link = run.link
+                if (link == null) {
+                    withStyle(look) { append(run.text) }
+                    continue
+                }
+                val way = links.way(link)
+                val sign = way.sign
+                val shown = look.copy(
+                    color = if (sign == null) accent else quiet,
+                    textDecoration = TextDecoration.combine(listOfNotNull(TextDecoration.Underline, look.textDecoration)),
                 )
-                withStyle(style) { append(run.text) }
+                withLink(LinkAnnotation.Clickable(way.state.name, TextLinkStyles(shown)) { links.follow(link) }) {
+                    append(run.text)
+                    if (sign != null && runs.getOrNull(i + 1)?.link != link) appendInlineContent(way.state.name, " ($sign)")
+                }
             }
         }
+    }
+    Text(text, modifier, style = style, color = color, inlineContent = signs)
+}
+
+private fun MarkdownRun.look(ground: Color) = SpanStyle(
+    fontWeight = FontWeight.SemiBold.takeIf { strong },
+    fontStyle = FontStyle.Italic.takeIf { emphasis },
+    fontFamily = FontFamily.Monospace.takeIf { code },
+    background = if (code) ground else Color.Unspecified,
+    textDecoration = TextDecoration.LineThrough.takeIf { struck },
+)
+
+/** They grow with the letters. */
+private val signs = mapOf(
+    LinkState.MISSING to R.drawable.warning,
+    LinkState.AMBIGUOUS to R.drawable.layers,
+    LinkState.ATTACHMENT to R.drawable.file,
+    LinkState.EXTERNAL to R.drawable.outside,
+).entries.associate { (state, icon) ->
+    state.name to InlineTextContent(Placeholder(1.15.em, 1.em, PlaceholderVerticalAlign.TextCenter)) {
+        val tint = if (state == LinkState.MISSING ||
+            state == LinkState.AMBIGUOUS
+        ) {
+            MaterialTheme.attention.color
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        }
+        Icon(painterResource(icon), null, Modifier.fillMaxSize().padding(start = 2.dp), tint)
     }
 }

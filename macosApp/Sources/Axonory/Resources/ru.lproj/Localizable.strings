@@ -52,6 +52,8 @@
 "Show in Files" = "Показать в файлах";
 "Show Source" = "Показать исходник";
 "Show Card" = "Показать карточку";
+"Back to Link" = "Назад к ссылке";
+"Back to the card with the link" = "Назад к карточке со ссылкой";
 "Show Triage" = "Показать разбор";
 "Find in Note" = "Найти в заметке";
 "Find Next" = "Найти далее";
@@ -74,6 +76,7 @@
 "In Progress" = "В работе";
 "Blocked" = "Заблокирована";
 "Done" = "Готово";
+"Urgent" = "Срочный";
 "High" = "Высокий";
 "Medium" = "Средний";
 "Low" = "Низкий";

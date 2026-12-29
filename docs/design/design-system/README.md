@@ -2,7 +2,7 @@
 
 One set of roles for two native apps. A role says what a colour, a size or a component means; each platform draws it with its own controls. Approved on 2026-12-26, softened on 2026-12-28. The mark has its own page in [`../branding`](../branding/README.md).
 
-Tokens and drawing stay per platform without a token generator: each app renders with its own controls. Shared deterministic project marks (`ProjectShade`, `projectShade`, `projectInitial`) and read-only Markdown reading blocks (`markdown`, `MarkdownBlock`, `MarkdownRun`, `MarkdownLink`) live in `:core:presentation`. When a role changes, change it on both platforms and in this table.
+Tokens and drawing stay per platform without a token generator: each app renders with its own controls. Shared deterministic project marks (`ProjectShade`, `projectShade`, `projectInitial`) and read-only Markdown reading blocks (`markdown`, `MarkdownBlock`, `MarkdownRun`) live in `:core:presentation`. When a role changes, change it on both platforms and in this table.
 
 | | Android | macOS |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ Tokens and drawing stay per platform without a token generator: each app renders
 | selection | The chosen row | `#DCE5FF` | `#253A70` | `secondaryContainer` | selection of the system |
 | line | Between parts | `#DFE3EE` | `#333A4C` | `outlineVariant` | `Color.line` |
 | outline | The border of a control, an open task | `#6E778B` | `#828BA0` | `outline` | drawn by the control |
-| attention | Look at it, nothing has failed: P1, blocked, draft, conflict, an unreadable note | `#8A5300` on `#FFEED0` | `#F5BF6B` on `#42300E` | `MaterialTheme.attention` | `Color.attention`, `attentionSoft` |
+| attention | Look at it, nothing has failed: P0, P1, blocked, draft, conflict, an unreadable note | `#8A5300` on `#FFEED0` | `#F5BF6B` on `#42300E` | `MaterialTheme.attention` | `Color.attention`, `attentionSoft` |
 | danger | A known failure, deletion for good | `#B3261E` on `#FBE3E1` | `#FFB4AB` on `#5A1B18` | `error`, `errorContainer` | `Color.danger`, `dangerSoft` |
 
 - The colour never speaks alone: a status has a glyph and a word, a message has a sign and a title.
@@ -54,6 +54,7 @@ A project is recognised by a plate with its first letter. The plate has one of f
 | In progress | clock | accent, the word too |
 | Blocked | circle with a bar | attention, the word too |
 | Done | circle with a check | quiet, the title too |
+| P0 | badge | attention, filled: the colours of P1 the other way round |
 | P1 / P2 / P3 | badge | attention / accent / raised |
 | No priority | flag | outline |
 
@@ -82,7 +83,8 @@ The editor has a size of its own, chosen by the user. Android text grows with th
 | H1 / H2 | `titleLarge` / `.role(.heading)` |
 | H3+ | `titleMedium` / `.role(.subheading)` |
 | Paragraph, list | reading, ink |
-| Link, wiki link | quiet selection-tinted highlight without underline until link navigation is implemented (`MarkdownLink` keeps the target) |
+| Link to a note or a heading | accent, underlined |
+| Link that opens nothing | the quiet colour of the text, underlined, with a sign behind it: a warning for a missing note, layers for several files (both in the attention colour), a paper or a clip for an attachment, an arrow for an address out of the vault. The sign is read aloud as words |
 | Quote | reading, quiet, with a line on the left |
 | Code | `Typography.path` or monospaced font, on raised background on both platforms |
 | Properties | caption, quiet |

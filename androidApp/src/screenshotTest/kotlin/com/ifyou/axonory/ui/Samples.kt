@@ -10,10 +10,14 @@ import com.ifyou.axonory.knowledge.Property
 import com.ifyou.axonory.knowledge.knowledgeIndex
 import com.ifyou.axonory.notes.Document
 import com.ifyou.axonory.notes.Outcome
+import com.ifyou.axonory.notes.textLinks
 import com.ifyou.axonory.ui.forms.FormState
 import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.views.Backlog
+import com.ifyou.axonory.views.LinkState
+import com.ifyou.axonory.views.LinkWay
+import com.ifyou.axonory.views.LinkWays
 import com.ifyou.axonory.window.WindowState
 
 /** A small vault for the pictures. Nothing here depends on the clock, the disk or the language of the machine. */
@@ -68,6 +72,27 @@ internal object Samples {
 
         > Cedar grows slowly, so leave it room.
     """.trimIndent()
+
+    val links = """
+        ## Before planting
+
+        Read [[Soil samples]] first, then **[[Birds|the birds]]**.
+
+        - [ ] Ask about the [[Fence]], it is not written down
+        - [ ] Choose between two files named [[Reading]]
+        - [x] Look at ![[map.png]] and at [the shop](https://example.invalid)
+    """.trimIndent()
+
+    /** The ways in [text]. */
+    val ways = LinkWays(textLinks(text).mapNotNull { it.link }.associateWith { LinkWay(LinkState.NOTE) })
+
+    fun way(target: String) = when (target) {
+        "Fence" -> LinkWay(LinkState.MISSING)
+        "Reading" -> LinkWay(LinkState.AMBIGUOUS)
+        "map.png" -> LinkWay(LinkState.ATTACHMENT)
+        "https" -> LinkWay(LinkState.EXTERNAL)
+        else -> LinkWay(LinkState.NOTE)
+    }
 
     fun note(path: String, vararg fields: Pair<String, String>) = KnowledgeNote(
         Version(address(path), path, "1"),

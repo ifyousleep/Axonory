@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -25,12 +27,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -66,6 +72,7 @@ import com.ifyou.axonory.ui.common.Pill
 import com.ifyou.axonory.ui.common.PriorityPicker
 import com.ifyou.axonory.ui.common.ProjectPlate
 import com.ifyou.axonory.ui.common.ScreenTopBar
+import com.ifyou.axonory.ui.common.TextLinks
 import com.ifyou.axonory.ui.common.captionRes
 import com.ifyou.axonory.ui.common.content
 import com.ifyou.axonory.ui.common.icon
@@ -75,8 +82,12 @@ import com.ifyou.axonory.ui.drafts.DraftActions
 import com.ifyou.axonory.ui.drafts.DraftPanel
 import com.ifyou.axonory.ui.drafts.draftActions
 import com.ifyou.axonory.ui.inbox.CaptureButton
+import com.ifyou.axonory.views.LinkState
+import com.ifyou.axonory.views.LinkWay
+import com.ifyou.axonory.views.MarkdownLink
 import com.ifyou.axonory.window.Details
 import com.ifyou.axonory.window.Hindrance
+import com.ifyou.axonory.window.Landing
 
 @Composable
 internal fun TaskCardScreen(editor: Editor, noteId: String) {
@@ -87,6 +98,11 @@ internal fun TaskCardScreen(editor: Editor, noteId: String) {
     val enabled = !LocalVisualBusy.current
     val current = board?.let { b -> task?.let { t -> b to t } }
     val isActive = editor.session.place?.card == noteId
+    val known by remember(editor, noteId) { derivedStateOf { editor.projects.details(noteId) } }
+    // A card that leaves the screen keeps its text until it is gone.
+    val last = remember(noteId) { arrayOfNulls<Details>(1) }
+    known?.let { last[0] = it }
+    val details = known ?: last[0].takeIf { !isActive }
     val hasShown = remember(noteId) { BooleanArray(1) }
     if (current != null) hasShown[0] = true
     Column(Modifier.fillMaxSize()) {
@@ -102,7 +118,7 @@ internal fun TaskCardScreen(editor: Editor, noteId: String) {
                         stringResource(R.string.projects_delete_task),
                         enabled,
                         { navigator.reveal(task.note.path) },
-                        removable = editor.session.details?.obstacle == null,
+                        removable = details?.obstacle == null,
                     ) { if (!editor.busy) editor.trash.send(TrashIntent.Ask(task.note.version)) }
                 }
             },
@@ -115,13 +131,21 @@ internal fun TaskCardScreen(editor: Editor, noteId: String) {
                 TaskCard(
                     keptTask,
                     keptBoard.receivers,
-                    editor.session.details,
+                    details,
                     editor.projects.pending[noteId],
                     enabled = enabled && live,
                     actions = remember(editor) {
-                        TaskActions(editor.projects::set, editor.projects::set, editor.projects::assign, navigator::openFile)
+                        TaskActions(
+                            editor.projects::set,
+                            editor.projects::set,
+                            editor.projects::assign,
+                            navigator::openFile,
+                            navigator::follow,
+                            navigator::landed,
+                        )
                     },
                     draft = remember(editor, keptTask) { editor.draftActions(keptTask.note) },
+                    landing = editor.session.landing?.takeIf { it.id == noteId },
                 )
             }
         } else {
@@ -137,6 +161,9 @@ internal class TaskActions(
     val priority: (KnowledgeNote, Priority?) -> Unit = { _, _ -> },
     val assign: (id: String, project: String) -> Unit = { _, _ -> },
     val openFile: () -> Unit = {},
+    val follow: (MarkdownLink) -> Unit = {},
+    /** The part of the text that a link has asked for is in sight. */
+    val landed: () -> Unit = {},
 )
 
 private enum class Field { STATUS, PRIORITY, PROJECT }
@@ -151,6 +178,7 @@ internal fun TaskCard(
     enabled: Boolean,
     actions: TaskActions,
     draft: DraftActions = DraftActions(),
+    landing: Landing? = null,
 ) {
     val note = task.note
     val locked = details?.obstacle != null
@@ -188,10 +216,19 @@ internal fun TaskCard(
 
         null -> Unit
     }
+    val scroll = rememberScrollState()
+    val aimed = remember { BringIntoViewRequester() }
+    LaunchedEffect(landing) {
+        if (landing == null) return@LaunchedEffect
+        // The text has to be laid out first. A part as high as the page comes to its top.
+        repeat(2) { withFrameNanos {} }
+        aimed.bringIntoView(Rect(0f, 0f, 1f, scroll.viewportSize.toFloat()))
+        actions.landed()
+    }
     Column(Modifier.fillMaxSize()) {
         Column(
             Modifier.weight(1f).align(Alignment.CenterHorizontally).widthIn(max = 680.dp).fillMaxWidth()
-                .verticalScroll(rememberScrollState()).padding(horizontal = Space.l, vertical = Space.s),
+                .verticalScroll(scroll).padding(horizontal = Space.l, vertical = Space.s),
             verticalArrangement = Arrangement.spacedBy(Space.l),
         ) {
             Text(
@@ -233,7 +270,7 @@ internal fun TaskCard(
                     saving = priorityPending,
                     enabled = editable,
                     onClick = { field = Field.PRIORITY },
-                    urgent = displayPriority == Priority.HIGH,
+                    urgent = displayPriority == Priority.URGENT || displayPriority == Priority.HIGH,
                     spokenValue = stringResource(displayPriority.spokenRes),
                 ) { Icon(painterResource(R.drawable.flag), null, Modifier.size(18.dp)) }
                 CardPill(
@@ -266,7 +303,15 @@ internal fun TaskCard(
                 }
                 val text = details?.text.orEmpty()
                 if (text.isNotEmpty()) {
-                    MarkdownText(text)
+                    MarkdownText(
+                        text,
+                        // The lists may have changed since, so a card that is on its way out leads nowhere.
+                        remember(details, enabled, actions) {
+                            TextLinks({ details?.way(it) ?: LinkWay(LinkState.MISSING) }, { if (enabled) actions.follow(it) })
+                        },
+                        aim = landing?.block,
+                        aimed = Modifier.bringIntoViewRequester(aimed),
+                    )
                 } else {
                     Text(
                         stringResource(R.string.editor_placeholder),
