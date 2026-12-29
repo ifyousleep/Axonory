@@ -9,8 +9,16 @@ struct MarkdownText: View, Equatable {
     /// The text and where its links lead. It is replaced as a whole.
     let details: Details
     let follow: (MarkdownLink) -> Void
+    /// Which `details` these are. `==` runs outside the main actor and may not touch the object itself.
+    private nonisolated let identity: ObjectIdentifier
 
-    nonisolated static func == (a: MarkdownText, b: MarkdownText) -> Bool { a.details === b.details }
+    init(details: Details, follow: @escaping (MarkdownLink) -> Void) {
+        self.details = details
+        self.follow = follow
+        identity = ObjectIdentifier(details)
+    }
+
+    nonisolated static func == (a: MarkdownText, b: MarkdownText) -> Bool { a.identity == b.identity }
 
     var body: some View {
         let blocks = MarkdownKt.markdown(source: details.text)
