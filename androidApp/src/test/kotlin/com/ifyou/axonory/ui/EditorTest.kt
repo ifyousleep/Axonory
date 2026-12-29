@@ -1176,4 +1176,11 @@ class EditorTest {
         assertEquals(1, editor.session.board!!.inbox.size)
         assertFalse(draftFile.exists())
     }
+
+    @Test fun outOfBoundsSelectionIsClampedOnEdit() {
+        openPlan()
+        val length = editor.notes.draft.text.length
+        did { notes.edit(notes.opened, notes.draft.copy(selection = TextRange(length + 999))) }
+        assertEquals(TextRange(length), editor.notes.draft.selection)
+    }
 }

@@ -132,13 +132,44 @@ private class MarkdownToggle(private val source: String, private val kind: Markd
     /** The signs around the cursor that no letter has come between yet. */
     private fun waiting(place: Int): MarkdownEdit? {
         val closes = marks.any { it.kind == MarkdownMarkKind.SIGN && it.start < place && place <= it.end }
-        if (closes) return null
-        val stars = waitingStars(place, body, source.length)
-            ?: enclosingInner(place)?.let { waitingStars(place, it.first, it.last) }
-            ?: return null
-        val holds = if (size == 1) stars % 2 == 1 else stars >= 2
-        if (holds) return MarkdownEdit(place - size, place + size, "", place - size, place - size)
-        return if (enclosingOf(kind, place) != null) null else pair(place)
+        if (!closes) {
+            val stars = waitingStars(place, body, source.length)
+                ?: enclosingInner(place)?.let { waitingStars(place, it.first, it.last) }
+            if (stars != null) {
+                val holds = if (size == 1) stars % 2 == 1 else stars >= 2
+                if (holds) return MarkdownEdit(place - size, place + size, "", place - size, place - size)
+                return if (enclosingOf(kind, place) != null) null else pair(place)
+            }
+        }
+        if (removesWaitingPair(place)) return MarkdownEdit(place - size, place + size, "", place - size, place - size)
+        return null
+    }
+
+    private fun blockAt(place: Int): MarkdownBlock? {
+        var low = 0
+        var high = blocks.size
+        while (low < high) {
+            val mid = (low + high) ushr 1
+            if (blocks[mid].end < place) low = mid + 1 else high = mid
+        }
+        return blocks.getOrNull(low)?.takeIf { place in it.start..it.end }
+    }
+
+    /** Recognizes an empty waiting pair even when it collided with an adjacent or enclosing delimiter. */
+    private fun removesWaitingPair(place: Int): Boolean {
+        if (place - size < body || place + size > source.length) return false
+        if ((place - size until place + size).any { source[it] != '*' }) return false
+        val block = blockAt(place) ?: return false
+        if (block.kind == MarkdownKind.RULE || block.kind == MarkdownKind.CODE) return false
+        val winStart = maxOf(body, if (block.start == 0) 0 else source.lastIndexOf('\n', block.start - 1) + 1)
+        val lineEnd = source.indexOf('\n', block.end).let { if (it < 0) source.length else it }
+        val winEnd = if (lineEnd > block.end && source[lineEnd - 1] == '\r') lineEnd - 1 else lineEnd
+        if (place - size < winStart || place + size > winEnd) return false
+        val beforeStars = block.runs.sumOf { run -> run.text.count { it == '*' } }
+        val afterText = source.substring(winStart, place - size) + source.substring(place + size, winEnd)
+        val afterBlocks = MarkdownReader(textLinks(afterText), mapped = false).read(afterText)
+        val afterStars = afterBlocks.sumOf { after -> after.runs.sumOf { run -> run.text.count { it == '*' } } }
+        return beforeStars - afterStars == 2 * size
     }
 
     /** New signs with the cursor between them. */
@@ -290,9 +321,7 @@ private class MarkdownToggle(private val source: String, private val kind: Markd
         var minPos = minOf(start, old.minOfOrNull { it.at } ?: start)
         var maxPos = maxOf(end, old.maxOfOrNull { it.end } ?: end)
         forEachSpan(start, end) { span ->
-            val encloses = span.start <= start && end <= span.end
-            val touchesBoundary = span.innerStart == start || span.innerEnd == end
-            if (encloses && touchesBoundary) {
+            if (span.start <= start && end <= span.end) {
                 minPos = minOf(minPos, span.start)
                 maxPos = maxOf(maxPos, span.end)
             }

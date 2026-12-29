@@ -659,6 +659,11 @@ class ScreenTest {
         field.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.B) } }
         rule.waitForIdle()
         assertEquals("Plant *cedar*", editor.notes.draft.text)
+        field.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.F) } }
+        rule.waitForIdle()
+        rule.onNode(isRoot()).performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.B) } }
+        rule.waitForIdle()
+        assertEquals("Plant *cedar*", editor.notes.draft.text)
     }
 
     @Test fun unclearLinksAreMarkedAndExplained() {

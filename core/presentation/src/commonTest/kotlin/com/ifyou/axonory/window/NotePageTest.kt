@@ -277,4 +277,20 @@ class NotePageTest {
         repeat(50) { window.follow(if (it % 2 == 0) "Б" else "А") }
         assertEquals(32, window.place!!.trail.count())
     }
+
+    @Test fun movingNoteOutOfReadingRouteClearsPage() {
+        val window = open()
+        val path = "only.md"
+        window.note(path, "---\ntype: note\nproject: Alpha\nstatus: filed\n---\nplain note\n")
+        window.send(WindowIntent.Reload)
+        window.go(Route.Notes("Alpha"), Pick.Card(window.id(path)))
+        assertNotNull(window.state.page)
+        val moved = "---\ntype: task\ntitle: Moved\nproject: ${ObsidianProject.NAME}\nstatus: open\n---\nbody\n"
+        val outcome = checkNotNull(window.vault.readSource(path).document).save(moved)
+        val around = window.store.around(outcome.document)?.also { it.read() }
+        window.desk.show(Page(outcome.document, null), kept = true)
+        window.send(WindowIntent.Written(outcome, around))
+        assertEquals(project, window.place?.route)
+        assertNull(window.state.page)
+    }
 }

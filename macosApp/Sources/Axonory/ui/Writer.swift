@@ -455,7 +455,7 @@ private final class Counter: Sendable {
 
     func retry() { transition({}, apply: { self.announce(localized("Draft saved")) }) }
 
-    /// Around is read on the queue after the save, applied comes before the window learns about the text.
+    /// Around is read on the queue after the save, applied runs once the saved document and text are in place.
     func save<T>(around: @escaping () -> T, applied: @escaping (Outcome, T) -> Void) {
         guard !busy else { return }
         PlainText.finish()
@@ -471,7 +471,6 @@ private final class Counter: Sendable {
             },
             apply: { result, lists in
                 let typed = !self.draft.utf8.elementsEqual(text.utf8)
-                applied(result, lists)
                 self.state = self.state.finished(outcome: result, latest: !typed)
                 if result.success {
                     self.doc = result.document
@@ -484,6 +483,7 @@ private final class Counter: Sendable {
                     self.stored = result.document.hasDraft
                     self.follow()
                 }
+                applied(result, lists)
                 self.announce(result.message)
             }
         )

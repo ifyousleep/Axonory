@@ -178,6 +178,22 @@ import VaultCore
     view = page()
     precondition(view.string.hasPrefix("Лес вырублен"))
 
+    // Saving from Reading mode refreshes the page against the saved document (clearing the draft obstacle).
+    editor.notes.read(false)
+    let savedText = "Лес обновлён, [[Почва]].\n"
+    editor.notes.edit(savedText, session: editor.notes.opened)
+    rest(editor)
+    editor.notes.read(true)
+    _ = page()
+    precondition(editor.notes.page?.obstacle == .draft)
+    editor.notes.save()
+    rest(editor)
+    _ = page()
+    precondition(editor.notes.page?.obstacle == nil)
+    try Data(files["Лес.md"]!.utf8).write(to: folder.appendingPathComponent("Лес.md"))
+    editor.navigator.reload()
+    rest(editor)
+
     // The editor behind a page goes together with its note.
     weak var gone: NSTextView?
     autoreleasepool {

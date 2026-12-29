@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import com.ifyou.axonory.AppStringResolver
 import com.ifyou.axonory.editor.EditorWrites
@@ -240,15 +241,17 @@ internal class Writer(
         val doc = document ?: return
         val currentText = draftState.text.toString()
         if (value.text == currentText) {
-            if (draftState.selection != value.selection) {
-                draftState.edit { selection = value.selection }
+            val max = draftState.text.length
+            val safe = TextRange(value.selection.start.coerceIn(0, max), value.selection.end.coerceIn(0, max))
+            if (draftState.selection != safe) {
+                draftState.edit { selection = safe }
             }
             return
         }
         if (busy && !saving) return
         draftState.edit {
             replace(0, length, value.text)
-            selection = value.selection
+            selection = TextRange(value.selection.start.coerceIn(0, length), value.selection.end.coerceIn(0, length))
         }
         message = ""
         status = status.typed()

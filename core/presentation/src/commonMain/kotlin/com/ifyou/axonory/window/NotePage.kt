@@ -19,7 +19,7 @@ internal class NotePage(private val window: WindowSteps) {
     /** The text as it is on the screen, and where its links lead now. */
     fun read() {
         val document = window.desk.document ?: return close()
-        if (!window.now.pages || window.now.place?.showsNote != true) return
+        if (!window.now.pages || window.now.place?.showsNote != true) return close()
         val reader = window.reader() ?: return
         val services = window.services
         val text = window.desk.text()

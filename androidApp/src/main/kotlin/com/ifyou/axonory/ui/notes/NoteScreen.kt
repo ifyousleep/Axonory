@@ -294,6 +294,9 @@ internal fun NoteEditor(
     BoxWithConstraints(
         Modifier.fillMaxSize().focusRequester(root).focusTarget().onPreviewKeyEvent {
             val down = it.type == KeyEventType.KeyDown
+            val plainCtrl = it.isCtrlPressed && !it.isAltPressed && !it.isShiftPressed
+            val canFormat = page == null && notes.typing && writable
+            val isFormatKey = it.key == Key.B || it.key == Key.I
             when {
                 it.key == Key.S && it.isCtrlPressed -> {
                     if (down) notes.save()
@@ -305,8 +308,7 @@ internal fun NoteEditor(
                     true
                 }
 
-                (it.key == Key.B || it.key == Key.I) && it.isCtrlPressed && !it.isAltPressed && !it.isShiftPressed &&
-                    page == null && writable && trouble == null -> {
+                isFormatKey && plainCtrl && canFormat && trouble == null -> {
                     if (down && enabled && it.nativeKeyEvent.repeatCount == 0) {
                         val action = if (it.key == Key.B) MarkdownAction.BOLD else MarkdownAction.ITALIC
                         notes.edit(notes.opened, applyMarkdownAction(notes.draft, action, doc.source))
