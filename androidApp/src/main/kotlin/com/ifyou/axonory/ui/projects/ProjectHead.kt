@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Space
+import com.ifyou.axonory.designsystem.project
 import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.texts.destinationHint
 import com.ifyou.axonory.texts.progressText
@@ -85,7 +86,7 @@ private fun ProjectTitle(board: Backlog, project: String) {
         Row(horizontalArrangement = Arrangement.spacedBy(Space.m), verticalAlignment = Alignment.CenterVertically) {
             ProjectPlate(project, 56.dp)
             Column {
-                Text(project, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+                Text(project, Modifier.semantics { heading() }, style = MaterialTheme.typography.project)
                 Text(board.progressText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

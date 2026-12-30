@@ -77,6 +77,7 @@ import com.ifyou.axonory.ui.common.EmptyState
 import com.ifyou.axonory.ui.common.Pill
 import com.ifyou.axonory.ui.common.PriorityBadge
 import com.ifyou.axonory.ui.common.ProjectPlate
+import com.ifyou.axonory.ui.common.StatusGlyph
 import com.ifyou.axonory.ui.common.Tone
 import com.ifyou.axonory.ui.common.inset
 import com.ifyou.axonory.ui.common.spokenRes
@@ -418,14 +419,8 @@ private fun SearchLeadingIcon(hit: SearchHit) {
         SearchKind.PROJECT -> ProjectPlate(hit.project ?: hit.title ?: "?", size = 32.dp)
 
         SearchKind.TASK -> {
-            val (icon, tint) = when (hit.status) {
-                TaskStatus.ACTIVE -> R.drawable.active to MaterialTheme.colorScheme.primary
-                TaskStatus.BLOCKED -> R.drawable.blocked to MaterialTheme.attention.color
-                TaskStatus.DONE -> R.drawable.done to MaterialTheme.colorScheme.onSurfaceVariant
-                else -> R.drawable.circle to MaterialTheme.colorScheme.outline
-            }
             Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
-                Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(22.dp), tint = tint)
+                StatusGlyph(hit.status ?: TaskStatus.OPEN, Modifier.size(22.dp))
             }
         }
 

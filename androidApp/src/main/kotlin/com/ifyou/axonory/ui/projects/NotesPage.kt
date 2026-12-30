@@ -50,7 +50,6 @@ import com.ifyou.axonory.ui.common.Heading
 import com.ifyou.axonory.ui.common.Notice
 import com.ifyou.axonory.ui.common.PageTitle
 import com.ifyou.axonory.ui.common.RowText
-import com.ifyou.axonory.ui.common.icon
 import com.ifyou.axonory.ui.common.inset
 import com.ifyou.axonory.ui.common.tint
 import com.ifyou.axonory.ui.drafts.DraftBadge

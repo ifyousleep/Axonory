@@ -30,6 +30,16 @@ public val MaterialTheme.attention: Attention
     @Composable @ReadOnlyComposable
     get() = LocalAttention.current
 
+/** The warm dot of the mark and the blue under it: a thought on its way. The [dot] is only ever drawn on the [plate]. */
+@Immutable
+public data class Impulse(val dot: Color, val plate: Color)
+
+/** On anything light the dot would be lost, and next to amber it would look like attention. So the pair is one and never changes. */
+public val AxonoryImpulse: Impulse = Impulse(dot = Color(0xFFFFB98A), plate = Color(0xFF2447C4))
+
+/** The same in both themes and under Material You, like the mark itself. */
+public val MaterialTheme.impulse: Impulse get() = AxonoryImpulse
+
 /** Fixed order of project plate tones. Amber is left out, as it means attention. */
 public enum class ProjectTone { TEAL, PLUM, SKY, ROSE }
 
@@ -86,6 +96,9 @@ public object Space {
     public val xl: Dp = 24.dp
     public val xxl: Dp = 32.dp
 }
+
+/** The name of a project at the head of its page. A task has a sentence for a title, which stays in the letters of the system. */
+public val Typography.project: TextStyle get() = headlineMedium.copy(fontFamily = HeadingFont, fontSize = 28.sp, letterSpacing = 0.sp)
 
 /** The text of a note or a thought, longer than a row of a list. */
 public val Typography.reading: TextStyle get() = bodyLarge.copy(fontSize = 17.sp, lineHeight = 27.sp)

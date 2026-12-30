@@ -22,10 +22,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
@@ -131,6 +134,12 @@ class ScreenTest {
     private lateinit var input: InputModeManager
     private lateinit var back: OnBackPressedDispatcher
     private lateinit var editor: Editor
+    private val pulses = mutableListOf<HapticFeedbackType>()
+    private val haptic = object : HapticFeedback {
+        override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+            pulses += hapticFeedbackType
+        }
+    }
 
     private val canceledPicker = object : ActivityResultRegistryOwner {
         override val activityResultRegistry = object : ActivityResultRegistry() {
@@ -164,6 +173,7 @@ class ScreenTest {
             CompositionLocalProvider(
                 LocalDensity provides Density(LocalDensity.current.density, scale),
                 LocalActivityResultRegistryOwner provides canceledPicker,
+                LocalHapticFeedback provides haptic,
             ) {
                 val screen: @Composable () -> Unit = { AxonoryTheme { Surface { VaultScreen(editor) } } }
                 val size = window
@@ -179,8 +189,8 @@ class ScreenTest {
         settle()
     }
 
-    /** Edges of letters are rounded differently after a shift. */
-    private fun alike(a: Color, b: Color) = maxOf(abs(a.red - b.red), abs(a.green - b.green), abs(a.blue - b.blue)) < 0.02f
+    /** Edges of letters and circles are rounded differently after a shift. A card differs from the ground by more. */
+    private fun alike(a: Color, b: Color) = maxOf(abs(a.red - b.red), abs(a.green - b.green), abs(a.blue - b.blue)) < 0.03f
 
     /** A slow Back gesture that is still held. */
     private fun swipe() {
@@ -334,9 +344,11 @@ class ScreenTest {
         thought.performTextClearance()
         rule.onNodeWithText("Add to Inbox").assertIsNotEnabled()
         thought.performTextInput("Купить лейку")
+        pulses.clear()
         tap("Add to Inbox")
         rule.onNodeWithText("Купить лейку").assertIsDisplayed()
         assertNull(editor.inbox.thought)
+        assertEquals(listOf(HapticFeedbackType.Confirm), pulses)
     }
 
     private fun button(description: String) = rule.onNode(hasContentDescription(description) and hasClickAction())
@@ -373,6 +385,40 @@ class ScreenTest {
         assertEquals(before, openTasks())
         rule.onNodeWithText("Undo").assertDoesNotExist()
         assertEquals("Open", button("Close task: Plant cedar").assertIsDisplayed().state())
+    }
+
+    /** Only what is confirmed is felt, once, wherever it was done. */
+    @Test fun closingATaskIsFeltOnceInTheListAndInTheCard() {
+        openProject()
+        pulses.clear()
+        button("Close task: Plant cedar").performClick()
+        rule.waitForIdle()
+        assertTrue("nothing is confirmed yet", pulses.isEmpty())
+        settle()
+        assertEquals(listOf(HapticFeedbackType.Confirm), pulses)
+        tap("Undo")
+        button("Change priority: Plant cedar").performClick()
+        tap("No priority")
+        assertEquals("neither the undo nor a priority", 1, pulses.size)
+        tap("Plant cedar")
+        tap("Close task")
+        assertEquals(2, pulses.size)
+        tap("Reopen")
+        restoration.emulateSavedInstanceStateRestore()
+        settle()
+        assertEquals("neither a reopened task nor a screen built anew", 2, pulses.size)
+    }
+
+    @Test fun refusedClosingIsNotFelt() {
+        openProject()
+        val file = taskFile("Plant cedar")
+        file.writeText(file.readText() + "\nTheirs")
+        pulses.clear()
+        button("Close task: Plant cedar").performClick()
+        settle()
+        assertFalse("status: done" in file.readText())
+        assertTrue("Theirs" in file.readText())
+        assertTrue(pulses.isEmpty())
     }
 
     @Test fun priorityChangesFromTheListAndCanBeTakenAway() {
@@ -1537,7 +1583,9 @@ class ScreenTest {
         tap("Select project")
         tap("Garden")
         rule.onNode(hasText("Garden") and hasClickAction()).assertIsDisplayed()
+        pulses.clear()
         file()
+        assertEquals(listOf(HapticFeedbackType.Confirm), pulses)
         assertEquals("Garden", editor.session.board!!.note(id)?.project)
         assertEquals("Купить лейку", editor.session.board!!.note(id)?.title)
         // The next entry has its own title and the same project, and the notice leads to the task.
@@ -1564,6 +1612,24 @@ class ScreenTest {
         rule.onNode(hasText("Garden") and hasClickAction()).assertIsDisplayed()
         rule.onNodeWithText("Entry is back in Inbox").assertIsDisplayed()
         rule.onNodeWithText("Undo").assertDoesNotExist()
+    }
+
+    @Test fun refusedReturnOfAFiledEntryIsNotFelt() {
+        openExample()
+        review("Купить лейку")
+        val id = editor.inbox.entry!!
+        val path = editor.session.board!!.inbox.first { it.expected.noteId == id }.expected.address.path
+        tap("Select project")
+        tap("Garden")
+        file()
+        // The former name is taken, so the entry stays filed and the notice comes anew.
+        (editor.session.storage as WorkingBrowser).vault.create(path, "Theirs")
+        val filed = editor.session.moved
+        pulses.clear()
+        tap("Undo")
+        assertTrue(editor.session.board!!.inbox.none { it.expected.noteId == id })
+        assertTrue("a new notice", editor.session.moved.let { it != null && it !== filed })
+        assertTrue(pulses.isEmpty())
     }
 
     @Test fun projectIsCreatedDuringTheReview() {

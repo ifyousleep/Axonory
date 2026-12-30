@@ -1,11 +1,17 @@
 package com.ifyou.axonory.ui.common
 
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import com.ifyou.axonory.R
+import com.ifyou.axonory.designsystem.ImpulseNode
 import com.ifyou.axonory.designsystem.attention
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.knowledge.TaskStatus
@@ -19,12 +25,19 @@ internal val TaskStatus.captionRes get() = when (this) {
     TaskStatus.DONE -> R.string.status_done
 }
 
-internal val TaskStatus.icon get() = when (this) {
-    TaskStatus.OPEN -> R.drawable.circle
-    TaskStatus.ACTIVE -> R.drawable.active
-    TaskStatus.BLOCKED -> R.drawable.blocked
-    TaskStatus.DONE -> R.drawable.done
+/** The words next to it or the target around it speak the status aloud. */
+@Composable
+internal fun StatusGlyph(status: TaskStatus, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val icon = when (status) {
+        TaskStatus.OPEN -> R.drawable.circle
+        TaskStatus.ACTIVE -> return ImpulseNode(modifier.alpha(if (enabled) 1f else DISABLED))
+        TaskStatus.BLOCKED -> R.drawable.blocked
+        TaskStatus.DONE -> R.drawable.done
+    }
+    Icon(painterResource(icon), null, modifier, if (enabled) status.tint else LocalContentColor.current)
 }
+
+private const val DISABLED = 0.38f
 
 internal val TaskStatus.tint: Color
     @Composable @ReadOnlyComposable

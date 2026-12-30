@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.designsystem.BlockRow
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.path
+import com.ifyou.axonory.designsystem.springing
 import com.ifyou.axonory.ui.common.Chevron
 import com.ifyou.axonory.ui.common.inset
 import com.ifyou.axonory.ui.drafts.DraftBadge
@@ -56,9 +57,9 @@ internal fun LazyListScope.inboxRows(
         val title = item.preview.first.ifEmpty { emptyLabel }
         val rest = item.preview.rest
         val target = if (open == null) {
-            inset
+            springing().then(inset)
         } else {
-            inset.semantics {
+            springing().then(inset).semantics {
                 if (active) selected = true
                 role = Role.Button
                 onClick(label = triageLabel, action = null)

@@ -49,7 +49,11 @@ import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.aboveBar
+import com.ifyou.axonory.designsystem.impulse
+import com.ifyou.axonory.ui.common.ActionTone
 import com.ifyou.axonory.ui.common.AppIcon
+import com.ifyou.axonory.ui.common.container
+import com.ifyou.axonory.ui.common.content
 import com.ifyou.axonory.ui.tabs
 import com.ifyou.axonory.ui.titleRes
 import com.ifyou.axonory.window.Area
@@ -80,7 +84,7 @@ internal fun AreaRail(area: Area, waiting: Int, enabled: Boolean, turn: (Area) -
             {
                 if (count > 0) {
                     BadgedBox({
-                        Badge(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
+                        Badge(containerColor = MaterialTheme.impulse.plate, contentColor = MaterialTheme.impulse.dot) {
                             Text(shortCount(count), maxLines = 1, softWrap = false)
                         }
                     }) { AreaIcon(tab) }
@@ -95,7 +99,7 @@ internal fun AreaRail(area: Area, waiting: Int, enabled: Boolean, turn: (Area) -
 }
 
 /** What can be added to an area first. */
-internal class AreaAction(val label: String, val icon: Int, val run: () -> Unit)
+internal class AreaAction(val label: String, val icon: Int, val tone: ActionTone = ActionTone.ACCENT, val run: () -> Unit)
 
 /** Where a tab puts its name and the count: in one row, with the count on the icon, or with the name under the icon as well. */
 internal enum class AreaBarForm { ROW, COUNT_ON_ICON, STACKED }
@@ -139,8 +143,8 @@ internal fun BoxScope.AreaBar(area: Area, waiting: Int, enabled: Boolean, form: 
                 modifier = Modifier.size(BAR).semantics { role = Role.Button },
                 enabled = enabled,
                 shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else DISABLED),
-                contentColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = if (enabled) 1f else DISABLED),
+                color = action.tone.container.copy(alpha = if (enabled) 1f else DISABLED),
+                contentColor = action.tone.content.copy(alpha = if (enabled) 1f else DISABLED),
                 shadowElevation = if (enabled) FLOATING else 0.dp,
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -180,7 +184,7 @@ private fun AreaTab(area: Area, chosen: Boolean, waiting: Int, enabled: Boolean,
                 AreaIcon(area)
             } else {
                 BadgedBox({
-                    Badge(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
+                    Badge(containerColor = MaterialTheme.impulse.plate, contentColor = MaterialTheme.impulse.dot) {
                         Text(shortCount(waiting), maxLines = 1, softWrap = false)
                     }
                 }) { AreaIcon(area) }
@@ -198,8 +202,8 @@ private fun AreaTab(area: Area, chosen: Boolean, waiting: Int, enabled: Boolean,
                     if (waiting > 0) {
                         Surface(
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            color = MaterialTheme.impulse.plate,
+                            contentColor = MaterialTheme.impulse.dot,
                         ) {
                             Text(
                                 shortCount(waiting),
@@ -224,7 +228,7 @@ private fun AreaTab(area: Area, chosen: Boolean, waiting: Int, enabled: Boolean,
                 icon()
                 title()
                 if (waiting > 0 && form == AreaBarForm.ROW) {
-                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Surface(shape = CircleShape, color = MaterialTheme.impulse.plate, contentColor = MaterialTheme.impulse.dot) {
                         Text(
                             shortCount(waiting),
                             Modifier.padding(horizontal = 7.dp, vertical = 2.dp),

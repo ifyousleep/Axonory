@@ -1,7 +1,6 @@
 package com.ifyou.axonory.ui.vault
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -53,6 +52,7 @@ import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.LocalListPane
 import com.ifyou.axonory.ui.LocalVisualBusy
+import com.ifyou.axonory.ui.common.ActionTone
 import com.ifyou.axonory.ui.common.BEHIND_FAB
 import com.ifyou.axonory.ui.common.CreateFab
 import com.ifyou.axonory.ui.common.MessageBanner
@@ -142,9 +142,10 @@ internal fun VaultHome(
             BoxWithConstraints(Modifier.weight(1f)) {
                 val form = areaBarForm(maxWidth, LocalDensity.current.fontScale)
                 val activeFolder = if (area == Area.FILES) editor.session.folder else ""
+                val motion = MaterialTheme.motionScheme
                 AnimatedContent(
                     targetState = area to activeFolder,
-                    transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(100)) },
+                    transitionSpec = { fadeIn(motion.defaultEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec()) },
                     label = "area",
                 ) { (targetArea, targetFolder) ->
                     lists.SaveableStateProvider("${targetArea.name}/$targetFolder") {
@@ -155,7 +156,7 @@ internal fun VaultHome(
                 if (bar) {
                     AreaBar(area, waiting, enabled, form, editor.navigator::turn, action)
                 } else if (action != null) {
-                    CreateFab(action.label, action.icon, enabled = enabled, action = action.run)
+                    CreateFab(action.label, action.icon, action.tone, enabled, action.run)
                 }
                 // With the names under the icons the bar is higher.
                 if (!reviewing) {
@@ -182,7 +183,7 @@ private fun welcomeActions(editor: Editor, actions: VaultActions) = WelcomeActio
 /** The first thing to add to each area. */
 @Composable
 private fun areaAction(editor: Editor, area: Area): AreaAction? = when (area) {
-    Area.INBOX -> AreaAction(stringResource(R.string.inbox_write), R.drawable.capture) {
+    Area.INBOX -> AreaAction(stringResource(R.string.inbox_write), R.drawable.capture, ActionTone.IMPULSE) {
         if (!editor.busy) editor.inbox.startThought()
     }
 

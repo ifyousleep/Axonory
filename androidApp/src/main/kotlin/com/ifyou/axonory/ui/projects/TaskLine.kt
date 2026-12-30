@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -35,12 +33,13 @@ import com.ifyou.axonory.R
 import com.ifyou.axonory.cards.PendingCard
 import com.ifyou.axonory.designsystem.BlockRow
 import com.ifyou.axonory.designsystem.Space
+import com.ifyou.axonory.designsystem.axonLine
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.knowledge.TaskStatus
 import com.ifyou.axonory.texts.displayTitle
 import com.ifyou.axonory.ui.common.PriorityBadge
+import com.ifyou.axonory.ui.common.StatusGlyph
 import com.ifyou.axonory.ui.common.captionRes
-import com.ifyou.axonory.ui.common.icon
 import com.ifyou.axonory.ui.common.inset
 import com.ifyou.axonory.ui.common.spokenRes
 import com.ifyou.axonory.ui.common.tint
@@ -76,6 +75,7 @@ internal fun TaskLine(
     /** Changes wait for each other, so they stay possible while one of them is written. */
     editable: Boolean,
     actions: TaskLineActions,
+    modifier: Modifier = Modifier,
     focus: Modifier = Modifier,
     active: Boolean = false,
 ) {
@@ -89,7 +89,7 @@ internal fun TaskLine(
     BlockRow(
         index,
         count,
-        inset.semantics {
+        modifier.then(inset).axonLine(above = index > 0, below = index < count - 1).semantics {
             if (active) selected = true
             onClick(label = openTaskCd, action = null)
         },
@@ -152,7 +152,7 @@ private fun StatusButton(
         if (saving) {
             CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
         } else {
-            Icon(painterResource(status.icon), null, Modifier.alpha(if (draft) LOCKED_ALPHA else 1f), status.tint)
+            StatusGlyph(status, Modifier.alpha(if (draft) LOCKED_ALPHA else 1f))
         }
     }
 }

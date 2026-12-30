@@ -59,6 +59,7 @@ import com.ifyou.axonory.designsystem.ProjectTone
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.aboveBar
 import com.ifyou.axonory.designsystem.attention
+import com.ifyou.axonory.designsystem.impulse
 import com.ifyou.axonory.designsystem.path
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.presentation.ProjectShade
@@ -305,10 +306,27 @@ internal fun ScreenTopBar(
     )
 }
 
+/** Writing a thought down has the colours of the mark. Every other main action has the accent. */
+internal enum class ActionTone { ACCENT, IMPULSE }
+
+internal val ActionTone.container: Color
+    @Composable @ReadOnlyComposable
+    get() = if (this == ActionTone.IMPULSE) MaterialTheme.impulse.plate else MaterialTheme.colorScheme.primary
+
+internal val ActionTone.content: Color
+    @Composable @ReadOnlyComposable
+    get() = if (this == ActionTone.IMPULSE) MaterialTheme.impulse.dot else MaterialTheme.colorScheme.onPrimary
+
 @Composable
-internal fun BoxScope.CreateFab(label: String, icon: Int = R.drawable.plus, enabled: Boolean = true, action: () -> Unit) {
-    val color = MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else DISABLED)
-    val content = MaterialTheme.colorScheme.onPrimary.copy(alpha = if (enabled) 1f else DISABLED)
+internal fun BoxScope.CreateFab(
+    label: String,
+    icon: Int = R.drawable.plus,
+    tone: ActionTone = ActionTone.ACCENT,
+    enabled: Boolean = true,
+    action: () -> Unit,
+) {
+    val color = tone.container.copy(alpha = if (enabled) 1f else DISABLED)
+    val content = tone.content.copy(alpha = if (enabled) 1f else DISABLED)
     Surface(
         onClick = action,
         modifier = Modifier.align(Alignment.BottomEnd).aboveBar().padding(Space.l).heightIn(min = 64.dp)

@@ -40,6 +40,7 @@ import com.ifyou.axonory.search.SearchState
 import com.ifyou.axonory.texts.fileRows
 import com.ifyou.axonory.texts.filedText
 import com.ifyou.axonory.trash.Removing
+import com.ifyou.axonory.ui.common.ActionTone
 import com.ifyou.axonory.ui.common.Banner
 import com.ifyou.axonory.ui.common.EmptyState
 import com.ifyou.axonory.ui.common.MarkdownPart
@@ -125,7 +126,7 @@ fun InboxPreview() = PreviewPage {
     Box {
         InboxPage(Samples.forest, null, enabled = true, AreaActions())
         AreaBar(Area.INBOX, Samples.forest.inbox.size, enabled = true, areaBarForm(411.dp, LocalDensity.current.fontScale), {
-        }, AreaAction("Write", R.drawable.capture) {})
+        }, AreaAction("Write", R.drawable.capture, ActionTone.IMPULSE) {})
     }
 }
 

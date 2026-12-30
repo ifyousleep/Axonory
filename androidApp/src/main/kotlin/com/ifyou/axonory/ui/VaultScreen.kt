@@ -3,9 +3,7 @@ package com.ifyou.axonory.ui
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -21,6 +19,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -148,8 +147,6 @@ private fun FormKind.keyName() = when (this) {
 }
 
 private const val PAGE_LEAVES_MS = 250
-private val EnterEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
-private val ExitEasing = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
 
 /** Null when the place is no card of a task. */
 private fun Place.key(depth: Int) = project?.takeIf { !opensText }?.let { name -> card?.let { ScreenKey.TaskCard(name, it, depth) } }
@@ -231,6 +228,8 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
             export = { exportPicker.launch(null) },
         )
     }
+    val motion = MaterialTheme.motionScheme
+    Pulses(editor)
     val place = editor.session.place
     val vault = editor.session.storage?.key ?: editor.vaults.place.vault
     val lists = rememberVaultLists(vault, editor.session.board?.projects, place?.project)
@@ -431,16 +430,12 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
                 entryDecorators = entryDecorators,
                 sceneStrategies = remember(twoPaneStrategy) { listOf(twoPaneStrategy) },
                 transitionSpec = {
-                    slideInHorizontally(tween(280, easing = EnterEasing)) { it / 5 } +
-                        fadeIn(tween(200, easing = LinearOutSlowInEasing)) togetherWith
-                        slideOutHorizontally(tween(250, easing = EnterEasing)) { -it / 10 } +
-                        fadeOut(tween(150, easing = ExitEasing))
+                    slideInHorizontally(motion.defaultSpatialSpec()) { it / 5 } + fadeIn(motion.defaultEffectsSpec()) togetherWith
+                        slideOutHorizontally(motion.defaultSpatialSpec()) { -it / 10 } + fadeOut(motion.fastEffectsSpec())
                 },
                 popTransitionSpec = {
-                    slideInHorizontally(tween(250, easing = EnterEasing)) { -it / 10 } +
-                        fadeIn(tween(200, easing = LinearOutSlowInEasing)) togetherWith
-                        slideOutHorizontally(tween(220, easing = ExitEasing)) { it / 5 } +
-                        fadeOut(tween(150, easing = ExitEasing))
+                    slideInHorizontally(motion.defaultSpatialSpec()) { -it / 10 } + fadeIn(motion.defaultEffectsSpec()) togetherWith
+                        slideOutHorizontally(motion.defaultSpatialSpec()) { it / 5 } + fadeOut(motion.fastEffectsSpec())
                 },
                 // The page leaves with the finger and uncovers the one below, which shifts gently into place.
                 predictivePopTransitionSpec = { edge ->

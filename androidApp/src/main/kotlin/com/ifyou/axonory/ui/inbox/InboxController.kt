@@ -4,6 +4,7 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -116,6 +117,10 @@ internal class InboxController(private val session: Session) {
     val returned get() = back != null
     private val stay = session.window.watch({ if (it.place != back) back = null }, {})
 
+    /** How many thoughts have been written down or filed so far. */
+    var settled by mutableIntStateOf(0)
+        private set
+
     fun finishReturned() {
         back = null
     }
@@ -142,7 +147,11 @@ internal class InboxController(private val session: Session) {
 
             is InboxLabel.Unreturned -> writer.message = unreturnedText(label.refused, label.again)
 
-            InboxLabel.Captured, is InboxLabel.Filed -> back = null // a notice of its own tells it
+            // A notice of its own tells it.
+            InboxLabel.Captured, is InboxLabel.Filed -> {
+                back = null
+                settled++
+            }
         }
     }
 }

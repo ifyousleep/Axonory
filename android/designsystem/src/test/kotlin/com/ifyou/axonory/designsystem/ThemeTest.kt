@@ -46,6 +46,16 @@ class ThemeTest {
         }
     }
 
+    /** The dot carries a number and an icon. It stands on its own plate in both themes. */
+    @Test fun impulseIsReadableOnItsPlate() {
+        with(AxonoryImpulse) {
+            assertTrue("dot on plate: ${contrast(dot, plate)}", contrast(dot, plate) >= 4.5f)
+            assertTrue("plate on a light card", contrast(plate, axonoryColors(false).surfaceContainerLow) >= 3f)
+            // In the dark the plate sinks into the card, and the dot is what is seen.
+            assertTrue("dot on a dark card", contrast(dot, axonoryColors(true).surfaceContainerLow) >= 3f)
+        }
+    }
+
     /** Rows and cards lie above the ground, and a tone lies on both. */
     @Test fun rolesAreReadableWhereTheyAreUsed() {
         for (dark in listOf(false, true)) {
@@ -60,6 +70,7 @@ class ThemeTest {
                     "attention" to (attention.onContainer to attention.container),
                     "attention on ground" to (attention.color to surface),
                     "danger" to (error to surfaceContainerLow),
+                    "active" to (primary to surfaceContainerLow),
                     "medium" to (onPrimaryContainer to primaryContainer),
                     "link on card" to (primary to surfaceContainerLow),
                     "link on raised" to (primary to surfaceContainerHigh),
@@ -70,7 +81,6 @@ class ThemeTest {
                 }
                 val glyphs = mapOf(
                     "open" to outline,
-                    "active" to primary,
                     "blocked" to attention.color,
                     "done" to onSurfaceVariant,
                     "check outline on card" to outline,
