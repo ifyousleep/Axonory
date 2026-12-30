@@ -4,6 +4,7 @@ package com.ifyou.axonory.sync
 internal class SyncDevice(private val binding: Binding) {
     private val applied = mutableMapOf<String, Change>()
     val history: Set<Change> get() = applied.values.toSet()
+    private var needsInventory = false
     private var agreed: Change? = null
     var local: Change? = null
         private set
@@ -18,15 +19,34 @@ internal class SyncDevice(private val binding: Binding) {
     /** Publish an immutable candidate. Even a confirmed create does not establish agreement. */
     fun push(provider: SyncProvider): Receipt {
         require(provider.binding == binding)
-        check(!draft && !missingFile)
+        check(!needsInventory && !draft && !missingFile)
         return provider.publish(checkNotNull(local))
     }
 
     /** Stage a whole scan so an incomplete inventory or late duplicate cannot authorize a write. */
     fun pull(provider: SyncProvider, crashAfterApply: Boolean = false): Decision {
+        val start = if (needsInventory) null else checkpoint
+        val decision = scan(provider, start, crashAfterApply)
+        when (decision) {
+            Decision.RECONCILE -> needsInventory = true
+
+            Decision.PULL, Decision.AGREED -> if (!crashAfterApply) needsInventory = false
+
+            Decision.PUSH -> {
+                // A verified local-only edit can be sent, but its echo still needs a fresh read.
+                if (needsInventory) checkpoint = null
+                needsInventory = false
+            }
+
+            Decision.WAIT_FOR_EDITOR, Decision.MERGE -> Unit
+        }
+        return decision
+    }
+
+    private fun scan(provider: SyncProvider, start: Checkpoint?, crashAfterApply: Boolean): Decision {
         if (provider.binding != binding) return Decision.RECONCILE
-        val staged = if (checkpoint == null) mutableMapOf() else applied.toMutableMap()
-        var next = checkpoint
+        val staged = if (start == null) mutableMapOf() else applied.toMutableMap()
+        var next = start
         val continuations = mutableSetOf<Checkpoint>()
         do {
             val page = provider.read(next) ?: return Decision.RECONCILE

@@ -133,6 +133,29 @@ class SyncProviderTest {
         assertEquals(listOf(original), inventory(provider))
     }
 
+    @Test fun rejectedCheckpointBlocksPublicationUntilFullReconciliation() = both { provider, a, b ->
+        val original = inventory(provider)
+        b.edit("pending", edit)
+        b.checkpoint = Checkpoint(provider.binding, "invalid")
+        assertEquals(Decision.RECONCILE, b.pull(provider))
+        assertFailsWith<IllegalStateException> { b.push(provider) }
+
+        b.checkpoint = null
+        assertFailsWith<IllegalStateException> { b.push(provider) }
+        b.draft = true
+        assertEquals(Decision.WAIT_FOR_EDITOR, b.pull(provider))
+        b.draft = false
+        assertFailsWith<IllegalStateException> { b.push(provider) }
+        assertEquals(original, inventory(provider))
+        assertEquals(edit, b.local?.revision)
+
+        assertEquals(Decision.PUSH, b.pull(provider))
+        assertEquals(Receipt.CONFIRMED, b.push(provider))
+        assertEquals(Decision.PULL, a.pull(provider))
+        assertEquals(edit, a.local?.revision)
+        assertEquals(2, inventory(provider).size)
+    }
+
     @Test fun invalidCheckpointAndMissingRemoteNeverMeanDeletion() = both { provider, a, b ->
         a.edit("edit", edit)
         a.push(provider)
@@ -145,11 +168,14 @@ class SyncProviderTest {
             override fun read(after: Checkpoint?) = Page(emptyList(), bad, false)
         }
         assertEquals(Decision.RECONCILE, b.pull(empty))
+        assertFailsWith<IllegalStateException> { b.push(provider) }
         assertNull(b.checkpoint)
         assertEquals(base, b.local?.revision)
         assertEquals(Decision.PULL, b.pull(provider))
         assertEquals(edit, b.local?.revision)
         assertEquals(2, b.history.size)
+        b.edit("after-recovery", edit.copy(hash = "high|edited"))
+        assertEquals(Receipt.CONFIRMED, b.push(provider))
     }
 
     @Test fun unsavedOrMissingLocalFileBlocksPullAndPush() = both { provider, a, b ->
