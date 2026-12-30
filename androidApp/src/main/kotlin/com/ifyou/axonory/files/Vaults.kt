@@ -9,7 +9,10 @@ import com.ifyou.axonory.android.storage.PrivateFiles
 import com.ifyou.axonory.android.storage.demoRoot
 import com.ifyou.axonory.notes.Contents
 import com.ifyou.axonory.sample.Example
+import com.ifyou.axonory.storage.Backup
+import com.ifyou.axonory.storage.BackupIssue
 import com.ifyou.axonory.storage.ImportSource
+import com.ifyou.axonory.storage.RestoreAs
 import com.ifyou.axonory.storage.VaultFolder
 import com.ifyou.axonory.storage.VaultSession
 import com.ifyou.axonory.storage.WorkingVault
@@ -67,6 +70,7 @@ internal class Vaults(
     private val example: ImportSource = Example,
     private val folderAccess: FolderAccess,
     private val strings: AppStringResolver,
+    val archives: Archives = Archives(home, resolver),
     private val demo: (drafts: File) -> Browser,
 ) {
     constructor(
@@ -76,11 +80,15 @@ internal class Vaults(
         example: ImportSource = Example,
         strings: AppStringResolver,
         demo: (drafts: File) -> Browser,
-    ) : this(prefs, home, resolver, example, SafFolderAccess(resolver, strings), strings, demo)
+    ) : this(prefs, home, resolver, example, SafFolderAccess(resolver, strings), strings, demo = demo)
     companion object {
         fun create(context: Context, prefs: VaultPreferences, strings: AppStringResolver): Vaults = Vaults(
             prefs = prefs,
             home = context.noBackupFilesDir,
+            folderAccess = SafFolderAccess({ context.contentResolver }, strings),
+            archives = Archives(context.noBackupFilesDir, { context.contentResolver }) {
+                context.getExternalFilesDir(null)?.usableSpace ?: 0L
+            },
             resolver = { context.contentResolver },
             strings = strings,
             demo = { Demo(demoRoot(context), it) },
@@ -93,7 +101,7 @@ internal class Vaults(
     /** A vault that has just been made or found, with what the user should know about it. */
     class Entered(val browser: Browser, val report: String = "", val remembered: Boolean = false)
 
-    fun forWriter() = Vaults(prefs, home, resolver, example, folderAccess, strings, demo)
+    fun forWriter() = Vaults(prefs, home, resolver, example, folderAccess, strings, archives, demo)
 
     val owner = VaultSession(DeviceLocks(home.resolve("Locks")))
 
@@ -112,6 +120,95 @@ internal class Vaults(
     private val folderDrafts get() = home.canonicalFile.resolve("Folders")
     private val demoDrafts get() = home.resolve("Drafts")
 
+    /** Restore beside the active vault. Never change the current selection. */
+    fun restore(backup: Backup, how: RestoreAs, tree: Uri?, running: () -> Boolean): Known {
+        val id = backup.targetIdentity(how)
+        val target = root(id)
+        val local = folderDrafts.resolve(id)
+        val stage = home.resolve("Restore").resolve(id)
+        fun admit(path: String) {
+            reserve(id, path)
+            val connected = owner.owns(id) || target.exists() || id in links()
+            val occupied = local.exists() && local.list()?.isEmpty() != true
+            backup.preflight(id, connected, occupied, home.usableSpace)?.let { throw ArchiveFailure(it) }
+        }
+        if (!running()) refuse(BackupIssue.CANCELLED)
+        if (backup.visible) {
+            val parent = checkNotNull(tree)
+            if (archives.externalSpace() < backup.requiredBytes) refuse(BackupIssue.NO_SPACE)
+            restoreFolder(parent, id, stage, backup, how, running, ::admit)
+        } else {
+            var acquired = false
+            try {
+                admit(target.canonicalPath)
+                acquired = true
+                // A previous private stage has never been published. Only this ID's owner may reclaim it.
+                if (stage.resolve("link").exists()) refuse(BackupIssue.NOT_EMPTY, id)
+                if (stage.exists()) check(stage.deleteRecursively())
+                val root = stage.resolve(id)
+                check(root.mkdirs())
+                backup.restoreChecked(PrivateFiles(root), how, home.usableSpace, running)?.let { throw ArchiveFailure(it) }
+                if (!running()) refuse(BackupIssue.CANCELLED)
+                check(roots.isDirectory || roots.mkdirs())
+                check(!target.exists() && root.renameTo(target))
+                val origin = VaultNames.origin("Axonory", prefs.all().values.filterIsInstance<String>())
+                write { put("origin.$id", origin) }
+            } finally {
+                if (acquired && !stage.resolve("link").exists()) stage.deleteRecursively()
+                owner.cancel()
+            }
+        }
+        return known()
+    }
+
+    private fun restoreFolder(
+        tree: Uri,
+        id: String,
+        stage: File,
+        backup: Backup,
+        how: RestoreAs,
+        running: () -> Boolean,
+        admit: (String) -> Unit,
+    ) {
+        val held = folderAccess.hasAnyPermission(tree)
+        folderAccess.keep(tree)
+        var published = false
+        try {
+            val folders = folderAccess.open(tree, folderDrafts)
+            val link = folders.restore(id, stage, backup, how, running) { candidate ->
+                if (links().values.any { candidate.physical().startsWith(it.physical() + "/") }) {
+                    refuse(BackupIssue.NOT_EMPTY, candidate.key)
+                }
+                admit(candidate.physical())
+            }
+            publishDrafts(id, link)
+            write { put("folder.$id", link.encode()) }
+            published = true
+        } finally {
+            owner.cancel()
+            if (!published && !held) folderAccess.release(tree)
+        }
+    }
+
+    /** If the process died after the registry, opening precisely that folder completes publication. */
+    private fun publishDrafts(id: String, link: FolderLink) {
+        val stage = home.resolve("Restore").resolve(id)
+        val marker = stage.resolve("link")
+        if (!marker.exists()) return
+        val pending = FolderLink.decode(marker.readText())
+        if (pending?.physical() != link.physical()) refuse(BackupIssue.NOT_EMPTY, id)
+        val drafts = stage.resolve(id)
+        val target = folderDrafts.resolve(id)
+        if (drafts.exists()) {
+            check(folderDrafts.isDirectory || folderDrafts.mkdirs())
+            if (target.exists()) check(target.list()?.isEmpty() == true && target.delete())
+            check(drafts.renameTo(target))
+        }
+        check(target.isDirectory)
+        check(marker.delete())
+        stage.delete()
+    }
+
     private fun write(change: MutableMap<String, Any?>.() -> Unit) = prefs.update(change)
 
     private fun privateName(id: String) = VaultNames.label(prefs.getString("origin.$id"))
@@ -124,6 +221,16 @@ internal class Vaults(
 
     /** The vault or the demo that was open last. Null on the first start. */
     fun last(): Browser? {
+        // The UUID lock distinguishes a dead process from another window staging a restore.
+        home.resolve("Restore").listFiles()?.forEach { stage ->
+            if (!stage.resolve("link").exists() && owner.prepare(stage.name, stage.canonicalPath)) {
+                try {
+                    if (!stage.resolve("link").exists()) stage.deleteRecursively()
+                } finally {
+                    owner.cancel()
+                }
+            }
+        }
         val id = prefs.getString("working")
         return if (id != null || prefs.getBoolean("demo")) open(id) else null
     }
@@ -225,6 +332,7 @@ internal class Vaults(
         try {
             val opened = action(folderAccess.open(tree, folderDrafts))
             if (!creating) reserve(opened.vault.identity, opened.link.physical())
+            if (!creating) publishDrafts(opened.vault.identity, opened.link)
             owner.bind(opened.vault)
             val browser = opened.browser()
             // Validate readability before updating persisted links or releasing the previous folder grant.

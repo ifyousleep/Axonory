@@ -76,19 +76,19 @@ private const val REGULAR = 0x8000
 private const val DIRECTORY = 0x10
 
 /** A file name is UTF-8. */
-private const val UTF8 = 0x0800
+internal const val UTF8 = 0x0800
 
 /** What a program has to understand: version 2.0 of ZIP. */
-private const val NEEDED = 20
+internal const val NEEDED = 20
 
 /** The first day that ZIP knows, at midnight. When a backup was made is no part of it. */
-private const val NO_TIME = 0x00210000L
+internal const val NO_TIME = 0x00210000L
 
-private const val LIST_LIMIT = 32 * 1024 * 1024
+internal const val LIST_LIMIT = 32 * 1024 * 1024
 
 /** The largest values that stand for themselves. ZIP64 is another format to us. */
-private const val MOST_FILES = 0xfffe
-private const val MOST_BYTES = 0xfffffffeL
+internal const val MOST_FILES = 0xfffe
+internal const val MOST_BYTES = 0xfffffffeL
 
 private fun ByteArray.short(at: Int) = (this[at].toInt() and 0xff) or ((this[at + 1].toInt() and 0xff) shl 8)
 private fun ByteArray.int(at: Int) = short(at).toLong() or (short(at + 2).toLong() shl 16)
@@ -97,7 +97,7 @@ private val CRC =
     IntArray(256) { start -> (0 until 8).fold(start) { value, _ -> (value ushr 1) xor (0xedb88320.toInt() and -(value and 1)) } }
 
 /** The checksum that every program for ZIP compares. */
-private fun crc32(bytes: ByteArray): Long {
+internal fun crc32(bytes: ByteArray): Long {
     var value = -1
     for (byte in bytes) value = CRC[(value xor byte.toInt()) and 0xff] xor (value ushr 8)
     return value.inv().toLong() and 0xffffffffL

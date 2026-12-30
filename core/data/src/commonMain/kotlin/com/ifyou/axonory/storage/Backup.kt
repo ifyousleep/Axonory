@@ -8,6 +8,8 @@ import kotlin.io.encoding.Base64
 
 /** Why a backup cannot be used or was not restored. The words for the user belong to the outer layer. */
 enum class BackupIssue {
+    CANCELLED,
+    NO_SPACE,
     NOT_A_BACKUP,
 
     /** Made by a later version of the app. Nothing in it has been looked at. */
@@ -217,29 +219,49 @@ class Backup private constructor(private val archive: BackupArchive) {
      * The registry is written last and makes the files a vault, so a step that stops anywhere leaves either none or, when only
      * the last confirmation was lost, the whole one. The caller removes the target with its drafts in both cases and starts
      * again with a new one. Everything is written as a new file, so whatever is there already stops the restoration and stays. */
-    fun restore(target: WorkingFiles, how: RestoreAs): BackupProblem? = refusal(BackupIssue.NOT_WRITTEN) {
-        fit(target.visible == visible, BackupIssue.WRONG_KIND)
-        val other = runCatching { !validId(target.identity) }.getOrDefault(true)
-        fit(!other && (target.identity == identity) == (how == RestoreAs.ORIGINAL), BackupIssue.WRONG_IDENTITY)
-        val empty = runCatching { (target as? StagingFiles)?.leftovers()?.isEmpty() }.getOrNull() == true
-        fit(empty, BackupIssue.NOT_EMPTY)
-        val files = RowFiles(target)
-        if (visible) {
-            for (row in rows.filter { it.kind == "dir" }.sortedBy { it.path.count { sign -> sign == '/' } }) {
-                write(row.path) { files.mkdir(row.path) }
+    fun restore(target: WorkingFiles, how: RestoreAs): BackupProblem? = restoreChecked(target, how, Long.MAX_VALUE) { true }
+
+    fun targetIdentity(how: RestoreAs): String = if (how == RestoreAs.ORIGINAL) identity else uuid()
+
+    /** Fail closed before allocating a target. Check again under its physical and UUID reservations. */
+    fun preflight(id: String, connected: Boolean, occupied: Boolean, available: Long): BackupProblem? = when {
+        connected -> BackupProblem(BackupIssue.WRONG_IDENTITY, id)
+        occupied -> BackupProblem(BackupIssue.NOT_EMPTY, id)
+        available < requiredBytes -> BackupProblem(BackupIssue.NO_SPACE)
+        else -> null
+    }
+
+    val requiredBytes get() = bytes + archive.size(BackupNames.REGISTRY) + 1024L + (pieces.size + rows.size + 2) * 4096L
+
+    fun restoreChecked(target: WorkingFiles, how: RestoreAs, available: Long, proceed: () -> Boolean): BackupProblem? =
+        refusal(BackupIssue.NOT_WRITTEN) {
+            fit(available >= requiredBytes, BackupIssue.NO_SPACE)
+            fit(proceed(), BackupIssue.CANCELLED)
+            fit(target.visible == visible, BackupIssue.WRONG_KIND)
+            val other = runCatching { !validId(target.identity) }.getOrDefault(true)
+            fit(!other && (target.identity == identity) == (how == RestoreAs.ORIGINAL), BackupIssue.WRONG_IDENTITY)
+            val empty = runCatching { (target as? StagingFiles)?.leftovers()?.isEmpty() }.getOrNull() == true
+            fit(empty, BackupIssue.NOT_EMPTY)
+            val files = RowFiles(target)
+            if (visible) {
+                for (row in rows.filter { it.kind == "dir" }.sortedBy { it.path.count { sign -> sign == '/' } }) {
+                    fit(proceed(), BackupIssue.CANCELLED)
+                    write(row.path) { files.mkdir(row.path) }
+                }
+            }
+            for (piece in pieces) {
+                fit(proceed(), BackupIssue.CANCELLED)
+                // Read again, because the file may have changed since it was checked.
+                val value = value(piece)
+                val name = piece.target(files)
+                write(name) { files.put(name, null, value) }
+            }
+            fit(proceed(), BackupIssue.CANCELLED)
+            write(VaultFolder.INDEX) {
+                Ledger(files).create(rows)
+                Status.OK
             }
         }
-        for (piece in pieces) {
-            // Read again, because the file may have changed since it was checked.
-            val value = value(piece)
-            val name = piece.target(files)
-            write(name) { files.put(name, null, value) }
-        }
-        write(VaultFolder.INDEX) {
-            Ledger(files).create(rows)
-            Status.OK
-        }
-    }
 
     private fun write(path: String, step: () -> Status) =
         fit(runCatching(step).getOrDefault(Status.FAILED) == Status.OK, BackupIssue.NOT_WRITTEN, path)

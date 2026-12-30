@@ -71,6 +71,7 @@ import com.ifyou.axonory.ui.projects.TaskCardScreen
 import com.ifyou.axonory.ui.search.SearchScreen
 import com.ifyou.axonory.ui.trash.RemovalDialog
 import com.ifyou.axonory.ui.trash.TrashScreen
+import com.ifyou.axonory.ui.vault.BackupDialog
 import com.ifyou.axonory.ui.vault.NewVaultScreen
 import com.ifyou.axonory.ui.vault.VaultActions
 import com.ifyou.axonory.ui.vault.VaultHome
@@ -195,6 +196,7 @@ private fun NoteOrPreview(editor: Editor, key: ScreenKey.NoteEditor, below: Plac
 @Composable
 internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = null) {
     val doc = editor.notes.document
+    BackupDialog(editor.vaults, editor.drafted.size, editor.inbox::syncInput)
     val canceledMessage = stringResource(R.string.selection_canceled)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) {
         if (it != null) editor.vaults.importFrom(it) else editor.showMessage(canceledMessage)

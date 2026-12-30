@@ -20,6 +20,144 @@ class BackupTest {
     private val both = listOf(false, true)
     private val writer = BackupWriter(::sha256)
 
+    @Test fun stableOutsideEditsAndTheUnsentThoughtAreCaptured() {
+        val source = used(true)
+        source.texts["/a.md"] = "changed outside"
+        source.texts["/Лес/b.png"] = "AAEC"
+        val backup = source.freeze().pack(Buffer()) { true }.sound()
+        val target = Files(true, backup.targetIdentity(RestoreAs.FORK))
+        val id = backup.targetIdentity(RestoreAs.ORIGINAL)
+        assertEquals(source.identity, id)
+        assertEquals(BackupIssue.WRONG_IDENTITY, backup.preflight(id, true, false, Long.MAX_VALUE)?.issue)
+        assertEquals(BackupIssue.NOT_EMPTY, backup.preflight(id, false, true, Long.MAX_VALUE)?.issue)
+        assertEquals(BackupIssue.NO_SPACE, backup.preflight(id, false, false, 0)?.issue)
+        assertNull(backup.preflight(target.identity, false, false, backup.requiredBytes))
+        assertNull(backup.restore(target, RestoreAs.FORK))
+        assertEquals(source.kept(), target.kept())
+        assertEquals("changed outside", WorkingVault(target).read("a.md").document!!.initial)
+    }
+
+    @Test fun cancellationBeforeEveryPieceLeavesNoRegistry() {
+        val source = used(true)
+        val backup = source.freeze().pack(Buffer()) { true }.sound()
+        var checks = 0
+        assertNull(
+            backup.restoreChecked(Files(true), RestoreAs.FORK, Long.MAX_VALUE) {
+                checks++
+                true
+            },
+        )
+        repeat(checks) { stop ->
+            val target = Files(true)
+            var remaining = stop
+            val problem = backup.restoreChecked(target, RestoreAs.FORK, Long.MAX_VALUE) { remaining-- > 0 }
+            assertEquals(BackupIssue.CANCELLED, problem?.issue)
+            assertNull(target.texts[VaultFolder.INDEX])
+        }
+    }
+
+    private class Buffer : BackupBuffer {
+        var data = byteArrayOf()
+        var writes = 0
+        var fail = -1
+        override val size get() = data.size.toLong()
+        override fun read(offset: Long, count: Int) = data.copyOfRange(offset.toInt(), offset.toInt() + count)
+        override fun append(bytes: ByteArray) {
+            check(writes++ != fail)
+            data += bytes
+        }
+        override fun reset() {
+            data = byteArrayOf()
+        }
+    }
+
+    private fun VaultSnapshot.finish(): SnapshotStep {
+        repeat(200) {
+            val result = advance()
+            if (result.snapshot != null || result.problem != null) return result
+        }
+        error("Snapshot did not terminate")
+    }
+
+    private fun Files.freeze(drafts: Boolean = true): FrozenBackup {
+        val session = VaultSession(object : VaultLocks {
+            override fun acquire(key: String) = object : VaultLock {
+                override fun unlock() = Unit
+            }
+        })
+        try {
+            assertTrue(session.prepare(identity, identity))
+            session.bind(WorkingVault(this))
+            session.accept()
+            val step = assertNotNull(session.snapshot(identity, drafts, Buffer())).finish()
+            return assertNotNull(step.snapshot, step.problem.toString())
+        } finally {
+            session.close()
+        }
+    }
+
+    @Test fun liveBackupSurvivesClosureAndRestoresEveryRegisteredByte() = both.forEach { visible ->
+        val source = used(visible)
+        val expected = source.kept()
+        val snapshot = source.freeze()
+        source.texts.clear()
+        val backup = snapshot.pack(Buffer()) { true }.sound()
+        for (how in RestoreAs.entries) {
+            val target = if (how == RestoreAs.ORIGINAL) Files(visible, source.identity) else Files(visible)
+            val bytes = backup.requiredBytes
+            assertEquals(BackupIssue.NO_SPACE, backup.restoreChecked(target, how, bytes - 1) { true }?.issue)
+            assertEquals(BackupIssue.CANCELLED, backup.restoreChecked(target, how, bytes) { false }?.issue)
+            assertTrue(target.leftovers().isEmpty())
+            assertNull(backup.restoreChecked(target, how, bytes) { true })
+            assertEquals(expected, target.kept())
+            assertEquals(BackupIssue.NOT_EMPTY, backup.restore(target, how)?.issue)
+        }
+    }
+
+    @Test fun failedOrCancelledPackingCannotProduceASuccess() {
+        val source = used(false)
+        val frozen = source.freeze(false)
+        val complete = Buffer()
+        assertTrue(!frozen.pack(complete) { true }.sound().draftsIncluded)
+        assertEquals(BackupIssue.NOT_EMPTY, frozen.pack(complete) { true }.problem?.issue)
+        repeat(complete.writes) { stop ->
+            val output = Buffer().also { it.fail = stop }
+            assertEquals(BackupIssue.NOT_WRITTEN, frozen.pack(output) { true }.problem?.issue)
+            assertNull(Backup.check(output).backup)
+        }
+        assertEquals(BackupIssue.CANCELLED, frozen.pack(Buffer()) { false }.problem?.issue)
+    }
+
+    @Test fun changesBetweenPassesAreBoundedAndNameTheFile() {
+        val source = used(true)
+        val vault = WorkingVault(source)
+        val cursor = vault.snapshot(true, Buffer())
+        repeat(200) { n ->
+            source.texts["/a.md"] = "edit $n"
+            val step = cursor.advance()
+            if (step.problem != null) {
+                assertEquals(BackupIssue.INCONSISTENT, step.problem.issue)
+                assertEquals("notes/a.md", step.problem.path)
+                return
+            }
+            assertNull(step.snapshot)
+        }
+        error("Concurrent edits must stop the backup")
+    }
+
+    @Test fun retiredVaultMissingFileAndForeignDraftCannotBeSilentlyCopied() {
+        val source = used(true)
+        val vault = WorkingVault(source)
+        val cursor = vault.snapshot(true, Buffer())
+        cursor.advance()
+        vault.retire()
+        assertEquals(BackupIssue.WRONG_IDENTITY, cursor.advance().problem?.issue)
+        source.texts["unknown.draft"] = "unrelated"
+        assertEquals(BackupIssue.UNEXPECTED, WorkingVault(source).snapshot(true, Buffer()).finish().problem?.issue)
+        source.texts.remove("/a.md")
+        assertEquals("notes/a.md", WorkingVault(source).snapshot(false, Buffer()).finish().problem?.path)
+    }
+
     /** New files of a vault as an adapter shows them, with folders and drafts that can be listed. */
     private class Files(override val visible: Boolean, override val identity: String = Uuid.random().toString()) :
         WorkingFiles,
@@ -402,6 +540,9 @@ class BackupTest {
         assertTrue(open.checkpoint("mine") && open.conflict)
         val draft = "drafts/${open.version!!.noteId}.draft"
         refused(BackupIssue.INCONSISTENT, draft, packed(files))
+        val failed = files.freeze().pack(Buffer()) { true }
+        assertEquals(BackupIssue.INCONSISTENT, failed.problem?.issue)
+        assertEquals(draft, failed.problem?.path)
         assertTrue(open.saveCopy("mine").success)
         assertNull(check(packed(files)).sound().restore(Files(true), RestoreAs.FORK))
     }

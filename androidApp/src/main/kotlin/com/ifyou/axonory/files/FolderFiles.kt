@@ -5,10 +5,14 @@ import android.content.Intent
 import android.net.Uri
 import com.ifyou.axonory.AppStringResolver
 import com.ifyou.axonory.android.storage.PrivateFiles
+import com.ifyou.axonory.storage.Backup
+import com.ifyou.axonory.storage.BackupIssue
+import com.ifyou.axonory.storage.BackupReads
 import com.ifyou.axonory.storage.BatchFiles
 import com.ifyou.axonory.storage.FileValue
 import com.ifyou.axonory.storage.FolderSurvey
 import com.ifyou.axonory.storage.ListedFiles
+import com.ifyou.axonory.storage.RestoreAs
 import com.ifyou.axonory.storage.SearchFiles
 import com.ifyou.axonory.storage.StagingFiles
 import com.ifyou.axonory.storage.StampedFiles
@@ -498,6 +502,7 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
 
 /** Drafts are private to the device: they are written with every pause in typing and are not confirmed text. */
 internal class FolderFiles(private val store: FolderStore, private val drafts: PrivateFiles) :
+    BackupReads,
     WorkingFiles,
     FolderSurvey,
     BatchFiles,
@@ -525,6 +530,8 @@ internal class FolderFiles(private val store: FolderStore, private val drafts: P
         require(VaultFolder.registry(name) || (name.startsWith('/') && Paths.document(identity, name.drop(1)) != null))
         return value(name, store.inspect(name))
     }
+
+    override fun strict(name: String) = FileValue(store.read(name)?.decodeToString(throwOnInvalidSequence = true))
 
     override fun fetch(name: String): FileValue {
         if (local(name)) return drafts.fetch(name)
@@ -599,6 +606,48 @@ internal class Folders(
     }
 
     private fun List<Node>.service() = find { it.name == VaultFolder.SERVICE }
+
+    /** Always create a separate child. Never recursively delete a provider tree that another app can edit. */
+    fun restore(
+        id: String,
+        stage: File,
+        backup: Backup,
+        how: RestoreAs,
+        running: () -> Boolean,
+        reserve: (FolderLink) -> Unit,
+    ): FolderLink {
+        val name = "Axonory-${java.util.UUID.randomUUID()}"
+        val link = FolderLink(tree, "$root/$name")
+        if (docs.children(root).service() != null) throw Refusal(strings.folderAlreadyExists)
+        reserve(link)
+        if (stage.exists()) refuse(BackupIssue.NOT_EMPTY, stage.resolve("link").takeIf { it.isFile }?.readLines()?.lastOrNull() ?: id)
+        val local = stage.resolve(id)
+        check(local.mkdirs())
+        var committing = false
+        try {
+            if (!running()) refuse(BackupIssue.CANCELLED)
+            val made = docs.create(root, name, null)
+            check(made.key == link.key && docs.children(made.key).isEmpty())
+            check(docs.create(made.key, VaultFolder.SERVICE, null).name == VaultFolder.SERVICE)
+            val files = FolderFiles(FolderStore(docs, made.key, ::sha), PrivateFiles(local))
+            val target = object : WorkingFiles by files, StagingFiles by files {
+                override fun put(name: String, expected: String?, value: String?): Status {
+                    if (name == VaultFolder.INDEX) {
+                        val marker = stage.resolve("pending")
+                        marker.writeText(link.encode())
+                        check(marker.renameTo(stage.resolve("link")))
+                        committing = true
+                    }
+                    return files.put(name, expected, value)
+                }
+            }
+            backup.restoreChecked(target, how, stage.usableSpace, running)?.let { throw ArchiveFailure(it) }
+            return link
+        } catch (e: Exception) {
+            if (!committing) stage.deleteRecursively()
+            throw e
+        }
+    }
 
     /** The vault gets a folder of its own, so the notes never mix with what is already there. */
     fun create(name: String, from: WorkingVault? = null, reserve: (String, FolderLink) -> Unit = { _, _ -> }): Opened {

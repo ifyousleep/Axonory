@@ -93,7 +93,7 @@ private class SyntheticDocs(private val base: File, private val checkAccess: () 
 }
 
 /** Fake persisted URI permission registry backed by real synthetic temporary folders. */
-private class SyntheticFolderAccess(private val diskRoot: File) : FolderAccess {
+internal class SyntheticFolderAccess(private val diskRoot: File) : FolderAccess {
     val persistedTrees = mutableSetOf<Uri>()
     private val mappings = mutableMapOf<Uri, String>()
 

@@ -1,6 +1,8 @@
 package com.ifyou.axonory.ui
 
 import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import android.text.InputType
 import android.view.View
 import android.view.WindowInsets
@@ -91,7 +93,10 @@ import com.ifyou.axonory.TestAppStrings
 import com.ifyou.axonory.android.storage.PrivateFiles
 import com.ifyou.axonory.contract.ObsidianProject
 import com.ifyou.axonory.designsystem.AxonoryTheme
+import com.ifyou.axonory.files.Archives
 import com.ifyou.axonory.files.Demo
+import com.ifyou.axonory.files.Scratch
+import com.ifyou.axonory.files.SyntheticFolderAccess
 import com.ifyou.axonory.files.Vaults
 import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.files.open
@@ -117,6 +122,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -145,6 +151,10 @@ class ScreenTest {
         }
     }
 
+    private var picked: Uri? = null
+    private val archive get() = folder.root.resolve("synthetic.zip")
+    private val access by lazy { SyntheticFolderAccess(folder.root) }
+
     private val canceledPicker = object : ActivityResultRegistryOwner {
         override val activityResultRegistry = object : ActivityResultRegistry() {
             override fun <I, O> onLaunch(
@@ -153,7 +163,13 @@ class ScreenTest {
                 input: I,
                 options: ActivityOptionsCompat?,
             ) {
-                dispatchResult(requestCode, Activity.RESULT_CANCELED, null)
+                val value = picked
+                picked = null
+                if (value == null) {
+                    dispatchResult(requestCode, Activity.RESULT_CANCELED, null)
+                } else {
+                    dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(value))
+                }
             }
         }
     }
@@ -167,10 +183,20 @@ class ScreenTest {
         val home = folder.newFolder("home").canonicalFile
         assertTrue(home.resolve("Working").mkdir())
         val demo = folder.newFolder("demo").also { it.resolve("Демо.md").writeText("Проба") }
+        val archives = object : Archives(home, { RuntimeEnvironment.getApplication().contentResolver }, threads.workerDispatcher) {
+            override fun open(uri: Uri) = archive.inputStream()
+            override fun publish(tree: Uri, source: Scratch): String {
+                check(archive.createNewFile())
+                archive.writeBytes(source.read(0, source.size.toInt()))
+                return archive.name
+            }
+        }
         editor = Editor(
             threads.scope,
             threads.workerDispatcher,
-            Vaults(InMemoryVaultPreferences(), home, { error("no provider") }, strings = TestAppStrings) { Demo(demo, it) },
+            Vaults(InMemoryVaultPreferences(), home, {
+                error("no provider")
+            }, folderAccess = access, strings = TestAppStrings, archives = archives) { Demo(demo, it) },
             null,
             threads.workerScope,
             TestAppStrings,
@@ -193,6 +219,58 @@ class ScreenTest {
     }
 
     private fun settle() = rule.runOnIdle { threads.settle() }.also { rule.waitForIdle() }
+    private fun settingsAction(label: String) {
+        rule.onNodeWithContentDescription("Settings").performClick()
+        rule.waitForIdle()
+        rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Trash"))).performScrollToNode(hasText(label))
+        tap(label)
+    }
+
+    private fun backupThroughSettings() {
+        settingsAction("Create backup")
+        rule.onNodeWithText("not encrypted", substring = true).assertExists()
+        picked = Uri.fromFile(folder.root)
+        tap("Choose folder")
+        rule.onNodeWithText("Backup verified and saved").assertExists()
+        tap("Close")
+    }
+
+    @Test fun privateSampleBackupAndForkThroughPickersKeepTheOriginalOpen() {
+        openExample()
+        val original = editor.session.own!!.identity
+        backupThroughSettings()
+        settingsAction("Restore backup")
+        picked = Uri.fromFile(archive)
+        tap("Choose archive")
+        rule.onNodeWithText("Vault restored.", substring = true).assertExists()
+        tap("Close")
+        assertEquals(original, editor.session.own!!.identity)
+        assertEquals(2, editor.vaults.ids.size)
+    }
+
+    @Test fun folderBackupAndForkThroughPickersPublishANewChild() {
+        val (tree, original) = access.createVault("Source", "Garden", "mint.md", "mint")
+        picked = tree
+        tap("Open existing")
+        assertEquals(original, editor.session.own!!.identity)
+        backupThroughSettings()
+        settingsAction("Restore backup")
+        picked = Uri.fromFile(archive)
+        tap("Choose archive")
+        val parent = folder.newFolder("Destination")
+        val destination = Uri.fromFile(parent)
+        access.register(destination, parent.name)
+        picked = destination
+        tap("Choose folder")
+        rule.onNodeWithText("Vault restored.", substring = true).assertExists()
+        tap("Close")
+        assertEquals(original, editor.session.own!!.identity)
+        assertEquals(2, editor.vaults.links.size)
+        val restored = parent.listFiles()!!.single()
+        assertTrue(restored.resolve(".axonory/index").isFile)
+        assertEquals(folder.root.resolve("Source/Garden/mint.md").readText(), restored.resolve("mint.md").readText())
+    }
+
     private fun tap(text: String) {
         rule.onNode(hasText(text) and hasClickAction()).performClick()
         settle()

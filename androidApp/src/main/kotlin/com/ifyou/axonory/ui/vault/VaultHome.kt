@@ -156,6 +156,7 @@ private fun welcomeActions(editor: Editor, actions: VaultActions) = WelcomeActio
     sample = editor.vaults::openExample,
     open = editor.vaults::open,
     remove = editor.vaults::askRemoval,
+    restore = { editor.vaults.configure(false) },
 )
 
 /** The first thing to add to each area. */

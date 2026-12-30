@@ -60,9 +60,18 @@ internal fun SettingsSheet(editor: Editor, actions: VaultActions, appearance: Ap
                 stringResource(R.string.vault_export_desc),
                 then(actions.export),
             ),
+            Choice(R.drawable.up, stringResource(R.string.backup_create), "AXB1 · ZIP", then { editor.vaults.configure(true) }),
         )
     }.orEmpty()
     val extras = listOf(
+        Choice(
+            R.drawable.down,
+            stringResource(R.string.backup_restore),
+            stringResource(R.string.backup_destination),
+            then {
+                editor.vaults.configure(false)
+            },
+        ),
         Choice(
             R.drawable.file,
             stringResource(R.string.vault_demo),

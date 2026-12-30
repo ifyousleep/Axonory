@@ -16,6 +16,7 @@ class WorkingVault(files: WorkingFiles) :
         own.retired = true
     }
     private val ledger = Ledger(own)
+    internal fun snapshot(drafts: Boolean, spool: BackupBuffer) = VaultSnapshot(own, ledger, drafts, spool)
     private val readings = Readings(own)
     internal val revisions = Revisions(own, ledger, readings)
     private val trash = Trash(own, ledger, readings, revisions)
