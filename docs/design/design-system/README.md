@@ -90,7 +90,7 @@ The editor has a size of its own, chosen by the user. Android text grows with th
 
 ### Markdown
 
-`NotePage` on Android and `PageText` on macOS show a text for reading: a note or the description of a task. The shared `markdown` function in `:core:presentation` splits it into blocks, and each platform draws them with tighter spacing inside lists than between distinct blocks. Formatted notes open in reading mode, and the editor is a Live Preview: a sign is shown only while the cursor is at what it belongs to, and bullets, checks, rules, bars and grounds are drawn in place of the signs. On both platforms its highlighter takes the marks from the reader of the page, so blocks of code, quotes and links look alike in both modes, and the signs step back in the muted colour.
+`NotePage` on Android and `PageText` on macOS show a text for reading: a note or the description of a task. The shared `markdown` function in `:core:presentation` splits it into blocks, and each platform draws them. Android sets them with tighter spacing inside lists than between distinct blocks. macOS leaves as much room as the empty lines of the source take, so the text keeps its place when reading changes to editing. Formatted notes open in reading mode, and the editor is a Live Preview: a sign is shown only while the cursor is at what it belongs to, and bullets, checks, rules, bars and grounds are drawn in place of the signs. On both platforms its highlighter takes the marks from the reader of the page, so blocks of code, quotes and links look alike in both modes, and the signs step back in the muted colour.
 
 | Element | Role |
 | --- | --- |
@@ -161,7 +161,7 @@ These rules hold for every page on Android, and a new page gets them from the sh
 
 | State | How it looks |
 | --- | --- |
-| Loading | The controls are disabled at once. Android shows a thin line at the top, macOS says so after a moment |
+| Loading | Android disables the controls at once and shows a thin line at the top. macOS leaves them as they are for 300 ms, because most steps end within a few frames; a command pressed meanwhile is carried out right after the step. Only then the controls are disabled and the window says so |
 | Empty | An icon, a sentence and the next step if there is one |
 | Error | A danger message above the content with what can be done |
 | Conflict | An attention message with both ways out, the safe one first |

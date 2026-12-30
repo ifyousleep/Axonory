@@ -79,7 +79,14 @@ private final class Counter: Sendable {
     private(set) var blank = true
     /// Too much for a page to read.
     private(set) var long = false
-    private var state = EditorState.companion.empty()
+    private var state = EditorState.companion.empty() {
+        didSet {
+            let next = stuck || unsaved != nil
+            if next != failing { failing = next }
+        }
+    }
+    /// The text could not be written. Views of other notes follow this instead of every key.
+    private(set) var failing = false
     var keeping: Keeping {
         if state.unwritten { return .failed }
         switch state.phase {
@@ -101,12 +108,32 @@ private final class Counter: Sendable {
     private(set) var saving = false
     /// A thought is on its way to the Inbox and leaves the open note alone.
     private(set) var capturing = false
-    /// The disk has kept the window waiting long enough to say so.
+    /// The disk has kept the window waiting long enough to say so. Until then the controls look as they did:
+    /// most steps end within a few frames, and turning everything grey and back would flash.
     private(set) var slow = false
 
     /// The vault that the waiting steps belong to. They are dropped with it.
     @ObservationIgnored var vault: String?
-    @ObservationIgnored private var waiting: (() -> Void)?
+    @ObservationIgnored private var later = [Later]()
+    /// Steps that were refused or dropped. The place is still the same after them, but a list or a switch has already
+    /// marked what was clicked, so the views with a choice read this and mark the old one again.
+    private(set) var refusals = 0
+
+    enum Order {
+        /// Every one is carried out, in its turn.
+        case command
+        /// Only the newest of them that no command separates.
+        case choice
+        /// A question to the user. It is asked once, however often its command was pressed.
+        case question
+        /// Edits that follow each other are handed over at once, because the first one of them starts the next step.
+        case edit
+    }
+    private struct Later {
+        let vault: String?
+        let order: Order
+        var steps: [() -> Void]
+    }
     /// What the running step has done to the open note before the window knows it. Belongs to the vault queue.
     /// A settled conflict needs no draft any more.
     private let worker: SerialWrites
@@ -166,9 +193,11 @@ private final class Counter: Sendable {
     }
 
     var idle: Bool { !busy || saving || capturing }
+    /// The work area looks ready. What is typed or pressed during a short step is still checked by idle and busy.
+    var open: Bool { !slow || saving || capturing }
     /// The draft cannot be written, so leaving the editor needs an explicit choice.
     var stuck: Bool { state.unwritten }
-    var canSave: Bool { doc != nil && !busy && !clean && doc?.conflict != true }
+    var canSave: Bool { doc != nil && !slow && !clean && doc?.conflict != true }
     /// The open note holds something unresolved.
     var locked: Bool { doc != nil && (!clean || doc?.conflict == true) }
 
@@ -181,8 +210,8 @@ private final class Counter: Sendable {
     ) {
         guard !busy else { return }
         busy = true
-        message = ""
-        parted = false
+        if !message.isEmpty { message = "" }
+        if parted { parted = false }
         revision += 1
         let turn = revision
         slowTask?.cancel()
@@ -202,13 +231,14 @@ private final class Counter: Sendable {
                 self.slowTask?.cancel()
                 self.slowTask = nil
                 self.busy = false
-                self.slow = false
-                self.saving = false
-                self.capturing = false
+                if self.slow { self.slow = false }
+                if self.saving { self.saving = false }
+                if self.capturing { self.capturing = false }
                 self.spoken = false
                 switch resultBox.value {
                 case .success(let value): applyBox.value(value)
                 case .failure(let error):
+                    self.refusals += 1
                     if error is DraftError {
                         self.lose()
                     } else if error is Refusal || (error as NSError).domain == "Vault" {
@@ -221,9 +251,7 @@ private final class Counter: Sendable {
                     failBox.value()
                 }
                 if !self.message.isEmpty, !self.spoken { self.announce(self.message) }  // the window shows it as text only
-                let next = self.waiting
-                self.waiting = nil
-                if !self.stuck { next?() }
+                self.proceed()
                 self.rest()
             }
         }
@@ -307,21 +335,36 @@ private final class Counter: Sendable {
     }
 
     /// Fast arrow keys select faster than the disk answers. Only the newest choice is carried out.
-    func navigate(_ step: @escaping () -> Void) {
+    func navigate(_ step: @escaping () -> Void) { afterwards(.choice, step) }
+    /// A choice is waiting, so what is selected now will soon be left.
+    var choosing: Bool { later.contains { $0.order == .choice } }
+
+    /// Runs a step after the choices that are still on their way. So does a command that is pressed during a short step,
+    /// which has left its control as it was.
+    func afterwards(_ order: Order = .command, _ step: @escaping () -> Void) {
         guard busy else { return step() }
-        let from = vault
-        waiting = { if self.vault == from { step() } }
+        switch order {
+        case .command: break
+        case .choice: if later.last?.order == .choice { later.removeLast() }
+        case .question: later.removeAll { $0.order == .question }
+        case .edit:
+            if later.last?.order == .edit, later.last?.vault == vault {
+                later[later.count - 1].steps.append(step)
+                return
+            }
+        }
+        later.append(Later(vault: vault, order: order, steps: [step]))
     }
 
-    /// Runs a step after the choices that are still on their way.
-    func afterwards(_ step: @escaping () -> Void) {
-        guard busy else { return step() }
-        let from = vault
-        let first = waiting
-        waiting = {
-            guard self.vault == from else { return }
-            first?()
-            self.afterwards(step)
+    /// The next steps that wait, until one of them keeps the queue busy again.
+    private func proceed() {
+        if stuck, !later.isEmpty {
+            later = []
+            refusals += 1
+        }
+        while !busy, !later.isEmpty {
+            let next = later.removeFirst()
+            if next.vault == vault { for step in next.steps { step() } }
         }
     }
 
@@ -365,6 +408,8 @@ private final class Counter: Sendable {
         queue.async { DispatchQueue.main.async { done() } }
     }
 
+    /// The number of the step that is running or was the last.
+    var turn: Int { revision }
     /// Includes edits during a pending save and commands that change the document without typing.
     var generation: [Int] { [revision, turns, strokes.value, keptCounter.value] }
 

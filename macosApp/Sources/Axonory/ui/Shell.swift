@@ -158,7 +158,7 @@ private struct DiscoveredFilesBanner: View {
     let editor: Editor
 
     var body: some View {
-        if let offer = editor.session.state.offer {
+        if let offer = editor.session.offer {
             HStack {
                 Text(verbatim: TextsKt.discoveredFiles(n: offer.count))
                 Spacer()
@@ -167,7 +167,7 @@ private struct DiscoveredFilesBanner: View {
                     .buttonStyle(.borderedProminent)
             }
             .padding()
-            .disabled(editor.writer.busy)
+            .disabled(editor.held)
         }
     }
 }
@@ -241,7 +241,7 @@ private struct Welcome: View {
             .frame(maxWidth: 520, alignment: .leading).padding(Space.xxl).frame(maxWidth: .infinity)
         }
         .defaultScrollAnchor(.center)
-        .disabled(editor.busy)
+        .disabled(editor.held)
     }
 
     private func card(_ title: String, _ symbol: String, _ text: String, @ViewBuilder actions: () -> some View) -> some View {

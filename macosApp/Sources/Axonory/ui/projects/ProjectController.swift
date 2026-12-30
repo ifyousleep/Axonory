@@ -59,22 +59,47 @@ final class ProjectController {
 
     /// A conflict is known only for the selected task. The core refuses the others.
     /// The text of an open card is no obstacle: it is saved before its property changes.
-    func locks(_ note: KnowledgeNote) -> Bool {
-        if card == note.version.noteId, let doc = writer.doc { return doc.conflict || writer.stuck || writer.unsaved != nil }
-        return session.details?.id == note.version.noteId && session.details?.obstacle != nil
-            || (writer.doc?.version?.noteId == note.version.noteId ? writer.locked : session.drafts.contains(note.version.noteId))
+    func locks(_ note: KnowledgeNote) -> Bool { locked.contains(note.version.noteId) }
+
+    /// The same for a whole list, so that its rows do not ask one by one.
+    var locked: Set<String> {
+        var ids = session.drafts
+        if let open = writer.doc?.version?.noteId { if writer.locked { ids.insert(open) } else { ids.remove(open) } }
+        if let details = session.details, details.obstacle != nil { ids.insert(details.id) }
+        if let card, let doc = writer.doc { if doc.conflict || writer.failing { ids.insert(card) } else { ids.remove(card) } }
+        return ids
     }
 
-    func set(_ note: KnowledgeNote, status: TaskStatus) { store.accept(intent: CardIntentStatus(note: note, status: status)) }
-    func set(_ note: KnowledgeNote, priority: Priority?) { store.accept(intent: CardIntentUrgency(note: note, priority: priority)) }
+    func set(_ note: KnowledgeNote, status: TaskStatus) { change(note, CardIntentStatus(note: note, status: status)) }
+    func set(_ note: KnowledgeNote, priority: Priority?) { change(note, CardIntentUrgency(note: note, priority: priority)) }
+
+    /// The store itself lines up the edits of cards. Another short step has to end first,
+    /// and if it has brought a newer revision, the edit was meant for one that is gone.
+    private func change(_ note: KnowledgeNote, _ intent: any CardIntent) {
+        guard writer.busy, store.state.pending.isEmpty else { return store.accept(intent: intent) }
+        writer.afterwards(.edit) { [self] in
+            if session.board?.note(id: note.version.noteId)?.version == note.version { store.accept(intent: intent) }
+        }
+    }
+
+    /// A shortcut means the selected task. After a quick arrow another one is still on its way, and this one is left alone.
+    func act(on note: KnowledgeNote, _ step: @escaping () -> Void) {
+        guard writer.busy, store.state.pending.isEmpty || writer.choosing else { return step() }
+        writer.afterwards(.edit) { [self] in if task?.version.noteId == note.version.noteId { step() } }
+    }
     func undo() { store.accept(intent: CardIntentUndo.shared) }
     func toggle(_ note: KnowledgeNote) { set(note, status: note.status == .done ? .open : .done) }
 
     /// The same command for the card, the menus and a drop on a project. False when nothing can come of it.
     @discardableResult
     func assign(_ id: String, to project: Exact) -> Bool {
-        guard !writer.busy, session.place != nil, session.state.assignable(id: id, project: project.text) else { return false }
-        store.accept(intent: CardIntentAssign(id: id, project: project.text))
+        // One move at a time: the next one was chosen without knowing where the first has taken the window.
+        let moving = store.state.pending.values.contains { $0.project != nil }
+        guard !moving, session.place != nil, session.state.assignable(id: id, project: project.text) else { return false }
+        writer.afterwards { [self] in
+            guard session.state.assignable(id: id, project: project.text) else { return }
+            store.accept(intent: CardIntentAssign(id: id, project: project.text))
+        }
         return true
     }
 }

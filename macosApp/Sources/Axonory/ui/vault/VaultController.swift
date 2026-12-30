@@ -8,7 +8,7 @@ import VaultCore
     private let notes: NoteController
     private let inbox: InboxController
     private let writer: Writer
-    var busy: Bool { writer.busy }
+    var held: Bool { writer.slow }
 
     /// Private vaults, then those in folders of the user.
     private(set) var ids = [String]()
@@ -25,12 +25,20 @@ import VaultCore
     func select(_ selection: Selection) {
         if case .working(let id) = selection, id == session.vault { return }
         if case .demo = selection, session.vault == Place.demo { return }
-        guard !writer.busy else { return }
+        guard !writer.busy else { return ask { $0.select(selection) } }
         let flushed = inbox.flush()
         guard flushed || inbox.leavesThought() else { return }
         // Abandon in-flight text only when flushing failed or leaving a non-working vault (so typing during import stays).
         if !flushed || !session.working { inbox.giveUp() }
         writer.afterwards { self.enter(selection) }
+    }
+
+    /// The command comes right after a short step. A panel inside a block of the main queue would hold up the queue
+    /// until it is closed, so the run loop opens it.
+    private func ask(_ command: @escaping @MainActor (VaultController) -> Void) {
+        writer.afterwards(.question) { [weak self] in
+            RunLoop.main.perform { MainActor.assumeIsolated { if let self { command(self) } } }
+        }
     }
 
     private func enter(_ selection: Selection) {
@@ -118,6 +126,7 @@ import VaultCore
         let link = links[id]
         let open = id == session.vault
         let name = name(id)
+        guard !writer.busy else { return ask { $0.askRemoval(id) } }
         // The draft of the open note is written before anything is counted.
         writer.transition({ try VaultFiles.loss(id, name: name, link: link, open: open) }, apply: { self.loss = $0 })
     }
@@ -157,7 +166,7 @@ import VaultCore
 
     /// The name and the place are chosen together, as for any new document.
     @MainActor func create(copy: Bool = false) {
-        guard !writer.busy else { return }
+        guard !writer.busy else { return ask { $0.create(copy: copy) } }
         let panel = NSSavePanel()
         panel.title = copy ? localized("Copy vault to folder") : localized("New Vault")
         panel.message = localized("Axonory will create a folder with this name. Saved notes will live there as plain Markdown files.")
@@ -171,7 +180,7 @@ import VaultCore
 
     /// The same files again, for example after the app was removed.
     @MainActor func open() {
-        guard !writer.busy else { return }
+        guard !writer.busy else { return ask { $0.open() } }
         let panel = NSOpenPanel()
         panel.message = localized("Choose a vault folder created in Axonory.")
         panel.canChooseDirectories = true
@@ -183,7 +192,7 @@ import VaultCore
     }
 
     @MainActor func choose(export: Bool = false) {
-        guard !writer.busy else { return }
+        guard !writer.busy else { return ask { $0.choose(export: export) } }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false

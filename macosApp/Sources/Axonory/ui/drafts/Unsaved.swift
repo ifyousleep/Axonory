@@ -22,8 +22,8 @@ struct DraftNotice: View {
         Notice(title: localized("Unsaved Changes"), text: text) {
             Button("Continue Editing", action: editor.navigator.flip).buttonStyle(.borderedProminent)
             Button("Save") { editor.drafts.save(note) }
-            Button("Discard Changes…") { editor.drafts.ask(note) }
-        }.disabled(editor.busy)
+            Button("Discard Changes…") { editor.writer.afterwards { editor.drafts.ask(note) } }
+        }.disabled(editor.held)
     }
 }
 
@@ -54,7 +54,7 @@ struct UnsavedNotes: View {
                         }.menuStyle(.button).menuIndicator(.hidden)
                     }
                 }
-                .buttonStyle(.plain).disabled(editor.busy).padding(.horizontal, Space.l).padding(.vertical, Space.s)
+                .buttonStyle(.plain).disabled(editor.held).padding(.horizontal, Space.l).padding(.vertical, Space.s)
                 .accessibilityHint("Opens the unsaved text")
             }.background(.bar)
         }

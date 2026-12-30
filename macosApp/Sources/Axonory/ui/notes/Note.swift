@@ -111,9 +111,9 @@ struct NoteView: View {
         let text = editor.writer.draft
         return PlainText(
             text: Binding(
-                get: { session == editor.notes.opened ? editor.writer.draft : text }, set: { editor.notes.edit($0, session: session) }),
+                get: { session == editor.notes.opened ? editor.writer.draft : text }, set: { editor.notes.follow($0, session: session) }),
             label: framed && !doc.source ? localized("Description") : localized("Note text"),
-            editable: editor.writer.idle,
+            editable: editor.writer.open,
             page: place(session, path, doc.source ? size - 2 : size, source: doc.source), session: session, kept: editor.notes.kept,
             accepts: { editor.writer.idle && session == editor.notes.opened }
         ) {
@@ -307,7 +307,7 @@ struct NoteView: View {
                 }
             }
         }
-        .disabled(editor.busy).frame(maxWidth: PlainText.Field.width).padding(.horizontal, Space.xl).padding(.top, Space.m)
+        .disabled(editor.held).frame(maxWidth: PlainText.Field.width).padding(.horizontal, Space.xl).padding(.top, Space.m)
     }
 
     /// The last attempt to settle the trouble may have failed too.

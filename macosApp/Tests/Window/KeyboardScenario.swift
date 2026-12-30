@@ -51,7 +51,8 @@ import VaultCore
         spin { PlainText.typing && PlainText.note is PageText.Field }
     }
 
-    // A command disables the menus for a moment. The keyboard must come back to the same menu, not go to the sidebar.
+    // A slow step disables the menus until it ends. The keyboard must come back to the same menu, not go to the sidebar.
+    // The command that is pressed meanwhile is carried out after it.
     for index in 0..<2 {
         let menus = { all(PopUp.Button.self, in: stage.contentView!) }
         spin { menus().count > 1 && menus().allSatisfy(\.isEnabled) }
@@ -59,6 +60,7 @@ import VaultCore
         precondition(stage.makeFirstResponder(menu))
         var off = false
         let task = editor.projects.task!
+        editor.writer.perform({ Thread.sleep(forTimeInterval: 0.6) }, apply: {})
         if index == 0 {
             editor.projects.set(task, status: task.status == .active ? .blocked : .active)
         } else {
@@ -72,6 +74,9 @@ import VaultCore
             return editor.writer.idle && off && menu.isEnabled
         }
         precondition(stage.firstResponder === menu, "The keyboard has left the card")
+        rest(editor)
+        spin { editor.projects.task!.status != task.status || editor.projects.task!.priority != task.priority }
+        precondition(stage.firstResponder === menu && menu.isEnabled, "A short command must leave the menu alone")
     }
     stage.orderOut(nil)
     stage.contentViewController = nil

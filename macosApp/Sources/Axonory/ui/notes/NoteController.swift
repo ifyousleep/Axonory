@@ -36,8 +36,24 @@ import VaultCore
     }
 
     /// A text view that is on its way out still reports, so it names its session.
+    /// A busy window refuses the text.
     func edit(_ text: String, session: Int) {
         if session == opened { writer.type(text) }
+    }
+
+    /// What the text view shows already. It asks before every key, but not before an undo,
+    /// so the text of an undo during a short step is taken over right after it.
+    func follow(_ text: String, session: Int) {
+        guard session == opened, !writer.idle else { return edit(text, session: session) }
+        whenFree { $0.edit(text, session: session) }
+    }
+
+    /// The command was meant for the note that is open now. A step that brings another one takes the command away.
+    private func whenFree(_ step: @escaping (NoteController) -> Void) {
+        let session = opened
+        writer.afterwards { [weak self] in
+            if let self, self.opened == session { step(self) }
+        }
     }
 
     /// The page of the open note. Its header is only for the editor.
@@ -80,7 +96,9 @@ import VaultCore
     }
 
     /// Switch between the text alone and the whole file with its header.
-    func toggleSource() {
+    func toggleSource() { whenFree { $0.turn() } }
+
+    private func turn() {
         guard let own = session.own, let doc = writer.doc else { return }
         let key = Exact(doc.id.path)
         let fitting = session.window.fitting()
@@ -135,7 +153,9 @@ import VaultCore
         }
     }
 
-    func save() {
+    func save() { whenFree { $0.write() } }
+
+    private func write() {
         guard let doc = writer.doc else { return }
         writer.save(around: around(doc)) { [self] in session.send(WindowIntentWritten(outcome: $0, around: $1)) }
     }

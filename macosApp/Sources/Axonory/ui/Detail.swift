@@ -7,9 +7,10 @@ struct Detail: View {
     var column: FocusState<Column?>.Binding
 
     var body: some View {
+        let _ = editor.writer.refusals
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .disabled(!editor.writer.idle)
+            .disabled(!editor.writer.open)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !status.isEmpty {
                     VStack(alignment: .leading, spacing: 0) {
@@ -25,7 +26,7 @@ struct Detail: View {
                 if editor.session.depth > 0 {
                     ToolbarItem(placement: .navigation) {
                         Button("Back to Link", systemImage: "chevron.backward", action: editor.navigator.back)
-                            .help("Back to the text with the link").disabled(editor.busy)
+                            .help("Back to the text with the link").disabled(editor.held)
                     }
                 }
                 ToolbarItem { Spacer() }
@@ -37,9 +38,7 @@ struct Detail: View {
                             "View",
                             selection: .choice(
                                 { editor.session.place?.source == true },
-                                {
-                                    if $0 != editor.session.place?.source { editor.navigator.flip() }
-                                })
+                                { editor.navigator.flip(to: $0) })
                         ) {
                             let triage = editor.session.place?.route == .inbox
                             Text(triage ? localized("Triage") : localized("Reading")).tag(false)
@@ -73,18 +72,18 @@ struct Detail: View {
                                 }.disabled(!editor.session.settledNote)
                                 Divider()
                                 Button("Discard Changes…") { editor.notes.discarding = true }.disabled(editor.writer.clean || doc.conflict)
-                                Button("Delete…") { editor.trash.ask(doc.version) }.disabled(!editor.session.settledNote)
+                                Button("Delete…") { editor.askDeletion(of: doc.version) }.disabled(!editor.session.settledNote)
                                 if editor.projects.card != nil { PathItem(path: doc.id.path) }
-                            }.menuIndicator(.hidden).disabled(editor.busy)
+                            }.menuIndicator(.hidden).disabled(editor.held)
                         }
                     }
                 } else if editor.projects.card != nil, let note = editor.projects.task {
                     ToolbarItem(placement: .primaryAction) {
                         Menu("Actions", systemImage: "ellipsis") {
                             Button("Show in Files") { editor.navigator.reveal(note.version.noteId) }
-                            Button("Delete…") { editor.trash.ask(note.version) }.disabled(editor.projects.locks(note))
+                            Button("Delete…") { editor.askDeletion(of: note.version) }.disabled(editor.projects.locks(note))
                             PathItem(path: note.path)
-                        }.menuIndicator(.hidden).disabled(editor.busy)
+                        }.menuIndicator(.hidden).disabled(editor.held)
                     }
                 }
             }
@@ -104,7 +103,7 @@ struct Detail: View {
             NoteView(editor: editor, doc: doc, column: column)
         } else if editor.session.place?.route == .trash, case .card(let id) = editor.session.place?.pick {
             if let item = editor.session.trash?.first(where: { $0.version.noteId == id }) {
-                TrashCard(item: item, trash: editor.trash, busy: editor.busy).id(id)
+                TrashCard(item: item, trash: editor.trash, held: editor.held).id(id)
             }
         } else if case .card(let id) = editor.session.place?.pick, editor.session.board != nil {
             if let row = editor.session.lists.inbox.first(where: { $0.expected.noteId == id }) {

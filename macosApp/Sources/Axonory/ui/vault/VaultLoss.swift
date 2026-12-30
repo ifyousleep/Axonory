@@ -43,6 +43,6 @@ struct VaultRemoval: View {
                     vaults.askRemoval(id)
                 }
             }
-        }.disabled(vaults.ids.isEmpty || vaults.busy)
+        }.disabled(vaults.ids.isEmpty || vaults.held)
     }
 }

@@ -10,7 +10,7 @@ private struct RemovingItem: Identifiable {
 struct DeleteSheet: View {
     let trash: TrashHeld
     let shown: Removing
-    let busy: Bool
+    let held: Bool
 
     var body: some View {
         let impact = shown.impact.flatMap { $0.cards > 0 ? $0 : nil }
@@ -40,7 +40,7 @@ struct DeleteSheet: View {
                 }.keyboardShortcut(.defaultAction)
             }
         }
-        .padding(Space.l).frame(width: 420).disabled(busy)
+        .padding(Space.l).frame(width: 420).disabled(held)
     }
 }
 
@@ -56,7 +56,7 @@ struct DeletionDialogs: ViewModifier {
                     set: { if $0 == nil { editor.trash.send(TrashIntentKeep.shared) } }
                 )
             ) { item in
-                DeleteSheet(trash: editor.trash, shown: item.removing, busy: editor.busy)
+                DeleteSheet(trash: editor.trash, shown: item.removing, held: editor.held)
             }
             .alert(
                 editor.vaults.loss?.title ?? "",
@@ -96,11 +96,11 @@ extension Trashed {
 struct TrashItems: View {
     let item: Trashed
     let trash: TrashHeld
-    let busy: Bool
+    let held: Bool
 
     var body: some View {
-        Button("Restore") { trash.send(TrashIntentRestore(item: item)) }.disabled(busy || item.damaged)
-        Button("Delete Permanently…") { trash.send(TrashIntentAskPurge(item: item)) }.disabled(busy)
+        Button("Restore") { trash.send(TrashIntentRestore(item: item)) }.disabled(held || item.damaged)
+        Button("Delete Permanently…") { trash.send(TrashIntentAskPurge(item: item)) }.disabled(held)
     }
 }
 
@@ -118,7 +118,7 @@ struct TrashRow: View {
 struct TrashCard: View {
     let item: Trashed
     let trash: TrashHeld
-    let busy: Bool
+    let held: Bool
 
     var body: some View {
         ScrollView {
@@ -137,7 +137,7 @@ struct TrashCard: View {
                 HStack(spacing: Space.m) {
                     Button("Restore") { trash.send(TrashIntentRestore(item: item)) }.buttonStyle(.borderedProminent).disabled(item.damaged)
                     Button("Delete Permanently…") { trash.send(TrashIntentAskPurge(item: item)) }
-                }.disabled(busy)
+                }.disabled(held)
             }.padding(Space.xl).frame(maxWidth: .infinity, alignment: .leading)
         }
     }

@@ -68,7 +68,7 @@ struct ReviewCard: View {
                 }
                 if editor.projects.receivers.isEmpty {
                     Text("No projects with descriptions. Create a project to triage this entry.").foregroundStyle(.secondary)
-                    Button("New Project…", action: createProject).buttonStyle(.borderedProminent).disabled(editor.busy)
+                    Button("New Project…", action: createProject).buttonStyle(.borderedProminent).disabled(editor.held)
                 } else {
                     form(task)
                     ViewThatFits(in: .horizontal) {
@@ -111,7 +111,7 @@ struct ReviewCard: View {
 
     private func button(_ task: Bool) -> some View {
         Button(task ? localized("Create Task") : localized("Create Note")) { submit() }
-            .buttonStyle(.borderedProminent).disabled(editor.busy || unsaved || editor.inbox.command(for: id) == nil)
+            .buttonStyle(.borderedProminent).disabled(editor.held || unsaved || editor.inbox.command(for: id) == nil)
     }
 
     private func form(_ task: Bool) -> some View {
@@ -158,7 +158,7 @@ struct ReviewCard: View {
                 } else if $0 == titles.count - 1 {
                     createProject()
                 }
-            }.disabled(editor.busy)
+            }.disabled(editor.held)
         }
     }
 
@@ -224,7 +224,7 @@ struct ReviewMenu: View {
             Menu("Project") {
                 ForEach(editor.projects.receivers, id: \.self) { item($0.text, \.project, $0) }
                 Divider()
-                Button("New Project…") { if let id { editor.forms.proposeProject(for: id) } }.disabled(editor.busy)
+                Button("New Project…") { if let id { editor.forms.proposeProject(for: id) } }.disabled(editor.held)
             }
             Menu("Priority") {
                 item(localized("Unchanged"), \.priority, nil)
@@ -237,7 +237,7 @@ struct ReviewMenu: View {
         }.disabled(id == nil)
         Button("Triage") { if let id { editor.inbox.triage(id) } }
             .disabled(
-                editor.busy || editor.writer.locked || id.map(editor.drafted.contains) == true || id.flatMap(editor.inbox.command) == nil)
+                editor.held || editor.writer.locked || id.map(editor.drafted.contains) == true || id.flatMap(editor.inbox.command) == nil)
         Button("Show in Files") { if let id { editor.navigator.reveal(id) } }
             .keyboardShortcut(key("j", [.command, .shift])).disabled(id == nil)
     }

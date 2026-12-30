@@ -20,9 +20,13 @@ extension TrashHeld {
 }
 
 extension Editor {
+    func askDeletion(of version: Version?) { writer.afterwards { self.trash.ask(version) } }
+    /// The Delete key may follow an arrow before the disk has answered, and it means the new row.
+    func askDeletion() { writer.afterwards { self.trash.ask(self.deletable) } }
+
     /// What the delete command takes: the open note or the selected card, once nothing in it is unsaved.
     var deletable: Version? {
-        guard session.working, !busy else { return nil }
+        guard session.working, !held else { return nil }
         switch session.place?.route {
         case .folder, .notes, .loose: return session.settledNote ? writer.doc?.version : nil
         case .inbox, .project:

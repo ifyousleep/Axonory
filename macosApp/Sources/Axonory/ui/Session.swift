@@ -9,8 +9,12 @@ import VaultCore
     let window: WindowStore
     @ObservationIgnored let desk: WindowDesk
     @ObservationIgnored private var watch: Watch?
-    /// The whole state, for what the core works out from it.
+    /// The whole state, for what the core works out from it. It changes with every step, and so does a view that reads it.
     private(set) var state: WindowState
+    /// The open row has another side: the text behind a card or the card in front of it.
+    private(set) var flips = false
+    /// Files that were found in the folder and wait for an answer.
+    private(set) var offer: FileOffer?
 
     private(set) var store: Browser?
     private(set) var vault: String?
@@ -74,6 +78,8 @@ import VaultCore
         desk = WindowDesk(writer)
         window = WindowStore(desk: desk, columns: true, pages: true)
         state = window.state
+        flips = state.flips
+        offer = state.offer
         watch = window.watch(state: { [weak self] in self?.take($0) }, label: { [weak self] in self?.tell($0) })
     }
 
@@ -104,6 +110,8 @@ import VaultCore
             chosen = nil
         }
         set(\.working, next.working)
+        set(\.flips, next.flips)
+        if next.offer !== offer { offer = next.offer }
         if next.files !== old.files { files = next.files.items ?? [] }
         if next.branches !== old.branches {
             branches = Dictionary(uniqueKeysWithValues: next.branches.children.map { (Exact($0), $1.map(Exact.init)) })
@@ -198,7 +206,7 @@ import VaultCore
     var location: URL? { own?.folder }
 
     /// An open note of a working vault without unsaved text or an unresolved conflict.
-    var settledNote: Bool { working && !writer.busy && writer.clean && writer.doc != nil && writer.doc?.conflict != true }
+    var settledNote: Bool { working && !writer.slow && writer.clean && writer.doc != nil && writer.doc?.conflict != true }
 
     /// The board, if it is about the project in the window. A name that is gone would show the lists of another project.
     var listed: Backlog? {

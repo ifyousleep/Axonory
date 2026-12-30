@@ -32,6 +32,7 @@ struct Middle: View {
     }
 
     var body: some View {
+        let _ = editor.writer.refusals
         VStack(spacing: 0) {
             ProjectTabs(editor: editor)
             if let backlog = editor.session.backlog, backlog.rows.showFilters {
@@ -55,7 +56,7 @@ struct Middle: View {
                         .accessibilityLabel("List")
                         .focused(column, equals: .list)
                         .onKeyPress(.return) { enter() }
-                        .onDeleteCommand { if !editor.asking { editor.trash.ask(editor.deletable) } }
+                        .onDeleteCommand { if !editor.asking { editor.askDeletion() } }
                         .onKeyPress(keys: [.tab, "\u{19}"]) { press in  // Shift turns Tab into the second one
                             if press.modifiers == .shift {
                                 column.wrappedValue = .sidebar
@@ -71,26 +72,26 @@ struct Middle: View {
                             {
                                 TaskItems(note: note, editor: editor)
                                 Divider()
-                                Button("Delete Task…") { editor.trash.ask(note.version) }.disabled(
-                                    editor.busy || editor.projects.locks(note))
+                                Button("Delete Task…") { editor.askDeletion(of: note.version) }.disabled(
+                                    editor.held || editor.projects.locks(note))
                             } else if editor.session.place?.opensText == true, case .card(let id) = picks.first,
                                 let note = editor.session.board?.note(id: id)
                             {
                                 NoteItems(note: note, editor: editor)
                                 Divider()
                                 Button(note.kind == .project ? localized("Delete Project…") : localized("Delete…")) {
-                                    editor.trash.ask(note.version)
+                                    editor.askDeletion(of: note.version)
                                 }
-                                .disabled(editor.busy || editor.projects.locks(note))
+                                .disabled(editor.held || editor.projects.locks(note))
                             } else if editor.session.place?.route == .inbox, case .card(let id) = picks.first,
                                 let note = editor.session.board?.note(id: id)
                             {
-                                Button("Delete Entry…") { editor.trash.ask(note.version) }.disabled(
-                                    editor.busy || editor.projects.locks(note))
+                                Button("Delete Entry…") { editor.askDeletion(of: note.version) }.disabled(
+                                    editor.held || editor.projects.locks(note))
                             } else if editor.session.place?.route == .trash, case .card(let id) = picks.first,
                                 let item = editor.session.trash?.first(where: { $0.version.noteId == id })
                             {
-                                TrashItems(item: item, trash: editor.trash, busy: editor.busy)
+                                TrashItems(item: item, trash: editor.trash, held: editor.held)
                             }
                         } primaryAction: {
                             _ = enter($0.first)
@@ -115,12 +116,12 @@ struct Middle: View {
                 if editor.session.store != nil {
                     Button("Search", systemImage: "magnifyingglass") { editor.search.open() }
                         .help("Search Vault (⌘K)")
-                        .disabled(editor.inbox.typing || editor.asking || editor.busy)
+                        .disabled(editor.inbox.typing || editor.asking || editor.held)
                 }
                 if editor.session.working {
                     Menu("Create", systemImage: "plus") {
                         Creation(editor: editor)
-                    }.help("Create a task, project, or note").disabled(editor.busy)
+                    }.help("Create a task, project, or note").disabled(editor.held)
                     // A tray, because a pencil next to a plus reads as another way to create a note.
                     Button("New Thought", systemImage: "tray.and.arrow.down") { editor.inbox.composing = true }.help(
                         "Capture a thought to Inbox")
@@ -232,10 +233,10 @@ struct Middle: View {
             }
         case .project:
             if let backlog = editor.session.backlog {
-                let twins = editor.session.lists.twins
-                ForEach(backlog.sections, id: \.group.done) { section in
-                    tasks(section, backlog.settings, twins, drafts)
-                }
+                let look = TaskLook(
+                    twins: editor.session.lists.twins, drafts: drafts, locked: editor.held ? nil : editor.projects.locked, chosen: chosen,
+                    vault: vault)
+                ForEach(backlog.sections, id: \.group.done) { section in tasks(section, backlog.settings, look) }
             }
         case .notes:
             if let board = editor.session.listed { notes(board, drafts, vault) }
@@ -306,18 +307,27 @@ struct Middle: View {
         if groups.isEmpty {
             Section("Notes · 0") {
                 Button("New Note…") { editor.forms.propose(.note) }.buttonStyle(.link)
-                    .disabled(editor.busy || board.destination == nil)
+                    .disabled(editor.held || board.destination == nil)
             }
         }
     }
 
-    @ViewBuilder private func tasks(
-        _ section: BacklogDisplay.SectionRows, _ settings: BacklogSettings, _ twins: Set<Exact>, _ drafts: Set<String>
-    ) -> some View {
+    /// What the rows of a backlog have to know about the window.
+    private struct TaskLook {
+        let twins: Set<Exact>, drafts: Set<String>
+        /// Nil while every row has to wait.
+        let locked: Set<String>?
+        let chosen: String?
+        let vault: String
+    }
+
+    @ViewBuilder private func tasks(_ section: BacklogDisplay.SectionRows, _ settings: BacklogSettings, _ look: TaskLook) -> some View {
         let group = section.group
         let lines = ForEach(section.notes, id: \.version.noteId) { note in
+            let id = note.version.noteId
             TaskLine(
-                note: note, twin: twins.contains(Exact(note.displayTitle)), draft: drafts.contains(note.version.noteId), editor: editor
+                note: note, twin: look.twins.contains(Exact(note.displayTitle)), draft: look.drafts.contains(id),
+                selected: look.chosen == id, locked: look.locked?.contains(id) ?? true, vault: look.vault, projects: editor.projects
             )
             .background(ScrollProbe(position: settings.position))
             .tag(Pick.card(note.version.noteId))

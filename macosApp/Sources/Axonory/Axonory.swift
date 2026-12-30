@@ -52,12 +52,12 @@ private struct NewItems: View {
     var body: some View {
         Button("New Thought") { editor.inbox.composing = true }
             .keyboardShortcut("n").disabled(!editor.session.working || editor.asking)
-        Creation(editor: editor, shortcuts: true).disabled(!editor.session.working || editor.busy || editor.covered)
+        Creation(editor: editor, shortcuts: true).disabled(!editor.session.working || editor.held || editor.covered)
         Divider()
         Menu("Vault") { Vaults(editor: editor) }.disabled(editor.covered)
-        VaultCommands(editor: editor, shortcuts: true).disabled(editor.busy || editor.covered)
+        VaultCommands(editor: editor, shortcuts: true).disabled(editor.held || editor.covered)
         Button("Export to Empty Folder…") { editor.vaults.choose(export: true) }
-            .disabled(!editor.session.working || !editor.writer.clean || editor.busy || editor.covered)
+            .disabled(!editor.session.working || !editor.writer.clean || editor.held || editor.covered)
         VaultRemoval(vaults: editor.vaults).disabled(editor.covered)
     }
 }
@@ -80,9 +80,9 @@ private struct FileItems: View {
         NoteItems(note: file, editor: editor, shortcut: editor.session.place?.opensText == true).disabled(editor.covered)
         Divider()
         // The list takes the Delete key. In a text it belongs to the letters.
-        Button("Delete…") { editor.trash.ask(editor.deletable) }
+        Button("Delete…") { editor.askDeletion() }
             .disabled(editor.deletable == nil || editor.covered)
-        Button("Delete Project…") { editor.trash.ask(project) }.disabled(project == nil || editor.busy || editor.covered)
+        Button("Delete Project…") { editor.askDeletion(of: project) }.disabled(project == nil || editor.held || editor.covered)
     }
 }
 
@@ -111,7 +111,7 @@ private struct FormatItems: View {
             Button("Bold") { PlainText.toggle(.strong) }.keyboardShortcut("b")
             Button("Italic") { PlainText.toggle(.emphasis) }.keyboardShortcut("i")
             Button("Checklist Item") { PlainText.check() }.keyboardShortcut("l")
-        }.disabled(editor.writer.doc == nil || editor.notes.page != nil || !editor.writer.idle || editor.covered)
+        }.disabled(editor.writer.doc == nil || editor.notes.page != nil || !editor.writer.open || editor.covered)
     }
 }
 
@@ -145,7 +145,7 @@ private struct ViewItems: View {
         }.disabled(!editor.session.working || editor.asking)
         Divider()
         Button("Back to Link", action: editor.navigator.back).keyboardShortcut("[")
-            .disabled(editor.session.depth == 0 || editor.busy || editor.covered)
+            .disabled(editor.session.depth == 0 || editor.held || editor.covered)
         Button(triage ? localized("Show Triage") : localized("Show Source"), action: editor.navigator.flip)
             .keyboardShortcut("u", modifiers: [.command, .option])
             .disabled(!editor.navigator.flips || editor.projects.card != nil || editor.covered)

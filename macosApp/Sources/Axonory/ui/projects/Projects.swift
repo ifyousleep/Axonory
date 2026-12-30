@@ -112,25 +112,28 @@ struct Target<Value: Transferable>: ViewModifier {
 }
 
 /// The status glyph opens the list of statuses. The rest of the row selects the task.
+/// It knows only what it shows: a choice or a step elsewhere leaves the other rows of a long list alone.
 struct TaskLine: View {
     let note: KnowledgeNote
     /// Another task here has the same title, so the path tells them apart.
     let twin: Bool
     let draft: Bool
-    let editor: Editor
-
-    private var selected: Bool { editor.session.place?.pick == .card(note.version.noteId) }
+    let selected: Bool
+    /// Its status and priority cannot be changed now.
+    let locked: Bool
+    let vault: String
+    let projects: ProjectController
 
     var body: some View {
         HStack(spacing: Space.s) {
             Menu {
-                StatusItems(note: note, projects: editor.projects)
+                StatusItems(note: note, projects: projects)
             } label: {
                 Image(systemName: note.status?.symbol ?? "circle").font(.system(size: 15))
                     .foregroundStyle(selected ? AnyShapeStyle(.primary) : AnyShapeStyle(note.status?.tint ?? .secondary)).frame(
                         width: 18, height: 24
                     ).contentShape(Rectangle())
-            }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).disabled(editor.busy || editor.projects.locks(note))
+            }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).disabled(locked)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: note.displayTitle).role(.row).lineLimit(1).help(Text(verbatim: note.displayTitle))
                     .foregroundStyle(note.status == .done && !selected ? .secondary : .primary)
@@ -153,7 +156,7 @@ struct TaskLine: View {
             }
         }
         .padding(.vertical, Space.row).contentShape(Rectangle())
-        .draggable(TaskDrag(vault: editor.session.vault ?? "", id: note.version.noteId))
+        .draggable(TaskDrag(vault: vault, id: note.version.noteId))
         .accessibilityElement(children: .ignore).accessibilityAddTraits(.isStaticText)
         .accessibilityLabel(
             [
@@ -162,15 +165,15 @@ struct TaskLine: View {
             ].compactMap { $0 }.joined(separator: ", ")
         )
         .accessibilityActions {
-            if !editor.busy && !editor.projects.locks(note) {
+            if !locked {
                 ForEach(TaskStatus.all.filter { $0 != note.status }, id: \.token) { status in
-                    Button(localized("Status: %@", status.caption)) { editor.projects.set(note, status: status) }
+                    Button(localized("Status: %@", status.caption)) { projects.set(note, status: status) }
                 }
                 ForEach(Priority.all.filter { $0 != note.priority }, id: \.token) { priority in
-                    Button(localized("Priority: %@", priority.caption)) { editor.projects.set(note, priority: priority) }
+                    Button(localized("Priority: %@", priority.caption)) { projects.set(note, priority: priority) }
                 }
                 if note.priority != nil {
-                    Button("No Priority") { editor.projects.set(note, priority: nil) }
+                    Button("No Priority") { projects.set(note, priority: nil) }
                 }
             }
         }
@@ -198,9 +201,13 @@ struct TaskItems: View {
         shortcuts ? KeyboardShortcut(key, modifiers: modifiers) : nil
     }
 
+    private func act(_ step: @escaping () -> Void) {
+        if shortcuts { editor.projects.act(on: note, step) } else { step() }
+    }
+
     var body: some View {
         Group {
-            Button(note.status == .done ? localized("Reopen") : localized("Close Task")) { editor.projects.toggle(note) }
+            Button(note.status == .done ? localized("Reopen") : localized("Close Task")) { act { editor.projects.toggle(note) } }
                 .keyboardShortcut(key("k"))
             Menu("Status") { StatusItems(note: note, projects: editor.projects) }
             Menu("Priority") {
@@ -210,7 +217,7 @@ struct TaskItems: View {
                         isOn: Binding(
                             get: { note.priority == priority },
                             set: { _ in
-                                editor.projects.set(note, priority: priority)
+                                act { editor.projects.set(note, priority: priority) }
                             })
                     ).keyboardShortcut(key(KeyEquivalent(priority.token.last!), [.command, .control]))
                 }
@@ -228,7 +235,7 @@ struct TaskItems: View {
                             }))
                 }
             }.disabled(editor.projects.receivers.isEmpty)
-        }.disabled(editor.busy || editor.projects.locks(note))
+        }.disabled(editor.held || editor.projects.locks(note))
         Divider()
         Button("Show in Files") { editor.navigator.reveal(note.version.noteId) }
             .keyboardShortcut(key("j", [.command, .shift]))
@@ -252,6 +259,7 @@ struct ProjectTabs: View {
     let editor: Editor
 
     var body: some View {
+        let _ = editor.writer.refusals
         if let project = editor.session.place?.project.map(Exact.init) {
             if let board = editor.session.listed { ProjectProgress(board: board, name: project.text) }
             Segments(
@@ -260,7 +268,7 @@ struct ProjectTabs: View {
             ) {
                 editor.navigator.go($0 == 1 ? .notes(project) : .project(project))
             }
-            .disabled(editor.busy).padding(.horizontal, Space.l).padding(.vertical, Space.s)
+            .disabled(editor.held).padding(.horizontal, Space.l).padding(.vertical, Space.s)
         }
         if case .notes = editor.session.place?.route, let tags = editor.session.listed?.tags, !tags.isEmpty {
             HStack {
@@ -336,10 +344,10 @@ struct NoteItems: View {
             Divider()
             Button("New Project…") { editor.forms.propose(.project, assign: id) }
             if note?.bare == true { Text("A properties header will be added to the top of the file") }
-        }.disabled(editor.projects.assignable(id) == nil || editor.busy || note.map(editor.projects.locks) != false)
+        }.disabled(editor.projects.assignable(id) == nil || editor.held || note.map(editor.projects.locks) != false)
         Button("Show in Files") { if let id { editor.navigator.reveal(id) } }
             .keyboardShortcut(shortcut ? KeyboardShortcut("j", modifiers: [.command, .shift]) : nil)
-            .disabled(id == nil || editor.busy)
+            .disabled(id == nil || editor.held)
     }
 }
 
@@ -358,7 +366,7 @@ struct ProjectNotes: View {
             strip {
                 if editor.inbox.canUndo {
                     let undo = Button("Undo") { editor.inbox.undo() }.help("Return the entry to Inbox")
-                        .disabled(editor.busy || editor.writer.locked)
+                        .disabled(editor.held || editor.writer.locked)
                     ViewThatFits(in: .horizontal) {  // a narrow list has no room for two buttons next to the text
                         HStack(spacing: Space.s) {
                             text.lineLimit(1)
@@ -390,7 +398,7 @@ struct ProjectNotes: View {
             strip {
                 Text(verbatim: change.note.displayTitle).lineLimit(1).help(Text(verbatim: change.note.displayTitle))
                 Spacer(minLength: 4)
-                Button("Undo") { editor.projects.undo() }.disabled(editor.busy || editor.projects.locks(change.note))
+                Button("Undo") { editor.projects.undo() }.disabled(editor.held || editor.projects.locks(change.note))
                 Button("Hide", systemImage: "xmark") { editor.navigator.hideMoved() }.labelStyle(.iconOnly).buttonStyle(.borderless)
             }
         } else if let board = editor.session.listed, let name = editor.session.place?.project, board.destination == nil {
@@ -459,7 +467,7 @@ struct TaskCard: View {
                     end(note)
                 }
             }
-            if let note { properties(note).disabled(editor.busy || editor.projects.locks(note)) }
+            if let note { properties(note).disabled(editor.held || editor.projects.locks(note)) }
         }
         .padding(.horizontal, Space.xl).padding(.vertical, Space.m).frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -470,12 +478,12 @@ struct TaskCard: View {
     }
 
     @ViewBuilder private func end(_ note: KnowledgeNote?) -> some View {
-        HStack(spacing: Space.m) {
+        HStack(alignment: .firstTextBaseline, spacing: Space.m) {  // the state comes and goes without moving the rest
             if let doc = editor.writer.doc { NoteState(writer: editor.writer, doc: doc).font(.callout) }
             if let note {
                 Button(note.status == .done ? localized("Reopen") : localized("Close Task")) { editor.projects.toggle(note) }
                     .buttonStyle(.borderedProminent).controlSize(.large).fixedSize()
-                    .disabled(editor.busy || editor.projects.locks(note))
+                    .disabled(editor.held || editor.projects.locks(note))
             }
         }
     }
