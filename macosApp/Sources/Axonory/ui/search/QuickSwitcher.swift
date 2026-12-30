@@ -11,7 +11,7 @@ struct QuickSwitcher: View {
     var body: some View {
         VStack(spacing: 0) {
             searchBar
-            if search.working { filterBar }
+            if search.working { SearchFilters(search: search) { queryFocused = true } }
             Divider()
             if let notice = search.notice {
                 Notice(title: localized("Item Unavailable"), text: notice, tone: .attention) {
@@ -92,119 +92,6 @@ struct QuickSwitcher: View {
         }
         .padding(.horizontal, Space.l)
         .padding(.vertical, Space.m)
-    }
-
-    private var filterBar: some View {
-        HStack(spacing: Space.s) {
-            kindPicker
-            Spacer(minLength: Space.s)
-            Menu {
-                Button(localized("All projects")) {
-                    search.setProject(nil)
-                    queryFocused = true
-                }
-                if !search.projects.isEmpty { Divider() }
-                ForEach(search.projects, id: \.self) { project in
-                    Button {
-                        search.setProject(project)
-                        queryFocused = true
-                    } label: {
-                        HStack {
-                            Text(verbatim: project)
-                            if search.filter.project == project { Image(systemName: "checkmark") }
-                        }
-                    }
-                }
-            } label: {
-                Text(verbatim: search.filter.project ?? localized("All projects"))
-                    .role(.caption)
-                    .lineLimit(1)
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .accessibilityLabel(localized("Filter by project"))
-
-            Toggle(
-                localized("Open only"),
-                isOn: Binding(
-                    get: { search.filter.openOnly },
-                    set: {
-                        search.setOpenOnly($0)
-                        queryFocused = true
-                    }
-                )
-            )
-            .toggleStyle(.checkbox)
-            .controlSize(.small)
-
-            Menu {
-                sortOption(.relevance, localized("Relevance"))
-                sortOption(.title, localized("By title"))
-                sortOption(.path, localized("Path"))
-            } label: {
-                Text(verbatim: sortTitle(search.sort)).role(.caption)
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .accessibilityLabel(localized("Sort results"))
-
-            if search.hasFilters || !search.query.isEmpty {
-                Button(localized("Reset")) {
-                    search.clear()
-                    queryFocused = true
-                }
-                .buttonStyle(.link)
-                .controlSize(.small)
-            }
-        }
-        .padding(.horizontal, Space.l)
-        .padding(.bottom, Space.s)
-    }
-
-    private var kindPicker: some View {
-        HStack(spacing: Space.xs) {
-            kindButton(nil, localized("All"))
-            kindButton(.project, localized("Projects"))
-            kindButton(.task, localized("Tasks"))
-            kindButton(.note, localized("Notes"))
-            kindButton(.inbox, localized("Inbox"))
-        }
-    }
-
-    private func kindButton(_ kind: SearchKind?, _ title: String) -> some View {
-        let selected = search.filter.kind == kind
-        return Button(title) {
-            search.setKind(kind)
-            queryFocused = true
-        }
-        .buttonStyle(.plain)
-        .role(.caption).fontWeight(selected ? .semibold : .regular)
-        .padding(.horizontal, Space.s)
-        .padding(.vertical, 3)
-        .background(selected ? Color.accentColor.opacity(0.18) : Color.clear, in: Capsule())
-        .foregroundStyle(selected ? Color.accentColor : Color.secondary)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private func sortOption(_ sort: SearchSort, _ label: String) -> some View {
-        Button {
-            search.setSort(sort)
-            queryFocused = true
-        } label: {
-            HStack {
-                Text(verbatim: label)
-                if search.sort == sort { Image(systemName: "checkmark") }
-            }
-        }
-    }
-
-    private func sortTitle(_ sort: SearchSort) -> String {
-        switch sort {
-        case .relevance: localized("Relevance")
-        case .title: localized("By title")
-        case .path: localized("Path")
-        default: localized("Relevance")
-        }
     }
 
     private var resultsList: some View {

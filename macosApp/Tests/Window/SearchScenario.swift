@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 import VaultCore
 
 @MainActor
@@ -37,6 +37,20 @@ func searchScenario() throws {
     editor.search.clear()
     waitSearch()
     precondition(editor.search.query.isEmpty && !editor.search.hasFilters, "Clear should reset query and filters")
+
+    // The filters keep their two lines however long the name of the project is.
+    func height(_ width: Double?) -> Double {
+        let host = NSHostingController(rootView: SearchFilters(search: editor.search) {})
+        return host.sizeThatFits(in: CGSize(width: width ?? 10_000, height: 10_000)).height
+    }
+    let lines = height(nil)
+    precondition(height(600) == lines, "The filters must fit into the window of the search")
+    editor.search.setProject(String(repeating: "A long name of a project ", count: 8))
+    editor.search.setOpenOnly(true)
+    waitSearch()
+    precondition(height(600) == lines, "A long name of a project must be shortened")
+    editor.search.clear()
+    waitSearch()
 
     // Move selection with keyboard helpers.
     let firstId = editor.search.selectedId

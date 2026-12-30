@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- macOS: the filters of the search have two lines, so their words no longer break into letters. In Russian the filter of a backlog says «Открытые» and «Заблокированные», and an entry of Inbox opens in the editor by the same words as on Android.
 - macOS speaks the design language of Android with the controls of the Mac. The task in progress is a warm dot on blue, P0 is a bright amber, a faint line joins the tasks of a backlog, and the names of what is open are set in wide letters. Menus show the glyph of a status, the badge of a priority and the plate of a project. A message about something done has a check and is no longer shown as a warning.
 - macOS: the window stays calm. A short step no longer turns the toolbar, the menus and the card grey and back, and what is pressed meanwhile is carried out right after it. Choosing a task redraws its own row and the one that was left instead of the whole list. The text of a note or a task stays in its place when it changes between reading and editing.
 - Android has a hand of its own. The warm dot of the mark on its blue stands for a thought on its way: on the count of Inbox and on the task in progress. A line joins the tasks of a backlog, the names of what is open are set in wide letters, rows spring into place when one of them leaves, the first launch shows the mark, and a short pulse confirms a thought written down, a thought filed and a task closed.

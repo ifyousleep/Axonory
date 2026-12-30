@@ -136,7 +136,7 @@ struct ReviewCard: View {
                         if row.keepsPriority {
                             Text(verbatim: "—").accessibilityLabel("Unchanged").tag(Priority?.none)
                         } else {
-                            Text("None").tag(Priority?.none)
+                            Text("None").accessibilityLabel("No Priority").tag(Priority?.none)
                         }
                         ForEach(Priority.all, id: \.token) { Text($0.token).tag(Priority?.some($0)) }
                     }.pickerStyle(.segmented)
@@ -199,6 +199,10 @@ struct ReviewMenu: View {
         return id
     }
 
+    private var keeps: Bool {
+        editor.session.lists.inbox.first { $0.expected.noteId == id }?.keepsPriority == true
+    }
+
     /// The task menu uses the same keys, so only one of the two menus may hold them.
     private func key(_ key: KeyEquivalent, _ modifiers: EventModifiers) -> KeyboardShortcut? {
         id == nil ? nil : KeyboardShortcut(key, modifiers: modifiers)
@@ -233,7 +237,8 @@ struct ReviewMenu: View {
                 Button("New Project…") { if let id { editor.forms.proposeProject(for: id) } }.disabled(editor.held)
             }
             Menu("Priority") {
-                item(localized("Unchanged"), \.priority, nil)
+                // Without a choice an entry keeps the priority that it has.
+                item(keeps ? localized("Unchanged") : localized("No Priority"), \.priority, nil)
                 ForEach(Priority.all, id: \.token) { priority in
                     item(priority.caption, \.priority, priority, sign: Glyph.of(priority))
                         .keyboardShortcut(key(KeyEquivalent(priority.token.last!), [.command, .control]))

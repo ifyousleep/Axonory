@@ -74,6 +74,8 @@
 "Priority" = "Priority";
 "Project" = "Project";
 "Open" = "Open";
+"Open Tasks" = "Open";
+"Blocked Tasks" = "Blocked";
 "Open It" = "Open";
 "Undo" = "Undo";
 "Return the entry to Inbox" = "Return the entry to Inbox";

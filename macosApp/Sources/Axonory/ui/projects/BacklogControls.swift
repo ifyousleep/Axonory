@@ -56,13 +56,13 @@ struct BacklogControls: View {
             Divider()
             ForEach(TaskStatus.all, id: \.token) { value in
                 Toggle(isOn: Binding(get: { selected == value }, set: { _ in settings.select(status: value) })) {
-                    Choice(title: value.caption, sign: Glyph.of(value))
+                    Choice(title: value.filter, sign: Glyph.of(value))
                 }
             }
         } label: {
-            Text(selected?.caption ?? localized("Status"))
+            Text(selected?.filter ?? localized("Status"))
         }
-        .accessibilityLabel("Status").accessibilityValue(selected?.caption ?? localized("All statuses"))
+        .accessibilityLabel("Status").accessibilityValue(selected?.filter ?? localized("All statuses"))
     }
 
     private func title(_ choice: PriorityFilter) -> String {

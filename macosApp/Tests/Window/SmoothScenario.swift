@@ -123,7 +123,6 @@ import VaultCore
     precondition(asked == 1)
 
     // A save belongs to the note that was open when it was pressed.
-    core = (editor.session.store as! WorkingBrowser).vault
     editor.navigator.go(roof, .card(ids[1]))
     rest(editor)
     let other = editor.session.board!.note(id: ids[0])!

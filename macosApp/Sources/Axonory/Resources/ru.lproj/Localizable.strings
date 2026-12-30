@@ -74,6 +74,8 @@
 "Priority" = "Приоритет";
 "Project" = "Проект";
 "Open" = "Открыта";
+"Open Tasks" = "Открытые";
+"Blocked Tasks" = "Заблокированные";
 "Open It" = "Открыть";
 "Undo" = "Отменить";
 "Return the entry to Inbox" = "Вернуть запись в Inbox";
@@ -86,7 +88,7 @@
 "Low" = "Низкий";
 "Description" = "Описание";
 "Open Text" = "Открыть текст";
-"Open Source" = "Открыть исходник";
+"Open Source" = "Открыть в редакторе";
 "This description is too long to read here. The editor shows all of it." = "Описание слишком длинное для чтения здесь. Редактор показывает его целиком.";
 "All tags" = "Все теги";
 "Create Description" = "Создать описание";

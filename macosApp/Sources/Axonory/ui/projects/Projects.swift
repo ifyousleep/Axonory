@@ -12,6 +12,14 @@ extension TaskStatus {
         default: localized("Done")
         }
     }
+    /// The tasks that have the status, not one of them.
+    var filter: String {
+        switch self {
+        case .open: localized("Open Tasks")
+        case .blocked: localized("Blocked Tasks")
+        default: caption
+        }
+    }
     var symbol: String {
         switch self {
         case .open: "circle"
