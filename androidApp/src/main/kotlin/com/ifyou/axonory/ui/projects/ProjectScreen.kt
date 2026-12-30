@@ -6,8 +6,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -17,7 +15,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import com.ifyou.axonory.R
 import com.ifyou.axonory.forms.FormKind
@@ -30,6 +27,7 @@ import com.ifyou.axonory.ui.Lasting
 import com.ifyou.axonory.ui.LocalListPane
 import com.ifyou.axonory.ui.LocalVisualBusy
 import com.ifyou.axonory.ui.Unread
+import com.ifyou.axonory.ui.common.BarButton
 import com.ifyou.axonory.ui.common.CardMenu
 import com.ifyou.axonory.ui.common.MessageBanner
 import com.ifyou.axonory.ui.common.ScreenTopBar
@@ -86,13 +84,7 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder, project: 
                 enabled = enabled,
                 heading = pinned != null,
                 actions = {
-                    IconButton(editor.search::open, enabled = enabled) {
-                        Icon(
-                            painterResource(R.drawable.search),
-                            stringResource(R.string.search_vault_cd),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    BarButton(R.drawable.search, stringResource(R.string.search_vault_cd), enabled, onClick = editor.search::open)
                     if (project != null && editor.session.own != null) CaptureButton(enabled, editor.inbox::startThought)
                     val description = project?.let { board?.description(it) }
                     if (description != null) {
@@ -105,7 +97,7 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder, project: 
                 },
                 back = navigator::back,
             )
-            MessageBanner(editor.message)
+            MessageBanner(editor.message, editor.tone)
         }
         if (current != null || (!isActive && hasShown[0])) {
             Lasting(current) { state, live ->

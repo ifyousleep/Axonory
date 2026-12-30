@@ -2,6 +2,7 @@ package com.ifyou.axonory.ui.projects
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,12 +22,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -76,9 +75,12 @@ import com.ifyou.axonory.ui.Lasting
 import com.ifyou.axonory.ui.LocalVisualBusy
 import com.ifyou.axonory.ui.ScreenKey
 import com.ifyou.axonory.ui.Unread
+import com.ifyou.axonory.ui.common.BarButton
 import com.ifyou.axonory.ui.common.BottomAction
 import com.ifyou.axonory.ui.common.ButtonText
+import com.ifyou.axonory.ui.common.Caption
 import com.ifyou.axonory.ui.common.CardMenu
+import com.ifyou.axonory.ui.common.MainButton
 import com.ifyou.axonory.ui.common.MarkdownPart
 import com.ifyou.axonory.ui.common.MessageBanner
 import com.ifyou.axonory.ui.common.ScreenTopBar
@@ -165,7 +167,7 @@ private fun EditedTask(editor: Editor, noteId: String, task: ProjectTask?, title
         isBackEnabled = true,
         onBackCompleted = { if (!editor.busy) navigator.back() },
     )
-    val note = OpenNote(document, notes.opened, notes.title, notes.status, notes.textState, editor.message)
+    val note = OpenNote(document, notes.opened, notes.title, notes.status, notes.textState, editor.message, tone = editor.tone)
     val receivers = editor.session.board?.receivers.orEmpty()
     val frame = CardFrame(title ?: notes.title, done = { if (!editor.busy) navigator.back() }) {
         if (task != null) {
@@ -212,7 +214,7 @@ private fun ReadTask(editor: Editor, noteId: String, task: ProjectTask?, actions
             },
             back = navigator::back,
         )
-        MessageBanner(editor.message)
+        MessageBanner(editor.message, editor.tone)
         // The entry keeps the state of its card. After a move two cards of one task are on the screen for a moment.
         if (current != null || (!isActive && hasShown[0])) {
             Lasting(current) { (keptBoard, keptTask), live ->
@@ -322,7 +324,7 @@ internal fun TaskCard(
         SelectionContainer(Modifier.weight(1f).align(Alignment.CenterHorizontally).widthIn(max = width + Space.l * 2)) {
             CardText(details, page, list, enabled, actions, ::edit) {
                 Column(
-                    Modifier.padding(top = Space.s, bottom = Space.m),
+                    Modifier.padding(top = Space.xs, bottom = Space.m),
                     verticalArrangement = Arrangement.spacedBy(Space.l),
                 ) {
                     Text(
@@ -370,21 +372,11 @@ private fun CardText(
             DisableSelection {
                 Surface(Modifier.fillMaxWidth()) {
                     Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            stringResource(R.string.task_body_heading),
-                            Modifier.weight(1f).semantics { heading() },
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        FilledIconButton(
-                            edit,
-                            Modifier.size(48.dp),
-                            enabled = enabled,
-                            colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                contentColor = MaterialTheme.colorScheme.onSurface,
-                            ),
-                        ) { Icon(painterResource(R.drawable.write), stringResource(R.string.task_edit_body)) }
+                        Caption(stringResource(R.string.task_body_heading), Modifier.weight(1f))
+                        // Its sign ends where the text does.
+                        Box(Modifier.offset(x = Space.m)) {
+                            BarButton(R.drawable.write, stringResource(R.string.task_edit_body), enabled, onClick = edit)
+                        }
                     }
                 }
             }
@@ -432,7 +424,7 @@ private fun EndAction(status: TaskStatus, saving: Boolean, enabled: Boolean, set
         if (done) {
             FilledTonalButton({ set(TaskStatus.OPEN) }, modifier, enabled = enabled, content = label)
         } else {
-            Button({ set(TaskStatus.DONE) }, modifier, enabled = enabled, content = label)
+            MainButton({ set(TaskStatus.DONE) }, modifier, enabled = enabled, content = label)
         }
     }
 }

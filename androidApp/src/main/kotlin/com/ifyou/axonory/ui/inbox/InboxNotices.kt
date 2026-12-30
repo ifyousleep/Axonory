@@ -85,7 +85,7 @@ private fun FiledNotice(moved: Relocated, undo: (() -> Unit)?, enabled: Boolean,
 internal fun FiledSnackbar(message: String, undo: (() -> Unit)?, open: () -> Unit, enabled: Boolean = true) {
     val colors = ButtonDefaults.textButtonColors(contentColor = SnackbarDefaults.actionColor)
     Snackbar(
-        Modifier.padding(Space.m),
+        Modifier.padding(horizontal = Space.l, vertical = Space.m),
         action = {
             Row {
                 if (undo != null) {

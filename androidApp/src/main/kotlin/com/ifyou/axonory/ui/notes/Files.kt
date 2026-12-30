@@ -1,19 +1,12 @@
 package com.ifyou.axonory.ui.notes
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,13 +18,12 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,6 +38,9 @@ import com.ifyou.axonory.ui.Returning
 import com.ifyou.axonory.ui.common.AppIcon
 import com.ifyou.axonory.ui.common.Chevron
 import com.ifyou.axonory.ui.common.EmptyState
+import com.ifyou.axonory.ui.common.MainButton
+import com.ifyou.axonory.ui.common.Menu
+import com.ifyou.axonory.ui.common.Pill
 import com.ifyou.axonory.ui.common.RowText
 import com.ifyou.axonory.ui.common.inset
 import com.ifyou.axonory.ui.common.tint
@@ -73,6 +68,9 @@ internal class FolderState(
 @Immutable
 internal class FolderActions(val browse: (folder: String) -> Unit = {}, val open: (Item) -> Unit = {}, val sample: () -> Unit = {})
 
+/** A folder may be called like a part of the page, so its row has a key that no part has. */
+internal fun fileKey(name: String) = "/file/$name"
+
 /** The title and the folder come before the files. */
 internal const val BEFORE_FILES = 2
 
@@ -95,7 +93,7 @@ internal fun LazyListScope.files(state: FolderState, enabled: Boolean, focus: Fo
             }
         }
         when {
-            !state.listed -> Button({ actions.browse(folder) }, inset.padding(vertical = Space.s), enabled) {
+            !state.listed -> MainButton({ actions.browse(folder) }, inset.padding(vertical = Space.s), enabled) {
                 Text(stringResource(R.string.action_retry_read))
             }
 
@@ -108,7 +106,7 @@ internal fun LazyListScope.files(state: FolderState, enabled: Boolean, focus: Fo
     }
     itemsIndexed(
         rows,
-        key = { _, row -> "/" + row.item.name },
+        key = { _, row -> fileKey(row.item.name) },
         contentType = { _, row -> if (row.item.directory) "folder" else "file" },
     ) { index, row ->
         val open = state.open == Paths.child(folder, row.item.name)
@@ -152,7 +150,7 @@ private fun FileLine(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(row.title, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
             row.detail?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (draft) DraftBadge()
         }
@@ -166,27 +164,18 @@ private fun Trail(folder: String, enabled: Boolean, open: (String) -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val showParentsCd = stringResource(R.string.notes_show_parents_cd)
     val filesLabel = stringResource(R.string.area_files)
-    Box(inset) {
-        Row(
-            Modifier.fillMaxWidth().clickable(enabled, showParentsCd, Role.Button) { menu = true }
-                .heightIn(min = 48.dp).padding(horizontal = Space.xs, vertical = Space.s),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                folder.replace("/", " / "),
-                Modifier.weight(1f),
-                color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.titleSmall,
-            )
-            AppIcon(R.drawable.expand, tint = MaterialTheme.colorScheme.primary)
-        }
-        DropdownMenu(menu, { menu = false }) {
-            for (path in ancestors(folder)) {
-                DropdownMenuItem({ Text(path.ifEmpty { filesLabel }) }, {
-                    menu = false
-                    open(path)
-                }, leadingIcon = { AppIcon(R.drawable.folder) })
-            }
+    Box(inset.padding(bottom = Space.m)) {
+        Pill(
+            folder.replace("/", " / "),
+            { menu = true },
+            Modifier.semantics { onClick(showParentsCd, null) },
+            enabled,
+            MaterialTheme.colorScheme.surfaceContainerHigh,
+            leading = { Icon(painterResource(R.drawable.folder), null, Modifier.size(18.dp)) },
+            trailing = R.drawable.expand,
+        )
+        Menu(menu, { menu = false }) {
+            for (path in ancestors(folder)) entry(R.drawable.folder, path.ifEmpty { filesLabel }) { open(path) }
         }
     }
 }

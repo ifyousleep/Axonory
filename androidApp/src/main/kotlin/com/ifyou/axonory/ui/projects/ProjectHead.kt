@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Space
+import com.ifyou.axonory.designsystem.outdented
 import com.ifyou.axonory.designsystem.project
 import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.texts.destinationHint
@@ -56,10 +57,11 @@ internal fun LazyListScope.projectHead(board: Backlog, project: String, notes: B
     if (board.destination == null) {
         item(key = "/hint") {
             Column(inset.padding(top = Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                Notice(board.destinationHint.orEmpty())
+                Notice(board.destinationHint.orEmpty(), Modifier)
                 if (!board.hasDescription(project)) {
                     TextButton(
                         { actions.propose(FormKind.Project, project) },
+                        Modifier.outdented(),
                         enabled = enabled,
                     ) { Text(stringResource(R.string.projects_create_description)) }
                 }
@@ -82,7 +84,7 @@ internal fun TitleWatch(list: LazyListState, tell: (Boolean) -> Unit) {
 private fun ProjectTitle(board: Backlog, project: String) {
     val done = board.doneTasks.size
     val total = board.totalTasks
-    Column(inset.padding(start = Space.xs, end = Space.xs, top = Space.xs, bottom = Space.s), Arrangement.spacedBy(Space.m)) {
+    Column(inset.padding(top = Space.xs, bottom = Space.s), Arrangement.spacedBy(Space.l)) {
         Row(horizontalArrangement = Arrangement.spacedBy(Space.m), verticalAlignment = Alignment.CenterVertically) {
             ProjectPlate(project, 56.dp)
             Column {

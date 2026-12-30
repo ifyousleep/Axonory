@@ -13,14 +13,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** P1, a blocked task, a draft, a conflict: something to look at that has not failed. Failures and lasting deletion are error. */
+/**
+ * P1, a blocked task, a draft, a conflict: something to look at that has not failed. Failures and lasting deletion are error.
+ * [strong] is the fill for the one thing that comes first, P0.
+ */
 @Immutable
-public data class Attention(val color: Color, val container: Color, val onContainer: Color)
+public data class Attention(val color: Color, val container: Color, val onContainer: Color, val strong: Color, val onStrong: Color)
 
 public fun axonoryAttention(dark: Boolean): Attention = if (dark) {
-    Attention(Color(0xFFF5BF6B), Color(0xFF42300E), Color(0xFFFFDDA8))
+    Attention(Color(0xFFF5BF6B), Color(0xFF42300E), Color(0xFFFFDDA8), strong = Color(0xFFF5BF6B), onStrong = Color(0xFF42300E))
 } else {
-    Attention(Color(0xFF8A5300), Color(0xFFFFEED0), Color(0xFF6B4000))
+    Attention(Color(0xFF8A5300), Color(0xFFFFEED0), Color(0xFF6B4000), strong = Color(0xFFFFBE55), onStrong = Color(0xFF452A00))
 }
 
 internal val LocalAttention = staticCompositionLocalOf { axonoryAttention(false) }
@@ -39,6 +42,20 @@ public val AxonoryImpulse: Impulse = Impulse(dot = Color(0xFFFFB98A), plate = Co
 
 /** The same in both themes and under Material You, like the mark itself. */
 public val MaterialTheme.impulse: Impulse get() = AxonoryImpulse
+
+/** The fill of the main action of a page and what stands on it. One pair for every such button, whatever it does. */
+@Immutable
+public data class MainAction(val container: Color, val content: Color)
+
+/** In the dark the accent is a pale tone for words. A button filled with it would outshine the page, so it keeps the blue of the mark. */
+public fun axonoryMainAction(dark: Boolean): MainAction = MainAction(if (dark) Color(0xFF3F62DE) else Color(0xFF2447C4), Color(0xFFFFFFFF))
+
+internal val LocalMainAction = staticCompositionLocalOf { axonoryMainAction(false) }
+
+/** Under Material You it is the accent of the wallpaper. */
+public val MaterialTheme.mainAction: MainAction
+    @Composable @ReadOnlyComposable
+    get() = LocalMainAction.current
 
 /** Fixed order of project plate tones. Amber is left out, as it means attention. */
 public enum class ProjectTone { TEAL, PLUM, SKY, ROSE }
@@ -97,11 +114,14 @@ public object Space {
     public val xxl: Dp = 32.dp
 }
 
-/** The name of a project at the head of its page. A task has a sentence for a title, which stays in the letters of the system. */
-public val Typography.project: TextStyle get() = headlineMedium.copy(fontFamily = HeadingFont, fontSize = 28.sp, letterSpacing = 0.sp)
+/** The name of a project at the head of its page. The title of a task is a sentence, so it is a step smaller: headlineMedium. */
+public val Typography.project: TextStyle get() = headlineMedium.copy(fontSize = 28.sp, lineHeight = 36.sp)
 
-/** The name of a screen in its bar. */
+/** The name of a page in its bar, of a sheet and of a question. */
 public val Typography.bar: TextStyle get() = titleLarge.copy(fontFamily = HeadingFont, letterSpacing = 0.sp)
+
+/** The same in a bar that has a line of its own below the name. */
+public val Typography.barAbove: TextStyle get() = bar.copy(fontSize = 16.sp, lineHeight = 22.sp)
 
 /** The text of a note or a thought, longer than a row of a list. */
 public val Typography.reading: TextStyle get() = bodyLarge.copy(fontSize = 17.sp, lineHeight = 27.sp)

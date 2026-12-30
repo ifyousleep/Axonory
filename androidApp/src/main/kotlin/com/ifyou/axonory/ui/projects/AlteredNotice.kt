@@ -58,7 +58,7 @@ internal fun AlteredNotice(altered: Altered, enabled: Boolean, undo: () -> Unit,
 @Composable
 internal fun AlteredSnackbar(message: String, enabled: Boolean = true, undo: () -> Unit) {
     Snackbar(
-        Modifier.padding(Space.m),
+        Modifier.padding(horizontal = Space.l, vertical = Space.m),
         action = {
             TextButton({ if (enabled) undo() }, colors = ButtonDefaults.textButtonColors(contentColor = SnackbarDefaults.actionColor)) {
                 Text(stringResource(R.string.inbox_undo_action))

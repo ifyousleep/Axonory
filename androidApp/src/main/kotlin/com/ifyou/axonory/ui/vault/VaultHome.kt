@@ -5,18 +5,15 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass
 import com.ifyou.axonory.R
+import com.ifyou.axonory.designsystem.Bar
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.files.AppearancePreferences
 import com.ifyou.axonory.files.Demo
@@ -52,11 +50,11 @@ import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.LocalListPane
 import com.ifyou.axonory.ui.LocalVisualBusy
-import com.ifyou.axonory.ui.common.ActionTone
 import com.ifyou.axonory.ui.common.BEHIND_FAB
+import com.ifyou.axonory.ui.common.BackButton
+import com.ifyou.axonory.ui.common.BarButton
 import com.ifyou.axonory.ui.common.CreateFab
 import com.ifyou.axonory.ui.common.MessageBanner
-import com.ifyou.axonory.ui.common.tint
 import com.ifyou.axonory.ui.drafts.UnsavedNotice
 import com.ifyou.axonory.ui.inbox.CaptureButton
 import com.ifyou.axonory.ui.inbox.PageInboxNotices
@@ -81,6 +79,7 @@ internal fun VaultHome(
                 remember(editor, actions) {
                     welcomeActions(editor, actions)
                 },
+                editor.tone,
             )
         }
         return
@@ -101,42 +100,25 @@ internal fun VaultHome(
         val alone = !reviewing && (!beside || editor.notes.document == null)
         Column(Modifier.weight(1f)) {
             if (!reviewing) {
-                Row(
-                    Modifier.fillMaxWidth().padding(start = Space.s, end = Space.m, top = Space.xs, bottom = Space.xs),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Space.xs),
-                ) {
-                    if (managed && area == Area.FILES) {
-                        IconButton(editor.navigator::back, enabled = enabled) {
-                            Icon(painterResource(R.drawable.back), stringResource(R.string.action_back))
+                val vaultLabel = if (store is Demo) stringResource(R.string.vault_demo) else store.label
+                Bar(
+                    leading = if (managed && area == Area.FILES) {
+                        { BackButton(enabled, back = editor.navigator::back) }
+                    } else {
+                        null
+                    },
+                    actions = {
+                        BarButton(R.drawable.search, stringResource(R.string.search_vault_cd), enabled, onClick = editor.search::open)
+                        if (managed && area != Area.INBOX && alone) CaptureButton(enabled, editor.inbox::startThought)
+                        if (appearance != null) {
+                            BarButton(R.drawable.settings, stringResource(R.string.settings_title), enabled) { settings = true }
                         }
-                    }
-                    val vaultLabel = if (store is Demo) stringResource(R.string.vault_demo) else store.label
-                    Box(Modifier.weight(1f)) { VaultButton(vaultLabel, enabled) { menu = true } }
-                    IconButton(editor.search::open, enabled = enabled) {
-                        Icon(
-                            painterResource(R.drawable.search),
-                            stringResource(R.string.search_vault_cd),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (managed && area != Area.INBOX && alone) {
-                        CaptureButton(enabled, editor.inbox::startThought)
-                    }
-                    if (appearance != null) {
-                        IconButton({ settings = true }, enabled = enabled) {
-                            Icon(
-                                painterResource(R.drawable.settings),
-                                stringResource(R.string.settings_title),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
+                    },
+                ) { VaultButton(vaultLabel, enabled) { menu = true } }
             }
             // Outside the list, so that a scrolled list cannot hide it.
             if (alone) {
-                MessageBanner(editor.message)
+                MessageBanner(editor.message, editor.tone)
                 UnsavedNotice(editor.session.unsaved, enabled, editor.navigator::openText)
             }
             BoxWithConstraints(Modifier.weight(1f)) {
@@ -156,7 +138,7 @@ internal fun VaultHome(
                 if (bar) {
                     AreaBar(area, waiting, enabled, form, editor.navigator::turn, action)
                 } else if (action != null) {
-                    CreateFab(action.label, action.icon, action.tone, enabled, action.run)
+                    CreateFab(action.label, action.icon, enabled, action.run)
                 }
                 // With the names under the icons the bar is higher.
                 if (!reviewing) {
@@ -183,7 +165,7 @@ private fun welcomeActions(editor: Editor, actions: VaultActions) = WelcomeActio
 /** The first thing to add to each area. */
 @Composable
 private fun areaAction(editor: Editor, area: Area): AreaAction? = when (area) {
-    Area.INBOX -> AreaAction(stringResource(R.string.inbox_write), R.drawable.capture, ActionTone.IMPULSE) {
+    Area.INBOX -> AreaAction(stringResource(R.string.inbox_write), R.drawable.capture) {
         if (!editor.busy) editor.inbox.startThought()
     }
 
@@ -215,7 +197,7 @@ private fun VaultButton(label: String, enabled: Boolean, open: () -> Unit) {
         },
     ) {
         Row(
-            Modifier.heightIn(min = 48.dp).padding(horizontal = Space.m).alpha(if (enabled) 1f else DISABLED),
+            Modifier.heightIn(min = 48.dp).padding(horizontal = Space.s).alpha(if (enabled) 1f else DISABLED),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.s),
         ) {

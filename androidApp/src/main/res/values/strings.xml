@@ -45,6 +45,7 @@
     <string name="welcome_existing_heading">Already on this device</string>
     <string name="vault_private_details">Open this vault from the vault list. Uninstalling deletes it. Use “Save copy to folder” first to keep your notes.</string>
     <string name="vault_info">Vault info</string>
+    <string name="vault_info_desc">Its place and identifier</string>
     <string name="vault_details">%1$s\n\n%2$s\n\nID: %3$s</string>
     <string name="vault_private_location">Inside the app</string>
     <string name="vault_default_name">My Notes</string>
@@ -415,6 +416,7 @@
     <string name="search_inbox">Inbox</string>
     <string name="search_all_projects">All projects</string>
     <string name="search_open_only">Open only</string>
+    <string name="search_sort">Order</string>
     <string name="search_sort_relevance">Relevance</string>
     <string name="search_sort_title">Title</string>
     <string name="search_sort_path">Path</string>

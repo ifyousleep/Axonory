@@ -3,14 +3,11 @@ package com.ifyou.axonory.ui.vault
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,6 +21,9 @@ import com.ifyou.axonory.designsystem.Panel
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.aboveBar
 import com.ifyou.axonory.designsystem.proseKeyboard
+import com.ifyou.axonory.ui.common.BottomAction
+import com.ifyou.axonory.ui.common.ButtonText
+import com.ifyou.axonory.ui.common.MainButton
 import com.ifyou.axonory.ui.common.ScreenTopBar
 import com.ifyou.axonory.vault.FolderNames
 
@@ -46,7 +46,8 @@ internal fun NewVaultScreen(name: String, copy: Boolean, busy: Boolean, change: 
             back = close,
         )
         Column(
-            Modifier.widthIn(max = 580.dp).verticalScroll(rememberScrollState()).padding(Space.l),
+            Modifier.weight(1f).widthIn(max = 580.dp).verticalScroll(rememberScrollState())
+                .padding(horizontal = Space.l, vertical = Space.s),
             Arrangement.spacedBy(Space.l),
         ) {
             Field(
@@ -64,14 +65,14 @@ internal fun NewVaultScreen(name: String, copy: Boolean, busy: Boolean, change: 
                 if (copy) {
                     Text(
                         stringResource(R.string.vault_copy_hint),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-            Button(choose, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = ready) {
-                Text(stringResource(R.string.vault_choose_place))
-            }
+        }
+        BottomAction { modifier ->
+            MainButton(choose, modifier, enabled = ready) { ButtonText(stringResource(R.string.vault_choose_place)) }
         }
     }
 }

@@ -54,7 +54,7 @@ internal class ProjectController(private val session: Session) {
     private fun tell(label: CardLabel) {
         val writer = session.writer
         when (label) {
-            is CardLabel.Assigned -> writer.message = assignedText(label.project)
+            is CardLabel.Assigned -> writer.report(assignedText(label.project))
 
             CardLabel.Unassigned -> writer.message = NOT_ASSIGNED
 

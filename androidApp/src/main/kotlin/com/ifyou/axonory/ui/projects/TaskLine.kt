@@ -113,7 +113,7 @@ internal fun TaskLine(
             if (detail.isNotEmpty()) {
                 Text(
                     detail,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     color = if (state != null) status.tint else quiet,
                 )

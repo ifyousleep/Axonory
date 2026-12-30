@@ -2,6 +2,7 @@
 
 package com.ifyou.axonory.ui.search
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -16,15 +18,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -44,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -51,11 +53,11 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
+import com.ifyou.axonory.designsystem.Bar
 import com.ifyou.axonory.designsystem.BlockRow
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.aboveBar
@@ -71,10 +73,13 @@ import com.ifyou.axonory.texts.searchPartialHint
 import com.ifyou.axonory.texts.searchResultCount
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.LocalVisualBusy
+import com.ifyou.axonory.ui.common.AppIcon
+import com.ifyou.axonory.ui.common.BackButton
 import com.ifyou.axonory.ui.common.Banner
+import com.ifyou.axonory.ui.common.BarButton
 import com.ifyou.axonory.ui.common.ChoicePill
 import com.ifyou.axonory.ui.common.EmptyState
-import com.ifyou.axonory.ui.common.Pill
+import com.ifyou.axonory.ui.common.Picker
 import com.ifyou.axonory.ui.common.PriorityBadge
 import com.ifyou.axonory.ui.common.ProjectPlate
 import com.ifyou.axonory.ui.common.StatusGlyph
@@ -135,7 +140,7 @@ internal fun SearchPage(state: SearchState, notice: String?, enabled: Boolean, a
             Text(
                 searchPartialHint(state.indexed, state.count),
                 inset.padding(top = Space.s).semantics { liveRegion = LiveRegionMode.Polite },
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -143,8 +148,8 @@ internal fun SearchPage(state: SearchState, notice: String?, enabled: Boolean, a
         if (hits.isNotEmpty() || state.query.isNotEmpty() || state.hasFilters) {
             Text(
                 searchResultCount(hits.size, state.total),
-                inset.padding(top = Space.s, bottom = Space.xs).semantics { liveRegion = LiveRegionMode.Polite },
-                style = MaterialTheme.typography.labelMedium,
+                inset.padding(top = Space.m, bottom = Space.s).semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -152,20 +157,14 @@ internal fun SearchPage(state: SearchState, notice: String?, enabled: Boolean, a
             EmptyState(
                 R.drawable.search,
                 stringResource(
-                    if (state.query.isEmpty() &&
-                        !state.hasFilters
-                    ) {
-                        R.string.search_empty_initial
-                    } else {
-                        R.string.search_empty_matches
-                    },
+                    if (state.query.isEmpty() && !state.hasFilters) R.string.search_empty_initial else R.string.search_empty_matches,
                 ),
                 Modifier.weight(1f),
             )
         } else {
             LazyColumn(
                 Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(start = Space.l, end = Space.l, top = Space.xs, bottom = Space.xl),
+                contentPadding = PaddingValues(start = Space.l, end = Space.l, bottom = Space.xl),
                 verticalArrangement = Arrangement.spacedBy(Space.joint),
             ) {
                 itemsIndexed(hits, key = { _, hit -> hit.version.noteId }) { index, hit ->
@@ -206,21 +205,15 @@ private fun SearchBar(query: String, enabled: Boolean, focus: FocusRequester, ac
             }
         }
     }
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = Space.xs, vertical = Space.xs),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Space.xs),
-    ) {
-        IconButton(actions.close, enabled = enabled) {
-            Icon(painterResource(R.drawable.back), stringResource(R.string.action_back))
-        }
+    Bar(leading = { BackButton(enabled, back = actions.close) }) {
         Surface(
-            Modifier.weight(1f).heightIn(min = 48.dp),
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            // The end of the field stands above the end of the rows.
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(end = Space.s),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(start = Space.m, end = Space.xs),
+                Modifier.fillMaxWidth().padding(start = Space.l),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Space.s),
             ) {
@@ -252,94 +245,92 @@ private fun SearchBar(query: String, enabled: Boolean, focus: FocusRequester, ac
                     )
                 }
                 if (query.isNotEmpty()) {
-                    IconButton({ actions.type("") }, enabled = enabled) {
-                        Icon(painterResource(R.drawable.close), stringResource(R.string.search_clear_cd))
-                    }
+                    BarButton(R.drawable.close, stringResource(R.string.search_clear_cd), enabled) { actions.type("") }
                 }
             }
         }
     }
 }
 
+/** What is looked for, and below it where and in which order. In large letters the choices wrap, as a row would hide most of them. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SearchFilters(state: SearchState, enabled: Boolean, actions: SearchActions) {
-    var projectMenu by remember { mutableStateOf(false) }
-    var sortMenu by remember { mutableStateOf(false) }
-    FlowRow(
-        inset.fillMaxWidth().padding(top = Space.xs),
-        horizontalArrangement = Arrangement.spacedBy(Space.s),
-        verticalArrangement = Arrangement.spacedBy(Space.xs),
-    ) {
-        ChoicePill(stringResource(R.string.search_all), state.filter.kind == null, { if (enabled) actions.kind(null) })
-        ChoicePill(stringResource(R.string.search_projects), state.filter.kind == SearchKind.PROJECT, {
-            if (enabled) actions.kind(SearchKind.PROJECT)
-        })
-        ChoicePill(stringResource(R.string.search_tasks), state.filter.kind == SearchKind.TASK, {
-            if (enabled) actions.kind(SearchKind.TASK)
-        })
-        ChoicePill(stringResource(R.string.search_notes), state.filter.kind == SearchKind.NOTE, {
-            if (enabled) actions.kind(SearchKind.NOTE)
-        })
-        ChoicePill(stringResource(R.string.search_inbox), state.filter.kind == SearchKind.INBOX, {
-            if (enabled) actions.kind(SearchKind.INBOX)
-        })
-        Box {
-            ChoicePill(
-                state.filter.project ?: stringResource(R.string.search_all_projects),
-                state.filter.project != null,
-                { if (enabled) projectMenu = true },
-                trailing = R.drawable.expand,
-            )
-            DropdownMenu(projectMenu, { projectMenu = false }) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.search_all_projects)) },
-                    onClick = {
-                        projectMenu = false
-                        actions.project(null)
-                    },
-                )
-                for (name in state.projects) {
-                    DropdownMenuItem(
-                        text = { Text(name) },
-                        onClick = {
-                            projectMenu = false
-                            actions.project(name)
-                        },
-                    )
-                }
-            }
+    if (LocalDensity.current.fontScale > 1.3f) {
+        FlowRow(inset.fillMaxWidth(), Arrangement.spacedBy(Space.s), Arrangement.spacedBy(Space.xs)) {
+            KindPills(state.filter.kind, enabled, actions)
+            PlacePills(state, enabled, actions)
         }
-        ChoicePill(
-            stringResource(R.string.search_open_only),
-            state.filter.openOnly,
-            { if (enabled) actions.openOnly(!state.filter.openOnly) },
+        return
+    }
+    Column {
+        PillRow { KindPills(state.filter.kind, enabled, actions) }
+        PillRow { PlacePills(state, enabled, actions) }
+    }
+}
+
+/** The row runs to both edges of the window, and its first pill stands on the edge of the cards. */
+@Composable
+private fun PillRow(content: @Composable RowScope.() -> Unit) = Row(
+    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Space.l),
+    Arrangement.spacedBy(Space.s),
+    Alignment.CenterVertically,
+    content,
+)
+
+@Composable
+private fun KindPills(chosen: SearchKind?, enabled: Boolean, actions: SearchActions) {
+    val kinds = listOf(
+        null to R.string.search_all,
+        SearchKind.PROJECT to R.string.search_projects,
+        SearchKind.TASK to R.string.search_tasks,
+        SearchKind.NOTE to R.string.search_notes,
+        SearchKind.INBOX to R.string.search_inbox,
+    )
+    for ((kind, label) in kinds) ChoicePill(stringResource(label), chosen == kind, { if (enabled) actions.kind(kind) })
+}
+
+@Composable
+private fun PlacePills(state: SearchState, enabled: Boolean, actions: SearchActions) {
+    var projects by remember { mutableStateOf(false) }
+    var sorts by remember { mutableStateOf(false) }
+    val all = stringResource(R.string.search_all_projects)
+    if (projects) {
+        Picker(
+            stringResource(R.string.task_project_label),
+            listOf<String?>(null) + state.projects,
+            state.filter.project,
+            { it ?: all },
+            { projects = false },
+            sign = {
+                if (it == null) AppIcon(R.drawable.bullets, tint = MaterialTheme.colorScheme.onSurfaceVariant) else ProjectPlate(it, 28.dp)
+            },
+            choose = actions.project,
         )
-        Box {
-            Pill(
-                sortLabel(state.sort),
-                onClick = { if (enabled) sortMenu = true },
-                enabled = enabled,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                trailing = R.drawable.expand,
-            )
-            DropdownMenu(sortMenu, { sortMenu = false }) {
-                for (option in SearchSort.entries) {
-                    DropdownMenuItem(
-                        text = { Text(sortLabel(option)) },
-                        onClick = {
-                            sortMenu = false
-                            actions.sort(option)
-                        },
-                    )
-                }
-            }
-        }
-        if (state.hasFilters || state.query.isNotEmpty()) {
-            TextButton(actions.clear, enabled = enabled) {
-                Text(stringResource(R.string.search_reset))
-            }
-        }
+    }
+    if (sorts) {
+        val labels = SearchSort.entries.associateWith { sortLabel(it) }
+        Picker(
+            stringResource(R.string.search_sort),
+            SearchSort.entries,
+            state.sort,
+            { labels.getValue(it) },
+            { sorts = false },
+            choose = actions.sort,
+        )
+    }
+    ChoicePill(
+        state.filter.project ?: all,
+        state.filter.project != null,
+        { if (enabled) projects = true },
+        trailing = R.drawable.expand,
+    )
+    ChoicePill(stringResource(R.string.search_open_only), state.filter.openOnly, {
+        if (enabled) actions.openOnly(!state.filter.openOnly)
+    })
+    ChoicePill(sortLabel(state.sort), false, { if (enabled) sorts = true }, trailing = R.drawable.expand)
+    if (state.hasFilters || state.query.isNotEmpty()) {
+        TextButton(actions.clear, enabled = enabled) { Text(stringResource(R.string.search_reset)) }
     }
 }
 
@@ -356,9 +347,9 @@ private fun sortLabel(sort: SearchSort) = stringResource(
 @Composable
 private fun SearchHitContent(hit: SearchHit) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = Space.m, vertical = Space.m),
+        Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(Space.m),
-        verticalAlignment = Alignment.Top,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         SearchLeadingIcon(hit)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -369,14 +360,7 @@ private fun SearchHitContent(hit: SearchHit) {
                 Text(
                     hit.title ?: UNTITLED,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = if (hit.status ==
-                        TaskStatus.DONE
-                    ) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
+                    color = with(MaterialTheme.colorScheme) { if (hit.status == TaskStatus.DONE) onSurfaceVariant else onSurface },
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -395,7 +379,7 @@ private fun SearchHitContent(hit: SearchHit) {
             val meta = listOfNotNull(hit.kind.label, hit.project, hit.path.replace("/", " / ")).joinToString(" · ")
             Text(
                 meta,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -413,33 +397,14 @@ private fun SearchHitContent(hit: SearchHit) {
     }
 }
 
+/** The plate or the glyph that the thing has in its own list. All of them take the room of a plate, so the names stand below each other. */
 @Composable
-private fun SearchLeadingIcon(hit: SearchHit) {
+private fun SearchLeadingIcon(hit: SearchHit) = Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     when (hit.kind) {
-        SearchKind.PROJECT -> ProjectPlate(hit.project ?: hit.title ?: "?", size = 32.dp)
-
-        SearchKind.TASK -> {
-            Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
-                StatusGlyph(hit.status ?: TaskStatus.OPEN, Modifier.size(22.dp))
-            }
-        }
-
-        SearchKind.INBOX -> Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
-            Icon(
-                painterResource(R.drawable.inbox),
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        SearchKind.NOTE -> Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
-            Icon(
-                painterResource(R.drawable.file),
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        SearchKind.PROJECT -> ProjectPlate(hit.project ?: hit.title ?: "?")
+        SearchKind.TASK -> StatusGlyph(hit.status ?: TaskStatus.OPEN)
+        SearchKind.INBOX -> AppIcon(R.drawable.inbox, tint = quiet)
+        SearchKind.NOTE -> AppIcon(R.drawable.file, tint = quiet)
     }
 }

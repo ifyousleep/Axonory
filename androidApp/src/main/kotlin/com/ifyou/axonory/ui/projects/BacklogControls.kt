@@ -1,8 +1,10 @@
 package com.ifyou.axonory.ui.projects
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -21,6 +23,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.BlockRow
 import com.ifyou.axonory.designsystem.Space
@@ -29,6 +32,8 @@ import com.ifyou.axonory.knowledge.TaskStatus
 import com.ifyou.axonory.ui.common.AppIcon
 import com.ifyou.axonory.ui.common.ChoicePill
 import com.ifyou.axonory.ui.common.Picker
+import com.ifyou.axonory.ui.common.PrioritySign
+import com.ifyou.axonory.ui.common.StatusGlyph
 import com.ifyou.axonory.ui.common.captionRes
 import com.ifyou.axonory.ui.common.inset
 import com.ifyou.axonory.ui.common.spokenRes
@@ -60,7 +65,7 @@ internal fun FilterBar(controls: BacklogControls, rows: BacklogRows) {
     val priority = stringResource(R.string.task_priority_label)
     val none = stringResource(R.string.priority_none)
     val statuses = TaskStatus.entries.associateWith { stringResource(it.captionRes) }
-    val levels = Priority.entries.associateWith { "${it.token} · ${stringResource(it.captionRes)}" }
+    val levels = Priority.entries.associateWith { stringResource(it.captionRes) }
     var showStatus by remember { mutableStateOf(false) }
     var showPriority by remember { mutableStateOf(false) }
     FlowRow(
@@ -97,7 +102,14 @@ internal fun FilterBar(controls: BacklogControls, rows: BacklogRows) {
         )
     }
     if (showStatus) {
-        Picker(status, listOf<TaskStatus?>(null) + TaskStatus.entries, filters.status, { statuses[it] ?: all }, { showStatus = false }) {
+        Picker(
+            status,
+            listOf<TaskStatus?>(null) + TaskStatus.entries,
+            filters.status,
+            { statuses[it] ?: all },
+            { showStatus = false },
+            sign = { StatusSign(it) },
+        ) {
             controls.filter = filters.copy(status = it)
             if (it == TaskStatus.DONE) controls.expanded = true
         }
@@ -109,6 +121,7 @@ internal fun FilterBar(controls: BacklogControls, rows: BacklogRows) {
             filters.priority,
             { if (it == PriorityFilter.ALL) all else levels[it.level] ?: none },
             { showPriority = false },
+            sign = { LevelSign(it) },
         ) { controls.filter = filters.copy(priority = it) }
     }
 }
@@ -131,3 +144,16 @@ internal fun DoneHeading(title: String, controls: BacklogControls, modifier: Mod
         AppIcon(if (controls.expanded) R.drawable.collapse else R.drawable.expand, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
+
+/** Every row of the list, whatever it is. */
+@Composable
+private fun AllSign() = AppIcon(R.drawable.bullets, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+
+@Composable
+private fun LevelSign(filter: PriorityFilter) = when (filter) {
+    PriorityFilter.ALL -> Box(Modifier.widthIn(min = 36.dp), Alignment.Center) { AllSign() }
+    else -> PrioritySign(filter.level)
+}
+
+@Composable
+private fun StatusSign(status: TaskStatus?) = if (status == null) AllSign() else StatusGlyph(status)

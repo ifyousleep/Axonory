@@ -45,6 +45,7 @@
     <string name="welcome_existing_heading">Уже на этом устройстве</string>
     <string name="vault_private_details">Открывайте это хранилище из списка хранилищ. При удалении приложения оно исчезнет. Чтобы сохранить заметки, сначала сохраните копию в папку.</string>
     <string name="vault_info">О хранилище</string>
+    <string name="vault_info_desc">Где лежит и какой у него идентификатор</string>
     <string name="vault_details">%1$s\n\n%2$s\n\nID: %3$s</string>
     <string name="vault_private_location">Внутри приложения</string>
     <string name="vault_default_name">Мои заметки</string>
@@ -415,6 +416,7 @@
     <string name="search_inbox">Inbox</string>
     <string name="search_all_projects">Все проекты</string>
     <string name="search_open_only">Только открытые</string>
+    <string name="search_sort">Порядок</string>
     <string name="search_sort_relevance">По релевантности</string>
     <string name="search_sort_title">По названию</string>
     <string name="search_sort_path">По пути</string>

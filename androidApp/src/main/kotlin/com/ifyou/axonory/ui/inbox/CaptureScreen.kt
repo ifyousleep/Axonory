@@ -6,22 +6,18 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,7 +30,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
@@ -61,31 +56,34 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.ifyou.axonory.R
+import com.ifyou.axonory.designsystem.Bar
 import com.ifyou.axonory.designsystem.Panel
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.aboveBar
 import com.ifyou.axonory.designsystem.end
+import com.ifyou.axonory.designsystem.outdented
 import com.ifyou.axonory.designsystem.proseKeyboard
 import com.ifyou.axonory.designsystem.reading
 import com.ifyou.axonory.inbox.Thought
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.Lasting
 import com.ifyou.axonory.ui.LocalVisualBusy
-import com.ifyou.axonory.ui.common.ActionTone
+import com.ifyou.axonory.ui.common.BackButton
 import com.ifyou.axonory.ui.common.BottomAction
 import com.ifyou.axonory.ui.common.ButtonText
 import com.ifyou.axonory.ui.common.ConfirmLeave
 import com.ifyou.axonory.ui.common.EmptyState
+import com.ifyou.axonory.ui.common.MainButton
+import com.ifyou.axonory.ui.common.Notice
 import com.ifyou.axonory.ui.common.ScreenTopBar
 import com.ifyou.axonory.ui.common.Tone
-import com.ifyou.axonory.ui.common.buttonColors
 import com.ifyou.axonory.ui.common.container
 import com.ifyou.axonory.ui.common.content
 import com.ifyou.axonory.views.InboxRow
 
 @Composable
 internal fun CaptureButton(enabled: Boolean, start: () -> Unit) {
-    FilledTonalIconButton(start, Modifier.size(48.dp), enabled = enabled) {
+    FilledTonalIconButton(start, enabled = enabled) {
         Icon(painterResource(R.drawable.capture), stringResource(R.string.vault_new_thought_cd))
     }
 }
@@ -204,30 +202,21 @@ internal fun CapturePage(
         val compact = maxHeight < 250.dp
         val thoughtCd = stringResource(R.string.inbox_thought_cd)
         Column(Modifier.fillMaxSize()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (compact) {
-                    IconButton(::close, enabled = enabled) {
-                        Icon(painterResource(R.drawable.close), stringResource(R.string.action_close))
-                    }
-                    Text(vault, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Button(actions.capture, Modifier.padding(end = Space.m), enabled = ready, colors = ActionTone.IMPULSE.buttonColors()) {
+            if (compact) {
+                Bar(low = true, leading = { BackButton(enabled, close = true, back = ::close) }, actions = {
+                    MainButton(actions.capture, Modifier.padding(end = Space.m), enabled = ready) {
                         Text(stringResource(R.string.inbox_add_button))
                     }
-                } else {
-                    ScreenTopBar(stringResource(R.string.inbox_new_thought_title), enabled, close = true, back = ::close)
-                }
+                }) { Text(vault, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            } else {
+                ScreenTopBar(stringResource(R.string.inbox_new_thought_title), enabled, close = true, back = ::close)
             }
             Column(
                 Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(horizontal = Space.l),
                 verticalArrangement = Arrangement.spacedBy(Space.m),
             ) {
                 if (!compact) {
-                    Text(
-                        stringResource(R.string.area_inbox) + " / " + vault,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(horizontal = Space.xs),
-                    )
+                    Notice(stringResource(R.string.area_inbox) + " / " + vault, Modifier)
                 }
                 if (failure != null) {
                     Panel(color = Tone.DANGER.container, contentColor = Tone.DANGER.content) {
@@ -238,9 +227,9 @@ internal fun CapturePage(
                         )
                         Text(stringResource(R.string.inbox_retry_hint), style = MaterialTheme.typography.bodyMedium)
                         var details by remember { mutableStateOf(false) }
-                        if (details) Text(failure, style = MaterialTheme.typography.bodySmall)
+                        if (details) Text(failure, style = MaterialTheme.typography.bodyMedium)
                         val colors = ButtonDefaults.textButtonColors(contentColor = Tone.DANGER.content)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                        FlowRow(Modifier.outdented(), Arrangement.spacedBy(Space.xs)) {
                             TextButton({
                                 details = !details
                             }, colors = colors) {
@@ -255,7 +244,7 @@ internal fun CapturePage(
                 // The page itself is the sheet to write on, so the field has no frame.
                 BasicTextField(
                     input,
-                    Modifier.fillMaxWidth().padding(horizontal = Space.xs).focusRequester(focus)
+                    Modifier.fillMaxWidth().focusRequester(focus)
                         .semantics { contentDescription = thoughtCd },
                     readOnly = !writable,
                     keyboardOptions = proseKeyboard,
@@ -278,7 +267,7 @@ internal fun CapturePage(
             }
             if (!compact) {
                 BottomAction { modifier ->
-                    Button(actions.capture, modifier, enabled = ready, colors = ActionTone.IMPULSE.buttonColors()) {
+                    MainButton(actions.capture, modifier, enabled = ready) {
                         ButtonText(stringResource(R.string.inbox_add_button))
                     }
                 }

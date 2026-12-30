@@ -135,7 +135,10 @@ internal class VaultController(
             start = null
             list()
             val opened = arrival?.greeting?.let { text -> lists?.board?.let { "$text ${it.summary}" } ?: text }
-            if (arrival != null) writer.message = joined(report, writer.message, opened.orEmpty())
+            if (arrival == null) return
+            // Whatever was left out or went wrong is told first, and then the whole message asks for attention.
+            val warned = joined(report, writer.message)
+            if (warned.isEmpty()) writer.report(opened.orEmpty()) else writer.message = joined(warned, opened.orEmpty())
         }
 
         override fun failed() = list()
@@ -169,7 +172,11 @@ internal class VaultController(
             return
         }
         writer.perform(session.strings.vaultExportFailed, { device.export(store, tree) }) {
-            writer.message = if (it.isEmpty()) session.strings.vaultExportComplete else session.strings.vaultExportWarnings(it)
+            if (it.isEmpty()) {
+                writer.report(session.strings.vaultExportComplete)
+            } else {
+                writer.message = session.strings.vaultExportWarnings(it)
+            }
         }
     }
 
@@ -191,11 +198,13 @@ internal class VaultController(
             names = it.names
             links = it.links
             if (form.open) leave()
-            writer.message = if (form.link == null) {
-                session.strings.vaultDeleted
-            } else {
-                session.strings.vaultDisconnected(form.link.displayPath(session.strings.internalStoragePrefix))
-            }
+            writer.report(
+                if (form.link == null) {
+                    session.strings.vaultDeleted
+                } else {
+                    session.strings.vaultDisconnected(form.link.displayPath(session.strings.internalStoragePrefix))
+                },
+            )
         }
     }
 

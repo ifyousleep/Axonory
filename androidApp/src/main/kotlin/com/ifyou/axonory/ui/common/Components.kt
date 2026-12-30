@@ -1,12 +1,13 @@
 package com.ifyou.axonory.ui.common
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -16,12 +17,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
@@ -29,8 +31,6 @@ import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
@@ -55,13 +55,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
+import com.ifyou.axonory.designsystem.Bar
 import com.ifyou.axonory.designsystem.ProjectPlate
 import com.ifyou.axonory.designsystem.ProjectTone
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.aboveBar
 import com.ifyou.axonory.designsystem.attention
 import com.ifyou.axonory.designsystem.bar
-import com.ifyou.axonory.designsystem.impulse
+import com.ifyou.axonory.designsystem.mainAction
+import com.ifyou.axonory.designsystem.overlay
 import com.ifyou.axonory.designsystem.path
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.presentation.ProjectShade
@@ -83,38 +85,51 @@ internal fun AppIcon(id: Int, tint: Color = LocalContentColor.current) = Icon(pa
 @Composable
 internal fun Chevron() = Icon(painterResource(R.drawable.next), null, Modifier.size(20.dp), MaterialTheme.colorScheme.outline)
 
+/** The name of a group above its rows. */
 @Composable
-internal fun Heading(title: String, modifier: Modifier = Modifier) {
-    Text(
-        title,
-        modifier.then(inset).padding(top = Space.l, bottom = Space.s, start = Space.xs).semantics { heading() },
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
+internal fun Heading(title: String, modifier: Modifier = Modifier) =
+    Caption(title, modifier.then(inset).padding(top = Space.l, bottom = Space.s))
 
+/** The same name inside a form, which has its own margins. */
 @Composable
-internal fun Notice(text: String) {
-    Text(
-        text,
-        inset.padding(vertical = Space.s, horizontal = Space.xs),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
+internal fun Caption(title: String, modifier: Modifier = Modifier) = Text(
+    title,
+    modifier.semantics { heading() },
+    style = MaterialTheme.typography.labelLarge,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+)
+
+/** A quiet sentence about the rows next to it. */
+@Composable
+internal fun Notice(text: String, modifier: Modifier = inset.padding(vertical = Space.s)) = Text(
+    text,
+    modifier,
+    style = MaterialTheme.typography.bodyMedium,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+)
 
 /** How serious a message is. A text without a known cause asks for attention, only a known failure is a danger. */
-internal enum class Tone { ATTENTION, DANGER }
+internal enum class Tone(@param:DrawableRes val sign: Int) {
+    GOOD(R.drawable.done),
+    ATTENTION(R.drawable.warning),
+    DANGER(R.drawable.warning),
+}
 
 internal val Tone.container: Color
     @Composable @ReadOnlyComposable
-    get() =
-        if (this == Tone.DANGER) MaterialTheme.colorScheme.errorContainer else MaterialTheme.attention.container
+    get() = when (this) {
+        Tone.GOOD -> MaterialTheme.colorScheme.surfaceContainerHigh
+        Tone.ATTENTION -> MaterialTheme.attention.container
+        Tone.DANGER -> MaterialTheme.colorScheme.errorContainer
+    }
 
 internal val Tone.content: Color
     @Composable @ReadOnlyComposable
-    get() =
-        if (this == Tone.DANGER) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.attention.onContainer
+    get() = when (this) {
+        Tone.GOOD -> MaterialTheme.colorScheme.onSurface
+        Tone.ATTENTION -> MaterialTheme.attention.onContainer
+        Tone.DANGER -> MaterialTheme.colorScheme.onErrorContainer
+    }
 
 /** A message above the content that it is about. TalkBack reads it when it appears. */
 @Composable
@@ -131,7 +146,7 @@ internal fun Banner(text: String, modifier: Modifier = Modifier, tone: Tone = To
             verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(Space.s),
         ) {
-            Icon(painterResource(R.drawable.warning), contentDescription = null, modifier = Modifier.size(20.dp))
+            Icon(painterResource(tone.sign), contentDescription = null, modifier = Modifier.size(20.dp))
             Text(text, style = MaterialTheme.typography.bodyMedium)
         }
     }
@@ -139,10 +154,10 @@ internal fun Banner(text: String, modifier: Modifier = Modifier, tone: Tone = To
 
 /** What the window has to say, above a page. A long text scrolls and does not push the page away. */
 @Composable
-internal fun MessageBanner(message: String) {
+internal fun MessageBanner(message: String, tone: Tone = Tone.ATTENTION) {
     if (message.isEmpty()) return
     Box(Modifier.fillMaxWidth().heightIn(max = 112.dp).verticalScroll(rememberScrollState())) {
-        Banner(message, inset.padding(vertical = Space.s))
+        Banner(message, inset.padding(vertical = Space.s), tone)
     }
 }
 
@@ -180,9 +195,9 @@ internal fun PriorityBadge(priority: Priority?, spoken: String, modifier: Modifi
         Icon(painterResource(R.drawable.flag), spoken, modifier.size(20.dp), MaterialTheme.colorScheme.outline)
         return
     }
-    // P0 has the colours of P1 the other way round, so the two differ at a glance and nothing looks like a failure.
+    // P0 is the strong tone of P1, so the two differ at a glance and nothing looks like a failure.
     val (bg, fg) = when (priority) {
-        Priority.URGENT -> MaterialTheme.attention.color to MaterialTheme.attention.container
+        Priority.URGENT -> MaterialTheme.attention.strong to MaterialTheme.attention.onStrong
         Priority.HIGH -> MaterialTheme.attention.container to MaterialTheme.attention.onContainer
         Priority.MEDIUM -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
         Priority.LOW -> MaterialTheme.colorScheme.surfaceContainerHigh to MaterialTheme.colorScheme.onSurfaceVariant
@@ -205,7 +220,7 @@ internal fun PriorityBadge(priority: Priority?, spoken: String, modifier: Modifi
 /** The name of a page above its list, with what the list comes to. */
 @Composable
 internal fun PageTitle(value: String, summary: String? = null) {
-    Column(inset.padding(start = Space.xs, end = Space.xs, top = Space.s, bottom = Space.l), Arrangement.spacedBy(Space.xs)) {
+    Column(inset.padding(top = Space.xs, bottom = Space.l), Arrangement.spacedBy(Space.xs)) {
         Text(value, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
         if (summary != null) {
             Text(summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -215,15 +230,9 @@ internal fun PageTitle(value: String, summary: String? = null) {
 
 /** What a row says: its name and a quiet line below. */
 @Composable
-internal fun RowScope.RowText(
-    title: String,
-    caption: String?,
-    lines: Int = Int.MAX_VALUE,
-    weight: FontWeight? = null,
-    badge: @Composable () -> Unit = {},
-) {
+internal fun RowScope.RowText(title: String, caption: String?, lines: Int = Int.MAX_VALUE, badge: @Composable () -> Unit = {}) {
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(title, fontWeight = weight, style = MaterialTheme.typography.titleMedium, maxLines = lines, overflow = TextOverflow.Ellipsis)
+        Text(title, style = MaterialTheme.typography.titleMedium, maxLines = lines, overflow = TextOverflow.Ellipsis)
         if (caption != null) Text(caption, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         badge()
     }
@@ -237,7 +246,7 @@ internal fun ButtonText(text: String) = Text(text, fontWeight = FontWeight.SemiB
 @Composable
 internal fun BottomAction(content: @Composable (Modifier) -> Unit) {
     Box(Modifier.fillMaxWidth().aboveBar().padding(horizontal = Space.l, vertical = Space.m), Alignment.Center) {
-        content(Modifier.widthIn(max = 420.dp).fillMaxWidth().heightIn(min = 60.dp))
+        content(Modifier.widthIn(max = 420.dp).fillMaxWidth().heightIn(min = 56.dp))
     }
 }
 
@@ -250,7 +259,7 @@ internal fun EmptyState(iconRes: Int, title: String, modifier: Modifier = Modifi
     ) {
         Surface(
             modifier = Modifier.size(56.dp),
-            shape = CircleShape,
+            shape = MaterialTheme.shapes.medium,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         ) {
@@ -270,7 +279,7 @@ internal fun EmptyState(iconRes: Int, title: String, modifier: Modifier = Modifi
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** The bar of a page. Its name stands there when the page has no larger title of its own, or once that one has scrolled away. */
 @Composable
 internal fun ScreenTopBar(
     title: String,
@@ -278,60 +287,61 @@ internal fun ScreenTopBar(
     close: Boolean = false,
     /** False above a page that has a title of its own. */
     heading: Boolean = true,
-    actions: @Composable () -> Unit = {},
+    actions: @Composable RowScope.() -> Unit = {},
     back: () -> Unit,
-) {
-    TopAppBar(
-        title = {
-            Text(
-                title,
-                modifier = if (heading) Modifier.semantics { heading() } else Modifier,
-                style = MaterialTheme.typography.bar,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        navigationIcon = {
-            IconButton(back, enabled = enabled) {
-                Icon(
-                    painterResource(if (close) R.drawable.close else R.drawable.back),
-                    stringResource(if (close) R.string.action_close else R.string.action_back),
-                )
-            }
-        },
-        actions = { actions() },
-        windowInsets = WindowInsets(0),
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
+) = Bar(leading = { BackButton(enabled, close, back) }, actions = actions) {
+    Text(
+        title,
+        modifier = if (heading) Modifier.semantics { heading() } else Modifier,
+        style = MaterialTheme.typography.bar,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
     )
 }
 
-/** Writing a thought down has the colours of the mark. Every other main action has the accent. */
-internal enum class ActionTone { ACCENT, IMPULSE }
-
-internal val ActionTone.container: Color
-    @Composable @ReadOnlyComposable
-    get() = if (this == ActionTone.IMPULSE) MaterialTheme.impulse.plate else MaterialTheme.colorScheme.primary
-
-internal val ActionTone.content: Color
-    @Composable @ReadOnlyComposable
-    get() = if (this == ActionTone.IMPULSE) MaterialTheme.impulse.dot else MaterialTheme.colorScheme.onPrimary
-
+/** The way out of a page. A page that was opened to fill something in is closed. */
 @Composable
-internal fun ActionTone.buttonColors() = ButtonDefaults.buttonColors(containerColor = container, contentColor = content)
+internal fun BackButton(enabled: Boolean, close: Boolean = false, back: () -> Unit) = BarButton(
+    if (close) R.drawable.close else R.drawable.back,
+    stringResource(if (close) R.string.action_close else R.string.action_back),
+    enabled,
+    MaterialTheme.colorScheme.onSurface,
+    back,
+)
 
+/** An action in a bar. All of them are quiet, and only a new thought has a plate. */
 @Composable
-internal fun BoxScope.CreateFab(
-    label: String,
-    icon: Int = R.drawable.plus,
-    tone: ActionTone = ActionTone.ACCENT,
+internal fun BarButton(
+    icon: Int,
+    label: String?,
+    enabled: Boolean,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    onClick: () -> Unit,
+) = IconButton(onClick, enabled = enabled, colors = IconButtonDefaults.iconButtonColors(contentColor = tint)) {
+    Icon(painterResource(icon), label)
+}
+
+/** The main action of a page. It has the same colours everywhere, on a floating button too. */
+@Composable
+internal fun MainButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    action: () -> Unit,
-) {
-    val color = tone.container.copy(alpha = if (enabled) 1f else DISABLED)
-    val content = tone.content.copy(alpha = if (enabled) 1f else DISABLED)
+    content: @Composable RowScope.() -> Unit,
+) = with(MaterialTheme.mainAction) {
+    Button(
+        onClick,
+        modifier,
+        enabled,
+        colors = ButtonDefaults.buttonColors(containerColor = container, contentColor = this.content),
+        content = content,
+    )
+}
+
+@Composable
+internal fun BoxScope.CreateFab(label: String, icon: Int = R.drawable.plus, enabled: Boolean = true, action: () -> Unit) {
+    val color = MaterialTheme.mainAction.container.copy(alpha = if (enabled) 1f else DISABLED)
+    val content = MaterialTheme.mainAction.content.copy(alpha = if (enabled) 1f else DISABLED)
     Surface(
         onClick = action,
         modifier = Modifier.align(Alignment.BottomEnd).aboveBar().padding(Space.l).heightIn(min = 64.dp)
@@ -369,35 +379,49 @@ internal fun CardMenu(
     /** Where the file is, for those who look for it. */
     path: String? = null,
     delete: () -> Unit,
-) {
+) = MoreMenu(stringResource(R.string.action_actions), enabled) {
+    if (edit != null) entry(R.drawable.write, stringResource(R.string.action_open_file), action = edit)
+    entry(R.drawable.folder, stringResource(R.string.action_reveal_in_files), action = reveal)
+    entry(R.drawable.trash, label, removable, delete)
+    if (path != null) PathLine(path)
+}
+
+/** The rows of an open menu. Each has a sign, and a choice closes the menu. */
+internal class MenuScope(private val close: () -> Unit) {
+    @Composable
+    fun entry(icon: Int, label: String, enabled: Boolean = true, action: () -> Unit) = DropdownMenuItem(
+        { Text(label, style = MaterialTheme.typography.bodyLarge) },
+        {
+            close()
+            action()
+        },
+        leadingIcon = { AppIcon(icon) },
+        enabled = enabled,
+        contentPadding = PaddingValues(horizontal = Space.l),
+    )
+}
+
+/** What else can be done with the page. */
+@Composable
+internal fun MoreMenu(label: String, enabled: Boolean, content: @Composable MenuScope.() -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton({ open = true }, enabled = enabled) { Icon(painterResource(R.drawable.more), stringResource(R.string.action_actions)) }
-        DropdownMenu(open, { open = false }, shape = MaterialTheme.shapes.medium) {
-            if (edit != null) {
-                DropdownMenuItem({ Text(stringResource(R.string.action_open_file)) }, {
-                    open = false
-                    edit()
-                }, leadingIcon = { AppIcon(R.drawable.write) })
-            }
-            DropdownMenuItem({ Text(stringResource(R.string.action_reveal_in_files)) }, {
-                open = false
-                reveal()
-            }, leadingIcon = { AppIcon(R.drawable.folder) })
-            DropdownMenuItem({ Text(label) }, {
-                open = false
-                delete()
-            }, enabled = removable, leadingIcon = { AppIcon(R.drawable.trash) })
-            if (path != null) PathLine(path)
-        }
+        BarButton(R.drawable.more, label, enabled) { open = true }
+        Menu(open, { open = false }, content)
     }
 }
+
+@Composable
+internal fun Menu(open: Boolean, close: () -> Unit, content: @Composable MenuScope.() -> Unit) =
+    DropdownMenu(open, close, shape = MaterialTheme.shapes.medium, containerColor = MaterialTheme.overlay.card) {
+        MenuScope(close).content()
+    }
 
 /** The path of a file at the end of its menu. */
 @Composable
 internal fun PathLine(path: String) = Text(
     path,
-    Modifier.widthIn(max = 260.dp).padding(horizontal = Space.m, vertical = Space.s),
+    Modifier.widthIn(max = 280.dp).padding(horizontal = Space.l, vertical = Space.s),
     style = MaterialTheme.typography.path,
     color = MaterialTheme.colorScheme.onSurfaceVariant,
 )
@@ -472,15 +496,37 @@ private fun ProjectShade.toTone() = when (this) {
 
 /** A short message above the page, in the shape of the other messages. */
 @Composable
-internal fun BriefNotice(data: SnackbarData) = Snackbar(data, shape = MaterialTheme.shapes.medium)
+internal fun BriefNotice(data: SnackbarData) =
+    Snackbar(data, Modifier.padding(horizontal = Space.l, vertical = Space.m), shape = MaterialTheme.shapes.medium)
+
+/** A question in front of the page. What it does is on the right, and a loss that nothing brings back is red. */
+@Composable
+internal fun Question(
+    title: String,
+    confirm: String,
+    agree: () -> Unit,
+    dismiss: String?,
+    close: () -> Unit,
+    danger: Boolean = false,
+    enabled: Boolean = true,
+    text: (@Composable () -> Unit)? = null,
+) = AlertDialog(
+    onDismissRequest = close,
+    title = { Text(title, style = MaterialTheme.typography.bar) },
+    text = text,
+    confirmButton = {
+        val color = with(MaterialTheme.colorScheme) { if (danger) error else primary }
+        TextButton(agree, enabled = enabled, colors = ButtonDefaults.textButtonColors(contentColor = color)) { Text(confirm) }
+    },
+    dismissButton = dismiss?.let { { TextButton(close) { Text(it) } } },
+    containerColor = MaterialTheme.overlay.card,
+)
 
 @Composable
-internal fun ConfirmLeave(text: String, stay: () -> Unit, leave: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = stay,
-        title = { Text(stringResource(R.string.confirm_leave_title)) },
-        text = { Text(text) },
-        confirmButton = { TextButton(leave) { Text(stringResource(R.string.action_close)) } },
-        dismissButton = { TextButton(stay) { Text(stringResource(R.string.confirm_leave_stay)) } },
-    )
-}
+internal fun ConfirmLeave(text: String, stay: () -> Unit, leave: () -> Unit) = Question(
+    stringResource(R.string.confirm_leave_title),
+    stringResource(R.string.action_close),
+    leave,
+    stringResource(R.string.confirm_leave_stay),
+    stay,
+) { Text(text) }

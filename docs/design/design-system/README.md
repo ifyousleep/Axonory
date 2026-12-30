@@ -1,13 +1,13 @@
 # Axonory design system
 
-One set of roles for two native apps. A role says what a colour, a size or a component means; each platform draws it with its own controls. Approved on 2026-12-26, softened on 2026-12-28. On 2026-12-30 Android got the impulse, the axon line, a typeface for headings and spring motion; macOS has yet to follow. The mark has its own page in [`../branding`](../branding/README.md).
+One set of roles for two native apps. A role says what a colour, a size or a component means; each platform draws it with its own controls. Approved on 2026-12-26, softened on 2026-12-28. On 2026-12-30 Android got the impulse, the axon line, a typeface for headings and spring motion, and all its pages one frame. What macOS has to take from that is listed [below](#macos-to-follow). The mark has its own page in [`../branding`](../branding/README.md).
 
 Tokens and drawing stay per platform without a token generator: each app renders with its own controls. Shared deterministic project marks (`ProjectShade`, `projectShade`, `projectInitial`) and Markdown reading blocks (`markdown`, `MarkdownBlock`, `MarkdownRun`), source marks (`markdownMarks`) and formatting commands (`markdownToggle`, `markdownCheck`, `markdownTick`) live in `:core:presentation`. When a role changes, change it on both platforms and in this table.
 
 | | Android | macOS |
 | --- | --- | --- |
-| Tokens | `android/designsystem` (`com.ifyou.axonory.designsystem`): `Theme.kt`, `Tokens.kt`, `Motion.kt` | `macosApp/Sources/Axonory/ui/common`: `Colors.swift`, `Tokens.swift` |
-| Components | `android/designsystem` (`com.ifyou.axonory.designsystem`): `Blocks.kt`, `Axon.kt`, `Fields.kt`, `Controls.kt`; with app resources `androidApp/ui/common`: `Components.kt`, `Status.kt`, `MarkdownText.kt` | `macosApp/Sources/Axonory/ui/common`: `Notice.swift`, `Rows.swift`, `Flow.swift`, `Plate.swift` |
+| Tokens | `android/designsystem` (`com.ifyou.axonory.designsystem`): `Theme.kt`, `Tokens.kt`, `Motion.kt`, `Frame.kt` | `macosApp/Sources/Axonory/ui/common`: `Colors.swift`, `Tokens.swift` |
+| Components | `android/designsystem` (`com.ifyou.axonory.designsystem`): `Blocks.kt`, `Axon.kt`, `Fields.kt`, `Controls.kt`; with app resources `androidApp/ui/common`: `Components.kt`, `Picker.kt`, `Status.kt`, `MarkdownText.kt` | `macosApp/Sources/Axonory/ui/common`: `Notice.swift`, `Rows.swift`, `Flow.swift`, `Plate.swift` |
 | Contrast tests | `ThemeTest.kt` | `TintTests.swift` |
 
 ## Colour
@@ -19,18 +19,22 @@ Tokens and drawing stay per platform without a token generator: each app renders
 | raised | A badge, a plate, a filter, code | `#E6EAF4` | `#2A3041` | `surfaceContainerHigh` | `.quaternary` |
 | ink | Text | `#161923` | `#ECEFF7` | `onSurface` | `.primary` |
 | quiet | Captions | `#4E5668` | `#B2BBD0` | `onSurfaceVariant` | `.secondary` |
-| accent | The main action, a link, work in progress | `#2447C4` | `#AFC5FF` | `primary` | the accent of the user |
+| main action | The fill of the one button that a page is about, and white on it | `#2447C4` | `#3F62DE` | `MaterialTheme.mainAction` | the accent of the user |
+| accent | A link, a quiet button, work in progress | `#2447C4` | `#AFC5FF` | `primary` | the accent of the user |
 | selection | The chosen row | `#DCE5FF` | `#253A70` | `secondaryContainer` | selection of the system |
 | line | Between parts | `#DFE3EE` | `#333A4C` | `outlineVariant` | `Color.line` |
 | outline | The border of a control, an open task | `#6E778B` | `#828BA0` | `outline` | drawn by the control |
-| attention | Look at it, nothing has failed: P0, P1, blocked, draft, conflict, an unreadable note | `#8A5300` on `#FFEED0` | `#F5BF6B` on `#42300E` | `MaterialTheme.attention` | `Color.attention`, `attentionSoft` |
-| impulse | A thought on its way: writing one down, the count of Inbox or of what is left to triage, the task in progress | `#FFB98A` on `#2447C4` | the same | `MaterialTheme.impulse` | not yet |
+| attention | Look at it, nothing has failed: P1, blocked, draft, conflict, an unreadable note | `#8A5300` on `#FFEED0` | `#F5BF6B` on `#42300E` | `MaterialTheme.attention` | `Color.attention`, `attentionSoft` |
+| attention, filled | The one thing that comes first: P0 | `#452A00` on `#FFBE55` | `#42300E` on `#F5BF6B` | `Attention.strong` | not yet |
+| impulse | A thought on its way: the count of Inbox or of what is left to triage, the task in progress | `#FFB98A` on `#2447C4` | the same | `MaterialTheme.impulse` | not yet |
 | danger | A known failure, deletion for good | `#B3261E` on `#FBE3E1` | `#FFB4AB` on `#5A1B18` | `error`, `errorContainer` | `Color.danger`, `dangerSoft` |
 
 - The colour never speaks alone: a status has a glyph and a word, a message has a sign and a title.
 - Text needs a contrast of 4.5, a glyph or a border 3. The tests check the pairs that are in use.
 - Material You replaces every Android role except attention, impulse and the tints of projects, whose meaning must not change with a wallpaper.
-- The dot of the impulse is only ever drawn on its blue plate, where its contrast is 4.5. On white it is 1.7, and next to amber it would look like attention. One screen has one large impulse: the button in the bar or under a new thought has it, the small one in the header stays tonal. The other main actions keep the accent (`ActionTone`).
+- The dot of the impulse is only ever drawn on its blue plate, where its contrast is 4.5. On white it is 1.7, and next to amber it would look like attention. It is a small sign and never the colour of a button.
+- Every main action has the same pair, whatever it does: a floating button next to the areas, a button under a form, the first step. In the dark the accent is a pale tone for words, and a button filled with it would outshine the page. Under Material You the pair is `primary` and `onPrimary`.
+- A message says how serious it is (`Tone`): something has been done (raised, a check), look at it (attention), a failure (danger). What has succeeded is never shown as a warning.
 - macOS keeps the accent of the user and the system colours. Increased contrast has stronger tones.
 - On a selected macOS row everything is `.primary` or `.secondary`: the selection may be any colour.
 
@@ -56,7 +60,7 @@ A project is recognised by a plate with its first letter. The plate has one of f
 | In progress | the impulse: a warm dot on a blue disc (macOS: clock) | impulse, the word in accent |
 | Blocked | circle with a bar | attention, the word too |
 | Done | circle with a check | quiet, the title too |
-| P0 | badge | attention, filled: the colours of P1 the other way round |
+| P0 | badge | attention, filled (macOS: the colours of P1 the other way round) |
 | P1 / P2 / P3 | badge | attention / accent / raised |
 | No priority | flag | outline |
 
@@ -69,16 +73,18 @@ On Android a line (`axonLine`) joins the glyphs of the tasks of one group. It re
 | Role | Android | macOS |
 | --- | --- | --- |
 | Screen | `headlineLarge` 32/40, wide bold Roboto Flex | `.role(.screen)` 26 |
-| Screen, in its bar | `Typography.bar` 20/26, wide bold Roboto Flex | title of the window |
+| Page in its bar, a sheet, a question | `Typography.bar` 20/26, wide bold Roboto Flex | title of the window or the sheet |
+| Page in a bar with a line below | `Typography.barAbove` 16/22, wide bold Roboto Flex | title of the window |
 | Name of a project | `Typography.project` 28/36, wide bold Roboto Flex | `.role(.title)` 22 |
-| Title of a card | `headlineMedium` 30/36, bold | `.role(.title)` 22 |
+| Title of a card | `headlineMedium` 24/32, wide bold Roboto Flex | `.role(.title)` 22 |
 | Section | `titleLarge` 20/26 | `.role(.section)` |
 | Row | `titleMedium` 16/22 | `.role(.row)` 13 |
 | Reading | `Typography.reading` 17/27 | `.role(.reading)` 15 |
-| Caption | `bodySmall` 13/18 | `.role(.caption)` 12 |
+| Caption of a row, a hint, a message | `bodyMedium` 14/20 | `.role(.caption)` 12 |
+| State of a note in its bar, a badge | `bodySmall` 13/18 | `.role(.caption)` 12 |
 | Path | `Typography.path`, monospaced | `.role(.path)`, monospaced |
 
-The wide letters are for the names of screens and projects only. The title of a task is a sentence and, like everything the user reads or writes, keeps the letters of the system. `res/font/heading.ttf` is Roboto Flex cut to one style (width 125, weight 720, optical size 32) with Latin and Cyrillic letters; its licence is in `assets/licenses`.
+The wide letters name what is open: a page, a project, a task, a sheet, a question. The name of a row and everything inside a text keep the letters of the system. `res/font/heading.ttf` is Roboto Flex cut to one style (width 125, weight 720, optical size 32) with Latin and Cyrillic letters; its licence is in `assets/licenses`.
 
 The editor has a size of its own, chosen by the user. Android text grows with the system up to 200 %, where a badge moves under its title and a button goes to the next line.
 
@@ -101,6 +107,19 @@ The editor has a size of its own, chosen by the user. Android text grows with th
 | Checkbox | compact muted square (no accent fill), read-only on a page and ticked by a click or a tap in the editor; a done line is quiet |
 | Marks such as `#` | quiet, and only at the cursor |
 
+## Frame of a page
+
+These rules hold for every page on Android, and a new page gets them from the shared components.
+
+- One bar (`Bar`) on every page: 64 high, 48 in a low window. The signs in it are quiet, and only the way back has the ink. A new thought is the one sign with a plate.
+- One left edge of 16: the cards, the name of the page, the names of groups, texts, pills and messages. A button of words has a margin inside, so `outdented` puts its words on the edge.
+- Only one main action is on a page. It is 56 high under a form (`BottomAction`) and 64 as a floating button.
+- A sheet, a menu and a question lie over a page (`MaterialTheme.overlay`). In the light they have the ground and the cards of a page. In the dark a shadow is not seen, so everything there is one step lighter.
+- A sheet is a small page: a wide name and one block of rows (`Sheet`, `SheetRow`). A choice shows the sign that it has elsewhere: the glyph of a status, the badge of a priority, the plate of a project. The chosen row has the selection colour and a check.
+- The glyph of a status is what closes a task and takes it up again, in a backlog and above the text that is edited. A plain check on a plate would look like the button that ends the editing.
+- Every row of a menu has a sign (`MenuScope.entry`). Every question is a `Question`: what it does stands on the right, and it is red when something is deleted.
+- The path of a new file is asked for only under "Advanced".
+
 ## Space, shape, motion
 
 - Distances: 4, 8, 12, 16, 24, 32 (`Space`). Between the rows of one block Android leaves 3. A list row on macOS has 5 above and below, which gives the heights that `List` needs in advance.
@@ -118,7 +137,11 @@ The editor has a size of its own, chosen by the user. Android text grows with th
 | Rows of one block | `BlockRow` with 3 between rows | `List` of the system |
 | Rows of a form | `Field`, `ChoiceField` | `.grouped()` with `ValueRow`, `TextRow`, `ChoiceRow` |
 | Card with a text or a step | `Panel` | `.panel()` |
-| Message about the content below | `Banner(tone)` | `Notice(tone)` |
+| Bar of a page | `Bar`, `ScreenTopBar`, `BarButton` | toolbar |
+| A list of choices over a page | `Sheet`, `SheetRow`, `Picker` | menu, popover |
+| Menu of a page | `MoreMenu`, `Menu` | `Menu` |
+| Question | `Question` | `confirmationDialog`, `alert` |
+| Message about the content below | `Banner(tone)`, `MessageBanner` | `Notice(tone)` |
 | Name of a page with what waits there | `PageTitle` | title of the window |
 | Name of a group | `Heading` | `Section` |
 | Areas of the vault | `AreaBar` with the main action next to it (hidden on Files), `AreaRail` in a wide window | sidebar |
@@ -131,7 +154,7 @@ The editor has a size of its own, chosen by the user. Android text grows with th
 | Badge of a priority | `PriorityBadge` | in `TaskLine` |
 | Draft badge | `StatusPill` | `DraftMark` |
 | State of a note in the editor | `NoteLine` | label in the bar of the note |
-| Main action | `BottomAction`, `CreateFab` | `.borderedProminent`, toolbar |
+| Main action | `MainButton` in a `BottomAction`, `CreateFab`, the button next to `AreaBar` | `.borderedProminent`, toolbar |
 | Nothing here | `EmptyState` | `ContentUnavailableView` |
 
 | State | How it looks |
@@ -144,6 +167,22 @@ The editor has a size of its own, chosen by the user. Android text grows with th
 | Disabled | The dimming of the system |
 | Selected | The selection colour and the `selected` state for a screen reader |
 | Focused | The focus ring or state layer of the system, never removed |
+
+## macOS to follow
+
+macOS has not been changed since 2026-12-28. Its windows, toolbars, menus, sheets and the accent of the user stay those of the system: the frame above is not to be copied there. What it has to take over is the meaning:
+
+| What | Now | To be |
+| --- | --- | --- |
+| P0 | `#FFEED0` on `#8A5300`, a brown badge | attention, filled: `#452A00` on `#FFBE55`, in the dark `#42300E` on `#F5BF6B`. Add the pair to `Colors.swift` with tones for increased contrast, and to `TintTests` |
+| Task in progress | a clock | the impulse: a dot of `#FFB98A` on a disc of `#2447C4`, the word in accent |
+| Tasks that follow each other | rows only | the axon line between the glyphs of one group |
+| Names of a page, a project and a task | letters of the system | the wide Roboto Flex of Android, in the sizes of macOS. Rows and texts keep the letters of the system |
+| Choice of a status, a priority or a project | words | the glyph, badge or plate in front of the word |
+| Message | attention and danger | a third tone for what has succeeded, raised with a check |
+| Captions | 12, and other sizes in places | `.role(.caption)` everywhere |
+
+Change a role on macOS together with its row in the tables above, and take it off this list.
 
 ## Adding a component
 
@@ -165,7 +204,7 @@ Android, light and dark: projects, backlog, card of a task, editor.
 ![](screens/android-light.png)
 ![](screens/android-dark.png)
 
-Android: new thought, card of a blocked task, triage, files, choice of a vault.
+Android: new thought, card of a blocked task, choice of a priority, triage, files, choice of a vault.
 
 ![](screens/android-states.png)
 

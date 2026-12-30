@@ -71,7 +71,24 @@ internal class Writer(
 
     var status by mutableStateOf(NoteStatus.empty())
         private set
-    var message by mutableStateOf("")
+
+    private class Said(val text: String, val good: Boolean)
+    private var said by mutableStateOf(Said("", good = false))
+
+    /** What the window has to say. A text that is set here asks for attention. */
+    var message: String
+        get() = said.text
+        set(value) {
+            said = Said(value, good = false)
+        }
+
+    /** The message tells that something has been done, and nothing is wrong. */
+    val good get() = said.good
+
+    fun report(text: String) {
+        said = Said(text, good = true)
+    }
+
     var busy by mutableStateOf(false)
         private set
 
