@@ -75,19 +75,32 @@ typealias FormHeld = StoreHolder<any FormIntent, FormState, any FormLabel>
         open(FormIntentPropose(kind: FormKindProject.shared, title: "", assign: nil, custom: nil, entry: entry))
     }
 
-    func move() { open(FormIntentMove.shared) }
+    func move() {
+        let path = writer.doc?.id.path
+        writer.command(
+            "move", fits: { [writer] in writer.doc?.id.path == path && !writer.locked },
+            { [held] in
+                held?.send(FormIntentMove.shared)
+            })
+    }
 
     /// A short step ends first. The form then stands above what the step has brought.
     private func open(_ intent: any FormIntent) { writer.afterwards { [held] in held?.send(intent) } }
 
     /// The answer to what was sent is still on its way, and a closed form would hide it.
-    func cancel() { if !writer.busy { form = nil } }
+    func cancel() { if !sending { form = nil } }
+    /// The step that is running carries the answer of the form.
+    var sending: Bool { writer.busy && sent == writer.turn }
 
     /// Dropping a file on a folder opens the same form with the folder filled in.
     @discardableResult
     func move(_ path: Exact, to folder: Exact) -> Bool {
-        guard session.working, !writer.busy, form == nil, Exact(Paths.shared.parent(path: path.text)) != folder else { return false }
-        held.send(FormIntentCarry(file: path.text, folder: folder.text))
+        guard session.working, form == nil, Exact(Paths.shared.parent(path: path.text)) != folder else { return false }
+        writer.command(
+            "carry", path.text, folder.text, fits: { [self] in form == nil },
+            { [held] in
+                held?.send(FormIntentCarry(file: path.text, folder: folder.text))
+            })
         return true
     }
 
@@ -121,11 +134,13 @@ typealias FormHeld = StoreHolder<any FormIntent, FormState, any FormLabel>
             if writer.busy { sent = writer.turn }
             return
         }
-        guard sent != writer.turn else { return }
+        guard !sending else { return }
         writer.afterwards(.question) { [weak self] in
             if let self, let now = self.form, now.id == form.id { self.submit(now) }
         }
     }
     /// Opens what an unconfirmed attempt has made after all.
-    func open(_ note: KnowledgeNote) { held.send(FormIntentOpen(note: note)) }
+    func open(_ note: KnowledgeNote) {
+        writer.command("made", note.version.noteId) { [held] in held?.send(FormIntentOpen(note: note)) }
+    }
 }

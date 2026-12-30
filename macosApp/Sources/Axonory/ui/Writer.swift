@@ -44,6 +44,36 @@ private final class Counter: Sendable {
     var value: Int { state.withLock { $0 } }
 }
 
+extension Writer.Typed {
+    /// The one place where the text was changed, counted from its end: a header in front of the text may come or go.
+    /// Scalars, because a letter may join the one before it, and Swift treats different Unicode forms as equal.
+    private var edit: (tail: Int, cut: Int, new: [Unicode.Scalar]) {
+        let (old, new) = (Array(base.unicodeScalars), Array(text.unicodeScalars))
+        let shorter = min(old.count, new.count)
+        let head = (0..<shorter).first { old[$0] != new[$0] } ?? shorter
+        let tail = (0..<(shorter - head)).first { old[old.count - 1 - $0] != new[new.count - 1 - $0] } ?? shorter - head
+        return (tail, old.count - head - tail, Array(new[head..<(new.count - tail)]))
+    }
+
+    private static func string(_ signs: some Sequence<Unicode.Scalar>) -> String {
+        String(String.UnicodeScalarView(signs))
+    }
+
+    /// The letters that were added.
+    var letters: String { Self.string(edit.new) }
+
+    /// The same edit in the text that the note has now: the same one, or with the header shown or hidden.
+    /// Nil when the note has become another one.
+    func onto(_ now: String) -> String? {
+        if same(now, base) { return text }
+        let edit = edit
+        let (old, new) = (Array(base.unicodeScalars), Array(now.unicodeScalars))
+        let common = min(old.count, new.count)
+        guard edit.tail + edit.cut <= common, old.suffix(common) == new.suffix(common) else { return nil }
+        return Self.string(new.dropLast(edit.tail + edit.cut) + edit.new + new.suffix(edit.tail))
+    }
+}
+
 /// The single writer of the window together with the text it must not lose.
 /// Every step runs on one queue, and a step that leaves the open note writes its draft first.
 @MainActor
@@ -132,8 +162,25 @@ private final class Counter: Sendable {
     private struct Later {
         let vault: String?
         let order: Order
+        var name: [String]?
+        /// The way out of a draft that cannot be written. Everything else is dropped then.
+        var stuck = false
         var steps: [() -> Void]
     }
+    /// The command whose step is running. Pressed again it is still the same command.
+    @ObservationIgnored private var running: (name: [String], turn: Int)?
+
+    /// What was typed while a step was running. The step has taken its copy of the text before, so this comes right after it.
+    struct Typed {
+        let doc: VaultCore.Document
+        let vault: String?
+        /// The text that the letters were added to.
+        let base: String
+        var text: String
+    }
+    private var typed: Typed?
+    /// The step has brought another note. The letters belong to the one that was left.
+    @ObservationIgnored var left: (Typed) -> Void = { _ in }
     /// What the running step has done to the open note before the window knows it. Belongs to the vault queue.
     /// A settled conflict needs no draft any more.
     private let worker: SerialWrites
@@ -202,7 +249,7 @@ private final class Counter: Sendable {
     var open: Bool { !slow || saving || capturing }
     /// The draft cannot be written, so leaving the editor needs an explicit choice.
     var stuck: Bool { state.unwritten }
-    var canSave: Bool { doc != nil && !slow && !clean && doc?.conflict != true }
+    var canSave: Bool { doc != nil && !slow && (!clean || typed != nil) && doc?.conflict != true }
     /// The open note holds something unresolved.
     var locked: Bool { doc != nil && (!clean || doc?.conflict == true) }
 
@@ -254,6 +301,7 @@ private final class Counter: Sendable {
                     }
                     failBox.value()
                 }
+                self.land()
                 if !self.message.isEmpty, !self.spoken { self.announce(self.message) }  // the window shows it as text only
                 self.proceed()
                 self.rest()
@@ -302,10 +350,13 @@ private final class Counter: Sendable {
         wanted.up = true
         let workBox = UncheckedBox(value: work)
         let applyBox = UncheckedBox(value: apply)
+        keptPending += 1
         queue.async {
-            guard let found = workBox.value() else { return }
-            let foundBox = UncheckedBox(value: found)
-            DispatchQueue.main.async { if self.vault == from { applyBox.value(foundBox.value) } }
+            let foundBox = UncheckedBox(value: workBox.value())
+            DispatchQueue.main.async {
+                self.keptPending -= 1
+                if let found = foundBox.value, self.vault == from { applyBox.value(found) }
+            }
         }
     }
 
@@ -365,15 +416,49 @@ private final class Counter: Sendable {
         later.append(Later(vault: vault, order: order, steps: [step]))
     }
 
+    /// A command with a target of its own. During a short step it waits, because a second step would be dropped.
+    /// It is carried out only if it still means what the user has seen, and otherwise the user is told.
+    /// The name stands for the command together with its target: pressed twice it is one command.
+    /// Again: the running step has not seen what was typed after it, so the same command follows it once more.
+    func command(
+        _ name: String..., stuck: Bool = false, again: Bool = false, fits: @escaping () -> Bool = { true }, _ step: @escaping () -> Void
+    ) {
+        guard busy else { return run(name, step) }
+        if !again, let running, running.turn == revision, running.name == name { return }
+        guard !later.contains(where: { $0.name == name && $0.vault == vault }) else { return }
+        let checked = { [unowned self] in if fits() { run(name, step) } else { refuse() } }
+        later.append(Later(vault: vault, order: .command, name: name, stuck: stuck, steps: [checked]))
+    }
+
+    private func run(_ name: [String], _ step: () -> Void) {
+        step()
+        if busy { running = (name, revision) }
+    }
+
+    /// The command was pressed for something that a step has changed or taken away meanwhile.
+    func refuse() {
+        refusals += 1
+        message = localized("Command not carried out: what it was meant for has changed or is no longer open. Try again.")
+        announce(message)
+    }
+
     /// The next steps that wait, until one of them keeps the queue busy again.
     private func proceed() {
-        if stuck, !later.isEmpty {
-            later = []
+        if stuck, later.contains(where: { !$0.stuck }) {
+            if later.contains(where: { !$0.stuck && $0.order != .choice }) {
+                message = localized("Draft not saved. Editor remained open.")
+                announce(message)
+            }
+            later.removeAll { !$0.stuck }
             refusals += 1
         }
         while !busy, !later.isEmpty {
             let next = later.removeFirst()
-            if next.vault == vault { for step in next.steps { step() } }
+            if next.vault == vault {
+                for step in next.steps { step() }
+            } else if next.order != .choice {
+                refuse()  // it was meant for the vault that is closed now
+            }
         }
     }
 
@@ -383,6 +468,7 @@ private final class Counter: Sendable {
     ) {
         guard !busy else { return }
         PlainText.finish()
+        land()
         _ = strokes.next()
         // A text without edits and without a draft has nothing to lose, even if the disk is out of reach.
         let old = clean && !stored && keeping == .settled ? nil : doc
@@ -477,6 +563,27 @@ private final class Counter: Sendable {
         if doc?.conflict == true { announce(notice) }
     }
 
+    /// What the text view shows.
+    var shown: String { typed?.text ?? draft }
+
+    /// The text view shows it already. A step in between must not swallow it, and it cannot change what the step has begun with.
+    func follow(_ text: String) {
+        guard !idle, let doc else { return type(text) }
+        typed = Typed(doc: typed?.doc ?? doc, vault: typed?.vault ?? vault, base: typed?.base ?? draft, text: text)
+    }
+
+    /// The letters of the last step reach their note before anything else begins.
+    func land() {
+        guard !busy, let typed else { return }
+        self.typed = nil
+        let id = typed.doc.version?.noteId
+        let same = id == nil ? doc?.id.path == typed.doc.id.path : doc?.version?.noteId == id
+        guard vault == typed.vault, same, let text = typed.onto(draft) else { return left(typed) }
+        let said = (message, succeeded)
+        type(text)
+        if !said.0.isEmpty { (message, succeeded) = said }  // the step has just told about itself
+    }
+
     func type(_ text: String) {
         guard let doc, idle, !same(text, draft) else { return }
         draft = text
@@ -515,6 +622,7 @@ private final class Counter: Sendable {
     func save<T>(around: @escaping () -> T, applied: @escaping (Outcome, T) -> Void) {
         guard !busy else { return }
         PlainText.finish()
+        land()
         guard let doc, !clean, !doc.conflict else { return }
         let text = draft
         let saveRev = strokes.next()
@@ -549,6 +657,7 @@ private final class Counter: Sendable {
     func discard<T>(around: @escaping () -> T, applied: @escaping (Outcome, T) -> Void) {
         guard !busy else { return }
         PlainText.finish()
+        land()
         guard let doc else { return }
         _ = strokes.next()
         perform(
@@ -571,6 +680,7 @@ private final class Counter: Sendable {
     func settle<T>(keepMine: Bool, around: @escaping () -> T, applied: @escaping (Outcome, T) -> Void) {
         guard !busy else { return }
         PlainText.finish()
+        land()
         guard let doc else { return }
         let text = draft
         _ = strokes.next()

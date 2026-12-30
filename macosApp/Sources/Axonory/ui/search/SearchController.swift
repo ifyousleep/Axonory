@@ -117,15 +117,21 @@ typealias SearchHeld = StoreHolder<any SearchIntent, SearchState, any SearchLabe
     }
 
     func openSelected() {
-        guard !writer.busy else { return }
-        notice = nil
-        held.send(SearchIntentSubmit(noteId: selectedId))
+        let id = selectedId
+        whileOpen { $0.send(SearchIntentSubmit(noteId: id)) }
     }
 
     func select(_ hit: SearchHit) {
-        guard !writer.busy else { return }
-        notice = nil
-        held.send(SearchIntentSelect(hit: hit))
+        whileOpen { $0.send(SearchIntentSelect(hit: hit)) }
+    }
+
+    /// A short step ends first. A search that was closed meanwhile opens nothing.
+    private func whileOpen(_ step: @escaping (SearchHeld) -> Void) {
+        writer.command("hit") { [weak self] in
+            guard let self, isOpen else { return }
+            notice = nil
+            step(held)
+        }
     }
 
     private func handle(_ label: any SearchLabel) {

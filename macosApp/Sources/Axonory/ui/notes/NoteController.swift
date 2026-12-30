@@ -22,6 +22,7 @@ import VaultCore
     init(_ session: Session) {
         (self.session, writer) = (session, session.writer)
         session.desk.notes = self
+        writer.left = { [weak self] in self?.keep($0) }
     }
 
     func show(_ next: VaultCore.Document?, _ text: String = "") {
@@ -41,19 +42,61 @@ import VaultCore
         if session == opened { writer.type(text) }
     }
 
-    /// What the text view shows already. It asks before every key, but not before an undo,
-    /// so the text of an undo during a short step is taken over right after it.
+    /// What the text view shows already. During a short step it is taken over right after it.
     func follow(_ text: String, session: Int) {
-        guard session == opened, !writer.idle else { return edit(text, session: session) }
-        whenFree { $0.edit(text, session: session) }
+        if session == opened { writer.follow(text) }
     }
 
-    /// The command was meant for the note that is open now. A step that brings another one takes the command away.
-    private func whenFree(_ step: @escaping (NoteController) -> Void) {
-        let session = opened
-        writer.afterwards { [weak self] in
-            if let self, self.opened == session { step(self) }
+    /// Letters that were typed while a step has left their note. They stay with it as its unsaved text.
+    private func keep(_ typed: Writer.Typed) {
+        let doc = typed.doc
+        func lose() {
+            let letters = typed.letters
+            guard !letters.isEmpty else { return writer.refuse() }
+            writer.message = localized("Not added, because the note has changed: “%@”", letters)
+            writer.announce(writer.message)
         }
+        guard let own = session.own, writer.vault == typed.vault, let id = doc.version?.noteId, writer.doc?.id.path != doc.id.path else {
+            return lose()
+        }
+        let around = session.window.around(document: doc)
+        let (path, source) = (doc.id.path, doc.source)
+        writer.read(
+            { () -> [VaultCore.Document] in
+                let read = source ? own.notes.readSource(path: path) : own.notes.read(path: path)
+                guard let fresh = read.document, fresh.version?.noteId == id, !fresh.conflict, let text = typed.onto(fresh.initial),
+                    fresh.checkpoint(value: text)
+                else { return [] }
+                around?.read()
+                return [fresh]
+            },
+            apply: { [self] found in
+                guard let fresh = found.first else { return lose() }
+                // Only the lists learn about it. The window stays where it is.
+                let outcome = Outcome(
+                    document: fresh, reply: .unchanged, success: false, status: .ok, removed: false, drafted: true, draftLeft: true)
+                session.send(WindowIntentWritten(outcome: outcome, around: around))
+                // The card of the same note shows its text and has to know that there is more of it.
+                if case .card(id) = session.place?.pick {
+                    writer.command("reload") { [session] in session.send(WindowIntentReload.shared) }
+                }
+                let title = fresh.describe()?.displayTitle ?? TextsKt.fileTitle(name: fresh.id.name)
+                writer.message = localized("What you typed last stays with “%@” as unsaved text.", title)
+                writer.announce(writer.message)
+            })
+    }
+
+    /// The command was meant for the note that is open now, and with a text also for exactly this text.
+    private func command(
+        _ name: String, text: String? = nil, stuck: Bool = false, again: Bool = false, _ step: @escaping (NoteController) -> Void
+    ) {
+        let session = opened
+        writer.command(
+            name, String(session), stuck: stuck, again: again,
+            fits: { [weak self] in
+                guard let self, opened == session else { return false }
+                return text.map { same($0, self.writer.draft) } ?? true
+            }, { [weak self] in if let self { step(self) } })
     }
 
     /// The page of the open note. Its header is only for the editor.
@@ -74,17 +117,21 @@ import VaultCore
 
     /// The page or the editor, at the same place of the text.
     func read(_ on: Bool) {
-        guard on != (page != nil), !on || readable else { return }
-        session.send(WindowIntentRead(on: on))
-        session.focus(.detail)
+        let session = opened
+        writer.afterwards { [self] in
+            guard opened == session else { return writer.refuse() }
+            guard on != (page != nil), !on || readable else { return }
+            self.session.send(WindowIntentRead(on: on))
+            self.session.focus(.detail)
+        }
     }
 
-    func retryDraft() { writer.retry() }
+    func retryDraft() { command("retry", stuck: true) { $0.writer.retry() } }
 
     func copyText() {
         PlainText.finish()
         NSPasteboard.general.clearContents()
-        if NSPasteboard.general.setString(writer.draft, forType: .string) {
+        if NSPasteboard.general.setString(writer.shown, forType: .string) {
             writer.succeed(localized("Text copied"))
         } else {
             writer.message = localized("Could not copy text")
@@ -99,7 +146,7 @@ import VaultCore
     }
 
     /// Switch between the text alone and the whole file with its header.
-    func toggleSource() { whenFree { $0.turn() } }
+    func toggleSource() { command("source", text: writer.shown) { $0.turn() } }
 
     private func turn() {
         guard let own = session.own, let doc = writer.doc else { return }
@@ -137,7 +184,13 @@ import VaultCore
     }
 
     func settle(keepMine: Bool, session field: Int) {
-        guard field == opened, let doc = writer.doc else { return }
+        guard field == opened else { return }
+        // My text goes into the copy as it is by then. The other answer destroys it, so it must be the text that was asked about.
+        command("settle", text: keepMine ? nil : writer.shown, stuck: true) { $0.resolve(keepMine: keepMine) }
+    }
+
+    private func resolve(keepMine: Bool) {
+        guard let doc = writer.doc else { return }
         writer.settle(keepMine: keepMine, around: around(doc)) { [self] result, around in
             if result.success {
                 marks[Exact(result.document.id.path)] = marks[Exact(doc.id.path)]
@@ -147,8 +200,10 @@ import VaultCore
         }
     }
 
-    /// The saved text again, at the same place.
-    func discard() {
+    /// The saved text again, at the same place. Only the text that was asked about is given up.
+    func discard() { command("discard", text: writer.shown, stuck: true) { $0.giveUp() } }
+
+    private func giveUp() {
         guard let doc = writer.doc else { return }
         writer.discard(around: around(doc)) { [self] result, around in
             if result.success { show(result.document, result.message) }
@@ -156,7 +211,7 @@ import VaultCore
         }
     }
 
-    func save() { whenFree { $0.write() } }
+    func save() { command("save", stuck: true, again: true) { $0.write() } }
 
     private func write() {
         guard let doc = writer.doc else { return }

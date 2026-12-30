@@ -383,3 +383,7 @@
 "Add" = "Add";
 "Later" = "Later";
 "Could not lock this vault. Close it in other windows and try again." = "Could not lock this vault. Close it in other windows and try again.";
+
+"Command not carried out: what it was meant for has changed or is no longer open. Try again." = "Command not carried out: what it was meant for has changed or is no longer open. Try again.";
+"What you typed last stays with “%@” as unsaved text." = "What you typed last stays with “%@” as unsaved text.";
+"Not added, because the note has changed: “%@”" = "Not added, because the note has changed: “%@”";

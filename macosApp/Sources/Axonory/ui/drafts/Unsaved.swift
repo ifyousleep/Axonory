@@ -22,7 +22,7 @@ struct DraftNotice: View {
         Notice(title: localized("Unsaved Changes"), text: text, symbol: "pencil") {
             Button("Continue Editing", action: editor.navigator.flip).buttonStyle(.borderedProminent)
             Button("Save") { editor.drafts.save(note) }
-            Button("Discard Changes…") { editor.writer.afterwards { editor.drafts.ask(note) } }
+            Button("Discard Changes…") { editor.drafts.ask(note) }
         }.disabled(editor.held)
     }
 }

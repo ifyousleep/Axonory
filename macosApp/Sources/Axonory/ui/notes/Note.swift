@@ -108,20 +108,20 @@ struct NoteView: View {
 
     /// A view on its way out is updated once more and must not take the text of the next note.
     private func text(_ session: Int, _ path: Exact) -> some View {
-        let text = editor.writer.draft
+        let text = editor.writer.shown
         return PlainText(
             text: Binding(
-                get: { session == editor.notes.opened ? editor.writer.draft : text }, set: { editor.notes.follow($0, session: session) }),
+                get: { session == editor.notes.opened ? editor.writer.shown : text }, set: { editor.notes.follow($0, session: session) }),
             label: framed && !doc.source ? localized("Description") : localized("Note text"),
             editable: editor.writer.open,
             page: place(session, path, doc.source ? size - 2 : size, source: doc.source), session: session, kept: editor.notes.kept,
-            accepts: { editor.writer.idle && session == editor.notes.opened }
+            accepts: { editor.writer.open && session == editor.notes.opened }
         ) {
             editor.navigator.focus(.list)
         }
         .focused(column, equals: .detail)
         .overlay(alignment: .topLeading) {
-            if editor.writer.draft.isEmpty {
+            if editor.writer.shown.isEmpty {
                 Text("Start writing").font(.system(size: size)).foregroundStyle(.tertiary)
                     .padding(.leading, Space.xl).padding(.top, 18).allowsHitTesting(false).accessibilityHidden(true)
             }

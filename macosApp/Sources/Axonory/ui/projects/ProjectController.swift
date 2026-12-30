@@ -78,26 +78,38 @@ final class ProjectController {
     private func change(_ note: KnowledgeNote, _ intent: any CardIntent) {
         guard writer.busy, store.state.pending.isEmpty else { return store.accept(intent: intent) }
         writer.afterwards(.edit) { [self] in
-            if session.board?.note(id: note.version.noteId)?.version == note.version { store.accept(intent: intent) }
+            guard session.board?.note(id: note.version.noteId)?.version == note.version else { return writer.refuse() }
+            store.accept(intent: intent)
         }
     }
 
     /// A shortcut means the selected task. After a quick arrow another one is still on its way, and this one is left alone.
     func act(on note: KnowledgeNote, _ step: @escaping () -> Void) {
         guard writer.busy, store.state.pending.isEmpty || writer.choosing else { return step() }
-        writer.afterwards(.edit) { [self] in if task?.version.noteId == note.version.noteId { step() } }
+        writer.afterwards(.edit) { [self] in if task?.version.noteId == note.version.noteId { step() } else { writer.refuse() } }
     }
-    func undo() { store.accept(intent: CardIntentUndo.shared) }
+    func undo() {
+        let altered = session.altered
+        writer.command(
+            "undo", fits: { [session] in altered != nil && session.altered === altered },
+            { [store] in
+                store.accept(intent: CardIntentUndo.shared)
+            })
+    }
     func toggle(_ note: KnowledgeNote) { set(note, status: note.status == .done ? .open : .done) }
 
     /// The same command for the card, the menus and a drop on a project. False when nothing can come of it.
     @discardableResult
     func assign(_ id: String, to project: Exact) -> Bool {
         // One move at a time: the next one was chosen without knowing where the first has taken the window.
-        let moving = store.state.pending.values.contains { $0.project != nil }
-        guard !moving, session.place != nil, session.state.assignable(id: id, project: project.text) else { return false }
+        let moving = store.state.pending.values.filter { $0.project != nil }
+        guard moving.isEmpty else {
+            if !moving.contains(where: { $0.id == id && $0.project == project.text }) { writer.refuse() }
+            return false
+        }
+        guard session.place != nil, session.state.assignable(id: id, project: project.text) else { return false }
         writer.afterwards { [self] in
-            guard session.state.assignable(id: id, project: project.text) else { return }
+            guard session.state.assignable(id: id, project: project.text) else { return writer.refuse() }
             store.accept(intent: CardIntentAssign(id: id, project: project.text))
         }
         return true

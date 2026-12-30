@@ -68,6 +68,7 @@ final class WindowDesk: @preconcurrency Desk {
 
     func text() -> String {
         PlainText.finish()
+        writer.land()
         return writer.draft
     }
 

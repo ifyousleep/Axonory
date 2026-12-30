@@ -133,7 +133,11 @@ struct PlainText: NSViewRepresentable {
 
         func undoManager(for view: NSTextView) -> UndoManager? { undo }
 
-        func textView(_ view: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool { parent.accepts() }
+        func textView(_ view: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool {
+            let accepts = parent.accepts()
+            if !accepts { NSSound.beep() }  // the letter is not lost without a word
+            return accepts
+        }
 
         func textDidChange(_ notification: Notification) {
             guard let view = notification.object as? NSTextView else { return }

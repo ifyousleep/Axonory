@@ -18,13 +18,24 @@ final class Navigator {
     func go(_ next: Place, focus: Column?) { session.send(WindowIntentGo(place: next.core, focus: focus)) }
 
     /// Where a link in the text of the open card or page leads.
-    func follow(_ link: MarkdownLink) { session.send(WindowIntentFollow(link: link)) }
+    func follow(_ link: MarkdownLink) {
+        let place = session.place
+        writer.command(
+            "follow", link.description(), fits: { [session] in session.place == place },
+            { [session] in
+                session.send(WindowIntentFollow(link: link))
+            })
+    }
 
     /// The card or page shows the part that a link has asked for.
     func landed() { session.send(WindowIntentLanded.shared) }
 
     /// To the card or page whose link has led here.
-    func back() { if let card = session.state.place?.linked { session.send(WindowIntentGo(place: card, focus: .detail)) } }
+    func back() {
+        writer.afterwards { [session] in
+            if let card = session.state.place?.linked { session.send(WindowIntentGo(place: card, focus: .detail)) }
+        }
+    }
 
     /// The other side of the open row. During a short step it waits for the row that is on its way.
     func flip() { writer.afterwards { [session] in session.send(WindowIntentFlip.shared) } }
@@ -53,13 +64,25 @@ final class Navigator {
     /// The unsaved text of a note, in its own list when it has one.
     func open(text note: KnowledgeNote) { session.send(WindowIntentGo(place: session.state.text(note: note), focus: .detail)) }
 
-    func reload() { session.send(WindowIntentReload.shared) }
-    func discard() { session.send(WindowIntentDiscard.shared) }
-
-    /// Looks for edits from outside after the user may have been in another app.
-    func decideFiles(_ offer: FileOffer, add: Bool) {
-        writer.afterwards { [session] in session.send(WindowIntentDecideFiles(offer: offer, add: add)) }
+    func reload() { writer.command("reload") { [session] in session.send(WindowIntentReload.shared) } }
+    /// Closes the open text although its draft cannot be written.
+    func discard() {
+        let path = writer.doc?.id.path
+        writer.command(
+            "close", stuck: true, fits: { [writer] in writer.doc?.id.path == path },
+            { [session] in
+                session.send(WindowIntentDiscard.shared)
+            })
     }
+
+    func decideFiles(_ offer: FileOffer, add: Bool) {
+        writer.command(
+            "files", fits: { [session] in session.offer === offer },
+            { [session] in
+                session.send(WindowIntentDecideFiles(offer: offer, add: add))
+            })
+    }
+    /// Looks for edits from outside after the user may have been in another app.
     func look() { session.send(WindowIntentLook(returned: true)) }
     func stop() { session.send(WindowIntentStop.shared) }
     func resume() { session.send(WindowIntentResume.shared) }

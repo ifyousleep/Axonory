@@ -34,12 +34,14 @@ import VaultCore
         writer.afterwards { self.enter(selection) }
     }
 
-    /// The command comes right after a short step. A panel inside a block of the main queue would hold up the queue
-    /// until it is closed, so the run loop opens it.
+    /// The command comes right after a short step.
     private func ask(_ command: @escaping @MainActor (VaultController) -> Void) {
-        writer.afterwards(.question) { [weak self] in
-            RunLoop.main.perform { MainActor.assumeIsolated { if let self { command(self) } } }
-        }
+        writer.afterwards(.question) { [weak self] in Self.outside { if let self { command(self) } } }
+    }
+
+    /// A panel inside a block of the main queue would hold up the queue until it is closed, so the run loop opens it.
+    private static func outside(_ step: @escaping @MainActor () -> Void) {
+        RunLoop.main.perform { MainActor.assumeIsolated(step) }
     }
 
     private func enter(_ selection: Selection) {
@@ -142,7 +144,10 @@ import VaultCore
 
     func remove(_ loss: VaultLoss) {
         self.loss = nil
-        guard !writer.busy, !loss.open || inbox.leavesThought() else { return }
+        guard !writer.busy else {
+            return writer.command("remove", loss.id) { [weak self] in Self.outside { self?.remove(loss) } }
+        }
+        guard !loss.open || inbox.leavesThought() else { return }
         writer.afterwards { self.erase(loss) }
     }
 

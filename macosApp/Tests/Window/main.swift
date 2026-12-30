@@ -77,6 +77,7 @@ let scenarios: [(name: String, run: @MainActor () throws -> Void)] = [
     ("Markup", markupScenario),
     ("Search", searchScenario),
     ("Smooth", smoothScenario),
+    ("Hurry", hurryScenario),
 ]
 for scenario in scenarios {
     // stderr is not buffered when the runner traps on a failed precondition.

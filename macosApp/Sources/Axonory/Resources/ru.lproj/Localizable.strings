@@ -383,3 +383,7 @@
 "Add" = "Добавить";
 "Later" = "Позже";
 "Could not lock this vault. Close it in other windows and try again." = "Не удалось заблокировать хранилище. Закройте его в других окнах и повторите попытку.";
+
+"Command not carried out: what it was meant for has changed or is no longer open. Try again." = "Команда не выполнена: то, к чему она относилась, изменилось или уже закрыто. Повторите её.";
+"What you typed last stays with “%@” as unsaved text." = "Последние введённые символы остались в «%@» как несохранённый текст.";
+"Not added, because the note has changed: “%@”" = "Не добавлено, потому что заметка изменилась: «%@»";

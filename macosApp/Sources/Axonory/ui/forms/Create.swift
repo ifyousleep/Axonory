@@ -91,7 +91,7 @@ struct CreateSheet: View {
         }
         .padding(Space.l).frame(width: 420)
         .disabled(editor.held)  // the answer belongs to what was sent
-        .interactiveDismissDisabled(editor.busy)
+        .interactiveDismissDisabled(editor.forms.sending)
         .onChange(of: editor.held) { if !editor.held { typing = true } }
         .onAppear { typing = true }
     }

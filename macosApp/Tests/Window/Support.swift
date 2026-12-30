@@ -115,3 +115,51 @@ let files = [
     let id = (try core.read(path: path).checked().document!.version!).noteId
     return String(decoding: try Data(contentsOf: index.appendingPathComponent(id + ".md")), as: UTF8.self)
 }
+
+/// Presses the controls that are really on the screen. They are found as VoiceOver finds them.
+@MainActor struct Hand {
+    let window: NSWindow
+
+    init(_ window: NSWindow) {
+        self.window = window
+        // SwiftUI builds its tree only for somebody who asks for it.
+        _ = NSApplication.shared.perform(
+            NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: NSNumber(true), with: "AXEnhancedUserInterface" as NSString)
+    }
+
+    private func ask(_ node: NSObject, _ name: String) -> Any? {
+        let selector = NSSelectorFromString(name)
+        return node.responds(to: selector) ? node.perform(selector)?.takeUnretainedValue() : nil
+    }
+    private func words(_ node: NSObject) -> [String] {
+        ["accessibilityLabel", "accessibilityTitle"].compactMap {
+            let found = ask(node, $0)
+            return found as? String ?? (found as? NSAttributedString)?.string
+        }
+    }
+    private func nodes(_ node: NSObject) -> [NSObject] {
+        [node] + ((ask(node, "accessibilityChildren") as? [NSObject]) ?? []).flatMap(nodes)
+    }
+
+    /// Every sheet and alert above the window comes first.
+    private var roots: [NSObject] {
+        window.sheets.flatMap { sheet in Hand(sheet).roots } + [window.contentView!]
+    }
+
+    func button(_ title: String) -> NSObject? {
+        roots.lazy.flatMap(nodes).first {
+            (ask($0, "accessibilityRole") as? String).map { $0 == "AXButton" } == true && words($0).contains(title)
+        }
+    }
+
+    func press(_ title: String, file: StaticString = #fileID, line: UInt = #line) {
+        var found: NSObject?
+        spin(file: file, line: line) {
+            found = button(title)
+            return found != nil
+        }
+        let ready = found!.value(forKey: "accessibilityEnabled") as? Bool ?? true
+        precondition(ready, "\(title) is disabled", file: file, line: line)
+        _ = found!.perform(NSSelectorFromString("accessibilityPerformPress"))
+    }
+}
