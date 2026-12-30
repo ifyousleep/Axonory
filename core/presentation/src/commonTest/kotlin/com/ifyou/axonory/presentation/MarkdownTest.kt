@@ -14,8 +14,6 @@ import com.ifyou.axonory.views.MarkdownLink
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.measureTime
 
 class MarkdownTest {
     private fun runs(text: String) = markdown(text).single().runs
@@ -192,15 +190,12 @@ class MarkdownTest {
     }
 
     @Test fun unclosedLinksScaleLinearly() {
-        markdown("[a](".repeat(64))
         val targetSize = 128 * 1024
         val patterns = listOf("[a](", "[a](https://example.com", "[a]((x)", "![a](", "[a](x \"t ", "[[a")
         for (pattern in patterns) {
             val source = pattern.repeat(targetSize / pattern.length)
-            var blocks = emptyList<MarkdownBlock>()
-            val elapsed = measureTime { blocks = markdown(source) }
-            assertEquals(source.trim(), blocks.single().text, "Pattern '$pattern' altered literal text")
-            assertTrue(elapsed < 500.milliseconds, "Pattern '$pattern' took $elapsed")
+            assertEquals(source.trim(), markdown(source).single().text, "Pattern '$pattern' altered literal text")
+            assertLinear(pattern, targetSize) { markdown(it) }
         }
     }
 }

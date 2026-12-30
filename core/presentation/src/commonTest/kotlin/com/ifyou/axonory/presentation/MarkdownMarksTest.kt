@@ -17,8 +17,6 @@ import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.measureTime
 
 class MarkdownMarksTest {
     private fun marks(text: String) = markdownMarks(text).map { it.kind to text.substring(it.start, it.end) }
@@ -233,10 +231,7 @@ class MarkdownMarksTest {
 
     @Test fun marksScaleLinearly() {
         for (pattern in listOf("**a ", "**a**\n", "[a](b) ", "> *a\n", "\\*", "- [ ] a `b`\n", "~~a\n", "*_")) {
-            val source = pattern.repeat(64 * 1024 / pattern.length)
-            // The best of three, because other work on the machine takes its time, too.
-            val elapsed = (1..3).minOf { measureTime { markdownMarks(source) } }
-            assertTrue(elapsed < 500.milliseconds, "Pattern '$pattern' took $elapsed")
+            assertLinear(pattern, 64 * 1024) { markdownMarks(it) }
         }
     }
 }
