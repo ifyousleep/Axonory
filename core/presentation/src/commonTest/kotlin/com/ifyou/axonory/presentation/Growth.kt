@@ -27,8 +27,14 @@ private inline fun measureCpuNanos(block: () -> Unit): Long {
     val wallStart = TimeSource.Monotonic.markNow()
     block()
     val cpuEnd = if (cpuStart != null) threadCpuNanos() else null
-    val cpu = if (cpuStart != null && cpuEnd != null) cpuEnd - cpuStart else 0L
-    val elapsed = if (cpu > 0L) cpu else wallStart.elapsedNow().inWholeNanoseconds
+    return elapsedNanos(cpuStart, cpuEnd) { wallStart.elapsedNow().inWholeNanoseconds }
+}
+
+/** Select elapsed CPU time only for a valid, increasing pair of readings. */
+internal fun elapsedNanos(cpuStart: Long?, cpuEnd: Long?, wallNanos: () -> Long): Long {
+    if (cpuStart == null || cpuEnd == null || cpuStart < 0L) return wallNanos().coerceAtLeast(1L)
+    val cpu = if (cpuEnd > cpuStart) cpuEnd - cpuStart else 0L
+    val elapsed = if (cpu > 0L) cpu else wallNanos()
     return elapsed.coerceAtLeast(1L)
 }
 
