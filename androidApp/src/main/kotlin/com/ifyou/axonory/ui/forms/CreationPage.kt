@@ -25,8 +25,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -36,13 +34,13 @@ import com.ifyou.axonory.designsystem.ChoiceField
 import com.ifyou.axonory.designsystem.Field
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.aboveBar
-import com.ifyou.axonory.designsystem.outdented
 import com.ifyou.axonory.designsystem.pathKeyboard
 import com.ifyou.axonory.designsystem.proseKeyboard
 import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.forms.ProjectFlaw
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.texts.text
+import com.ifyou.axonory.ui.common.AdvancedToggle
 import com.ifyou.axonory.ui.common.AppIcon
 import com.ifyou.axonory.ui.common.Banner
 import com.ifyou.axonory.ui.common.BottomAction
@@ -148,7 +146,7 @@ internal fun CreationPage(
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         LaunchedEffect(form.id) {
-            if (isProject && enabled && writable) titleFocus.requestFocus()
+            if (enabled && writable) titleFocus.requestFocus()
         }
         val compact = maxHeight < 250.dp
         Column(if (compact) Modifier.fillMaxSize().aboveBar() else Modifier.fillMaxSize()) {
@@ -180,20 +178,19 @@ internal fun CreationPage(
                     if (refused.isNotEmpty()) Text(refused, color = MaterialTheme.colorScheme.error)
                 }
                 if (task || note) {
+                    val projectError = flaws.project?.let {
+                        stringResource(if (it == ProjectFlaw.CLOSED) R.string.form_project_closed else R.string.form_project_missing)
+                    }
                     ChoiceField(
                         stringResource(R.string.task_project_label),
                         form.project ?: stringResource(R.string.inbox_select_project),
                         { if (writable) choose = true },
                         Modifier.fillMaxWidth(),
                         enabled && receivers.isNotEmpty(),
+                        hint = projectError,
+                        isError = projectError != null,
                         leading = form.project?.let { { ProjectPlate(it) } },
                     ) { AppIcon(R.drawable.expand, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    flaws.project?.let {
-                        Text(
-                            stringResource(if (it == ProjectFlaw.CLOSED) R.string.form_project_closed else R.string.form_project_missing),
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
                 }
                 Field(
                     form.title,
@@ -217,12 +214,7 @@ internal fun CreationPage(
                     }
                 }
                 // The path follows from the title, so only those who look for it see it.
-                val description = stringResource(if (advanced) R.string.backlog_expanded else R.string.backlog_collapsed)
-                TextButton(
-                    { advanced = !advanced },
-                    Modifier.outdented().semantics { stateDescription = description },
-                    enabled = enabled,
-                ) { Text(stringResource(R.string.form_advanced)) }
+                AdvancedToggle(advanced, enabled) { advanced = !advanced }
                 if (advanced) {
                     Field(
                         form.name,

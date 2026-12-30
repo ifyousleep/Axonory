@@ -223,7 +223,11 @@ class ScreenTest {
         tap("Vault info")
         rule.onNodeWithText("ID: ${sample.identity}", substring = true).assertExists()
         tap("Close")
-        rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Vault info"))).performScrollToNode(hasText("Import folder copy"))
+        rule.runOnIdle { back.onBackPressed() }
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Settings").performClick()
+        rule.waitForIdle()
+        rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Trash"))).performScrollToNode(hasText("Import folder copy"))
         rule.onNodeWithText("Import folder copy").performScrollTo().assertIsDisplayed()
     }
 
@@ -335,7 +339,7 @@ class ScreenTest {
         settle()
         rule.onNodeWithText("Title").checkKeyboard(sentences = true)
         rule.onNodeWithText("Filename").assertDoesNotExist()
-        button("Change filename").performClick()
+        tap("Advanced")
         rule.onNodeWithText("Filename").checkKeyboard(sentences = false)
     }
 
@@ -1160,47 +1164,68 @@ class ScreenTest {
         rule.onNodeWithText("Tasks · 61 of 63").assertExists()
     }
 
-    @Test fun captureFromScrolledBacklogKeepsTheSameRowInPlace() {
+    private fun systemBack() {
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+    }
+
+    private fun captureFromInbox() {
+        tap("Inbox")
+        button("Write").performClick()
+        rule.waitForIdle()
+    }
+
+    @Test fun captureFromInboxAfterLeavingScrolledBacklog() {
         fill(60)
         val list = rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Row", substring = true)))
         list.performScrollToNode(hasText("Row 0030"))
-        fun top() = rule.onNode(hasText("Row 0030") and hasClickAction()).getUnclippedBoundsInRoot().top
-        val before = top()
-        val project = editor.session.place
+        val row = rule.onNode(hasText("Row 0030") and hasClickAction())
+        row.assertIsDisplayed()
+        val before = row.getUnclippedBoundsInRoot().top
+        rule.onNodeWithContentDescription("New thought").assertDoesNotExist()
         val count = editor.session.board!!.inbox.size
-        button("New thought").performClick()
+        // Capture belongs to Inbox now. Leave the project through the visible navigation.
+        systemBack()
+        captureFromInbox()
         val thought = rule.onNodeWithContentDescription("Thought")
         thought.checkKeyboard(sentences = true, multiline = true)
         thought.performTextInput("Check seedlings")
         tap("Add to Inbox")
         assertNull(editor.inbox.thought)
         assertEquals(count + 1, editor.session.board!!.inbox.size)
-        assertEquals(project, editor.session.place)
-        assertEquals(before.value, top().value, 2f)
-        rule.onNodeWithText("Added to Inbox").assertIsDisplayed()
+        rule.onNodeWithText("Check seedlings").assertIsDisplayed()
+        tap("Projects")
+        tap("Forest")
+        row.assertIsDisplayed()
+        assertEquals(before.value, row.getUnclippedBoundsInRoot().top.value, 2f)
     }
 
-    @Test fun captureBackRevealsTheSameNotesTab() {
+    @Test fun captureBackRevealsInboxAndProjectRemembersNotesTab() {
         openProject()
         tap("Notes · 0")
-        button("New thought").performClick()
-        rule.waitForIdle()
+        rule.onNodeWithContentDescription("New thought").assertDoesNotExist()
+        systemBack()
+        captureFromInbox()
         swipe()
-        rule.onNodeWithText("Forest.md").assertExists()
-        rule.runOnIdle { back.onBackPressed() }
-        settle()
+        rule.onNodeWithText("Ask neighbors about saplings").assertExists()
+        systemBack()
         assertNull(editor.inbox.thought)
+        rule.onNodeWithText("Ask neighbors about saplings").assertIsDisplayed()
+        tap("Projects")
+        tap("Forest")
         rule.onNodeWithText("Forest.md").assertIsDisplayed()
     }
 
-    @Test fun cancelledCaptureBackKeepsTheThoughtAboveItsCard() {
+    @Test fun cancelledInboxCaptureBackKeepsTheThoughtAndLeavesTaskUnchanged() {
         openProject()
         tap("Plant cedar")
-        val card = editor.session.place
-        button("New thought").performClick()
-        rule.waitForIdle()
+        val version = editor.session.task!!.version
+        rule.onNodeWithContentDescription("New thought").assertDoesNotExist()
+        systemBack()
+        systemBack()
+        captureFromInbox()
         swipe()
-        rule.onNodeWithText("Close task").assertExists()
+        rule.onNodeWithText("Ask neighbors about saplings").assertExists()
         rule.runOnIdle { back.dispatchOnBackCancelled() }
         settle()
         rule.onNodeWithContentDescription("Thought").performTextInput("Check soil")
@@ -1209,12 +1234,30 @@ class ScreenTest {
         tap("Stay")
         assertEquals("Check soil", editor.inbox.input.text.toString())
         tap("Add to Inbox")
-        assertEquals(card, editor.session.place)
+        rule.onNodeWithText("Check soil").assertIsDisplayed()
+        tap("Projects")
+        tap("Forest")
+        tap("Plant cedar")
+        assertEquals(version, editor.session.task!!.version)
         rule.onNodeWithText("Close task").assertIsDisplayed()
-        rule.runOnIdle { back.onBackPressed() }
-        settle()
+        systemBack()
         rule.onNodeWithText("Plant cedar").assertIsDisplayed()
         rule.onNodeWithText("Close task").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h900dp")
+    fun newVaultFormStaysCenteredAndBoundedOnTablet() {
+        openExample()
+        button("Choose vault").performClick()
+        rule.waitForIdle()
+        rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Vault info"))).performScrollToNode(hasText("Create local vault"))
+        tap("Create local vault")
+        val field = rule.onNode(hasSetTextAction()).getUnclippedBoundsInRoot()
+        val root = rule.onNode(isRoot()).getUnclippedBoundsInRoot()
+        val width = field.right - field.left
+        assertTrue("The field must fit within the centered 580 dp form: $width", width in 540.dp..580.dp)
+        assertEquals((root.left.value + root.right.value) / 2, (field.left.value + field.right.value) / 2, 2f)
     }
 
     @Test fun listStaysWhereItIsWhenItsFirstRowGoes() {
@@ -1718,9 +1761,6 @@ class ScreenTest {
     }
 
     private fun openFilesFromMenu() {
-        assertEquals((editor.session.storage as WorkingBrowser).label, button("Choose vault").state())
-        rule.onNodeWithContentDescription("Choose vault").performClick()
-        rule.waitForIdle()
         tap("Files")
         assertEquals(Area.FILES, editor.session.area)
     }
@@ -2020,17 +2060,20 @@ class ScreenTest {
         settle()
     }
 
-    @Test fun filesHidesAreaBarAndShowsBackButton() {
+    @Test fun filesKeepAreaBarAtRootAndShowBackInSubfolders() {
         openExample()
-        tap("Projects")
-        val projects = editor.session.place
         openFilesFromMenu()
-        rule.onNodeWithTag(AREA_BAR_TAG).assertDoesNotExist()
+        rule.onNodeWithTag(AREA_BAR_TAG).assertIsDisplayed()
         rule.onNodeWithContentDescription("Note").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithContentDescription("Back").assertDoesNotExist()
+        rule.runOnIdle { editor.navigator.browse("Forest") }
         settle()
-        assertEquals(projects, editor.session.place)
-        rule.onNodeWithText("Garden").assertIsDisplayed()
+        rule.onNodeWithTag(AREA_BAR_TAG).assertIsDisplayed()
+        rule.onNodeWithContentDescription("Back").assertIsDisplayed().performClick()
+        settle()
+        assertEquals(Area.FILES, editor.session.area)
+        assertEquals("", editor.session.folder)
+        rule.onNodeWithContentDescription("Back").assertDoesNotExist()
     }
 
     @Test fun taskCardShowsPropertiesAndKeepsItsPathInTheMenu() {
@@ -2071,7 +2114,8 @@ class ScreenTest {
         rule.onNodeWithText("Forest/Plan.md", substring = true).assertDoesNotExist()
         rule.runOnIdle { editor.notes.edit(editor.notes.opened, TextFieldValue("Dig **deep**.")) }
         settle()
-        tap("Done")
+        button("Read note").performClick()
+        settle()
         assertNull(editor.notes.document)
         rule.onNodeWithText("Dig deep.").assertIsDisplayed()
         assertEquals(before.substringBefore("# Plant cedar") + "# Plant cedar\nDig **deep**.", fileOf("Plant cedar"))
@@ -2086,7 +2130,8 @@ class ScreenTest {
         val session = editor.notes.opened
         field().performTextInput("Half a word")
         rule.waitForIdle()
-        button("Close task").performClick()
+        button("Status").performClick()
+        rule.onNode(hasText("Done") and hasClickAction()).performClick()
         // The command runs, and the letters go on.
         assertTrue(editor.busy)
         field().performTextInput(" and more")
@@ -2098,13 +2143,15 @@ class ScreenTest {
         assertTrue(editor.notes.draft.text.startsWith("Half a word and more"))
         assertEquals("Half a word and more".length, editor.notes.draft.selection.start)
         assertTrue(fileOf("Plant cedar").let { "status: 'done'" in it && "Half a word" in it })
-        button("Reopen").performClick()
+        button("Status").performClick()
+        rule.onNode(hasText("Open") and hasClickAction()).performClick()
         settle()
         button("Priority").performClick()
         rule.onNode(hasText("Low") and hasClickAction()).performClick()
         settle()
         assertEquals(session, editor.notes.opened)
-        tap("Done")
+        button("Read note").performClick()
+        settle()
         assertTrue(fileOf("Plant cedar").let { "status: 'open'" in it && "priority: high" !in it && "Half a word and more" in it })
     }
 
@@ -2134,7 +2181,8 @@ class ScreenTest {
         assertTrue(editor.notes.draft.text.startsWith("Half a word and more"))
         assertEquals("Half a word and more".length, editor.notes.draft.selection.start)
         field().assertIsFocused()
-        tap("Done")
+        button("Read note").performClick()
+        settle()
         assertTrue("Half a word and more" in fileOf("Plant cedar"))
     }
 
@@ -2186,7 +2234,8 @@ class ScreenTest {
         assertTrue(editor.notes.draft.text.endsWith("Theirs"))
         assertFalse("# Plant cedar" in editor.notes.draft.text)
         button("Priority").assertIsEnabled()
-        tap("Done")
+        button("Read note").performClick()
+        settle()
         rule.onNodeWithText("Close task").assertIsEnabled()
     }
 
@@ -2251,12 +2300,13 @@ class ScreenTest {
         // The names stand in one line, which scrolls.
         val pill = button("Project").fetchSemanticsNode().size
         assertTrue("$pill", pill.width > pill.height)
-        for (part in listOf("Done", "Status")) {
+        for (part in listOf("Read note", "Status")) {
             rule.onNode((hasText(part) or hasContentDescription(part)) and hasClickAction()).assertIsDisplayed()
         }
         field().performTextInput("Большие буквы ")
         settle()
-        tap("Done")
+        button("Read note").performClick()
+        settle()
         rule.onNodeWithText("Большие буквы", substring = true).assertExists()
     }
 }

@@ -27,7 +27,6 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Field
 import com.ifyou.axonory.designsystem.Space
-import com.ifyou.axonory.designsystem.aboveBar
 import com.ifyou.axonory.designsystem.pathKeyboard
 import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.texts.text
@@ -66,7 +65,7 @@ internal fun PathPage(
     if (confirm) ConfirmLeave(stringResource(R.string.form_path_leave_body), { confirm = false }, actions.close)
     val focus = remember { FocusRequester() }
     LaunchedEffect(refused) { focus.requestFocus() }
-    Column(Modifier.fillMaxSize().aboveBar()) {
+    Column(Modifier.fillMaxSize()) {
         ScreenTopBar(
             stringResource(if (moving) R.string.form_move_title else R.string.form_new_note_title),
             enabled,

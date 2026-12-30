@@ -29,8 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -38,10 +36,10 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.ChoiceField
 import com.ifyou.axonory.designsystem.Field
+import com.ifyou.axonory.designsystem.Panel
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.aboveBar
 import com.ifyou.axonory.designsystem.impulse
-import com.ifyou.axonory.designsystem.path
 import com.ifyou.axonory.designsystem.pathKeyboard
 import com.ifyou.axonory.designsystem.proseKeyboard
 import com.ifyou.axonory.designsystem.reading
@@ -53,6 +51,7 @@ import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.Lasting
 import com.ifyou.axonory.ui.LocalVisualBusy
 import com.ifyou.axonory.ui.Unread
+import com.ifyou.axonory.ui.common.AdvancedToggle
 import com.ifyou.axonory.ui.common.AppIcon
 import com.ifyou.axonory.ui.common.Banner
 import com.ifyou.axonory.ui.common.BottomAction
@@ -170,7 +169,10 @@ internal fun ReviewPage(
     val edit = actions.edit
     var confirm by rememberSaveable { mutableStateOf(false) }
     var choose by remember { mutableStateOf(false) }
-    var naming by rememberSaveable { mutableStateOf(false) }
+    var advanced by rememberSaveable { mutableStateOf(review.name != null || state.flaw != null) }
+    LaunchedEffect(review.name, state.flaw) {
+        if (review.name != null || state.flaw != null) advanced = true
+    }
     fun close() {
         if (!writable) return
         if (state.filled) confirm = true else actions.leave()
@@ -264,17 +266,19 @@ internal fun ReviewPage(
                     return@Column
                 }
                 if (state.unsaved) DraftPanel(stringResource(R.string.inbox_draft_locked), conflict = false, enabled, draft)
-                Text(
-                    row.text.trimEnd(),
-                    Modifier.padding(vertical = Space.xs),
-                    style = MaterialTheme.typography.reading,
-                )
+                Panel {
+                    Text(row.text.trimEnd(), style = MaterialTheme.typography.reading)
+                }
                 Options(
                     listOf(stringResource(R.string.inbox_kind_task), stringResource(R.string.inbox_kind_note)),
                     if (task) 0 else 1,
                     enabled,
                 ) { index ->
                     edit { it.copy(kind = if (index == 0) Classification.TASK else Classification.NOTE) }
+                }
+                if (!compact && !low) project(Modifier.fillMaxWidth())
+                if (receivers.isEmpty()) {
+                    Notice(stringResource(R.string.inbox_create_project_first), Modifier)
                 }
                 Field(
                     review.title,
@@ -285,35 +289,6 @@ internal fun ReviewPage(
                     hint = if (review.title.isBlank()) stringResource(R.string.inbox_title_missing) else null,
                     keyboardOptions = proseKeyboard,
                 )
-                val flaw = state.flaw
-                if (naming || review.name != null || flaw != null) {
-                    Field(
-                        state.name,
-                        { text ->
-                            naming = true // an emptied field stays
-                            edit { it.copy(name = text.ifEmpty { null }) }
-                        },
-                        stringResource(R.string.inbox_filename_label),
-                        enabled = enabled,
-                        readOnly = !writable,
-                        hint = flaw,
-                        isError = flaw != null,
-                        keyboardOptions = pathKeyboard,
-                    )
-                } else if (review.title.isNotBlank()) {
-                    val change = stringResource(R.string.inbox_filename_change)
-                    Row(Modifier.padding(start = Space.l), Arrangement.spacedBy(Space.s), Alignment.CenterVertically) {
-                        Text(
-                            if (state.name.endsWith(".md")) state.name else state.name + ".md",
-                            Modifier.weight(1f),
-                            style = MaterialTheme.typography.path,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        TextButton({ naming = true }, Modifier.semantics { contentDescription = change }, enabled) {
-                            Text(stringResource(R.string.action_change))
-                        }
-                    }
-                }
                 if (task) {
                     Caption(stringResource(R.string.inbox_priority_label), Modifier.padding(top = Space.xs))
                     // Without a choice an entry keeps the priority that it has, so "None" would be wrong there.
@@ -326,8 +301,21 @@ internal fun ReviewPage(
                         edit { it.copy(priority = Priority.entries.getOrNull(index - 1)) }
                     }
                 }
-                if (receivers.isEmpty()) {
-                    Notice(stringResource(R.string.inbox_create_project_first), Modifier)
+                val flaw = state.flaw
+                AdvancedToggle(advanced, enabled) { advanced = !advanced }
+                if (advanced) {
+                    Field(
+                        state.name,
+                        { text ->
+                            edit { it.copy(name = text.ifEmpty { null }) }
+                        },
+                        stringResource(R.string.inbox_filename_label),
+                        enabled = enabled,
+                        readOnly = !writable,
+                        hint = flaw,
+                        isError = flaw != null,
+                        keyboardOptions = pathKeyboard,
+                    )
                 }
                 if (compact) {
                     project(Modifier.fillMaxWidth())
@@ -335,7 +323,6 @@ internal fun ReviewPage(
                 }
                 Notice(stringResource(R.string.inbox_triage_footer), Modifier)
             }
-            // The project stays in sight next to the button that sends the entry there.
             if (!compact) {
                 notice()
                 BottomAction { modifier ->
@@ -345,10 +332,7 @@ internal fun ReviewPage(
                             submit(Modifier.weight(1f))
                         }
                     } else {
-                        Column(modifier, Arrangement.spacedBy(Space.m)) {
-                            project(Modifier.fillMaxWidth())
-                            submit(Modifier.fillMaxWidth().heightIn(min = 56.dp))
-                        }
+                        submit(modifier)
                     }
                 }
             }

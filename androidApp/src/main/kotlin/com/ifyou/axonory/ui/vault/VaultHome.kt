@@ -56,7 +56,6 @@ import com.ifyou.axonory.ui.common.BarButton
 import com.ifyou.axonory.ui.common.CreateFab
 import com.ifyou.axonory.ui.common.MessageBanner
 import com.ifyou.axonory.ui.drafts.UnsavedNotice
-import com.ifyou.axonory.ui.inbox.CaptureButton
 import com.ifyou.axonory.ui.inbox.PageInboxNotices
 import com.ifyou.axonory.window.Area
 
@@ -87,14 +86,14 @@ internal fun VaultHome(
     var menu by rememberSaveable { mutableStateOf(false) }
     if (menu) VaultMenu(editor, actions) { menu = false }
     var settings by rememberSaveable { mutableStateOf(false) }
-    if (settings && appearance != null) SettingsSheet(appearance) { settings = false }
+    if (settings) SettingsSheet(editor, actions, appearance) { settings = false }
     val managed = store is WorkingBrowser
     val area = editor.session.area
     val waiting = editor.session.board?.inbox?.size ?: 0
     val reviewing = LocalListPane.current && area == Area.INBOX
     val rail = !reviewing && !beside && currentWindowAdaptiveInfoV2().windowSizeClass
         .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
-    val bar = managed && !rail && !reviewing && area != Area.FILES
+    val bar = managed && !rail && !reviewing
     Row(Modifier.fillMaxSize()) {
         if (managed && rail) AreaRail(area, waiting, enabled, editor.navigator::turn)
         val alone = !reviewing && (!beside || editor.notes.document == null)
@@ -102,17 +101,14 @@ internal fun VaultHome(
             if (!reviewing) {
                 val vaultLabel = if (store is Demo) stringResource(R.string.vault_demo) else store.label
                 Bar(
-                    leading = if (managed && area == Area.FILES) {
+                    leading = if (managed && area == Area.FILES && editor.session.folder.isNotEmpty()) {
                         { BackButton(enabled, back = editor.navigator::back) }
                     } else {
                         null
                     },
                     actions = {
                         BarButton(R.drawable.search, stringResource(R.string.search_vault_cd), enabled, onClick = editor.search::open)
-                        if (managed && area != Area.INBOX && alone) CaptureButton(enabled, editor.inbox::startThought)
-                        if (appearance != null) {
-                            BarButton(R.drawable.settings, stringResource(R.string.settings_title), enabled) { settings = true }
-                        }
+                        BarButton(R.drawable.settings, stringResource(R.string.settings_title), enabled) { settings = true }
                     },
                 ) { VaultButton(vaultLabel, enabled) { menu = true } }
             }

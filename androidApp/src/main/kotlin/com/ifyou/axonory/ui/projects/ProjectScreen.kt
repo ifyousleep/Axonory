@@ -31,7 +31,6 @@ import com.ifyou.axonory.ui.common.BarButton
 import com.ifyou.axonory.ui.common.CardMenu
 import com.ifyou.axonory.ui.common.MessageBanner
 import com.ifyou.axonory.ui.common.ScreenTopBar
-import com.ifyou.axonory.ui.inbox.CaptureButton
 import com.ifyou.axonory.ui.projectListKey
 import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.views.Backlog
@@ -77,26 +76,25 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder, project: 
     val hasShown = remember(project) { BooleanArray(1) }
     if (current != null) hasShown[0] = true
     Column(Modifier.fillMaxSize()) {
+        ScreenTopBar(
+            // The page has its name below, until it scrolls away.
+            pinned.orEmpty(),
+            enabled = enabled,
+            heading = pinned != null,
+            actions = {
+                BarButton(R.drawable.search, stringResource(R.string.search_vault_cd), enabled, onClick = editor.search::open)
+                val description = project?.let { board?.description(it) }
+                if (description != null) {
+                    CardMenu(
+                        stringResource(R.string.projects_delete_project),
+                        enabled,
+                        { navigator.reveal(description.path) },
+                    ) { if (!editor.busy) editor.trash.send(TrashIntent.Ask(description.version)) }
+                }
+            },
+            back = navigator::back,
+        )
         if (!paired) {
-            ScreenTopBar(
-                // The page has its name below, until it scrolls away.
-                pinned.orEmpty(),
-                enabled = enabled,
-                heading = pinned != null,
-                actions = {
-                    BarButton(R.drawable.search, stringResource(R.string.search_vault_cd), enabled, onClick = editor.search::open)
-                    if (project != null && editor.session.own != null) CaptureButton(enabled, editor.inbox::startThought)
-                    val description = project?.let { board?.description(it) }
-                    if (description != null) {
-                        CardMenu(
-                            stringResource(R.string.projects_delete_project),
-                            enabled,
-                            { navigator.reveal(description.path) },
-                        ) { if (!editor.busy) editor.trash.send(TrashIntent.Ask(description.version)) }
-                    }
-                },
-                back = navigator::back,
-            )
             MessageBanner(editor.message, editor.tone)
         }
         if (current != null || (!isActive && hasShown[0])) {

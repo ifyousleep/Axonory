@@ -385,13 +385,12 @@ internal fun NoteEditor(
         val savable = trouble == null && status.phase != Phase.SAVED
         val save: @Composable () -> Unit = {
             if (card != null) {
-                FilledTonalButton(
-                    card.done,
-                    enabled = enabled && status.phase != Phase.SAVING,
-                    contentPadding = PaddingValues(horizontal = Space.m, vertical = Space.xs),
-                ) {
-                    Text(stringResource(R.string.task_body_done), style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                }
+                BarButton(
+                    R.drawable.read,
+                    stringResource(R.string.editor_read_note),
+                    enabled && status.phase != Phase.SAVING,
+                    onClick = card.done,
+                )
             } else if (savable) {
                 FilledTonalButton(
                     notes::save,

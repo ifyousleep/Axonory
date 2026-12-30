@@ -3,6 +3,7 @@ package com.ifyou.axonory.ui.vault
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -11,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -19,7 +21,6 @@ import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Field
 import com.ifyou.axonory.designsystem.Panel
 import com.ifyou.axonory.designsystem.Space
-import com.ifyou.axonory.designsystem.aboveBar
 import com.ifyou.axonory.designsystem.proseKeyboard
 import com.ifyou.axonory.ui.common.BottomAction
 import com.ifyou.axonory.ui.common.ButtonText
@@ -38,7 +39,7 @@ internal fun NewVaultScreen(name: String, copy: Boolean, busy: Boolean, change: 
         else -> null
     }
     val ready = value.isNotEmpty() && problem == null && !busy
-    Column(Modifier.fillMaxSize().aboveBar()) {
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         ScreenTopBar(
             stringResource(if (copy) R.string.vault_new_copy_title else R.string.vault_new_title),
             enabled = true,
@@ -46,7 +47,7 @@ internal fun NewVaultScreen(name: String, copy: Boolean, busy: Boolean, change: 
             back = close,
         )
         Column(
-            Modifier.weight(1f).widthIn(max = 580.dp).verticalScroll(rememberScrollState())
+            Modifier.weight(1f).widthIn(max = 580.dp).fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(horizontal = Space.l, vertical = Space.s),
             Arrangement.spacedBy(Space.l),
         ) {

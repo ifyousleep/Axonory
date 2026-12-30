@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Bar
 import com.ifyou.axonory.designsystem.BlockRow
+import com.ifyou.axonory.designsystem.IconPlate
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.aboveBar
 import com.ifyou.axonory.designsystem.attention
@@ -77,6 +78,7 @@ import com.ifyou.axonory.ui.common.AppIcon
 import com.ifyou.axonory.ui.common.BackButton
 import com.ifyou.axonory.ui.common.Banner
 import com.ifyou.axonory.ui.common.BarButton
+import com.ifyou.axonory.ui.common.Chevron
 import com.ifyou.axonory.ui.common.ChoicePill
 import com.ifyou.axonory.ui.common.EmptyState
 import com.ifyou.axonory.ui.common.Picker
@@ -146,12 +148,21 @@ internal fun SearchPage(state: SearchState, notice: String?, enabled: Boolean, a
         }
         val hits = state.hits
         if (hits.isNotEmpty() || state.query.isNotEmpty() || state.hasFilters) {
-            Text(
-                searchResultCount(hits.size, state.total),
-                inset.padding(top = Space.m, bottom = Space.s).semantics { liveRegion = LiveRegionMode.Polite },
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Row(
+                inset.fillMaxWidth().padding(top = Space.m, bottom = Space.s),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.s),
+            ) {
+                Text(
+                    searchResultCount(hits.size, state.total),
+                    Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (state.hasFilters || state.query.isNotEmpty()) {
+                    TextButton(actions.clear, enabled = enabled) { Text(stringResource(R.string.search_reset)) }
+                }
+            }
         }
         if (hits.isEmpty()) {
             EmptyState(
@@ -263,7 +274,7 @@ private fun SearchFilters(state: SearchState, enabled: Boolean, actions: SearchA
         }
         return
     }
-    Column {
+    Column(Modifier.padding(vertical = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.s)) {
         PillRow { KindPills(state.filter.kind, enabled, actions) }
         PillRow { PlacePills(state, enabled, actions) }
     }
@@ -329,9 +340,6 @@ private fun PlacePills(state: SearchState, enabled: Boolean, actions: SearchActi
         if (enabled) actions.openOnly(!state.filter.openOnly)
     })
     ChoicePill(sortLabel(state.sort), false, { if (enabled) sorts = true }, trailing = R.drawable.expand)
-    if (state.hasFilters || state.query.isNotEmpty()) {
-        TextButton(actions.clear, enabled = enabled) { Text(stringResource(R.string.search_reset)) }
-    }
 }
 
 @Composable
@@ -394,17 +402,17 @@ private fun SearchHitContent(hit: SearchHit) {
                 )
             }
         }
+        Chevron()
     }
 }
 
 /** The plate or the glyph that the thing has in its own list. All of them take the room of a plate, so the names stand below each other. */
 @Composable
 private fun SearchLeadingIcon(hit: SearchHit) = Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     when (hit.kind) {
         SearchKind.PROJECT -> ProjectPlate(hit.project ?: hit.title ?: "?")
         SearchKind.TASK -> StatusGlyph(hit.status ?: TaskStatus.OPEN)
-        SearchKind.INBOX -> AppIcon(R.drawable.inbox, tint = quiet)
-        SearchKind.NOTE -> AppIcon(R.drawable.file, tint = quiet)
+        SearchKind.INBOX -> IconPlate(accent = false) { AppIcon(R.drawable.inbox) }
+        SearchKind.NOTE -> IconPlate(accent = false) { AppIcon(R.drawable.file) }
     }
 }
