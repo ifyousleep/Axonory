@@ -49,6 +49,47 @@ class DriveTransportTest {
         failure(SyncFailure.INCOMPLETE) { a.read(null, initial.objects) }
     }
 
+    private fun changedName(name: String): DriveHttp = DriveHttp { request, token, limit ->
+        if (request.url.endsWith("/changes")) {
+            val original = server.files().single()
+            val file = FakeDrive.File(original.id, name, original.bytes)
+            val change = """{"removed":false,"fileId":"${file.id}","file":${file.metadata()}}"""
+            reply("""{"changes":[$change],"newStartPageToken":"must-not-advance"}""")
+        } else {
+            server.execute(request, token, limit)
+        }
+    }
+
+    @Test fun inventoryCannotSurviveARenameOutsideTheVaultDuringCatchUp() {
+        client().send("one")
+        val reader = client(http = changedName("ax1.other.epoch.one"))
+        failure(SyncFailure.RESET) { reader.read(null, emptyList()) }
+    }
+
+    @Test fun onePhysicalFileCannotBecomeTwoLogicalObjectsDuringCatchUp() {
+        client().send("one")
+        val reader = client(http = changedName("ax1.v.epoch.two"))
+        failure(SyncFailure.RESET) { reader.read(null, emptyList()) }
+    }
+
+    @Test fun incrementalReadOnAnotherClientDetectsRenameAndCanReplayOriginalCheckpoint() {
+        client().send("one")
+        val before = client().read(null, emptyList())
+        val next = client().read(before.checkpoint, before.objects)
+        for (name in listOf("ax1.other.epoch.one", "ax1.v.epoch.two")) {
+            val reader = client(http = changedName(name))
+            failure(SyncFailure.RESET) { reader.read(next.checkpoint, before.objects) }
+        }
+        assertTrue(client().read(next.checkpoint, before.objects).objects.isEmpty())
+    }
+
+    @Test fun foreignChangeWithoutPriorMembershipRequiresInventory() {
+        val before = client().read(null, emptyList())
+        client().send("one")
+        val reader = client(http = changedName("ax1.other.epoch.one"))
+        failure(SyncFailure.RESET) { reader.read(before.checkpoint, before.objects) }
+    }
+
     @Test fun foreignAccountAndIncarnationCannotResumeOrPublish() {
         val a = client()
         a.send("one")
@@ -106,7 +147,9 @@ class DriveTransportTest {
         a.send("one")
         a.send("two")
         val before = a.read(null, emptyList())
-        failure(SyncFailure.RESET) { a.read(SyncCheckpoint(binding, "expired"), before.objects) }
+        failure(SyncFailure.RESET) { a.read(SyncCheckpoint(binding, "legacy-token"), before.objects) }
+        val expired = client(http = DriveHttp { _, _, _ -> reply("{}", 410) })
+        failure(SyncFailure.RESET) { expired.read(before.checkpoint, before.objects) }
         for ((response, reason) in listOf(
             reply("""{"files":[],"incompleteSearch":true}""") to SyncFailure.INCOMPLETE,
             reply("""{"files":[],"nextPageToken":"f/+=1"}""") to SyncFailure.INCOMPLETE,
@@ -127,7 +170,7 @@ class DriveTransportTest {
     }
 
     @Test fun emptyPageContinuesButRemovalMissingMediaOrTruncationCannotAdvance() {
-        val after = SyncCheckpoint(binding, "old")
+        val after = client().read(null, emptyList()).checkpoint
         val responses = mutableListOf(
             reply("""{"changes":[],"nextPageToken":"next"}"""),
             reply("""{"changes":[{"removed":true}],"newStartPageToken":"end"}"""),

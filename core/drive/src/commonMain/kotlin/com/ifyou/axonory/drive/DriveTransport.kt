@@ -11,6 +11,7 @@ import com.ifyou.axonory.sync.TransportException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlin.native.HiddenFromObjC
 import kotlin.random.Random
 
 private const val API = "https://www.googleapis.com/drive/v3"
@@ -20,6 +21,7 @@ private const val FILE_FIELDS = "id,name,size,trashed"
 private val opaque = Regex("[A-Za-z0-9_-]{1,128}")
 
 /** Experimental small-object transport. Names are discovery hints, never authenticated identities. */
+@HiddenFromObjC
 class DriveTransport(override val binding: SyncBinding, http: DriveHttp, authorization: DriveAuthorization, waitMillis: (Long) -> Unit) :
     SyncTransport {
     private val session = DriveSession(binding, http, authorization, waitMillis)
@@ -74,7 +76,7 @@ class DriveTransport(override val binding: SyncBinding, http: DriveHttp, authori
         if (after != null && (after.binding != binding || after.token.isBlank())) fail(SyncFailure.RESET)
         known.forEach(::validate)
         val scan = Scan()
-        val start = after?.token ?: session.send(
+        val start = after?.let(scan::resume) ?: session.send(
             DriveRequest("$API/changes/startPageToken", mapOf("fields" to "startPageToken")),
         ).json().string("startPageToken") ?: invalid()
         if (after == null) scan.inventory()
@@ -84,7 +86,7 @@ class DriveTransport(override val binding: SyncBinding, http: DriveHttp, authori
             if (found == null && after == null) fail(SyncFailure.INCOMPLETE)
             if (found != null && !found.matches(item)) fail(SyncFailure.COLLISION)
         }
-        return SyncBatch(scan.objects.values.toList(), SyncCheckpoint(binding, end))
+        return SyncBatch(scan.objects.values.toList(), scan.checkpoint(end))
     }
 
     private fun download(file: JsonObject): SyncObject {
@@ -102,11 +104,43 @@ class DriveTransport(override val binding: SyncBinding, http: DriveHttp, authori
         val objects = mutableMapOf<String, SyncObject>()
         private var remaining = 32 * 1024 * 1024
         private var downloads = 0
+        private val names = mutableMapOf<String, String>()
 
-        private fun stage(file: JsonObject, exact: String? = null) {
+        // Carry physical identities across clients and empty pages. A bare feed token cannot prove prior membership.
+        fun resume(after: SyncCheckpoint): String {
+            val state = try {
+                after.token.encodeToByteArray().json()
+            } catch (_: TransportException) {
+                fail(SyncFailure.RESET)
+            }
+            val files = state["files"] as? JsonObject ?: fail(SyncFailure.RESET)
+            for (id in files.keys) {
+                val name = files.string(id) ?: fail(SyncFailure.RESET)
+                if (!opaque.matches(id) || !name.startsWith(prefix)) fail(SyncFailure.RESET)
+                names[id] = name
+            }
+            return state.string("cursor") ?: fail(SyncFailure.RESET)
+        }
+
+        fun checkpoint(cursor: String): SyncCheckpoint {
+            val scoped = names.filterValues { it.startsWith(prefix) }
+            if (scoped.size > 512) fail(SyncFailure.LIMIT)
+            val files = JsonObject(scoped.mapValues { JsonPrimitive(it.value) })
+            val state = JsonObject(mapOf("cursor" to JsonPrimitive(cursor), "files" to files))
+            return SyncCheckpoint(binding, state.toString())
+        }
+
+        private fun stage(file: JsonObject, exact: String? = null, change: Boolean = false) {
+            val id = file.string("id") ?: invalid()
             val name = file.string("name") ?: invalid()
             if (exact != null && exact != name) invalid()
-            if (!name.startsWith(prefix)) return
+            // Check before filtering. The feed exposes only the current name, never the old one.
+            val previous = names.put(id, name)
+            if (previous != null && previous != name) fail(SyncFailure.RESET)
+            if (!name.startsWith(prefix)) {
+                if (change && previous == null) fail(SyncFailure.RESET)
+                return
+            }
             if (++downloads > 512) fail(SyncFailure.LIMIT)
             val item = download(file)
             remaining -= item.size
@@ -128,7 +162,7 @@ class DriveTransport(override val binding: SyncBinding, http: DriveHttp, authori
                 if (it.flag("removed")) fail(SyncFailure.RESET)
                 val file = it["file"] as? JsonObject ?: invalid()
                 if (file.string("id") != it.string("fileId")) invalid()
-                stage(file)
+                stage(file, change = true)
             }.string("newStartPageToken") ?: fail(SyncFailure.INCOMPLETE)
         }
 
