@@ -607,6 +607,25 @@ internal class Folders(
 
     private fun List<Node>.service() = find { it.name == VaultFolder.SERVICE }
 
+    /** A lost acknowledgment may have left an index or a recoverable index stage.
+     * Only reclaim our private staging when the same parent proves that neither exists. */
+    private fun reclaim(stage: File, id: String) {
+        if (!stage.exists()) return
+        val marker = stage.resolve("link")
+        if (marker.exists()) {
+            val previous = FolderLink.decode(marker.readText()) ?: refuse(BackupIssue.NOT_EMPTY, id)
+            if (previous.tree != tree || previous.key.substringBeforeLast('/') != root) {
+                refuse(BackupIssue.NOT_EMPTY, previous.key)
+            }
+            if (docs.children(root).any { it.key == previous.key }) {
+                val service = docs.children(previous.key).service() ?: refuse(BackupIssue.NOT_EMPTY, previous.key)
+                val present = docs.children(service.key)
+                if (present.any { it.name != VaultFolder.LOG }) refuse(BackupIssue.NOT_EMPTY, previous.key)
+            }
+        }
+        check(stage.deleteRecursively())
+    }
+
     /** Always create a separate child. Never recursively delete a provider tree that another app can edit. */
     fun restore(
         id: String,
@@ -620,7 +639,7 @@ internal class Folders(
         val link = FolderLink(tree, "$root/$name")
         if (docs.children(root).service() != null) throw Refusal(strings.folderAlreadyExists)
         reserve(link)
-        if (stage.exists()) refuse(BackupIssue.NOT_EMPTY, stage.resolve("link").takeIf { it.isFile }?.readLines()?.lastOrNull() ?: id)
+        reclaim(stage, id)
         val local = stage.resolve(id)
         check(local.mkdirs())
         var committing = false
@@ -645,7 +664,9 @@ internal class Folders(
             return link
         } catch (e: Exception) {
             if (!committing) stage.deleteRecursively()
-            throw e
+            val problem = (e as? ArchiveFailure)?.problem
+            val detail = listOfNotNull(link.key, problem?.path).joinToString(" · ")
+            refuse(problem?.issue ?: BackupIssue.NOT_WRITTEN, detail)
         }
     }
 

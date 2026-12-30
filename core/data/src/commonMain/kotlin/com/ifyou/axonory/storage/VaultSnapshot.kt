@@ -76,9 +76,10 @@ class VaultSnapshot internal constructor(
         val binary = row?.kind == "bin"
         val bytes = if (binary) Base64.decode(text) else text.encodeToByteArray(throwOnInvalidSequence = true)
         fit(bytes.size <= BackupNames.limit(path), BackupIssue.LIMIT, path)
-        if (row != null && files.visible && row.kind == "md" && row.draft !in waiting && files.digest(text) != row.hash) {
-            fit(files.get(row.draft) == null, BackupIssue.INCONSISTENT, path)
-            changed[row.id] = files.renewed(row, text)
+        val external = row?.takeIf { files.visible && it.kind == "md" && it.draft !in waiting }
+        if (external != null && files.digest(text) != external.hash) {
+            fit(files.get(external.draft) == null, BackupIssue.INCONSISTENT, path)
+            changed[external.id] = files.renewed(external, text)
         }
         return bytes
     }

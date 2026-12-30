@@ -54,8 +54,8 @@ internal class BackupJob(private val device: Vaults, private val worker: Corouti
         }
         phase(BackupPhase.RESTORING)
         val how = if (fork) RestoreAs.FORK else RestoreAs.ORIGINAL
-        val known = withContext(worker) { device.restore(backup, how, tree, ::running) }
-        ArchiveResult(R.string.backup_restored, known = known)
+        val restored = withContext(worker) { device.restore(backup, how, tree, ::running) }
+        ArchiveResult(R.string.backup_restored, restored.name, restored.known)
     }
 
     private suspend fun freeze(id: String, drafts: Boolean, spool: Scratch): FrozenBackup {

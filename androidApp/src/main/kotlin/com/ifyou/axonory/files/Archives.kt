@@ -19,7 +19,7 @@ internal class ArchiveFailure(val problem: BackupProblem) : Exception()
 internal fun refuse(issue: BackupIssue, path: String? = null): Nothing = throw ArchiveFailure(BackupProblem(issue, path))
 
 /** Unlink while open. Even process death closes the last reference. */
-internal class Scratch(home: File, private val running: () -> Boolean) :
+internal class Scratch(private val home: File, private val running: () -> Boolean) :
     BackupBuffer,
     Closeable {
     private val file = File.createTempFile("axb", null, home).let { path ->
@@ -39,6 +39,7 @@ internal class Scratch(home: File, private val running: () -> Boolean) :
     }
     override fun append(bytes: ByteArray) {
         if (!running()) refuse(BackupIssue.CANCELLED)
+        if (home.usableSpace < bytes.size) refuse(BackupIssue.NO_SPACE)
         file.seek(size)
         file.write(bytes)
     }
@@ -67,7 +68,6 @@ internal open class Archives(
                 if (count < 0) break
                 if (count == 0) refuse(BackupIssue.UNREADABLE)
                 if (target.size + count > 0xfffffffeL) refuse(BackupIssue.LIMIT)
-                if (home.usableSpace < count) refuse(BackupIssue.NO_SPACE)
                 target.append(if (count == block.size) block else block.copyOf(count))
             }
         }
@@ -75,36 +75,23 @@ internal open class Archives(
         return checked.backup ?: throw ArchiveFailure(checkNotNull(checked.problem))
     }
 
-    /** Only the primary storage provider supported by Saf. Never open a chosen existing document for writing. */
-    open fun publish(tree: Uri, source: Scratch): String {
-        val content = resolver()
-        val docs = Saf(content, tree)
+    protected open fun destination(tree: Uri, name: String): ArchiveDestination = SafDestination(resolver(), tree, name)
+
+    fun publish(tree: Uri, source: Scratch): String {
         if (externalSpace() < source.size) refuse(BackupIssue.NO_SPACE)
         val name = "Axonory-${UUID.randomUUID()}.zip"
-        val stage = docs.create(docs.root, "$name.partial", byteArrayOf())
-        val uri = DocumentsContract.buildDocumentUriUsingTree(tree, stage.key)
-        try {
-            val descriptor = checkNotNull(content.openFileDescriptor(uri, "rw"))
-            android.os.ParcelFileDescriptor.AutoCloseOutputStream(descriptor).use { stream ->
-                check(stream.channel.size() == 0L)
-                chunks(source) { stream.write(it) }
-                descriptor.fileDescriptor.sync()
+        val stage = destination(tree, name)
+        stage.write { stream -> chunks(source) { stream.write(it) } }
+        stage.read().use { stream ->
+            val input = java.io.DataInputStream(stream)
+            chunks(source) { bytes ->
+                val read = ByteArray(bytes.size)
+                input.readFully(read)
+                if (!bytes.contentEquals(read)) refuse(BackupIssue.CHECKSUM, name)
             }
-            checkNotNull(content.openInputStream(uri)).use { stream ->
-                val input = java.io.DataInputStream(stream)
-                chunks(source) { bytes ->
-                    val read = ByteArray(bytes.size)
-                    input.readFully(read)
-                    if (!bytes.contentEquals(read)) refuse(BackupIssue.CHECKSUM, stage.name)
-                }
-                check(input.read() == -1)
-            }
-            check(docs.children(docs.root).none { it.name.equals(name, true) })
-            return docs.rename(stage.key, name).name
-        } catch (e: Exception) {
-            val _ = runCatching { docs.delete(stage.key) }
-            throw e
+            check(input.read() == -1)
         }
+        return stage.publish()
     }
 
     private fun chunks(source: Scratch, consume: (ByteArray) -> Unit) {
@@ -114,5 +101,35 @@ internal open class Archives(
             consume(bytes)
             offset += bytes.size
         }
+    }
+}
+
+internal interface ArchiveDestination {
+    fun write(copy: (java.io.OutputStream) -> Unit)
+    fun read(): java.io.InputStream
+    fun publish(): String
+}
+
+/** A fresh child of the primary provider. On failure keep the .partial file because a path-based
+ * provider cannot conditionally remove only our original document. */
+private class SafDestination(private val content: ContentResolver, tree: Uri, private val name: String) : ArchiveDestination {
+    private val docs = Saf(content, tree)
+    private val stage = docs.create(docs.root, "$name.partial", byteArrayOf())
+    private val uri = DocumentsContract.buildDocumentUriUsingTree(tree, stage.key)
+
+    override fun write(copy: (java.io.OutputStream) -> Unit) {
+        val descriptor = checkNotNull(content.openFileDescriptor(uri, "rw"))
+        android.os.ParcelFileDescriptor.AutoCloseOutputStream(descriptor).use { stream ->
+            check(stream.channel.size() == 0L)
+            copy(stream)
+            descriptor.fileDescriptor.sync()
+        }
+    }
+
+    override fun read() = checkNotNull(content.openInputStream(uri))
+
+    override fun publish(): String {
+        check(docs.children(docs.root).none { it.name.equals(name, true) })
+        return docs.rename(stage.key, name).name
     }
 }

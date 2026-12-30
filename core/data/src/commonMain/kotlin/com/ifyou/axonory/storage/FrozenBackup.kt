@@ -5,7 +5,9 @@ class FrozenBackup internal constructor(private val parts: List<Part>, private v
     private fun manifest(): ByteArray {
         val body = buildString {
             append(if (drafts) BackupManifest.DRAFTS else BackupManifest.NO_DRAFTS)
-            for (part in parts) append("\n${part.digest}\t${part.size}\t${part.name}")
+            for (part in parts) {
+                append('\n').append(part.digest).append('\t').append(part.size).append('\t').append(part.name)
+            }
         }
         val text = sealed(body) { sha256(it.encodeToByteArray()) }
         return "${BackupManifest.VERSION}\n$text".encodeToByteArray()

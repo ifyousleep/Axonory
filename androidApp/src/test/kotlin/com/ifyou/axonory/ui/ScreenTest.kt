@@ -58,6 +58,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -93,9 +94,9 @@ import com.ifyou.axonory.TestAppStrings
 import com.ifyou.axonory.android.storage.PrivateFiles
 import com.ifyou.axonory.contract.ObsidianProject
 import com.ifyou.axonory.designsystem.AxonoryTheme
+import com.ifyou.axonory.files.ArchiveDestination
 import com.ifyou.axonory.files.Archives
 import com.ifyou.axonory.files.Demo
-import com.ifyou.axonory.files.Scratch
 import com.ifyou.axonory.files.SyntheticFolderAccess
 import com.ifyou.axonory.files.Vaults
 import com.ifyou.axonory.files.WorkingBrowser
@@ -185,10 +186,14 @@ class ScreenTest {
         val demo = folder.newFolder("demo").also { it.resolve("Демо.md").writeText("Проба") }
         val archives = object : Archives(home, { RuntimeEnvironment.getApplication().contentResolver }, threads.workerDispatcher) {
             override fun open(uri: Uri) = archive.inputStream()
-            override fun publish(tree: Uri, source: Scratch): String {
-                check(archive.createNewFile())
-                archive.writeBytes(source.read(0, source.size.toInt()))
-                return archive.name
+            override fun destination(tree: Uri, name: String) = object : ArchiveDestination {
+                private val stage = folder.newFile("$name.partial")
+                override fun write(copy: (java.io.OutputStream) -> Unit) = stage.outputStream().use(copy)
+                override fun read() = stage.inputStream()
+                override fun publish(): String {
+                    check(!archive.exists() && stage.renameTo(archive))
+                    return name
+                }
             }
         }
         editor = Editor(
@@ -248,11 +253,39 @@ class ScreenTest {
         assertEquals(2, editor.vaults.ids.size)
     }
 
-    @Test fun folderBackupAndForkThroughPickersPublishANewChild() {
+    @Test fun restoringAnActiveIdentityOrACorruptArchiveNeverAddsAVault() {
+        openExample()
+        backupThroughSettings()
+        settingsAction("Restore backup")
+        rule.onNode(isToggleable()).performClick()
+        picked = Uri.fromFile(archive)
+        tap("Choose archive")
+        rule.onNodeWithText("Vault ID is unavailable", substring = true).assertExists()
+        tap("Close")
+        archive.writeText("damaged")
+        settingsAction("Restore backup")
+        picked = Uri.fromFile(archive)
+        tap("Choose archive")
+        rule.onNodeWithText("Cannot read or verify", substring = true).assertExists()
+        assertEquals(1, editor.vaults.ids.size)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h1000dp")
+    fun folderBackupAndForkThroughPickersPublishANewChild() {
+        resize(1280, 900)
         val (tree, original) = access.createVault("Source", "Garden", "mint.md", "mint")
         picked = tree
         tap("Open existing")
         assertEquals(original, editor.session.own!!.identity)
+        tap("Files")
+        tap("mint")
+        if (editor.notes.page != null) {
+            rule.onNodeWithContentDescription("Edit note").performClick()
+            settle()
+        }
+        rule.onNode(hasSetTextAction()).performTextInput("fresh draft")
+        settle()
         backupThroughSettings()
         settingsAction("Restore backup")
         picked = Uri.fromFile(archive)
@@ -267,6 +300,9 @@ class ScreenTest {
         assertEquals(original, editor.session.own!!.identity)
         assertEquals(2, editor.vaults.links.size)
         val restored = parent.listFiles()!!.single()
+        val fork = editor.vaults.links.keys.single { it != original }
+        val drafts = folder.root.resolve("home/Folders/$fork").listFiles()!!.filter { it.name.endsWith(".draft") }
+        assertTrue(drafts.single().readText().contains("fresh draft"))
         assertTrue(restored.resolve(".axonory/index").isFile)
         assertEquals(folder.root.resolve("Source/Garden/mint.md").readText(), restored.resolve("mint.md").readText())
     }
