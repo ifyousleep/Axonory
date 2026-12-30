@@ -62,7 +62,7 @@ A project is recognised by a plate with its first letter. The plate has one of f
 | Done | circle with a check | quiet, the title too |
 | P0 | badge | attention, filled |
 | P1 / P2 / P3 | badge | attention / accent / raised |
-| No priority | flag | outline |
+| No priority | flag (macOS: only in a choice, a row stays empty) | outline |
 
 In a list the word stands only next to a blocked task and a task in progress. An open circle says enough about the others.
 
@@ -148,12 +148,12 @@ These rules hold for every page on Android, and a new page gets them from the sh
 | Name of a group | `Heading` | `Section` |
 | Areas of the vault | `AreaBar` (`Inbox`, `Projects`, `Files`) with the contextual main action next to it, `AreaRail` in a wide window | sidebar |
 | Project | `ProjectPlate` | `ProjectPlate` |
-| Status of a task | `StatusGlyph`, `ImpulseNode` for the one in progress | in `TaskLine` |
-| Tasks that follow each other | `axonLine` over `BlockRow` | not yet |
+| Status of a task | `StatusGlyph`, `ImpulseNode` for the one in progress | `StatusGlyph`, `Impulse` for the one in progress |
+| Tasks that follow each other | `axonLine` over `BlockRow` | `AxonLine` in `TaskLine` |
 | One of a few | `Options` (`designsystem/Controls.kt`) | segmented `Picker` |
 | A choice that opens a list | `Pill`, `ChoicePill` (`designsystem/Controls.kt`) | `Picker`, `Menu` |
 | Text for reading | `NotePage` with `MarkdownPart` | `PageText` |
-| Badge of a priority | `PriorityBadge` | in `TaskLine` |
+| Badge of a priority | `PriorityBadge` | `PriorityBadge` |
 | Draft badge | `StatusPill` | `DraftMark` |
 | State of a note in the editor | `NoteLine` | label in the bar of the note |
 | Main action | `MainButton` in a `BottomAction`, `CreateFab`, the button next to `AreaBar` | `.borderedProminent`, toolbar |
@@ -178,6 +178,10 @@ The windows, toolbars, menus, sheets and the accent of the user stay those of th
 - A choice of a status, a priority or a project shows the glyph, badge or plate in front of the word, in the menus of the system too (`Glyph`, `Choice`, `PopUp.signs`).
 - A message has three tones (`Tone`): done, attention and danger. A line of text that tells about a success gets the check of the first one.
 - Captions, hints and badges are `.role(.caption)`.
+- The two lists of a project say how much they hold, a group of done tasks has the check in front of its name, and a message about unsaved changes has the pencil.
+- The same thing has the same name in both apps, in both languages. macOS writes titles, buttons and menus in title case in English, as the system does.
+
+What differs on purpose: the accent, the selection and the ground belong to the system; the count of Inbox is its badge; a row without a priority stays empty; the priority of an open task is written out next to its badge.
 
 ## Adding a component
 
@@ -192,7 +196,7 @@ The windows, toolbars, menus, sheets and the accent of the user stay those of th
 
 Project backlog filters use status and priority choices, result count and Reset; the count includes matches in collapsed groups. Vault search has separate type/project/open-only filters and a sort choice. On a constrained window, controls should remain readable and wrap or move to another row rather than truncate individual letters. Android wide-window layouts use a rail and a list/detail pair. First launch distinguishes a persistent folder, opening an existing Axonory vault, an isolated sample and a separate imported copy. Advanced path/file-name controls remain hidden until needed.
 
-These screenshots illustrate the redesign in English with a sample vault, Android on 2026-12-30 and macOS on 2026-12-28; they are not an exhaustive catalog of the latest screens. The golden previews maintained under `androidApp/src/screenshotTestDefaultDebug/reference` are the regression snapshots. Refresh public marketing screenshots from a reviewed build on a sample vault when the visible UI changes.
+These screenshots illustrate the redesign in English with a sample vault, both on 2026-12-30; they are not an exhaustive catalog of the latest screens. The golden previews maintained under `androidApp/src/screenshotTestDefaultDebug/reference` are the regression snapshots. Refresh public marketing screenshots from a reviewed build on a sample vault when the visible UI changes.
 
 Android, light and dark: projects, backlog, card of a task, editor.
 

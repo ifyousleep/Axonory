@@ -79,7 +79,15 @@ struct PriorityBadge: View {
     private static func symbol(_ name: String, _ color: NSColor? = nil) -> NSImage {
         var look = NSImage.SymbolConfiguration(pointSize: 13, weight: .regular)
         if let color { look = look.applying(.init(paletteColors: [color])) }
-        return NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(look) ?? NSImage()
+        guard let sign = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(look) else {
+            return NSImage()
+        }
+        // A closed pop-up button leaves no room between a symbol and its word.
+        let image = drawn(NSSize(width: sign.size.width + 3, height: sign.size.height)) { area in
+            sign.draw(in: NSRect(origin: area.origin, size: sign.size))
+        }
+        image.isTemplate = color == nil
+        return image
     }
 
     private static func write(_ text: String, _ size: Double, _ color: NSColor, in area: NSRect) {

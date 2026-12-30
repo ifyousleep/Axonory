@@ -5,11 +5,13 @@ struct Notice<Actions: View>: View {
     let title: String
     var text = ""
     var tone = Tone.attention
+    /// The sign of what the message is about, when it has one of its own.
+    var symbol: String?
     @ViewBuilder let actions: Actions
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-            Image(systemName: tone.symbol).foregroundStyle(tone.color).accessibilityHidden(true)
+            Image(systemName: symbol ?? tone.symbol).foregroundStyle(tone.color).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Space.s) {
                 Text(verbatim: title).fontWeight(.semibold).foregroundStyle(tone.color)
                     .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)

@@ -88,7 +88,7 @@
 "Low" = "Low";
 "Description" = "Description";
 "Open Text" = "Open Text";
-"Open Source" = "Open Source";
+"Open Source" = "Open in Editor";
 "This description is too long to read here. The editor shows all of it." = "This description is too long to read here. The editor shows all of it.";
 "All tags" = "All tags";
 "Create Description" = "Create Description";

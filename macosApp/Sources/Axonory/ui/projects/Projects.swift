@@ -285,7 +285,7 @@ struct ProjectTabs: View {
         if let project = editor.session.place?.project.map(Exact.init) {
             if let board = editor.session.listed { ProjectProgress(board: board, name: project.text) }
             Segments(
-                label: localized("Project section"), titles: [localized("Backlog"), localized("Notes")],
+                label: localized("Project section"), titles: titles,
                 selected: editor.session.place?.opensText == true ? 1 : 0, wide: true
             ) {
                 editor.navigator.go($0 == 1 ? .notes(project) : .project(project))
@@ -308,6 +308,13 @@ struct ProjectTabs: View {
                 Spacer(minLength: 0)
             }.role(.caption).padding(.horizontal, Space.l).padding(.bottom, Space.s)
         }
+    }
+
+    /// With what each list holds, as soon as that is known.
+    private var titles: [String] {
+        let names = [localized("Backlog"), localized("Notes")]
+        guard let board = editor.session.listed else { return names }
+        return zip(names, [board.openTasks.count, Int(board.filedCount)]).map { "\($0) · \($1)" }
     }
 
     private var tag: String? { editor.session.board.flatMap { board in editor.session.tag.flatMap { board.tags.contains($0) ? $0 : nil } } }

@@ -80,7 +80,6 @@ struct Shell: View {
                 .navigationSubtitle(subtitle)
             }
         }
-        .safeAreaInset(edge: .top) { DiscoveredFilesBanner(editor: editor) }
         .navigationTitle(title)
         .frame(minWidth: 760, minHeight: 428)  // 480 with the title bar
         .background(TextFocus.Anchor(focus: text).accessibilityHidden(true))
@@ -154,24 +153,6 @@ struct Shell: View {
     }
 }
 
-private struct DiscoveredFilesBanner: View {
-    let editor: Editor
-
-    var body: some View {
-        if let offer = editor.session.offer {
-            HStack {
-                Text(verbatim: TextsKt.discoveredFiles(n: offer.count))
-                Spacer()
-                Button("Later") { editor.navigator.decideFiles(offer, add: false) }
-                Button("Add") { editor.navigator.decideFiles(offer, add: true) }
-                    .buttonStyle(.borderedProminent)
-            }
-            .padding()
-            .disabled(editor.held)
-        }
-    }
-}
-
 extension Session {
     var showsFiles: Bool { if case .folder = place?.route { true } else { false } }
 }
@@ -184,11 +165,8 @@ private struct Welcome: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.l) {
                 VStack(alignment: .leading, spacing: Space.m) {
-                    Image(systemName: "square.stack.3d.up.fill")
-                        .font(.system(size: 28, weight: .semibold))
-                        .foregroundStyle(.tint)
-                        .frame(width: 52, height: 52)
-                        .background(.tint.opacity(0.14), in: RoundedRectangle(cornerRadius: Radius.card))
+                    // The mark. An icon of macOS has a margin of its own, which would push it off the edge of the text.
+                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 64, height: 64).padding(-6)
                         .accessibilityHidden(true)
                     Text("Where to store your notes?").role(.screen).accessibilityAddTraits(.isHeader)
                     Text("Axonory uses plain Markdown files. No account required.").foregroundStyle(.secondary)

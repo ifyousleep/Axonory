@@ -110,7 +110,12 @@ struct Middle: View {
             }
         }
         // The sidebar may be hidden, this column never is.
-        .safeAreaInset(edge: .bottom, spacing: 0) { UnsavedNotes(editor: editor) }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 0) {
+                FoundFiles(editor: editor)
+                UnsavedNotes(editor: editor)
+            }
+        }
         .toolbar {
             ToolbarItemGroup {
                 if editor.session.store != nil {
@@ -342,6 +347,7 @@ struct Middle: View {
                 settings.expanded.toggle()
             } label: {
                 HStack {
+                    StatusGlyph(status: .done)
                     Text(title).font(.headline)
                     Spacer()
                     Image(systemName: settings.expanded ? "chevron.down" : "chevron.right").accessibilityHidden(true)
@@ -355,6 +361,43 @@ struct Middle: View {
         } else {
             lines
         }
+    }
+}
+
+/// Files that another program has put into the folder. They stand in a column, because a strip over the whole window
+/// would lie on top of the columns: a split view does not make room for it.
+private struct FoundFiles: View {
+    let editor: Editor
+
+    var body: some View {
+        if let offer = editor.session.offer {
+            VStack(spacing: 0) {
+                Divider()
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Space.s) {
+                        text(offer).fixedSize()
+                        Spacer(minLength: Space.s)
+                        choice(offer)
+                    }
+                    VStack(alignment: .leading, spacing: Space.s) {
+                        text(offer).fixedSize(horizontal: false, vertical: true)
+                        choice(offer)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.horizontal, Space.l).padding(.vertical, Space.s)
+            }.background(.bar)
+        }
+    }
+
+    private func text(_ offer: FileOffer) -> some View {
+        Text(verbatim: TextsKt.discoveredFiles(n: offer.count)).fontWeight(.medium)
+    }
+
+    private func choice(_ offer: FileOffer) -> some View {
+        HStack(spacing: Space.s) {
+            Button("Later") { editor.navigator.decideFiles(offer, add: false) }
+            Button("Add") { editor.navigator.decideFiles(offer, add: true) }.buttonStyle(.borderedProminent)
+        }.controlSize(.small).fixedSize().disabled(editor.held)
     }
 }
 

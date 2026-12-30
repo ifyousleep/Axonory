@@ -19,7 +19,7 @@ struct DraftNotice: View {
     let editor: Editor
 
     var body: some View {
-        Notice(title: localized("Unsaved Changes"), text: text) {
+        Notice(title: localized("Unsaved Changes"), text: text, symbol: "pencil") {
             Button("Continue Editing", action: editor.navigator.flip).buttonStyle(.borderedProminent)
             Button("Save") { editor.drafts.save(note) }
             Button("Discard Changes…") { editor.writer.afterwards { editor.drafts.ask(note) } }
