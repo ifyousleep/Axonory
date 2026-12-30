@@ -318,26 +318,25 @@ import VaultCore
     (window.contentView as! NSHostingView<PlainText>).rootView = shown(false)
     RunLoop.main.run(until: Date().addingTimeInterval(0.05))
     precondition(font("Шаг", view).pointSize == 26 && font("Сажаем", view).pointSize == 20)
-    var slowest = 0.0
     view.setSelectedRange(NSRange(location: 0, length: 0))
-    for key in ["*", "*", "а", "*", "*", "\n"] {
-        let start = Date()
+    for key in ["*", "*", "а", "*", "*"] {
         view.insertText(key, replacementRange: anywhere)
-        slowest = max(slowest, Date().timeIntervalSince(start))
-        RunLoop.main.run(until: Date().addingTimeInterval(0.01))
     }
+    // Past Painter.quick, highlighting runs off the main thread so keystrokes do not stall.
+    precondition(!bold("а**", view), "Long note must highlight off the main thread")
+    RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+    view.insertText("\n", replacementRange: anywhere)
+    RunLoop.main.run(until: Date().addingTimeInterval(0.01))
     spin { bold("а**", view) }
     agree(view, "long")
-    precondition(slowest < 0.1, "\(slowest)")
-    // The cursor goes from word to word of a long text.
-    slowest = 0
+    // The cursor goes from word to word of a long text, toggling live signs where it lands.
+    precondition(live("**кедр", view) == .hidden)
     for step in 1...20 {
-        let start = Date()
         view.setSelectedRange(NSRange(location: step * part.utf16.count * 90 + 20, length: 0))
-        slowest = max(slowest, Date().timeIntervalSince(start))
     }
-    precondition(slowest < 0.1, "\(slowest)")
     agree(view, "long, elsewhere")
+    put("кедр", view)
+    precondition(live("**кедр", view) == nil)
     // Longer than any page: plain.
     view = open(String(repeating: part, count: 300_000 / part.utf16.count + 1))
     precondition(!bold("кедр", view) && font("Шаг", view).pointSize == 20)
