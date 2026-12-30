@@ -93,7 +93,8 @@ internal fun <T> Picker(
         item(key = "/empty", contentType = "empty") { Notice(stringResource(R.string.picker_empty)) }
     }
     val count = options.size + if (create == null) 0 else 1
-    itemsIndexed(options, key = { _, option -> option.toString() }, contentType = { _, _ -> "option" }) { index, option ->
+    // The place is the key: a project may be called anything, "null" too, and the option for all of them has no name.
+    itemsIndexed(options, key = { index, _ -> index }, contentType = { _, _ -> "option" }) { index, option ->
         SheetRow(
             index,
             count,

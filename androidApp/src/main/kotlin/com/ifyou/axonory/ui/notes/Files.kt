@@ -68,6 +68,9 @@ internal class FolderState(
 @Immutable
 internal class FolderActions(val browse: (folder: String) -> Unit = {}, val open: (Item) -> Unit = {}, val sample: () -> Unit = {})
 
+/** A folder may be called like a part of the page, so its row has a key that no part has. */
+internal fun fileKey(name: String) = "/file/$name"
+
 /** The title and the folder come before the files. */
 internal const val BEFORE_FILES = 2
 
@@ -103,7 +106,7 @@ internal fun LazyListScope.files(state: FolderState, enabled: Boolean, focus: Fo
     }
     itemsIndexed(
         rows,
-        key = { _, row -> "/" + row.item.name },
+        key = { _, row -> fileKey(row.item.name) },
         contentType = { _, row -> if (row.item.directory) "folder" else "file" },
     ) { index, row ->
         val open = state.open == Paths.child(folder, row.item.name)

@@ -95,7 +95,9 @@ internal fun VaultMenu(editor: Editor, actions: VaultActions, close: () -> Unit)
         if (own.isNotEmpty() && vaults.isNotEmpty()) {
             item(key = "/vaults", contentType = "heading") { Heading(stringResource(R.string.vault_heading_vaults)) }
         }
-        itemsIndexed(vaults, key = { _, vault -> vault.id }, contentType = { _, _ -> "vault" }) { index, vault ->
+        itemsIndexed(vaults, key = { _, vault ->
+            (if (vault.linked) "folder " else "private ") + vault.id
+        }, contentType = { _, _ -> "vault" }) { index, vault ->
             val active = vault.id == open
             SheetRow(
                 index,

@@ -54,6 +54,7 @@ import com.ifyou.axonory.ui.inbox.rememberInboxItems
 import com.ifyou.axonory.ui.notes.BEFORE_FILES
 import com.ifyou.axonory.ui.notes.FolderActions
 import com.ifyou.axonory.ui.notes.FolderState
+import com.ifyou.axonory.ui.notes.fileKey
 import com.ifyou.axonory.ui.notes.files
 import com.ifyou.axonory.ui.projects.projects
 import com.ifyou.axonory.ui.projects.rememberProjectGroups
@@ -183,7 +184,7 @@ private fun AreaPage(area: Area, summary: String?, list: LazyListState, content:
 internal fun FolderPage(state: FolderState, enabled: Boolean, actions: FolderActions) {
     val list = rememberLazyListState()
     val focus = remember { FocusRequester() }
-    ReturnFocus(state.back, list, focus, { name -> "/$name" }) { name ->
+    ReturnFocus(state.back, list, focus, ::fileKey) { name ->
         state.rows.indexOfFirst { it.item.name == name }.takeIf { it >= 0 }?.plus(BEFORE_FILES)
     }
     AreaPage(Area.FILES, null, list) { files(state, enabled, focus, actions) }
@@ -207,7 +208,7 @@ private fun LazyListScope.problems(board: Backlog, enabled: Boolean, open: (Stri
     }
     itemsIndexed(
         board.problems,
-        key = { _, row -> row.path },
+        key = { _, row -> "/problem/${row.path}" },
         contentType = { _, _ -> "problem" },
     ) { index, row ->
         BlockRow(

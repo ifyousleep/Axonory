@@ -9,8 +9,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -92,9 +92,9 @@ internal fun TaskProperties(
             saving = pending?.status != null && !slim,
             enabled = editable,
             onClick = { field = Field.STATUS },
-        ) {
-            StatusGlyph(status, Modifier.size(20.dp), editable)
-        }
+            // In one line the button in front of it has the glyph.
+            sign = if (slim) null else ({ StatusGlyph(status, Modifier.size(20.dp), editable) }),
+        )
         CardPill(
             label = stringResource(R.string.task_priority_label),
             text = priority?.token ?: stringResource(R.string.task_priority_unset),
@@ -115,12 +115,12 @@ internal fun TaskProperties(
     if (slim) {
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                // The first button is smaller than its target.
-                .padding(start = Space.m, end = Space.l, top = Space.xs, bottom = Space.xs),
+                // The glyph is smaller than its target and stands on the edge of the text.
+                .padding(start = Space.xs, end = Space.l, top = Space.xs, bottom = Space.xs),
             Arrangement.spacedBy(Space.s),
             Alignment.CenterVertically,
         ) {
-            EndPill(status, pending?.status != null, editable) { actions.status(note, it) }
+            EndButton(status, pending?.status != null, editable) { actions.status(note, it) }
             pills()
         }
     } else {
@@ -128,13 +128,16 @@ internal fun TaskProperties(
     }
 }
 
-/** Ends the task or takes it up again. The words are those of the large button below a card. */
+/**
+ * Ends the task or takes it up again, with the glyph that does it in a backlog. It has no plate and no check,
+ * so it does not look like the button above, which only ends the editing. The words are those of the large button below a card.
+ */
 @Composable
-private fun EndPill(status: TaskStatus, saving: Boolean, enabled: Boolean, set: (TaskStatus) -> Unit) {
+private fun EndButton(status: TaskStatus, saving: Boolean, enabled: Boolean, set: (TaskStatus) -> Unit) {
     val done = status == TaskStatus.DONE
     val spoken = stringResource(if (done) R.string.task_reopen else R.string.task_close)
     val state = stringResource(R.string.task_saving)
-    FilledTonalIconButton(
+    IconButton(
         { set(if (done) TaskStatus.OPEN else TaskStatus.DONE) },
         Modifier.semantics {
             contentDescription = spoken
@@ -145,7 +148,7 @@ private fun EndPill(status: TaskStatus, saving: Boolean, enabled: Boolean, set: 
         if (saving) {
             CircularProgressIndicator(Modifier.size(18.dp), LocalContentColor.current, 2.dp)
         } else {
-            Icon(painterResource(if (done) R.drawable.circle else R.drawable.check), null, Modifier.size(20.dp))
+            StatusGlyph(status, enabled = enabled)
         }
     }
 }
@@ -160,7 +163,7 @@ private fun CardPill(
     onClick: () -> Unit,
     urgent: Boolean = false,
     spokenValue: String? = null,
-    sign: @Composable () -> Unit,
+    sign: (@Composable () -> Unit)?,
 ) {
     val spoken = stringResource(R.string.task_saving)
     val state = listOfNotNull(spokenValue, spoken.takeIf { saving }).joinToString(", ")
@@ -175,7 +178,7 @@ private fun CardPill(
         if (urgent) MaterialTheme.attention.container else MaterialTheme.colorScheme.surfaceContainerLow,
         if (urgent) MaterialTheme.attention.onContainer else MaterialTheme.colorScheme.onSurface,
         weight = FontWeight.SemiBold,
-        leading = { if (saving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else sign() },
+        leading = if (saving) ({ CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) }) else sign,
         trailing = R.drawable.expand,
     )
 }

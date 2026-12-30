@@ -116,6 +116,7 @@ These rules hold for every page on Android, and a new page gets them from the sh
 - Only one main action is on a page. It is 56 high under a form (`BottomAction`) and 64 as a floating button.
 - A sheet, a menu and a question lie over a page (`MaterialTheme.overlay`). In the light they have the ground and the cards of a page. In the dark a shadow is not seen, so everything there is one step lighter.
 - A sheet is a small page: a wide name and one block of rows (`Sheet`, `SheetRow`). A choice shows the sign that it has elsewhere: the glyph of a status, the badge of a priority, the plate of a project. The chosen row has the selection colour and a check.
+- The glyph of a status is what closes a task and takes it up again, in a backlog and above the text that is edited. A plain check on a plate would look like the button that ends the editing.
 - Every row of a menu has a sign (`MenuScope.entry`). Every question is a `Question`: what it does stands on the right, and it is red when something is deleted.
 - The path of a new file is asked for only under "Advanced".
 

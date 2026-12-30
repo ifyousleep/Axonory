@@ -37,6 +37,7 @@
 - The editor saves its text when you leave it for another note, card, list or vault. A conflict, a refused write or unfinished properties leave the text as an unsaved change. Quitting the app keeps a draft.
 - Discarding changes keeps a copy on disk until the file has been compared again. An external edit, a full disk or a crash in between no longer loses the text.
 - Android: fixed a crash when a task moves to another project.
+- Android: fixed a crash of Files when a folder at the root is called `title` or `end`.
 - Android: a page is opaque and follows the finger during the predictive back gesture, and keeps its content until it has left the screen.
 - Android: the pages are compared with reference pictures in both themes and in large letters.
 - Moved `InboxStore` to `:feature:inbox`. The core no longer depends on a feature.
