@@ -6,10 +6,9 @@ import com.ifyou.axonory.window.PAGE_LIMIT
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.measureTime
 
 /** The selection stands between two bars. One bar is the cursor. */
 class MarkdownEditTest {
@@ -196,11 +195,9 @@ class MarkdownEditTest {
         assertTrue(changed > 10_000, "$changed")
     }
 
-    @Test fun wholeTextTakesNoLongerThanItsLines() {
+    @Test fun wholeTextScalesLinearly() {
         for (end in listOf("\n", " ")) {
-            val source = "- **кедр** и сосна, `код` [[Лес]]$end".repeat(4_000)
-            val elapsed = (1..3).minOf { measureTime { markdownToggle(source, STRONG, 0, source.length) } }
-            assertTrue(elapsed < 2.seconds, "$elapsed")
+            assertLinear("- **кедр** и сосна, `код` [[Лес]]$end", 128 * 1024) { assertNotNull(markdownToggle(it, STRONG, 0, it.length)) }
         }
     }
 
