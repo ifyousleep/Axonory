@@ -22,6 +22,8 @@ private let erased = ".deleted"
 /// The vaults on this Mac: private ones, folders of the user and the demo.
 /// The only place that makes, opens and removes them. Everything but the last choice runs on the vault queue.
 enum VaultFiles {
+    static func session() -> VaultSession { VaultSession(locks: DeviceLocks(home: support)) }
+
     private static func support() throws -> URL {
         try FileManager.default.url(
             for: .applicationSupportDirectory, in: .userDomainMask,
@@ -65,7 +67,7 @@ enum VaultFiles {
     }
 
     /// Nil means that no vault has been chosen on this Mac yet.
-    static func connect(_ selection: Selection, from old: Browser?) throws -> Connection? {
+    static func connect(_ selection: Selection, from old: Browser?, owner: VaultSession) throws -> Connection? {
         let roots = try privateRoots()
         let drafts = try plainDrafts()
         let locals = try folderDrafts()
@@ -81,10 +83,13 @@ enum VaultFiles {
         case .create(let url, let copy):
             let source = copy ? (old as? WorkingBrowser)?.vault : nil
             guard !copy || source != nil else { throw CocoaError(.fileReadUnknown) }
-            let (vault, folder, report) = try FolderFiles.create(at: url, drafts: locals, from: source)
+            let (vault, folder, report) = try FolderFiles.create(at: url, drafts: locals, from: source, owner: owner)
             return attach(vault, folder, report)
         case .open(let url):
             let (vault, folder) = try FolderFiles.open(url, drafts: locals)
+            guard !fs.fileExists(atPath: roots.appendingPathComponent(vault.identity).path) else {
+                throw Refusal(text: localized("Could not lock this vault. Close it in other windows and try again."))
+            }
             // Two folders with one identity would share drafts and revisions.
             if let known = links[vault.identity]?.url, !FolderFiles.same(known, folder),
                 let (twin, _) = try? FolderFiles.open(known, drafts: locals), twin.identity == vault.identity
@@ -94,6 +99,8 @@ enum VaultFiles {
                         "This is a copy of an already connected vault: %@. The copy was not opened or modified.",
                         (known.path as NSString).abbreviatingWithTildeInPath))
             }
+            try owner.reserve(vault.identity, folder)
+            owner.bind(vault: vault)
             return attach(vault, folder, "")
         case .restore:
             guard let last else { return nil }
@@ -110,6 +117,8 @@ enum VaultFiles {
             guard vault.identity == key else {
                 throw Refusal(text: localized("A different vault is now at %@. Reopen the intended folder.", link.shown))
             }
+            try owner.reserve(vault.identity, folder)
+            owner.bind(vault: vault)
             return attach(vault, folder, "")
         }
         guard UUID(uuidString: key)?.uuidString.lowercased() == key else { throw CocoaError(.fileReadUnknown) }
@@ -124,12 +133,16 @@ enum VaultFiles {
             source = Example.shared
             sourceName = nil
         default:
+            try owner.reserve(key, root)
             let vault = try WorkingVault(files: PrivateFiles(root))
+            owner.bind(vault: vault)
             return Connection(key: key, browser: WorkingBrowser(vault, privateRoot: root), report: "")
         }
         try fs.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         do {
+            try owner.reserve(key, root)
             let vault = try WorkingVault(files: PrivateFiles(root))
+            owner.bind(vault: vault)
             let report = try vault.initialize(source: source).checked().report
             rememberOrigin(key, folder: sourceName)
             return Connection(key: key, browser: WorkingBrowser(vault, privateRoot: root), report: report)
@@ -154,12 +167,31 @@ enum VaultFiles {
         return try browser.vault.exportTo(target: target).checked().report
     }
 
+    /// Inspection may settle a pending intent. Acquire again at confirmation, since the prompt holds no lock.
+    static func exclusive<T>(_ owner: VaultSession, _ id: String, _ link: FolderLink?, _ work: () throws -> T) throws -> T {
+        if owner.owns(id: id) { return try work() }
+        if link == nil {
+            try owner.reserve(id, privateRoots().appendingPathComponent(id))
+        } else if !owner.prepare(id: id, root: "disconnect/" + id) {
+            throw Refusal(text: localized("Could not lock this vault. Close it in other windows and try again."))
+        }
+        defer { owner.cancel() }
+        return try work()
+    }
+
     /// What the user loses with a vault, for the question before it.
-    static func loss(_ id: String, name: String, link: FolderLink?, open: Bool) throws -> VaultLoss {
+    static func loss(_ owner: VaultSession, _ id: String, name: String, link: FolderLink?, open: Bool) throws -> VaultLoss {
         let local = try folderDrafts().appendingPathComponent(id)
         let drafts = ((try? FileManager.default.contentsOfDirectory(atPath: local.path)) ?? []).filter { $0.hasSuffix(".draft") }
         let root = try privateRoots().appendingPathComponent(id)
-        let contents = link == nil ? (try? PrivateFiles(root)).flatMap { WorkingVault(files: $0).contents() } : nil
+        let contents: Contents?
+        if link != nil {
+            contents = nil
+        } else if owner.owns(id: id) {
+            contents = owner.contents()
+        } else {
+            contents = (try? PrivateFiles(root)).flatMap { WorkingVault(files: $0).contents() }
+        }
         return VaultLoss(id: id, name: name, link: link, contents: contents, drafts: drafts.count, open: open)
     }
 

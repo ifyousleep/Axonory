@@ -154,6 +154,7 @@ class VaultsDurabilityTest {
     private var dataStoreScope: CoroutineScope? = null
     private lateinit var faultyDataStore: FaultyDataStore
     private lateinit var editor: Editor
+    private lateinit var device: Vaults
 
     @Before fun setUp() {
         diskRoot = folder.newFolder("synthetic_disk").canonicalFile
@@ -167,10 +168,16 @@ class VaultsDurabilityTest {
     }
 
     @After fun tearDown() {
+        editor.close()
+        threads.settle()
         dataStoreScope?.let { scope -> runBlocking { scope.coroutineContext[Job]?.cancelAndJoin() } }
     }
 
     private fun startSession(readFailure: Throwable? = null, writeFailure: Throwable? = null) {
+        if (::editor.isInitialized) {
+            editor.close()
+            threads.settle()
+        }
         // Simulate immediate termination of the previous DataStore scope with zero delay.
         dataStoreScope?.let { scope -> runBlocking { scope.coroutineContext[Job]?.cancelAndJoin() } }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
@@ -180,7 +187,7 @@ class VaultsDurabilityTest {
             this.writeFailure = writeFailure
         }
         val prefs = DataStoreVaultPreferences(faultyDataStore, scope)
-        val vaults = Vaults(
+        device = Vaults(
             prefs = prefs,
             home = home,
             resolver = { error("SAF ContentResolver should not be used in synthetic test") },
@@ -188,7 +195,7 @@ class VaultsDurabilityTest {
             strings = TestAppStrings,
             demo = { Demo(demoDir, it) },
         )
-        editor = Editor(threads.scope, threads.workerDispatcher, vaults, null, threads.workerScope, TestAppStrings)
+        editor = Editor(threads.scope, threads.workerDispatcher, device, null, threads.workerScope, TestAppStrings)
         threads.settle()
     }
 
@@ -201,6 +208,31 @@ class VaultsDurabilityTest {
     private fun readNoteFromActive(noteName: String): String {
         val result = editor.session.storage!!.notes.read(noteName)
         return checkNotNull(result.document).initial
+    }
+
+    @Test fun safHandoffWaitsForTheLastQueuedDraftEvenWhenTheWindowCloses() {
+        val (tree, id) = folderAccess.createVault("Docs", "Garden", "note.md", "old")
+        did { vaults.openIn(tree) }
+        val other = Threads()
+        val second = Editor(other.scope, other.workerDispatcher, device, null, other.workerScope, TestAppStrings)
+        other.settle()
+        assertNull(second.session.storage)
+        assertEquals(TestAppStrings.vaultBusy, second.message)
+        did { inbox.startThought() }
+        editor.inbox.type("pending")
+        editor.close()
+        second.vaults.openIn(tree)
+        other.settle()
+        assertNull(second.session.storage)
+        assertTrue(tree in folderAccess.persistedTrees)
+        threads.settle()
+        second.vaults.open(id)
+        other.settle()
+        assertEquals(id, second.session.storage?.key)
+        assertEquals("pending", second.inbox.thought?.text)
+        assertEquals("old", second.session.storage!!.notes.read("note.md").document!!.initial)
+        editor = second
+        threads = other
     }
 
     @Test fun firstEntryAndProjectRemainInTheFolderAcrossSampleRestartAndFreshInstall() {

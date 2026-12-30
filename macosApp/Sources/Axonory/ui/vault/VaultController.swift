@@ -4,6 +4,7 @@ import VaultCore
 /// The choice of a vault. The files themselves are the business of VaultFiles.
 @MainActor
 @Observable final class VaultController {
+    private let owner = VaultFiles.session()
     private let session: Session
     private let notes: NoteController
     private let inbox: InboxController
@@ -39,6 +40,7 @@ import VaultCore
 
     /// The way into the chosen vault.
     private final class VaultDoor: @preconcurrency Door {
+        private let owner: VaultSession
         private let vaults: VaultController
         private let desk: WindowDesk
         private let selection: Selection, old: Browser?
@@ -47,6 +49,7 @@ import VaultCore
         private var next: Connection?
 
         @MainActor init(_ vaults: VaultController, _ selection: Selection, from old: Browser?) {
+            owner = vaults.owner
             desk = vaults.session.desk
             (self.vaults, self.selection, self.old) = (vaults, selection, old)
         }
@@ -55,7 +58,7 @@ import VaultCore
             do {
                 let first = try VaultFiles.ids()
                 lock.withLock { known = first }
-                let connected = try VaultFiles.connect(selection, from: old)
+                let connected = try VaultFiles.connect(selection, from: old, owner: owner)
                 let after = try VaultFiles.ids()
                 lock.withLock {
                     next = connected
@@ -88,6 +91,7 @@ import VaultCore
             let (known, next) = lock.withLock { (self.known, self.next) }
             vaults.know(known ?? [])
             guard let next else { return }
+            vaults.writer.ownership(owner.accept)
             let greeting = arrived(for: next)
             vaults.inbox.entered()
             let writer = vaults.writer
@@ -101,7 +105,9 @@ import VaultCore
         }
 
         @MainActor func failed() {
+            vaults.writer.ownership(owner.cancel)
             vaults.know(lock.withLock { known })
+            if desk.trouble is Refusal { return }
             if case .restore = selection, vaults.writer.message.isEmpty || vaults.links[VaultFiles.last ?? ""] == nil {
                 vaults.writer.message = localized("Could not open the last vault. Choose another one.")
             }
@@ -119,7 +125,10 @@ import VaultCore
         let open = id == session.vault
         let name = name(id)
         // The draft of the open note is written before anything is counted.
-        writer.transition({ try VaultFiles.loss(id, name: name, link: link, open: open) }, apply: { self.loss = $0 })
+        writer.transition(
+            { [owner] in
+                try VaultFiles.exclusive(owner, id, link) { try VaultFiles.loss(owner, id, name: name, link: link, open: open) }
+            }, apply: { self.loss = $0 })
     }
 
     func remove(_ loss: VaultLoss) {
@@ -130,7 +139,7 @@ import VaultCore
 
     private func erase(_ loss: VaultLoss) {
         writer.transition(
-            { try VaultFiles.remove(loss) },
+            { [owner] in try VaultFiles.exclusive(owner, loss.id, loss.link) { try VaultFiles.remove(loss) } },
             apply: { [self] found in
                 VaultFiles.forget(loss)
                 know(found)
@@ -142,10 +151,13 @@ import VaultCore
         )
     }
 
+    func close() { writer.ownership(owner.close) }
+
     private func leave() {
         inbox.giveUp()
         leave(for: nil)
         session.send(WindowIntentLeave.shared)
+        writer.ownership(owner.accept)
         inbox.entered()
         writer.parted = true
     }

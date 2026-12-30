@@ -50,6 +50,7 @@ import VaultCore
 
     // The app and everything it kept privately are gone. The folder opens as the same vault.
     @MainActor func reset() throws {
+        stopEditor()
         try disk.removeItem(at: app)
         UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier!)
     }

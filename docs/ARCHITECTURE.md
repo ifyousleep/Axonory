@@ -89,7 +89,7 @@ Screen ──► Controller ──► Intent ──► Steps ──► Queue (dr
 ### Key Guarantees
 
 - **Vault isolation:** Stores for forms, prompts, and inbox triage inherit `VaultSteps` and clear state when switching or closing a vault (only if the new vault opens cleanly).
-- **Single writer queue:** All disk writes run sequentially through each platform's `Writer` (`Queue`/`Desk`), checkpointing the open note's draft before executing mutations or transitions.
+- **Vault ownership** — A managed vault admits one serial `Writer` through [VaultSession](adr/0007-vault-owner.md). Both its UUID and physical root are reserved. A competing window is refused. The owner checkpoints the open draft before mutations or transitions through `Queue` and `Desk`.
 - **Saving on the way out:** A step that takes the open text away (`Go`, `Enter`, a new record) runs `Leaving` after the checkpoint and before it reads the next place. `Document.finished` decides what may be saved without a question: no known conflict, and no property that has lost its meaning in this edit. Whatever is not saved stays as a draft and the step goes on. If the step fails after the save, the editor continues with the saved revision. Steps that keep the note open, the end of the process and plain files only write a draft.
 - **Discarding keeps a copy:** `RowFiles.giveUp` moves the draft to `<id>.spare.draft`, compares the file again and only then removes the copy. While the spare copy is the only one, it is read as the draft, so a refused write or a crash brings the text back.
 - **Explicit confirmation:** Destructive actions like `TrashIntent.Purge` only act on the item currently held in an active confirmation prompt.

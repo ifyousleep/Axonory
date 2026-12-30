@@ -57,6 +57,7 @@ internal interface AppStringResolver {
     fun vaultDisconnected(path: String): String
     fun vaultOpened(path: String): String
     val vaultLastOpenFailed: String
+    val vaultBusy: String
     val vaultOpenFailed: String
     val vaultEnterFailed: String
 
@@ -131,6 +132,7 @@ internal class ResourceAppStrings(private val context: Context) : AppStringResol
     override fun vaultDisconnected(path: String) = context.getString(R.string.vault_disconnected, path)
     override fun vaultOpened(path: String) = context.getString(R.string.vault_opened, path)
     override val vaultLastOpenFailed get() = context.getString(R.string.vault_last_open_failed)
+    override val vaultBusy get() = context.getString(R.string.vault_busy)
     override val vaultOpenFailed get() = context.getString(R.string.vault_open_failed)
     override val vaultEnterFailed get() = context.getString(R.string.vault_enter_failed)
 

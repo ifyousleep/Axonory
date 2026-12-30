@@ -51,6 +51,7 @@ internal object TestAppStrings : AppStringResolver {
     override fun vaultDisconnected(path: String) = """Vault disconnected. Files remain in "$path"."""
     override fun vaultOpened(path: String) = "Vault opened: $path."
     override val vaultLastOpenFailed = "Could not open the last vault. Choose another one."
+    override val vaultBusy = "Vault in use."
     override val vaultOpenFailed = "Could not open vault."
     override val vaultEnterFailed = "Vault not opened. Check folder access and free space."
 

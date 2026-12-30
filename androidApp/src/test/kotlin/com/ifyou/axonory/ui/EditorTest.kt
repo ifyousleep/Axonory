@@ -30,6 +30,7 @@ import com.ifyou.axonory.window.Place
 import com.ifyou.axonory.window.Route
 import com.ifyou.axonory.window.WindowIntent
 import com.ifyou.axonory.workflow.Classification
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -61,6 +62,11 @@ class EditorTest {
     private lateinit var vaults: Vaults
     private lateinit var editor: Editor
 
+    @After fun releaseVault() {
+        editor.close()
+        threads.settle()
+    }
+
     @Before fun init() {
         home = folder.newFolder("home").canonicalFile
         val demo = folder.newFolder("demo").also { it.resolve("Демо.md").writeText("Проба") }
@@ -77,8 +83,28 @@ class EditorTest {
 
     /** The process ends. Only the files and the saved place are left. */
     private fun restart() {
-        editor = start(editor.vaults.place)
+        val saved = editor.vaults.place
+        editor.close()
+        editor = start(saved)
     }
+
+    @Test fun secondWindowCannotOpenOrRemoveAnOwnedVault() {
+        val first = id
+        val other = start()
+        assertNull(other.session.storage)
+        assertEquals(TestAppStrings.vaultBusy, other.message)
+        other.vaults.askRemoval(first)
+        threads.settle()
+        assertNull(other.vaults.loss)
+        assertEquals(first, id)
+        editor.close()
+        other.vaults.open(first)
+        threads.settle()
+        assertEquals(first, other.session.storage?.key)
+        editor = other
+        threads.settle()
+    }
+
     private fun did(action: Editor.() -> Unit) {
         editor.action()
         threads.settle()
@@ -194,6 +220,7 @@ class EditorTest {
         assertEquals(601, editor.session.board!!.let { it.taskCount + it.noteCount + it.projectNotes.size })
 
         // The next start shows the lists before it looks at the files.
+        editor.close()
         editor = Editor(threads.scope, threads.workerDispatcher, vaults, null, threads.workerScope, TestAppStrings)
         threads.work()
         threads.show()
@@ -264,6 +291,7 @@ class EditorTest {
 
         // The process ends again before the vault is open.
         val place = editor.vaults.place
+        editor.close()
         editor = Editor(threads.scope, threads.workerDispatcher, vaults, place, threads.workerScope, TestAppStrings)
         assertEquals(place, editor.vaults.place)
         threads.settle()
@@ -1108,7 +1136,7 @@ class EditorTest {
         editor.inbox.type("незаписанная мысль 🌱")
         // Simulate process death right after typing has been queued on the worker.
         threads.work()
-        editor = start(editor.vaults.place)
+        restart()
         assertEquals("незаписанная мысль 🌱", editor.inbox.thought?.text)
         assertEquals("незаписанная мысль 🌱", editor.inbox.input.text.toString())
 
@@ -1127,7 +1155,7 @@ class EditorTest {
         }
         editor.inbox.syncInput()
         threads.work()
-        editor = start(editor.vaults.place)
+        restart()
         assertEquals("быстрый ввод до Home", editor.inbox.thought?.text)
         assertEquals("быстрый ввод до Home", editor.inbox.input.text.toString())
         did { inbox.drop() }

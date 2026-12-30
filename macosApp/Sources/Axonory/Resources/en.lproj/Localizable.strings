@@ -380,3 +380,4 @@
 
 "Add" = "Add";
 "Later" = "Later";
+"Could not lock this vault. Close it in other windows and try again." = "Could not lock this vault. Close it in other windows and try again.";

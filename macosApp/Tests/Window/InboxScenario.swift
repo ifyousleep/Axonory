@@ -156,7 +156,6 @@ import VaultCore
     rest(editor)
 
     // The record changed after it was shown: nothing is written, the fields stay, the next attempt works.
-    core = (editor.session.store as! WorkingBrowser).vault
     let row = editor.session.board!.inbox[0].expected
     _ = try core.rename(version: row, path: "Дом/мысль.md").checked()
     editor.inbox.triage(queue[1])

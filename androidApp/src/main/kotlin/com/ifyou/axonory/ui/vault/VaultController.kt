@@ -136,12 +136,16 @@ internal class VaultController(
             list()
             val opened = arrival?.greeting?.let { text -> lists?.board?.let { "$text ${it.summary}" } ?: text }
             if (arrival == null) return
+            writer.afterWrites(device.owner::accept)
             // Whatever was left out or went wrong is told first, and then the whole message asks for attention.
             val warned = joined(report, writer.message)
             if (warned.isEmpty()) writer.report(opened.orEmpty()) else writer.message = joined(warned, opened.orEmpty())
         }
 
-        override fun failed() = list()
+        override fun failed() {
+            writer.afterWrites(device.owner::cancel)
+            list()
+        }
 
         private fun list() {
             known?.let {
@@ -208,8 +212,11 @@ internal class VaultController(
         }
     }
 
+    fun close() = writer.afterWrites(device.owner::close)
+
     private fun leave() {
         session.send(WindowIntent.Leave)
+        writer.afterWrites(device.owner::accept)
     }
 
     init {

@@ -601,7 +601,7 @@ internal class Folders(
     private fun List<Node>.service() = find { it.name == VaultFolder.SERVICE }
 
     /** The vault gets a folder of its own, so the notes never mix with what is already there. */
-    fun create(name: String, from: WorkingVault? = null): Opened {
+    fun create(name: String, from: WorkingVault? = null, reserve: (String, FolderLink) -> Unit = { _, _ -> }): Opened {
         if (!FolderNames.valid(name) || name.encodeToByteArray().size > 120) throw Refusal(strings.folderBadName)
         val here = docs.children(root)
         if (here.service() != null) throw Refusal(strings.folderAlreadyExists)
@@ -614,6 +614,8 @@ internal class Folders(
         val made = if (taken != null || (here.isEmpty() && own.key() == name.key())) null else docs.create(root, name, null)
         val key = made?.key ?: taken?.key ?: root
         val id = java.util.UUID.randomUUID().toString()
+        reserve(id, FolderLink(tree, key))
+        check(docs.children(key).isEmpty())
         try {
             if (made != null && made.name != name) throw Refusal(strings.folderBadName)
             docs.create(key, VaultFolder.SERVICE, null)

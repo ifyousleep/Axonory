@@ -369,6 +369,7 @@
     <string name="vault_disconnected">Хранилище отключено. Файлы остались в «%1$s».</string>
     <string name="vault_opened">Хранилище открыто: %1$s.</string>
     <string name="vault_last_open_failed">Не удалось открыть последнее хранилище. Выберите другое.</string>
+    <string name="vault_busy">Не удалось заблокировать хранилище. Закройте его в других окнах и повторите попытку.</string>
     <string name="vault_open_failed">Не удалось открыть хранилище.</string>
     <string name="vault_enter_failed">Хранилище не открыто. Проверьте доступ к папке и свободное место.</string>
 

@@ -380,3 +380,4 @@
 
 "Add" = "Добавить";
 "Later" = "Позже";
+"Could not lock this vault. Close it in other windows and try again." = "Не удалось заблокировать хранилище. Закройте его в других окнах и повторите попытку.";

@@ -11,6 +11,7 @@ import com.ifyou.axonory.notes.Contents
 import com.ifyou.axonory.sample.Example
 import com.ifyou.axonory.storage.ImportSource
 import com.ifyou.axonory.storage.VaultFolder
+import com.ifyou.axonory.storage.VaultSession
 import com.ifyou.axonory.storage.WorkingVault
 import com.ifyou.axonory.texts.VaultNames
 import com.ifyou.axonory.texts.report
@@ -92,6 +93,21 @@ internal class Vaults(
     /** A vault that has just been made or found, with what the user should know about it. */
     class Entered(val browser: Browser, val report: String = "", val remembered: Boolean = false)
 
+    fun forWriter() = Vaults(prefs, home, resolver, example, folderAccess, strings, demo)
+
+    val owner = VaultSession(DeviceLocks(home.resolve("Locks")))
+
+    private fun reserve(id: String, path: String) {
+        if (!owner.prepare(id, path)) throw Refusal(strings.vaultBusy)
+    }
+
+    private fun FolderLink.physical() = "saf:${tree.toUri().authority}:$key"
+
+    private fun privateVault(root: File): WorkingVault {
+        reserve(root.name, root.canonicalPath)
+        return WorkingVault(PrivateFiles(root)).also(owner::bind)
+    }
+
     private val roots get() = home.canonicalFile.resolve("Working")
     private val folderDrafts get() = home.canonicalFile.resolve("Folders")
     private val demoDrafts get() = home.resolve("Drafts")
@@ -127,10 +143,13 @@ internal class Vaults(
         if (id == null) return demo(demoDrafts)
         val link = links()[id]
         return if (link != null) {
-            openFolder(id, link).browser()
+            val opened = openFolder(id, link)
+            reserve(id, opened.link.physical())
+            owner.bind(opened.vault)
+            opened.browser()
         } else {
             val root = root(id)
-            val vault = WorkingVault(PrivateFiles(root))
+            val vault = privateVault(root)
             WorkingBrowser(vault, label = privateName(id), privatePath = root.path)
         }
     }
@@ -150,7 +169,7 @@ internal class Vaults(
         }
         check(root.mkdirs())
         try {
-            val vault = WorkingVault(PrivateFiles(root))
+            val vault = privateVault(root)
             val report = vault.initialize(from).checked().report
             vault.list("").checked()
             val folder = (from as? Tree)?.folderName
@@ -183,13 +202,16 @@ internal class Vaults(
         return found
     }
 
-    fun createIn(tree: Uri, name: String, copy: WorkingBrowser?) = enter(tree) { it.create(name, copy?.vault) }
+    fun createIn(tree: Uri, name: String, copy: WorkingBrowser?) = enter(tree, creating = true) { folders ->
+        folders.create(name, copy?.vault) { id, link -> reserve(id, link.physical()) }
+    }
 
     fun openIn(tree: Uri) = enter(tree) { folders ->
         val opened = folders.open()
+        if (root(opened.vault.identity).exists()) throw Refusal(strings.vaultBusy)
         val known = links()[opened.vault.identity]
         // Two folders with one identity would share drafts and revisions.
-        if (known != null && known.key != opened.link.key &&
+        if (known != null && known.physical() != opened.link.physical() &&
             runCatching { openFolder(opened.vault.identity, known) }.isSuccess
         ) {
             throw Refusal(strings.vaultCopyAlreadyConnected(known.displayPath(strings.internalStoragePrefix)))
@@ -197,11 +219,13 @@ internal class Vaults(
         opened
     }
 
-    private fun enter(tree: Uri, action: (Folders) -> Folders.Opened): Entered {
+    private fun enter(tree: Uri, creating: Boolean = false, action: (Folders) -> Folders.Opened): Entered {
         val held = folderAccess.hasAnyPermission(tree)
         folderAccess.keep(tree)
         try {
             val opened = action(folderAccess.open(tree, folderDrafts))
+            if (!creating) reserve(opened.vault.identity, opened.link.physical())
+            owner.bind(opened.vault)
             val browser = opened.browser()
             // Validate readability before updating persisted links or releasing the previous folder grant.
             browser.notes.list("").checked()
@@ -238,12 +262,22 @@ internal class Vaults(
         return listOf(report, names).filter { it.isNotEmpty() }.joinToString(". ")
     }
 
+    private fun <T> exclusive(id: String, link: FolderLink?, work: () -> T): T {
+        if (owner.owns(id)) return work()
+        reserve(id, link?.physical() ?: root(id).canonicalPath)
+        return try {
+            work()
+        } finally {
+            owner.cancel()
+        }
+    }
+
     /** What the user loses with a vault, for the question before it. */
-    fun loss(id: String, link: FolderLink?, open: Boolean): VaultLoss {
-        val contents = if (link != null) {
-            null
-        } else {
-            runCatching { WorkingVault(PrivateFiles(roots.resolve(id))).contents() }.getOrNull()
+    fun loss(id: String, link: FolderLink?, open: Boolean): VaultLoss = exclusive(id, link) {
+        val contents = when {
+            link != null -> null
+            owner.owns(id) -> owner.contents()
+            else -> runCatching { WorkingVault(PrivateFiles(root(id))).contents() }.getOrNull()
         }
         val waiting = folderDrafts.resolve(id).list().orEmpty().count { it.endsWith(".draft") }
         val text = when {
@@ -251,11 +285,11 @@ internal class Vaults(
             contents == null -> strings.vaultLossUnreadable
             else -> strings.vaultLossPrivate(contents.notes, contents.drafts, contents.attachments, contents.trashed)
         }
-        return VaultLoss(id, link?.name ?: privateName(id), link, contents, waiting, open, text)
+        VaultLoss(id, link?.name ?: privateName(id), link, contents, waiting, open, text)
     }
 
     /** A vault in a folder is only forgotten. Its files are never touched, its drafts wait on the device. */
-    fun remove(id: String, link: FolderLink?): Known {
+    fun remove(id: String, link: FolderLink?): Known = exclusive(id, link) {
         write {
             remove("folder.$id")
             remove("origin.$id")
@@ -269,7 +303,7 @@ internal class Vaults(
             folderDrafts.resolve(id).resolve(VaultFolder.SEARCH).delete()
             release(link)
         }
-        return known()
+        known()
     }
 
     /** Several vaults may lie in one granted folder. */
