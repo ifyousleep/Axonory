@@ -43,7 +43,7 @@ enum class BackupIssue {
     /** The identity of the target is not what was asked for. */
     WRONG_IDENTITY,
 
-    /** The target holds something, or cannot tell. */
+    /** The target holds anything at all, or cannot show that it does not. */
     NOT_EMPTY,
 
     /** The target has refused a write or was full, and has to be thrown away. See Backup.restore. */
@@ -190,7 +190,7 @@ class Backup private constructor(private val archive: BackupArchive) {
         val fits = when {
             row == null -> decodeThoughtDraft(text) != null
 
-            piece.source == BackupNames.draft(row) -> Recovery.open(null, text) != null
+            piece.source == BackupNames.draft(row) -> belongs(text, row)
 
             // A file that was edited outside waits for the user as long as its note has a draft.
             piece.source == BackupNames.content(row) -> manifest.files.getValue(piece.source).digest == row.hash ||
@@ -202,8 +202,18 @@ class Backup private constructor(private val archive: BackupArchive) {
         return text
     }
 
+    /** A draft holds the text it was made from, and that has to be the registered one. A name alone would let the draft of
+     * another note or of another time in, and the user would meet it as a conflict. The other sound case is a save that stopped
+     * before its draft was removed: then the draft makes the registered text. */
+    private fun belongs(draft: String, row: Entry): Boolean {
+        val session = Recovery.open(null, draft) ?: return false
+        fun registered(text: String) = sha256(text.encodeToByteArray()) == row.hash
+        return registered(session.note.registered) || registered(session.note.render(session.draft))
+    }
+
     /** Fills new files that no vault has been opened on. Null when the vault is complete.
      *
+     * The target has to show that nothing at all is in it, see StagingFiles. It belongs to this restoration until the end.
      * The registry is written last and makes the files a vault, so a step that stops anywhere leaves either none or, when only
      * the last confirmation was lost, the whole one. The caller removes the target with its drafts in both cases and starts
      * again with a new one. Everything is written as a new file, so whatever is there already stops the restoration and stays. */
@@ -211,7 +221,8 @@ class Backup private constructor(private val archive: BackupArchive) {
         fit(target.visible == visible, BackupIssue.WRONG_KIND)
         val other = runCatching { !validId(target.identity) }.getOrDefault(true)
         fit(!other && (target.identity == identity) == (how == RestoreAs.ORIGINAL), BackupIssue.WRONG_IDENTITY)
-        fit(runCatching { empty(target) }.getOrDefault(false), BackupIssue.NOT_EMPTY)
+        val empty = runCatching { (target as? StagingFiles)?.leftovers()?.isEmpty() }.getOrNull() == true
+        fit(empty, BackupIssue.NOT_EMPTY)
         val files = RowFiles(target)
         if (visible) {
             for (row in rows.filter { it.kind == "dir" }.sortedBy { it.path.count { sign -> sign == '/' } }) {
@@ -228,16 +239,6 @@ class Backup private constructor(private val archive: BackupArchive) {
             Ledger(files).create(rows)
             Status.OK
         }
-    }
-
-    /** New files are the only thing that was promised. Names that belong to no row are found where the storage can list them. */
-    private fun empty(target: WorkingFiles): Boolean {
-        val device = listOf(VaultFolder.INDEX, VaultFolder.LOG, VaultFolder.THOUGHT_DRAFT)
-        if (device.any { target.fetch(it).text != null }) return false
-        if ((target as? StampedFiles)?.drafts().orEmpty().isNotEmpty()) return false
-        if (!visible) return true
-        // The platform has made the service folder, as it does for every new vault.
-        return (target as? FolderSurvey)?.children("")?.all { it.directory && it.name == VaultFolder.SERVICE } == true
     }
 
     private fun write(path: String, step: () -> Status) =

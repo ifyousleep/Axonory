@@ -24,7 +24,8 @@ class BackupTest {
     private class Files(override val visible: Boolean, override val identity: String = Uuid.random().toString()) :
         WorkingFiles,
         FolderSurvey,
-        StampedFiles {
+        StampedFiles,
+        StagingFiles {
         val texts = mutableMapOf<String, String>()
         val folders = mutableSetOf<String>()
         var before: () -> Status = { Status.OK }
@@ -46,8 +47,12 @@ class BackupTest {
         override fun inspect(name: String) = fetch(name)
         override fun stamps(names: List<String>) = emptyMap<String, String>()
         override fun drafts() = texts.keys.filter { it.endsWith(".draft") }
-        override fun recall() = null
-        override fun remember(data: String) = Unit
+        private var cache: String? = null
+        override fun recall() = cache
+        override fun remember(data: String) {
+            cache = data
+        }
+        override fun leftovers() = texts.keys.toList() + folders + listOfNotNull(cache?.let { VaultFolder.COPY })
     }
 
     private fun check(files: List<Packed>, drafts: Boolean = true) = Backup.check(MemorySource(writer.write(files, drafts)))
@@ -162,7 +167,7 @@ class BackupTest {
     }
 
     @Test fun onlyKnownVersionsAreRead() {
-        val sample = BackupSample(false, ::sha256).files()
+        val sample = BackupSample(false, sum = ::sha256).files()
         refused(BackupIssue.UNKNOWN_VERSION, null, writer.zip(listOf(writer.manifest(sample, version = "AXB2")) + sample))
         // The version comes before everything else, so the rest of a later format need not be understood.
         refused(BackupIssue.UNKNOWN_VERSION, null, writer.zip(listOf(Packed("axonory-backup.txt", "AXB10\n?".encodeToByteArray()))) + 1)
@@ -174,7 +179,7 @@ class BackupTest {
         refused(BackupIssue.NOT_A_BACKUP, null, writer.zip(listOf(Packed("axonory-backup.txt", "hello".encodeToByteArray()))))
     }
 
-    private fun sample(visible: Boolean = true) = BackupSample(visible, ::sha256).files()
+    private fun sample(visible: Boolean = true) = BackupSample(visible, sum = ::sha256).files()
     private val extra = "x".encodeToByteArray()
 
     @Test fun namesStayInsideAndApart() {
@@ -275,7 +280,30 @@ class BackupTest {
         val older = "service/00000004-0000-4000-8000-000000000000.1"
         refused(BackupIssue.CHECKSUM, older, bytes.copyOf().also { it[it.at("ещё старее") + 1] = 0x20 })
         refused(BackupIssue.CHECKSUM, "registry", bytes.copyOf().also { it[it.at("SBV3\t") + 4] = 0x20 })
-        refused(BackupIssue.DAMAGED, "axonory-backup.txt", bytes.copyOf().also { it[it.at("drafts\n")] = 0x20 })
+        refused(BackupIssue.CHECKSUM, "axonory-backup.txt", bytes.copyOf().also { it[it.at("drafts\n")] = 0x20 })
+    }
+
+    private fun ByteArray.number(at: Int) = (0 until 4).fold(0) { sum, i -> sum or ((this[at + i].toInt() and 0xff) shl (8 * i)) }
+
+    /** Other programs refuse a file whose own checksum is wrong, although its bytes are right. */
+    @Test fun theChecksumOfZipHasToBeRight() {
+        val files = sample()
+        val bytes = writer.write(files)
+        var at = bytes.number(bytes.size - 6)
+        for (name in listOf("axonory-backup.txt") + files.map { it.name }) {
+            val local = bytes.number(at + 42)
+            // The same wrong number in both headers.
+            val changed = bytes.copyOf().also { for (place in listOf(at + 16, local + 14)) it[place] = (it[place].toInt() xor 1).toByte() }
+            refused(BackupIssue.CHECKSUM, name, changed)
+            at += 46 + name.encodeToByteArray().size
+        }
+        // The digest of the manifest is not less important: ZIP is content with this text.
+        val listed = files.map { if (it.name == "notes/Дом.md") Packed(it.name, it.bytes.reversedArray()) else it }
+        refused(BackupIssue.CHECKSUM, "notes/Дом.md", writer.zip(listOf(writer.manifest(files)) + listed))
+        val manifest = writer.manifest(files).let {
+            Packed(it.name, it.bytes.decodeToString().replace("\ndrafts\n", "\nDrafts\n").encodeToByteArray())
+        }
+        refused(BackupIssue.DAMAGED, "axonory-backup.txt", writer.zip(listOf(manifest) + files))
     }
 
     @Test fun nothingLiesBetweenTheFiles() {
@@ -285,9 +313,13 @@ class BackupTest {
         val list = bytes.size - 22
         // The list says one file less than there is.
         refused(BackupIssue.DAMAGED, null, bytes.copyOf().also { for (at in listOf(8, 10)) it[list + at]-- })
-        fun ByteArray.number(at: Int) = (0 until 4).fold(0) { sum, i -> sum or ((this[at + i].toInt() and 0xff) shl (8 * i)) }
         val first = bytes.number(list + 16)
-        // Packed, encrypted or with a place of its own.
+        // Packed, encrypted, for a program that does not exist, with a time or with a place of its own.
+        for ((list, local) in listOf(first + 6 to 4, first + 12 to 10)) {
+            val changed = bytes.copyOf()
+            for (at in listOf(list, local)) changed[at] = 99
+            refused(BackupIssue.DAMAGED, "axonory-backup.txt", changed)
+        }
         refused(BackupIssue.DAMAGED, "axonory-backup.txt", bytes.copyOf().also { it[first + 10] = 8 })
         refused(BackupIssue.DAMAGED, "axonory-backup.txt", bytes.copyOf().also { it[first + 8] = 1 })
         refused(BackupIssue.DAMAGED, "axonory-backup.txt", bytes.copyOf().also { it[first + 42] = 1 })
@@ -343,6 +375,37 @@ class BackupTest {
         refused(BackupIssue.INCONSISTENT, "notes/Сад/Фото/план.png", changed(false, "notes/Сад/Фото/план.png", text))
     }
 
+    /** A draft goes with its note only if it was made from the registered text or has become that text. */
+    @Test fun aDraftBelongsToItsNote() = both.forEach { visible ->
+        val plan = "drafts/00000002-0000-4000-8000-000000000000.draft"
+        val now = BackupSample(visible, sum = ::sha256).planText
+        fun with(text: String) = sample(visible).map { if (it.name == plan) Packed(plan, text.encodeToByteArray()) else it }
+        // The draft of another note under this name, and one that was made from an older text.
+        refused(BackupIssue.INCONSISTENT, plan, with(Note("чужое").checkpoint("чужой черновик")))
+        refused(BackupIssue.INCONSISTENT, plan, with(Note("$now ").checkpoint("x")))
+        // Stopped after the text was published and before its draft was removed.
+        val old = Note("---\ntype: note\n# a comment\n---\nбыло")
+        val saved = with(old.checkpoint(Note(now).body))
+        val target = Files(visible)
+        assertNull(check(saved).sound().restore(target, RestoreAs.FORK))
+        val open = WorkingVault(target).read("Сад/Полив.md").document!!
+        assertEquals(Triple(false, false, null), Triple(open.conflict, open.hasDraft, open.notice))
+    }
+
+    /** The file was edited outside while the note was open. Its row has moved on, and nothing but the draft knows the text before. */
+    @Test fun aConflictWithoutItsFormerTextHasToBeSettledFirst() {
+        val files = used(true)
+        val vault = WorkingVault(files)
+        val open = vault.read("a.md").document!!
+        files.texts["/a.md"] = "outside"
+        vault.read("a.md")
+        assertTrue(open.checkpoint("mine") && open.conflict)
+        val draft = "drafts/${open.version!!.noteId}.draft"
+        refused(BackupIssue.INCONSISTENT, draft, packed(files))
+        assertTrue(open.saveCopy("mine").success)
+        assertNull(check(packed(files)).sound().restore(Files(true), RestoreAs.FORK))
+    }
+
     /** Stop before each write, and with every way to fail. */
     @Test fun aStoppedRestorationLeavesNoVault() = both.forEach { visible ->
         val backup = check(sample(visible)).sound()
@@ -362,8 +425,7 @@ class BackupTest {
                 assertNull(target.texts[VaultFolder.INDEX])
                 assertEquals(Status.FAILED, WorkingVault(target).list("").status, "step $stop")
                 assertEquals(stop, target.texts.size + target.folders.size)
-                // A folder shows what is left. Private files without a draft or a log are found by the first name that is taken.
-                if (stop > 0) assertNotNull(backup.restore(target, RestoreAs.FORK), "step $stop")
+                if (stop > 0) assertEquals(BackupIssue.NOT_EMPTY, backup.restore(target, RestoreAs.FORK)?.issue, "step $stop")
             }
         }
         // The backup is as good as before.
@@ -373,10 +435,18 @@ class BackupTest {
     @Test fun nothingIsReplaced() = both.forEach { visible ->
         val backup = check(sample(visible)).sound()
         val home = "00000001-0000-4000-8000-000000000000"
-        for (name in listOf("index", "log", "thought.draft", "$home.draft", "$home.0", if (visible) "/mine.md" else "$home.md")) {
+        for (name in listOf(
+            "index",
+            "log",
+            "thought.draft",
+            "$home.draft",
+            "$home.0",
+            "strange",
+            if (visible) "/mine.md" else "$home.md",
+        )) {
             val target = Files(visible).also { it.texts[name] = "mine" }
             val issue = backup.restore(target, RestoreAs.FORK)?.issue
-            assertTrue(issue == BackupIssue.NOT_EMPTY || issue == BackupIssue.NOT_WRITTEN, "$name: $issue")
+            assertEquals(BackupIssue.NOT_EMPTY, issue, name)
             assertEquals("mine", target.texts[name])
             assertNull(target.texts["index"].takeIf { name != "index" })
         }
@@ -392,8 +462,11 @@ class BackupTest {
         assertEquals(BackupIssue.WRONG_IDENTITY, backup.restore(Files(true), RestoreAs.ORIGINAL)?.issue)
         assertEquals(BackupIssue.WRONG_IDENTITY, backup.restore(Files(true, backup.identity), RestoreAs.FORK)?.issue)
         assertEquals(BackupIssue.WRONG_IDENTITY, backup.restore(Files(true, "x"), RestoreAs.FORK)?.issue)
-        // A folder that cannot be listed may hold anything.
-        assertEquals(BackupIssue.NOT_EMPTY, backup.restore(WorkingTest.Disk(visible = true), RestoreAs.FORK)?.issue)
+        // Files that cannot be listed may hold anything.
+        for (visible in both) {
+            val issue = check(sample(visible)).sound().restore(WorkingTest.Disk(visible), RestoreAs.FORK)?.issue
+            assertEquals(BackupIssue.NOT_EMPTY, issue)
+        }
     }
 
     @Test fun theBackupIsReadAgainWhileItIsRestored() {

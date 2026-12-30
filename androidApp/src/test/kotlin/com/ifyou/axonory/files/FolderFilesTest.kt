@@ -151,9 +151,28 @@ class FolderFilesTest {
         BackupContract.verify(true, ::sha) { id -> files(id, id, drafts) }
     }
 
+    /** The notes, the service folder and the private files for drafts all have to be new. */
+    @Test fun aBackupIsRestoredOnlyIntoAnEmptyFolder() {
+        val sample = BackupSample(true, sum = ::sha)
+        val backup = checkNotNull(Backup.check(MemorySource(BackupWriter(::sha).write(sample.files()))).backup)
+        for ((i, place) in listOf("folder/foreign.txt", "folder/.hidden", "folder/.axonory/foreign", "drafts/foreign.tmp").withIndex()) {
+            val drafts = temporary.newFolder("strange$i").canonicalFile
+            val target = files("Чужое $i", sample.identity, drafts)
+            val file = if (place.startsWith("folder/")) {
+                base.resolve("Чужое $i").resolve(place.removePrefix("folder/"))
+            } else {
+                drafts.resolve(sample.identity).resolve(place.removePrefix("drafts/"))
+            }
+            file.writeText("mine")
+            assertEquals(place, BackupIssue.NOT_EMPTY, backup.restore(target, RestoreAs.ORIGINAL)?.issue)
+            assertEquals("mine", file.readText())
+            assertFalse(base.resolve("Чужое $i/.axonory/log").exists())
+        }
+    }
+
     /** The app stops before every change of the disk. What is left is never opened as a part of a vault. */
     @Test fun aStoppedRestorationIsNoVault() {
-        val sample = BackupSample(true, ::sha)
+        val sample = BackupSample(true, sum = ::sha)
         val backup = checkNotNull(Backup.check(MemorySource(BackupWriter(::sha).write(sample.files()))).backup)
         var stop = 0
         do {

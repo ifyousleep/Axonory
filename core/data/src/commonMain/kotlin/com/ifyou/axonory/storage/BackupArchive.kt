@@ -65,6 +65,7 @@ internal class BackupManifest private constructor(val drafts: Boolean, val files
 }
 
 private const val LOCAL = 30
+private const val LOCAL_CRC = 14
 private const val CENTRAL = 46
 private const val END = 22
 
@@ -77,6 +78,12 @@ private const val DIRECTORY = 0x10
 /** A file name is UTF-8. */
 private const val UTF8 = 0x0800
 
+/** What a program has to understand: version 2.0 of ZIP. */
+private const val NEEDED = 20
+
+/** The first day that ZIP knows, at midnight. When a backup was made is no part of it. */
+private const val NO_TIME = 0x00210000L
+
 private const val LIST_LIMIT = 32 * 1024 * 1024
 
 /** The largest values that stand for themselves. ZIP64 is another format to us. */
@@ -86,10 +93,20 @@ private const val MOST_BYTES = 0xfffffffeL
 private fun ByteArray.short(at: Int) = (this[at].toInt() and 0xff) or ((this[at + 1].toInt() and 0xff) shl 8)
 private fun ByteArray.int(at: Int) = short(at).toLong() or (short(at + 2).toLong() shl 16)
 
+private val CRC =
+    IntArray(256) { start -> (0 until 8).fold(start) { value, _ -> (value ushr 1) xor (0xedb88320.toInt() and -(value and 1)) } }
+
+/** The checksum that every program for ZIP compares. */
+private fun crc32(bytes: ByteArray): Long {
+    var value = -1
+    for (byte in bytes) value = CRC[(value xor byte.toInt()) and 0xff] xor (value ushr 8)
+    return value.inv().toLong() and 0xffffffffL
+}
+
 /** An ordinary ZIP, so that any program can take the notes out of it, but in one strict shape: whole files without
  * compression, one directly behind the other in the order of the list at the end, and no other bytes anywhere.
  * So nothing can be hidden, overlap or grow while it is read. The first file is the manifest.
- * The checksums of ZIP are left to other programs, the manifest has better ones. */
+ * Its own checksums are compared, too: other programs refuse a file with a wrong one, and a backup has to be of use to them. */
 internal class BackupArchive(private val source: BackupSource) {
     /** The header is the one that has to stand before the bytes. */
     private class Item(val start: Long, val header: ByteArray, val size: Int)
@@ -106,7 +123,9 @@ internal class BackupArchive(private val source: BackupSource) {
     fun bytes(name: String): ByteArray {
         val item = items.getValue(name)
         fit(read(item.start, item.header.size).contentEquals(item.header), BackupIssue.DAMAGED, name)
-        return read(item.start + item.header.size, item.size)
+        return read(item.start + item.header.size, item.size).also {
+            fit(crc32(it) == item.header.int(LOCAL_CRC), BackupIssue.CHECKSUM, name)
+        }
     }
 
     private fun read(offset: Long, count: Int): ByteArray {
@@ -157,6 +176,7 @@ internal class BackupArchive(private val source: BackupSource) {
             checkKind(own, list.int(at + 38))
             fit(keys.add(nameKey(own)), BackupIssue.COLLISION, own)
             // Neither packed nor encrypted, no additions, and in its place.
+            fit(list.short(at + 6) == NEEDED && list.int(at + 12) == NO_TIME, BackupIssue.DAMAGED, own)
             val plain = list.short(at + 8) == UTF8 && list.short(at + 10) == 0 && list.int(at + 20) == list.int(at + 24) &&
                 list.int(at + 30) == 0L && list.short(at + 34) == 0
             fit(plain && list.int(at + 42) == next, BackupIssue.DAMAGED, own)

@@ -10,6 +10,7 @@ import com.ifyou.axonory.storage.FileValue
 import com.ifyou.axonory.storage.FolderSurvey
 import com.ifyou.axonory.storage.ListedFiles
 import com.ifyou.axonory.storage.SearchFiles
+import com.ifyou.axonory.storage.StagingFiles
 import com.ifyou.axonory.storage.StampedFiles
 import com.ifyou.axonory.storage.UncheckedSlots
 import com.ifyou.axonory.storage.VaultFolder
@@ -73,6 +74,12 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
         return docs.children(parent).map {
             Item(it.name, it.directory, unsupported = it.key != "$parent/${it.name}")
         }
+    }
+
+    /** From new listings. A folder without a service folder is none of ours and cannot be listed. */
+    fun leftovers(): List<String> {
+        val beside = docs.children(root).filterNot { it.directory && it.name == VaultFolder.SERVICE }
+        return (beside + docs.children(service)).map { it.name }
     }
 
     /** Discovery already has a listing. Never look for stages or list again on a failed read. */
@@ -496,6 +503,7 @@ internal class FolderFiles(private val store: FolderStore, private val drafts: P
     BatchFiles,
     UncheckedSlots,
     ListedFiles,
+    StagingFiles,
     StampedFiles by drafts,
     SearchFiles by drafts {
     override val identity = drafts.identity
@@ -511,6 +519,7 @@ internal class FolderFiles(private val store: FolderStore, private val drafts: P
     }
 
     override fun children(folder: String) = store.children(folder)
+    override fun leftovers() = store.leftovers() + drafts.leftovers()
 
     override fun inspect(name: String): FileValue {
         require(VaultFolder.registry(name) || (name.startsWith('/') && Paths.document(identity, name.drop(1)) != null))

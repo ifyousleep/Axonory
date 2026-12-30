@@ -68,6 +68,14 @@ interface ListedFiles {
     fun missing(names: List<String>): Set<String>
 }
 
+/** Storage that can show that it is new. A backup is restored into nothing else. */
+interface StagingFiles {
+    /** Names of everything that is there: hidden files, links, folders and caches too. In a visible vault also what lies in the
+     * service folder and in the private files on the device, but not the service folder itself. */
+    @Throws(Exception::class)
+    fun leftovers(): List<String>
+}
+
 internal fun WorkingFiles.get(name: String) = fetch(name).text
 
 interface ImportSource {

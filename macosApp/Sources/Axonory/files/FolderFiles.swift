@@ -48,7 +48,7 @@ struct FolderLink: Codable, Equatable {
 
 /// Notes under their own names in a folder of the user, the registry and previous versions in .axonory beside them.
 /// Drafts are private to this Mac: they are written with every pause in typing and are not confirmed text.
-final class FolderFiles: NSObject, WorkingFiles, FolderSurvey, StampedFiles, SearchFiles, ListedFiles, BatchFiles {
+final class FolderFiles: NSObject, WorkingFiles, FolderSurvey, StampedFiles, SearchFiles, ListedFiles, BatchFiles, StagingFiles {
     let identity: String
     let visible = true
     private let root: Int32
@@ -172,7 +172,8 @@ final class FolderFiles: NSObject, WorkingFiles, FolderSurvey, StampedFiles, Sea
         return (WorkingVault(files: try files(folder, id, drafts)), folder)
     }
 
-    private static func files(_ folder: URL, _ id: String, _ drafts: URL) throws -> FolderFiles {
+    /// A folder that already has its service folder. The vault in it may still have to be made.
+    static func files(_ folder: URL, _ id: String, _ drafts: URL) throws -> FolderFiles {
         let root = try directory(folder.path)
         let shelf: Int32
         do { shelf = try directory(folder.appendingPathComponent(service).path) } catch {
@@ -281,6 +282,9 @@ final class FolderFiles: NSObject, WorkingFiles, FolderSurvey, StampedFiles, Sea
     func missing(names: [String]) -> Set<String> {
         missingFiles(root, names.filter { $0.hasPrefix("/") }) { String($0.dropFirst()) }
             .union(missingFiles(shelf.fd, names.filter { !$0.hasPrefix("/") }) { $0 })
+    }
+    func leftovers() throws -> [String] {
+        try everything(root).filter { $0 != service } + everything(shelf.fd) + device.leftovers()
     }
     func drafts() throws -> [String] { try device.drafts() }
     func recall() -> String? { device.recall() }

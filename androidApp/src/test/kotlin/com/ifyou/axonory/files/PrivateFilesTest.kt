@@ -6,10 +6,14 @@ import com.ifyou.axonory.android.storage.PrivateFiles
 import com.ifyou.axonory.contract.BackupContract
 import com.ifyou.axonory.contract.BackupSample
 import com.ifyou.axonory.contract.BackupWriter
+import com.ifyou.axonory.contract.MemorySource
 import com.ifyou.axonory.contract.StoreContract
+import com.ifyou.axonory.storage.Backup
+import com.ifyou.axonory.storage.BackupIssue
 import com.ifyou.axonory.storage.ExportTarget
 import com.ifyou.axonory.storage.FileValue
 import com.ifyou.axonory.storage.ImportSource
+import com.ifyou.axonory.storage.RestoreAs
 import com.ifyou.axonory.storage.WorkingFiles
 import com.ifyou.axonory.storage.WorkingVault
 import com.ifyou.axonory.vault.Item
@@ -26,9 +30,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 import java.nio.file.Files
 import java.util.UUID
 import java.util.zip.ZipFile
+import java.util.zip.ZipInputStream
 
 class PrivateFilesTest {
     @get:Rule val folder = TemporaryFolder()
@@ -46,13 +52,54 @@ class PrivateFilesTest {
 
     /** A backup must be of use without the app, too. */
     @Test fun anyProgramCanTakeTheNotesOutOfABackup() {
-        val sample = BackupSample(false, ::sha)
+        val sample = BackupSample(false, sum = ::sha)
         val file = folder.newFile("backup.zip").also { it.writeBytes(BackupWriter(::sha).write(sample.files())) }
         ZipFile(file).use { zip ->
             fun bytes(name: String) = zip.getInputStream(zip.getEntry(name)).readBytes()
             assertEquals(sample.files().map { it.name }, zip.entries().toList().map { it.name }.drop(1))
             assertEquals(sample.homeText, bytes("notes/Дом.md").decodeToString())
             assertArrayEquals(sample.pictureBytes, bytes("notes/Сад/Фото/план.png"))
+        }
+    }
+
+    /** Whatever the check lets through has to be a sound archive for other programs, too. */
+    @Test fun anAcceptedBackupIsAValidArchive() {
+        val sample = BackupSample(false, pictureSize = 300, sum = ::sha)
+        val bytes = BackupWriter(::sha).write(sample.files())
+        val sizes = (listOf(BackupWriter(::sha).manifest(sample.files())) + sample.files()).map { it.name to it.bytes.size }
+        val file = folder.newFile("changed.zip")
+        var accepted = 0
+        for (at in bytes.indices) {
+            for (bit in 0 until 8) {
+                val changed = bytes.copyOf().also { it[at] = (it[at].toInt() xor (1 shl bit)).toByte() }
+                if (Backup.check(MemorySource(changed)).backup == null) continue
+                accepted++
+                file.writeBytes(changed)
+                // Reading to the end compares the checksums.
+                ZipFile(file).use { zip ->
+                    assertEquals(sizes, zip.entries().toList().map { it.name to zip.getInputStream(it).readBytes().size })
+                }
+                ZipInputStream(file.inputStream()).use { zip ->
+                    assertEquals(sizes, generateSequence { zip.nextEntry }.map { it.name to zip.readBytes().size }.toList())
+                }
+            }
+        }
+        assertTrue(accepted > 0)
+    }
+
+    @Test fun aBackupIsRestoredOnlyIntoAnEmptyDirectory() {
+        val backup = checkNotNull(Backup.check(MemorySource(BackupWriter(::sha).write(BackupSample(false, sum = ::sha).files()))).backup)
+        val strange = listOf<(File) -> Unit>(
+            { it.resolve("foreign.txt").writeText("mine") },
+            { it.resolve(".hidden").writeText("") },
+            { it.resolve("folder").mkdir() },
+            { Files.createSymbolicLink(it.toPath().resolve("link"), folder.root.toPath().resolve("nowhere")) },
+        )
+        for (add in strange) {
+            val root = folder.newFolder(UUID.randomUUID().toString()).canonicalFile.also(add)
+            val before = root.list()!!.toList()
+            assertEquals(BackupIssue.NOT_EMPTY, backup.restore(PrivateFiles(root), RestoreAs.FORK)?.issue)
+            assertEquals(before, root.list()!!.toList())
         }
     }
 

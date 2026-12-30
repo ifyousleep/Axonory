@@ -1,6 +1,6 @@
 # ADR 0006 — Vault format after the release, backup and restoration
 
-Accepted on 2026-12-29.
+Accepted on 2026-12-29. Checksums of ZIP, empty targets and the link of a draft to its note were made strict on 2026-12-30.
 
 ## Context
 
@@ -76,7 +76,7 @@ drafts
 - The third line is `drafts` or `no drafts`. A backup that has left drafts out says so.
 - The kind and the ID of the vault are only in `registry`. They are not repeated.
 
-The ZIP has one strict shape: files are stored without compression, one directly behind the other in the order of the list at the end. Names are UTF-8 (flag `0x0800`). There are no comments, extra fields, folders, links, data descriptors, ZIP64 or bytes between the files. A backup that was unpacked and packed again is therefore refused. This is the price for a format in which nothing can overlap, unfold into gigabytes or be seen by one program and not by another.
+The ZIP has one strict shape: files are stored without compression, one directly behind the other in the order of the list at the end. Names are UTF-8 (flag `0x0800`). There are no comments, extra fields, folders, links, data descriptors, ZIP64 or bytes between the files. The version needed is 2.0, and the time is always the first that ZIP knows. The checksums of ZIP (CRC-32) have to be right as well: the SHA-256 in the manifest is the stronger one, but other programs know only the CRC and refuse a file when it is wrong. A backup that was unpacked and packed again is therefore refused. This is the price for a format in which nothing can overlap, unfold into gigabytes or be seen by one program and not by another.
 
 **Limits of `AXB1`:** 4 GiB and 65,534 files in a backup, 4 MiB for a note, an attachment and a previous version, 16 MiB for the registry, the manifest and a draft. The sizes of files are the limits that the storage ports have for writing. With a previous version for every note about 32,000 notes fit, which is less than the 80,000 of a registry. More needs ZIP64 and is a new version of the format.
 
@@ -88,13 +88,13 @@ The ZIP has one strict shape: files are stored without compression, one directly
 2. The list of the archive: limits, kinds of files, names, twins, places. No contents have been read so far except the first bytes of the manifest.
 3. The manifest against the list: a missing and an additional file are both refused.
 4. The registry, with the rules of `Ledger` and those for new names. The names of the files that may be there are worked out from its rows. So a name in the archive is only ever compared and never used as a path, and there is no place for a cache, a setting or a key.
-5. All contents, one after another: the checksum, UTF-8, the hash of the row, the form of a draft.
+5. All contents, one after another: the CRC-32 of ZIP, the SHA-256 of the manifest, UTF-8, the hash of the row, the form of a draft and its link to its note (section 5).
 
 | Issue | Meaning |
 | --- | --- |
 | `NOT_A_BACKUP`, `UNKNOWN_VERSION` | Another file, or a later version of the backup or of the registry in it |
 | `UNREADABLE` | The storage gave no bytes or too few |
-| `DAMAGED`, `CHECKSUM` | Cut or changed. The second one names the file |
+| `DAMAGED`, `CHECKSUM` | Cut or changed. The second one names the file whose CRC-32 or SHA-256 is wrong |
 | `LIMIT` | Larger than section 3 allows |
 | `BAD_NAME` | `..`, an absolute path, a backslash, a control character. For a folder also what `FolderNames` refuses, `.axonory` included |
 | `COLLISION` | Two names that are equal after NFC and in lower case. This applies to private vaults, too, because a backup may be unpacked anywhere |
@@ -104,7 +104,8 @@ The ZIP has one strict shape: files are stored without compression, one directly
 `backup.restore(target, how)` then fills new files behind the port `WorkingFiles`:
 
 - The platform makes them: a new directory for a private vault, a new folder with an empty `.axonory` for a visible one, and new private files for the drafts. No `WorkingVault` may be opened on them before the restoration has ended.
-- A target that shows a registry, a draft or any file in its folder is refused. Beyond that every file is written with `put(name, null, …)`, which never replaces one. A folder that cannot be listed is refused.
+- The target has to be empty, not only free of the names in the backup. The port `StagingFiles` lists everything that is there: hidden files, links, folders, caches. For a visible vault these are the folder, the contents of `.axonory` and the private files on the device. Only the directory `.axonory` itself may exist. One name, a listing that fails or a storage without this port gives `NOT_EMPTY`, and nothing is written.
+- The target belongs to the restoration until its end. The list is read once at the beginning, so it cannot stop another program from adding a file later. Every file is still written with `put(name, null, …)`, which never replaces one.
 - Every file is read and compared again before it is written, because the backup may have changed since the check. Every write is compared by the adapter.
 - The registry comes last. A stop at any point leaves files without a registry, which no app opens. Only when the last confirmation is lost can the registry be there, and then the vault is whole. The caller removes the target in both cases and starts again. The backup is never changed.
 - A private vault is restored into private files and a folder into a folder. To change the kind, open the restored vault and copy it, as today. That copy has no previous versions and no drafts.
@@ -124,13 +125,18 @@ Synchronization (see [SYNC_DESIGN](../SYNC_DESIGN.md)) will meet an `ORIGINAL` t
 
 - **Keys, tokens and passwords** have no name in the format, and unknown names are refused. A future sync keeps them in private storage outside the vault. A backup is not encrypted: it is as private as the notes in it. The app cannot know what a person has written into a note.
 - **Drafts are in a backup by default.** A draft is the only copy of a text that was typed and not saved. A draft also holds the text that it was made from. Drafts otherwise never leave the device, so the UI has to name their number and offer to leave them out.
+- **A draft has to belong to its note.** Its name alone proves nothing: the draft of another note under this name would come up as a conflict of a note that it has nothing to do with. A draft holds the text that it was made from, and a row holds the hash of the registered text. One of two things has to be true, otherwise the backup is refused with `INCONSISTENT` and the name of the draft:
+  1. The draft was made from the registered text. A file that was edited outside beside such a draft is accepted, and the user sees the conflict that was there before.
+  2. The draft makes the registered text. A save has published it and stopped before the draft was removed.
+
+  So a draft from an older revision is refused, too. This has a price. When a folder note changes outside while it is open, its row can move on, and the draft of that conflict keeps the former text. Such a backup cannot be told from one with a foreign draft. The conflict has to be settled before the backup, or drafts are left out. Two notes with the same registered text cannot be told apart either, but there a wrong draft shows no conflict and loses nothing. Someone who builds a backup on purpose can make any draft fit: this rule finds mistakes, it is no signature. The unsent thought has no row and is only checked for its form.
 - **Not in any backup:** text typed after the last checkpoint of the editor, undo, the cursor, open windows, and files that were never registered. The name of a private vault is a setting of the app. The user chooses one again.
 
 ## 6. What the tests show
 
-The contract `BackupContract` in `:core:contract` restores a vault whose registry is written out by hand and opens it without caches or settings: IDs, revisions, bytes (BOM, CRLF, unknown YAML), links, an attachment, the trash, the previous version, a draft and the unsent thought. It is a common test in memory, for the JVM and Kotlin/Native, and runs on the Android adapters for private files and folders. `BackupTest` adds a vault that was made with real commands, one changed bit in every byte, a cut at every length, a stop before every write, and the negative cases of section 4. `FolderFilesTest` stops the Android folder adapter before every change of the disk. The archives are also read with `java.util.zip`.
+The contract `BackupContract` in `:core:contract` restores a vault whose registry is written out by hand and opens it without caches or settings: IDs, revisions, bytes (BOM, CRLF, unknown YAML), links, an attachment, the trash, the previous version, a draft and the unsent thought. It is a common test in memory, for the JVM and Kotlin/Native, and runs on the Android and macOS adapters for private files and folders. It also puts a foreign file and a cache into a target and expects a refusal. `BackupTest` adds a vault that was made with real commands, one changed bit in every byte, a cut at every length, a stop before every write, and the negative cases of section 4. `FolderFilesTest` stops the Android folder adapter before every change of the disk. `PrivateFilesTest` changes every bit of a small backup: whatever the check accepts is read to the end with `java.util.zip`, checksums included.
 
-The Swift adapters have not run this contract. `macosApp/Tests/Files/main.swift` should call `BackupContract.verify` as it calls `StoreContract`, on Apple Silicon.
+`macosApp/Tests/Files/main.swift` runs the contract on the Swift adapters. It needs Apple Silicon and runs in the `mac` job of CI.
 
 ## 7. What is still needed
 
@@ -147,6 +153,7 @@ A long backup must not hold the queue for minutes. Whether it copies first or re
 **Blockers and open questions:**
 
 - **Attachments over 4 MiB** cannot be restored: `WorkingFiles.put` takes one Base64 text, and the adapters refuse more. A folder may hold such a file, because other programs can enlarge a registered attachment. A backup of such a vault has to be refused by name until the ports can stream. This is a change of the storage contract and of the hash in the row ([ADR 0005](0005-knowledge-contracts.md), section 7), so it is not worked around here.
+- **A conflict whose draft is older than its row** (section 5) stops a backup with drafts. The UI has to name the note and offer to settle the conflict.
 - **A registered file that is gone** has a row and no text. `AXB1` refuses it (`MISSING`), because it looks the same as a damaged backup. Before backups are offered, the user has to accept the deletion, or the format needs a mark for it.
 - **Files that the registry does not know** in a folder, such as pictures added with Obsidian and its settings, are not in a backup. The UI has to say this and offer to register Markdown files first (`Discovery`).
 - **The owner of a private vault with twins** (`é.md` in two spellings) from an early version has to rename one of them before a backup.

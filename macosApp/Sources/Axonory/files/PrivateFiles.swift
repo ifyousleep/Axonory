@@ -171,6 +171,30 @@ func missingFiles(_ root: Int32, _ names: [String], path: (String) -> String) ->
     return result
 }
 
+/// Names of all that lies in an open directory: hidden files, links and folders too.
+func everything(_ fd: Int32) throws -> [String] {
+    // A descriptor of its own starts at the beginning and is closed together with the listing.
+    let own = openat(fd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+    guard own >= 0 else { throw denied }
+    guard let dir = fdopendir(own) else {
+        close(own)
+        throw denied
+    }
+    defer { closedir(dir) }
+    var result = [String]()
+    while true {
+        errno = 0
+        guard let entry = readdir(dir) else {
+            if errno != 0 { throw denied }
+            return result
+        }
+        let name = withUnsafePointer(to: &entry.pointee.d_name) {
+            String(cString: UnsafeRawPointer($0).assumingMemoryBound(to: CChar.self))
+        }
+        if name != ".", name != ".." { result.append(name) }
+    }
+}
+
 /// Reads files side by side. The pool keeps a long reading from holding every text until its end.
 func fetchTogether(_ names: [String], _ fetch: @escaping (String) throws -> FileValue) -> [String: FileValue] {
     nonisolated(unsafe) let read = fetch  // only reads its own file, and this call ends after the last of them
@@ -184,7 +208,7 @@ func fetchTogether(_ names: [String], _ fetch: @escaping (String) throws -> File
     return result.withLock { $0 }
 }
 
-final class PrivateFiles: NSObject, WorkingFiles, StampedFiles, SearchFiles, ListedFiles, BatchFiles {
+final class PrivateFiles: NSObject, WorkingFiles, StampedFiles, SearchFiles, ListedFiles, BatchFiles, StagingFiles {
     let identity: String
     let visible = false
     private let shelf: Shelf
@@ -218,6 +242,7 @@ final class PrivateFiles: NSObject, WorkingFiles, StampedFiles, SearchFiles, Lis
     func drafts() throws -> [String] {
         try FileManager.default.contentsOfDirectory(atPath: root.path).filter { $0.hasSuffix(".draft") }
     }
+    func leftovers() throws -> [String] { try everything(shelf.fd) }
     func recall() -> String? { try? shelf.copy(VaultFolder.shared.COPY) }
     func remember(data: String) { try? shelf.keep(VaultFolder.shared.COPY, data) }
     func recallSearch() -> String? { try? shelf.copy(VaultFolder.shared.SEARCH) }

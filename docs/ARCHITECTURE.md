@@ -48,7 +48,7 @@ Inside `:core:data`, `WorkingVault` coordinates focused internal components shar
 - `Revisions` — open, create, save, rename, draft checkpoints, conflict detection.
 - `Trash` — soft-delete, restore, and permanent purge.
 - `Transfer` — vault initialization, import, and export.
-- `Backup` — checks a backup (`AXB1`) and restores it into new files that no vault is opened on. Not used by the apps yet.
+- `Backup` — checks a backup (`AXB1`) and restores it into new files that no vault is opened on. `StagingFiles` shows that they are empty. Not used by the apps yet.
 - `Readings` & `Scanner` & `Catalog` — cached metadata, incremental/full scans, folder listings.
 - `SearchCache` — incremental, recoverable device-local full-text inverted index (`search.cache`, format `SBS2`, length-prefixed with SHA-256 verification) backed by `WorkingFiles.SearchFiles`, with bounded body LRU cache and compaction.
 

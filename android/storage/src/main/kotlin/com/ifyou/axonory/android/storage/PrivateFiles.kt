@@ -2,6 +2,7 @@ package com.ifyou.axonory.android.storage
 import com.ifyou.axonory.storage.FileValue
 import com.ifyou.axonory.storage.ListedFiles
 import com.ifyou.axonory.storage.SearchFiles
+import com.ifyou.axonory.storage.StagingFiles
 import com.ifyou.axonory.storage.StampedFiles
 import com.ifyou.axonory.storage.VaultFolder
 import com.ifyou.axonory.storage.WorkingFiles
@@ -22,7 +23,8 @@ public class PrivateFiles(private val root: File) :
     WorkingFiles,
     ListedFiles,
     StampedFiles,
-    SearchFiles {
+    SearchFiles,
+    StagingFiles {
     public override val identity: String = root.name
     public override val visible: Boolean = false
     init {
@@ -63,6 +65,8 @@ public class PrivateFiles(private val root: File) :
         names.filterTo(HashSet()) { Files.notExists(file(it).toPath(), NOFOLLOW_LINKS) }
 
     public override fun drafts(): List<String> = checkNotNull(home.list()).filter { it.endsWith(".draft") }
+
+    public override fun leftovers(): List<String> = checkNotNull(home.list()).toList()
 
     private val copy get() = home.resolve(VaultFolder.COPY)
     public override fun recall(): String? = copy.takeIf { it.isFile }?.readText()

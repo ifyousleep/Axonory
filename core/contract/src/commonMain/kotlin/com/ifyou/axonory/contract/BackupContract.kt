@@ -8,6 +8,7 @@ import com.ifyou.axonory.storage.Note
 import com.ifyou.axonory.storage.RestoreAs
 import com.ifyou.axonory.storage.SearchFiles
 import com.ifyou.axonory.storage.StampedFiles
+import com.ifyou.axonory.storage.VaultFolder
 import com.ifyou.axonory.storage.WorkingFiles
 import com.ifyou.axonory.storage.WorkingVault
 import com.ifyou.axonory.vault.Status
@@ -18,7 +19,7 @@ import com.ifyou.axonory.workflow.Workspace
 import kotlin.io.encoding.Base64
 
 /** An invented vault whose registry is written out by hand, so the format of a backup cannot change unnoticed. */
-class BackupSample(private val visible: Boolean, private val sum: (ByteArray) -> String) {
+class BackupSample(private val visible: Boolean, pictureSize: Int = 100_000, private val sum: (ByteArray) -> String) {
     val identity = "aaaaaaaa-0000-4000-8000-000000000000"
     val home = "00000001-0000-4000-8000-000000000000"
     val plan = "00000002-0000-4000-8000-000000000000"
@@ -32,7 +33,7 @@ class BackupSample(private val visible: Boolean, private val sum: (ByteArray) ->
     val homeBefore = "\uFEFF---\r\ntype: project\r\nproject: 'Дом'\r\n---\r\n"
     val planText = "---\ntype: note\n# a comment\n---\n[[Дом]] и ![](Фото/план.png), насос"
     val planDraft = "[[Дом]] и ![](Фото/план.png), насос и шланг"
-    val pictureBytes = ByteArray(100_000) { (it * 31 + it / 256).toByte() }
+    val pictureBytes = ByteArray(pictureSize) { (it * 31 + it / 256).toByte() }
     val deletedText = "старое\n"
     val thought = "мысль"
 
@@ -72,7 +73,7 @@ object BackupContract {
      * Throws at the first step that differs. */
     @Throws(IllegalStateException::class)
     fun verify(visible: Boolean, sum: (ByteArray) -> String, files: (identity: String) -> WorkingFiles) {
-        val sample = BackupSample(visible, sum)
+        val sample = BackupSample(visible, sum = sum)
         val source = MemorySource(BackupWriter(sum).write(sample.files()))
         val checked = Backup.check(source)
         val backup = checkNotNull(checked.backup) { "check: ${checked.problem}" }
@@ -81,6 +82,7 @@ object BackupContract {
 
         val fork = "bbbbbbbb-0000-4000-8000-000000000000"
         same(BackupIssue.WRONG_IDENTITY, backup.restore(files(fork), RestoreAs.ORIGINAL)?.issue, "another identity")
+        verifyOnlyEmpty(backup, files)
         for ((identity, how) in listOf(sample.identity to RestoreAs.ORIGINAL, fork to RestoreAs.FORK)) {
             same(null, backup.restore(files(identity), how)?.toString(), "$how")
             check((files(identity) as? StampedFiles)?.recall() == null) { "$how has brought a cache" }
@@ -89,6 +91,20 @@ object BackupContract {
             verifyFiles(sample, visible, files(identity))
             verifyVault(sample, WorkingVault(files(identity)), identity)
         }
+    }
+
+    /** A file that no name of the backup meets still makes the target somebody else's. */
+    private fun verifyOnlyEmpty(backup: Backup, files: (identity: String) -> WorkingFiles) {
+        val slot = "dddddddd-0000-4000-8000-000000000000.0"
+        val strange = "cccccccc-0000-4000-8000-000000000000"
+        same(Status.OK, files(strange).put(slot, null, "foreign"), "a foreign file")
+        same(BackupIssue.NOT_EMPTY, backup.restore(files(strange), RestoreAs.FORK)?.issue, "a target with a foreign file")
+        same("foreign", files(strange).fetch(slot).text, "the foreign file")
+        same(null, files(strange).fetch(VaultFolder.LOG).text, "the registry beside a foreign file")
+        val cached = "eeeeeeee-0000-4000-8000-000000000000"
+        val device = files(cached) as? StampedFiles ?: return
+        device.remember("old")
+        same(BackupIssue.NOT_EMPTY, backup.restore(files(cached), RestoreAs.FORK)?.issue, "a target with a cache")
     }
 
     private fun same(expected: Any?, found: Any?, step: String) = check(expected == found) { "$step: expected $expected, found $found" }
