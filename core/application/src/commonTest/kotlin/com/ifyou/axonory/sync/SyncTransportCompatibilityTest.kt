@@ -159,4 +159,21 @@ class SyncTransportCompatibilityTest {
         assertFalse(transport.isPublicationFrozen)
         transport.abortScan()
     }
+
+    @Test fun dependencyExtractorSupportsOptionalDurableContextId() {
+        val item = SyncObject(binding, "note", byteArrayOf(1))
+        val anonymous = SyncDependencyExtractor { emptySet() }
+        assertNull(anonymous.contextId)
+        assertTrue(anonymous.dependenciesOf(item).isEmpty())
+        assertEquals("none", SyncDependencyExtractor.NONE.contextId)
+        assertTrue(SyncDependencyExtractor.NONE.dependenciesOf(item).isEmpty())
+        val named = SyncDependencyExtractor.named("rules_v1") { setOf("p1") }
+        assertEquals("rules_v1", named.contextId)
+        assertEquals(setOf("p1"), named.dependenciesOf(item))
+        for (bad in listOf("", "has space", "a/b", "a".repeat(129))) {
+            assertFailsWith<IllegalArgumentException> {
+                SyncDependencyExtractor.named(bad) { emptySet() }
+            }
+        }
+    }
 }

@@ -44,7 +44,7 @@ class DriveResumableScanTest {
         scope: SyncBinding = binding,
         known: SyncKnownHistory = SyncKnownHistory.empty(scope),
         budget: SyncScanBudget = SyncScanBudget(maxObjects = 32, maxBytes = 256 * 1024, maxPages = 4),
-        dependencies: SyncDependencyExtractor = SyncDependencyExtractor { emptySet() },
+        dependencies: SyncDependencyExtractor = SyncDependencyExtractor.NONE,
         restartEveryStep: Boolean = false,
     ): Triple<SyncScanStep.Complete, FakeDurableStaging, Int> {
         var currentStaging = staging
@@ -132,7 +132,7 @@ class DriveResumableScanTest {
         val server = FakeDrive().apply { pageSize = 40 }
         val expected = seedTasksWithVersionsAndBlobs(server)
         assertEquals(535, server.files().size)
-        val deps = SyncDependencyExtractor { item ->
+        val deps = SyncDependencyExtractor.named("tasks_v1") { item ->
             if (item.id.startsWith("task_") && item.id.endsWith("_v8")) {
                 val task = item.id.substringAfter("task_").substringBefore("_v")
                 setOf("task_${task}_v7", "blob_${task.toInt() % 20}")
@@ -597,7 +597,7 @@ class DriveResumableScanTest {
         server.seedFile("p4", "${prefix}parent", byteArrayOf(2))
         server.seedFile("p5", "${prefix}n3", byteArrayOf(13))
         server.seedFile("p6", "${prefix}blob_1", byteArrayOf(99))
-        val deps = SyncDependencyExtractor {
+        val deps = SyncDependencyExtractor.named("chain_v1") {
             when (it.id) {
                 "child" -> setOf("parent", "blob_1")
                 "parent" -> setOf("blob_1")

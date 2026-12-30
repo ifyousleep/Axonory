@@ -62,13 +62,28 @@ internal class FakeDurableStaging(private val blocks: MutableMap<String, ByteArr
     private fun depPrefix(b: SyncBinding) = "${bindingTag(b)}/dep/"
 
     override fun confirmedState(binding: SyncBinding): DriveConfirmedState {
-        val bytes = blocks[confirmedKey(binding)] ?: return DriveConfirmedState(null, null, null, null)
+        val bytes = blocks[confirmedKey(binding)] ?: return DriveConfirmedState(null, null, null, null, emptyMap())
         val obj = decodeJson(bytes)
         val checkpoint = obj.nullableString("checkpoint")?.let { SyncCheckpoint(binding, it) }
         val generation = obj.nullableString("catalogGeneration")
         val freeze = obj.nullableString("freezeReason")?.let(SyncFailure::valueOf)
         val legacyRecovery = obj.nullableString("pendingLegacyRecovery")?.let { SyncCheckpoint(binding, it) }
-        return DriveConfirmedState(checkpoint, generation, freeze, legacyRecovery)
+        val legacyDigests = decodeLegacyDigests(obj["pendingLegacyRecoveryDigests"])
+        return DriveConfirmedState(checkpoint, generation, freeze, legacyRecovery, legacyDigests)
+    }
+
+    private fun decodeLegacyDigests(element: JsonElement?): Map<String, SyncDigest> {
+        if (element == null || element is JsonNull) return emptyMap()
+        return try {
+            val map = element as JsonObject
+            map.entries.associate { (id, value) ->
+                if (!opaque.matches(id)) fail(SyncFailure.RESET)
+                val obj = value as JsonObject
+                id to SyncDigest(obj.getValue("size").jsonPrimitive().int, obj.getValue("sha256").jsonPrimitive().content)
+            }
+        } catch (_: Exception) {
+            fail(SyncFailure.RESET)
+        }
     }
 
     override fun confirmedPhysicalName(binding: SyncBinding, physicalId: String): String? {
@@ -78,23 +93,29 @@ internal class FakeDurableStaging(private val blocks: MutableMap<String, ByteArr
 
     override fun setFreezeReason(binding: SyncBinding, reason: SyncFailure) {
         val current = confirmedState(binding)
-        writeConfirmed(binding, current.checkpoint, current.catalogGeneration, reason, pendingLegacyRecovery = null)
+        writeConfirmed(binding, current.checkpoint, current.catalogGeneration, reason, null, emptyMap())
     }
 
-    override fun recordLegacyRecoveryCandidate(binding: SyncBinding, checkpoint: SyncCheckpoint) {
+    override fun recordLegacyRecoveryCandidate(binding: SyncBinding, checkpoint: SyncCheckpoint, objects: Map<String, SyncDigest>) {
         if (checkpoint.binding != binding) fail(SyncFailure.RESET)
         if (blocks.containsKey(scanKey(binding))) fail(SyncFailure.INCOMPLETE)
         val current = confirmedState(binding)
         if (current.catalogGeneration != null) fail(SyncFailure.RESET)
-        writeConfirmed(binding, current.checkpoint, current.catalogGeneration, current.freezeReason, checkpoint)
+        if (objects.size > LEGACY_MAX_DOWNLOADS) fail(SyncFailure.LIMIT)
+        if (objects.keys.any { !opaque.matches(it) }) invalid()
+        writeConfirmed(binding, current.checkpoint, current.catalogGeneration, current.freezeReason, checkpoint, objects)
     }
 
-    override fun confirmLegacyRecovery(binding: SyncBinding, checkpoint: SyncCheckpoint) {
+    override fun confirmLegacyRecovery(binding: SyncBinding, checkpoint: SyncCheckpoint, knownDigests: Map<String, SyncDigest>) {
         if (checkpoint.binding != binding) fail(SyncFailure.RESET)
         if (blocks.containsKey(scanKey(binding))) fail(SyncFailure.INCOMPLETE)
         val current = confirmedState(binding)
         if (current.catalogGeneration != null || current.pendingLegacyRecovery != checkpoint) fail(SyncFailure.RESET)
-        writeConfirmed(binding, current.checkpoint, current.catalogGeneration, freezeReason = null, pendingLegacyRecovery = null)
+        for ((id, expectedDigest) in current.pendingLegacyRecoveryDigests) {
+            val supplied = knownDigests[id] ?: fail(SyncFailure.INCOMPLETE)
+            if (supplied != expectedDigest) fail(SyncFailure.COLLISION)
+        }
+        writeConfirmed(binding, current.checkpoint, current.catalogGeneration, freezeReason = null, null, emptyMap())
     }
 
     private fun writeConfirmed(
@@ -103,13 +124,20 @@ internal class FakeDurableStaging(private val blocks: MutableMap<String, ByteArr
         catalogGeneration: String?,
         freezeReason: SyncFailure?,
         pendingLegacyRecovery: SyncCheckpoint?,
+        pendingLegacyRecoveryDigests: Map<String, SyncDigest>,
     ) {
+        val digestsJson = JsonObject(
+            pendingLegacyRecoveryDigests.mapValues { (_, digest) ->
+                JsonObject(mapOf("size" to JsonPrimitive(digest.size), "sha256" to JsonPrimitive(digest.sha256)))
+            },
+        )
         val json = JsonObject(
             mapOf(
                 "checkpoint" to checkpoint?.token.toJson(),
                 "catalogGeneration" to catalogGeneration.toJson(),
                 "freezeReason" to freezeReason?.name.toJson(),
                 "pendingLegacyRecovery" to pendingLegacyRecovery?.token.toJson(),
+                "pendingLegacyRecoveryDigests" to digestsJson,
             ),
         )
         blocks[confirmedKey(binding)] = json.toString().encodeToByteArray()
@@ -239,7 +267,8 @@ internal class FakeDurableStaging(private val blocks: MutableMap<String, ByteArr
         scoped.forEach { (physicalId, name) -> blocks[catPrefix + physicalId] = name.encodeToByteArray() }
         val nextFreeze = if (active.mode == DriveScanMode.FULL) null else current.freezeReason
         val nextLegacy = if (active.mode == DriveScanMode.FULL) null else current.pendingLegacyRecovery
-        writeConfirmed(binding, checkpoint, catalogGeneration, nextFreeze, nextLegacy)
+        val nextLegacyDigests = if (active.mode == DriveScanMode.FULL) emptyMap() else current.pendingLegacyRecoveryDigests
+        writeConfirmed(binding, checkpoint, catalogGeneration, nextFreeze, nextLegacy, nextLegacyDigests)
         clearActiveBlocks(binding)
     }
 
@@ -276,6 +305,8 @@ internal class FakeDurableStaging(private val blocks: MutableMap<String, ByteArr
             "totalPages" to JsonPrimitive(record.totalPages),
             "knownFingerprint" to JsonPrimitive(record.knownFingerprint),
             "verifyAfterLogicalId" to record.verifyAfterLogicalId.toJson(),
+            "verifyContextId" to record.verifyContextId.toJson(),
+            "verifyRestarts" to JsonPrimitive(record.verifyRestarts),
         ),
     )
 
@@ -309,6 +340,8 @@ internal class FakeDurableStaging(private val blocks: MutableMap<String, ByteArr
         totalPages = obj.getValue("totalPages").jsonPrimitive().int,
         knownFingerprint = obj.getValue("knownFingerprint").jsonPrimitive().content,
         verifyAfterLogicalId = obj.nullableString("verifyAfterLogicalId"),
+        verifyContextId = obj.nullableString("verifyContextId"),
+        verifyRestarts = obj.getValue("verifyRestarts").jsonPrimitive().int,
     )
 
     private fun decodeEntry(obj: JsonObject): DrivePendingEntry = DrivePendingEntry(

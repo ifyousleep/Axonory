@@ -32,10 +32,31 @@ fun interface SyncCancellation {
     fun isCancelled(): Boolean
 }
 
+private val opaqueContextId = Regex("[A-Za-z0-9_-]{1,128}")
+
 /** Extracts opaque logical publication IDs (such as parents or blobs) required before accepting an object. */
 @HiddenFromObjC
 fun interface SyncDependencyExtractor {
+    val contextId: String?
+        get() = null
+
     fun dependenciesOf(item: SyncObject): Set<String>
+
+    companion object {
+        val NONE: SyncDependencyExtractor = named("none") { emptySet() }
+
+        fun named(contextId: String, extractor: SyncDependencyExtractor): SyncDependencyExtractor =
+            NamedDependencyExtractor(contextId, extractor)
+    }
+}
+
+private class NamedDependencyExtractor(override val contextId: String, private val delegate: SyncDependencyExtractor) :
+    SyncDependencyExtractor {
+    init {
+        require(opaqueContextId.matches(contextId))
+    }
+
+    override fun dependenciesOf(item: SyncObject): Set<String> = delegate.dependenciesOf(item)
 }
 
 /** Streaming view over accepted logical history without forcing payloads into one RAM collection. */
@@ -127,7 +148,7 @@ interface ResumableSyncTransport : SyncTransport {
         after: SyncCheckpoint?,
         known: SyncKnownHistory,
         budget: SyncScanBudget = SyncScanBudget(),
-        dependencies: SyncDependencyExtractor = SyncDependencyExtractor { emptySet() },
+        dependencies: SyncDependencyExtractor = SyncDependencyExtractor.NONE,
         cancellation: SyncCancellation = SyncCancellation { false },
     ): SyncScanStep
 

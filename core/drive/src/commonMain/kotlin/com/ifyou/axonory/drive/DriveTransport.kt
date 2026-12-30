@@ -7,6 +7,7 @@ import com.ifyou.axonory.sync.SyncBinding
 import com.ifyou.axonory.sync.SyncCancellation
 import com.ifyou.axonory.sync.SyncCheckpoint
 import com.ifyou.axonory.sync.SyncDependencyExtractor
+import com.ifyou.axonory.sync.SyncDigest
 import com.ifyou.axonory.sync.SyncFailure
 import com.ifyou.axonory.sync.SyncKnownHistory
 import com.ifyou.axonory.sync.SyncObject
@@ -106,16 +107,17 @@ class DriveTransport(
     override fun read(after: SyncCheckpoint?, known: Collection<SyncObject>): SyncBatch {
         if (after != null && (after.binding != binding || after.token.isBlank())) fail(SyncFailure.RESET)
         known.forEach(::validate)
+        val knownById = indexLegacyKnown(known)
         val confirmed = requireLegacyConfirmed()
-        val parsed = after?.let { parseLegacyCheckpoint(it, confirmed) }
+        val resume = after?.let { parseLegacyCheckpoint(it, confirmed, knownById) }
         return try {
             val scan = SingleShotScan()
-            val start = if (parsed != null) scan.resume(parsed) else fetchLegacyStartToken()
+            val start = if (resume != null) scan.resume(resume.first) else fetchLegacyStartToken()
             if (after == null) scan.inventory()
             val end = scan.catchUp(start)
-            verifyLegacyKnown(scan.objects, known, full = after == null)
+            verifyLegacyKnown(scan.objects, knownById, full = after == null)
             val batch = SyncBatch(scan.objects.values.toList(), scan.checkpoint(end))
-            finalizeLegacyRead(confirmed, after, batch.checkpoint)
+            finalizeLegacyRead(confirmed, after, batch, resume?.second.orEmpty())
             batch
         } catch (error: TransportException) {
             if (error.failure != SyncFailure.TRANSIENT && error.failure != SyncFailure.QUOTA) {
@@ -123,6 +125,15 @@ class DriveTransport(
             }
             throw error
         }
+    }
+
+    private fun indexLegacyKnown(known: Collection<SyncObject>): Map<String, SyncObject> {
+        val byId = mutableMapOf<String, SyncObject>()
+        for (item in known) {
+            val existing = byId.put(item.id, item)
+            if (existing != null && !existing.matches(item)) fail(SyncFailure.COLLISION)
+        }
+        return byId
     }
 
     private fun requireLegacyConfirmed(): DriveConfirmedState {
@@ -143,24 +154,44 @@ class DriveTransport(
         session.send(DriveRequest("$DRIVE_API/changes/startPageToken", mapOf("fields" to "startPageToken")))
             .json().string("startPageToken") ?: invalid()
 
-    private fun verifyLegacyKnown(objects: Map<String, SyncObject>, known: Collection<SyncObject>, full: Boolean) {
-        for (item in known) {
+    private fun verifyLegacyKnown(objects: Map<String, SyncObject>, knownById: Map<String, SyncObject>, full: Boolean) {
+        for (item in knownById.values) {
             val found = objects[item.id]
             if (found == null && full) fail(SyncFailure.INCOMPLETE)
             if (found != null && !found.matches(item)) fail(SyncFailure.COLLISION)
         }
     }
 
-    private fun finalizeLegacyRead(confirmed: DriveConfirmedState, after: SyncCheckpoint?, candidate: SyncCheckpoint) {
+    private fun verifyLegacyRecoveryProof(expected: Map<String, SyncDigest>, knownById: Map<String, SyncObject>): Map<String, SyncDigest> {
+        val verified = mutableMapOf<String, SyncDigest>()
+        for ((id, expectedDigest) in expected) {
+            val supplied = knownById[id] ?: fail(SyncFailure.INCOMPLETE)
+            val actual = if (supplied.size == expectedDigest.size) supplied.digest() else fail(SyncFailure.COLLISION)
+            if (actual != expectedDigest) fail(SyncFailure.COLLISION)
+            verified[id] = actual
+        }
+        return verified
+    }
+
+    private fun finalizeLegacyRead(
+        confirmed: DriveConfirmedState,
+        after: SyncCheckpoint?,
+        batch: SyncBatch,
+        verifiedRecoveryDigests: Map<String, SyncDigest>,
+    ) {
         if (confirmed.freezeReason == null) return
         if (after == null) {
-            staging.recordLegacyRecoveryCandidate(binding, candidate)
+            staging.recordLegacyRecoveryCandidate(binding, batch.checkpoint, batch.objects.associate { it.id to it.digest() })
         } else {
-            staging.confirmLegacyRecovery(binding, after)
+            staging.confirmLegacyRecovery(binding, after, verifiedRecoveryDigests)
         }
     }
 
-    private fun parseLegacyCheckpoint(after: SyncCheckpoint, confirmed: DriveConfirmedState): ParsedCheckpoint {
+    private fun parseLegacyCheckpoint(
+        after: SyncCheckpoint,
+        confirmed: DriveConfirmedState,
+        knownById: Map<String, SyncObject>,
+    ): Pair<ParsedCheckpoint, Map<String, SyncDigest>> {
         val parsed = try {
             parseCheckpoint(binding, prefix, after)
         } catch (error: TransportException) {
@@ -169,10 +200,13 @@ class DriveTransport(
         }
         if (parsed.catalogGeneration != null) fail(SyncFailure.RESET)
         val freeze = confirmed.freezeReason
-        if (freeze != null && confirmed.pendingLegacyRecovery != after) {
-            fail(if (freeze == SyncFailure.COLLISION) SyncFailure.COLLISION else SyncFailure.RESET)
+        if (freeze != null) {
+            if (confirmed.pendingLegacyRecovery != after) {
+                fail(if (freeze == SyncFailure.COLLISION) SyncFailure.COLLISION else SyncFailure.RESET)
+            }
+            return parsed to verifyLegacyRecoveryProof(confirmed.pendingLegacyRecoveryDigests, knownById)
         }
-        return parsed
+        return parsed to emptyMap()
     }
 
     override fun scanStep(

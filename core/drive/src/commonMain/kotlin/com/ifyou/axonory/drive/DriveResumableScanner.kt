@@ -60,6 +60,7 @@ internal class DriveResumableScanner(
         if (known.binding != binding) fail(SyncFailure.RESET)
         if (after != null && after.binding != binding) fail(SyncFailure.RESET)
         if (after != null && staging.confirmedState(binding).freezeReason != null) fail(SyncFailure.RESET)
+        dependencies.contextId?.let { if (!opaque.matches(it)) invalid() }
         if (cancellation.isCancelled()) fail(SyncFailure.CANCELLED)
         return try {
             runScanLoop(after, known, budget, dependencies, cancellation)
@@ -176,28 +177,32 @@ internal class DriveResumableScanner(
         fail(SyncFailure.RESET)
     }
 
+    private fun canReuseVerificationCursor(record: DriveScanRecord, dependencies: SyncDependencyExtractor): Boolean {
+        val sameInstance = validatedScanId == record.scanId && validatedDependencies === dependencies
+        if (sameInstance && record.verifyContextId == dependencies.contextId) return true
+        return record.verifyContextId != null && record.verifyContextId == dependencies.contextId
+    }
+
     private fun prepareForResumedVerification(record: DriveScanRecord, dependencies: SyncDependencyExtractor): DriveScanRecord {
-        val needsFullReverify = record.phase == DriveScanPhase.READY_TO_COMMIT &&
-            (validatedScanId != record.scanId || validatedDependencies !== dependencies)
-        if (needsFullReverify) {
-            return record.copy(phase = DriveScanPhase.VERIFYING, verifyAfterLogicalId = null).also(staging::saveScan)
-        }
-        val extractorChangedMidVerify = record.phase == DriveScanPhase.VERIFYING &&
-            validatedScanId == record.scanId &&
-            validatedDependencies != null &&
-            validatedDependencies !== dependencies
-        return if (extractorChangedMidVerify) {
-            record.copy(verifyAfterLogicalId = null).also(staging::saveScan)
-        } else {
-            record
-        }
+        val hasProgress = record.phase == DriveScanPhase.READY_TO_COMMIT ||
+            (record.phase == DriveScanPhase.VERIFYING && record.verifyAfterLogicalId != null)
+        if (!hasProgress || canReuseVerificationCursor(record, dependencies)) return record
+        if (record.verifyRestarts >= MAX_VERIFY_RESTARTS) fail(SyncFailure.RESET)
+        return record.copy(
+            phase = DriveScanPhase.VERIFYING,
+            verifyAfterLogicalId = null,
+            verifyContextId = dependencies.contextId,
+            verifyRestarts = record.verifyRestarts + 1,
+        ).also(staging::saveScan)
     }
 
     private fun resolveOrStartScan(after: SyncCheckpoint?, known: SyncKnownHistory, knownFingerprint: String): DriveScanRecord {
         val confirmed = staging.confirmedState(binding)
         val existing = staging.loadScan(binding)
-        if (existing != null && (existing.binding != binding || existing.scope != APP_DATA_SCOPE)) {
-            fail(SyncFailure.RESET)
+        if (existing != null) {
+            val badScope = existing.binding != binding || existing.scope != APP_DATA_SCOPE
+            val badContext = existing.verifyContextId?.let { !opaque.matches(it) } == true
+            if (badScope || badContext || existing.verifyRestarts < 0) fail(SyncFailure.RESET)
         }
         return if (after != null) {
             resolveIncrementalScan(after, confirmed, existing, known, knownFingerprint)
@@ -416,7 +421,13 @@ internal class DriveResumableScanner(
                 )
             }
 
-            else -> record.copy(phase = DriveScanPhase.VERIFYING, pageFinished = false, verifyAfterLogicalId = null)
+            else -> record.copy(
+                phase = DriveScanPhase.VERIFYING,
+                pageFinished = false,
+                verifyAfterLogicalId = null,
+                verifyContextId = null,
+                verifyRestarts = 0,
+            )
         }
         staging.saveScan(updated)
         return updated
@@ -493,7 +504,7 @@ internal class DriveResumableScanner(
         while (true) {
             if (step.objects >= budget.maxObjects) return SyncScanStep.Portion(current.scanId, progress(step, current))
             val ids = staging.listStagedIds(binding, current.scanId, current.verifyAfterLogicalId, budget.maxObjects - step.objects)
-            if (ids.isEmpty()) return finishVerifying(current, known, cancellation, step)
+            if (ids.isEmpty()) return finishVerifying(current, known, dependencies, cancellation, step)
             for (id in ids) {
                 checkCancelled(cancellation)
                 val expected = staging.stagedDigest(binding, current.scanId, id) ?: fail(SyncFailure.INCOMPLETE)
@@ -504,7 +515,7 @@ internal class DriveResumableScanner(
                 verifyOneStagedObject(current, id, expected, known, dependencies)
                 step.objects++
                 step.bytes += expected.size
-                current = current.copy(verifyAfterLogicalId = id)
+                current = current.copy(verifyAfterLogicalId = id, verifyContextId = dependencies.contextId)
                 staging.saveScan(current)
             }
         }
@@ -513,7 +524,7 @@ internal class DriveResumableScanner(
     private fun verifyOneStagedObject(
         record: DriveScanRecord,
         id: String,
-        expected: com.ifyou.axonory.sync.SyncDigest,
+        expected: SyncDigest,
         known: SyncKnownHistory,
         dependencies: SyncDependencyExtractor,
     ) {
@@ -530,6 +541,7 @@ internal class DriveResumableScanner(
     private fun finishVerifying(
         record: DriveScanRecord,
         known: SyncKnownHistory,
+        dependencies: SyncDependencyExtractor,
         cancellation: SyncCancellation,
         step: StepCounter,
     ): SyncScanStep.Complete {
@@ -550,6 +562,7 @@ internal class DriveResumableScanner(
             candidateCatalogGeneration = generation,
             candidateCheckpoint = checkpoint,
             verifyAfterLogicalId = null,
+            verifyContextId = dependencies.contextId,
         )
         staging.saveScan(ready)
         return SyncScanStep.Complete(ready.scanId, checkpoint, progress(step, ready))
@@ -570,6 +583,7 @@ internal class DriveResumableScanner(
     )
 
     private companion object {
+        const val MAX_VERIFY_RESTARTS = 1
         val resumableFailures = setOf(SyncFailure.CANCELLED, SyncFailure.TRANSIENT, SyncFailure.QUOTA)
     }
 }
