@@ -590,6 +590,85 @@ import VaultCore
 
     // MARK: Vaults
 
+    func enter(_ folder: URL) {
+        editor.vaults.select(.open(folder))
+        settle()
+    }
+    /// Every way into the text while it still looks ready. The old vault is on its way out and could not keep it.
+    func press(_ view: NSTextView) {
+        let before = view.string
+        precondition(editor.busy && !editor.vaults.held && view.window === stage && view.isEditable)
+        view.insertText("TAIL-924", replacementRange: anywhere)
+        expect(view.string == before, "The field takes letters that nobody can keep")
+        view.setMarkedText("nihao", selectedRange: NSRange(location: 5, length: 0), replacementRange: anywhere)
+        expect(view.string == before && !view.hasMarkedText(), "The field takes an unfinished input")
+        view.deleteBackward(nil)
+        expect(view.string == before, "The field deletes")
+        view.undoManager?.undo()
+        expect(view.string == before, "The field takes an edit back")
+        view.undoManager?.redo()
+        expect(view.string == before, "The field repeats an edit")
+    }
+
+    try part("Typing while the vault changes") {
+        let other = home.appendingPathComponent("hurry-other")
+        editor.vaults.select(.create(other, copy: false))
+        settle()
+        let second = editor.session.vault!
+        expect(second != vault, "The other vault is not open")
+        fill(.project) { $0.title = "Roof" }
+        fill(.note) { ($0.title, $0.project) = ("Shed", Exact("Roof")) }
+
+        // The usual way.
+        enter(place)
+        open("Plan")
+        key(" first")
+        let view = field()
+        editor.vaults.select(.open(other))
+        press(view)
+        settle()
+        expect(editor.session.vault == second, "The other vault does not come")
+        enter(place)
+        open("Plan")
+        expect(editor.writer.draft.hasSuffix(" first") && editor.writer.message.isEmpty, "The text: \(editor.writer.draft.suffix(30))")
+
+        // Behind another step. What was typed before the switch goes along.
+        hurry()
+        key(" waiting")
+        editor.vaults.select(.open(other))
+        key(" too")
+        editor.writer.ownership { Thread.sleep(forTimeInterval: 0.1) }  // the switch waits for it, so it cannot be over too soon
+        spin { editor.writer.leaving }
+        press(field())
+        settle()
+        enter(place)
+        open("Plan")
+        expect(editor.writer.draft.hasSuffix(" first waiting too"), "The text behind a step: \(editor.writer.draft.suffix(30))")
+
+        // The other vault does not open. The text is still here and can be edited again.
+        editor.vaults.select(.open(home.appendingPathComponent("hurry-nowhere")))
+        press(field())
+        settle()
+        expect(editor.session.vault == vault && field().isEditable, "The old vault is gone")
+        key(" again")
+        settle()
+        expect(editor.writer.draft.hasSuffix(" too again") && field().string == editor.writer.draft, "The text stays closed")
+        editor.notes.save()
+        settle()
+
+        // The open vault is removed.
+        enter(other)
+        open("Shed")
+        editor.vaults.askRemoval(second)
+        settle()
+        spin { !stage.sheets.isEmpty }
+        editor.vaults.remove(editor.vaults.loss!)
+        press(field())
+        settle()
+        enter(place)
+        expect(editor.session.vault == vault, "The way back is lost")
+    }
+
     try part("Another vault") {
         // Something waits for the old vault while another one comes. It must not be done there, nor silently.
         card("Beams")

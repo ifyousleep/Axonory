@@ -115,7 +115,8 @@ struct NoteView: View {
             label: framed && !doc.source ? localized("Description") : localized("Note text"),
             editable: editor.writer.open,
             page: place(session, path, doc.source ? size - 2 : size, source: doc.source), session: session, kept: editor.notes.kept,
-            accepts: { editor.writer.open && session == editor.notes.opened }
+            accepts: { editor.writer.open && !editor.writer.leaving && session == editor.notes.opened },
+            reverts: { !editor.writer.leaving }
         ) {
             editor.navigator.focus(.list)
         }

@@ -153,6 +153,7 @@ import VaultCore
 
     private func erase(_ loss: VaultLoss) {
         writer.transition(
+            leaving: loss.open,
             { [owner] in try VaultFiles.exclusive(owner, loss.id, loss.link) { try VaultFiles.remove(loss) } },
             apply: { [self] found in
                 VaultFiles.forget(loss)

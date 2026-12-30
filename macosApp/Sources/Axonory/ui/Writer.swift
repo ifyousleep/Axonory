@@ -138,6 +138,9 @@ extension Writer.Typed {
     private(set) var saving = false
     /// A thought is on its way to the Inbox and leaves the open note alone.
     private(set) var capturing = false
+    /// The open vault is on its way out. Its last copy of the text is taken, and nobody may write there after it is handed over,
+    /// so the text view refuses every change at once. Asked by the view itself, because nothing looks different meanwhile.
+    @ObservationIgnored private(set) var leaving = false
     /// The disk has kept the window waiting long enough to say so. Until then the controls look as they did:
     /// most steps end within a few frames, and turning everything grey and back would flash.
     private(set) var slow = false
@@ -285,6 +288,7 @@ extension Writer.Typed {
                 if self.slow { self.slow = false }
                 if self.saving { self.saving = false }
                 if self.capturing { self.capturing = false }
+                self.leaving = false
                 self.spoken = false
                 switch resultBox.value {
                 case .success(let value): applyBox.value(value)
@@ -462,13 +466,15 @@ extension Writer.Typed {
         }
     }
 
+    /// Leaving: the step takes the vault away together with the note.
     func transition<T>(
-        _ work: @escaping () throws -> T, failed: @escaping () -> Void = {},
+        leaving: Bool = false, _ work: @escaping () throws -> T, failed: @escaping () -> Void = {},
         apply: @escaping (T) -> Void
     ) {
         guard !busy else { return }
         PlainText.finish()
         land()
+        self.leaving = leaving
         _ = strokes.next()
         // A text without edits and without a draft has nothing to lose, even if the disk is out of reach.
         let old = clean && !stored && keeping == .settled ? nil : doc

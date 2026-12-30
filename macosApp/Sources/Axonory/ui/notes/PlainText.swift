@@ -37,6 +37,8 @@ struct PlainText: NSViewRepresentable {
     weak var kept: Kept?
     /// Asked for every change: the window may have moved on before the view hears of it.
     var accepts: () -> Bool = { true }
+    /// Asked before an undo, which does not ask as a key does.
+    var reverts: () -> Bool = { true }
     let escape: () -> Void
 
     /// Lines of a note stay readable in a wide window. A click next to them still reaches the text.
@@ -119,17 +121,28 @@ struct PlainText: NSViewRepresentable {
         }
     }
 
+    /// The edits of one text. A refused undo stays in the history.
+    final class History: UndoManager {
+        var reverts: () -> Bool = { true }
+        override func undo() { if reverts() { super.undo() } else { NSSound.beep() } }
+        override func redo() { if reverts() { super.redo() } else { NSSound.beep() } }
+    }
+
     @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: PlainText
-        let undo = UndoManager()
+        let undo = History()
         let painter = Painter()
         var size = 0.0
         /// The text in the view, ready for quick comparison.
         var shown = ""
         /// The view is still on its way to the remembered place.
         var settling = true
-        init(_ parent: PlainText) { self.parent = parent }
+        init(_ parent: PlainText) {
+            self.parent = parent
+            super.init()
+            undo.reverts = { [weak self] in self?.parent.reverts() ?? true }
+        }
 
         func undoManager(for view: NSTextView) -> UndoManager? { undo }
 
