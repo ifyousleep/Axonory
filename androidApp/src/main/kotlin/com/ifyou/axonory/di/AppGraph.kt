@@ -82,7 +82,6 @@ internal interface AppGraph : ViewModelGraph {
         AppearancePreferences(appContext, scope)
 
     @Provides
-    @SingleIn(AppScope::class)
     @WriterDispatcher
     fun provideWriterDispatcher(): CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1)
 

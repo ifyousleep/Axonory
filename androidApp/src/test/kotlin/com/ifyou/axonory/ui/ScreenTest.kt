@@ -106,6 +106,7 @@ import com.ifyou.axonory.views.BoardController
 import com.ifyou.axonory.window.Area
 import com.ifyou.axonory.window.WindowIntent
 import com.ifyou.axonory.workflow.ChangeStatus
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -155,6 +156,11 @@ class ScreenTest {
                 dispatchResult(requestCode, Activity.RESULT_CANCELED, null)
             }
         }
+    }
+
+    @After fun releaseVault() {
+        editor.close()
+        threads.settle()
     }
 
     @Before fun init() {

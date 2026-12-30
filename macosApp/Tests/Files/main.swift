@@ -537,3 +537,24 @@ precondition(wide.resized(to: 800, visible: false) == nil)
 precondition(wide.resized(to: 1000, visible: false) == nil)
 precondition(wide.resized(to: 0, visible: true) == nil)
 print("Place OK")
+
+// A rename keeps the same directory fingerprint. The native lock also refuses a separate open descriptor.
+do {
+    let locks = DeviceLocks { root }
+    let id = UUID().uuidString.lowercased()
+    let owner = VaultSession(locks: locks)
+    let other = VaultSession(locks: locks)
+    let start = root.appendingPathComponent("owner-test")
+    let moved = root.appendingPathComponent("owner-moved")
+    try FileManager.default.createDirectory(at: start, withIntermediateDirectories: false)
+    try owner.reserve(id, start)
+    precondition(locks.acquire(key: "id/" + id) == nil)
+    try FileManager.default.moveItem(at: start, to: moved)
+    do {
+        try other.reserve(UUID().uuidString.lowercased(), moved)
+        preconditionFailure("An occupied folder admitted a second owner")
+    } catch is Refusal {}
+    owner.close()
+    try other.reserve(id, moved)
+    other.close()
+}

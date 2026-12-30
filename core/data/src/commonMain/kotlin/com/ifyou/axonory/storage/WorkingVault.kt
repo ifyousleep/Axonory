@@ -12,6 +12,9 @@ class WorkingVault(files: WorkingFiles) :
     Notes,
     Discoverable {
     private val own = RowFiles(files)
+    internal fun retire() {
+        own.retired = true
+    }
     private val ledger = Ledger(own)
     private val readings = Readings(own)
     internal val revisions = Revisions(own, ledger, readings)

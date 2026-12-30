@@ -3,6 +3,13 @@ import VaultCore
 
 /// Quitting and crashes never lose what was typed.
 @MainActor func closingScenario() throws {
+    let contender = Process()
+    contender.executableURL = Bundle.main.executableURL
+    contender.arguments = ["occupied"]
+    try contender.run()
+    contender.waitUntilExit()
+    precondition(contender.terminationStatus == 0)
+
     let beta = index.appendingPathComponent(editor.writer.doc!.version!.noteId + ".md")
     // A crash keeps the written draft, also in the middle of a save.
     try crash("draft", after: 0)

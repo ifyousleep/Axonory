@@ -369,6 +369,7 @@
     <string name="vault_disconnected">Vault disconnected. Files remain in \"%1$s\".</string>
     <string name="vault_opened">Vault opened: %1$s.</string>
     <string name="vault_last_open_failed">Could not open the last vault. Choose another one.</string>
+    <string name="vault_busy">Could not lock this vault. Close it in other windows and try again.</string>
     <string name="vault_open_failed">Could not open vault.</string>
     <string name="vault_enter_failed">Vault not opened. Check folder access and free space.</string>
 

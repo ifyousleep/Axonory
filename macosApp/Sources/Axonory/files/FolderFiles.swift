@@ -76,7 +76,9 @@ final class FolderFiles: NSObject, WorkingFiles, FolderSurvey, StampedFiles, Sea
     }
 
     /// The vault gets a new or empty folder of its own, so the notes never mix with what is already there.
-    static func create(at url: URL, drafts: URL, from: WorkingVault? = nil) throws -> (WorkingVault, URL, String) {
+    static func create(
+        at url: URL, drafts: URL, from: WorkingVault? = nil, owner: VaultSession? = nil
+    ) throws -> (WorkingVault, URL, String) {
         let name = url.lastPathComponent.precomposedStringWithCanonicalMapping
         guard FolderNames.shared.valid(name: name) else {
             throw Refusal(text: localized("Invalid folder name. Remove leading dot and characters / \\ \" * : < > ? |"))
@@ -109,6 +111,10 @@ final class FolderFiles: NSObject, WorkingFiles, FolderSurvey, StampedFiles, Sea
             }
         }
         let id = UUID().uuidString.lowercased()
+        try owner?.reserve(id, target)
+        guard try fs.contentsOfDirectory(atPath: target.path).allSatisfy({ $0 == ".DS_Store" }) else {
+            throw CocoaError(.fileWriteFileExists)
+        }
         do {
             guard Darwin.mkdir(target.appendingPathComponent(service).path, 0o755) == 0 else {
                 if errno == EACCES || errno == EROFS {
@@ -117,6 +123,7 @@ final class FolderFiles: NSObject, WorkingFiles, FolderSurvey, StampedFiles, Sea
                 throw CocoaError(.fileWriteNoPermission)
             }
             let vault = WorkingVault(files: try files(target, id, drafts))
+            owner?.bind(vault: vault)
             let result = from.map { vault.initializeFrom(other: $0) } ?? vault.initialize(source: nil)
             if result.status == .access {
                 throw Refusal(text: localized("This volume does not support safe atomic file writes. Choose a folder on your Mac drive."))

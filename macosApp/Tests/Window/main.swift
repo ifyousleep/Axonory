@@ -8,6 +8,11 @@ precondition(support.resolvingSymlinksInPath().path.hasPrefix(home.path + "/"), 
 // The part of a crash: another process types into the chosen vault until it is killed.
 if let mode = CommandLine.arguments.dropFirst().first {
     let editor = start()
+    if mode == "occupied" {
+        precondition(editor.session.store == nil)
+        precondition(editor.writer.message == localized("Could not lock this vault. Close it in other windows and try again."))
+        exit(0)
+    }
     if mode == "thought" {
         editor.inbox.composing = true
         editor.inbox.thought = "мысль до сбоя"
