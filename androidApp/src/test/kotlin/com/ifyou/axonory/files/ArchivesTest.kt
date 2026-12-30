@@ -18,6 +18,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 import java.io.OutputStream
 
 @RunWith(RobolectricTestRunner::class)
@@ -30,7 +31,7 @@ class ArchivesTest {
      * The old handle still reads the original bytes, so rereading it would hide a substitution. */
     private inner class Provider : ArchiveDestination {
         override val name = "provider (2).partial"
-        val stage = folder.newFile(name)
+        val stage: File = folder.newFile(name)
         val publishedFile = folder.root.resolve("published (3).zip")
         var afterWrite: () -> Unit = {}
         var afterRename: () -> Unit = {}

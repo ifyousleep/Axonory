@@ -187,8 +187,8 @@ class ScreenTest {
         val demo = folder.newFolder("demo").also { it.resolve("Демо.md").writeText("Проба") }
         val archives = object : Archives(home, { RuntimeEnvironment.getApplication().contentResolver }, threads.workerDispatcher) {
             override fun open(uri: Uri) = archive.inputStream()
-            override fun destination(tree: Uri, name: String): ArchiveDestination {
-                val stage = folder.newFile("$name.partial")
+            override fun destination(tree: Uri, name: String) = staged(folder.newFile("$name.partial"))
+            private fun staged(stage: File): ArchiveDestination {
                 return object : ArchiveDestination {
                     override val name = stage.name
                     override fun write(copy: (java.io.OutputStream) -> Unit) = stage.outputStream().use(copy)
