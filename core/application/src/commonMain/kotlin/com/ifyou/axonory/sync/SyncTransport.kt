@@ -22,6 +22,7 @@ class SyncObject(val binding: SyncBinding, val id: String, bytes: ByteArray) {
     private val content = bytes.copyOf()
     val size get() = content.size
     fun bytes() = content.copyOf()
+    fun digest(): SyncDigest = SyncDigest.of(content)
     fun matches(other: SyncObject) = binding == other.binding && id == other.id && content.contentEquals(other.content)
 }
 
@@ -41,6 +42,7 @@ enum class SyncFailure {
     INCOMPLETE,
     INVALID_DATA,
     LIMIT,
+    CANCELLED,
 }
 
 @HiddenFromObjC

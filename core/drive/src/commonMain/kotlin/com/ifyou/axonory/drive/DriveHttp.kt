@@ -1,6 +1,7 @@
 package com.ifyou.axonory.drive
 
 import com.ifyou.axonory.sync.SyncBinding
+import com.ifyou.axonory.sync.SyncCancellation
 import com.ifyou.axonory.sync.SyncFailure
 import com.ifyou.axonory.sync.TransportException
 import kotlinx.serialization.json.Json
@@ -60,6 +61,15 @@ internal class DriveSession(
     private val authorization: DriveAuthorization,
     private val waitMillis: (Long) -> Unit,
 ) {
+    fun verifyGrant(cancellation: SyncCancellation = SyncCancellation { false }) {
+        checkCancelled(cancellation)
+        bearer(false)
+    }
+
+    private fun checkCancelled(cancellation: SyncCancellation) {
+        if (cancellation.isCancelled()) fail(SyncFailure.CANCELLED)
+    }
+
     private fun bearer(refresh: Boolean): String {
         val grant = authorization.grant(refresh) ?: fail(SyncFailure.AUTHORIZATION)
         if (grant.project != binding.provider || grant.account != binding.account) fail(SyncFailure.RESET)
@@ -67,12 +77,20 @@ internal class DriveSession(
         return grant.token
     }
 
-    fun send(request: DriveRequest, maxBytes: Int = 256 * 1024, create: Boolean = false): ByteArray {
+    fun send(
+        request: DriveRequest,
+        maxBytes: Int = 256 * 1024,
+        create: Boolean = false,
+        cancellation: SyncCancellation = SyncCancellation { false },
+    ): ByteArray {
         var refreshed = false
         var attempt = 0
+        checkCancelled(cancellation)
         var token = bearer(false)
         while (true) {
+            checkCancelled(cancellation)
             val response = http.execute(request, token, maxBytes)
+            if (!create) checkCancelled(cancellation)
             if (response != null && response.body.size > maxBytes) fail(SyncFailure.LIMIT)
             val status = response?.status
             when {
@@ -91,7 +109,9 @@ internal class DriveSession(
                     if (create && status != 429 && status != 403) fail(SyncFailure.UNKNOWN_PUBLICATION)
                     val delay = maxOf(response?.retryAfterMillis ?: 0L, (500L shl attempt) + Random.nextLong(500))
                     if (attempt++ >= 2 || delay > 30_000) fail(failure)
+                    checkCancelled(cancellation)
                     waitMillis(delay)
+                    checkCancelled(cancellation)
                     token = bearer(false)
                 }
             }
@@ -99,11 +119,11 @@ internal class DriveSession(
     }
 
     private fun classify(response: DriveResponse?): SyncFailure = when (response?.status) {
+        507 -> SyncFailure.QUOTA
         null, 408, 429, in 500..599 -> SyncFailure.TRANSIENT
         401 -> SyncFailure.AUTHORIZATION
         403 -> forbidden(response.body)
         400, 404, 410 -> SyncFailure.RESET
-        507 -> SyncFailure.QUOTA
         else -> SyncFailure.INVALID_DATA
     }
 

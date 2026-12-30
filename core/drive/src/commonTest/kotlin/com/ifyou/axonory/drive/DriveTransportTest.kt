@@ -282,4 +282,17 @@ class DriveTransportTest {
         }
         assertEquals(4, waits.size)
     }
+
+    @Test fun http507ClassifiesAsQuotaWithoutRetryingAsTransient() {
+        var calls = 0
+        val full = client(
+            http = DriveHttp { _, _, _ ->
+                calls++
+                reply("{}", 507)
+            },
+        )
+        failure(SyncFailure.QUOTA) { full.read(null, emptyList()) }
+        assertEquals(1, calls)
+        assertTrue(waits.isEmpty())
+    }
 }
