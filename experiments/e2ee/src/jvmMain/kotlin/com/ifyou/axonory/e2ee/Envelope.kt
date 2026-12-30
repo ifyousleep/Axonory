@@ -1,44 +1,32 @@
 package com.ifyou.axonory.e2ee
 
-/** Codes from 0xE0 belong to experiments. The suite 1 of the proposal is not among them: CryptoKit has no XAES-256-GCM. */
-enum class Suite(val code: Int) {
-    /** The body is one HPKE message to a key pair that is derived from the epoch secret. */
-    HPKE_EPOCH(0xE1),
+/**
+ * The only suite: HPKE base mode with DHKEM(X25519, HKDF-SHA256), HKDF-SHA256 and AES-256-GCM, then Ed25519, HKDF-SHA256, SHA-256.
+ * Codes from 0xE0 belong to experiments. 0xE1 and 0xE2 were the first round.
+ */
+const val SUITE_CODE = 0xE3
 
-    /** HKDF-SHA256 with a random 256-bit salt gives a key for one AES-256-GCM message. */
-    HKDF_GCM(0xE2),
+enum class Form(val code: Int) {
+    /** Sealed with the epoch key, signed by a device on the inside. */
+    OBJECT(1),
+
+    /** Starts an epoch. Signed by the recovery key on the outside, so it is checked before anything is decrypted. */
+    RECOVERY(2),
 }
-
-enum class Form(val code: Int) { OBJECT(1), CONTROL(2) }
 
 /** Where an object lies. All of it is authenticated, so an object does not open anywhere else. */
 class Place(val vault: String, val incarnation: String, val id: String)
 
 private val MAGIC = "AXE1".encodeToByteArray()
 const val EPOCH_ID_SIZE = 16
+const val DEVICE_ID_SIZE = 16
 const val HEADER_SIZE = 4 + 1 + 1 + EPOCH_ID_SIZE
-const val SLOTS = 16
+
+/** Encapsulated key, epoch secret, tag. The first slot is for the one device that goes on, the second for the recovery key. */
 const val SLOT_SIZE = KEY_SIZE + KEY_SIZE + 16
+const val SLOTS_SIZE = 2 * SLOT_SIZE
 const val LEAST_PLAIN = 4096
 const val LARGEST = 5 * 1024 * 1024
-
-/**
- * The signer and the control record have fixed places in front of the body.
- * A reader needs both to find the public key, before it may trust any byte of the body.
- */
-class Statement(val author: Id, val control: Id, val body: ByteArray, val signature: ByteArray, associated: ByteArray) {
-    val signed = signedBytes(associated, author, control, body)
-
-    /** Identity of what was said. The bytes of the envelope are not signed, so they cannot serve for this. */
-    val digest = Id(sha256(signed))
-
-    companion object {
-        fun signedBytes(associated: ByteArray, author: Id, control: Id, body: ByteArray) =
-            joined("signature", associated, author.bytes, control.bytes, body)
-    }
-}
-
-class Draft(val author: Id, val control: Id, val body: ByteArray)
 
 class EpochKey(val id: Id, val secret: ByteArray) {
     init {
@@ -46,6 +34,9 @@ class EpochKey(val id: Id, val secret: ByteArray) {
     }
 
     fun commitment(crypto: Crypto) = Id(crypto.hkdfSha256(secret, ByteArray(0), joined("commitment", id.bytes), 32))
+
+    /** The X25519 secret to which everything in this epoch is sealed. */
+    fun objectSecret(crypto: Crypto) = crypto.hkdfSha256(secret, ByteArray(0), joined("object-secret", id.bytes), KEY_SIZE)
 
     override fun equals(other: Any?) = other is EpochKey && id == other.id && secret.contentEquals(other.secret)
 
@@ -56,38 +47,66 @@ class EpochKey(val id: Id, val secret: ByteArray) {
     }
 }
 
-class Envelope private constructor(
-    val place: Place,
-    val suite: Suite,
-    val form: Form,
-    val epoch: Id,
-    private val header: ByteArray,
-    private val slots: ByteArray,
-    private val sealed: ByteArray,
-) {
-    private val slotContext = context(place, header, "slot")
-    private val associated = context(place, header, "body", if (form == Form.CONTROL) sha256(slots) else ByteArray(0))
+/**
+ * Bytes whose signature has been checked. Only this file makes them, and [Body.parse] takes nothing else,
+ * so no body can be parsed before its signature.
+ */
+sealed interface Verified {
+    val author: Id
+    val digest: Id
+    val body: ByteArray
+}
 
-    /** A key from a slot is only a candidate. Anyone who knows the public key can make such a slot. */
-    fun candidates(crypto: Crypto, secret: ByteArray): List<EpochKey> = (0 until slots.size / SLOT_SIZE).mapNotNull { index ->
-        val slot = slots.copyOfRange(index * SLOT_SIZE, (index + 1) * SLOT_SIZE)
-        crypto.hpkeOpen(secret, slotContext, slot)?.let { EpochKey(epoch, it) }
+private class Checked(override val author: Id, override val digest: Id, override val body: ByteArray) : Verified
+
+/** Decrypted and unchecked. Only the author at its fixed place can be read, to find the key. */
+class Claim(private val associated: ByteArray, content: ByteArray) {
+    val author = Id(content.copyOf(DEVICE_ID_SIZE))
+    private val signature = content.copyOfRange(DEVICE_ID_SIZE, SIZE)
+    private val body = content.copyOfRange(SIZE, content.size)
+
+    fun verify(crypto: Crypto, signing: Id): Verified? {
+        val signed = signedBytes(associated, author, body)
+        return if (crypto.verify(signing.bytes, signed, signature)) Checked(author, Id(sha256(signed)), body) else null
     }
 
-    /** Null when the key or anything authenticated does not fit. The signature is still unchecked. */
-    fun open(crypto: Crypto, key: EpochKey): Statement? {
-        if (key.id != epoch) return null
-        val plain = when (suite) {
-            Suite.HPKE_EPOCH -> crypto.hpkeOpen(objectSecret(crypto, key), associated, sealed)
+    companion object {
+        const val SIZE = DEVICE_ID_SIZE + SIGNATURE_SIZE
 
-            Suite.HKDF_GCM -> if (sealed.size < KEY_SIZE) {
-                null
-            } else {
-                val salt = sealed.copyOfRange(0, KEY_SIZE)
-                crypto.gcmOpen(messageKey(crypto, key, salt), associated, sealed.copyOfRange(KEY_SIZE, sealed.size))
-            }
-        } ?: return null
-        return unpack(plain, associated)
+        /** Not over the envelope: every member can encrypt a signed statement again, and that says nothing new. */
+        fun signedBytes(associated: ByteArray, author: Id, body: ByteArray) = joined("statement", associated, author.bytes, body)
+    }
+}
+
+sealed class Envelope(val place: Place, val epoch: Id) {
+    /** Of a device. */
+    class Object(place: Place, epoch: Id, private val associated: ByteArray, private val sealed: ByteArray) : Envelope(place, epoch) {
+        /** Null when the key, the place or any byte does not fit. */
+        fun open(crypto: Crypto, key: EpochKey): Claim? {
+            if (key.id != epoch) return null
+            val content = unseal(crypto, key, associated, sealed) ?: return null
+            return if (content.size < Claim.SIZE) null else Claim(associated, content)
+        }
+    }
+
+    /** Exists only with a right signature of the recovery key, see [read]. */
+    class Recovery internal constructor(
+        place: Place,
+        epoch: Id,
+        val digest: Id,
+        private val slotContext: ByteArray,
+        private val slots: ByteArray,
+        private val associated: ByteArray,
+        private val sealed: ByteArray,
+    ) : Envelope(place, epoch) {
+        fun key(crypto: Crypto, secret: ByteArray): EpochKey? = (0 until SLOTS_SIZE step SLOT_SIZE).firstNotNullOfOrNull {
+            crypto.hpkeOpen(secret, slotContext, slots.copyOfRange(it, it + SLOT_SIZE))
+        }?.let { if (it.size == KEY_SIZE) EpochKey(epoch, it) else null }
+
+        fun open(crypto: Crypto, key: EpochKey): Verified? {
+            if (key.id != epoch) return null
+            return unseal(crypto, key, associated, sealed)?.let { Checked(NO_DEVICE, digest, it) }
+        }
     }
 
     companion object {
@@ -100,84 +119,75 @@ class Envelope private constructor(
             more,
         )
 
-        private fun objectSecret(crypto: Crypto, key: EpochKey) =
-            crypto.hkdfSha256(key.secret, ByteArray(0), joined("object-secret", key.id.bytes), KEY_SIZE)
+        private fun header(form: Form, epoch: Id) = Writer().raw(MAGIC).u8(SUITE_CODE).u8(form.code).raw(epoch).bytes()
 
-        private fun messageKey(crypto: Crypto, key: EpochKey, salt: ByteArray) =
-            crypto.hkdfSha256(key.secret, salt, joined("message-key", key.id.bytes), KEY_SIZE)
+        fun seal(crypto: Crypto, place: Place, key: EpochKey, seed: ByteArray, author: Id, body: ByteArray): ByteArray {
+            val header = header(Form.OBJECT, key.id)
+            val associated = context(place, header, "body")
+            val signature = crypto.sign(seed, Claim.signedBytes(associated, author, body))
+            check(signature.size == SIGNATURE_SIZE)
+            return (header + seal(crypto, key, associated, author.bytes + signature + body)).also { require(it.size <= LARGEST) }
+        }
 
-        private fun header(suite: Suite, form: Form, epoch: Id) = Writer().raw(MAGIC).u8(suite.code).u8(form.code).raw(epoch).bytes()
-
-        /** [recipients] is null for an object. For a control record the slots that are left go to keys that nobody has. */
-        fun seal(
+        /** [device] and [recovery] are public X25519 keys, [seed] belongs to the recovery key. */
+        fun sealRecovery(
             crypto: Crypto,
-            suite: Suite,
             place: Place,
             key: EpochKey,
             seed: ByteArray,
-            draft: Draft,
-            recipients: List<ByteArray>? = null,
+            device: ByteArray,
+            recovery: ByteArray,
+            body: ByteArray,
         ): ByteArray {
-            val form = if (recipients == null) Form.OBJECT else Form.CONTROL
-            val header = header(suite, form, key.id)
-            val slots = recipients?.let { slots(crypto, it, context(place, header, "slot"), key) } ?: ByteArray(0)
-            val associated = context(place, header, "body", if (form == Form.CONTROL) sha256(slots) else ByteArray(0))
-            val signature = crypto.sign(seed, Statement.signedBytes(associated, draft.author, draft.control, draft.body))
-            val plain = pack(draft, signature)
-            val sealed = when (suite) {
-                Suite.HPKE_EPOCH -> crypto.hpkeSeal(crypto.agreementPublic(objectSecret(crypto, key)), associated, plain)
+            val header = header(Form.RECOVERY, key.id)
+            val info = context(place, header, "slot")
+            val slots = crypto.hpkeSeal(device, info, key.secret) + crypto.hpkeSeal(recovery, info, key.secret)
+            check(slots.size == SLOTS_SIZE)
+            val content = header + slots + seal(crypto, key, context(place, header, "body", sha256(slots)), body)
+            val bytes = content + crypto.sign(seed, context(place, header, "recovery-record", sha256(content)))
+            return bytes.also { require(it.size <= LARGEST) }
+        }
 
-                Suite.HKDF_GCM -> {
-                    val salt = randomBytes(KEY_SIZE)
-                    salt + crypto.gcmSeal(messageKey(crypto, key, salt), associated, plain)
-                }
+        /**
+         * Null is junk, which counts like an object that is not there. This loses nothing: whoever can damage an object
+         * can also withhold it, and the numbers, frontiers and memory of the devices show both.
+         */
+        fun read(crypto: Crypto, place: Place, bytes: ByteArray, recovery: Id): Envelope? {
+            if (bytes.size > LARGEST || bytes.size < HEADER_SIZE) return null
+            val header = bytes.copyOf(HEADER_SIZE)
+            val epoch = Id(header.copyOfRange(HEADER_SIZE - EPOCH_ID_SIZE, HEADER_SIZE))
+            if (header.contentEquals(header(Form.OBJECT, epoch))) {
+                return Object(place, epoch, context(place, header, "body"), bytes.copyOfRange(HEADER_SIZE, bytes.size))
             }
-            return (header + slots + sealed).also { require(it.size <= LARGEST) }
+            val end = bytes.size - SIGNATURE_SIZE
+            if (!header.contentEquals(header(Form.RECOVERY, epoch)) || end < HEADER_SIZE + SLOTS_SIZE) return null
+            val signed = context(place, header, "recovery-record", sha256(bytes.copyOf(end)))
+            if (!crypto.verify(recovery.bytes, signed, bytes.copyOfRange(end, bytes.size))) return null
+            val slots = bytes.copyOfRange(HEADER_SIZE, HEADER_SIZE + SLOTS_SIZE)
+            return Recovery(
+                place,
+                epoch,
+                Id(sha256(signed)),
+                context(place, header, "slot"),
+                slots,
+                context(place, header, "body", sha256(slots)),
+                bytes.copyOfRange(HEADER_SIZE + SLOTS_SIZE, end),
+            )
         }
 
-        private fun slots(crypto: Crypto, recipients: List<ByteArray>, info: ByteArray, key: EpochKey): ByteArray {
-            require(recipients.size <= SLOTS)
-            val real = recipients.map { crypto.hpkeSeal(it, info, key.secret) }
-            val decoys = List(SLOTS - real.size) {
-                crypto.hpkeSeal(crypto.agreementPublic(crypto.agreementSecret()), info, randomBytes(KEY_SIZE))
-            }
-            return (real + decoys).shuffled(java.security.SecureRandom()).fold(ByteArray(0)) { all, slot ->
-                check(slot.size == SLOT_SIZE)
-                all + slot
-            }
+        private fun seal(crypto: Crypto, key: EpochKey, associated: ByteArray, content: ByteArray): ByteArray {
+            val plain = Writer().blob(content).bytes()
+            return crypto.hpkeSeal(crypto.agreementPublic(key.objectSecret(crypto)), associated, plain.copyOf(padded(plain.size)))
         }
 
-        fun parse(place: Place, bytes: ByteArray): Envelope {
-            if (bytes.size > LARGEST) throw Malformed("size")
-            val reader = Reader(bytes)
-            if (!reader.raw(MAGIC.size).contentEquals(MAGIC)) throw Malformed("magic")
-            val suiteCode = reader.u8()
-            val suite = Suite.entries.find { it.code == suiteCode } ?: throw Malformed("suite")
-            val formCode = reader.u8()
-            val form = Form.entries.find { it.code == formCode } ?: throw Malformed("form")
-            val epoch = reader.id(EPOCH_ID_SIZE)
-            val slots = if (form == Form.CONTROL) reader.raw(SLOTS * SLOT_SIZE) else ByteArray(0)
-            return Envelope(place, suite, form, epoch, bytes.copyOf(HEADER_SIZE), slots, reader.raw(reader.left))
-        }
-
-        private const val FRAME = 4 + 16 + 32 + SIGNATURE_SIZE
-
-        private fun pack(draft: Draft, signature: ByteArray): ByteArray {
-            val content = Writer().u32(draft.body.size).raw(draft.author).raw(draft.control).raw(draft.body).raw(signature).bytes()
-            return content.copyOf(padded(content.size))
-        }
-
-        private fun unpack(plain: ByteArray, associated: ByteArray): Statement? {
+        private fun unseal(crypto: Crypto, key: EpochKey, associated: ByteArray, sealed: ByteArray): ByteArray? {
+            val plain = crypto.hpkeOpen(key.objectSecret(crypto), associated, sealed) ?: return null
             if (plain.size < LEAST_PLAIN) return null
             val reader = Reader(plain)
             val size = reader.u32()
-            if (size < 0 || size > plain.size - FRAME || plain.size != padded(size + FRAME)) return null
-            val author = reader.id(16)
-            val control = reader.id(32)
-            val body = reader.raw(size)
-            val signature = reader.raw(SIGNATURE_SIZE)
-            if (reader.raw(reader.left).any { it != 0.toByte() }) return null
-            return Statement(author, control, body, signature, associated)
+            if (size < 0 || size > plain.size - 4 || plain.size != padded(size + 4)) return null
+            val content = reader.raw(size)
+            return if (reader.raw(reader.left).all { it == 0.toByte() }) content else null
         }
 
         /** Padmé: the last bits of a length become zero, so a length tells at most O(log log n) bits. */

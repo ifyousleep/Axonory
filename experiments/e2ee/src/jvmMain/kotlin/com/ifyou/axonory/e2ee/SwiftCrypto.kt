@@ -56,10 +56,6 @@ class SwiftCrypto(program: String) :
         return ask("hpke-open", SUITE, secret, info, key, ByteArray(0), sealed.copyOfRange(KEY_SIZE, sealed.size))?.single()
     }
 
-    override fun gcmSeal(key: ByteArray, associated: ByteArray, plain: ByteArray) = call("aes-gcm-seal", key, associated, plain).single()
-
-    override fun gcmOpen(key: ByteArray, associated: ByteArray, sealed: ByteArray) = ask("aes-gcm-open", key, associated, sealed)?.single()
-
     private companion object {
         /** HKDF-SHA256 with AES-256-GCM. */
         val SUITE = byteArrayOf(1, 2)

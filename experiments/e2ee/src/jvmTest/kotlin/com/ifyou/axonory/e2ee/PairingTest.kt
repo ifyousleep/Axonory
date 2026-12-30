@@ -23,7 +23,7 @@ class PairingTest {
     @Test
     fun theNewDeviceShowsTheCode() = Bench.everywhere {
         val identity = Identity.fresh(fleet[1], "phone")
-        val code = Code(alias(), alias(), randomBytes(32), 1000, member = identity.member)
+        val code = Code(alias(), alias(), randomBytes(32), 1000, guest = Guest.keys(fleet[1], identity))
         val guest = Guest(fleet[1], identity, code, channel(code))
         val host = Host(laptop, code, channel(code))
         host.offer(1)
@@ -34,7 +34,7 @@ class PairingTest {
         val phone = guest.join(vault)
         phone.write("joined")
         assertEquals(setOf("joined"), laptop.sync().texts)
-        Bench.ran("pairing, code on the new device, $suite, ${fleet.take(2).map { it.name }}")
+        Bench.ran("pairing, code on the new device, $names")
     }
 
     @Test
@@ -42,7 +42,7 @@ class PairingTest {
         laptop.write("older")
         val phone = pair(laptop, fleet[1], "phone")
         assertEquals(setOf("older"), phone.sync().texts)
-        Bench.ran("pairing, code on the old device, $suite, ${fleet.take(2).map { it.name }}")
+        Bench.ran("pairing, code on the old device, $names")
     }
 
     /** Somebody has photographed the code and is faster. */
@@ -58,23 +58,23 @@ class PairingTest {
         // The storage helps the thief and drops the honest one. Now only the comparison is left.
         session.remove(honest)
         val (member, shown) = session.host.request(2)
-        assertEquals("phone", member.name)
+        assertEquals("phone", member.member.name)
         assertNotEquals(session.guest.checkCode(2), shown)
-        assertEquals(1, laptop.sync().membership!!.active.size)
-        Bench.ran("photographed code: second request aborts, single foreign request shows another check code, $suite")
+        assertEquals(1, laptop.sync().members.size)
+        Bench.ran("photographed code: second request aborts, single foreign request shows another check code, $names")
     }
 
     /** The one who has photographed the code of a new device tries to pull it into another vault. */
     @Test
     fun anotherVaultIsOffered() = Bench.everywhere {
         val identity = Identity.fresh(fleet[1], "phone")
-        val code = Code(alias(), alias(), randomBytes(32), 1000, member = identity.member)
+        val code = Code(alias(), alias(), randomBytes(32), 1000, guest = Guest.keys(fleet[1], identity))
         val guest = Guest(fleet[1], identity, code, channel(code))
         val host = Host(laptop, code, channel(code))
-        val other = World(suite, fleet)
+        val other = World(fleet)
         Host(other.laptop, code, channel(code)).offer(1)
         assertNotEquals(guest.checkCode(1), host.request(1).second)
-        Bench.ran("foreign vault offered: other check code, $suite")
+        Bench.ran("foreign vault offered: other check code, $names")
     }
 
     @Test
@@ -88,7 +88,7 @@ class PairingTest {
         assertFailsWith<Aborted> { session.host.confirm(member, late) }
         session.host.confirm(member, 3)
         assertFailsWith<Aborted> { session.host.confirm(member, 4) }
-        Bench.ran("expired and reused codes, $suite")
+        Bench.ran("expired and reused codes, $names")
     }
 
     @Test
@@ -114,7 +114,7 @@ class PairingTest {
         assertFailsWith<Refused> { session.guest.join(vault) }
         put(admission, held)
         assertEquals(Status.READY, session.guest.join(vault).sync().status)
-        Bench.ran("welcome removed, damaged, replaced, admission withheld, $suite")
+        Bench.ran("welcome removed, damaged, replaced, admission withheld, $names")
     }
 
     /** The secret of the code gives nothing but the right to talk. */
@@ -122,13 +122,25 @@ class PairingTest {
     fun theCodeOpensNoNotes() = Bench.everywhere {
         laptop.write("private")
         val session = session()
-        val envelopes = ids().map { Envelope.parse(Place(secret.vault, incarnation, it), server.objects.getValue(incarnation to it)) }
-        assertTrue(envelopes.filter { it.form == Form.CONTROL }.all { it.candidates(fleet[1], session.code.secret).isEmpty() })
+        val records = records().map { envelope(it) as Envelope.Recovery }
+        assertTrue(records.all { it.key(fleet[1], session.code.secret) == null })
         // An unconfirmed device is not a member and gets no slot.
         session.guest.request(1)
         session.host.request(2)
-        assertFalse(session.guest.identity.id in laptop.sync().membership!!.members)
+        assertFalse(session.guest.identity.id in laptop.sync().members)
         assertFailsWith<Aborted> { session.guest.join(vault) }
-        Bench.ran("code without confirmation gives no access, $suite")
+        Bench.ran("code without confirmation gives no access, $names")
+    }
+
+    /** Somebody has photographed the code and reads the whole exchange. The key goes to the confirmed device only. */
+    @Test
+    fun theWelcomeKeepsTheKeyFromThePhotographer() = Bench.everywhere {
+        val session = session()
+        session.guest.request(1)
+        session.host.confirm(session.host.request(2).first, 3)
+        val thief = Guest(fleet[2], Identity.fresh(fleet[2], "thief"), session.code, channel(session.code))
+        assertEquals("key", assertFailsWith<Aborted> { thief.join(vault) }.message)
+        assertEquals(Status.READY, session.guest.join(vault).sync().status)
+        Bench.ran("welcome opened with a photographed code gives no key, $names")
     }
 }

@@ -9,32 +9,29 @@ class Code(
     val incarnation: String,
     val secret: ByteArray,
     val expires: Long,
-    /** Set when a device of the vault shows the code. */
-    val genesis: Id? = null,
+    /** The public recovery key, set when a device of the vault shows the code. */
+    val recovery: Id? = null,
     /** Set when the new device shows the code. */
-    val member: Member? = null,
+    val guest: Request? = null,
 ) {
     init {
-        require((genesis == null) != (member == null))
+        require((recovery == null) != (guest == null))
     }
 
     val session get() = joined("pairing-session", vault.encodeToByteArray(), incarnation.encodeToByteArray())
 }
 
+/** Public keys of the device that wants to join. */
+class Request(val member: Member, val agreement: Id)
+
 class Aborted(message: String) : Exception(message)
 
 private const val LIFETIME = 5 * 60 * 1000L
 
-fun checkCode(code: Code, genesis: Id, member: Member): String {
-    val digest = sha256(joined("check-code", code.session, genesis.bytes, member.signing.bytes, member.agreement.bytes))
-    var bits = java.math.BigInteger(1, digest.copyOf(10))
-    val letters = CharArray(16)
-    for (index in letters.indices.reversed()) {
-        letters[index] = "abcdefghijklmnopqrstuvwxyz234567"[bits.toInt() and 31]
-        bits = bits shr 5
-    }
-    return letters.concatToString().chunked(4).joinToString("-")
-}
+fun checkCode(code: Code, recovery: Id, guest: Request): String =
+    shortCode(sha256(joined("check-code", code.session, recovery.bytes, guest.member.signing.bytes, guest.agreement.bytes)))
+
+private fun keyContext(code: Code, epoch: Id) = joined("pairing-key", code.session, epoch.bytes)
 
 /** The exchange beside the vault. All messages are HPKE to a key pair that only the two screens know. */
 private class Channel(val crypto: Crypto, val code: Code, val transport: SyncTransport) {
@@ -45,16 +42,26 @@ private class Channel(val crypto: Crypto, val code: Code, val transport: SyncTra
     fun signed(kind: String, content: ByteArray) = joined("pairing-signature", info(kind), content)
 
     fun post(kind: String, content: ByteArray, signature: ByteArray) {
-        val sealed = crypto.hpkeSeal(crypto.agreementPublic(secret), info(kind), Writer().blob(content).raw(signature).bytes())
+        val sealed = crypto.hpkeSeal(crypto.agreementPublic(secret), info(kind), signature + content)
         transport.publish(transport.prepare(SyncObject(transport.binding, alias(), sealed)))
     }
 
     /** Everything of one kind that opens, as content and signature. */
     fun take(kind: String): List<Pair<ByteArray, ByteArray>> = transport.read(null, emptyList()).objects.mapNotNull { item ->
-        crypto.hpkeOpen(secret, info(kind), item.bytes())?.let { plain ->
-            val reader = Reader(plain)
-            reader.blob() to reader.raw(SIGNATURE_SIZE).also { reader.end() }
+        crypto.hpkeOpen(secret, info(kind), item.bytes())?.takeIf { it.size >= SIGNATURE_SIZE }?.let {
+            it.copyOfRange(SIGNATURE_SIZE, it.size) to it.copyOf(SIGNATURE_SIZE)
         }
+    }
+
+    /** Every content begins with the signing key. */
+    private fun signer(message: Pair<ByteArray, ByteArray>): Id {
+        if (message.first.size < KEY_SIZE) throw Aborted("signer")
+        return Id(message.first.copyOf(KEY_SIZE))
+    }
+
+    fun checked(kind: String, message: Pair<ByteArray, ByteArray>): Reader {
+        if (!crypto.verify(signer(message).bytes, signed(kind, message.first), message.second)) throw Aborted("signature")
+        return Reader(message.first)
     }
 
     fun live(now: Long) {
@@ -67,54 +74,51 @@ class Host(private val device: Device, private val code: Code, transport: SyncTr
     private val crypto = device.crypto
     private val channel = Channel(crypto, code, transport)
     private val identity = device.disk.state.identity
-    private val genesis = genesisOf(device)
+    private val recovery = device.disk.state.recovery
     private var used = false
 
     /** Sent when the new device has shown the code. It still has to learn which vault this is. */
     fun offer(now: Long) {
         channel.live(now)
-        val content = Writer().raw(genesis).raw(identity.member.signing).bytes()
+        val content = Writer().raw(identity.member.signing).raw(recovery).bytes()
         channel.post("offer", content, crypto.sign(identity.seed, channel.signed("offer", content)))
     }
 
     /** The new device and the code to compare. */
-    fun request(now: Long): Pair<Member, String> {
+    fun request(now: Long): Pair<Request, String> {
         channel.live(now)
-        val member = code.member ?: run {
+        val guest = code.guest ?: run {
             val requests = channel.take("request")
             if (requests.isEmpty()) throw Aborted("no request")
             if (requests.size > 1) throw Aborted("second request")
-            val (content, signature) = requests.single()
-            val reader = Reader(content)
-            val member = Member(reader.id(KEY_SIZE), reader.id(KEY_SIZE), reader.text()).also { reader.end() }
-            if (!crypto.verify(member.signing.bytes, channel.signed("request", content), signature)) throw Aborted("signature")
-            member
+            val reader = channel.checked("request", requests.single())
+            Request(Member(reader.id(KEY_SIZE), reader.text()), reader.id(KEY_SIZE)).also { reader.end() }
         }
-        return member to checkCode(code, genesis, member)
+        return guest to checkCode(code, recovery, guest)
     }
 
     /** Called only after the person has compared the codes and the device has checked who is holding it. */
-    fun confirm(member: Member, now: Long) {
+    fun confirm(guest: Request, now: Long) {
         channel.live(now)
         if (used) throw Aborted("used")
         used = true
-        device.admit(member)
+        // Returns after the storage has shown the admission.
+        device.admit(guest.member)
         val state = device.disk.state
-        val content = Writer().raw(genesis).raw(state.accepted!!).text(device.transport.binding.vault)
-            .text(device.transport.binding.incarnation).raw(identity.member.signing).u32(state.expected.size).bytes() +
-            state.expected.sortedBy { it.device }.fold(ByteArray(0)) { all, it ->
-                all + Writer().raw(it.device).u64(it.sequence).raw(it.digest).bytes()
-            }
-        channel.post("welcome", content, crypto.sign(identity.seed, channel.signed("welcome", content)))
+        val epoch = device.sync().also { if (it.status != Status.READY) throw Refused(it.status) }.current!!
+        // Not under the secret of the code alone: somebody may have photographed it.
+        val slot = crypto.hpkeSeal(guest.agreement.bytes, keyContext(code, epoch.key.id), epoch.key.secret)
+        val content = Writer().raw(identity.member.signing).raw(epoch.digest).raw(epoch.key.id).raw(slot)
+            .text(device.transport.binding.vault).text(device.transport.binding.incarnation).u32(state.expected.size)
+        with(Body) { state.expected.sortedBy { it.device }.forEach { content.seen(it) } }
+        channel.post("welcome", content.bytes(), crypto.sign(identity.seed, channel.signed("welcome", content.bytes())))
     }
 
     companion object {
-        fun show(device: Device, now: Long) = Code(alias(), alias(), randomBytes(KEY_SIZE), now + LIFETIME, genesis = genesisOf(device))
-
-        private fun genesisOf(device: Device): Id {
+        fun show(device: Device, now: Long): Code {
             val report = device.sync()
             if (report.status != Status.READY) throw Refused(report.status)
-            return report.resolution!!.path.first()
+            return Code(alias(), alias(), randomBytes(KEY_SIZE), now + LIFETIME, recovery = device.disk.state.recovery)
         }
     }
 }
@@ -122,52 +126,56 @@ class Host(private val device: Device, private val code: Code, transport: SyncTr
 /** The side that wants to join. */
 class Guest(private val crypto: Crypto, val identity: Identity, private val code: Code, transport: SyncTransport) {
     private val channel = Channel(crypto, code, transport)
+    private val keys = keys(crypto, identity)
 
     /** From the screen when the host has shown the code, otherwise from the offer. */
-    private var genesis = code.genesis
+    private var recovery = code.recovery
 
     fun request(now: Long) {
         channel.live(now)
-        val member = identity.member
-        val content = Writer().raw(member.signing).raw(member.agreement).text(member.name).bytes()
+        val content = Writer().raw(keys.member.signing).text(keys.member.name).raw(keys.agreement).bytes()
         channel.post("request", content, crypto.sign(identity.seed, channel.signed("request", content)))
     }
 
     /** The code to compare with the one on the other screen. */
     fun checkCode(now: Long): String {
         channel.live(now)
-        val known = genesis ?: run {
+        val known = recovery ?: run {
             val offers = channel.take("offer")
             if (offers.size != 1) throw Aborted("offers")
-            val (content, signature) = offers.single()
-            val reader = Reader(content)
-            val offered = reader.id(32)
-            val signer = reader.raw(KEY_SIZE)
-            reader.end()
-            if (!crypto.verify(signer, channel.signed("offer", content), signature)) throw Aborted("signature")
-            offered.also { genesis = it }
+            val reader = channel.checked("offer", offers.single())
+            reader.raw(KEY_SIZE)
+            reader.id(KEY_SIZE).also {
+                reader.end()
+                recovery = it
+            }
         }
-        return checkCode(code, known, identity.member)
+        return checkCode(code, known, keys)
     }
 
     /** Called only after the person has compared the codes. The state still proves nothing until its first pull is READY. */
     fun join(vault: Vault): Device {
         val welcomes = channel.take("welcome")
         if (welcomes.size != 1) throw Aborted("welcome")
-        val (content, signature) = welcomes.single()
-        val reader = Reader(content)
-        if (reader.id(32) != genesis) throw Aborted("another vault")
-        val head = reader.id(32)
-        val binding = vault.binding(reader.text(), reader.text())
+        val reader = channel.checked("welcome", welcomes.single())
         val signer = reader.id(KEY_SIZE)
-        val expected = reader.list(16 + 8 + 32) { Seen(id(16), u64(), id(32)) }.toSet()
+        val head = reader.id(32)
+        val epoch = reader.id(EPOCH_ID_SIZE)
+        val slot = reader.raw(SLOT_SIZE)
+        val binding = vault.binding(reader.text(), reader.text())
+        val expected = with(Body) { reader.list(Body.SEEN_SIZE) { seen() }.toSet() }
         reader.end()
-        if (!crypto.verify(signer.bytes, channel.signed("welcome", content), signature)) throw Aborted("signature")
-        val state = State(identity, Anchor.Genesis(genesis!!), accepted = head, expected = expected)
+        val secret = crypto.hpkeOpen(identity.agreement, keyContext(code, epoch), slot) ?: throw Aborted("key")
+        if (secret.size != KEY_SIZE) throw Aborted("key")
+        val state = State(identity, recovery!!, accepted = head, keys = setOf(EpochKey(epoch, secret)), expected = expected)
         val device = vault.device(crypto, Disk(state), binding)
         val report = device.sync()
         if (report.status != Status.READY) throw Refused(report.status)
-        if (report.membership!!.members.values.none { it.signing == signer }) throw Aborted("signer")
+        if (report.members.values.none { it.signing == signer }) throw Aborted("signer")
         return device
+    }
+
+    companion object {
+        fun keys(crypto: Crypto, identity: Identity) = Request(identity.member, Id(crypto.agreementPublic(identity.agreement)))
     }
 }

@@ -1,24 +1,18 @@
 package com.ifyou.axonory.e2ee
 
-import com.google.crypto.tink.Aead
-import com.google.crypto.tink.HybridEncrypt
-import com.google.crypto.tink.aead.AesGcmKey
-import com.google.crypto.tink.aead.AesGcmParameters
-import com.google.crypto.tink.aead.XAesGcmKey
-import com.google.crypto.tink.aead.XAesGcmParameters
-import com.google.crypto.tink.aead.XChaCha20Poly1305Key
-import com.google.crypto.tink.hybrid.HpkeParameters
-import com.google.crypto.tink.hybrid.HpkePublicKey
+import com.google.crypto.tink.hybrid.internal.HpkeContext
+import com.google.crypto.tink.hybrid.internal.HpkeKemPrivateKey
+import com.google.crypto.tink.hybrid.internal.HpkePrimitiveFactory
 import com.google.crypto.tink.subtle.X25519
 import com.google.crypto.tink.util.Bytes
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import java.io.File
-import java.security.GeneralSecurityException
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** Published vectors as they are, against each library that has the algorithm. See vectors.sha256 for their origin. */
 class VectorTest {
@@ -61,37 +55,62 @@ class VectorTest {
         }
     }
 
+    /**
+     * The hybrid API of Tink takes no associated data, and these vectors need it. So they run on the class to which that API
+     * hands every message, with the primitives that it chooses. Only the empty associated data is replaced.
+     */
+    private fun tinkHpke(suite: ByteArray, secret: ByteArray, info: ByteArray, enc: ByteArray): HpkeContext? {
+        val pair = HpkeKemPrivateKey(Bytes.copyFrom(secret), Bytes.copyFrom(X25519.publicFromPrivate(secret)))
+        val (kdf, aead) = suite.map { byteArrayOf(0, it) }
+        return TinkCrypto.refusing {
+            HpkeContext.createRecipientContext(
+                enc,
+                pair,
+                HpkePrimitiveFactory.createKem(byteArrayOf(0, 0x20)),
+                HpkePrimitiveFactory.createKdf(kdf),
+                HpkePrimitiveFactory.createAead(aead),
+                info,
+            )
+        }
+    }
+
+    private fun suite(group: JsonObject) = byteArrayOf(group.number("kdfId").toByte(), group.number("aeadId").toByte())
+
     @Test
     fun cfrgHpkeOfTheSuite() {
         var messages = 0
+        val ours = byteArrayOf(1, 2)
         for (vector in load("cfrg-hpke").asJsonArray) {
-            val ours = vector.number("mode") == 0 && vector.number("kem_id") == 0x20 && vector.number("kdf_id") == 1
-            if (!ours || vector.number("aead_id") != 2) continue
+            val base = vector.number("mode") == 0 && vector.number("kem_id") == 0x20
+            if (!base || vector.number("kdf_id") != 1 || vector.number("aead_id") != 2) continue
             val secret = vector.hex("skRm")
             for (crypto in Bench.cryptos) assertContentEquals(vector.hex("pkRm"), crypto.agreementPublic(secret))
             val all = vector.asJsonObject["encryptions"].asJsonArray
             val pairs = all.flatMap { listOf(it.hex("aad"), it.hex("ct")) }.toTypedArray()
-            val opened = checkNotNull(swift.ask("hpke-open", byteArrayOf(1, 2), secret, vector.hex("info"), vector.hex("enc"), *pairs))
-            all.zip(opened).forEach { (message, plain) -> assertContentEquals(message.hex("pt"), plain) }
+            val opened = checkNotNull(swift.ask("hpke-open", ours, secret, vector.hex("info"), vector.hex("enc"), *pairs))
+            val tink = checkNotNull(tinkHpke(ours, secret, vector.hex("info"), vector.hex("enc")))
+            all.zip(opened).forEach { (message, plain) ->
+                assertContentEquals(message.hex("pt"), plain)
+                assertContentEquals(message.hex("pt"), tink.open(message.hex("ct"), message.hex("aad")))
+            }
             messages += all.size()
         }
         assertEquals(257, messages)
-        Bench.ran("CFRG HPKE 0x0020/0x0001/0x0002 base mode: ${swift.name} opened $messages messages, tink derived the public key only")
+        Bench.ran("CFRG HPKE 0x0020/0x0001/0x0002 base mode: ${swift.name} and tink opened $messages messages each")
     }
 
     @Test
     fun wycheproofHpkeReceiver() {
         val verdicts = Verdicts("Wycheproof HPKE X25519 receiver")
         for (group in groups("hpke_x25519_decrypt")) {
-            val suite = byteArrayOf(group.number("kdfId").toByte(), group.number("aeadId").toByte())
+            val suite = suite(group)
             for (test in group.tests()) {
                 val info = test.hex("info")
                 val plain = swift.ask("hpke-open", suite, test.hex("skRm"), info, test.hex("enc"), test.hex("aad"), test.hex("ct"))
                 verdicts.add(swift.name, test, plain?.single()?.contentEquals(test.hex("pt")) == true)
-                // The public API of Tink takes no associated data and knows only HKDF-SHA256 with X25519.
-                if (group.number("kdfId") != 1 || group.number("aeadId") != 1 || test("aad").isNotEmpty()) continue
-                val parameters = TinkCrypto.hpkeParameters(HpkeParameters.AeadId.AES_128_GCM)
-                val same = TinkCrypto.hpkeOpen(parameters, test.hex("skRm"), info, test.hex("enc") + test.hex("ct"))
+                val same = TinkCrypto.refusing {
+                    tinkHpke(suite, test.hex("skRm"), info, test.hex("enc"))?.open(test.hex("ct"), test.hex("aad"))
+                }
                 verdicts.add("tink", test, same?.contentEquals(test.hex("pt")) == true)
             }
         }
@@ -101,20 +120,32 @@ class VectorTest {
     @Test
     fun wycheproofHpkeSequences() {
         var messages = 0
+        var differ = 0
+        var ofTheSuite = 0
         for (group in groups("hpke_x25519_sequence")) {
-            val suite = byteArrayOf(group.number("kdfId").toByte(), group.number("aeadId").toByte())
+            val suite = suite(group)
             for (test in group.tests()) {
                 val steps = test["decryptions"].asJsonArray
                 val pairs = steps.flatMap { listOf(it.hex("aad"), it.hex("ct")) }.toTypedArray()
                 val opened = checkNotNull(swift.ask("hpke-steps", suite, test.hex("skRm"), test.hex("info"), test.hex("enc"), *pairs))
-                steps.zip(opened).forEach { (step, result) ->
+                val tink = checkNotNull(tinkHpke(suite, test.hex("skRm"), test.hex("info"), test.hex("enc")))
+                steps.zip(opened).forEachIndexed { index, (step, result) ->
                     val expected = if (step("result") == "valid") byteArrayOf(1) + step.hex("pt") else byteArrayOf(0)
                     assertContentEquals(expected, result, test("comment"))
+                    val same = TinkCrypto.refusing { tink.open(step.hex("ct"), step.hex("aad")) }?.let { byteArrayOf(1) + it }
+                    if (!expected.contentEquals(same ?: byteArrayOf(0))) {
+                        // Tink counts a refused message, which matters only for several messages in one context. We have one in each.
+                        assertTrue(steps.take(index).any { it("result") != "valid" })
+                        differ++
+                    }
                 }
                 messages += steps.size()
+                if (suite.contentEquals(byteArrayOf(1, 2))) ofTheSuite += steps.size()
             }
         }
-        Bench.ran("Wycheproof HPKE sequences: ${swift.name} answered $messages steps")
+        Bench.ran(
+            "Wycheproof HPKE sequences: ${swift.name} answered $messages steps, $ofTheSuite of our suite, tink differs in $differ after a refusal",
+        )
     }
 
     /** A sender must refuse a public key that gives a shared secret of zeros. */
@@ -123,16 +154,16 @@ class VectorTest {
         val verdicts = Verdicts("Wycheproof HPKE X25519 sender, public key accepted")
         for (group in groups("hpke_x25519_encap")) {
             for (test in group.tests()) {
-                val public = test.hex("pkRm")
-                val info = test.hex("info")
-                val sealed = swift.ask("hpke-seal", byteArrayOf(1, 1), public, info, ByteArray(0), byteArrayOf(1))
-                verdicts.add(swift.name, test, sealed != null)
-                val parameters = TinkCrypto.hpkeParameters(HpkeParameters.AeadId.AES_128_GCM)
-                val same = TinkCrypto.refusing {
-                    val key = HpkePublicKey.create(parameters, Bytes.copyFrom(public), null)
-                    TinkCrypto.primitive(key, HybridEncrypt::class.java).encrypt(byteArrayOf(1), info)
+                for (crypto in Bench.cryptos) {
+                    val sealed = try {
+                        crypto.hpkeSeal(test.hex("pkRm"), test.hex("info"), byteArrayOf(1))
+                    } catch (_: java.security.GeneralSecurityException) {
+                        null
+                    } catch (_: IllegalStateException) {
+                        null
+                    }
+                    verdicts.add(crypto.name, test, sealed != null)
                 }
-                verdicts.add("tink", test, same != null)
             }
         }
         verdicts.done()
@@ -144,11 +175,9 @@ class VectorTest {
         for (group in groups("ed25519")) {
             val public = group["publicKey"].asJsonObject.hex("pk")
             for (test in group.tests()) {
-                // Expected: libsodium refuses the eight public keys of small order, for which anyone can forge. The others take them.
                 val message = test.hex("msg")
                 val signature = test.hex("sig")
                 for (crypto in Bench.cryptos) verdicts.add(crypto.name, test, crypto.verify(public, message, signature))
-                verdicts.add("libsodium", test, Sodium.verify(public, message, signature))
             }
         }
         verdicts.done()
@@ -169,23 +198,6 @@ class VectorTest {
     }
 
     @Test
-    fun wycheproofAesGcm() {
-        val verdicts = Verdicts("Wycheproof AES-256-GCM with 96-bit nonces")
-        val parameters = AesGcmParameters.builder().setKeySizeBytes(32).setIvSizeBytes(12).setTagSizeBytes(16)
-            .setVariant(AesGcmParameters.Variant.NO_PREFIX).build()
-        for (group in groups("aes_gcm")) {
-            if (group.number("ivSize") != 96 || group.number("keySize") != 256 || group.number("tagSize") != 128) continue
-            for (test in group.tests()) {
-                val sealed = test.hex("iv") + test.hex("ct") + test.hex("tag")
-                verdicts.add(swift.name, test, swift.gcmOpen(test.hex("key"), test.hex("aad"), sealed).contentEquals(test.hex("msg")))
-                val key = AesGcmKey.builder().setParameters(parameters).setKeyBytes(TinkCrypto.secret(test.hex("key"))).build()
-                verdicts.add("tink", test, open(key, sealed, test.hex("aad")).contentEquals(test.hex("msg")))
-            }
-        }
-        verdicts.done()
-    }
-
-    @Test
     fun wycheproofHkdf() {
         val verdicts = Verdicts("Wycheproof HKDF-SHA256")
         for (group in groups("hkdf_sha256")) {
@@ -199,45 +211,5 @@ class VectorTest {
             }
         }
         verdicts.done()
-    }
-
-    /** For the way with one library. CryptoKit and Swift Crypto have no XChaCha20-Poly1305. */
-    @Test
-    fun wycheproofXChaCha() {
-        val verdicts = Verdicts("Wycheproof XChaCha20-Poly1305")
-        for (group in groups("xchacha20_poly1305")) {
-            if (group.number("ivSize") != 192) continue
-            for (test in group.tests()) {
-                val sealed = test.hex("ct") + test.hex("tag")
-                val plain = Sodium.xchachaOpen(test.hex("key"), test.hex("iv"), test.hex("aad"), sealed)
-                verdicts.add("libsodium", test, plain.contentEquals(test.hex("msg")))
-                val key = XChaCha20Poly1305Key.create(TinkCrypto.secret(test.hex("key")))
-                verdicts.add("tink", test, open(key, test.hex("iv") + sealed, test.hex("aad")).contentEquals(test.hex("msg")))
-            }
-        }
-        verdicts.done()
-    }
-
-    /** Both vectors of C2SP XAES-256-GCM.md at 036496465e60. Only Tink can open them: neither Swift library has the algorithm. */
-    @Test
-    fun c2spXaes() {
-        val nonce = "ABCDEFGHIJKLMNOPQRSTUVWX".encodeToByteArray()
-        val parameters = XAesGcmParameters.create(XAesGcmParameters.Variant.NO_PREFIX, 12)
-        val vectors = listOf(
-            Triple(1, "", "ce546ef63c9cc60765923609b33a9a1974e96e52daf2fcf7075e2271"),
-            Triple(3, "c2sp.org/XAES-256-GCM", "986ec1832593df5443a179437fd083bf3fdb41abd740a21f71eb769d"),
-        )
-        for ((fill, associated, sealed) in vectors) {
-            val key = XAesGcmKey.create(parameters, TinkCrypto.secret(ByteArray(32) { fill.toByte() }), null)
-            val plain = open(key, nonce + sealed.fromHex(), associated.encodeToByteArray())
-            assertEquals("XAES-256-GCM", plain?.decodeToString())
-        }
-        Bench.ran("C2SP XAES-256-GCM: tink opened 2 vectors, no second implementation here")
-    }
-
-    private fun open(key: com.google.crypto.tink.Key, sealed: ByteArray, associated: ByteArray) = try {
-        TinkCrypto.primitive(key, Aead::class.java).decrypt(sealed, associated)
-    } catch (_: GeneralSecurityException) {
-        null
     }
 }

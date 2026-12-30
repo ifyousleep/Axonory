@@ -42,6 +42,9 @@ class Hostile(private val server: Server, override val binding: SyncBinding, pri
     var loseReplies = 0
     var dropRequests = 0
 
+    /** Confirms every upload and never shows it to this client. */
+    var swallow = false
+
     /** Runs between the pull of a client and its next upload. */
     var beforePublish: () -> Unit = {}
 
@@ -59,6 +62,7 @@ class Hostile(private val server: Server, override val binding: SyncBinding, pri
             if (dropRequests-- > 0) throw TransportException(SyncFailure.TRANSIENT)
             val key = binding.incarnation to publication.item.id
             val present = server.objects.putIfAbsent(key, publication.item.bytes())
+            if (swallow) hidden = hidden + publication.item.id
             if (loseReplies-- > 0) throw TransportException(SyncFailure.UNKNOWN_PUBLICATION)
             if (present != null && !present.contentEquals(publication.item.bytes())) throw TransportException(SyncFailure.COLLISION)
         }

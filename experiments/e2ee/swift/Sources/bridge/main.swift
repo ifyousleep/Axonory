@@ -110,12 +110,6 @@ func perform(_ operation: Substring, _ a: [Data]) throws -> [Data] {
         return steps.map { step in
             (try? recipient.open(a[step + 1], authenticating: a[step])).map { Data([1]) + $0 } ?? Data([0])
         }
-    case "aes-gcm-seal":  // key, associated data, plaintext. Answers nonce, ciphertext and tag in one piece
-        try need(3)
-        return [try AES.GCM.seal(a[2], using: SymmetricKey(data: a[0]), authenticating: a[1]).combined!]
-    case "aes-gcm-open":  // key, associated data, nonce with ciphertext and tag
-        try need(3)
-        return [try AES.GCM.open(AES.GCM.SealedBox(combined: a[2]), using: SymmetricKey(data: a[0]), authenticating: a[1])]
     default:
         throw Misuse(reason: "operation")
     }

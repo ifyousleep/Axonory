@@ -1,6 +1,5 @@
 package com.ifyou.axonory.e2ee
 
-import com.google.crypto.tink.Aead
 import com.google.crypto.tink.HybridDecrypt
 import com.google.crypto.tink.HybridEncrypt
 import com.google.crypto.tink.InsecureSecretKeyAccess
@@ -9,13 +8,11 @@ import com.google.crypto.tink.KeysetHandle
 import com.google.crypto.tink.PublicKeySign
 import com.google.crypto.tink.PublicKeyVerify
 import com.google.crypto.tink.RegistryConfiguration
-import com.google.crypto.tink.aead.AeadConfig
-import com.google.crypto.tink.aead.AesGcmKey
-import com.google.crypto.tink.aead.AesGcmParameters
 import com.google.crypto.tink.hybrid.HpkeParameters
 import com.google.crypto.tink.hybrid.HpkePrivateKey
 import com.google.crypto.tink.hybrid.HpkePublicKey
 import com.google.crypto.tink.hybrid.HybridConfig
+import com.google.crypto.tink.internal.ConscryptUtil
 import com.google.crypto.tink.signature.Ed25519PrivateKey
 import com.google.crypto.tink.signature.Ed25519PublicKey
 import com.google.crypto.tink.signature.SignatureConfig
@@ -26,21 +23,18 @@ import com.google.crypto.tink.util.Bytes
 import com.google.crypto.tink.util.SecretBytes
 import java.security.GeneralSecurityException
 
-/** The artifact for Android on a desktop JVM. Its AES comes from the JDK here and from Conscrypt on a phone. */
+/** The artifact for Android on a desktop JVM. Its AES comes from the JDK here and from the provider of the system on a phone. */
 object TinkCrypto : Crypto {
-    override val name = "tink"
+    /** Tink prefers Conscrypt for X25519 and Ed25519 where the system has it. */
+    override val name get() = if (ConscryptUtil.providerOrNull() == null) "tink" else "tink-conscrypt"
 
     init {
-        AeadConfig.register()
         HybridConfig.register()
         SignatureConfig.register()
     }
 
     /** Raw output: the exact bytes of the specification without a Tink prefix. */
     private val hpke = hpkeParameters(HpkeParameters.AeadId.AES_256_GCM)
-    private val gcm = AesGcmParameters.builder()
-        .setKeySizeBytes(KEY_SIZE).setIvSizeBytes(12).setTagSizeBytes(16)
-        .setVariant(AesGcmParameters.Variant.NO_PREFIX).build()
 
     fun hpkeParameters(aead: HpkeParameters.AeadId): HpkeParameters = HpkeParameters.builder()
         .setKemId(HpkeParameters.KemId.DHKEM_X25519_HKDF_SHA256)
@@ -89,10 +83,4 @@ object TinkCrypto : Crypto {
         val public = HpkePublicKey.create(parameters, Bytes.copyFrom(agreementPublic(secret)), null)
         primitive(HpkePrivateKey.create(public, secret(secret)), HybridDecrypt::class.java).decrypt(sealed, info)
     }
-
-    private fun aead(key: ByteArray) = primitive(AesGcmKey.builder().setParameters(gcm).setKeyBytes(secret(key)).build(), Aead::class.java)
-
-    override fun gcmSeal(key: ByteArray, associated: ByteArray, plain: ByteArray): ByteArray = aead(key).encrypt(plain, associated)
-
-    override fun gcmOpen(key: ByteArray, associated: ByteArray, sealed: ByteArray) = refusing { aead(key).decrypt(sealed, associated) }
 }

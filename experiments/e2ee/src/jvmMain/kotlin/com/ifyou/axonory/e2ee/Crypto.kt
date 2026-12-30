@@ -29,11 +29,6 @@ interface Crypto {
     fun hpkeSeal(public: ByteArray, info: ByteArray, plain: ByteArray): ByteArray
 
     fun hpkeOpen(secret: ByteArray, info: ByteArray, sealed: ByteArray): ByteArray?
-
-    /** AES-256-GCM with a random 96-bit nonce in front. */
-    fun gcmSeal(key: ByteArray, associated: ByteArray, plain: ByteArray): ByteArray
-
-    fun gcmOpen(key: ByteArray, associated: ByteArray, sealed: ByteArray): ByteArray?
 }
 
 const val KEY_SIZE = 32
@@ -68,4 +63,15 @@ fun ByteArray.toHex(): String = HexFormat.of().formatHex(this)
 
 fun String.fromHex(): ByteArray = HexFormat.of().parseHex(this)
 
-const val LABEL = "axonory/e2ee-experiment/1/"
+const val LABEL = "axonory/e2ee-experiment/2/"
+
+/** The first 80 bits of a digest in base32, for a person to compare or to write down. */
+fun shortCode(digest: ByteArray): String {
+    var bits = java.math.BigInteger(1, digest.copyOf(10))
+    val letters = CharArray(16)
+    for (index in letters.indices.reversed()) {
+        letters[index] = "abcdefghijklmnopqrstuvwxyz234567"[bits.toInt() and 31]
+        bits = bits shr 5
+    }
+    return letters.concatToString().chunked(4).joinToString("-")
+}

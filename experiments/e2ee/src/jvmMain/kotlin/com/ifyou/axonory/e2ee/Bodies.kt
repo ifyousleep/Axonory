@@ -1,29 +1,23 @@
 package com.ifyou.axonory.e2ee
 
-const val MOST_DEVICES = SLOTS - 1
-
 /** The last statement of a device that somebody has seen or accepts. */
 data class Seen(val device: Id, val sequence: Long, val digest: Id)
 
 /** The identifier follows from the signing key, so nobody can claim one with another key. */
-data class Member(val signing: Id, val agreement: Id, val name: String) {
-    val id = Id(sha256(joined("device", signing.bytes)).copyOf(16))
+data class Member(val signing: Id, val name: String) {
+    val id = Id(sha256(joined("device", signing.bytes)).copyOf(DEVICE_ID_SIZE))
 }
 
 enum class Standing { LIVE, TRASHED, PURGED }
 
 /** What every statement of a device says about its own history and about what it knew. */
-data class Trace(val sequence: Long, val previous: Id, val frontier: List<Seen>) {
-    companion object {
-        val NONE = Trace(0, NO_DIGEST, emptyList())
-    }
-}
-
-/** Starts an epoch and hands over the key before it. The new key opens this record, so it is not repeated here. */
-class Start(val previous: EpochKey, val commitment: Id)
+data class Trace(val sequence: Long, val previous: Id, val frontier: List<Seen>)
 
 sealed interface Body {
-    val trace: Trace
+    /** By a device. */
+    sealed interface Said : Body {
+        val trace: Trace
+    }
 
     class Change(
         override val trace: Trace,
@@ -32,44 +26,52 @@ sealed interface Body {
         val standing: Standing,
         val path: String,
         val content: ByteArray,
-    ) : Body
+    ) : Said
 
-    /** Signed by the recovery key. */
-    class Genesis(val vault: Id, val signing: Id, val agreement: Id, val first: Member, val commitment: Id) : Body {
-        override val trace = Trace.NONE
+    /** Adds a device to the epoch in which this is sealed. Several at once do not contradict each other. */
+    class Admit(override val trace: Trace, val member: Member) : Said
+
+    /** By the recovery key. Starts an epoch with exactly one device. No device can do this, so none can remove another. */
+    sealed interface Start : Body {
+        val member: Member
+        val commitment: Id
     }
 
-    class Admit(override val trace: Trace, val member: Member) : Body
+    class Genesis(val vault: Id, override val member: Member, override val commitment: Id) : Start
 
-    class Revoke(override val trace: Trace, val cutoff: Seen, val start: Start) : Body
-
-    class Rotate(override val trace: Trace, val start: Start) : Body
-
-    /** Signed by the recovery key. Holds every epoch key that was found, overruled branches included. */
-    class Recover(val member: Member, val cutoffs: List<Seen>, val keys: List<EpochKey>, val commitment: Id) : Body {
-        override val trace = Trace.NONE
-    }
+    class Recover(
+        /** The record on which this one builds. */
+        val parent: Id,
+        /** Heads of all other branches. They are overruled. */
+        val settles: List<Id>,
+        override val member: Member,
+        /** Every other device that was ever a member, with the last statement of it that counts. */
+        val cutoffs: List<Seen>,
+        /** The keys of all earlier epochs, overruled ones included. */
+        val keys: List<EpochKey>,
+        override val commitment: Id,
+    ) : Start
 
     fun bytes(): ByteArray {
         val out = Writer().u8(kinds.indexOf(this::class) + 1)
-        out.u64(trace.sequence).raw(trace.previous).u32(trace.frontier.size)
-        trace.frontier.forEach { out.seen(it) }
+        if (this is Said) {
+            out.u64(trace.sequence).raw(trace.previous).u32(trace.frontier.size)
+            trace.frontier.forEach { out.seen(it) }
+        }
         when (this) {
             is Change -> out.raw(note).u64(time).u8(standing.ordinal).text(path).blob(content)
 
-            is Genesis -> out.raw(vault).raw(signing).raw(agreement).member(first).raw(commitment)
-
             is Admit -> out.member(member)
 
-            is Revoke -> out.seen(cutoff).start(start)
-
-            is Rotate -> out.start(start)
+            is Genesis -> out.raw(vault).member(member).raw(commitment)
 
             is Recover -> {
+                out.raw(parent).u32(settles.size)
+                settles.forEach { out.raw(it) }
                 out.member(member).u32(cutoffs.size)
                 cutoffs.forEach { out.seen(it) }
                 out.u32(keys.size)
-                keys.forEach { out.key(it) }
+                keys.forEach { out.raw(it.id).raw(it.secret) }
                 out.raw(commitment)
             }
         }
@@ -77,36 +79,32 @@ sealed interface Body {
     }
 
     companion object {
-        private val kinds = listOf(Change::class, Genesis::class, Admit::class, Revoke::class, Rotate::class, Recover::class)
-        private const val SEEN_SIZE = 16 + 8 + 32
+        private val kinds = listOf(Change::class, Admit::class, Genesis::class, Recover::class)
+        const val SEEN_SIZE = DEVICE_ID_SIZE + 8 + 32
 
-        private fun Writer.seen(it: Seen) = raw(it.device).u64(it.sequence).raw(it.digest)
+        fun Writer.seen(it: Seen) = raw(it.device).u64(it.sequence).raw(it.digest)
 
-        private fun Writer.member(it: Member) = raw(it.signing).raw(it.agreement).text(it.name)
-
-        private fun Writer.key(it: EpochKey) = raw(it.id).raw(it.secret)
-
-        private fun Writer.start(it: Start) = key(it.previous).raw(it.commitment)
-
-        private fun Reader.seen() = Seen(id(16), u64(), id(32))
+        private fun Writer.member(it: Member) = raw(it.signing).text(it.name)
 
         private fun Reader.seenList() = list(SEEN_SIZE) { seen() }.also { all ->
             if (all.zipWithNext().any { (a, b) -> a.device >= b.device }) throw Malformed("order")
         }
 
-        private fun Reader.member() = Member(id(KEY_SIZE), id(KEY_SIZE), text())
+        fun Reader.seen() = Seen(id(DEVICE_ID_SIZE), u64(), id(32))
 
-        private fun Reader.key() = EpochKey(id(EPOCH_ID_SIZE), raw(KEY_SIZE))
+        private fun Reader.member() = Member(id(KEY_SIZE), text())
 
-        private fun Reader.start() = Start(key(), id(32))
+        private fun Reader.trace() = Trace(u64().also { if (it == 0L) throw Malformed("number") }, id(32), seenList())
 
-        fun parse(bytes: ByteArray): Body {
+        /** The author decides which kinds are allowed: only the recovery key starts epochs, and it does nothing else. */
+        fun parse(verified: Verified): Body = parse(verified.author, verified.body)
+
+        internal fun parse(author: Id, bytes: ByteArray): Body {
             val reader = Reader(bytes)
             val kind = kinds.getOrNull(reader.u8() - 1) ?: throw Malformed("kind")
-            val trace = Trace(reader.u64(), reader.id(32), reader.seenList())
             val body = when (kind) {
                 Change::class -> Change(
-                    trace,
+                    reader.trace(),
                     reader.id(16),
                     reader.u64(),
                     Standing.entries.getOrNull(reader.u8()) ?: throw Malformed("standing"),
@@ -114,23 +112,26 @@ sealed interface Body {
                     reader.blob(),
                 )
 
-                Genesis::class -> Genesis(reader.id(16), reader.id(KEY_SIZE), reader.id(KEY_SIZE), reader.member(), reader.id(32))
+                Admit::class -> Admit(reader.trace(), reader.member())
 
-                Admit::class -> Admit(trace, reader.member())
+                Genesis::class -> Genesis(reader.id(16), reader.member(), reader.id(32))
 
-                Revoke::class -> Revoke(trace, reader.seen(), reader.start())
-
-                Rotate::class -> Rotate(trace, reader.start())
-
-                else -> Recover(reader.member(), reader.seenList(), reader.list(EPOCH_ID_SIZE + KEY_SIZE) { key() }, reader.id(32))
+                else -> Recover(
+                    reader.id(32),
+                    reader.list(32) { id(32) },
+                    reader.member(),
+                    reader.seenList(),
+                    reader.list(EPOCH_ID_SIZE + KEY_SIZE) { EpochKey(id(EPOCH_ID_SIZE), raw(KEY_SIZE)) },
+                    reader.id(32),
+                )
             }
             reader.end()
-            if (body.trace !== trace && trace != Trace.NONE) throw Malformed("trace")
+            if (author.isZero != (body is Start)) throw Malformed("author")
             return body
         }
 
-        fun parseOrNull(bytes: ByteArray) = try {
-            parse(bytes)
+        fun parseOrNull(verified: Verified) = try {
+            parse(verified)
         } catch (_: Malformed) {
             null
         }

@@ -1,81 +1,105 @@
 package com.ifyou.axonory.e2ee
 
 import com.ifyou.axonory.sync.SyncBinding
-import com.ifyou.axonory.sync.SyncObject
 
-/** First sync, recovery and pairing. */
-class Vault(val server: Server, val suite: Suite) {
+/** Everything that needs the recovery secret: the first sync, removing a device, recovery. */
+class Vault(val server: Server) {
     fun binding(vault: String, incarnation: String) = SyncBinding("synthetic", "account", vault, incarnation)
 
     private fun transport(secret: RecoverySecret, fuse: Fuse) = Hostile(server, binding(secret.vault, secret.incarnation), fuse)
 
+    fun device(crypto: Crypto, disk: Disk, binding: SyncBinding) = Device(crypto, disk, Hostile(server, binding, disk.fuse))
+
     /** Makes genesis. The secret itself is not kept by the device. */
     fun create(crypto: Crypto, secret: RecoverySecret, name: String): Device {
         val identity = Identity.fresh(crypto, name)
-        val fuse = Fuse()
-        val transport = transport(secret, fuse)
         val key = EpochKey.fresh()
-        val body = Body.Genesis(
-            Id(randomBytes(16)),
-            secret.signingPublic,
-            secret.agreementPublic,
-            identity.member,
-            key.commitment(crypto),
-        )
-        val place = Place(secret.vault, secret.incarnation, alias())
-        val recipients = listOf(identity.member.agreement.bytes, secret.agreementPublic.bytes)
-        val bytes = Envelope.seal(crypto, suite, place, key, secret.seed, Draft(NO_DEVICE, NO_DIGEST, body.bytes()), recipients)
-        transport.publish(transport.prepare(SyncObject(transport.binding, place.id, bytes)))
-        val device = Device(crypto, Disk(State(identity, Anchor.Recovery(secret.signingPublic)), fuse), transport, suite)
-        check(device.sync().status == Status.READY)
-        return device
+        val body = Body.Genesis(Id(randomBytes(16)), identity.member, key.commitment(crypto))
+        val fuse = Fuse()
+        val pending = start(crypto, secret, identity, key, body, NO_DIGEST)
+        val disk = Disk(State(identity, secret.signingPublic, pending = pending), fuse)
+        return Device(crypto, disk, transport(secret, fuse)).also { check(it.settle()) }
     }
 
-    /** What a person with the secret sees before deciding. The device is not a member yet. */
+    private fun start(crypto: Crypto, secret: RecoverySecret, identity: Identity, key: EpochKey, body: Body.Start, parent: Id): Pending {
+        val place = Place(secret.vault, secret.incarnation, alias())
+        val device = crypto.agreementPublic(identity.agreement)
+        val bytes = Envelope.sealRecovery(crypto, place, key, secret.seed, device, secret.agreementPublic.bytes, body.bytes())
+        return Pending(place.id, bytes.asList(), parent, null, begun = true)
+    }
+
+    /**
+     * A person uses the recovery secret: on a new device after a loss, or on [warm], a device that goes on and removes the others.
+     * Both are the same record. It keeps one device, and every other one is paired again. A list of devices to keep would come
+     * from the storage, which may have hidden that one of them was removed.
+     */
     inner class Recovering(
         private val crypto: Crypto,
         private val secret: RecoverySecret,
-        name: String,
-        val transport: Hostile = transport(secret, Fuse()),
+        private val name: String,
+        private val warm: Device? = null,
+        val transport: Hostile = warm?.transport as Hostile? ?: transport(secret, Fuse()),
     ) {
-        val identity = Identity.fresh(crypto, name)
+        private val device = warm ?: Device(crypto, Disk(State(Identity.fresh(crypto, name), secret.signingPublic)), transport)
 
-        private fun envelopes() = transport.read(null, emptyList()).objects
-            .map { Envelope.parse(Place(secret.vault, secret.incarnation, it.id), it.bytes()) }
-
-        private fun device(state: State) = Device(crypto, Disk(state), transport, suite)
-
-        fun look(): Resolution {
-            val opened = Chain.open(crypto, envelopes().filter { it.form == Form.CONTROL }, secret.agreement, emptyList())
-            return Chain.resolve(crypto, opened, Anchor.Recovery(secret.signingPublic), null)
+        init {
+            require(device.disk.state.recovery == secret.signingPublic) { "The secret of another vault" }
         }
 
-        /** Notes and the last statement of every device, as they are under one of the [Resolution.tips]. */
+        private fun envelopes() = device.download().mapNotNull { (id, bytes) -> device.envelope(id, bytes, secret.signingPublic) }
+
+        /**
+         * [mark] is the code that the person has written down at the last use of the secret. With it the storage cannot hide that use.
+         * Without it an old state cannot be told from the newest one.
+         */
+        fun look(mark: String? = null): Resolution {
+            val resolution = Chain.resolve(crypto, envelopes().filterIsInstance<Envelope.Recovery>(), secret.agreement, emptyList())
+            val accepted = device.disk.state.accepted
+            val unmarked = mark != null && resolution.all.values.none { it.mark == mark }
+            val forgotten = accepted != null && accepted !in resolution.all
+            if (unmarked || forgotten || resolution.verdict == Verdict.INCOMPLETE) throw Refused(Status.CONTROL_INCOMPLETE)
+            return resolution
+        }
+
+        /** Notes and devices as they are under one of the [Resolution.tips], with the problem that the person has to see. */
         fun inspect(resolution: Resolution, head: Id): Report {
-            val chosen = resolution.at(head)
-            return device(State(identity, Anchor.Recovery(secret.signingPublic)))
-                .contents(chosen, chosen.membership!!, envelopes().filter { it.form == Form.OBJECT })
+            val said = envelopes().filterIsInstance<Envelope.Object>()
+            return History(crypto, resolution.all, resolution.all.getValue(head), said, Memory(device.disk.state.expected)).read()
         }
 
         /**
-         * One record: admits this device, removes [revoked] and settles every branch in favour of [head].
-         * The result still has to be settled. Until then the envelope is pending on the new device.
+         * One record that keeps this device alone and settles all branches in favour of [head]. [Device.settle] publishes it.
+         * If the history has a gap or a contradiction, the person has to accept exactly this by naming it as [despite].
+         * Then each device counts up to the problem. The rest stays readable beside the notes.
          */
-        fun recover(resolution: Resolution, head: Id, revoked: Set<Id> = emptySet()): Device {
-            val chosen = resolution.all.getValue(head)
-            val last = inspect(resolution, head).last
+        fun prepare(resolution: Resolution, head: Id, despite: Status = Status.READY): Device {
+            val state = device.disk.state
+            val views = resolution.all.keys.associateWith { inspect(resolution, it) }
+            val view = views.getValue(head)
+            if (view.status != Status.READY && view.status != despite) throw Refused(view.status)
+            // A device that goes on keeps its identity only if nothing about its own history is in doubt.
+            val sound =
+                warm != null && state.identity.id in view.members && state.pending == null && view.last[state.identity.id] == state.own
+            val identity = if (sound || warm == null) state.identity else Identity.fresh(crypto, name)
+            val others = views.values.flatMap { it.members.keys + it.last.keys }.toSet() - identity.id
+            val cutoffs = others.sorted().map { view.last[it] ?: Seen(it, 0, NO_DIGEST) }
             val key = EpochKey.fresh()
-            val keys = resolution.all.values.flatMap { it.keys.values }.distinct()
-            val cutoffs = revoked.sorted().map { last[it] ?: Seen(it, 0, NO_DIGEST) }
-            val body = Body.Recover(identity.member, cutoffs, keys, key.commitment(crypto))
-            val recipients = (chosen.active - revoked).map { chosen.members.getValue(it).agreement.bytes } +
-                identity.member.agreement.bytes + secret.agreementPublic.bytes
-            val place = Place(secret.vault, secret.incarnation, alias())
-            val bytes = Envelope.seal(crypto, suite, place, key, secret.seed, Draft(NO_DEVICE, head, body.bytes()), recipients)
-            val pending = Pending(place.id, bytes.asList(), head, 0, control = true, begun = true)
-            return device(State(identity, Anchor.Recovery(secret.signingPublic), pending = pending))
+            val body = Body.Recover(
+                head,
+                (resolution.tips - head).sorted(),
+                identity.member,
+                cutoffs,
+                resolution.all.values.map { it.key }.distinct(),
+                key.commitment(crypto),
+            )
+            val pending = start(crypto, secret, identity, key, body, head)
+            val own = state.own.takeIf { sound }
+            device.disk.save(state.copy(identity = identity, own = own, expected = emptySet(), pending = pending))
+            return device
         }
-    }
 
-    fun device(crypto: Crypto, disk: Disk, binding: SyncBinding) = Device(crypto, disk, Hostile(server, binding, disk.fuse), suite)
+        /** Returns only when the storage has shown the record. Until then nobody may be told that a device is removed. */
+        fun recover(resolution: Resolution = look(), head: Id = resolution.tips.single(), despite: Status = Status.READY): Device =
+            prepare(resolution, head, despite).also { check(it.settle()) }
+    }
 }

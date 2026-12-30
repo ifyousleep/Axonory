@@ -1,163 +1,115 @@
-# Report — executable E2EE prototype
+# Report — one candidate for end-to-end encryption
 
-2026-12-30, against `main` at `4602113`. The [proposal](../../docs/SYNC_E2EE_PROPOSAL.md) stays **Proposed**. This report decides nothing. It says what was run on synthetic data, what broke, and what a reviewer has to decide.
+2026-12-30, second round, against `main` at `4602113`. The [proposal](../../docs/SYNC_E2EE_PROPOSAL.md) stays **Proposed** and its text is unchanged. This report decides nothing. The comparison of libraries and suites is in the [first round](https://github.com/ifyousleep/Axonory/blob/f463b03/experiments/e2ee/REPORT.md).
 
 ## 1. Result
 
-- The transport, the key slots, the control chain, pairing, revocation and recovery work as an executable model over the real `SyncTransport` port, with members on two independent libraries.
-- **Suite 1 of the proposal cannot be built from ready libraries.** CryptoKit and Swift Crypto have no XAES-256-GCM, and libsodium has neither that nor HPKE. The proposal wanted a small derivation of its own on macOS. This experiment did not write one.
-- The parts that both Tink and Swift Crypto offer are enough: HPKE, Ed25519, HKDF-SHA256. Section 6 suggests a suite with nothing else.
-- Running the rules showed **four defects in the proposal** and two rules that are missing (section 4). One lets a revoked thief stop its owner's devices. Another lets a rolled back storage give a revoked device the new key after a recovery.
-- **CryptoKit, Apple Silicon, Android, Conscrypt, Keystore and Keychain were not touched.** Everything ran on Linux x86-64.
+- **HPKE, Ed25519 and HKDF-SHA256 are enough.** Tink and Swift Crypto have all three ready, read each other's data and pass the published vectors. No construction outside HPKE encrypts anything. Algorithms and bytes are fixed in [FORMAT.md](FORMAT.md).
+- **The four defects of the first round are fixed in the model,** and so are two more that were reported against it (section 3). The tests try every way to hide objects in a small history, and what a removed device can do with its keys.
+- **The fix has a price that the owner has to accept:** only the recovery secret on paper removes a device, and all other devices are paired again afterwards.
+- **Not shown:** CryptoKit, Apple Silicon, any phone, Keystore, Keychain. Everything ran on Linux x86-64. Section 5 lists what is needed there. An independent cryptographic review is still required.
 
-## 2. Libraries
+## 2. Compatibility
 
-| | Tink | CryptoKit | Swift Crypto | libsodium |
-| --- | --- | --- | --- | --- |
-| Role | Android candidate | macOS candidate | Stand-in for CryptoKit on Linux | Candidate for both |
-| Version looked at | 1.24.0 (2026-10) | Part of the system | 5.4.0 (2026-12) | 1.0.23 (2026-12), 1.0.20 in lazysodium |
-| HPKE X25519, HKDF-SHA256, AES-256-GCM | Yes, `info` only, no associated data | Yes from macOS 14, not run | Yes | **No.** X25519 sealed box without a context |
-| Object AEAD with a long nonce | XAES-256-GCM, XChaCha20-Poly1305 | **None** | **None** | XChaCha20-Poly1305 |
-| AES-256-GCM, 96-bit nonce | Yes | Yes | Yes | Only with hardware AES |
-| Ed25519, HKDF-SHA256, SHA-256 | Yes, HKDF only in `subtle` | Yes | Yes | Yes. lazysodium has no HKDF call |
-| X-Wing for a later suite | With a recent Conscrypt | From macOS 26 | Yes | Key encapsulation since 1.0.22, no HPKE |
-| License | Apache-2.0 | Apple SDK | Apache-2.0 | ISC. lazysodium MPL-2.0, JNA Apache-2.0 or LGPL-2.1+ |
-| Platforms | Android API 24 and later, JVM | macOS 14 for HPKE | Linux, Android, Windows. On Darwin it passes calls to CryptoKit | Android API 21 (lazysodium), macOS through [swift-sodium](https://github.com/jedisct1/swift-sodium) or C interop |
-| Size | jar 3.5 MB. After R8 for the calls used here 454 KB dex, about 200 KB compressed | None | Not shipped | Android arm64: 333 KB `libsodium.so`, 177 KB JNA library, 316 KB of class jars before R8. macOS: 2.5 MB static archive for three architectures before linking |
-| Integration | One dependency and an adapter of about 100 lines | A Swift adapter behind the Kotlin port | — | A native library and a wrapper on Android, an XCFramework or C interop on macOS |
-
-How this was found: the HPKE and AEAD sources of Tink 1.24.0, Swift Crypto 5.4.0 and libsodium 1.0.23 at their tags, the published artifacts, and the vectors below. The R8 figure comes from R8 of build-tools 36.0.0 with `--min-api 26`, keeping only `TinkCrypto`. It contains the parts of the Kotlin library that it uses, and is an estimate and not a measurement of the app. macOS availability comes from [Apple's HPKE page](https://developer.apple.com/documentation/cryptokit/hpke). Apple's documentation shows no XAES, and [the specification](https://github.com/C2SP/C2SP/blob/main/XAES-256-GCM.md) names no Apple implementation.
-
-Other points:
-
-- **Tink** needs `InsecureSecretKeyAccess` to read and write raw keys, and the package `subtle` for HKDF and for a public key from a private one. Both are public, but Tink advises against relying on them. The reviewer should look at this adapter.
-- **lazysodium** had its last release in May 2025 and brings libsodium 1.0.20. The change log of libsodium 1.0.21 names a security fix in `crypto_core_ed25519_is_valid_point()`, which this scheme does not call. Its libraries for 64-bit ABIs are aligned to 16 KB.
-- **Tink Obj-C** is minimally maintained by its own README. [Kotlin Multiplatform libsodium](https://github.com/ionspin/kotlin-multiplatform-libsodium) calls itself experimental.
-- libsodium 1.0.12 and 1.0.13 had [an external review](https://www.privateinternetaccess.com/blog/libsodium-audit-results/). A public one for Tink was not found.
-
-### Two libraries or one
-
-| | Tink and CryptoKit | libsodium on both |
+| | Tink on Android | CryptoKit on macOS |
 | --- | --- | --- |
-| Own composition | HPKE is one published construction for slots and, with suite `0xE1`, for objects | Sealed boxes take no context. Name, vault and incarnation would have to go inside and be compared by us, or we build a KEM and KDF around `crypto_kx` |
-| Shipped code | Android only | Both platforms, with a native wrapper to update |
-| Differences between platforms | Possible. Every one is a bug in the field | None in the primitives |
-| Way to post-quantum | The KEM changes, HPKE stays | X-Wing exists, the rest is ours |
+| HPKE `0x0020`, `0x0001`, `0x0002` | Yes, `info` only. The format needs no more | [`HPKE.Ciphersuite(kem:kdf:aead:)`](https://developer.apple.com/documentation/cryptokit/hpke/ciphersuite) is public, with [`Curve25519_HKDF_SHA256`](https://developer.apple.com/documentation/cryptokit/hpke/kem), [`HKDF_SHA256`](https://developer.apple.com/documentation/cryptokit/hpke/kdf) and [`AES_GCM_256`](https://developer.apple.com/documentation/cryptokit/hpke/aead). There is no ready constant for this combination |
+| Available | API 24 by Tink's documentation, our minimum is 26 | HPKE types from macOS 14.0, our minimum. X25519 and Ed25519 from 10.15, HKDF from 11.0 |
+| Ed25519 | Equal signature for equal input in both backends | [Randomized by design](https://developer.apple.com/documentation/cryptokit/curve25519/signing/privatekey/signature(for:)). So no digest covers a signature |
+| Shipped | tink-android 1.24.0, Apache-2.0, about 200 KB compressed after R8 (estimate of the first round, which had AES-GCM too) | Nothing, part of the system |
 
-## 3. What ran
-
-Command `./run.sh`: 66 tests, all passed. **S** is Swift Crypto on BoringSSL, **T** is tink-android on a desktop JVM with the JDK's AES, **N** is libsodium 1.0.20.
+The bridge uses only calls that these pages show. Swift Crypto copies the interface of CryptoKit and passes calls to it on a Mac. That is a good reason to expect the same result there, and no proof.
 
 ### Vectors
 
-| Source | Result |
+**S** is Swift Crypto 5.4.0 on BoringSSL. **T** is tink-android on a desktop JVM, once with its own Java code and the AES of the JDK and once with Conscrypt 2.10.0, from which it prefers to take X25519, Ed25519 and AES on Android.
+
+| Source | Result, the same for S and both runs of T |
 | --- | --- |
-| CFRG HPKE `0x0020`, `0x0001`, `0x0002`, base mode | S opened all 257 messages. T derived the public key only: its API takes no associated data and these vectors need it |
-| Wycheproof HPKE X25519, receiver | S 74 as expected, 9 leave the answer open. T the single one that fits its API, with AES-128-GCM |
-| Wycheproof HPKE X25519, sender with bad public keys | S and T refuse all 17 |
-| Wycheproof HPKE sequences | S 552 steps, refusals included |
-| Wycheproof Ed25519 | S, T and N 181 as expected. 29 leave the answer open: **N refuses the 8 public keys of small order, S and T accept them** |
-| Wycheproof X25519 | S and T 518, no difference |
-| Wycheproof AES-256-GCM, 96-bit nonce | S and T 66 |
-| Wycheproof HKDF-SHA256 | S and T 83 |
-| Wycheproof XChaCha20-Poly1305 | T and N 306 |
-| C2SP XAES-256-GCM | T opened both vectors. No second library, accumulated vectors not run |
+| CFRG HPKE, exactly this suite, base mode | 257 messages opened. This closes a gap of the first round: Tink's public call has no associated data, so its vectors run on the class behind that call |
+| Wycheproof HPKE X25519, receiver, other KDF and AEAD | 74 as expected, 9 open ones answered alike |
+| Wycheproof HPKE, 17 bad public keys for a sender | Refused |
+| Wycheproof HPKE sequences | S 552 steps. T differs in 12, each after a refused message in the same context. The format has one message in a context |
+| Wycheproof Ed25519, X25519, HKDF-SHA256 | 210, 518 and 83, no difference |
 
-So Tink's HPKE with AES-256-GCM is checked against S, which passed the published vectors, and not against published vectors directly.
+## 3. The defects
 
-### Envelope, each way between S and T
+What changed is one rule and its consequences: **the storage has no order, so equal devices cannot remove each other.** Two removals that cross look the same from both sides. Only the recovery key can decide.
 
-Exact bytes up to 4 MiB with BOM and CRLF. 76,992 damaged copies refused: one flipped bit in every byte and a cut at every length, for both suites and forms, written by one library and read by the other. Refused as well: another object, vault, incarnation, epoch or key, slots of another record, a foreign signature inside correct encryption, another suite or form, nonzero padding, wrong lengths. 200,000 random bodies went through the parser. Eight fixtures are stored for a later run on a Mac and a phone.
+| Kind of record | Who | Contradictions |
+| --- | --- | --- |
+| Genesis, recover | Recovery key only. Starts an epoch with **one** device | Two that do not know each other stop everybody. A third use of the paper settles both, no new incarnation is needed |
+| Admit | Any member, within the epoch | None. Members of an epoch are only added |
+| Change | Any member | Numbers, digests, frontiers |
 
-### Scenarios
+| Defect | Fix | Tests |
+| --- | --- | --- |
+| **1. A revoked thief locks out its revoker** | Devices have no record that removes. For every other device the recover record names the last statement that counts, and nothing beyond it can stop anybody. Records of the recovery key are signed on the outside, so junk is told apart from a true record without opening it | `aRemovedDeviceCannotStopItsRemover`: 14 attacks, among them forged removals, admitted friends, lies about the remover, junk. `anActiveThiefIsRemovedWithPaper` |
+| **2. Recovery on an old state revives a revoked device** | A recover record has no list of devices to keep. The one that made it is alone, the others pair again | `noHiddenHistoryRevivesADevice`: all 256 ways to hide objects of a history with two removals. `aStaleDeviceRevivesNobodyEither` for a device that does not know of a removal |
+| **3. A member frames another one** | The digest covers what the author signed, never ciphertext or signature. A copy that proves nothing accuses nobody | `aMemberCannotFrameAnother`, `encryptedAgainItIsTheSameStatement` |
+| **4. "Parse only after the signature" was impossible** | Keys come only from records of the recovery key, which is known beforehand. For other objects the author has a fixed place. The parser takes a type that only the check of a signature can make | `aRecordIsRefusedBeforeItIsOpened`, and the compiler |
+| **5. A removal counts as done although the storage hides it** (reported by the owner) | An own envelope is done only after it was read back *and* counts. Until then the state is `UNCONFIRMED`, the same bytes stay pending and nothing else is written. The same holds for changes and admissions, and no welcome is sent before | `aRemovalThatIsConfirmedButHiddenIsNotDone`, `nothingCountsBeforeItWasReadBack`, `everyStopWithAHiddenRecord` |
+| **6. Two late statements with one number block everybody** (reported by the owner) | They are put aside. A contradiction stops others only if a present member signed it | `twinsOfARemovedDeviceStopNobody` |
 
-Each ran four times: suites `0xE1` and `0xE2`, each with T, S, T and with S, T, S as first, second, and third or recovering device.
+The two missing rules of the first round are settled too:
 
-| Scenario | Result |
+- **The order of arrival no longer matters.** 40 random orders with a pull after each of 560 arrivals end in one result (`everyOrderEndsTheSame`).
+- **Honest work that comes too late** is not applied and stays readable. The person writes it again from the device after pairing.
+
+The code on paper is new. After each use of the recovery secret the person writes down 16 characters, the mark. Given at the next recovery, it shows that the storage hides this use (`theCodeOnThePaperShowsAHiddenRemoval`). It is optional, and without it nobody is revived either.
+
+Two further errors of the model were found and fixed on the way: a device could forget its own last number in an incomplete view, and a recovery with a proven gap got stuck. Now the person sees the gap and has to accept it by name.
+
+**How far the tests carry.** 66 tests passed, the scenarios in both distributions of the libraries over the devices, and the 20 tests closest to the libraries once more with Conscrypt. A removal was stopped at each of its 12 steps, also with a lost reply (13) and with a hidden record. 34,224 damaged envelopes were refused. 27 checks of the model were removed or changed one at a time, among them those for defects 5 and 6, and each time at least one test failed. This is evidence for the cases that were tried and no proof of the protocol.
+
+## 4. What stays possible
+
+Each is shown by a test that expects it, unless marked.
+
+- **The storage can stay silent.** A member from which a removal is hidden goes on under the old key, and the removed device reads along. It ends when the member is paired again, or at the first object that crosses over. So the app has to tell the person to pair all devices at once after a removal, from the one that used the paper.
+- **A cold recovery without the mark** accepts an old state. A removed device that works together with the storage can have written into it.
+- **A member can do damage until it is removed:** write, delete notes, stop the others. What the remover has already seen of it counts. Old versions stay in the history. Restoring them is not modelled.
+- **Whoever can delete in the storage can stop sync.** Devices that knew the objects notice. No cryptography prevents this.
+- **Paper is needed more often,** and a device on which it is typed learns it. If that device is compromised, everything is lost and a new vault with a new secret is needed (not tested). Without the paper a device cannot be removed at all.
+- **Content rests on X25519** and not only the handing over of keys. A future quantum computer could open stored objects. There is no forward secrecy: one current key opens the whole history.
+- **AES-GCM does not commit to its key.** Keys come only from signed records with a commitment. A reviewer should confirm that this is enough.
+
+## 5. Before the scheme can be approved
+
+### Real Android devices
+
+At least one with API 26 and one with the newest system, because Tink takes X25519 and Ed25519 from the system only where it has them.
+
+| Check | Passed when |
 | --- | --- |
-| Genesis, three devices, everyone reads everyone | Passed |
-| Pairing with the code on either device | Passed |
-| Photographed code, foreign vault, late or reused code, second request, welcome removed, damaged or replaced, admission withheld | No access. The foreign device or vault shows another check code |
-| Revocation | New record and new note stay closed to the revoked device. Old notes stay readable to it |
-| Late change of a revoked device | Quarantined, the vault goes on |
-| Four epochs missed | Caught up from the newest slot alone |
-| Two rotations at once | All freeze, a recover record settles it |
-| Eight forged or invalid control records | Ignored. A valid one made the same way is accepted |
-| Genesis and slots by the operator, replaced slots | Opened and not trusted, or refused |
-| Revocation stopped before and after each of its durable steps and requests, 18 stops, and 19 with a lost reply | Old or new epoch for everyone, never a mix, never a second envelope |
-| The same with another record arriving in between | Dropped before sending, taken up, or a visible fork if it had begun |
-| Dropped upload, truncated record, interrupted recovery | The same bytes again after a restart, refused, one record |
-| Reordered and repeated delivery | Same state |
-| Every single object withheld from a device that knew it | Noticed each time |
-| Gap in changes or control records, swapped objects, two statements with one number, old image of a device, junk | Stopped with a reason, nothing shown |
-| Recovery from the secret alone, wrong secret, thief who revoked the owner | Passed |
+| `VectorTest`, `EnvelopeTest` and `InteropTest` without the Swift side as an instrumented test, built with R8 as for release | The same results, all four fixtures and all 19 answers |
+| Which provider was used (`AndroidOpenSSL` or Tink's own code) | Written down for each device |
+| Files written on the phone, read on the Mac, and back | Exact bytes, also 4 MiB, BOM and CRLF |
+| First sync of a real size of vault: time, memory, battery. One key agreement for each object | A limit that the owner sets before the measurement |
+| Keystore: wrapping key without export, after restart, after a changed screen lock, after restoring a backup to another phone | Sync keys never leave the device, a restored copy has none and asks for pairing |
+| Process killed at any step of a removal, admission and change, with the real database | As in `InterruptionTest` |
 
-Twelve checks of the model were removed one at a time to see whether a test notices. Each time at least one did. Two of them survived at first, which led to the tests for changes and control records signed by somebody else.
+### Real Mac, Apple Silicon, macOS 14 and the newest
 
-### Limits, shown by tests that expect them
-
-- A cold recovery accepts a consistent old state. Nothing indicates the cut.
-- A withheld tail looks like silence until another device names it. Two views that are kept apart stay unnoticed.
-- A change that was prepared before its writer learned of a revocation is readable to the revoked device.
-- Whoever can write to the storage can stop publication with junk.
-
-### Not run
-
-Attachments, parent changes and merging, paging and checkpoints of a feed, ORIGINAL and FORK, incarnation change, history compaction, the quota of section 3, the printed form of the recovery secret, a real QR code, secure storage of keys, time and battery on a phone, a real provider.
-
-## 4. What the proposal has to change
-
-**Defects**
-
-1. **A revoked thief can lock out the device that revoked it.** Section 5 puts a late sibling from a revoked device in quarantine. If that sibling revokes the victim, it has no slot for the victim, who therefore cannot read who made it. The victim sees an epoch without a slot and must wait. Test `aRevokedDeviceCanStillLockOutItsRevoker`. Only recovery ends this. Possible answers are a part of the record that former members can still read, or accepting this denial of service in writing. The first tells a thief that it was removed.
-2. **Recovery on an old state revives a revoked device.** The storage hides a revocation, the recovering user keeps the devices on the screen, and the new record gives the thief a slot. Test `anOldStateIsAcceptedAndRevivesARevokedDevice`. If recovery keeps no other device and all pair again, the thief gets nothing (`recoveryThatKeepsNobodyRevivesNobody`). The notes can still be old.
-3. **Digests over the envelope let a member frame another one.** The signature does not cover the ciphertext. Any holder of the epoch key can encrypt a signed statement again: same name, valid signature, other digest. By section 7 that is equivocation of an innocent device. The model digests the signed content instead.
-4. **"The body is parsed only after the signature" cannot be followed.** The body names the writer whose key is needed. The model puts author and control record in front. On the way back to genesis keys are read from records that cannot be verified yet, so that parser must take hostile input.
-
-**Rules that are missing**
-
-5. **The result depends on what a device saw first.** With a late sibling that everyone can read, the device that knew of the revocation goes on and the others freeze. Two recoveries that do not know each other cannot read each other's record. The text does not say how these views come together again.
-6. **Honest work on an overruled branch.** After a recovery the model quarantines these changes and stops a device whose accepted records were overruled (`OVERRULED`). What the user can do then is not defined.
-
-**To write down**
-
-- The check code has 80 bits. That is enough only because one side's value comes from the QR code. If both values came through the storage, an attacker could choose both and needed about 2⁴⁰ steps for a match. An implementation must never take from the channel what the code contains.
-- Signatures need not be equal for equal input. Nothing here compares them.
-- Admission should refuse public keys of small order, on which libraries differ. The model does not check this.
-- A device that revokes itself would know the new key. The model refuses it.
-
-## 5. Blockers
-
-| Blocker | Who or what can clear it |
+| Check | Passed when |
 | --- | --- |
-| Composition of envelope, chain, pairing and recovery is ours | Independent cryptographic review |
-| Items 1, 2, 5 and 6 above | Owner and reviewer. The model shows the effects and does not choose |
-| Suite: `0xE1`, `0xE2` or a different one | Reviewer |
-| History grows and is verified in full. No compaction that keeps rollback detection | Design, question 4 of the proposal |
-| CryptoKit: custom HPKE suite with X25519 and AES-256-GCM, all vectors, the fixtures | Apple Silicon with macOS 14. `./run.sh` is written for it and has not been run there |
-| Tink with Conscrypt, SDK 26 and 37, R8, time for a first sync | A real phone |
-| Keystore wrapping, data protection keychain, signing identity | A real phone, a signed build |
+| `./run.sh` with Xcode's Swift. Lines must say `cryptokit` | All tests pass. Above all the custom suite, the 17 bad keys, keys from HKDF used as X25519 keys without change, 4 MiB in one message |
+| The 29 open Ed25519 vectors | The same answers as Tink. A difference would let a member show two histories |
+| `answers.json` and fixtures | Equal and readable |
+| Keys in the data protection keychain from a **signed** build with the right entitlements, not synchronized | Readable after restart, absent on another Mac. An ad hoc build must refuse sync |
+| The Swift adapter behind Kotlin/Native instead of a pipe | The same vectors through the real interface |
 
-## 6. Suggestion for a first version
+### Both, and people
 
-Not a decision. The simplest compatible set that needs no cryptographic construction outside a published one for encryption:
+- The real Drive adapter: read-back after an unclear reply, delayed listings, two devices at once. The rule for defect 5 depends on it. A slow listing must not look like an attack.
+- The QR code, comparing 16 characters, typing the recovery secret and mark. Can people do it, and do they pair the others again?
+- Independent cryptographic review of [FORMAT.md](FORMAT.md) and section 3, with these questions: HPKE to a key pair derived from a shared secret as object encryption, the outer signature over sealed bytes, the commitment, the fixed slot for one device, the 80-bit codes, small-order Ed25519 keys (both libraries accept them, which harms only their owner as far as we see).
 
-- **Libraries:** Tink on Android, CryptoKit on macOS, behind the port in `Crypto.kt`.
-- **One suite, `0xE1` here:** HPKE (X25519, HKDF-SHA256, AES-256-GCM) for slots *and* objects, Ed25519, HKDF-SHA256. An object is one HPKE message to a key pair derived from the epoch secret. [Keybase](https://github.com/keybase/client/blob/master/go/libkb/per_user_key.go) also derives a shared key pair from a seed that all devices of a person hold.
-- **Rules:** a recovery keeps no other device. The digest covers the signed content. A fork, a lockout or a gap stops publication, and local work goes on.
+### Decisions of the owner
 
-| Gain | Price |
-| --- | --- |
-| No own AES calls on macOS, no second AEAD | One X25519 key generation and agreement for each object. Not measured on a phone |
-| Each message has a fresh key, so the nonce limit and the durable quota of 2³² disappear | 32 bytes more than AES-GCM with a nonce, lost in the padding |
-| Both libraries have it and read each other's envelopes here | Tink's part has no published vector for exactly this suite without associated data |
-| A later suite replaces one KEM | Content rests on X25519 too, and not only the slots. Someone who stores everything could already attack the slots, but the reviewer should confirm that nothing is lost |
-| | HPKE base mode names no sender. The signature inside remains necessary |
+1. Is it acceptable that removing a device needs the paper and that the others pair again?
+2. Junk does not stop sync and is only shown. The proposal wanted to stop at each failed object. Is this change right?
+3. Compaction of the history is still open. Until then everything is verified in full.
+4. If all this passes, the proposal has to be rewritten: suite and quota (3), envelope and order of checks (4), keys, chain and trust (5), pairing and revocation. An ADR comes after the review.
 
-Alternatives:
-
-- **`0xE2`, HKDF-SHA256 with a random salt and AES-256-GCM.** Runs on both as well. Content stays purely symmetric. The combination is common, but as a format it is ours.
-- **libsodium on both.** Same primitives everywhere. No HPKE, so the slots need a construction of ours, plus a native library and wrapper on Android. Take it if CryptoKit fails the vectors.
-- **XAES-256-GCM.** The best documented symmetric choice. Wait until Apple offers it, or accept and review own code.
-
-**Next:** run `./run.sh` on Apple Silicon and the fixtures on a phone, give this and the proposal to a reviewer, then change the proposal. An ADR comes after that.
+**Not modelled:** attachments, merging of edits, paging and checkpoints of a feed, change of incarnation, printed form of the secret.
