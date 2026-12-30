@@ -308,7 +308,12 @@ internal fun NoteEditor(
             val down = it.type == KeyEventType.KeyDown
             val plainCtrl = it.isCtrlPressed && !it.isAltPressed && !it.isShiftPressed
             val canFormat = page == null && notes.typing && writable
-            val isFormatKey = it.key == Key.B || it.key == Key.I
+            val format = when (it.key) {
+                Key.B -> MarkdownAction.BOLD
+                Key.I -> MarkdownAction.ITALIC
+                Key.L -> MarkdownAction.CHECKBOX
+                else -> null
+            }
             when {
                 it.key == Key.S && it.isCtrlPressed -> {
                     if (down) notes.save()
@@ -325,10 +330,9 @@ internal fun NoteEditor(
                     true
                 }
 
-                isFormatKey && plainCtrl && canFormat && trouble == null -> {
+                format != null && plainCtrl && canFormat && trouble == null -> {
                     if (down && enabled && it.nativeKeyEvent.repeatCount == 0) {
-                        val action = if (it.key == Key.B) MarkdownAction.BOLD else MarkdownAction.ITALIC
-                        notes.edit(notes.opened, applyMarkdownAction(notes.draft, action, doc.source))
+                        notes.edit(notes.opened, applyMarkdownAction(notes.draft, format, doc.source))
                     }
                     true
                 }

@@ -27,7 +27,8 @@ if [[ "$(uname -s)" != Darwin || "$(uname -m)" != arm64 ]]; then
     if [[ "$mode" == mac ]]; then exit 1; fi
     exit 0
 fi
-./gradlew :core:domain:checkKotlinAbi :feature:editor:checkKotlinAbi :feature:inbox:checkKotlinAbi :shared:macosArm64Test
+# Native performance tests use wall-clock limits; avoid competing Gradle tasks on the same runner.
+./gradlew --max-workers=1 :core:domain:checkKotlinAbi :feature:editor:checkKotlinAbi :feature:inbox:checkKotlinAbi :shared:macosArm64Test
 # The pictures of the Android pages are compared on the system where they were recorded.
 ./gradlew :androidApp:testDebugScreenshotTestDefaultTestSuite
 swift package --package-path macosApp dump-package > /dev/null
