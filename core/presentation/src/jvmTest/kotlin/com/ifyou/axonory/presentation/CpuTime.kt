@@ -4,5 +4,7 @@ import java.lang.management.ManagementFactory
 
 private val threads = ManagementFactory.getThreadMXBean()
 
-internal actual fun threadCpuNanos(): Long =
-    if (threads.isCurrentThreadCpuTimeSupported) threads.currentThreadCpuTime else System.nanoTime()
+internal actual fun threadCpuNanos(): Long? {
+    if (!threads.isCurrentThreadCpuTimeSupported || !threads.isThreadCpuTimeEnabled) return null
+    return threads.currentThreadCpuTime.takeIf { it >= 0L }
+}

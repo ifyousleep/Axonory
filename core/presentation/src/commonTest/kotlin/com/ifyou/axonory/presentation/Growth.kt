@@ -19,13 +19,17 @@ private const val TENTHS = 10.0
 /** Work that is really too slow must not hold up the other tests. */
 private val PATIENCE = 10.seconds
 
-/** Monotonic per-thread CPU clock in nanoseconds, immune to OS preemption and pauses on other threads. */
-internal expect fun threadCpuNanos(): Long
+/** Monotonic per-thread CPU clock in nanoseconds, or null when unavailable or disabled. */
+internal expect fun threadCpuNanos(): Long?
 
 private inline fun measureCpuNanos(block: () -> Unit): Long {
-    val start = threadCpuNanos()
+    val cpuStart = threadCpuNanos()
+    val wallStart = TimeSource.Monotonic.markNow()
     block()
-    return (threadCpuNanos() - start).coerceAtLeast(1L)
+    val cpuEnd = if (cpuStart != null) threadCpuNanos() else null
+    val cpu = if (cpuStart != null && cpuEnd != null) cpuEnd - cpuStart else 0L
+    val elapsed = if (cpu > 0L) cpu else wallStart.elapsedNow().inWholeNanoseconds
+    return elapsed.coerceAtLeast(1L)
 }
 
 private fun formatMillis(nanos: Long): String {
