@@ -71,53 +71,108 @@ class DriveTransport(
         if (!opaque.matches(id)) invalid()
         scanner.ensurePublicationAllowed()
         val name = prefix + item.id
-        // Stream all matching copies without holding every copy in memory. Names are not unique.
-        if (SingleShotScan().verifyMatchingCopies(name, item)) return
         try {
-            session.send(buildUploadRequest(id, name, item.bytes()), create = true)
+            // Stream all matching copies without holding every copy in memory. Names are not unique.
+            if (SingleShotScan().verifyMatchingCopies(name, item)) return
+            try {
+                session.send(buildUploadRequest(id, name, item.bytes()), create = true)
+            } catch (error: TransportException) {
+                if (error.failure != SyncFailure.UNKNOWN_PUBLICATION) throw error
+            }
+            // A 409 or lost response might refer to a different object. Verify both name and bytes.
+            val metadata = try {
+                session.send(DriveRequest("$DRIVE_API/files/$id", mapOf("fields" to FILE_FIELDS))).json()
+            } catch (error: TransportException) {
+                if (error.failure == SyncFailure.RESET) fail(SyncFailure.UNKNOWN_PUBLICATION)
+                throw error
+            }
+            val entry = DrivePendingEntry(
+                physicalId = metadata.string("id") ?: invalid(),
+                name = metadata.string("name") ?: invalid(),
+                size = metadata.string("size")?.toLongOrNull(),
+                trashed = metadata.flag("trashed"),
+                isChange = false,
+            )
+            if (entry.physicalId != id || entry.name != name) fail(SyncFailure.COLLISION)
+            if (!downloadEntry(entry).matches(item)) fail(SyncFailure.COLLISION)
         } catch (error: TransportException) {
-            if (error.failure != SyncFailure.UNKNOWN_PUBLICATION) throw error
-        }
-        // A 409 or lost response might refer to a different object. Verify both name and bytes.
-        val metadata = try {
-            session.send(DriveRequest("$DRIVE_API/files/$id", mapOf("fields" to FILE_FIELDS))).json()
-        } catch (error: TransportException) {
-            if (error.failure == SyncFailure.RESET) fail(SyncFailure.UNKNOWN_PUBLICATION)
+            if (error.failure !in publishResumableFailures) {
+                staging.setFreezeReason(binding, error.failure)
+            }
             throw error
         }
-        val entry = DrivePendingEntry(
-            physicalId = metadata.string("id") ?: invalid(),
-            name = metadata.string("name") ?: invalid(),
-            size = metadata.string("size")?.toLongOrNull(),
-            trashed = metadata.flag("trashed"),
-            isChange = false,
-        )
-        if (entry.physicalId != id || entry.name != name) fail(SyncFailure.COLLISION)
-        if (!downloadEntry(entry).matches(item)) fail(SyncFailure.COLLISION)
     }
 
     override fun read(after: SyncCheckpoint?, known: Collection<SyncObject>): SyncBatch {
         if (after != null && (after.binding != binding || after.token.isBlank())) fail(SyncFailure.RESET)
         known.forEach(::validate)
+        val confirmed = requireLegacyConfirmed()
+        val parsed = after?.let { parseLegacyCheckpoint(it, confirmed) }
         return try {
             val scan = SingleShotScan()
-            val start = after?.let(scan::resume) ?: session.send(
-                DriveRequest("$DRIVE_API/changes/startPageToken", mapOf("fields" to "startPageToken")),
-            ).json().string("startPageToken") ?: invalid()
+            val start = if (parsed != null) scan.resume(parsed) else fetchLegacyStartToken()
             if (after == null) scan.inventory()
             val end = scan.catchUp(start)
-            for (item in known) {
-                val found = scan.objects[item.id]
-                if (found == null && after == null) fail(SyncFailure.INCOMPLETE)
-                if (found != null && !found.matches(item)) fail(SyncFailure.COLLISION)
-            }
-            SyncBatch(scan.objects.values.toList(), scan.checkpoint(end))
+            verifyLegacyKnown(scan.objects, known, full = after == null)
+            val batch = SyncBatch(scan.objects.values.toList(), scan.checkpoint(end))
+            finalizeLegacyRead(confirmed, after, batch.checkpoint)
+            batch
         } catch (error: TransportException) {
             if (error.failure != SyncFailure.TRANSIENT && error.failure != SyncFailure.QUOTA) {
                 staging.setFreezeReason(binding, error.failure)
             }
             throw error
         }
+    }
+
+    private fun requireLegacyConfirmed(): DriveConfirmedState {
+        val active = try {
+            staging.loadScan(binding)
+        } catch (_: TransportException) {
+            staging.abortScan(binding, SyncFailure.RESET)
+            fail(SyncFailure.RESET)
+        }
+        if (active != null) fail(SyncFailure.INCOMPLETE)
+        val confirmed = staging.confirmedState(binding)
+        // Mixed-mode v2 -> legacy v1 downgrade would discard physical ID history; keep v2 bindings on ResumableSyncTransport.
+        if (confirmed.catalogGeneration != null) fail(SyncFailure.RESET)
+        return confirmed
+    }
+
+    private fun fetchLegacyStartToken(): String =
+        session.send(DriveRequest("$DRIVE_API/changes/startPageToken", mapOf("fields" to "startPageToken")))
+            .json().string("startPageToken") ?: invalid()
+
+    private fun verifyLegacyKnown(objects: Map<String, SyncObject>, known: Collection<SyncObject>, full: Boolean) {
+        for (item in known) {
+            val found = objects[item.id]
+            if (found == null && full) fail(SyncFailure.INCOMPLETE)
+            if (found != null && !found.matches(item)) fail(SyncFailure.COLLISION)
+        }
+    }
+
+    private fun finalizeLegacyRead(confirmed: DriveConfirmedState, after: SyncCheckpoint?, candidate: SyncCheckpoint) {
+        if (confirmed.freezeReason == null) return
+        if (after == null) {
+            staging.recordLegacyRecoveryCandidate(binding, candidate)
+        } else {
+            staging.confirmLegacyRecovery(binding, after)
+        }
+    }
+
+    private fun parseLegacyCheckpoint(after: SyncCheckpoint, confirmed: DriveConfirmedState): ParsedCheckpoint {
+        val parsed = try {
+            parseCheckpoint(binding, prefix, after)
+        } catch (error: TransportException) {
+            staging.setFreezeReason(binding, error.failure)
+            throw error
+        }
+        if (parsed.catalogGeneration != null) fail(SyncFailure.RESET)
+        val freeze = confirmed.freezeReason
+        if (freeze != null && confirmed.pendingLegacyRecovery != after) {
+            fail(if (freeze == SyncFailure.COLLISION) SyncFailure.COLLISION else SyncFailure.RESET)
+        }
+        return parsed
     }
 
     override fun scanStep(
@@ -151,18 +206,9 @@ class DriveTransport(
         private var remaining = LEGACY_MAX_BYTES
         private var downloads = 0
         private val names = mutableMapOf<String, String>()
-        private var useConfirmedCatalog = false
 
-        fun resume(after: SyncCheckpoint): String {
-            val parsed = parseCheckpoint(binding, prefix, after)
-            if (parsed.inlineFiles != null) {
-                names.putAll(parsed.inlineFiles)
-            } else {
-                val confirmed = staging.confirmedState(binding)
-                val matches = confirmed.checkpoint == after && confirmed.catalogGeneration == parsed.catalogGeneration
-                if (!matches) fail(SyncFailure.RESET)
-                useConfirmedCatalog = true
-            }
+        fun resume(parsed: ParsedCheckpoint): String {
+            names.putAll(parsed.inlineFiles ?: fail(SyncFailure.RESET))
             return parsed.cursor
         }
 
@@ -174,7 +220,6 @@ class DriveTransport(
         private fun checkMembershipAndDownload(entry: DrivePendingEntry): SyncObject? {
             // Check before filtering. The feed exposes only the current name, never the old one.
             val previous = names.put(entry.physicalId, entry.name)
-                ?: if (useConfirmedCatalog) staging.confirmedPhysicalName(binding, entry.physicalId) else null
             if (previous != null && previous != entry.name) fail(SyncFailure.RESET)
             if (!entry.name.startsWith(prefix)) {
                 if (entry.isChange && previous == null) fail(SyncFailure.RESET)
@@ -254,5 +299,14 @@ class DriveTransport(
             }
             fail(SyncFailure.LIMIT)
         }
+    }
+
+    private companion object {
+        val publishResumableFailures = setOf(
+            SyncFailure.TRANSIENT,
+            SyncFailure.QUOTA,
+            SyncFailure.UNKNOWN_PUBLICATION,
+            SyncFailure.CANCELLED,
+        )
     }
 }

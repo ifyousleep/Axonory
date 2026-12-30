@@ -50,12 +50,16 @@ class DriveResumableScanTest {
         var currentStaging = staging
         var portions = 0
         while (true) {
+            currentStaging.stagedObjectReads = 0
+            currentStaging.stagedObjectReadBytes = 0L
             val transport = client(server, currentStaging, scope = scope)
             when (val step = transport.scanStep(after, known, budget, dependencies)) {
                 is SyncScanStep.Portion -> {
                     assertTrue(step.progress.objectsInStep <= budget.maxObjects)
                     assertTrue(step.progress.bytesInStep <= budget.maxBytes)
                     assertTrue(step.progress.pagesInStep <= budget.maxPages)
+                    assertTrue(currentStaging.stagedObjectReads <= budget.maxObjects)
+                    assertTrue(currentStaging.stagedObjectReadBytes <= budget.maxBytes.toLong())
                     assertTrue(transport.isPublicationFrozen)
                     portions++
                     if (restartEveryStep) currentStaging = currentStaging.restart()
@@ -65,6 +69,8 @@ class DriveResumableScanTest {
                     assertTrue(step.progress.objectsInStep <= budget.maxObjects)
                     assertTrue(step.progress.bytesInStep <= budget.maxBytes)
                     assertTrue(step.progress.pagesInStep <= budget.maxPages)
+                    assertTrue(currentStaging.stagedObjectReads <= budget.maxObjects)
+                    assertTrue(currentStaging.stagedObjectReadBytes <= budget.maxBytes.toLong())
                     return Triple(step, currentStaging, portions)
                 }
             }
@@ -153,7 +159,6 @@ class DriveResumableScanTest {
         repeat(2500) { i -> server.seedFile("f$i", "${prefix}obj_$i", payload("obj_$i", 32)) }
         val budget = SyncScanBudget(maxObjects = 250, maxBytes = 256 * 1024, maxPages = 4)
         val (done, afterFull, _) = runToCompletion(server, FakeDurableStaging(), budget = budget)
-        assertEquals(0, afterFull.stagedObjectReads)
         assertTrue(done.checkpoint.token.length < 256)
         client(server, afterFull).acknowledgeScan(done.scanId, done.checkpoint)
         val restarted = afterFull.restart()
@@ -187,7 +192,6 @@ class DriveResumableScanTest {
         val budget = SyncScanBudget(maxObjects = 32, maxBytes = 2 * 1024 * 1024, maxPages = 4)
         val staging = FakeDurableStaging()
         val (done, afterScan, portions) = runToCompletion(server, staging, budget = budget)
-        assertEquals(0, afterScan.stagedObjectReads)
         assertTrue(portions >= 18)
         assertEquals(totalExpected, done.progress.totalBytes)
         val drained = drainAll(client(server, afterScan), done.scanId, budget)
@@ -305,7 +309,6 @@ class DriveResumableScanTest {
         }
         val budget = SyncScanBudget(maxObjects = 30, maxBytes = 64 * 1024, maxPages = 2)
         val (done, afterCoalesce, _) = runToCompletion(server, FakeDurableStaging(), budget = budget, restartEveryStep = true)
-        assertEquals(1, afterCoalesce.stagedObjectReads)
         assertEquals(199, drainAll(client(server, afterCoalesce), done.scanId, budget).size)
         client(server, afterCoalesce).acknowledgeScan(done.scanId, done.checkpoint)
         val baseCp = afterCoalesce.confirmedState(binding).checkpoint
@@ -450,8 +453,6 @@ class DriveResumableScanTest {
         assertTrue(replayed is SyncScanStep.Complete)
         assertEquals(done.scanId, replayed.scanId)
         assertEquals(done.checkpoint, replayed.checkpoint)
-        assertEquals(0, replayed.progress.objectsInStep)
-        assertEquals(0, replayed.progress.bytesInStep)
         assertEquals(0, replayed.progress.pagesInStep)
         assertEquals(done.progress.totalObjects, replayed.progress.totalObjects)
         assertEquals(done.progress.totalBytes, replayed.progress.totalBytes)

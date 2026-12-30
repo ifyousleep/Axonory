@@ -4,6 +4,7 @@ import com.ifyou.axonory.sync.SyncBinding
 import com.ifyou.axonory.sync.SyncCancellation
 import com.ifyou.axonory.sync.SyncCheckpoint
 import com.ifyou.axonory.sync.SyncDependencyExtractor
+import com.ifyou.axonory.sync.SyncDigest
 import com.ifyou.axonory.sync.SyncFailure
 import com.ifyou.axonory.sync.SyncKnownHistory
 import com.ifyou.axonory.sync.SyncObject
@@ -25,6 +26,9 @@ internal class DriveResumableScanner(
     }
 
     private enum class StepAction { CONTINUE, STOP }
+
+    private var validatedScanId: String? = null
+    private var validatedDependencies: SyncDependencyExtractor? = null
 
     fun isPublicationFrozen(): Boolean {
         if (staging.confirmedState(binding).freezeReason != null) return true
@@ -61,6 +65,7 @@ internal class DriveResumableScanner(
             runScanLoop(after, known, budget, dependencies, cancellation)
         } catch (error: TransportException) {
             if (error.failure !in resumableFailures) {
+                clearValidationCache()
                 staging.abortScan(binding, freezeReason = error.failure)
             }
             throw error
@@ -75,11 +80,8 @@ internal class DriveResumableScanner(
         cancellation: SyncCancellation,
     ): SyncScanStep {
         session.verifyGrant(cancellation)
-        var record = resolveOrStartScan(after)
-        if (record.phase == DriveScanPhase.READY_TO_COMMIT) {
-            val candidate = record.candidateCheckpoint ?: fail(SyncFailure.RESET)
-            return SyncScanStep.Complete(record.scanId, candidate, progress(StepCounter(), record))
-        }
+        val knownFingerprint = computeKnownFingerprint(binding, known)
+        var record = prepareForResumedVerification(resolveOrStartScan(after, known, knownFingerprint), dependencies)
         val step = StepCounter()
         while (true) {
             when (record.phase) {
@@ -91,7 +93,7 @@ internal class DriveResumableScanner(
                     if (action == StepAction.STOP) return SyncScanStep.Portion(record.scanId, progress(step, record))
                 }
 
-                DriveScanPhase.VERIFYING -> return verifyAndPrepareCommit(record, known, cancellation, step)
+                DriveScanPhase.VERIFYING -> return advanceVerifying(record, known, budget, dependencies, cancellation, step)
 
                 DriveScanPhase.READY_TO_COMMIT -> {
                     val candidate = record.candidateCheckpoint ?: fail(SyncFailure.RESET)
@@ -103,17 +105,26 @@ internal class DriveResumableScanner(
 
     fun readStagedBatch(scanId: String, afterLogicalId: String?, budget: SyncScanBudget): List<SyncObject> {
         val active = requireReadyScan(scanId)
-        val ids = staging.listStagedIds(binding, active.scanId, afterLogicalId, budget.maxObjects)
-        val batch = mutableListOf<SyncObject>()
-        var usedBytes = 0L
-        for (id in ids) {
-            val item = staging.readStagedObject(binding, active.scanId, id) ?: fail(SyncFailure.INCOMPLETE)
-            if (batch.isNotEmpty() && usedBytes + item.size > budget.maxBytes.toLong()) break
-            if (batch.isEmpty() && item.size > budget.maxBytes) fail(SyncFailure.LIMIT)
-            batch += item
-            usedBytes += item.size
+        return try {
+            val ids = staging.listStagedIds(binding, active.scanId, afterLogicalId, budget.maxObjects)
+            val batch = mutableListOf<SyncObject>()
+            var usedBytes = 0L
+            for (id in ids) {
+                val expected = staging.stagedDigest(binding, active.scanId, id) ?: fail(SyncFailure.INCOMPLETE)
+                if (batch.isNotEmpty() && usedBytes + expected.size > budget.maxBytes.toLong()) break
+                if (batch.isEmpty() && expected.size > budget.maxBytes) fail(SyncFailure.LIMIT)
+                val item = readVerifiedStagedObject(active.scanId, id)
+                batch += item
+                usedBytes += item.size
+            }
+            batch
+        } catch (error: TransportException) {
+            if (error.failure != SyncFailure.LIMIT) {
+                clearValidationCache()
+                staging.abortScan(binding, freezeReason = error.failure)
+            }
+            throw error
         }
-        return batch
     }
 
     fun acknowledgeScan(scanId: String, checkpoint: SyncCheckpoint) {
@@ -122,30 +133,76 @@ internal class DriveResumableScanner(
         if (active.candidateCheckpoint != checkpoint) fail(SyncFailure.INCOMPLETE)
         val generation = active.candidateCatalogGeneration ?: fail(SyncFailure.INCOMPLETE)
         staging.commitScan(binding, scanId, checkpoint, generation, prefix)
+        clearValidationCache()
     }
 
     fun abortScan() {
         val freeze = staging.confirmedState(binding).freezeReason
+        clearValidationCache()
         staging.abortScan(binding, freezeReason = freeze)
+    }
+
+    private fun clearValidationCache() {
+        validatedScanId = null
+        validatedDependencies = null
     }
 
     private fun requireReadyScan(scanId: String): DriveScanRecord {
         val active = staging.loadScan(binding) ?: fail(SyncFailure.INCOMPLETE)
-        val matches = active.binding == binding && active.scanId == scanId
-        if (!matches || active.phase != DriveScanPhase.READY_TO_COMMIT) fail(SyncFailure.INCOMPLETE)
+        if (active.binding != binding || active.scope != APP_DATA_SCOPE) {
+            clearValidationCache()
+            staging.abortScan(binding, freezeReason = SyncFailure.RESET)
+            fail(SyncFailure.RESET)
+        }
+        if (active.scanId != scanId || active.phase != DriveScanPhase.READY_TO_COMMIT) fail(SyncFailure.INCOMPLETE)
         return active
     }
 
-    private fun resolveOrStartScan(after: SyncCheckpoint?): DriveScanRecord {
+    private fun readVerifiedStagedObject(scanId: String, logicalId: String): SyncObject {
+        if (!opaque.matches(logicalId)) invalid()
+        val expected = staging.stagedDigest(binding, scanId, logicalId) ?: fail(SyncFailure.INCOMPLETE)
+        val item = staging.readStagedObject(binding, scanId, logicalId) ?: fail(SyncFailure.INCOMPLETE)
+        val identityMatches = item.binding == binding && item.id == logicalId
+        if (!identityMatches || item.size != expected.size || item.digest() != expected) invalid()
+        return item
+    }
+
+    private fun verifyKnownContext(existing: DriveScanRecord, known: SyncKnownHistory, knownFingerprint: String) {
+        if (existing.knownFingerprint == knownFingerprint) return
+        known.forEachId { id ->
+            val staged = staging.stagedDigest(binding, existing.scanId, id)
+            if (staged != null && staged != known.digestOf(id)) fail(SyncFailure.COLLISION)
+        }
+        fail(SyncFailure.RESET)
+    }
+
+    private fun prepareForResumedVerification(record: DriveScanRecord, dependencies: SyncDependencyExtractor): DriveScanRecord {
+        val needsFullReverify = record.phase == DriveScanPhase.READY_TO_COMMIT &&
+            (validatedScanId != record.scanId || validatedDependencies !== dependencies)
+        if (needsFullReverify) {
+            return record.copy(phase = DriveScanPhase.VERIFYING, verifyAfterLogicalId = null).also(staging::saveScan)
+        }
+        val extractorChangedMidVerify = record.phase == DriveScanPhase.VERIFYING &&
+            validatedScanId == record.scanId &&
+            validatedDependencies != null &&
+            validatedDependencies !== dependencies
+        return if (extractorChangedMidVerify) {
+            record.copy(verifyAfterLogicalId = null).also(staging::saveScan)
+        } else {
+            record
+        }
+    }
+
+    private fun resolveOrStartScan(after: SyncCheckpoint?, known: SyncKnownHistory, knownFingerprint: String): DriveScanRecord {
         val confirmed = staging.confirmedState(binding)
         val existing = staging.loadScan(binding)
         if (existing != null && (existing.binding != binding || existing.scope != APP_DATA_SCOPE)) {
             fail(SyncFailure.RESET)
         }
         return if (after != null) {
-            resolveIncrementalScan(after, confirmed, existing)
+            resolveIncrementalScan(after, confirmed, existing, known, knownFingerprint)
         } else {
-            resolveFullScan(confirmed, existing)
+            resolveFullScan(confirmed, existing, known, knownFingerprint)
         }
     }
 
@@ -153,6 +210,8 @@ internal class DriveResumableScanner(
         after: SyncCheckpoint,
         confirmed: DriveConfirmedState,
         existing: DriveScanRecord?,
+        known: SyncKnownHistory,
+        knownFingerprint: String,
     ): DriveScanRecord {
         if (confirmed.freezeReason != null) fail(SyncFailure.RESET)
         val parsed = parseCheckpoint(binding, prefix, after)
@@ -162,44 +221,67 @@ internal class DriveResumableScanner(
         }
         if (existing != null) {
             if (existing.mode == DriveScanMode.FULL) fail(SyncFailure.RESET)
-            if (existing.baseCheckpoint == after) return existing
+            if (existing.baseCheckpoint == after) {
+                verifyKnownContext(existing, known, knownFingerprint)
+                return existing
+            }
+            clearValidationCache()
             staging.abortScan(binding, freezeReason = null)
         }
         val scanId = opaqueId("s")
         parsed.inlineFiles?.forEach { (physicalId, name) ->
             staging.recordScanPhysicalName(binding, scanId, physicalId, name)
         }
-        return newRecord(scanId, DriveScanMode.INCREMENTAL, after, DriveScanPhase.CATCH_UP, parsed.cursor).also(staging::saveScan)
+        return newRecord(scanId, DriveScanMode.INCREMENTAL, after, DriveScanPhase.CATCH_UP, parsed.cursor, knownFingerprint)
+            .also(staging::saveScan)
     }
 
-    private fun resolveFullScan(confirmed: DriveConfirmedState, existing: DriveScanRecord?): DriveScanRecord {
-        if (existing != null && existing.mode == DriveScanMode.FULL) return existing
+    private fun resolveFullScan(
+        confirmed: DriveConfirmedState,
+        existing: DriveScanRecord?,
+        known: SyncKnownHistory,
+        knownFingerprint: String,
+    ): DriveScanRecord {
+        if (existing != null && existing.mode == DriveScanMode.FULL) {
+            verifyKnownContext(existing, known, knownFingerprint)
+            return existing
+        }
         if (existing != null) {
+            clearValidationCache()
             staging.abortScan(binding, freezeReason = confirmed.freezeReason)
         }
-        return newRecord(opaqueId("s"), DriveScanMode.FULL, null, DriveScanPhase.FETCH_FENCING_TOKEN, null).also(staging::saveScan)
+        return newRecord(opaqueId("s"), DriveScanMode.FULL, null, DriveScanPhase.FETCH_FENCING_TOKEN, null, knownFingerprint)
+            .also(staging::saveScan)
     }
 
-    private fun newRecord(scanId: String, mode: DriveScanMode, baseCheckpoint: SyncCheckpoint?, phase: DriveScanPhase, cursor: String?) =
-        DriveScanRecord(
-            scanId = scanId,
-            binding = binding,
-            scope = APP_DATA_SCOPE,
-            mode = mode,
-            baseCheckpoint = baseCheckpoint,
-            phase = phase,
-            fencingToken = cursor,
-            pageToken = cursor,
-            afterPageNextToken = null,
-            pageFinished = false,
-            pendingEntries = emptyList(),
-            candidateNewStartPageToken = null,
-            candidateCatalogGeneration = null,
-            candidateCheckpoint = null,
-            totalObjects = 0,
-            totalBytes = 0L,
-            totalPages = 0,
-        )
+    private fun newRecord(
+        scanId: String,
+        mode: DriveScanMode,
+        baseCheckpoint: SyncCheckpoint?,
+        phase: DriveScanPhase,
+        cursor: String?,
+        knownFingerprint: String,
+    ) = DriveScanRecord(
+        scanId = scanId,
+        binding = binding,
+        scope = APP_DATA_SCOPE,
+        mode = mode,
+        baseCheckpoint = baseCheckpoint,
+        phase = phase,
+        fencingToken = cursor,
+        pageToken = cursor,
+        afterPageNextToken = null,
+        pageFinished = false,
+        pendingEntries = emptyList(),
+        candidateNewStartPageToken = null,
+        candidateCatalogGeneration = null,
+        candidateCheckpoint = null,
+        totalObjects = 0,
+        totalBytes = 0L,
+        totalPages = 0,
+        knownFingerprint = knownFingerprint,
+        verifyAfterLogicalId = null,
+    )
 
     private fun fetchFencingToken(record: DriveScanRecord, cancellation: SyncCancellation): DriveScanRecord {
         val request = DriveRequest("$DRIVE_API/changes/startPageToken", mapOf("fields" to "startPageToken"))
@@ -295,8 +377,7 @@ internal class DriveResumableScanner(
         val priorDigest = staging.stagedDigest(binding, scanId, item.id)
         if (priorDigest != null) {
             if (priorDigest != digest) fail(SyncFailure.COLLISION)
-            val existing = staging.readStagedObject(binding, scanId, item.id) ?: fail(SyncFailure.INCOMPLETE)
-            if (!existing.matches(item)) fail(SyncFailure.COLLISION)
+            if (!readVerifiedStagedObject(scanId, item.id).matches(item)) fail(SyncFailure.COLLISION)
         } else {
             staging.putStagedObject(binding, scanId, item, digest)
         }
@@ -335,7 +416,7 @@ internal class DriveResumableScanner(
                 )
             }
 
-            else -> record.copy(phase = DriveScanPhase.VERIFYING, pageFinished = false)
+            else -> record.copy(phase = DriveScanPhase.VERIFYING, pageFinished = false, verifyAfterLogicalId = null)
         }
         staging.saveScan(updated)
         return updated
@@ -398,7 +479,55 @@ internal class DriveResumableScanner(
         )
     }
 
-    private fun verifyAndPrepareCommit(
+    private fun advanceVerifying(
+        record: DriveScanRecord,
+        known: SyncKnownHistory,
+        budget: SyncScanBudget,
+        dependencies: SyncDependencyExtractor,
+        cancellation: SyncCancellation,
+        step: StepCounter,
+    ): SyncScanStep {
+        validatedScanId = record.scanId
+        validatedDependencies = dependencies
+        var current = record
+        while (true) {
+            if (step.objects >= budget.maxObjects) return SyncScanStep.Portion(current.scanId, progress(step, current))
+            val ids = staging.listStagedIds(binding, current.scanId, current.verifyAfterLogicalId, budget.maxObjects - step.objects)
+            if (ids.isEmpty()) return finishVerifying(current, known, cancellation, step)
+            for (id in ids) {
+                checkCancelled(cancellation)
+                val expected = staging.stagedDigest(binding, current.scanId, id) ?: fail(SyncFailure.INCOMPLETE)
+                if (step.objects > 0 && step.bytes.toLong() + expected.size > budget.maxBytes.toLong()) {
+                    return SyncScanStep.Portion(current.scanId, progress(step, current))
+                }
+                if (step.objects == 0 && expected.size > budget.maxBytes.toLong()) fail(SyncFailure.LIMIT)
+                verifyOneStagedObject(current, id, expected, known, dependencies)
+                step.objects++
+                step.bytes += expected.size
+                current = current.copy(verifyAfterLogicalId = id)
+                staging.saveScan(current)
+            }
+        }
+    }
+
+    private fun verifyOneStagedObject(
+        record: DriveScanRecord,
+        id: String,
+        expected: com.ifyou.axonory.sync.SyncDigest,
+        known: SyncKnownHistory,
+        dependencies: SyncDependencyExtractor,
+    ) {
+        val item = readVerifiedStagedObject(record.scanId, id)
+        if (known.digestOf(id) != null && !known.matches(item, expected)) fail(SyncFailure.COLLISION)
+        for (dependency in dependencies.dependenciesOf(item)) {
+            if (!opaque.matches(dependency) || dependency == id) invalid()
+            val staged = staging.stagedDigest(binding, record.scanId, dependency) != null
+            val alreadyKnown = record.mode == DriveScanMode.INCREMENTAL && known.digestOf(dependency) != null
+            if (!staged && !alreadyKnown) fail(SyncFailure.INCOMPLETE)
+        }
+    }
+
+    private fun finishVerifying(
         record: DriveScanRecord,
         known: SyncKnownHistory,
         cancellation: SyncCancellation,
@@ -408,17 +537,19 @@ internal class DriveResumableScanner(
         if (record.mode == DriveScanMode.FULL) {
             known.forEachId { id ->
                 if (!opaque.matches(id)) invalid()
-                if (staging.stagedDigest(binding, record.scanId, id) == null) fail(SyncFailure.INCOMPLETE)
+                val staged = staging.stagedDigest(binding, record.scanId, id) ?: fail(SyncFailure.INCOMPLETE)
+                if (staged != known.digestOf(id)) fail(SyncFailure.COLLISION)
             }
         }
         if (staging.pendingDependencyCount(binding, record.scanId) > 0) fail(SyncFailure.INCOMPLETE)
         val endCursor = record.candidateNewStartPageToken ?: fail(SyncFailure.INCOMPLETE)
-        val generation = opaqueId("g")
-        val checkpoint = encodeV2Checkpoint(binding, endCursor, generation)
+        val generation = record.candidateCatalogGeneration ?: opaqueId("g")
+        val checkpoint = record.candidateCheckpoint ?: encodeV2Checkpoint(binding, endCursor, generation)
         val ready = record.copy(
             phase = DriveScanPhase.READY_TO_COMMIT,
             candidateCatalogGeneration = generation,
             candidateCheckpoint = checkpoint,
+            verifyAfterLogicalId = null,
         )
         staging.saveScan(ready)
         return SyncScanStep.Complete(ready.scanId, checkpoint, progress(step, ready))

@@ -2,7 +2,9 @@ package com.ifyou.axonory.drive
 
 import com.ifyou.axonory.sync.SyncBinding
 import com.ifyou.axonory.sync.SyncCheckpoint
+import com.ifyou.axonory.sync.SyncDigest
 import com.ifyou.axonory.sync.SyncFailure
+import com.ifyou.axonory.sync.SyncKnownHistory
 import com.ifyou.axonory.sync.TransportException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -134,4 +136,22 @@ internal fun opaqueId(prefix: String): String {
     val high = Random.nextLong().toULong().toString(16)
     val low = Random.nextLong().toULong().toString(16)
     return "${prefix}_${high}_$low"
+}
+
+/** Order-independent, O(1)-RAM multiset fingerprint over opaque logical IDs and digests. */
+internal fun computeKnownFingerprint(binding: SyncBinding, known: SyncKnownHistory): String {
+    if (known.binding != binding) fail(SyncFailure.RESET)
+    val acc = IntArray(8)
+    var count = 0
+    known.forEachId { id ->
+        if (!opaque.matches(id)) invalid()
+        val digest = known.digestOf(id) ?: fail(SyncFailure.INCOMPLETE)
+        val entryHex = SyncDigest.of("$id:${digest.size}:${digest.sha256}".encodeToByteArray()).sha256
+        for (word in 0 until acc.size) {
+            val start = word * 8
+            acc[word] += entryHex.substring(start, start + 8).hexToInt()
+        }
+        count++
+    }
+    return "$count:" + acc.joinToString("") { it.toHexString() }
 }
