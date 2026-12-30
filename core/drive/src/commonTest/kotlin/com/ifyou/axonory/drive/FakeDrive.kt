@@ -8,27 +8,79 @@ import kotlin.test.assertTrue
 
 internal fun reply(json: String, status: Int = 200) = DriveResponse(status, json.encodeToByteArray())
 
-/** Physical files, one entry per page, independent feeds per grant. Only the server interprets tokens. */
+/** Physical files, configurable page size, independent feeds per grant. Only the server interprets tokens. */
 internal class FakeDrive : DriveHttp {
-    class File(val id: String, val name: String, val bytes: ByteArray) {
-        fun metadata() = """{"id":"$id","name":"$name","size":"${bytes.size}","trashed":false}"""
+    class File(val id: String, val name: String, val bytes: ByteArray, val trashed: Boolean = false) {
+        fun metadata() = """{"id":"$id","name":"$name","size":"${bytes.size}","trashed":$trashed}"""
     }
 
-    private val spaces = mutableMapOf<String, MutableList<File>>()
+    private class Space {
+        val files = mutableListOf<File>()
+        val byId = mutableMapOf<String, File>()
+
+        fun add(file: File) {
+            files += file
+            byId[file.id] = file
+        }
+
+        fun find(id: String): File? {
+            if (byId.size != files.size) {
+                byId.clear()
+                files.forEach { byId[it.id] = it }
+            }
+            return byId[id]
+        }
+
+        fun replace(id: String, replacement: File) {
+            val index = files.indexOfFirst { it.id == id }
+            if (index >= 0) {
+                files[index] = replacement
+                byId[id] = replacement
+            }
+        }
+
+        fun remove(id: String) {
+            val index = files.indexOfFirst { it.id == id }
+            if (index >= 0) {
+                files.removeAt(index)
+                byId.remove(id)
+            }
+        }
+    }
+
+    private val spaces = mutableMapOf<String, Space>()
     private var allocated = 0
+    var pageSize: Int = 1
     var lostReply = false
     var interrupt = false
     var uploads = 0
     var afterStart: (() -> Unit)? = null
     var hideListing = false
+    var interceptor: ((DriveRequest, String) -> DriveResponse?)? = null
 
-    fun files(account: String = "alice") = spaces.getOrPut(account) { mutableListOf() }
+    private fun space(account: String) = spaces.getOrPut(account) { Space() }
+
+    fun files(account: String = "alice"): MutableList<File> = space(account).files
+
+    fun seedFile(id: String, name: String, bytes: ByteArray, account: String = "alice", trashed: Boolean = false) {
+        space(account).add(File(id, name, bytes, trashed))
+    }
+
+    fun replaceFile(id: String, name: String, bytes: ByteArray, account: String = "alice", trashed: Boolean = false) {
+        space(account).replace(id, File(id, name, bytes, trashed))
+    }
+
+    fun removeFile(id: String, account: String = "alice") {
+        space(account).remove(id)
+    }
 
     override fun execute(request: DriveRequest, bearer: String, maxBytes: Int): DriveResponse? {
-        val files = files(bearer)
+        interceptor?.invoke(request, bearer)?.let { return it }
+        val space = space(bearer)
+        val files = space.files
         val query = request.query
         val path = request.url.substringAfter("/drive/v3/")
-        if (request.method == "POST") return create(request, files)
+        if (request.method == "POST") return create(request, space)
         assertTrue(request.url.startsWith("https://www.googleapis.com/drive/v3/"))
         return when (path) {
             "files/generateIds" -> {
@@ -45,7 +97,8 @@ internal class FakeDrive : DriveHttp {
             "files", "changes" -> list(path, query, files)
 
             else -> {
-                val file = files.find { path == "files/${it.id}" } ?: return reply("{}", 404)
+                val id = path.removePrefix("files/")
+                val file = space.find(id) ?: return reply("{}", 404)
                 if (query["alt"] == "media") DriveResponse(200, file.bytes) else reply(file.metadata())
             }
         }
@@ -60,20 +113,28 @@ internal class FakeDrive : DriveHttp {
             if (token?.startsWith("c/+=") != true) return reply("{}", 410)
         }
         val exact = query["q"]?.substringAfter("name = '", "")?.dropLast(1).orEmpty()
-        val candidates = files.filter { changes || (!hideListing && (exact.isEmpty() || it.name == exact)) }
+        val candidates = when {
+            changes -> files
+            hideListing -> emptyList()
+            exact.isEmpty() -> files.filterNot(File::trashed)
+            else -> files.filter { !it.trashed && it.name == exact }
+        }
         val index = token?.substringAfter("=")?.toInt() ?: 0
-        val entry = candidates.getOrNull(index)?.let {
-            if (changes) """{"removed":false,"fileId":"${it.id}","file":${it.metadata()}}""" else it.metadata()
-        }.orEmpty()
+        val count = pageSize.coerceAtLeast(1)
+        val end = (index + count).coerceAtMost(candidates.size)
+        val slice = if (index < candidates.size) candidates.subList(index, end) else emptyList()
+        val entries = slice.joinToString(",") { file ->
+            if (changes) """{"removed":false,"fileId":"${file.id}","file":${file.metadata()}}""" else file.metadata()
+        }
         val next = when {
-            index + 1 < candidates.size -> ""","nextPageToken":"${path.first()}/+=${index + 1}""""
+            end < candidates.size -> ""","nextPageToken":"${path.first()}/+=$end""""
             changes -> ""","newStartPageToken":"c/+=${files.size}""""
             else -> ""
         }
-        return reply("""{"$path":[$entry]$next}""")
+        return reply("""{"$path":[$entries]$next}""")
     }
 
-    private fun create(request: DriveRequest, files: MutableList<File>): DriveResponse? {
+    private fun create(request: DriveRequest, space: Space): DriveResponse? {
         uploads++
         assertEquals("https://www.googleapis.com/upload/drive/v3/files", request.url)
         assertEquals("multipart", request.query["uploadType"])
@@ -84,10 +145,10 @@ internal class FakeDrive : DriveHttp {
         val metadata = Json.parseToJsonElement(header.substringAfter("\r\n\r\n").substringBefore("\r\n")).jsonObject
         assertEquals("""["appDataFolder"]""", metadata.getValue("parents").toString())
         val id = metadata.getValue("id").jsonPrimitive.content
-        if (files.any { it.id == id }) return reply("{}", 409)
+        if (space.find(id) != null) return reply("{}", 409)
         if (interrupt) return null
         val end = bytes.size - "\r\n--$boundary--\r\n".length
-        files += File(id, metadata.getValue("name").jsonPrimitive.content, bytes.copyOfRange(header.length, end))
+        space.add(File(id, metadata.getValue("name").jsonPrimitive.content, bytes.copyOfRange(header.length, end)))
         return if (lostReply) null else reply("""{"id":"$id"}""")
     }
 }
