@@ -127,6 +127,19 @@ Real folders have not been measured with this change. Run `androidApp/bench.sh` 
 
 Metadata queries run against a cached `SearchSnapshot` per `KnowledgeIndex` reference on `BoardController` using an ASCII normalization fast-path, single-pass evaluation, and `Scanner.shown` reuse. Body matches resolve through the incremental, recoverable `SBS2` inverted index stored in device-local private storage (`search.cache`).
 
+## macOS Live Preview Editor
+
+`macosApp/bench-editor.sh` measures the macOS `PlainText` + `Painter` Live Preview editor in Release mode (`VaultCore.framework` Release, `swiftc -O`, Apple Silicon) on a 2,000-block Markdown note (~115 KiB UTF-8, `## Шаг\n\nСажаем **кедр** и поливаем.\n\n` repeated 2,000 times, 10 rounds after warm-up).
+
+| Step | Median / p95 / max, ms | Samples |
+| --- | ---: | ---: |
+| `open and dress` | 212.55 / 232.27 / 232.27 | 10 |
+| `keystroke (main thread)` | 3.4 / 3.57 / 3.67 | 60 |
+| `cursor move (AppKit)` | 21.34 / 22.34 / 24.62 | 200 |
+| `cursor diff (Highlighter)` | 9.23 / 9.36 / 9.36 | 10 |
+
+CPU: 9.1 s of 8.42 s wall time, peak RSS: 177 MiB. Functional and structural editor guarantees (`Painter` off-main-thread highlighting past `Painter.quick`, live-sign toggling, and minimal `Highlighter.changes` diffing) stay in `MarkupScenario.swift` and `HighlighterTests.swift` without wall-clock limits.
+
 ## Key Optimizations & Safety Invariants
 
 1. **In-fd SAF verification (`Saf.writeFd` / `Os.pread`):** Verifies written bytes directly on the open descriptor without a second Binder `openInputStream` round-trip (falls back to `read(key)` on `ErrnoException`). Fast paths in `Saf.create` and `Saf.rename` avoid redundant `find()` queries when the provider returns a standard child document ID.

@@ -1,37 +1,92 @@
 package com.ifyou.axonory.presentation
 
 import kotlin.test.fail
-import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
-import kotlin.time.measureTime
 
-private const val TIMES = 8
+private const val TIMES = 16
 
-/** Linear work takes 8 times as long for a text 8 times as long, and quadratic work 64 times. */
-private const val LIMIT = 16.0
+/**
+ * Equal total work is measured on both sides: TIMES runs of `short` vs one run of `long` (TIMES times longer).
+ * Linear work takes ~1×, O(n log n) ~1.3×, and quadratic work ~16×.
+ */
+private const val LIMIT = 4.0
 private const val LEAST = 3
 private const val MOST = 12
+private const val MILLIS_PER_NANO = 1_000_000.0
+private const val TENTHS = 10.0
 
 /** Work that is really too slow must not hold up the other tests. */
 private val PATIENCE = 10.seconds
 
+/** Monotonic per-thread CPU clock in nanoseconds, or null when unavailable or disabled. */
+internal expect fun threadCpuNanos(): Long?
+
+private inline fun measureCpuNanos(block: () -> Unit): Long {
+    val cpuStart = threadCpuNanos()
+    val wallStart = TimeSource.Monotonic.markNow()
+    block()
+    val cpuEnd = if (cpuStart != null) threadCpuNanos() else null
+    val cpu = if (cpuStart != null && cpuEnd != null) cpuEnd - cpuStart else 0L
+    val elapsed = if (cpu > 0L) cpu else wallStart.elapsedNow().inWholeNanoseconds
+    return elapsed.coerceAtLeast(1L)
+}
+
+private fun formatMillis(nanos: Long): String {
+    val tenths = (nanos / MILLIS_PER_NANO * TENTHS).toLong()
+    return "${tenths / 10}.${tenths % 10}ms"
+}
+
+private fun formatRatio(whole: Long, brief: Long): String {
+    val tenths = (whole.toDouble() / brief * TENTHS).toLong()
+    return "${tenths / 10}.${tenths % 10}x"
+}
+
 /**
  * Fails when [work] grows much faster than its text, which is [pattern] over and over, up to [size] letters.
- * Two lengths are compared on the same machine, so a slow one does not matter. Other work on it only ever adds time:
- * the best attempts count, and there are more of them while the growth looks wrong.
+ * Equal total work is compared on the same machine using thread CPU time so runner contention does not distort
+ * the ratio. Both lengths are warmed up before measurement, and the best attempts count.
  */
-internal fun assertLinear(pattern: String, size: Int, work: (String) -> Unit) {
+internal fun assertLinear(pattern: String, size: Int, work: (String) -> Any?) {
     val long = pattern.repeat(size / pattern.length)
     val short = pattern.repeat(size / pattern.length / TIMES)
-    work(short)
-    var (brief, whole) = Duration.INFINITE to Duration.INFINITE
+    var seen = 0
+    val runShort: () -> Unit = {
+        repeat(TIMES) {
+            if (work(short) != null) seen++
+        }
+    }
+    val runLong: () -> Unit = {
+        if (work(long) != null) seen++
+    }
     val begun = TimeSource.Monotonic.markNow()
+    if (work(short) != null) seen++
+    val firstLong = measureCpuNanos(runLong)
+    if (begun.elapsedNow() > PATIENCE) {
+        val firstShort = measureCpuNanos(runShort)
+        if (firstLong >= firstShort * LIMIT) {
+            fail(
+                "Pattern '$pattern' took ${formatMillis(firstShort)} for ${TIMES}x${short.length} letters " +
+                    "and ${formatMillis(firstLong)} for ${long.length} (${formatRatio(firstLong, firstShort)}, seen=$seen)",
+            )
+        }
+        return
+    }
+    var brief = Long.MAX_VALUE
+    var whole = Long.MAX_VALUE
     for (round in 1..MOST) {
-        brief = minOf(brief, measureTime { work(short) })
-        whole = minOf(whole, measureTime { work(long) })
+        if (round % 2 == 1) {
+            brief = minOf(brief, measureCpuNanos(runShort))
+            whole = minOf(whole, measureCpuNanos(runLong))
+        } else {
+            whole = minOf(whole, measureCpuNanos(runLong))
+            brief = minOf(brief, measureCpuNanos(runShort))
+        }
         if (round >= LEAST && whole < brief * LIMIT) return
         if (begun.elapsedNow() > PATIENCE) break
     }
-    fail("Pattern '$pattern' took $brief for ${short.length} letters and $whole for ${long.length}")
+    fail(
+        "Pattern '$pattern' took ${formatMillis(brief)} for ${TIMES}x${short.length} letters " +
+            "and ${formatMillis(whole)} for ${long.length} (${formatRatio(whole, brief)}, seen=$seen)",
+    )
 }
