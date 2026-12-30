@@ -24,7 +24,10 @@ import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.aboveBar
 import com.ifyou.axonory.notes.bodyStart
+import com.ifyou.axonory.presentation.MarkdownEdit
 import com.ifyou.axonory.presentation.MarkdownMarkKind
+import com.ifyou.axonory.presentation.markdownCheck
+import com.ifyou.axonory.presentation.markdownTick
 import com.ifyou.axonory.presentation.markdownToggle
 
 /** It floats above the keyboard like the bar with the areas above the system bar. */
@@ -56,7 +59,13 @@ internal enum class MarkdownAction(val icon: Int, val descriptionRes: Int) {
     CODE(R.drawable.code, R.string.markdown_code_cd),
 }
 
-/** Bold and italic go by the rule of the core, and with [source] they leave the header of the file alone. */
+/** The check at [place] is ticked, or its tick is taken away. If none is there, nothing changes. */
+internal fun ticked(value: TextFieldValue, place: Int): TextFieldValue {
+    val edit = markdownTick(value.text, place) ?: return value
+    return TextFieldValue(value.text.replaceRange(edit.start, edit.end, edit.text), value.selection)
+}
+
+/** Bold, italic and checks go by the rules of the core, and with [source] they leave the header of the file alone. */
 internal fun applyMarkdownAction(value: TextFieldValue, action: MarkdownAction, source: Boolean = false): TextFieldValue {
     val text = value.text
     val start = value.selection.min.coerceIn(0, text.length)
@@ -67,10 +76,11 @@ internal fun applyMarkdownAction(value: TextFieldValue, action: MarkdownAction, 
         val cursor = if (selected.isEmpty()) TextRange(start + prefix.length) else TextRange(start, start + replacement.length)
         return TextFieldValue(text.replaceRange(start, end, replacement), cursor)
     }
-    fun toggle(kind: MarkdownMarkKind): TextFieldValue {
-        val edit = markdownToggle(text, kind, start, end, if (source) bodyStart(text) else 0) ?: return value
+    fun applied(edit: MarkdownEdit?): TextFieldValue {
+        if (edit == null) return value
         return TextFieldValue(text.replaceRange(edit.start, edit.end, edit.text), TextRange(edit.from, edit.to))
     }
+    fun toggle(kind: MarkdownMarkKind) = applied(markdownToggle(text, kind, start, end, if (source) bodyStart(text) else 0))
     fun prefixLine(prefix: String): TextFieldValue {
         val lineStart = text.lastIndexOf('\n', (start - 1).coerceAtLeast(0)).let { if (it < 0 || start == 0) 0 else it + 1 }
         return TextFieldValue(text.replaceRange(lineStart, lineStart, prefix), TextRange(start + prefix.length, end + prefix.length))
@@ -79,7 +89,7 @@ internal fun applyMarkdownAction(value: TextFieldValue, action: MarkdownAction, 
     return when (action) {
         MarkdownAction.HEADING -> prefixLine("## ")
         MarkdownAction.BULLET -> prefixLine("- ")
-        MarkdownAction.CHECKBOX -> prefixLine("- [ ] ")
+        MarkdownAction.CHECKBOX -> applied(markdownCheck(text, start, end, if (source) bodyStart(text) else 0))
         MarkdownAction.BOLD -> toggle(MarkdownMarkKind.STRONG)
         MarkdownAction.ITALIC -> toggle(MarkdownMarkKind.EMPHASIS)
         MarkdownAction.CODE -> wrap("`", "`")

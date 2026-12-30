@@ -163,8 +163,9 @@ internal class MarkdownReader(
     private val links = found.sortedBy { it.whole.first }
     private var next = 0
 
-    /** What closes the block of code. */
+    /** What closes the block of code, and the sign that has opened it. */
     private var fence: String? = null
+    private var opening: MarkdownMark? = null
 
     /** The indents of the lists around the last item. */
     private val indents = mutableListOf<Int>()
@@ -192,7 +193,9 @@ internal class MarkdownReader(
     private fun code(line: String, last: Boolean) {
         mark(MarkdownMarkKind.CODE_BLOCK, offset, offset + line.length)
         if (last) {
-            mark(MarkdownMarkKind.SIGN, offset, offset + line.length)
+            val end = offset + line.length
+            opening = opening?.of(begun, end)
+            mark(MarkdownMarkKind.SIGN, offset, end)?.of(begun, end)
             close()
         } else {
             lines += Piece(line, offset)
@@ -208,7 +211,7 @@ internal class MarkdownReader(
             begin(MarkdownBlock(MarkdownKind.CODE))
             fence = code.groupValues[1]
             mark(MarkdownMarkKind.CODE_BLOCK, offset, offset + line.length)
-            mark(MarkdownMarkKind.SIGN, offset, offset + line.length)
+            opening = mark(MarkdownMarkKind.SIGN, offset, offset + line.length)?.of(offset, offset + line.length)
             return
         }
         val heading = HEADING.find(line)
@@ -219,7 +222,8 @@ internal class MarkdownReader(
             val shown = rest(line, text, headingText(text))
             begin(MarkdownBlock(MarkdownKind.HEADING, level = level), shown)
             signed(MarkdownMarkKind.HEADING, line, shown, level)
-            mark(MarkdownMarkKind.SIGN, shown.at + shown.text.length, offset + line.length)
+            val closing = mark(MarkdownMarkKind.SIGN, shown.at + shown.text.length, offset + line.length)
+            if (shown.text.isNotBlank()) closing?.of(offset, offset + line.length)
             close()
             return
         }
@@ -227,7 +231,7 @@ internal class MarkdownReader(
             indents.clear()
             begin(MarkdownBlock(MarkdownKind.RULE))
             ended = offset + line.trimEnd().length
-            mark(MarkdownMarkKind.RULE, offset + line.indent(), ended)
+            mark(MarkdownMarkKind.RULE, offset + line.indent(), ended)?.of(offset, offset + line.length)
             close()
             return
         }
@@ -258,13 +262,16 @@ internal class MarkdownReader(
     private fun signed(kind: MarkdownMarkKind, line: String, shown: Piece, level: Int = 0) {
         val first = offset + line.indent()
         mark(kind, first, offset + line.length, level)
-        mark(MarkdownMarkKind.SIGN, first, shown.at)
+        val sign = mark(MarkdownMarkKind.SIGN, first, shown.at)
+        // Of a heading without words the sign is all that there is to see.
+        if (kind == MarkdownMarkKind.QUOTE || shown.text.isNotBlank()) sign?.of(offset, offset + line.length)
     }
 
     private fun String.indent() = indexOfFirst { it != ' ' && it != '\t' }
 
-    private fun mark(kind: MarkdownMarkKind, start: Int, end: Int, level: Int = 0, done: Boolean = false) {
-        if (marks != null && start < end) marks += MarkdownMark(kind, start, end, level, done)
+    private fun mark(kind: MarkdownMarkKind, start: Int, end: Int, level: Int = 0, done: Boolean = false): MarkdownMark? {
+        if (marks == null || start >= end) return null
+        return MarkdownMark(kind, start, end, level, done).also { marks += it }
     }
 
     /** The end of the line from some place on. It may be shown without its last signs. */
@@ -277,17 +284,19 @@ internal class MarkdownReader(
         if (indents.isEmpty() || indents.last() < indent) indents += indent
         val level = (indents.size - 1).coerceAtMost(DEPTH)
         val first = offset + space.length
-        mark(if (sign[0].isDigit()) MarkdownMarkKind.NUMBER else MarkdownMarkKind.BULLET, first, first + sign.length)
         if (sign[0].isDigit()) {
+            mark(MarkdownMarkKind.NUMBER, first, first + sign.length)
             begin(MarkdownBlock(MarkdownKind.NUMBER, level = level, number = sign), rest(line, rest))
             return
         }
+        val bullet = mark(MarkdownMarkKind.BULLET, first, first + sign.length)?.of(first, first + sign.length)
         val check = CHECK.find(rest)
         if (check != null) {
             val done = check.groupValues[1] != " "
             val box = offset + line.length - rest.length
             begin(MarkdownBlock(MarkdownKind.CHECK, level = level, done = done), rest(line, check.groupValues[2]))
-            mark(MarkdownMarkKind.CHECK, box, box + BOX, done = done)
+            bullet?.of(first, box + BOX)
+            mark(MarkdownMarkKind.CHECK, box, box + BOX, done = done)?.of(first, box + BOX)
         } else {
             begin(MarkdownBlock(MarkdownKind.BULLET, level = level), rest(line, rest))
         }
@@ -308,6 +317,9 @@ internal class MarkdownReader(
         measure()
         val map = if (mapped) SourceMap(lines, starts) else null
         val blockEnd = lines.lastOrNull()?.let { it.at + it.text.length } ?: ended
+        // Nothing has closed the code, so it goes on until the end.
+        opening?.let { if (it.to < blockEnd) it.of(begun, blockEnd) }
+        opening = null
         val runs = when {
             text.isEmpty() -> emptyList()
 
@@ -375,14 +387,17 @@ internal class MarkdownReader(
         dst += InlineSpan(kind, srcStart, srcEnd, srcInnerStart, srcInnerEnd)
     }
 
-    /** Marks a part of the text of the block in every line of the source that it touches. */
-    private fun markInside(kind: MarkdownMarkKind, start: Int, end: Int) {
+    /** Marks a part of the text of the block in every line of the source that it touches. A sign belongs to [owner]. */
+    private fun markInside(kind: MarkdownMarkKind, start: Int, end: Int, owner: IntRange?) {
         measure()
+        val from = owner?.let { sourcePos(it.first) } ?: 0
+        val to = owner?.let { sourcePos(it.last) + 1 } ?: 0
         var at = starts.binarySearch(start).let { if (it >= 0) it else -it - 2 }
         while (at < lines.size && starts[at] < end) {
             val line = lines[at]
             val first = maxOf(start - starts[at], 0)
-            mark(kind, line.at + first, line.at + minOf(end - starts[at], line.text.length))
+            val mark = mark(kind, line.at + first, line.at + minOf(end - starts[at], line.text.length))
+            if (owner != null) mark?.of(from, to)
             at++
         }
     }
@@ -501,7 +516,7 @@ private class InlineScan(val text: String) {
 /** What is known about a block besides its text: the links by their places in it, and who wants to hear of the places of the signs. */
 private class Inside(
     val links: Map<Int, Spot>,
-    private val mark: ((kind: MarkdownMarkKind, start: Int, end: Int) -> Unit)?,
+    private val mark: ((kind: MarkdownMarkKind, start: Int, end: Int, owner: IntRange?) -> Unit)?,
     private val span: ((kind: MarkdownMarkKind, start: Int, end: Int, innerStart: Int, innerEnd: Int) -> Unit)?,
     val emit: ((rawStart: Int, length: Int) -> Unit)?,
 ) {
@@ -511,13 +526,15 @@ private class Inside(
         val innerEnd = innerStart + found.inner.length
         span?.invoke(found.kind, start, end, innerStart, innerEnd)
         val mark = mark ?: return
-        mark(found.kind, start, end)
-        mark(MarkdownMarkKind.SIGN, start, innerStart)
-        mark(MarkdownMarkKind.SIGN, innerEnd, end)
+        // Signs around nothing but spaces are all that there is to see.
+        val owner = (start until end).takeIf { found.inner.isNotBlank() }
+        mark(found.kind, start, end, null)
+        mark(MarkdownMarkKind.SIGN, start, innerStart, owner)
+        mark(MarkdownMarkKind.SIGN, innerEnd, end, owner)
     }
 
     fun escape(at: Int) {
-        mark?.invoke(MarkdownMarkKind.SIGN, at, at + 1)
+        mark?.invoke(MarkdownMarkKind.SIGN, at, at + 1, at..at + 1)
     }
 }
 

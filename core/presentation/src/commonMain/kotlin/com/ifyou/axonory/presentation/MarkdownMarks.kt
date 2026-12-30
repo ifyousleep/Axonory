@@ -24,7 +24,31 @@ enum class MarkdownMarkKind {
 }
 
 /** A part of the source from [start] until [end], together with its signs. [level] belongs to a heading and [done] to a check. */
-data class MarkdownMark(val kind: MarkdownMarkKind, val start: Int, val end: Int, val level: Int = 0, val done: Boolean = false)
+data class MarkdownMark(val kind: MarkdownMarkKind, val start: Int, val end: Int, val level: Int = 0, val done: Boolean = false) {
+    /**
+     * What a sign belongs to: the words between two signs, the line of a heading or a quote, a whole block of code.
+     * Marks that look the same are equal whatever they belong to.
+     */
+    var from: Int = NOWHERE
+        private set
+    var to: Int = NOWHERE
+        private set
+
+    /** An editor may show the words without this sign, and a bullet, a check or a rule as the page does. */
+    val hides: Boolean get() = from != NOWHERE
+
+    /** The sign is out of the way while the selection from [first] until [last] does not touch what it belongs to. */
+    fun hidden(first: Int, last: Int): Boolean = hides && (last < from || first > to)
+
+    internal fun of(from: Int, to: Int) = apply {
+        this.from = from
+        this.to = to
+    }
+
+    private companion object {
+        const val NOWHERE = -1
+    }
+}
 
 /** Runs for every mark of a long text, so it compares without boxes. */
 private val order = Comparator<MarkdownMark> { a, b ->

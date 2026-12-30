@@ -42,6 +42,13 @@ struct PlainText: NSViewRepresentable {
     /// Lines of a note stay readable in a wide window. A click next to them still reaches the text.
     class Field: NSTextView {
         static let width = 680.0
+        /// The room beside the letters, which a view draws in. It is a part of the text container, or it would be cut off.
+        var margin = 0.0 {
+            didSet {
+                textContainer?.lineFragmentPadding = margin
+                textContainerInset.width -= margin - oldValue
+            }
+        }
         /// The input method has let its letters go.
         var unmarked: (() -> Void)?
         /// Scrolls to the remembered place. Before the first drawing, so that the beginning does not flash up.
@@ -50,11 +57,42 @@ struct PlainText: NSViewRepresentable {
         var session = 0
         /// The keyboard has gone from here.
         var left: (() -> Void)?
+        /// The keyboard is in the text. The window names its responder only after it was asked.
+        private(set) var focused = false
+        /// The keyboard has come or gone.
+        var turned: (() -> Void)?
+        /// A click on the check at this place of the text.
+        var ticked: ((Int) -> Void)?
+
+        override func becomeFirstResponder() -> Bool {
+            let came = super.becomeFirstResponder()
+            if came {
+                focused = true
+                turned?()
+            }
+            return came
+        }
 
         override func resignFirstResponder() -> Bool {
             let gone = super.resignFirstResponder()
-            if gone { left?() }
+            if gone {
+                focused = false
+                turned?()
+                left?()
+            }
             return gone
+        }
+
+        override func mouseDown(with event: NSEvent) {
+            if isEditable, let ticked, let check = check(at: convert(event.locationInWindow, from: nil)) { return ticked(check) }
+            super.mouseDown(with: event)
+        }
+
+        /// The check that is drawn at this point of the view.
+        func check(at point: NSPoint) -> Int? {
+            guard let layout = layoutManager as? LiveLayout, let textContainer else { return nil }
+            let place = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
+            return layout.check(at: place, in: textContainer)
         }
 
         override func unmarkText() {
@@ -75,7 +113,7 @@ struct PlainText: NSViewRepresentable {
 
         override func setFrameSize(_ size: NSSize) {
             super.setFrameSize(size)
-            let width = max(0, min(size.width - 2 * textContainerInset.width, Self.width))
+            let width = max(0, min(size.width - 2 * textContainerInset.width, Self.width + 2 * margin))
             guard let textContainer, textContainer.size.width != width else { return }
             textContainer.size = NSSize(width: width, height: .greatestFiniteMagnitude)
         }
@@ -107,7 +145,9 @@ struct PlainText: NSViewRepresentable {
         }
 
         func textViewDidChangeSelection(_ notification: Notification) {
-            if let view = notification.object as? NSTextView { record(view) }
+            guard let view = notification.object as? NSTextView else { return }
+            if parent.page != nil { painter.select(view) }
+            record(view)
         }
 
         @objc func scrolled(_ notification: Notification) {
@@ -147,16 +187,44 @@ struct PlainText: NSViewRepresentable {
                 source: text, kind: kind, start: Int32(range.location), end: Int32(range.upperBound),
                 body: page.source ? HeaderKt.bodyStart(text: text) : 0)
             guard let edit else { return NSSound.beep() }
+            guard apply(view, edit) else { return }
+            view.scrollRangeToVisible(view.selectedRange())
+        }
+
+        /// Ticks the task in the line of the cursor, or makes the line a task.
+        func check(_ view: NSTextView) {
+            guard let page = parent.page, view.isEditable, !view.hasMarkedText() else { return }
+            let range = view.selectedRange()
+            let text = view.string
+            let edit = MarkdownCheckKt.markdownCheck(
+                source: text, start: Int32(range.location), end: Int32(range.upperBound),
+                body: page.source ? HeaderKt.bodyStart(text: text) : 0)
+            guard let edit else { return NSSound.beep() }
+            guard apply(view, edit) else { return }
+            view.scrollRangeToVisible(view.selectedRange())
+        }
+
+        /// Ticks or unticks the existing checkbox at `place`. Leaves text and selection alone if none is there.
+        func tick(_ view: NSTextView, at place: Int) {
+            guard let page = parent.page, !page.source, view.isEditable, !view.hasMarkedText() else { return }
+            let range = view.selectedRange()
+            let edit = MarkdownCheckKt.markdownTick(source: view.string, place: Int32(place), body: 0)
+            guard let edit else { return }
+            _ = apply(view, edit, select: range)
+        }
+
+        private func apply(_ view: NSTextView, _ edit: MarkdownEdit, select: NSRange? = nil) -> Bool {
             let place = NSRange(Int(edit.start)..<Int(edit.end))
             if place.length > 0 || !edit.text.isEmpty {
                 view.breakUndoCoalescing()
-                guard view.shouldChangeText(in: place, replacementString: edit.text) else { return }
+                guard view.shouldChangeText(in: place, replacementString: edit.text) else { return false }
                 view.textStorage?.replaceCharacters(in: place, with: edit.text)
                 view.didChangeText()
                 view.breakUndoCoalescing()
             }
-            view.setSelectedRange(NSRange(Int(edit.from)..<Int(edit.to)))
-            view.scrollRangeToVisible(view.selectedRange())
+            let next = select ?? NSRange(Int(edit.from)..<Int(edit.to))
+            if view.selectedRange() != next { view.setSelectedRange(next) }
+            return true
         }
 
         func restore(_ view: NSTextView) {
@@ -272,6 +340,13 @@ struct PlainText: NSViewRepresentable {
         (note.delegate as? Coordinator)?.toggle(note, kind)
     }
 
+    /// Ticks the task in the line of the cursor, or makes the line a task.
+    static func check() {
+        finish()
+        guard typing, let note else { return }
+        (note.delegate as? Coordinator)?.check(note)
+    }
+
     func makeCoordinator() -> Coordinator {
         let coordinator = kept?.coordinator ?? Coordinator(self)
         kept?.coordinator = coordinator
@@ -306,7 +381,9 @@ struct PlainText: NSViewRepresentable {
             view.textContainerInset = NSSize(width: 11, height: 12)
         } else {
             let field = Field(usingTextLayoutManager: false)
+            field.textContainer?.replaceLayoutManager(LiveLayout())
             scroll = Self.scrolling(field)
+            field.margin = LiveLayout.margin
             view = field
         }
         view.delegate = context.coordinator
@@ -334,8 +411,12 @@ struct PlainText: NSViewRepresentable {
         coordinator.dress(view)
         view.textStorage?.delegate = coordinator.painter
         field.unmarked = { [weak view, weak coordinator] in
-            if let view { coordinator?.painter.follow(view, view.string) }
+            guard let view, let painter = coordinator?.painter else { return }
+            painter.follow(view, view.string)
+            painter.select(view)
         }
+        field.turned = { [weak view, weak coordinator] in if let view { coordinator?.painter.select(view) } }
+        field.ticked = { [weak view, weak coordinator] in if let view { coordinator?.tick(view, at: $0) } }
         view.setSelectedRange(NSRange(location: 0, length: 0))
         kept?.scroll = scroll
         enter(scroll, field, context.coordinator)
