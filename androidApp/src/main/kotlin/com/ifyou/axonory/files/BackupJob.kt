@@ -36,6 +36,7 @@ internal class BackupJob(private val device: Vaults, private val worker: Corouti
             BackupIssue.INCONSISTENT -> R.string.backup_conflict
             BackupIssue.LIMIT -> R.string.backup_limit
             BackupIssue.MISSING -> R.string.backup_missing
+            BackupIssue.COLLISION -> R.string.backup_collision
             BackupIssue.NOT_WRITTEN -> R.string.backup_write_failed
             else -> R.string.backup_invalid
         }

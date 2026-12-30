@@ -451,4 +451,5 @@
     <string name="backup_limit">Превышен размер или число файлов AXB1. Заметки, версии и вложения ограничены 4 МиБ каждое.</string>
     <string name="backup_invalid">Не удалось прочитать или проверить архив или файл</string>
     <string name="backup_write_failed">Операция не удалась. Проверьте доступ и свободное место.</string>
+    <string name="backup_collision">Конфликт имён. Существующий файл не заменён.</string>
 </resources>

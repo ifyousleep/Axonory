@@ -20,6 +20,30 @@ class BackupTest {
     private val both = listOf(false, true)
     private val writer = BackupWriter(::sha256)
 
+    @Test fun draftArrivingAfterBothPassesProtectsTheOpenRevisionEvenWhenDraftsAreExcluded() {
+        val files = Files(true)
+        val vault = WorkingVault(files)
+        assertEquals(Status.OK, vault.initialize(null).status)
+        val open = vault.create("a.md", "A").document!!
+        val registered = Ledger(RowFiles(files)).current().entries.single()
+        files.texts["/a.md"] = "B"
+        val capture = vault.snapshot(false, Buffer())
+        repeat(2) {
+            val step = capture.advance()
+            assertNull(step.snapshot)
+            assertNull(step.problem)
+        }
+        assertTrue(open.checkpoint("mine"))
+        val result = capture.finish()
+        assertTrue(open.checkpoint("more"))
+        assertEquals(registered, Ledger(RowFiles(files)).current().entries.single())
+        assertEquals("B", files.texts["/a.md"])
+        assertEquals("more", vault.read("a.md").document!!.initial)
+        assertNull(result.snapshot)
+        assertEquals(BackupIssue.INCONSISTENT, result.problem?.issue)
+        assertEquals("notes/a.md", result.problem?.path)
+    }
+
     @Test fun stableOutsideEditsAndTheUnsentThoughtAreCaptured() {
         val source = used(true)
         source.texts["/a.md"] = "changed outside"

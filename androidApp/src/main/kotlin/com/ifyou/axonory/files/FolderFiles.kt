@@ -163,6 +163,16 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
             it.name.length == leaf.length + 2 + HASH + STAGE.length && !it.directory
     }
 
+    private fun recoverable(leaf: String, nodes: Collection<Node>) = stages(leaf, nodes).firstOrNull {
+        digest(docs.read(it.key)).startsWith(it.name.dropLast(STAGE.length).takeLast(HASH))
+    }
+
+    /** The same publication boundary as read(), without completing a pending rename. */
+    fun hasIndex(): Boolean {
+        val nodes = docs.children(service)
+        return nodes.any { it.name.equals(VaultFolder.INDEX, true) } || recoverable(VaultFolder.INDEX, nodes) != null
+    }
+
     /** Somebody has deleted the folder, and the notes with it. */
     private fun gone(folder: String): Boolean {
         if (folder == root || folder == service) return false
@@ -192,9 +202,7 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
             seen(nodes)
             if (nodes.found()) throw e
             if (!recover) return null
-            val stage = stages(leaf, nodes).firstOrNull {
-                digest(docs.read(it.key)).startsWith(it.name.dropLast(STAGE.length).takeLast(HASH))
-            }
+            val stage = recoverable(leaf, nodes)
             if (stage == null) {
                 if (parent != service) absent = Absent(name, nodes)
                 return null
@@ -618,9 +626,8 @@ internal class Folders(
                 refuse(BackupIssue.NOT_EMPTY, previous.key)
             }
             if (docs.children(root).any { it.key == previous.key }) {
-                val service = docs.children(previous.key).service() ?: refuse(BackupIssue.NOT_EMPTY, previous.key)
-                val present = docs.children(service.key)
-                if (present.any { it.name != VaultFolder.LOG }) refuse(BackupIssue.NOT_EMPTY, previous.key)
+                val store = FolderStore(docs, previous.key, ::sha)
+                if (store.hasIndex()) refuse(BackupIssue.NOT_EMPTY, previous.key)
             }
         }
         check(stage.deleteRecursively())

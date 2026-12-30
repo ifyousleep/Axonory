@@ -451,4 +451,5 @@
     <string name="backup_limit">AXB1 size or file count limit exceeded. Notes, versions and attachments are limited to 4 MiB each.</string>
     <string name="backup_invalid">Cannot read or verify the archive or file</string>
     <string name="backup_write_failed">Operation failed. Check access and free space.</string>
+    <string name="backup_collision">Conflicting names. No existing file was replaced.</string>
 </resources>

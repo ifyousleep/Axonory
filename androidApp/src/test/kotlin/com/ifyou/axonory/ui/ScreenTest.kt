@@ -95,6 +95,7 @@ import com.ifyou.axonory.android.storage.PrivateFiles
 import com.ifyou.axonory.contract.ObsidianProject
 import com.ifyou.axonory.designsystem.AxonoryTheme
 import com.ifyou.axonory.files.ArchiveDestination
+import com.ifyou.axonory.files.ArchiveDocument
 import com.ifyou.axonory.files.Archives
 import com.ifyou.axonory.files.Demo
 import com.ifyou.axonory.files.SyntheticFolderAccess
@@ -186,13 +187,20 @@ class ScreenTest {
         val demo = folder.newFolder("demo").also { it.resolve("Демо.md").writeText("Проба") }
         val archives = object : Archives(home, { RuntimeEnvironment.getApplication().contentResolver }, threads.workerDispatcher) {
             override fun open(uri: Uri) = archive.inputStream()
-            override fun destination(tree: Uri, name: String) = object : ArchiveDestination {
-                private val stage = folder.newFile("$name.partial")
-                override fun write(copy: (java.io.OutputStream) -> Unit) = stage.outputStream().use(copy)
-                override fun read() = stage.inputStream()
-                override fun publish(): String {
-                    check(!archive.exists() && stage.renameTo(archive))
-                    return name
+            override fun destination(tree: Uri, name: String): ArchiveDestination {
+                val stage = folder.newFile("$name.partial")
+                return object : ArchiveDestination {
+                    override val name = stage.name
+                    override fun write(copy: (java.io.OutputStream) -> Unit) = stage.outputStream().use(copy)
+                    override fun read() = stage.inputStream()
+                    override fun taken() = archive.exists()
+                    override fun publish(): ArchiveDocument {
+                        check(!archive.exists() && stage.renameTo(archive))
+                        return object : ArchiveDocument {
+                            override val name = archive.name
+                            override fun read() = archive.inputStream()
+                        }
+                    }
                 }
             }
         }

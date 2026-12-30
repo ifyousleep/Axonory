@@ -81,17 +81,30 @@ internal open class Archives(
         if (externalSpace() < source.size) refuse(BackupIssue.NO_SPACE)
         val name = "Axonory-${UUID.randomUUID()}.zip"
         val stage = destination(tree, name)
-        stage.write { stream -> chunks(source) { stream.write(it) } }
-        stage.read().use { stream ->
-            val input = java.io.DataInputStream(stream)
+        var document: ArchiveDocument = stage
+        try {
+            stage.write { stream -> chunks(source) { stream.write(it) } }
+            verify(stage, source)
+            if (stage.taken()) refuse(BackupIssue.COLLISION, stage.name)
+            document = stage.publish()
+            verify(document, source)
+            return document.name
+        } catch (e: Exception) {
+            val issue = (e as? ArchiveFailure)?.problem?.issue ?: BackupIssue.NOT_WRITTEN
+            refuse(issue, document.name)
+        }
+    }
+
+    /** The source has passed Backup.check. Compare every byte, including the end of the document. */
+    private fun verify(document: ArchiveDocument, source: Scratch) {
+        java.io.DataInputStream(document.read()).use { input ->
             chunks(source) { bytes ->
                 val read = ByteArray(bytes.size)
                 input.readFully(read)
-                if (!bytes.contentEquals(read)) refuse(BackupIssue.CHECKSUM, name)
+                if (!bytes.contentEquals(read)) refuse(BackupIssue.CHECKSUM, document.name)
             }
-            check(input.read() == -1)
+            if (input.read() != -1) refuse(BackupIssue.CHECKSUM, document.name)
         }
-        return stage.publish()
     }
 
     private fun chunks(source: Scratch, consume: (ByteArray) -> Unit) {
@@ -104,17 +117,23 @@ internal open class Archives(
     }
 }
 
-internal interface ArchiveDestination {
-    fun write(copy: (java.io.OutputStream) -> Unit)
+internal interface ArchiveDocument {
+    val name: String
     fun read(): java.io.InputStream
-    fun publish(): String
+}
+
+internal interface ArchiveDestination : ArchiveDocument {
+    fun write(copy: (java.io.OutputStream) -> Unit)
+    fun taken(): Boolean
+    fun publish(): ArchiveDocument
 }
 
 /** A fresh child of the primary provider. On failure keep the .partial file because a path-based
  * provider cannot conditionally remove only our original document. */
-private class SafDestination(private val content: ContentResolver, tree: Uri, private val name: String) : ArchiveDestination {
+private class SafDestination(private val content: ContentResolver, tree: Uri, private val requested: String) : ArchiveDestination {
     private val docs = Saf(content, tree)
-    private val stage = docs.create(docs.root, "$name.partial", byteArrayOf())
+    private val stage = docs.create(docs.root, "$requested.partial", byteArrayOf())
+    override val name get() = stage.name
     private val uri = DocumentsContract.buildDocumentUriUsingTree(tree, stage.key)
 
     override fun write(copy: (java.io.OutputStream) -> Unit) {
@@ -128,8 +147,18 @@ private class SafDestination(private val content: ContentResolver, tree: Uri, pr
 
     override fun read() = checkNotNull(content.openInputStream(uri))
 
-    override fun publish(): String {
-        check(docs.children(docs.root).none { it.name.equals(name, true) })
-        return docs.rename(stage.key, name).name
+    override fun taken() = docs.children(docs.root).any { it.name.equals(requested, true) }
+
+    override fun publish(): ArchiveDocument {
+        val published = checkNotNull(DocumentsContract.renameDocument(content, uri, requested))
+        check(published.authority == uri.authority)
+        val key = DocumentsContract.getDocumentId(published)
+        check(key.substringBeforeLast('/') == docs.root)
+        val actual = docs.find(key)
+        check(!actual.directory && actual.key == key)
+        return object : ArchiveDocument {
+            override val name = actual.name
+            override fun read() = checkNotNull(content.openInputStream(published))
+        }
     }
 }

@@ -104,7 +104,16 @@ class VaultSnapshot internal constructor(
         val index = encodeIndex(title, 1, finalRows, files::digest).encodeToByteArray()
         fit(index.size <= VaultFolder.REGISTRY_LIMIT, BackupIssue.LIMIT, path)
         add(index)
-        if (changed.isNotEmpty()) ledger.commit(Index(finalRows))
+        if (changed.isNotEmpty()) {
+            // A checkpoint can run between the second read and this step. Excluding drafts from
+            // the ZIP never grants permission to advance a revision underneath a live draft.
+            for (row in changed.values) {
+                path = BackupNames.content(row)
+                fit(files.get(row.draft) == null, BackupIssue.INCONSISTENT, path)
+            }
+            path = BackupNames.REGISTRY
+            ledger.commit(Index(finalRows))
+        }
         return FrozenBackup(parts.toList(), spool, drafts)
     }
 
