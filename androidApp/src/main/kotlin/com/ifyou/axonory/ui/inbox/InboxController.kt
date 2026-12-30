@@ -142,7 +142,11 @@ internal class InboxController(private val session: Session) {
 
             is InboxLabel.Unreturned -> writer.message = unreturnedText(label.refused, label.again)
 
-            InboxLabel.Captured, is InboxLabel.Filed -> back = null // a notice of its own tells it
+            // A notice of its own tells it.
+            InboxLabel.Captured, is InboxLabel.Filed -> {
+                back = null
+                session.feel()
+            }
         }
     }
 }

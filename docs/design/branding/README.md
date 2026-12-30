@@ -13,14 +13,14 @@ The letter A with an impulse in place of the crossbar: a thought passing along a
 | --- | --- |
 | Plate | `#2447C4`, the accent of the light theme |
 | Letter | `#FFFFFF` |
-| Impulse | `#FFB98A`. It belongs to the mark and is not an interface colour |
+| Impulse | `#FFB98A`. In the Android app it appears only on the blue of the plate, as the [impulse role](../design-system/README.md#colour) |
 
 ## Rules
 
 - The grid is 108 units, as in an Android adaptive icon. Launchers show the middle 72 and always keep a circle of 66. The mark stays inside that circle.
 - Draw the letter and the dot together and keep their proportions. No shadow, gradient, outline or text.
 - On a photo or a coloured background use the full icon with its plate. Without the plate use the one-colour mark.
-- Do not use the mark for a status or a button inside the apps.
+- The first launch on Android shows the full icon with its plate above the title. Do not use the mark, the letter with its dot, for a status or a button inside the apps. The dot alone on its blue is the impulse and has the meanings listed for that role.
 
 ## Platform resources
 

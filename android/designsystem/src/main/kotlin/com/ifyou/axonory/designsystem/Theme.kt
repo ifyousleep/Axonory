@@ -11,7 +11,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -23,6 +24,8 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -138,13 +141,17 @@ private val LightColorScheme = ColorScheme(
 
 public fun axonoryColors(dark: Boolean): ColorScheme = if (dark) DarkColorScheme else LightColorScheme
 
+/** Wide bold Roboto Flex with Latin and Cyrillic letters. Other letters come from the system. */
+internal val HeadingFont = FontFamily(Font(R.font.heading, FontWeight.Bold))
+
 private val defaultType = Typography()
 public val AxonoryTypography: Typography = defaultType.copy(
     headlineLarge = defaultType.headlineLarge.copy(
-        fontSize = 34.sp,
+        fontFamily = HeadingFont,
+        fontSize = 32.sp,
         lineHeight = 40.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = (-0.5).sp,
+        letterSpacing = 0.sp,
     ),
     headlineMedium = defaultType.headlineMedium.copy(
         fontSize = 30.sp,
@@ -200,8 +207,9 @@ public fun AxonoryTheme(darkTheme: Boolean = isSystemInDarkTheme(), dynamicColor
         LocalAttention provides axonoryAttention(darkTheme),
         LocalProjectTints provides axonoryProjectTints(darkTheme),
     ) {
-        MaterialTheme(
+        MaterialExpressiveTheme(
             colorScheme = colors,
+            motionScheme = MotionScheme.expressive(),
             typography = AxonoryTypography,
             shapes = AxonoryShapes,
             content = content,

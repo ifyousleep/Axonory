@@ -39,10 +39,9 @@ import com.ifyou.axonory.ui.common.Picker
 import com.ifyou.axonory.ui.common.Pill
 import com.ifyou.axonory.ui.common.PriorityPicker
 import com.ifyou.axonory.ui.common.ProjectPlate
+import com.ifyou.axonory.ui.common.StatusGlyph
 import com.ifyou.axonory.ui.common.captionRes
-import com.ifyou.axonory.ui.common.icon
 import com.ifyou.axonory.ui.common.spokenRes
-import com.ifyou.axonory.ui.common.tint
 
 private enum class Field { STATUS, PRIORITY, PROJECT }
 
@@ -94,12 +93,7 @@ internal fun TaskProperties(
             enabled = editable,
             onClick = { field = Field.STATUS },
         ) {
-            Icon(
-                painterResource(status.icon),
-                null,
-                Modifier.size(20.dp),
-                if (editable) status.tint else LocalContentColor.current,
-            )
+            StatusGlyph(status, Modifier.size(20.dp), editable)
         }
         CardPill(
             label = stringResource(R.string.task_priority_label),

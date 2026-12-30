@@ -63,7 +63,8 @@ sealed interface CardIntent {
 }
 
 sealed interface CardLabel {
-    data object Saved : CardLabel
+    /** Closed: this very change has made the task done. */
+    data class Saved(val closed: Boolean) : CardLabel
 
     /** Blamed: the reason stands on the card itself. */
     class Unsaved(val blamed: Boolean) : CardLabel
@@ -305,7 +306,7 @@ internal class CardSteps(window: WindowSteps) : VaultSteps<CardIntent, CardState
             failed = { refuse(id, undone) },
         ) { refused ->
             if (refused == null) {
-                publish(CardLabel.Saved)
+                publish(CardLabel.Saved((command as? ChangeStatus)?.target == TaskStatus.DONE))
                 done()
                 if (undone == null) offer(note, command)
                 drainQueue(id)

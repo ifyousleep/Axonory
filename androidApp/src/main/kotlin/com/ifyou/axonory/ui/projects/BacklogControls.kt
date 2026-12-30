@@ -114,12 +114,12 @@ internal fun FilterBar(controls: BacklogControls, rows: BacklogRows) {
 }
 
 @Composable
-internal fun DoneHeading(title: String, controls: BacklogControls) {
+internal fun DoneHeading(title: String, controls: BacklogControls, modifier: Modifier = Modifier) {
     val state = stringResource(if (controls.expanded) R.string.backlog_expanded else R.string.backlog_collapsed)
     BlockRow(
         0,
         1,
-        inset.padding(top = Space.m).semantics {
+        modifier.then(inset).padding(top = Space.m).semantics {
             heading()
             stateDescription = state
         },

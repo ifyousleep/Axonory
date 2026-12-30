@@ -49,7 +49,7 @@ class CardStoreTest {
         val files = window.disk.files.toMap()
         send(CardIntent.Status(window.state.task!!, TaskStatus.DONE)) // nothing to change, nothing is written
         assertEquals<Map<String, String>>(files, window.disk.files)
-        assertEquals(listOf<CardLabel>(CardLabel.Saved, CardLabel.Saved), labels)
+        assertEquals(listOf<CardLabel>(CardLabel.Saved(closed = true), CardLabel.Saved(closed = false)), labels)
     }
 
     @Test fun oldVersionIsBlamedOnItsCard() {

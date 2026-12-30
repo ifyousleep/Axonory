@@ -1,7 +1,6 @@
 package com.ifyou.axonory.ui.projects
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -114,9 +113,10 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder, project: 
                 if (project == null) {
                     lists.SaveableStateProvider("loose") { LoosePage(state.board, interactive, back, actions, drafts) { titleHidden = it } }
                 } else {
+                    val motion = MaterialTheme.motionScheme
                     AnimatedContent(
                         targetState = state.showNotes,
-                        transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(100)) },
+                        transitionSpec = { fadeIn(motion.defaultEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec()) },
                         label = "projectTab",
                     ) { notes ->
                         if (notes) {

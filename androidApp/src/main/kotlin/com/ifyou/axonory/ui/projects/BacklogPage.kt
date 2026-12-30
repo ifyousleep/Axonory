@@ -24,6 +24,7 @@ import com.ifyou.axonory.cards.PendingCard
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.aboveBar
 import com.ifyou.axonory.designsystem.end
+import com.ifyou.axonory.designsystem.springing
 import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.knowledge.TaskStatus
@@ -101,6 +102,7 @@ internal fun BacklogPage(
                             toggle = { change(note) { place.tap(id) { actions.status(note, target) } } },
                             prioritize = { change(note) { choosing = id } },
                         ),
+                        modifier = springing(),
                         focus = place.focused(id),
                         active = current == id,
                     )
@@ -109,10 +111,10 @@ internal fun BacklogPage(
             for (group in groups) {
                 item(key = group.headingKey) {
                     if (group.done) {
-                        DoneHeading("${stringResource(R.string.projects_group_done)} · ${group.count}", controls)
+                        DoneHeading("${stringResource(R.string.projects_group_done)} · ${group.count}", controls, springing())
                     } else {
                         // The tab names and counts these tasks. The item keeps its place in the order of the keys.
-                        Spacer(Modifier.height(Space.xs))
+                        Spacer(springing().height(Space.xs))
                     }
                 }
                 tasks(group.rows)

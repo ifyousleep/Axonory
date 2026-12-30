@@ -33,6 +33,7 @@ import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.BlockRow
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.end
+import com.ifyou.axonory.designsystem.springing
 import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.texts.NoteRow
 import com.ifyou.axonory.texts.folderTitle
@@ -50,7 +51,6 @@ import com.ifyou.axonory.ui.common.Heading
 import com.ifyou.axonory.ui.common.Notice
 import com.ifyou.axonory.ui.common.PageTitle
 import com.ifyou.axonory.ui.common.RowText
-import com.ifyou.axonory.ui.common.icon
 import com.ifyou.axonory.ui.common.inset
 import com.ifyou.axonory.ui.common.tint
 import com.ifyou.axonory.ui.drafts.DraftBadge
@@ -126,7 +126,9 @@ internal fun NotesPage(
                 }
             }
             if (described) {
-                item(key = "/about", contentType = "heading") { Heading(stringResource(R.string.projects_description_heading)) }
+                item(key = "/about", contentType = "heading") {
+                    Heading(stringResource(R.string.projects_description_heading), springing())
+                }
                 itemsIndexed(about, key = { _, row -> row.note.version.noteId }, contentType = { _, _ -> "note" }) { index, row ->
                     NoteLine(
                         NoteRow(row.note, row.title, row.note.path),
@@ -134,7 +136,7 @@ internal fun NotesPage(
                         about.size,
                         enabled,
                         actions.openNote,
-                        returned(row),
+                        springing().then(returned(row)),
                         R.drawable.projects,
                         draft = row.note.version.noteId in drafts,
                     )
@@ -144,11 +146,19 @@ internal fun NotesPage(
                 if (headed) {
                     item(key = "/folder/$folder", contentType = "heading") {
                         val groupTitle = if (groups.size > 1) folderTitle(folder) else stringResource(R.string.projects_notes_heading)
-                        Heading("$groupTitle · ${rows.size}")
+                        Heading("$groupTitle · ${rows.size}", springing())
                     }
                 }
                 itemsIndexed(rows, key = { _, row -> row.note.version.noteId }, contentType = { _, _ -> "note" }) { index, row ->
-                    NoteLine(row, index, rows.size, enabled, actions.openNote, returned(row), draft = row.note.version.noteId in drafts)
+                    NoteLine(
+                        row,
+                        index,
+                        rows.size,
+                        enabled,
+                        actions.openNote,
+                        springing().then(returned(row)),
+                        draft = row.note.version.noteId in drafts,
+                    )
                 }
             }
             if (groups.isEmpty()) {
@@ -200,7 +210,15 @@ internal fun LoosePage(
         }
         itemsIndexed(rows, key = { _, row -> row.note.version.noteId }, contentType = { _, _ -> "note" }) { index, row ->
             val returned = if (row.note.version.noteId == back.origin) Modifier.focusRequester(focus) else Modifier
-            NoteLine(row, index, rows.size, enabled, actions.openNote, returned, draft = row.note.version.noteId in drafts) {
+            NoteLine(
+                row,
+                index,
+                rows.size,
+                enabled,
+                actions.openNote,
+                springing().then(returned),
+                draft = row.note.version.noteId in drafts,
+            ) {
                 if (row.note.assignable) {
                     IconButton({ actions.askProject(row.note.version) }, enabled = enabled) {
                         Icon(painterResource(R.drawable.projects), stringResource(R.string.projects_assign_cd, row.title))
