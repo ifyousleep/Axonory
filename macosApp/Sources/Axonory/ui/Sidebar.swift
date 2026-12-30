@@ -6,6 +6,7 @@ struct Sidebar: View {
     @Binding var details: Bool
 
     var body: some View {
+        let _ = editor.writer.refusals
         List(
             selection: .choice(
                 { row },
@@ -39,7 +40,7 @@ struct Sidebar: View {
                             Spacer(minLength: 4)
                             if editor.session.working {
                                 Button("Hide Files", systemImage: "xmark", action: editor.navigator.closeFiles)
-                                    .labelStyle(.iconOnly).buttonStyle(.borderless).help("Hide Files").disabled(editor.busy).padding(
+                                    .labelStyle(.iconOnly).buttonStyle(.borderless).help("Hide Files").disabled(editor.held).padding(
                                         .trailing, 10)
                             }
                         }
@@ -66,9 +67,9 @@ struct Sidebar: View {
                     .contextMenu {
                         Button("Show Description in Files") {
                             if let note = editor.projects.description(name) { editor.navigator.reveal(note.noteId) }
-                        }.disabled(editor.busy || editor.projects.description(name) == nil)
-                        Button("Delete Project…") { editor.trash.ask(editor.projects.description(name)) }
-                            .disabled(editor.busy || editor.projects.description(name) == nil)
+                        }.disabled(editor.held || editor.projects.description(name) == nil)
+                        Button("Delete Project…") { editor.askDeletion(of: editor.projects.description(name)) }
+                            .disabled(editor.held || editor.projects.description(name) == nil)
                     }
             }
             ForEach(names.filter { !board.hasDescription(name: $0.text) }, id: \.self) { name in
@@ -118,7 +119,7 @@ struct Sidebar: View {
             .contentShape(Rectangle())
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
-        .disabled(editor.busy)
+        .disabled(editor.held)
         .accessibilityLabel("Choose Vault")
         .accessibilityValue(
             editor.session.store == nil

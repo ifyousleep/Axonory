@@ -20,6 +20,20 @@ final class LiveLayout: NSLayoutManager, NSLayoutManagerDelegate {
 
     required init?(coder: NSCoder) { nil }
 
+    /// How high an empty line is: as high as its letters would be, without the room between two lines of a text.
+    static func blank(_ font: NSFont) -> Double { Double(NSLayoutManager().defaultLineHeight(for: font)) }
+
+    /// An empty line only parts two paragraphs. The page puts the same room between them.
+    func layoutManager(_ manager: NSLayoutManager, lineSpacingAfterGlyphAt glyph: Int, withProposedLineFragmentRect rect: NSRect) -> CGFloat
+    {
+        guard let textStorage, textStorage.length > 0 else { return 0 }
+        let place = min(characterIndexForGlyph(at: glyph), textStorage.length - 1)
+        let style = textStorage.attribute(.paragraphStyle, at: place, effectiveRange: nil) as? NSParagraphStyle
+        let letters = textStorage.mutableString
+        let empty = letters.character(at: place) == 10 && (place == 0 || letters.character(at: place - 1) == 10)
+        return empty ? 0 : style?.lineSpacing ?? 0
+    }
+
     /// Hidden letters take no room. A null glyph would not do: at the beginning of a line it belongs to the line before.
     func layoutManager(
         _ manager: NSLayoutManager, shouldGenerateGlyphs glyphs: UnsafePointer<CGGlyph>,

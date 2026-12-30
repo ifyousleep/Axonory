@@ -68,6 +68,7 @@ final class WindowDesk: @preconcurrency Desk {
 
     func text() -> String {
         PlainText.finish()
+        writer.land()
         return writer.draft
     }
 
@@ -94,7 +95,7 @@ final class WindowDesk: @preconcurrency Desk {
     }
 
     func step(attempt: Attempt, work: @escaping () -> Then, failed: @escaping () -> Void) {
-        writer.transition({ try self.checked(work) }, failed: failed, apply: { $0.show() })
+        writer.transition(leaving: attempt == .enter, { try self.checked(work) }, failed: failed, apply: { $0.show() })
     }
     func beside(attempt: Attempt, work: @escaping () -> Then, failed: @escaping () -> Void) {
         writer.capture({ try self.checked(work) }, failed: failed, apply: { $0.show() })

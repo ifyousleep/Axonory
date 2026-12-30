@@ -19,7 +19,7 @@
 "Import creates a separate copy in Application Support. Edits to the copy do not change the original folder." = "При импорте в Application Support появится отдельная копия. Правки в ней не изменят исходную папку.";
 "Import Folder Copy…" = "Импортировать копию папки…";
 "Already on This Mac" = "Уже на этом Mac";
-"Vault Info" = "Сведения о хранилище";
+"Vault Info" = "О хранилище";
 "Copy ID" = "Скопировать ID";
 "Show in Finder" = "Показать в Finder";
 "New Vault…" = "Новое хранилище…";
@@ -44,7 +44,7 @@
 "Draft saved" = "Черновик записан";
 "Draft not saved" = "Черновик не записан";
 "Writing draft…" = "Запись черновика…";
-"Draft restored" = "Черновик восстановлен";
+"Draft restored" = "Восстановлен черновик";
 "Rename or Move…" = "Переименовать или перенести…";
 "Edit Properties" = "Править свойства";
 "Hide Properties" = "Скрыть свойства";
@@ -74,6 +74,8 @@
 "Priority" = "Приоритет";
 "Project" = "Проект";
 "Open" = "Открыта";
+"Open Tasks" = "Открытые";
+"Blocked Tasks" = "Заблокированные";
 "Open It" = "Открыть";
 "Undo" = "Отменить";
 "Return the entry to Inbox" = "Вернуть запись в Inbox";
@@ -86,7 +88,7 @@
 "Low" = "Низкий";
 "Description" = "Описание";
 "Open Text" = "Открыть текст";
-"Open Source" = "Открыть исходник";
+"Open Source" = "Открыть в редакторе";
 "This description is too long to read here. The editor shows all of it." = "Описание слишком длинное для чтения здесь. Редактор показывает его целиком.";
 "All tags" = "Все теги";
 "Create Description" = "Создать описание";
@@ -96,8 +98,8 @@
 "Check Inbox" = "Проверить Inbox";
 "What do you want to remember?" = "Что хотите запомнить?";
 "Start writing" = "Начните писать";
-"Create Task" = "Сделать задачей";
-"Create Note" = "Сделать заметкой";
+"Create Task" = "Создать задачу";
+"Create Note" = "Создать заметку";
 "Triage" = "Разбор";
 "Source" = "Исходник";
 "Editing" = "Правка";
@@ -156,7 +158,7 @@
 "No Vault" = "Нет хранилища";
 "Hide Files" = "Скрыть файлы";
 "Show Description in Files" = "Показать описание в файлах";
-"Vault Info…" = "Сведения о хранилище…";
+"Vault Info…" = "О хранилище…";
 "Project Description" = "Описание проекта";
 "Could not read list" = "Не удалось прочитать список";
 "Open Note" = "Открыть заметку";
@@ -225,7 +227,7 @@
 "Export to Empty Folder" = "Экспорт в пустую папку";
 "Failed" = "Ошибка";
 "Failed to Save Draft" = "Не удалось сохранить черновик";
-"File Deleted on Disk" = "Файл удалён на диске";
+"File Deleted on Disk" = "Файл удалён с диска";
 "File Modified Outside App" = "Файл изменён вне приложения";
 "File Modified on Disk" = "Файл изменён на диске";
 "File already created · %@. No need to retry; open it." = "Файл уже создан · %@. Повторять не нужно — откройте его.";
@@ -249,7 +251,7 @@
 "Name:" = "Имя:";
 "New Vault" = "Новое хранилище";
 "No Axonory vault found in this folder. To import notes from here, choose “Import Folder Copy…”. The folder was not modified." = "В этой папке нет хранилища Axonory. Для импорта заметок выберите «Импортировать копию папки…». Папка не изменена.";
-"No draft present. You can remove this entry from the vault." = "Черновика нет. Эту запись можно удалить из хранилища.";
+"No draft present. You can remove this entry from the vault." = "Черновика нет. Запись о заметке можно убрать из хранилища.";
 "No text yet" = "Текста пока нет";
 "None selected" = "Не выбрано";
 "Not confirmed: %@." = "Не подтверждено: %@.";
@@ -263,8 +265,8 @@
 "Priority: %@" = "Приоритет: %@";
 "Project changed while the sheet was open." = "Проект изменился, пока окно было открыто.";
 "Properties, %d" = "Свойства, %d";
-"Remove" = "Удалить";
-"Remove Note Entry?" = "Удалить запись заметки?";
+"Remove" = "Убрать";
+"Remove Note Entry?" = "Убрать запись о заметке?";
 "Required" = "Обязательно";
 "Save the draft or resolve the conflict first before moving the note." = "Сначала сохраните черновик или разрешите конфликт перед перемещением заметки.";
 "Select project" = "Выберите проект";
@@ -278,7 +280,7 @@
 "Text not read" = "Текст не прочитан";
 "The editor shows the disk version. Accept it to continue working." = "В редакторе показана версия с диска. Примите её, чтобы продолжить работу.";
 "The file is gone from disk. Its entry will be removed from the vault along with your draft. Save separately to keep your text." = "Файла больше нет на диске. Его запись будет удалена из хранилища вместе с черновиком. Сохраните текст отдельно, чтобы не потерять его.";
-"The file is gone from disk. Its entry will be removed from the vault." = "Файла больше нет на диске. Его запись будет удалена из хранилища.";
+"The file is gone from disk. Its entry will be removed from the vault." = "Файла на диске нет. Запись о заметке исчезнет из хранилища.";
 "The file will be moved to this vault’s trash. You can restore it from Trash." = "Файл будет перемещён в корзину этого хранилища. Его можно восстановить из корзины.";
 "The following will be erased: %d notes, %d unsaved drafts, %d attachments, %d trash entries. This cannot be undone. Folders you imported from or exported to will not be modified." = "Будет удалено: заметок — %d, несохранённых черновиков — %d, вложений — %d, записей в корзине — %d. Действие необратимо. Папки, из которых вы импортировали или экспортировали, не изменятся.";
 "The vault is inside a subfolder. Select “%@” directly." = "Хранилище находится во вложенной папке. Выберите «%@» напрямую.";
@@ -293,7 +295,7 @@
 "Title" = "Заголовок";
 "Turn into" = "Превратить в";
 "Unchanged" = "Без изменений";
-"Unsaved Changes" = "Несохранённые изменения";
+"Unsaved Changes" = "Несохранённые правки";
 "Use Disk" = "Взять с диска";
 "Use Disk Version?" = "Взять версию с диска?";
 "Use Disk Version…" = "Взять версию с диска…";
@@ -324,7 +326,7 @@
 "Only the note file is renamed; its text stays the same. Links in other files are not updated automatically." = "Переименовывается только файл заметки; текст не меняется. Ссылки в других файлах не обновляются автоматически.";
 "Properties" = "Свойства";
 "Properties Not Recognized" = "Свойства не распознаны";
-"Remove Entry…" = "Удалить запись…";
+"Remove Entry…" = "Убрать запись…";
 "Retry Draft Save" = "Повторить запись черновика";
 "Retry Save" = "Повторить сохранение";
 "Save My Text Separately" = "Сохранить мой текст отдельно";
@@ -381,3 +383,7 @@
 "Add" = "Добавить";
 "Later" = "Позже";
 "Could not lock this vault. Close it in other windows and try again." = "Не удалось заблокировать хранилище. Закройте его в других окнах и повторите попытку.";
+
+"Command not carried out: what it was meant for has changed or is no longer open. Try again." = "Команда не выполнена: то, к чему она относилась, изменилось или уже закрыто. Повторите её.";
+"What you typed last stays with “%@” as unsaved text." = "Последние введённые символы остались в «%@» как несохранённый текст.";
+"Not added, because the note has changed: “%@”" = "Не добавлено, потому что заметка изменилась: «%@»";

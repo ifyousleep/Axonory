@@ -133,6 +133,8 @@ extension Binding {
 struct PopUp: NSViewRepresentable {
     let label: String
     let titles: [String]
+    /// In front of the titles, as far as there are any.
+    var signs = [NSImage?]()
     let selected: Int?
     let choose: (Int) -> Void
 
@@ -174,6 +176,10 @@ struct PopUp: NSViewRepresentable {
         if button.itemTitles != titles {
             button.removeAllItems()
             for title in titles { button.menu?.addItem(withTitle: title, action: nil, keyEquivalent: "") }  // twins stay apart
+        }
+        for (index, item) in button.itemArray.enumerated() {
+            let sign = signs.indices.contains(index) ? signs[index] : nil
+            if item.image !== sign { item.image = sign }
         }
         show(in: button)
     }

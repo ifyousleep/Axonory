@@ -11,7 +11,7 @@ struct QuickSwitcher: View {
     var body: some View {
         VStack(spacing: 0) {
             searchBar
-            if search.working { filterBar }
+            if search.working { SearchFilters(search: search) { queryFocused = true } }
             Divider()
             if let notice = search.notice {
                 Notice(title: localized("Item Unavailable"), text: notice, tone: .attention) {
@@ -94,119 +94,6 @@ struct QuickSwitcher: View {
         .padding(.vertical, Space.m)
     }
 
-    private var filterBar: some View {
-        HStack(spacing: Space.s) {
-            kindPicker
-            Spacer(minLength: Space.s)
-            Menu {
-                Button(localized("All projects")) {
-                    search.setProject(nil)
-                    queryFocused = true
-                }
-                if !search.projects.isEmpty { Divider() }
-                ForEach(search.projects, id: \.self) { project in
-                    Button {
-                        search.setProject(project)
-                        queryFocused = true
-                    } label: {
-                        HStack {
-                            Text(verbatim: project)
-                            if search.filter.project == project { Image(systemName: "checkmark") }
-                        }
-                    }
-                }
-            } label: {
-                Text(verbatim: search.filter.project ?? localized("All projects"))
-                    .role(.caption)
-                    .lineLimit(1)
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .accessibilityLabel(localized("Filter by project"))
-
-            Toggle(
-                localized("Open only"),
-                isOn: Binding(
-                    get: { search.filter.openOnly },
-                    set: {
-                        search.setOpenOnly($0)
-                        queryFocused = true
-                    }
-                )
-            )
-            .toggleStyle(.checkbox)
-            .controlSize(.small)
-
-            Menu {
-                sortOption(.relevance, localized("Relevance"))
-                sortOption(.title, localized("By title"))
-                sortOption(.path, localized("Path"))
-            } label: {
-                Text(verbatim: sortTitle(search.sort)).role(.caption)
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .accessibilityLabel(localized("Sort results"))
-
-            if search.hasFilters || !search.query.isEmpty {
-                Button(localized("Reset")) {
-                    search.clear()
-                    queryFocused = true
-                }
-                .buttonStyle(.link)
-                .controlSize(.small)
-            }
-        }
-        .padding(.horizontal, Space.l)
-        .padding(.bottom, Space.s)
-    }
-
-    private var kindPicker: some View {
-        HStack(spacing: Space.xs) {
-            kindButton(nil, localized("All"))
-            kindButton(.project, localized("Projects"))
-            kindButton(.task, localized("Tasks"))
-            kindButton(.note, localized("Notes"))
-            kindButton(.inbox, localized("Inbox"))
-        }
-    }
-
-    private func kindButton(_ kind: SearchKind?, _ title: String) -> some View {
-        let selected = search.filter.kind == kind
-        return Button(title) {
-            search.setKind(kind)
-            queryFocused = true
-        }
-        .buttonStyle(.plain)
-        .font(.caption.weight(selected ? .semibold : .regular))
-        .padding(.horizontal, Space.s)
-        .padding(.vertical, 3)
-        .background(selected ? Color.accentColor.opacity(0.18) : Color.clear, in: Capsule())
-        .foregroundStyle(selected ? Color.accentColor : Color.secondary)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private func sortOption(_ sort: SearchSort, _ label: String) -> some View {
-        Button {
-            search.setSort(sort)
-            queryFocused = true
-        } label: {
-            HStack {
-                Text(verbatim: label)
-                if search.sort == sort { Image(systemName: "checkmark") }
-            }
-        }
-    }
-
-    private func sortTitle(_ sort: SearchSort) -> String {
-        switch sort {
-        case .relevance: localized("Relevance")
-        case .title: localized("By title")
-        case .path: localized("Path")
-        default: localized("Relevance")
-        }
-    }
-
     private var resultsList: some View {
         let hits = search.hits
         return Group {
@@ -282,16 +169,11 @@ private struct SearchHitRow: View {
                             .foregroundStyle(hit.status == .done ? .secondary : .primary)
                             .lineLimit(1)
                         if let priority = hit.priority {
-                            Text(verbatim: priority.token)
-                                .font(.caption2.weight(.semibold))
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 1)
-                                .background(priorityBackground(priority), in: RoundedRectangle(cornerRadius: 4))
-                                .foregroundStyle(priorityForeground(priority))
+                            PriorityBadge(priority: priority)
                         }
                         if hit.invalid {
                             Image(systemName: "exclamationmark.triangle.fill")
-                                .font(.caption2)
+                                .role(.caption)
                                 .foregroundStyle(Color.attention)
                                 .accessibilityLabel(localized("Needs fixing"))
                         }
@@ -363,10 +245,7 @@ private struct SearchHitRow: View {
         case .project:
             ProjectPlate(name: hit.project ?? hit.title ?? "?", size: 22)
         case .task:
-            Image(systemName: taskSymbol(hit.status))
-                .foregroundStyle(taskColor(hit.status))
-                .frame(width: 22, height: 22)
-                .accessibilityHidden(true)
+            StatusGlyph(status: hit.status).frame(width: 22, height: 22)
         case .inbox:
             Image(systemName: "tray")
                 .foregroundStyle(.secondary)
@@ -382,43 +261,6 @@ private struct SearchHitRow: View {
                 .foregroundStyle(.secondary)
                 .frame(width: 22, height: 22)
                 .accessibilityHidden(true)
-        }
-    }
-
-    private func taskSymbol(_ status: TaskStatus?) -> String {
-        switch status {
-        case .active: "clock"
-        case .blocked: "minus.circle"
-        case .done: "checkmark.circle"
-        default: "circle"
-        }
-    }
-
-    private func taskColor(_ status: TaskStatus?) -> Color {
-        switch status {
-        case .active: .accentColor
-        case .blocked: Color.attention
-        default: .secondary
-        }
-    }
-
-    private func priorityBackground(_ priority: Priority) -> Color {
-        switch priority {
-        case .urgent: Color.attention
-        case .high: Color.attentionSoft
-        case .medium: Color.accentColor.opacity(0.16)
-        case .low: Color.secondary.opacity(0.16)
-        default: Color.secondary.opacity(0.16)
-        }
-    }
-
-    private func priorityForeground(_ priority: Priority) -> Color {
-        switch priority {
-        case .urgent: Color.attentionSoft
-        case .high: Color.attention
-        case .medium: Color.accentColor
-        case .low: Color.secondary
-        default: Color.secondary
         }
     }
 }

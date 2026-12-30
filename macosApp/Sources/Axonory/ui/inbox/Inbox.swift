@@ -14,7 +14,7 @@ struct ThoughtRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: lines.first ?? localized("Empty")).role(.row).lineLimit(lines.count > 1 ? 1 : 2)
                 if lines.count > 1 {
-                    Text(verbatim: lines.dropFirst().joined(separator: " ")).font(.callout)
+                    Text(verbatim: lines.dropFirst().joined(separator: " ")).role(.caption)
                         .foregroundStyle(.secondary).lineLimit(1)
                 }
             }
@@ -68,7 +68,7 @@ struct ReviewCard: View {
                 }
                 if editor.projects.receivers.isEmpty {
                     Text("No projects with descriptions. Create a project to triage this entry.").foregroundStyle(.secondary)
-                    Button("New Project…", action: createProject).buttonStyle(.borderedProminent).disabled(editor.busy)
+                    Button("New Project…", action: createProject).buttonStyle(.borderedProminent).disabled(editor.held)
                 } else {
                     form(task)
                     ViewThatFits(in: .horizontal) {
@@ -111,7 +111,7 @@ struct ReviewCard: View {
 
     private func button(_ task: Bool) -> some View {
         Button(task ? localized("Create Task") : localized("Create Note")) { submit() }
-            .buttonStyle(.borderedProminent).disabled(editor.busy || unsaved || editor.inbox.command(for: id) == nil)
+            .buttonStyle(.borderedProminent).disabled(editor.held || unsaved || editor.inbox.command(for: id) == nil)
     }
 
     private func form(_ task: Bool) -> some View {
@@ -136,7 +136,7 @@ struct ReviewCard: View {
                         if row.keepsPriority {
                             Text(verbatim: "—").accessibilityLabel("Unchanged").tag(Priority?.none)
                         } else {
-                            Text("None").tag(Priority?.none)
+                            Text("None").accessibilityLabel("No Priority").tag(Priority?.none)
                         }
                         ForEach(Priority.all, id: \.token) { Text($0.token).tag(Priority?.some($0)) }
                     }.pickerStyle(.segmented)
@@ -151,14 +151,16 @@ struct ReviewCard: View {
         let chosen = review.wrappedValue.project
         let titles = known.map(\.text) + (chosen == nil ? [localized("Select project")] : []) + [localized("New Project…")]
         return ValueRow(title: localized("Project")) {
-            if let chosen { ProjectPlate(name: chosen.text) }
-            PopUp(label: localized("Project"), titles: titles, selected: chosen.flatMap(known.firstIndex) ?? known.count) {
+            PopUp(
+                label: localized("Project"), titles: titles, signs: known.map { Glyph.of(project: $0.text) },
+                selected: chosen.flatMap(known.firstIndex) ?? known.count
+            ) {
                 if known.indices.contains($0) {
                     review.wrappedValue.project = known[$0]
                 } else if $0 == titles.count - 1 {
                     createProject()
                 }
-            }.disabled(editor.busy)
+            }.disabled(editor.held)
         }
     }
 
@@ -197,15 +199,20 @@ struct ReviewMenu: View {
         return id
     }
 
+    private var keeps: Bool {
+        editor.session.lists.inbox.first { $0.expected.noteId == id }?.keepsPriority == true
+    }
+
     /// The task menu uses the same keys, so only one of the two menus may hold them.
     private func key(_ key: KeyEquivalent, _ modifiers: EventModifiers) -> KeyboardShortcut? {
         id == nil ? nil : KeyboardShortcut(key, modifiers: modifiers)
     }
 
-    private func item<Value: Equatable>(_ title: String, _ field: WritableKeyPath<Review, Value>, _ value: Value) -> some View {
+    private func item<Value: Equatable>(
+        _ title: String, _ field: WritableKeyPath<Review, Value>, _ value: Value, sign: NSImage? = nil
+    ) -> some View {
         let chosen = id.map { editor.inbox.review($0)[keyPath: field] == value } ?? false
         return Toggle(
-            title,
             isOn: Binding(
                 get: { chosen },
                 set: { _ in
@@ -213,7 +220,10 @@ struct ReviewMenu: View {
                     var review = editor.inbox.review(id)
                     review[keyPath: field] = value
                     editor.inbox.reviews[id] = review
-                }))
+                })
+        ) {
+            if let sign { Choice(title: title, sign: sign) } else { Text(verbatim: title) }
+        }
     }
 
     var body: some View {
@@ -222,14 +232,15 @@ struct ReviewMenu: View {
             item(localized("Note"), \.kind, .note)
             Divider()
             Menu("Project") {
-                ForEach(editor.projects.receivers, id: \.self) { item($0.text, \.project, $0) }
+                ForEach(editor.projects.receivers, id: \.self) { item($0.text, \.project, $0, sign: Glyph.of(project: $0.text)) }
                 Divider()
-                Button("New Project…") { if let id { editor.forms.proposeProject(for: id) } }.disabled(editor.busy)
+                Button("New Project…") { if let id { editor.forms.proposeProject(for: id) } }.disabled(editor.held)
             }
             Menu("Priority") {
-                item(localized("Unchanged"), \.priority, nil)
+                // Without a choice an entry keeps the priority that it has.
+                item(keeps ? localized("Unchanged") : localized("No Priority"), \.priority, nil)
                 ForEach(Priority.all, id: \.token) { priority in
-                    item(priority.token, \.priority, priority)
+                    item(priority.caption, \.priority, priority, sign: Glyph.of(priority))
                         .keyboardShortcut(key(KeyEquivalent(priority.token.last!), [.command, .control]))
                 }
             }.disabled(id.map { editor.inbox.review($0).kind == .note } ?? true)
@@ -237,7 +248,7 @@ struct ReviewMenu: View {
         }.disabled(id == nil)
         Button("Triage") { if let id { editor.inbox.triage(id) } }
             .disabled(
-                editor.busy || editor.writer.locked || id.map(editor.drafted.contains) == true || id.flatMap(editor.inbox.command) == nil)
+                editor.held || editor.writer.locked || id.map(editor.drafted.contains) == true || id.flatMap(editor.inbox.command) == nil)
         Button("Show in Files") { if let id { editor.navigator.reveal(id) } }
             .keyboardShortcut(key("j", [.command, .shift])).disabled(id == nil)
     }

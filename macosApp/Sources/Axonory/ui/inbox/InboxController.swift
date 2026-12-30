@@ -84,7 +84,7 @@ typealias InboxHeld = StoreHolder<any InboxIntent, InboxState, any InboxLabel>
                 path: failure?.problem?.path, present: unsent.present)
         }
     }
-    var canCapture: Bool { session.working && !writer.busy && !state.thought.blank }
+    var canCapture: Bool { session.working && !writer.capturing && !writer.slow && !state.thought.blank }
     /// The same text goes again under the same key, so it cannot become a duplicate.
     var repeating: Bool { state.thought.repeating }
 
@@ -130,13 +130,28 @@ typealias InboxHeld = StoreHolder<any InboxIntent, InboxState, any InboxLabel>
     /// The shared store has updated the thought state for the newly entered vault.
     func entered() { composed(composing) }
 
-    func capture() { held.send(InboxIntentCapture.shared) }
+    func capture() { writer.command("capture") { [held] in held?.send(InboxIntentCapture.shared) } }
     /// Files the thought and moves on to the next one.
-    func triage(_ id: String) { held.send(InboxIntentFile(id: id)) }
+    /// After a short step it must still be the same entry with the same fields.
+    func triage(_ id: String) {
+        let seen = command(for: id)
+        writer.command(
+            "triage", id,
+            fits: { [self] in
+                session.place == Place(route: .inbox, pick: .card(id)) && !writer.locked && seen != nil && command(for: id) == seen
+            }, { [held] in held?.send(InboxIntentFile(id: id)) })
+    }
 
     /// The notice about the entry that was filed last can also take the filing back.
     var canUndo: Bool { state.undoes(moved: session.state.moved) }
-    func undo() { held.send(InboxIntentUndo.shared) }
+    func undo() {
+        let filed = state.filed
+        writer.command(
+            "undo triage", fits: { [self] in canUndo && state.filed === filed && !writer.locked },
+            { [held] in
+                held?.send(InboxIntentUndo.shared)
+            })
+    }
 
     private func tell(_ label: any InboxLabel) {
         switch label {
@@ -152,7 +167,7 @@ typealias InboxHeld = StoreHolder<any InboxIntent, InboxState, any InboxLabel>
         case let filed as InboxLabelFiled: writer.announce(TextsKt.filedText(task: filed.task, project: filed.project, bare: false))
         case let back as InboxLabelReturned:
             let text = TextsKt.returnedText(name: back.name)
-            writer.message = back.name == nil ? "" : text
+            writer.succeed(back.name == nil ? "" : text)
             writer.announce(text)
         case let kept as InboxLabelUnreturned:
             writer.message = TextsKt.unreturnedText(refused: kept.refused, again: kept.again)

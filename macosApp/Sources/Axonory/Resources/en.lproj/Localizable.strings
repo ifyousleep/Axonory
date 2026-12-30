@@ -74,6 +74,8 @@
 "Priority" = "Priority";
 "Project" = "Project";
 "Open" = "Open";
+"Open Tasks" = "Open";
+"Blocked Tasks" = "Blocked";
 "Open It" = "Open";
 "Undo" = "Undo";
 "Return the entry to Inbox" = "Return the entry to Inbox";
@@ -86,7 +88,7 @@
 "Low" = "Low";
 "Description" = "Description";
 "Open Text" = "Open Text";
-"Open Source" = "Open Source";
+"Open Source" = "Open in Editor";
 "This description is too long to read here. The editor shows all of it." = "This description is too long to read here. The editor shows all of it.";
 "All tags" = "All tags";
 "Create Description" = "Create Description";
@@ -381,3 +383,7 @@
 "Add" = "Add";
 "Later" = "Later";
 "Could not lock this vault. Close it in other windows and try again." = "Could not lock this vault. Close it in other windows and try again.";
+
+"Command not carried out: what it was meant for has changed or is no longer open. Try again." = "Command not carried out: what it was meant for has changed or is no longer open. Try again.";
+"What you typed last stays with “%@” as unsaved text." = "What you typed last stays with “%@” as unsaved text.";
+"Not added, because the note has changed: “%@”" = "Not added, because the note has changed: “%@”";

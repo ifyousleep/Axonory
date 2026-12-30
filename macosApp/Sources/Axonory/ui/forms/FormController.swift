@@ -53,7 +53,7 @@ typealias FormHeld = StoreHolder<any FormIntent, FormState, any FormLabel>
         switch label {
         case is FormLabelCreated: writer.announce(localized("Created"))
         case let moving as FormLabelMoving: notes.marks[Exact(moving.to)] = notes.marks[Exact(moving.from)]
-        case is FormLabelWritten: writer.message = localized("Done")
+        case is FormLabelWritten: writer.succeed(localized("Done"))
         case is FormLabelUnread: writer.message = localized("Done. Could not refresh list; reload the vault.")
         case is FormLabelRefused: writer.announce(refused ?? "")
         case is FormLabelChanged:
@@ -67,21 +67,40 @@ typealias FormHeld = StoreHolder<any FormIntent, FormState, any FormLabel>
     }
 
     func propose(_ kind: Form.Kind, title: String = "", assign: String? = nil) {
-        held.send(FormIntentPropose(kind: kind.core, title: title, assign: assign, custom: nil, entry: nil))
+        open(FormIntentPropose(kind: kind.core, title: title, assign: assign, custom: nil, entry: nil))
     }
 
     /// A project for an entry of the Inbox, which stays open behind the sheet.
     func proposeProject(for entry: String) {
-        held.send(FormIntentPropose(kind: FormKindProject.shared, title: "", assign: nil, custom: nil, entry: entry))
+        open(FormIntentPropose(kind: FormKindProject.shared, title: "", assign: nil, custom: nil, entry: entry))
     }
 
-    func move() { held.send(FormIntentMove.shared) }
+    func move() {
+        let path = writer.doc?.id.path
+        writer.command(
+            "move", fits: { [writer] in writer.doc?.id.path == path && !writer.locked },
+            { [held] in
+                held?.send(FormIntentMove.shared)
+            })
+    }
+
+    /// A short step ends first. The form then stands above what the step has brought.
+    private func open(_ intent: any FormIntent) { writer.afterwards { [held] in held?.send(intent) } }
+
+    /// The answer to what was sent is still on its way, and a closed form would hide it.
+    func cancel() { if !sending { form = nil } }
+    /// The step that is running carries the answer of the form.
+    var sending: Bool { writer.busy && sent == writer.turn }
 
     /// Dropping a file on a folder opens the same form with the folder filled in.
     @discardableResult
     func move(_ path: Exact, to folder: Exact) -> Bool {
-        guard session.working, !writer.busy, form == nil, Exact(Paths.shared.parent(path: path.text)) != folder else { return false }
-        held.send(FormIntentCarry(file: path.text, folder: folder.text))
+        guard session.working, form == nil, Exact(Paths.shared.parent(path: path.text)) != folder else { return false }
+        writer.command(
+            "carry", path.text, folder.text, fits: { [self] in form == nil },
+            { [held] in
+                held?.send(FormIntentCarry(file: path.text, folder: folder.text))
+            })
         return true
     }
 
@@ -105,7 +124,23 @@ typealias FormHeld = StoreHolder<any FormIntent, FormState, any FormLabel>
     }
 
     func ready(_ form: Form) -> Bool { filling(form).ready }
-    func submit(_ form: Form) { held.send(FormIntentSubmit(form: form.core)) }
+
+    /// The step that carries the last answer.
+    @ObservationIgnored private var sent = 0
+    /// During a short step of something else the answer waits. The same answer is not sent twice.
+    func submit(_ form: Form) {
+        guard writer.busy else {
+            held.send(FormIntentSubmit(form: form.core))
+            if writer.busy { sent = writer.turn }
+            return
+        }
+        guard !sending else { return }
+        writer.afterwards(.question) { [weak self] in
+            if let self, let now = self.form, now.id == form.id { self.submit(now) }
+        }
+    }
     /// Opens what an unconfirmed attempt has made after all.
-    func open(_ note: KnowledgeNote) { held.send(FormIntentOpen(note: note)) }
+    func open(_ note: KnowledgeNote) {
+        writer.command("made", note.version.noteId) { [held] in held?.send(FormIntentOpen(note: note)) }
+    }
 }

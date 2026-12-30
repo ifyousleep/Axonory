@@ -124,7 +124,7 @@ import VaultCore
     precondition(question.link != nil && question.open && question.drafts == 1 && question.contents == nil)
     editor.vaults.remove(question)
     rest(editor)
-    precondition(editor.session.store == nil && editor.session.vault == nil && editor.vaults.ids == others && editor.writer.parted)
+    precondition(editor.session.store == nil && editor.session.vault == nil && editor.vaults.ids == others && editor.writer.succeeded)
     precondition(try! disk.subpathsOfDirectory(atPath: bed.path).sorted() == all)
     editor = start()
     precondition(editor.session.store == nil && editor.vaults.ids == others)

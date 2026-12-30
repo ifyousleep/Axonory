@@ -55,16 +55,18 @@ struct BacklogControls: View {
             Toggle("All statuses", isOn: Binding(get: { selected == nil }, set: { _ in settings.select(status: nil) }))
             Divider()
             ForEach(TaskStatus.all, id: \.token) { value in
-                Toggle(value.caption, isOn: Binding(get: { selected == value }, set: { _ in settings.select(status: value) }))
+                Toggle(isOn: Binding(get: { selected == value }, set: { _ in settings.select(status: value) })) {
+                    Choice(title: value.filter, sign: Glyph.of(value))
+                }
             }
         } label: {
-            Text(selected?.caption ?? localized("Status"))
+            Text(selected?.filter ?? localized("Status"))
         }
-        .accessibilityLabel("Status").accessibilityValue(selected?.caption ?? localized("All statuses"))
+        .accessibilityLabel("Status").accessibilityValue(selected?.filter ?? localized("All statuses"))
     }
 
     private func title(_ choice: PriorityFilter) -> String {
-        if let level = choice.level { return level.token + " · " + level.caption }
+        if let level = choice.level { return level.caption }
         return choice == .all ? localized("All priorities") : localized("No Priority")
     }
 
@@ -73,7 +75,9 @@ struct BacklogControls: View {
         let choices: [PriorityFilter] = [.all, .urgent, .high, .medium, .low, .none]
         return Menu {
             ForEach(choices, id: \.self) { value in
-                Toggle(title(value), isOn: Binding(get: { selected == value }, set: { _ in settings.select(priority: value) }))
+                Toggle(isOn: Binding(get: { selected == value }, set: { _ in settings.select(priority: value) })) {
+                    if value == .all { Text(verbatim: title(value)) } else { Choice(title: title(value), sign: Glyph.of(value.level)) }
+                }
             }
         } label: {
             Text(selected == .all ? localized("Priority") : selected.level?.token ?? localized("No Priority"))
@@ -102,6 +106,6 @@ struct BacklogControls: View {
                 }
             }
         }
-        .controlSize(.small).font(.callout).padding(.horizontal, Space.l).padding(.bottom, Space.s)
+        .controlSize(.small).role(.caption).padding(.horizontal, Space.l).padding(.bottom, Space.s)
     }
 }

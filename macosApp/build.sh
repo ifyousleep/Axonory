@@ -17,6 +17,8 @@ if [[ -f macosApp/Sources/Axonory/Resources/en.lproj/Localizable.strings ]]; the
 if [[ -f macosApp/Sources/Axonory/Resources/ru.lproj/Localizable.strings ]]; then cp macosApp/Sources/Axonory/Resources/ru.lproj/Localizable.strings "$app/Contents/Resources/ru.lproj/"; fi
 cp macosApp/Info.plist "$app/Contents/"
 cp macosApp/icon/Axonory.icns "$app/Contents/Resources/"
+# Both apps name things in the same letters, so there is one file of them.
+cp android/designsystem/src/main/res/font/heading.ttf android/designsystem/src/main/assets/licenses/RobotoFlex-OFL.txt "$app/Contents/Resources/"
 core=shared
 compile() {
     local fw_kind

@@ -261,7 +261,14 @@ private struct PageWriter {
     /// The same few pictures stand behind every link and in front of every check.
     private var pictures = [String: NSTextAttachment]()
 
-    init(size: Double, details: Details) { (self.size, self.details) = (size, details) }
+    private let source: NSString
+    private let blank: Double
+
+    init(size: Double, details: Details) {
+        (self.size, self.details) = (size, details)
+        source = details.text as NSString
+        blank = LiveLayout.blank(.systemFont(ofSize: size))
+    }
 
     private mutating func pin(_ shown: Int, _ source: Int) {
         if let last = shownPoints.last, last == shown {
@@ -275,13 +282,22 @@ private struct PageWriter {
         sourcePoints.append(source)
     }
 
-    private static let items: [MarkdownKind] = [.bullet, .number, .check]
+    private static let framed: [MarkdownKind] = [.quote, .code, .rule]
 
-    private func gap(before kind: MarkdownKind) -> Double {
+    /// The same room as the empty lines have in the editor, so the text stays in its place when the two change.
+    private func gap(before block: MarkdownBlock) -> Double {
         guard let previous else { return 0 }
-        if kind == .heading { return Space.xl }
-        if previous == .heading { return Space.xs }
-        return Self.items.contains(previous) && Self.items.contains(kind) ? Space.xs : Space.m
+        var lines = 0
+        var line = source.lineRange(for: NSRange(location: min(Int(block.start), source.length), length: 0)).location
+        while line > 0 {
+            let above = source.lineRange(for: NSRange(location: line - 1, length: 0))
+            guard source.substring(with: above).allSatisfy(\.isWhitespace) else { break }
+            lines += 1
+            line = above.location
+        }
+        if lines > 0 { return Double(lines) * blank }
+        // Without an empty line between them only the frames of quotes and code need some room.
+        return Self.framed.contains(block.kind) || Self.framed.contains(previous) ? Space.m : 0
     }
 
     private func font(_ block: MarkdownBlock) -> NSFont {
@@ -294,9 +310,9 @@ private struct PageWriter {
         pin(start, Int(block.start))
         let style = NSMutableParagraphStyle()
         style.lineSpacing = block.kind == .code ? 3 : 6
-        style.paragraphSpacingBefore = gap(before: block.kind)
+        style.paragraphSpacingBefore = gap(before: block)
         let base = font(block)
-        let color: NSColor = block.kind == .quote || block.done ? .secondaryLabelColor : .labelColor
+        let color: NSColor = block.kind == .quote || block.done ? .secondaryLabelColor : .textColor
         let plain: [NSAttributedString.Key: Any] = [.font: base, .foregroundColor: color]
         switch block.kind {
         case .bullet: item("•", "- ", block, style, plain)

@@ -30,7 +30,10 @@ final class Editor {
         vaults.select(.restore)
     }
 
+    /// A step is running, and another one would be dropped.
     var busy: Bool { writer.busy }
+    /// The controls show that they have to wait.
+    var held: Bool { writer.slow }
 
     /// The window is gone. What it still writes comes to its end, but nobody is told about it.
     func close() {

@@ -108,20 +108,21 @@ struct NoteView: View {
 
     /// A view on its way out is updated once more and must not take the text of the next note.
     private func text(_ session: Int, _ path: Exact) -> some View {
-        let text = editor.writer.draft
+        let text = editor.writer.shown
         return PlainText(
             text: Binding(
-                get: { session == editor.notes.opened ? editor.writer.draft : text }, set: { editor.notes.edit($0, session: session) }),
+                get: { session == editor.notes.opened ? editor.writer.shown : text }, set: { editor.notes.follow($0, session: session) }),
             label: framed && !doc.source ? localized("Description") : localized("Note text"),
-            editable: editor.writer.idle,
+            editable: editor.writer.open,
             page: place(session, path, doc.source ? size - 2 : size, source: doc.source), session: session, kept: editor.notes.kept,
-            accepts: { editor.writer.idle && session == editor.notes.opened }
+            accepts: { editor.writer.open && !editor.writer.leaving && session == editor.notes.opened },
+            reverts: { !editor.writer.leaving }
         ) {
             editor.navigator.focus(.list)
         }
         .focused(column, equals: .detail)
         .overlay(alignment: .topLeading) {
-            if editor.writer.draft.isEmpty {
+            if editor.writer.shown.isEmpty {
                 Text("Start writing").font(.system(size: size)).foregroundStyle(.tertiary)
                     .padding(.leading, Space.xl).padding(.top, 18).allowsHitTesting(false).accessibilityHidden(true)
             }
@@ -138,7 +139,7 @@ struct NoteView: View {
         let folder = doc.id.folder.isEmpty ? "" : doc.id.folder.replacingOccurrences(of: "/", with: " › ") + " › "
         return HStack(spacing: Space.m) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: editor.writer.header?.displayTitle ?? TextsKt.fileTitle(name: doc.id.name)).role(.section)
+                Text(verbatim: editor.writer.header?.displayTitle ?? TextsKt.fileTitle(name: doc.id.name)).role(.name)
                     .lineLimit(1).textSelection(.enabled).accessibilityAddTraits(.isHeader)
                 Text(verbatim: folder + doc.id.name).foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.head).textSelection(.enabled).help(doc.id.path)
@@ -147,7 +148,7 @@ struct NoteView: View {
             Spacer(minLength: 0)
             NoteState(writer: editor.writer, doc: doc)
         }
-        .font(.callout).padding(.horizontal, Space.xl).padding(.vertical, Space.s)
+        .role(.caption).padding(.horizontal, Space.xl).padding(.vertical, Space.s)
     }
 
     // MARK: Properties
@@ -217,7 +218,11 @@ struct NoteView: View {
         let titles = known.map(\.text) + (missing ? [note.project ?? localized("No Project")] : []) + [localized("New Project…")]
         return HStack(spacing: Space.s) {
             Text("Project").foregroundStyle(.secondary).accessibilityHidden(true)
-            PopUp(label: localized("Project"), titles: titles, selected: current.flatMap(known.firstIndex) ?? known.count) {
+            PopUp(
+                label: localized("Project"), titles: titles,
+                signs: known.map { Glyph.of(project: $0.text) } + (missing ? [note.project.map { Glyph.of(project: $0) }] : []),
+                selected: current.flatMap(known.firstIndex) ?? known.count
+            ) {
                 if known.indices.contains($0) {
                     editor.projects.assign(note.version.noteId, to: known[$0])
                 } else if $0 == titles.count - 1 {
@@ -244,13 +249,13 @@ struct NoteView: View {
                 }.accessibilityElement(children: .combine)
             }
         }
-        .font(.callout).padding(.leading, Space.l)
+        .role(.caption).padding(.leading, Space.l)
     }
 
     private func strip(@ViewBuilder _ content: () -> some View, @ViewBuilder below: () -> some View = { EmptyView() }) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: Space.s) {
-                HStack(spacing: Space.m) { content() }.font(.callout).frame(minHeight: 20)
+                HStack(spacing: Space.m) { content() }.role(.caption).frame(minHeight: 20)
                 below()
             }.padding(.horizontal, Space.xl).padding(.vertical, Space.s)
             Divider()
@@ -307,7 +312,7 @@ struct NoteView: View {
                 }
             }
         }
-        .disabled(editor.busy).frame(maxWidth: PlainText.Field.width).padding(.horizontal, Space.xl).padding(.top, Space.m)
+        .disabled(editor.held).frame(maxWidth: PlainText.Field.width).padding(.horizontal, Space.xl).padding(.top, Space.m)
     }
 
     /// The last attempt to settle the trouble may have failed too.

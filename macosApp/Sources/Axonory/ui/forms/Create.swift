@@ -84,15 +84,15 @@ struct CreateSheet: View {
             }
             HStack {
                 Spacer()
-                Button("Cancel", role: .cancel) { editor.forms.form = nil }.keyboardShortcut(.cancelAction)
+                Button("Cancel", role: .cancel, action: editor.forms.cancel).keyboardShortcut(.cancelAction)
                 Button(form.isMove ? localized("Apply") : localized("Create"), action: submit)
                     .keyboardShortcut(.defaultAction).disabled(!editor.forms.ready(form))
             }
         }
         .padding(Space.l).frame(width: 420)
-        .disabled(editor.busy)  // the answer belongs to what was sent
-        .interactiveDismissDisabled(editor.busy)
-        .onChange(of: editor.busy) { if !editor.busy { typing = true } }
+        .disabled(editor.held)  // the answer belongs to what was sent
+        .interactiveDismissDisabled(editor.forms.sending)
+        .onChange(of: editor.held) { if !editor.held { typing = true } }
         .onAppear { typing = true }
     }
 
@@ -104,6 +104,7 @@ struct CreateSheet: View {
                 label: localized("Project"),
                 titles: names.map(\.text)
                     + (!form.task ? [localized("No Project")] : form.project == nil ? [localized("Select project")] : []),
+                signs: names.map { Glyph.of(project: $0.text) },
                 selected: form.project.map { names.firstIndex(of: $0) } ?? names.count
             ) {
                 if names.indices.contains($0) {
