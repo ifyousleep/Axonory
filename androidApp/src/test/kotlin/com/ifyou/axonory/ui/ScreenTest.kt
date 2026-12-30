@@ -96,13 +96,16 @@ import com.ifyou.axonory.files.Vaults
 import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.files.open
 import com.ifyou.axonory.forms.FormKind
+import com.ifyou.axonory.knowledge.TaskStatus
 import com.ifyou.axonory.storage.WorkingVault
 import com.ifyou.axonory.ui.notes.MarkdownHighlighter
 import com.ifyou.axonory.ui.notes.Phase
 import com.ifyou.axonory.ui.vault.AREA_BAR_TAG
 import com.ifyou.axonory.vault.Status
+import com.ifyou.axonory.views.BoardController
 import com.ifyou.axonory.window.Area
 import com.ifyou.axonory.window.WindowIntent
+import com.ifyou.axonory.workflow.ChangeStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -418,6 +421,35 @@ class ScreenTest {
         settle()
         assertFalse("status: done" in file.readText())
         assertTrue("Theirs" in file.readText())
+        assertTrue(pulses.isEmpty())
+    }
+
+    @Test fun everyClosedTaskIsFelt() {
+        fill(5)
+        val rows = openTasks().take(3)
+        pulses.clear()
+        for (title in rows) {
+            button("Close task: $title").performClick()
+            rule.waitForIdle()
+        }
+        // All of them are written before the next frame.
+        settle()
+        assertTrue(openTasks().none { it in rows })
+        assertEquals(rows.map { HapticFeedbackType.Confirm }, pulses)
+    }
+
+    /** The task is done, but not by this attempt. */
+    @OptIn(com.ifyou.axonory.workflow.RunsCommands::class)
+    @Test
+    fun taskClosedElsewhereIsNotFelt() {
+        openProject()
+        val note = editor.session.board!!.openTasks.first { it.note.title == "Plant cedar" }.note
+        val vault = (editor.session.storage as WorkingBrowser).store
+        assertTrue(BoardController(vault).show("Forest", ChangeStatus(note.version, TaskStatus.DONE)).confirmed)
+        pulses.clear()
+        button("Close task: Plant cedar").performClick()
+        settle()
+        assertEquals(TaskStatus.DONE, editor.session.board!!.note(note.version.noteId)?.status)
         assertTrue(pulses.isEmpty())
     }
 

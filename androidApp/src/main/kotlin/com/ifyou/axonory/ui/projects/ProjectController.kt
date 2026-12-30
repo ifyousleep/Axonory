@@ -55,10 +55,17 @@ internal class ProjectController(private val session: Session) {
         val writer = session.writer
         when (label) {
             is CardLabel.Assigned -> writer.message = assignedText(label.project)
+
             CardLabel.Unassigned -> writer.message = NOT_ASSIGNED
+
             is CardLabel.Read -> writer.message = if (label.result.pending) STILL_READING else label.result.message
+
             CardLabel.Changed -> writer.message = session.strings.fileChangedReopen
-            CardLabel.Saved, is CardLabel.Unsaved -> Unit // the window has told it
+
+            // The window has told it in words.
+            is CardLabel.Saved -> if (label.closed) session.feel()
+
+            is CardLabel.Unsaved -> Unit
         }
     }
 }

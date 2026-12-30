@@ -21,6 +21,8 @@ import com.ifyou.axonory.window.WindowStore
 import com.ifyou.axonory.window.area
 import com.ifyou.axonory.workflow.AssignProject
 import com.ifyou.axonory.workflow.Triage
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 
 internal fun joined(vararg parts: String) = parts.filter { it.isNotBlank() }.joinToString("\n")
 
@@ -29,6 +31,15 @@ internal fun joined(vararg parts: String) = parts.filter { it.isNotBlank() }.joi
 internal class Session(val writer: Writer) {
     val strings: AppStringResolver get() = writer.strings
     val desk = WindowDesk(writer)
+
+    /** One event for every confirmed step that the hand should feel. Events and not a state, so that two steps
+     * within one frame stay two, and nobody else's change passes for one's own. */
+    private val feeling = MutableSharedFlow<Unit>(extraBufferCapacity = 64)
+    val felt = feeling.asSharedFlow()
+    fun feel() {
+        feeling.tryEmit(Unit)
+    }
+
     val window = WindowStore(desk, columns = false, pages = true)
     private val held = StoreHolder(window) { tell(it) }
 
