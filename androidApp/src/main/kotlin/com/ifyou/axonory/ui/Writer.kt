@@ -42,7 +42,7 @@ private inline fun <T> attempt(work: () -> T): Result<T> = try {
 internal typealias Idling = () -> (go: () -> Boolean) -> (() -> Unit)?
 
 /** What a system picker has asked for while the writer was busy. The order is that of their start. */
-internal enum class Request { IMPORT, FOLDER, EXPORT }
+internal enum class Request { IMPORT, FOLDER, EXPORT, BACKUP }
 
 /** The single writer of the window together with the text it must not lose.
  * Every operation runs on one worker, and the draft of the open note is written before it.
@@ -130,6 +130,10 @@ internal class Writer(
     }
 
     /** A barrier for ownership changes. Survives cancellation of the window. */
+    fun archive(io: CoroutineDispatcher, work: suspend () -> Unit) = workerScope.launch(io) { work() }
+
+    val dispatcher get() = workerDispatcher
+
     fun afterWrites(work: () -> Unit) {
         workerScope.launch(workerDispatcher) { work() }
     }

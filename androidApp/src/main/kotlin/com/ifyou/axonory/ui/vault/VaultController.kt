@@ -3,18 +3,25 @@ package com.ifyou.axonory.ui.vault
 import android.net.Uri
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextRange
+import com.ifyou.axonory.R
+import com.ifyou.axonory.files.BackupJob
 import com.ifyou.axonory.files.FolderLink
 import com.ifyou.axonory.files.Source
 import com.ifyou.axonory.files.VaultLoss
 import com.ifyou.axonory.files.Vaults
 import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.files.checked
+import com.ifyou.axonory.presentation.BackupIntent
+import com.ifyou.axonory.presentation.BackupPhase
+import com.ifyou.axonory.presentation.BackupStore
 import com.ifyou.axonory.texts.summary
 import com.ifyou.axonory.ui.Request
 import com.ifyou.axonory.ui.Session
+import com.ifyou.axonory.ui.StoreHolder
 import com.ifyou.axonory.ui.WindowSnapshot
 import com.ifyou.axonory.ui.joined
 import com.ifyou.axonory.ui.notes.Mark
@@ -37,6 +44,74 @@ internal class VaultController(
 ) {
     private val writer = session.writer
     val busy get() = writer.busy
+    private var result by mutableIntStateOf(0)
+    var detail by mutableStateOf("")
+        private set
+    private var job: BackupJob? = null
+    private var closed = false
+    private val backup = StoreHolder(BackupStore()) { job?.destination(null) }
+    val progressing get() = backup.state.running
+    val dialog get() = when (backup.state.phase) {
+        BackupPhase.CLOSED -> 0
+        BackupPhase.CREATE -> R.string.backup_create
+        BackupPhase.RESTORE -> R.string.backup_restore
+        BackupPhase.READING -> R.string.backup_reading
+        BackupPhase.PACKING -> R.string.backup_packing
+        BackupPhase.PUBLISHING -> R.string.backup_publishing
+        BackupPhase.CHECKING -> R.string.backup_checking
+        BackupPhase.PARENT -> R.string.backup_parent
+        BackupPhase.RESTORING -> R.string.backup_restoring
+        BackupPhase.FINISHED -> result
+    }
+    var option: Boolean
+        get() = if (backup.state.source == null) backup.state.fork else backup.state.drafts
+        set(value) = backup.send(BackupIntent.Select(value))
+
+    fun configure(create: Boolean) {
+        if (busy || job != null) return
+        detail = ""
+        backup.send(if (create) BackupIntent.Create(session.own?.identity ?: return) else BackupIntent.Restore)
+    }
+
+    private fun finish(message: Int) {
+        result = message
+        job = null
+        if (!closed) backup.send(BackupIntent.Finish)
+    }
+
+    fun dismiss() = backup.send(BackupIntent.Dismiss)
+
+    fun parent(tree: Uri?) {
+        job?.destination(tree)
+    }
+
+    fun picked(uri: Uri?) {
+        if (uri == null) return dismiss()
+        if (dialog != R.string.backup_create && dialog != R.string.backup_restore) return
+        if (writer.busy) return writer.later(Request.BACKUP) { picked(uri) }
+        val id = backup.state.source
+        val choice = option
+        backup.send(BackupIntent.Start)
+        if (id != null && id != session.own?.identity) return finish(R.string.backup_identity)
+        val task = BackupJob(device, writer.dispatcher) { status ->
+            writer.show { if (!closed && job != null) backup.send(BackupIntent.Progress(status)) }
+        }
+        job = task
+        writer.perform(session.strings.writeFailed, { Unit }, failed = { finish(R.string.backup_write_failed) }) {
+            if (closed) return@perform
+            writer.archive(device.archives.dispatcher) {
+                val result = task.run(uri, id, choice)
+                writer.show {
+                    result.known?.let {
+                        names = it.names
+                        links = it.links
+                    }
+                    detail = result.detail
+                    finish(result.message)
+                }
+            }
+        }
+    }
 
     /** Private vaults by UUID. */
     var names by mutableStateOf(emptyMap<String, String>())
@@ -212,7 +287,12 @@ internal class VaultController(
         }
     }
 
-    fun close() = writer.afterWrites(device.owner::close)
+    fun close() {
+        closed = true
+        backup.close()
+        job?.destination(null)
+        writer.afterWrites(device.owner::close)
+    }
 
     private fun leave() {
         session.send(WindowIntent.Leave)

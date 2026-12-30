@@ -13,6 +13,11 @@ private const val SPARE = ".spare$DRAFT"
 /** Files of a vault by the rows of its registry. No filesystem paths supplied by the editor reach private I/O. */
 internal class RowFiles(private val files: WorkingFiles) : WorkingFiles by files {
     internal var retired = false
+    fun strict(name: String): String? = if (VaultFolder.previous(name) && files is BackupReads) {
+        files.strict(name).text
+    } else {
+        get(name)
+    }
     override fun mkdir(path: String) = if (retired) Status.ACCESS else files.mkdir(path)
 
     // Asked for every row, and the platform answers across a bridge.

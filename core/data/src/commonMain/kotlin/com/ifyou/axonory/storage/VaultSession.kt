@@ -71,6 +71,8 @@ class VaultSession(private val locks: VaultLocks) {
 
     fun owns(id: String): Boolean = "id/$id" in active
     fun contents() = current?.contents()
+    fun snapshot(id: String, drafts: Boolean, spool: BackupBuffer): VaultSnapshot? =
+        current?.takeIf { pending.isEmpty() && owns(id) }?.snapshot(drafts, spool)
 
     /** No candidate means the window left for the demo or removed its vault. */
     fun accept() {

@@ -60,8 +60,19 @@ internal fun SettingsSheet(editor: Editor, actions: VaultActions, appearance: Ap
                 stringResource(R.string.vault_export_desc),
                 then(actions.export),
             ),
+            Choice(R.drawable.up, stringResource(R.string.backup_create), "AXB1 · ZIP", then { editor.vaults.configure(true) }),
         )
     }.orEmpty()
+    val restore = listOf(
+        Choice(
+            R.drawable.down,
+            stringResource(R.string.backup_restore),
+            stringResource(R.string.backup_destination),
+            then {
+                editor.vaults.configure(false)
+            },
+        ),
+    )
     val extras = listOf(
         Choice(
             R.drawable.file,
@@ -88,6 +99,7 @@ internal fun SettingsSheet(editor: Editor, actions: VaultActions, appearance: Ap
             item(key = "/vault", contentType = "heading") { Heading(working.label) }
             choices("tools", vaultTools)
         }
+        choices("restore", restore)
         if (appearance != null) {
             item(key = "/appearance-heading", contentType = "heading") { Heading(stringResource(R.string.appearance_heading)) }
             item(key = "/appearance", contentType = "section") { AppearanceSection(appearance) }

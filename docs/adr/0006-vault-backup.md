@@ -6,14 +6,7 @@ Accepted on 2026-12-29. Checksums of ZIP, empty targets and the link of a draft 
 
 Markdown files with YAML properties are the only source of truth for what a person has written. The identity of a vault and its notes, revisions, previous versions and the trash are not in these files. They are lost when only the Markdown is copied, and **Save copy to folder** does exactly that: `Transfer.exportTo` writes the live notes and attachments, and nothing else.
 
-This record says what a vault consists of, how its format may change after the first release, what a backup holds and how it becomes a vault again. The core of the check and the restoration works and is tested on invented vaults. No app can make or restore a backup yet.
-
-| Part | Works now | Agreed, not built |
-| --- | --- | --- |
-| Backup format `AXB1` | The reader in `:core:data`, a writer for tests in `:core:contract` | A writer for a vault that is in use |
-| Check | The whole backup, before anything is written | Progress and cancellation |
-| Restoration | Into new files behind `WorkingFiles`, as the same vault or as a fork | Making and publishing the new files on both platforms, UI |
-| Vault format `SBV3` | Unchanged | Rules for the next version (section 2) |
+This record says what a vault consists of, how its format may change after the first release, what a backup holds and how it becomes a vault again. Android uses the common reader, writer and restore logic. macOS still needs the native scratch files, presentation and publication steps in section 7. Both formats remain unchanged.
 
 ## 1. What a vault consists of
 
@@ -116,7 +109,7 @@ At most one file is in memory. The ports take a file as one text, so an attachme
 
 The target has its ID before the restoration, and the caller says what it expects. If the two do not agree, nothing is written (`WRONG_IDENTITY`).
 
-- `ORIGINAL`: the ID of the backup. This is the lost vault again. Drafts belong to a vault ID on a device, so two connected folders with one ID would share them. Both apps already refuse to connect a second one. The next stage has to ask this before a restoration, too. Drafts of a folder that was removed from the list wait on the device under the same ID and stop a restoration with `NOT_EMPTY`. The user has to decide about them.
+- `ORIGINAL`: the ID of the backup. This is the lost vault again. Drafts belong to a vault ID on a device, so two connected folders with one ID would share them. Both apps already refuse to connect a second one. Android also checks before restoration. Drafts of a folder that was removed from the list wait on the device under the same ID and stop a restoration with `NOT_EMPTY`. The user has to decide about them.
 - `FORK`: any other ID. The notes keep their IDs and revisions, as in a copy of a private vault to a folder, and also their previous versions, drafts and the trash. The vault is another one for drafts and for a future server.
 
 Synchronization (see [SYNC_DESIGN](../SYNC_DESIGN.md)) will meet an `ORIGINAL` that is older than what the server knows. A backup carries no cursor, so such a vault starts with a full reconciliation. It must not take a lower state for a deletion.
@@ -138,23 +131,28 @@ The contract `BackupContract` in `:core:contract` restores a vault whose registr
 
 `macosApp/Tests/Files/main.swift` runs the contract on the Swift adapters. It needs Apple Silicon and runs in the `mac` job of CI.
 
-## 7. What is still needed
+## 7. Backups of an open vault
 
-**Making a backup** needs the single owner of the writes (task 14) and does not exist outside of tests. That owner has to:
+Android checkpoints the editor with the existing Writer. Only the active VaultSession may start a snapshot. Each advance runs on the same worker and yields after one input. Ledger settles pending work. Two passes compare the SHA-256 of every included payload, including attachments and previous versions. A fresh ledger checks the rows again. A changed input restarts the entire capture, at most three attempts in all. A stable external Markdown edit without a draft becomes a revision. The Writer checks for a draft again immediately before advancing each affected row, even when drafts are excluded. The normal check decides whether a draft and an external edit belong together. This detects changes between observations. There is no filesystem snapshot or lock on unrelated editors.
 
-1. Checkpoint the open editor and stop other writes in its queue. `Ledger.current()` settles a waiting intent. Edits from outside are taken over by a scan.
-2. Read the rows, then every file once, and compare its hash with the row. In a folder other programs go on writing: if a file differs, that note is settled and read again, a few times at most. Then the backup is refused, with the path. It never mixes two states of one note.
-3. Compare the registry again at the end and write the archive to a new file beside its target. Run `Backup.check` on that file and only then give it its name.
+FrozenBackup holds offsets into private scratch storage and has no access to the vault. On another dispatcher it writes a new stored ZIP and calls Backup.check. Android unlinks the scratch files on opening them. Publication uses a newly created document in a primary-storage tree, compares the bytes read back, then requests a new UUID-based name. The provider can leave a .partial file after a stop. A failed stage comparison reports the actual temporary name. After rename Android opens the returned URI and compares the entire published document, including its length, before reporting success. A backup can always be checked again without importing it into an existing vault.
 
-A long backup must not hold the queue for minutes. Whether it copies first or repeats changed notes at the end is decided there.
+Restoration checks a private copy of the input. The original is opened only for reading. The platform reserves the new identity and physical root, checks the catalog and private drafts, and estimates space for the data, registry and allocation overhead. Free space can change. A refused write stops the operation. The active vault stays selected.
 
-**Restoring in an app** needs a staging place that the list of vaults does not show, the check of free space against `Backup.bytes`, publication by renaming, and the removal of what a crash has left. `File.renameTo` and `renameatx_np` publish a directory in one step. A document provider of Android promises no such thing for folders. There the missing registry is the only protection, and the folder is connected after it exists.
+Private staging lives outside Working and moves into it only after the registry is complete. On primary SAF storage a new child gets its registry last, without renaming the directory. Drafts remain private. A private marker records the exact child before the index write. If publication stops after that write, open that child to finish connecting its drafts. An incomplete child without a registry cannot be connected. Inspect it before manual removal, since another app could have added files. Startup reclaims unmarked private stages under reservation. When retrying ORIGINAL under the same parent, the app reclaims only its private stage if neither an index nor a recoverable index stage exists. A complete or uncertain index blocks reuse of the ID. A fork remains possible.
 
-**Blockers and open questions:**
+### Next steps on Apple Silicon
+
+1. Bridge BackupBuffer to two exclusively created, unlinked seekable files with 64-bit offsets. Implement BackupReads for strict previous-slot reads if the ordinary reader replaces malformed UTF-8.
+2. Flush native editor and thought input. On the existing Writer queue checkpoint and call VaultSession.snapshot. Requeue advance until a result or cancellation. Hand only FrozenBackup and scratch handles to a background task. Publish a checked archive with an exclusive move chosen through NSSavePanel.
+3. Use NSOpenPanel and security-scoped access for the source and new parent. Run Backup.check, choose targetIdentity, reserve the UUID and physical root and call preflight against the connected catalog, drafts and available capacity. Keep the reservation through restoreChecked, exclusive publication and bookmark persistence. Recover or remove only owned staging directories on restart.
+4. Exercise both identities, cancellation, quota loss, stale drafts and close/switch with synthetic data. Run ./scripts/check.sh mac, review Android screenshot comparisons on the recording host and capture the macOS UI on Apple Silicon.
+
+**Remaining limits:**
 
 - **Attachments over 4 MiB** cannot be restored: `WorkingFiles.put` takes one Base64 text, and the adapters refuse more. A folder may hold such a file, because other programs can enlarge a registered attachment. A backup of such a vault has to be refused by name until the ports can stream. This is a change of the storage contract and of the hash in the row ([ADR 0005](0005-knowledge-contracts.md), section 7), so it is not worked around here.
 - **A conflict whose draft is older than its row** (section 5) stops a backup with drafts. The UI has to name the note and offer to settle the conflict.
-- **A registered file that is gone** has a row and no text. `AXB1` refuses it (`MISSING`), because it looks the same as a damaged backup. Before backups are offered, the user has to accept the deletion, or the format needs a mark for it.
+- **A registered file that is gone** has a row and no text. `AXB1` refuses it (`MISSING`), because it looks the same as a damaged backup. Repair the missing file before trying again.
 - **Files that the registry does not know** in a folder, such as pictures added with Obsidian and its settings, are not in a backup. The UI has to say this and offer to register Markdown files first (`Discovery`).
 - **The owner of a private vault with twins** (`é.md` in two spellings) from an early version has to rename one of them before a backup.
 

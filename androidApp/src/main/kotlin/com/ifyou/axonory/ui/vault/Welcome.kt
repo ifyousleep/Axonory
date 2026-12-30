@@ -123,6 +123,9 @@ internal fun Welcome(
                     }
                 }
             }
+            item(key = "/restore") {
+                FilledTonalButton(actions.restore, Modifier.fillMaxWidth()) { Text(stringResource(R.string.backup_restore)) }
+            }
             if (links.isNotEmpty() || names.isNotEmpty()) {
                 item(key = "/existing", contentType = "heading") {
                     Caption(stringResource(R.string.welcome_existing_heading), Modifier.padding(top = Space.s))
@@ -151,6 +154,7 @@ internal class WelcomeActions(
     val create: () -> Unit = {},
     val openFolder: () -> Unit = {},
     val sample: () -> Unit = {},
+    val restore: () -> Unit = {},
     val open: (id: String) -> Unit = {},
     val remove: (id: String) -> Unit = {},
 )
