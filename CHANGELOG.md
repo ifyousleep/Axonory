@@ -41,6 +41,7 @@
 - Shared the editor's draft targeting and conflict decisions across Android and macOS.
 - Added domain classification for Markdown notes and normalized project lookup keys. The vault format stays unchanged.
 - Replaced `TaskRow.label` with `TaskRow.note` and moved `NoteKind` from `workflow` to `knowledge`.
+- The core can check a backup of a vault and restore it into new files, as the same vault or as a fork, with identifiers, revisions, previous versions, the trash, attachments and drafts. Neither app makes or restores backups yet. The format of a vault stays unchanged.
 - Split Android file adapters and theming into libraries and added SwiftPM navigation tests.
 - Added JVM coverage reports, domain ABI checks and generated frontmatter regression cases.
 - Required platform checks before release packaging and added SHA-256 checksums.

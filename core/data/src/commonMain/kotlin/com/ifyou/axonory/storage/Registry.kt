@@ -101,6 +101,36 @@ internal class Index(val entries: List<Entry>, val pending: Entry? = null) {
     }
 }
 
+/** What the first file of a registry says. A backup holds the same text. */
+internal class SealedIndex(val title: String, val number: Int, val digest: String, val rows: Map<String, Entry>)
+
+internal fun registryTitle(kind: String, identity: String) = "$FORMAT\t$kind\t$identity"
+
+internal fun sealed(body: String, digest: (String) -> String) = digest(body) + "\n" + body
+internal fun opened(text: String, digest: (String) -> String) =
+    text.substringAfter('\n').also { require(text.substringBefore('\n') == digest(it)) }
+
+internal fun encodeIndex(title: String, number: Int, rows: List<Entry>, digest: (String) -> String) = sealed(
+    buildString {
+        append(title).append('\t').append(number)
+        for (row in rows) append('\n').append(row.encode())
+    },
+    digest,
+)
+
+/** Throws unless the text is whole. The rows are not compared with each other yet. */
+internal fun decodeIndex(text: String, digest: (String) -> String): SealedIndex {
+    val lines = opened(text, digest).split('\n')
+    val rows = LinkedHashMap<String, Entry>(lines.size * 2)
+    for (i in 1 until lines.size) Entry.decode(lines[i]).let { require(rows.put(it.id, it) == null) }
+    return SealedIndex(
+        lines.first().substringBeforeLast('\t'),
+        lines.first().substringAfterLast('\t').toInt(),
+        text.substringBefore('\n'),
+        rows,
+    )
+}
+
 /** Rows of all notes, folders and attachments in two files.
  *
  * The index holds every row and is written rarely. The log holds the rows that differ from it, those that have left it
@@ -111,7 +141,7 @@ internal class Index(val entries: List<Entry>, val pending: Entry? = null) {
  * - a missing log or any other number: a part of the folder has been lost or not copied yet, nothing is guessed.
  * The log is created before the index, which makes a folder a vault. */
 internal class Registry(private val files: WorkingFiles, kind: String) {
-    private val title = "$FORMAT\t$kind\t${files.identity}"
+    private val title = registryTitle(kind, files.identity)
 
     private class Base(val number: Int, val digest: String, val rows: Map<String, Entry>)
     private var base: Base? = null
@@ -128,16 +158,10 @@ internal class Registry(private val files: WorkingFiles, kind: String) {
         ensure(status == Status.OK, status)
     }
 
-    private fun sealed(body: String) = files.digest(body) + "\n" + body
-    private fun opened(text: String) = text.substringAfter('\n').also { require(text.substringBefore('\n') == files.digest(it)) }
-
     private fun readBase(survey: FolderSurvey?): Base {
-        val text = requireNotNull(readFile(VaultFolder.INDEX, survey))
-        val lines = opened(text).split('\n')
-        require(lines.first().substringBeforeLast('\t') == title)
-        val rows = LinkedHashMap<String, Entry>(lines.size * 2)
-        for (i in 1 until lines.size) Entry.decode(lines[i]).let { require(rows.put(it.id, it) == null) }
-        return Base(lines.first().substringAfterLast('\t').toInt(), text.substringBefore('\n'), rows)
+        val index = decodeIndex(requireNotNull(readFile(VaultFolder.INDEX, survey)), files::digest)
+        require(index.title == title)
+        return Base(index.number, index.digest, index.rows)
     }
 
     private fun readFile(name: String, survey: FolderSurvey?) = if (survey == null) files.get(name) else survey.inspect(name).text
@@ -146,7 +170,7 @@ internal class Registry(private val files: WorkingFiles, kind: String) {
     fun read(survey: FolderSurvey? = null, check: (Index) -> Unit): Index {
         val text = requireNotNull(readFile(VaultFolder.LOG, survey))
         if (text == snapshot) state?.let { return it }
-        val lines = opened(text).split('\n')
+        val lines = opened(text, files::digest).split('\n')
         val head = lines[0].split('\t')
         require(head.size == 5 && lines[0].startsWith("$title\t"))
         val number = head[3].toInt()
@@ -183,14 +207,10 @@ internal class Registry(private val files: WorkingFiles, kind: String) {
             for (row in changed) append('\n').append(row.encode())
             for (id in left) append('\n').append(LEFT).append(id)
         },
+        files::digest,
     )
 
-    private fun encode(number: Int, rows: List<Entry>) = sealed(
-        buildString {
-            append(title).append('\t').append(number)
-            for (row in rows) append('\n').append(row.encode())
-        },
-    )
+    private fun encode(number: Int, rows: List<Entry>) = encodeIndex(title, number, rows, files::digest)
 
     fun create(index: Index) {
         forget()

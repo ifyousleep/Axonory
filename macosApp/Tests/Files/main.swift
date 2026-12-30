@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import VaultCore
 
@@ -468,9 +469,40 @@ func storeContract() throws {
     precondition(beforeUser.allSatisfy { !$0.hasSuffix(".draft") } && beforeService.allSatisfy { !$0.hasSuffix(".draft") })
     print("Store contract OK")
 }
+/// A vault from a backup on the files of this platform, and nothing but empty places for it.
+func backupContract() throws {
+    let base = root.appendingPathComponent("backup")
+    let sum: (KotlinByteArray) -> String = { bytes in
+        let data = Data((0..<bytes.size).map { UInt8(bitPattern: bytes.get(index: $0)) })
+        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+    func made(_ path: String) -> URL {
+        let url = base.appendingPathComponent(path)
+        try! FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+    try BackupContract.shared.verify(visible: false, sum: sum) { try! PrivateFiles(made("private/" + $0)) }
+    try BackupContract.shared.verify(visible: true, sum: sum) { id in
+        _ = made("folders/\(id)/.axonory")
+        return try! FolderFiles.files(made("folders/" + id), id, made("drafts"))
+    }
+
+    let id = UUID().uuidString.lowercased()
+    precondition(try! PrivateFiles(made("empty/" + id)).leftovers().isEmpty)
+    let link = made("empty/" + id).appendingPathComponent("link")
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: root.appendingPathComponent("nowhere"))
+    try Data().write(to: made("empty/" + id).appendingPathComponent(".hidden"))
+    precondition(try! PrivateFiles(made("empty/" + id)).leftovers().sorted() == [".hidden", "link"])
+    _ = made("empty/folder/.axonory/deep")
+    try Data().write(to: made("empty/folder").appendingPathComponent("foreign.txt"))
+    let folder = try FolderFiles.files(made("empty/folder"), id, made("empty"))
+    precondition(try! folder.leftovers().sorted() == [".hidden", "deep", "foreign.txt", "link"])
+    print("Backup contract OK")
+}
 try folderVault()
 try discoverMarkdown()
 try storeContract()
+try backupContract()
 
 // Where the window returns after a restart.
 let composed = "\u{439}"

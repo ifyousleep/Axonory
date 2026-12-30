@@ -18,7 +18,7 @@ private const val THOUGHT_DRAFT_HEADER = "SBT1"
 private fun encodeThoughtDraft(draft: ThoughtDraft): String =
     "$THOUGHT_DRAFT_HEADER ${draft.noteId ?: "-"} ${draft.text.length}\n${draft.text}"
 
-private fun decodeThoughtDraft(raw: String): ThoughtDraft? {
+internal fun decodeThoughtDraft(raw: String): ThoughtDraft? {
     val newline = raw.indexOf('\n')
     if (newline < 0) return null
     val fields = raw.substring(0, newline).split(' ')
