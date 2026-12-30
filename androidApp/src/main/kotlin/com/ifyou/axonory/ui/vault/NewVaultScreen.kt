@@ -47,7 +47,7 @@ internal fun NewVaultScreen(name: String, copy: Boolean, busy: Boolean, change: 
             back = close,
         )
         Column(
-            Modifier.weight(1f).fillMaxWidth().widthIn(max = 580.dp).verticalScroll(rememberScrollState())
+            Modifier.weight(1f).widthIn(max = 580.dp).fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(horizontal = Space.l, vertical = Space.s),
             Arrangement.spacedBy(Space.l),
         ) {

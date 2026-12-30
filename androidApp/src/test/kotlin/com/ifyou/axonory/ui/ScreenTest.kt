@@ -1164,48 +1164,68 @@ class ScreenTest {
         rule.onNodeWithText("Tasks · 61 of 63").assertExists()
     }
 
-    @Test fun captureFromScrolledBacklogKeepsTheSameRowInPlace() {
+    private fun systemBack() {
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+    }
+
+    private fun captureFromInbox() {
+        tap("Inbox")
+        button("Write").performClick()
+        rule.waitForIdle()
+    }
+
+    @Test fun captureFromInboxAfterLeavingScrolledBacklog() {
         fill(60)
         val list = rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Row", substring = true)))
         list.performScrollToNode(hasText("Row 0030"))
-        fun top() = rule.onNode(hasText("Row 0030") and hasClickAction()).getUnclippedBoundsInRoot().top
-        val before = top()
-        val project = editor.session.place
+        val row = rule.onNode(hasText("Row 0030") and hasClickAction())
+        row.assertIsDisplayed()
+        val before = row.getUnclippedBoundsInRoot().top
+        rule.onNodeWithContentDescription("New thought").assertDoesNotExist()
         val count = editor.session.board!!.inbox.size
-        rule.runOnIdle { editor.inbox.startThought() }
-        rule.waitForIdle()
+        // Capture belongs to Inbox now. Leave the project through the visible navigation.
+        systemBack()
+        captureFromInbox()
         val thought = rule.onNodeWithContentDescription("Thought")
         thought.checkKeyboard(sentences = true, multiline = true)
         thought.performTextInput("Check seedlings")
         tap("Add to Inbox")
         assertNull(editor.inbox.thought)
         assertEquals(count + 1, editor.session.board!!.inbox.size)
-        assertEquals(project, editor.session.place)
-        assertEquals(before.value, top().value, 2f)
-        rule.onNodeWithText("Added to Inbox").assertIsDisplayed()
+        rule.onNodeWithText("Check seedlings").assertIsDisplayed()
+        tap("Projects")
+        tap("Forest")
+        row.assertIsDisplayed()
+        assertEquals(before.value, row.getUnclippedBoundsInRoot().top.value, 2f)
     }
 
-    @Test fun captureBackRevealsTheSameNotesTab() {
+    @Test fun captureBackRevealsInboxAndProjectRemembersNotesTab() {
         openProject()
         tap("Notes · 0")
-        rule.runOnIdle { editor.inbox.startThought() }
-        rule.waitForIdle()
+        rule.onNodeWithContentDescription("New thought").assertDoesNotExist()
+        systemBack()
+        captureFromInbox()
         swipe()
-        rule.onNodeWithText("Forest.md").assertExists()
-        rule.runOnIdle { back.onBackPressed() }
-        settle()
+        rule.onNodeWithText("Ask neighbors about saplings").assertExists()
+        systemBack()
         assertNull(editor.inbox.thought)
+        rule.onNodeWithText("Ask neighbors about saplings").assertIsDisplayed()
+        tap("Projects")
+        tap("Forest")
         rule.onNodeWithText("Forest.md").assertIsDisplayed()
     }
 
-    @Test fun cancelledCaptureBackKeepsTheThoughtAboveItsCard() {
+    @Test fun cancelledInboxCaptureBackKeepsTheThoughtAndLeavesTaskUnchanged() {
         openProject()
         tap("Plant cedar")
-        val card = editor.session.place
-        rule.runOnIdle { editor.inbox.startThought() }
-        rule.waitForIdle()
+        val version = editor.session.task!!.version
+        rule.onNodeWithContentDescription("New thought").assertDoesNotExist()
+        systemBack()
+        systemBack()
+        captureFromInbox()
         swipe()
-        rule.onNodeWithText("Close task").assertExists()
+        rule.onNodeWithText("Ask neighbors about saplings").assertExists()
         rule.runOnIdle { back.dispatchOnBackCancelled() }
         settle()
         rule.onNodeWithContentDescription("Thought").performTextInput("Check soil")
@@ -1214,12 +1234,30 @@ class ScreenTest {
         tap("Stay")
         assertEquals("Check soil", editor.inbox.input.text.toString())
         tap("Add to Inbox")
-        assertEquals(card, editor.session.place)
+        rule.onNodeWithText("Check soil").assertIsDisplayed()
+        tap("Projects")
+        tap("Forest")
+        tap("Plant cedar")
+        assertEquals(version, editor.session.task!!.version)
         rule.onNodeWithText("Close task").assertIsDisplayed()
-        rule.runOnIdle { back.onBackPressed() }
-        settle()
+        systemBack()
         rule.onNodeWithText("Plant cedar").assertIsDisplayed()
         rule.onNodeWithText("Close task").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h900dp")
+    fun newVaultFormStaysCenteredAndBoundedOnTablet() {
+        openExample()
+        button("Choose vault").performClick()
+        rule.waitForIdle()
+        rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Vault info"))).performScrollToNode(hasText("Create local vault"))
+        tap("Create local vault")
+        val field = rule.onNode(hasSetTextAction()).getUnclippedBoundsInRoot()
+        val root = rule.onNode(isRoot()).getUnclippedBoundsInRoot()
+        val width = field.right - field.left
+        assertTrue("The field must fit within the centered 580 dp form: $width", width in 540.dp..580.dp)
+        assertEquals((root.left.value + root.right.value) / 2, (field.left.value + field.right.value) / 2, 2f)
     }
 
     @Test fun listStaysWhereItIsWhenItsFirstRowGoes() {
