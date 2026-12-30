@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,6 +42,7 @@ import com.ifyou.axonory.designsystem.ChoiceField
 import com.ifyou.axonory.designsystem.Field
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.aboveBar
+import com.ifyou.axonory.designsystem.impulse
 import com.ifyou.axonory.designsystem.path
 import com.ifyou.axonory.designsystem.pathKeyboard
 import com.ifyou.axonory.designsystem.proseKeyboard
@@ -231,11 +233,13 @@ internal fun ReviewPage(
                 ScreenTopBar(stringResource(R.string.inbox_review_title), enabled, actions = {
                     if (row != null) {
                         if (state.left > 0) {
-                            Text(
-                                stringResource(R.string.inbox_more, state.left),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            Badge(containerColor = MaterialTheme.impulse.plate, contentColor = MaterialTheme.impulse.dot) {
+                                Text(
+                                    stringResource(R.string.inbox_more, state.left),
+                                    Modifier.padding(horizontal = Space.xs, vertical = 2.dp),
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
                         }
                         CardMenu(
                             stringResource(R.string.inbox_delete_entry),

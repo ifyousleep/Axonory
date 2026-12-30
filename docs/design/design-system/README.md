@@ -24,13 +24,13 @@ Tokens and drawing stay per platform without a token generator: each app renders
 | line | Between parts | `#DFE3EE` | `#333A4C` | `outlineVariant` | `Color.line` |
 | outline | The border of a control, an open task | `#6E778B` | `#828BA0` | `outline` | drawn by the control |
 | attention | Look at it, nothing has failed: P0, P1, blocked, draft, conflict, an unreadable note | `#8A5300` on `#FFEED0` | `#F5BF6B` on `#42300E` | `MaterialTheme.attention` | `Color.attention`, `attentionSoft` |
-| impulse | A thought on its way: writing one down, the count of Inbox, the task in progress | `#FFB98A` on `#2447C4` | the same | `MaterialTheme.impulse` | not yet |
+| impulse | A thought on its way: writing one down, the count of Inbox or of what is left to triage, the task in progress | `#FFB98A` on `#2447C4` | the same | `MaterialTheme.impulse` | not yet |
 | danger | A known failure, deletion for good | `#B3261E` on `#FBE3E1` | `#FFB4AB` on `#5A1B18` | `error`, `errorContainer` | `Color.danger`, `dangerSoft` |
 
 - The colour never speaks alone: a status has a glyph and a word, a message has a sign and a title.
 - Text needs a contrast of 4.5, a glyph or a border 3. The tests check the pairs that are in use.
 - Material You replaces every Android role except attention, impulse and the tints of projects, whose meaning must not change with a wallpaper.
-- The dot of the impulse is only ever drawn on its blue plate, where its contrast is 4.5. On white it is 1.7, and next to amber it would look like attention. One screen has one large impulse: the button in the bar has it, the small one in the header stays tonal.
+- The dot of the impulse is only ever drawn on its blue plate, where its contrast is 4.5. On white it is 1.7, and next to amber it would look like attention. One screen has one large impulse: the button in the bar or under a new thought has it, the small one in the header stays tonal. The other main actions keep the accent (`ActionTone`).
 - macOS keeps the accent of the user and the system colours. Increased contrast has stronger tones.
 - On a selected macOS row everything is `.primary` or `.secondary`: the selection may be any colour.
 
@@ -69,6 +69,7 @@ On Android a line (`axonLine`) joins the glyphs of the tasks of one group. It re
 | Role | Android | macOS |
 | --- | --- | --- |
 | Screen | `headlineLarge` 32/40, wide bold Roboto Flex | `.role(.screen)` 26 |
+| Screen, in its bar | `Typography.bar` 20/26, wide bold Roboto Flex | title of the window |
 | Name of a project | `Typography.project` 28/36, wide bold Roboto Flex | `.role(.title)` 22 |
 | Title of a card | `headlineMedium` 30/36, bold | `.role(.title)` 22 |
 | Section | `titleLarge` 20/26 | `.role(.section)` |
@@ -107,8 +108,8 @@ The editor has a size of its own, chosen by the user. Android text grows with th
 - A control on Android is filled and has no border. Floating bars (`AreaBar`, `MarkdownToolbar`) use `card` (`surfaceContainerLow`) with a `line` (`outlineVariant`) border and shadow. The focus draws a ring of 2 in accent around a field.
 - A target on Android is at least 48 high.
 - Icons: outline, 24 grid, stroke 1.8, round ends and corners on Android; SF Symbols on macOS. A decorative icon is hidden from TalkBack and VoiceOver.
-- Motion on Android comes from the expressive `MotionScheme`: a screen slides in on a spring and fades, a tab only fades, and a page under the Back gesture follows the finger. In the lists of tasks and of Inbox a row that leaves fades and the others spring into its place (`springing`). Give no durations of your own: the setting of the system that removes animations then switches all of this off. macOS keeps the motion of the system.
-- Touch on Android: a short pulse (`Pulses`) when a thought is written down, when it is filed and when a task is closed. It follows the confirmation, so a refused change is not felt. Nothing else vibrates.
+- Motion on Android comes from the expressive `MotionScheme`: a screen slides in on a spring and fades, a tab only fades, and a page under the Back gesture follows the finger. In the lists of tasks, notes, Inbox and the trash a row that leaves fades and the others spring into its place (`springing`). Give no durations of your own: the setting of the system that removes animations then switches all of this off. macOS keeps the motion of the system.
+- Touch on Android: a short pulse (`Pulses`) when a thought is written down, when it is filed and when a task is closed. Each step that is confirmed sends one event (`Session.feel`), so a refused change is not felt, a change made elsewhere is not either, and two tasks closed at once are two pulses. Nothing else vibrates.
 
 ## Components
 
@@ -157,14 +158,14 @@ The editor has a size of its own, chosen by the user. Android text grows with th
 
 Project backlog filters use status and priority choices, result count and Reset; the count includes matches in collapsed groups. Vault search has separate type/project/open-only filters and a sort choice. On a constrained window, controls should remain readable and wrap or move to another row rather than truncate individual letters. Android wide-window layouts use a rail and a list/detail pair. First launch distinguishes a persistent folder, opening an existing Axonory vault, an isolated sample and a separate imported copy. Advanced path/file-name controls remain hidden until needed.
 
-These screenshots illustrate the redesign in English with a sample vault on 2026-12-28; they are not an exhaustive catalog of the latest screens. The golden previews maintained under `androidApp/src/screenshotTestDefaultDebug/reference` are the regression snapshots. Refresh public marketing screenshots from a reviewed build on a sample vault when the visible UI changes.
+These screenshots illustrate the redesign in English with a sample vault, Android on 2026-12-30 and macOS on 2026-12-28; they are not an exhaustive catalog of the latest screens. The golden previews maintained under `androidApp/src/screenshotTestDefaultDebug/reference` are the regression snapshots. Refresh public marketing screenshots from a reviewed build on a sample vault when the visible UI changes.
 
 Android, light and dark: projects, backlog, card of a task, editor.
 
 ![](screens/android-light.png)
 ![](screens/android-dark.png)
 
-Android: Inbox, card of a blocked task, triage, files, choice of a vault.
+Android: new thought, card of a blocked task, triage, files, choice of a vault.
 
 ![](screens/android-states.png)
 

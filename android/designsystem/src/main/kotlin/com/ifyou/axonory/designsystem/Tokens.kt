@@ -100,6 +100,9 @@ public object Space {
 /** The name of a project at the head of its page. A task has a sentence for a title, which stays in the letters of the system. */
 public val Typography.project: TextStyle get() = headlineMedium.copy(fontFamily = HeadingFont, fontSize = 28.sp, letterSpacing = 0.sp)
 
+/** The name of a screen in its bar. */
+public val Typography.bar: TextStyle get() = titleLarge.copy(fontFamily = HeadingFont, letterSpacing = 0.sp)
+
 /** The text of a note or a thought, longer than a row of a list. */
 public val Typography.reading: TextStyle get() = bodyLarge.copy(fontSize = 17.sp, lineHeight = 27.sp)
 

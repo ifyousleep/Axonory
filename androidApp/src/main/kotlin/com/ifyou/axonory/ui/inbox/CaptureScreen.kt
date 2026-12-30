@@ -71,12 +71,14 @@ import com.ifyou.axonory.inbox.Thought
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.Lasting
 import com.ifyou.axonory.ui.LocalVisualBusy
+import com.ifyou.axonory.ui.common.ActionTone
 import com.ifyou.axonory.ui.common.BottomAction
 import com.ifyou.axonory.ui.common.ButtonText
 import com.ifyou.axonory.ui.common.ConfirmLeave
 import com.ifyou.axonory.ui.common.EmptyState
 import com.ifyou.axonory.ui.common.ScreenTopBar
 import com.ifyou.axonory.ui.common.Tone
+import com.ifyou.axonory.ui.common.buttonColors
 import com.ifyou.axonory.ui.common.container
 import com.ifyou.axonory.ui.common.content
 import com.ifyou.axonory.views.InboxRow
@@ -208,7 +210,7 @@ internal fun CapturePage(
                         Icon(painterResource(R.drawable.close), stringResource(R.string.action_close))
                     }
                     Text(vault, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Button(actions.capture, Modifier.padding(end = Space.m), enabled = ready) {
+                    Button(actions.capture, Modifier.padding(end = Space.m), enabled = ready, colors = ActionTone.IMPULSE.buttonColors()) {
                         Text(stringResource(R.string.inbox_add_button))
                     }
                 } else {
@@ -276,7 +278,7 @@ internal fun CapturePage(
             }
             if (!compact) {
                 BottomAction { modifier ->
-                    Button(actions.capture, modifier, enabled = ready) {
+                    Button(actions.capture, modifier, enabled = ready, colors = ActionTone.IMPULSE.buttonColors()) {
                         ButtonText(stringResource(R.string.inbox_add_button))
                     }
                 }

@@ -25,6 +25,7 @@ import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.BlockRow
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.end
+import com.ifyou.axonory.designsystem.springing
 import com.ifyou.axonory.texts.displayTitle
 import com.ifyou.axonory.texts.kind
 import com.ifyou.axonory.trash.TrashIntent
@@ -94,7 +95,7 @@ internal fun TrashList(items: List<Trashed>, purging: Trashed?, enabled: Boolean
             itemsIndexed(items, key = { _, item -> item.version.noteId }, contentType = { _, _ -> "trash" }) { index, item ->
                 val restoreCd = stringResource(R.string.trash_restore_cd, item.displayTitle)
                 val purgeCd = stringResource(R.string.trash_purge_cd, item.displayTitle)
-                BlockRow(index, items.size, inset) {
+                BlockRow(index, items.size, springing().then(inset)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                         Text(item.displayTitle, style = MaterialTheme.typography.titleMedium)
                         Text(

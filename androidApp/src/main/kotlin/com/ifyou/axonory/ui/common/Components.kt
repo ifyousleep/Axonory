@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -59,6 +60,7 @@ import com.ifyou.axonory.designsystem.ProjectTone
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.aboveBar
 import com.ifyou.axonory.designsystem.attention
+import com.ifyou.axonory.designsystem.bar
 import com.ifyou.axonory.designsystem.impulse
 import com.ifyou.axonory.designsystem.path
 import com.ifyou.axonory.knowledge.Priority
@@ -82,10 +84,10 @@ internal fun AppIcon(id: Int, tint: Color = LocalContentColor.current) = Icon(pa
 internal fun Chevron() = Icon(painterResource(R.drawable.next), null, Modifier.size(20.dp), MaterialTheme.colorScheme.outline)
 
 @Composable
-internal fun Heading(title: String) {
+internal fun Heading(title: String, modifier: Modifier = Modifier) {
     Text(
         title,
-        inset.padding(top = Space.l, bottom = Space.s, start = Space.xs).semantics { heading() },
+        modifier.then(inset).padding(top = Space.l, bottom = Space.s, start = Space.xs).semantics { heading() },
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -284,7 +286,7 @@ internal fun ScreenTopBar(
             Text(
                 title,
                 modifier = if (heading) Modifier.semantics { heading() } else Modifier,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.bar,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -316,6 +318,9 @@ internal val ActionTone.container: Color
 internal val ActionTone.content: Color
     @Composable @ReadOnlyComposable
     get() = if (this == ActionTone.IMPULSE) MaterialTheme.impulse.dot else MaterialTheme.colorScheme.onPrimary
+
+@Composable
+internal fun ActionTone.buttonColors() = ButtonDefaults.buttonColors(containerColor = container, contentColor = content)
 
 @Composable
 internal fun BoxScope.CreateFab(
