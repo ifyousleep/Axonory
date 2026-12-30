@@ -103,7 +103,7 @@ import VaultCore
             vaults.session.focus(.list)
             if !next.report.isEmpty { writer.message = next.report }
             if let greeting, writer.message.isEmpty {
-                writer.message = lists?.board.map { greeting + " " + $0.summary } ?? greeting
+                writer.succeed(lists?.board.map { greeting + " " + $0.summary } ?? greeting)
                 writer.announce(writer.message)
             }
         }
@@ -144,8 +144,8 @@ import VaultCore
                 VaultFiles.forget(loss)
                 know(found)
                 if loss.open { leave() }
-                writer.message =
-                    loss.link.map { localized("Vault disconnected. Files remain in %@.", $0.shown) } ?? localized("Vault deleted")
+                writer.succeed(
+                    loss.link.map { localized("Vault disconnected. Files remain in %@.", $0.shown) } ?? localized("Vault deleted"))
                 writer.announce(writer.message)
             }
         )
@@ -156,7 +156,6 @@ import VaultCore
         leave(for: nil)
         session.send(WindowIntentLeave.shared)
         inbox.entered()
-        writer.parted = true
     }
 
     private func know(_ found: [String]?) {
@@ -208,7 +207,11 @@ import VaultCore
             guard export else { return select(.folder(url)) }
             guard let own = session.own else { return }
             writer.perform({ try VaultFiles.export(own, to: url) }) {
-                self.writer.message = $0.isEmpty ? localized("Export complete") : localized("Export completed with warnings. ") + $0
+                if $0.isEmpty {
+                    self.writer.succeed(localized("Export complete"))
+                } else {
+                    self.writer.message = localized("Export completed with warnings. ") + $0
+                }
             }
         }
     }

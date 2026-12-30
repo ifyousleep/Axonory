@@ -178,7 +178,7 @@ struct QuickSwitcher: View {
             queryFocused = true
         }
         .buttonStyle(.plain)
-        .font(.caption.weight(selected ? .semibold : .regular))
+        .role(.caption).fontWeight(selected ? .semibold : .regular)
         .padding(.horizontal, Space.s)
         .padding(.vertical, 3)
         .background(selected ? Color.accentColor.opacity(0.18) : Color.clear, in: Capsule())
@@ -282,16 +282,11 @@ private struct SearchHitRow: View {
                             .foregroundStyle(hit.status == .done ? .secondary : .primary)
                             .lineLimit(1)
                         if let priority = hit.priority {
-                            Text(verbatim: priority.token)
-                                .font(.caption2.weight(.semibold))
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 1)
-                                .background(priorityBackground(priority), in: RoundedRectangle(cornerRadius: 4))
-                                .foregroundStyle(priorityForeground(priority))
+                            PriorityBadge(priority: priority)
                         }
                         if hit.invalid {
                             Image(systemName: "exclamationmark.triangle.fill")
-                                .font(.caption2)
+                                .role(.caption)
                                 .foregroundStyle(Color.attention)
                                 .accessibilityLabel(localized("Needs fixing"))
                         }
@@ -363,10 +358,7 @@ private struct SearchHitRow: View {
         case .project:
             ProjectPlate(name: hit.project ?? hit.title ?? "?", size: 22)
         case .task:
-            Image(systemName: taskSymbol(hit.status))
-                .foregroundStyle(taskColor(hit.status))
-                .frame(width: 22, height: 22)
-                .accessibilityHidden(true)
+            StatusGlyph(status: hit.status).frame(width: 22, height: 22)
         case .inbox:
             Image(systemName: "tray")
                 .foregroundStyle(.secondary)
@@ -382,43 +374,6 @@ private struct SearchHitRow: View {
                 .foregroundStyle(.secondary)
                 .frame(width: 22, height: 22)
                 .accessibilityHidden(true)
-        }
-    }
-
-    private func taskSymbol(_ status: TaskStatus?) -> String {
-        switch status {
-        case .active: "clock"
-        case .blocked: "minus.circle"
-        case .done: "checkmark.circle"
-        default: "circle"
-        }
-    }
-
-    private func taskColor(_ status: TaskStatus?) -> Color {
-        switch status {
-        case .active: .accentColor
-        case .blocked: Color.attention
-        default: .secondary
-        }
-    }
-
-    private func priorityBackground(_ priority: Priority) -> Color {
-        switch priority {
-        case .urgent: Color.attention
-        case .high: Color.attentionSoft
-        case .medium: Color.accentColor.opacity(0.16)
-        case .low: Color.secondary.opacity(0.16)
-        default: Color.secondary.opacity(0.16)
-        }
-    }
-
-    private func priorityForeground(_ priority: Priority) -> Color {
-        switch priority {
-        case .urgent: Color.attentionSoft
-        case .high: Color.attention
-        case .medium: Color.accentColor
-        case .low: Color.secondary
-        default: Color.secondary
         }
     }
 }

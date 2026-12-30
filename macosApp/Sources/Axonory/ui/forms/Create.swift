@@ -104,6 +104,7 @@ struct CreateSheet: View {
                 label: localized("Project"),
                 titles: names.map(\.text)
                     + (!form.task ? [localized("No Project")] : form.project == nil ? [localized("Select project")] : []),
+                signs: names.map { Glyph.of(project: $0.text) },
                 selected: form.project.map { names.firstIndex(of: $0) } ?? names.count
             ) {
                 if names.indices.contains($0) {

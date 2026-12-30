@@ -1,13 +1,13 @@
 # Axonory design system
 
-One set of roles for two native apps. A role says what a colour, a size or a component means; each platform draws it with its own controls. Approved on 2026-12-26, softened on 2026-12-28. On 2026-12-30 Android got the impulse, the axon line, a typeface for headings and spring motion, and all its pages one frame. What macOS has to take from that is listed [below](#macos-to-follow). The mark has its own page in [`../branding`](../branding/README.md).
+One set of roles for two native apps. A role says what a colour, a size or a component means; each platform draws it with its own controls. Approved on 2026-12-26, softened on 2026-12-28. On 2026-12-30 Android got the impulse, the axon line, a typeface for headings and spring motion, and all its pages one frame. On the same day macOS took over their [meaning](#what-macos-takes-over) and kept its own windows. The mark has its own page in [`../branding`](../branding/README.md).
 
 Tokens and drawing stay per platform without a token generator: each app renders with its own controls. Shared deterministic project marks (`ProjectShade`, `projectShade`, `projectInitial`) and Markdown reading blocks (`markdown`, `MarkdownBlock`, `MarkdownRun`), source marks (`markdownMarks`) and formatting commands (`markdownToggle`, `markdownCheck`, `markdownTick`) live in `:core:presentation`. When a role changes, change it on both platforms and in this table.
 
 | | Android | macOS |
 | --- | --- | --- |
 | Tokens | `android/designsystem` (`com.ifyou.axonory.designsystem`): `Theme.kt`, `Tokens.kt`, `Motion.kt`, `Frame.kt` | `macosApp/Sources/Axonory/ui/common`: `Colors.swift`, `Tokens.swift` |
-| Components | `android/designsystem` (`com.ifyou.axonory.designsystem`): `Blocks.kt`, `Axon.kt`, `Fields.kt`, `Controls.kt`; with app resources `androidApp/ui/common`: `Components.kt`, `Picker.kt`, `Status.kt`, `MarkdownText.kt` | `macosApp/Sources/Axonory/ui/common`: `Notice.swift`, `Rows.swift`, `Flow.swift`, `Plate.swift` |
+| Components | `android/designsystem` (`com.ifyou.axonory.designsystem`): `Blocks.kt`, `Axon.kt`, `Fields.kt`, `Controls.kt`; with app resources `androidApp/ui/common`: `Components.kt`, `Picker.kt`, `Status.kt`, `MarkdownText.kt` | `macosApp/Sources/Axonory/ui/common`: `Notice.swift`, `Rows.swift`, `Flow.swift`, `Plate.swift`; `ui/projects/Signs.swift` for the glyphs, badges and the line |
 | Contrast tests | `ThemeTest.kt` | `TintTests.swift` |
 
 ## Colour
@@ -25,8 +25,8 @@ Tokens and drawing stay per platform without a token generator: each app renders
 | line | Between parts | `#DFE3EE` | `#333A4C` | `outlineVariant` | `Color.line` |
 | outline | The border of a control, an open task | `#6E778B` | `#828BA0` | `outline` | drawn by the control |
 | attention | Look at it, nothing has failed: P1, blocked, draft, conflict, an unreadable note | `#8A5300` on `#FFEED0` | `#F5BF6B` on `#42300E` | `MaterialTheme.attention` | `Color.attention`, `attentionSoft` |
-| attention, filled | The one thing that comes first: P0 | `#452A00` on `#FFBE55` | `#42300E` on `#F5BF6B` | `Attention.strong` | not yet |
-| impulse | A thought on its way: the count of Inbox or of what is left to triage, the task in progress | `#FFB98A` on `#2447C4` | the same | `MaterialTheme.impulse` | not yet |
+| attention, filled | The one thing that comes first: P0 | `#452A00` on `#FFBE55` | `#42300E` on `#F5BF6B` | `Attention.strong` | `Tint.first`, `firstPlate` |
+| impulse | A thought on its way: the count of Inbox or of what is left to triage, the task in progress | `#FFB98A` on `#2447C4` | the same | `MaterialTheme.impulse` | `Tint.impulse`, for the task in progress; the count of Inbox is the badge of the system |
 | danger | A known failure, deletion for good | `#B3261E` on `#FBE3E1` | `#FFB4AB` on `#5A1B18` | `error`, `errorContainer` | `Color.danger`, `dangerSoft` |
 
 - The colour never speaks alone: a status has a glyph and a word, a message has a sign and a title.
@@ -57,26 +57,26 @@ A project is recognised by a plate with its first letter. The plate has one of f
 | | Glyph | Colour |
 | --- | --- | --- |
 | Open | circle | outline (macOS: quiet) |
-| In progress | the impulse: a warm dot on a blue disc (macOS: clock) | impulse, the word in accent |
+| In progress | the impulse: a warm dot on a blue disc | impulse, the word in accent |
 | Blocked | circle with a bar | attention, the word too |
 | Done | circle with a check | quiet, the title too |
-| P0 | badge | attention, filled (macOS: the colours of P1 the other way round) |
+| P0 | badge | attention, filled |
 | P1 / P2 / P3 | badge | attention / accent / raised |
 | No priority | flag | outline |
 
 In a list the word stands only next to a blocked task and a task in progress. An open circle says enough about the others.
 
-On Android a line (`axonLine`) joins the glyphs of the tasks of one group. It repeats the order of the rows and means nothing else, so it is faint and silent for a screen reader. It stops before a glyph and crosses the joint between two rows, but never goes from one group to another.
+A line (`axonLine`, `AxonLine`) joins the glyphs of the tasks of one group. It repeats the order of the rows and means nothing else, so it is faint and silent for a screen reader. It stops before a glyph and crosses the joint between two rows, but never goes from one group to another.
 
 ## Text
 
 | Role | Android | macOS |
 | --- | --- | --- |
-| Screen | `headlineLarge` 32/40, wide bold Roboto Flex | `.role(.screen)` 26 |
+| Screen | `headlineLarge` 32/40, wide bold Roboto Flex | `.role(.screen)` 26, wide bold Roboto Flex |
 | Page in its bar, a sheet, a question | `Typography.bar` 20/26, wide bold Roboto Flex | title of the window or the sheet |
 | Page in a bar with a line below | `Typography.barAbove` 16/22, wide bold Roboto Flex | title of the window |
-| Name of a project | `Typography.project` 28/36, wide bold Roboto Flex | `.role(.title)` 22 |
-| Title of a card | `headlineMedium` 24/32, wide bold Roboto Flex | `.role(.title)` 22 |
+| Name of a project | `Typography.project` 28/36, wide bold Roboto Flex | `.role(.name)` 15 above its lists, wide bold Roboto Flex; the same for the name of an open note |
+| Title of a card | `headlineMedium` 24/32, wide bold Roboto Flex | `.role(.title)` 22, wide bold Roboto Flex |
 | Section | `titleLarge` 20/26 | `.role(.section)` |
 | Row | `titleMedium` 16/22 | `.role(.row)` 13 |
 | Reading | `Typography.reading` 17/27 | `.role(.reading)` 15 |
@@ -84,7 +84,7 @@ On Android a line (`axonLine`) joins the glyphs of the tasks of one group. It re
 | State of a note in its bar, a badge | `bodySmall` 13/18 | `.role(.caption)` 12 |
 | Path | `Typography.path`, monospaced | `.role(.path)`, monospaced |
 
-The wide letters name what is open: a page, a project, a task, a sheet, a question. The name of a row and everything inside a text keep the letters of the system. `res/font/heading.ttf` is Roboto Flex cut to one style (width 125, weight 720, optical size 32) with Latin and Cyrillic letters; its licence is in `assets/licenses`.
+The wide letters name what is open: a page, a project, a task, a sheet, a question. The name of a row and everything inside a text keep the letters of the system. `res/font/heading.ttf` is Roboto Flex cut to one style (width 125, weight 720, optical size 32) with Latin and Cyrillic letters; its licence is in `assets/licenses`. `macosApp/build.sh` puts the same two files into the bundle of the Mac app.
 
 The editor has a size of its own, chosen by the user. Android text grows with the system up to 200 %, where a badge moves under its title and a button goes to the next line.
 
@@ -170,21 +170,14 @@ These rules hold for every page on Android, and a new page gets them from the sh
 | Selected | The selection colour and the `selected` state for a screen reader |
 | Focused | The focus ring or state layer of the system, never removed |
 
-## macOS to follow
+## What macOS takes over
 
-macOS has not been changed since 2026-12-28. Its windows, toolbars, menus, sheets and the accent of the user stay those of the system: the frame above is not to be copied there. What it has to take over is the meaning:
+The windows, toolbars, menus, sheets and the accent of the user stay those of the system: the frame above is not to be copied there. macOS shares the meaning:
 
-| What | Now | To be |
-| --- | --- | --- |
-| P0 | `#FFEED0` on `#8A5300`, a brown badge | attention, filled: `#452A00` on `#FFBE55`, in the dark `#42300E` on `#F5BF6B`. Add the pair to `Colors.swift` with tones for increased contrast, and to `TintTests` |
-| Task in progress | a clock | the impulse: a dot of `#FFB98A` on a disc of `#2447C4`, the word in accent |
-| Tasks that follow each other | rows only | the axon line between the glyphs of one group |
-| Names of a page, a project and a task | letters of the system | the wide Roboto Flex of Android, in the sizes of macOS. Rows and texts keep the letters of the system |
-| Choice of a status, a priority or a project | words | the glyph, badge or plate in front of the word |
-| Message | attention and danger | a third tone for what has succeeded, raised with a check |
-| Captions | 12, and other sizes in places | `.role(.caption)` everywhere |
-
-Change a role on macOS together with its row in the tables above, and take it off this list.
+- The filled P0, the impulse, the line between the tasks of a group and the wide letters are drawn as in the tables above. On a selected row all of them are `.primary`.
+- A choice of a status, a priority or a project shows the glyph, badge or plate in front of the word, in the menus of the system too (`Glyph`, `Choice`, `PopUp.signs`).
+- A message has three tones (`Tone`): done, attention and danger. A line of text that tells about a success gets the check of the first one.
+- Captions, hints and badges are `.role(.caption)`.
 
 ## Adding a component
 

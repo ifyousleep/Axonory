@@ -100,9 +100,9 @@ private final class Counter: Sendable {
     private(set) var stored = false
     /// Why the text has not reached its file, although it is safe as a draft.
     var unsaved: String? { state.trouble == .conflict ? nil : state.failure?.message }
-    var message = ""
-    /// The message tells about a success, although no vault is open.
-    var parted = false
+    var message = "" { didSet { if succeeded { succeeded = false } } }
+    /// The message tells about something that has been done. Every other one asks for attention.
+    private(set) var succeeded = false
     private(set) var busy = false
     /// Typing stays possible while a save runs.
     private(set) var saving = false
@@ -167,6 +167,11 @@ private final class Counter: Sendable {
 
     isolated deinit { slowTask?.cancel() }
 
+    func succeed(_ text: String) {
+        message = text
+        succeeded = !text.isEmpty
+    }
+
     func announce(_ text: String) {
         spoken = true
         speaks(text)
@@ -211,7 +216,6 @@ private final class Counter: Sendable {
         guard !busy else { return }
         busy = true
         if !message.isEmpty { message = "" }
-        if parted { parted = false }
         revision += 1
         let turn = revision
         slowTask?.cancel()

@@ -152,7 +152,7 @@ typealias InboxHeld = StoreHolder<any InboxIntent, InboxState, any InboxLabel>
         case let filed as InboxLabelFiled: writer.announce(TextsKt.filedText(task: filed.task, project: filed.project, bare: false))
         case let back as InboxLabelReturned:
             let text = TextsKt.returnedText(name: back.name)
-            writer.message = back.name == nil ? "" : text
+            writer.succeed(back.name == nil ? "" : text)
             writer.announce(text)
         case let kept as InboxLabelUnreturned:
             writer.message = TextsKt.unreturnedText(refused: kept.refused, again: kept.again)

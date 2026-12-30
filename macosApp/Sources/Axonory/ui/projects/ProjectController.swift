@@ -21,7 +21,7 @@ final class ProjectController {
                     if unsaved.blamed, writer.doc == nil { writer.message = "" }  // the source has no place for the reason
                     writer.announce(localized("Change Not Confirmed"))
                 case let assigned as CardLabelAssigned:
-                    writer.message = TextsKt.assignedText(project: assigned.project, bare: assigned.bare)
+                    writer.succeed(TextsKt.assignedText(project: assigned.project, bare: assigned.bare))
                 case is CardLabelUnassigned: writer.message = TextsKt.NOT_ASSIGNED
                 default: break
                 }

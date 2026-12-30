@@ -196,9 +196,7 @@ private struct Welcome: View {
                 if editor.writer.slow {
                     Text("Please wait…").foregroundStyle(.secondary)
                 } else if !editor.writer.message.isEmpty {
-                    Label(editor.writer.message, systemImage: editor.writer.parted ? "checkmark" : "exclamationmark.triangle")
-                        .foregroundStyle(editor.writer.parted ? Color.primary : Color.attention)
-                        .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    Notice(title: editor.writer.message, tone: editor.writer.succeeded ? .done : .attention) {}
                 }
                 card("Local Vault", "folder", "Notes live in a folder you choose on this Mac.") {
                     VStack(alignment: .leading, spacing: Space.s) {

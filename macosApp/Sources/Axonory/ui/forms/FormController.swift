@@ -53,7 +53,7 @@ typealias FormHeld = StoreHolder<any FormIntent, FormState, any FormLabel>
         switch label {
         case is FormLabelCreated: writer.announce(localized("Created"))
         case let moving as FormLabelMoving: notes.marks[Exact(moving.to)] = notes.marks[Exact(moving.from)]
-        case is FormLabelWritten: writer.message = localized("Done")
+        case is FormLabelWritten: writer.succeed(localized("Done"))
         case is FormLabelUnread: writer.message = localized("Done. Could not refresh list; reload the vault.")
         case is FormLabelRefused: writer.announce(refused ?? "")
         case is FormLabelChanged:

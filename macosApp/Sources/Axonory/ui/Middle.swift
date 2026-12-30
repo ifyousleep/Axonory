@@ -323,11 +323,15 @@ struct Middle: View {
 
     @ViewBuilder private func tasks(_ section: BacklogDisplay.SectionRows, _ settings: BacklogSettings, _ look: TaskLook) -> some View {
         let group = section.group
+        let first = section.notes.first?.version.noteId
+        let last = section.notes.last?.version.noteId
         let lines = ForEach(section.notes, id: \.version.noteId) { note in
             let id = note.version.noteId
             TaskLine(
                 note: note, twin: look.twins.contains(Exact(note.displayTitle)), draft: look.drafts.contains(id),
-                selected: look.chosen == id, locked: look.locked?.contains(id) ?? true, vault: look.vault, projects: editor.projects
+                selected: look.chosen == id, locked: look.locked?.contains(id) ?? true, follows: first != id, leads: last != id,
+                vault: look.vault,
+                projects: editor.projects
             )
             .background(ScrollProbe(position: settings.position))
             .tag(Pick.card(note.version.noteId))
@@ -386,7 +390,7 @@ private struct ProblemLine: View {
             Image(systemName: "exclamationmark.triangle").foregroundStyle(Color.attention).frame(width: 18).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: row.title).role(.row).lineLimit(1)
-                Text(verbatim: row.text).font(.callout).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: row.text).role(.caption).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 Text(verbatim: row.path).role(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: 4)

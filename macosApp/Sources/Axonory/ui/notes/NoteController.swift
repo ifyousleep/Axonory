@@ -84,8 +84,11 @@ import VaultCore
     func copyText() {
         PlainText.finish()
         NSPasteboard.general.clearContents()
-        writer.message =
-            NSPasteboard.general.setString(writer.draft, forType: .string) ? localized("Text copied") : localized("Could not copy text")
+        if NSPasteboard.general.setString(writer.draft, forType: .string) {
+            writer.succeed(localized("Text copied"))
+        } else {
+            writer.message = localized("Could not copy text")
+        }
         writer.announce(writer.message)
     }
 

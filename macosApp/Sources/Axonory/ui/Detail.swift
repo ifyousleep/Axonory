@@ -15,7 +15,12 @@ struct Detail: View {
                 if !status.isEmpty {
                     VStack(alignment: .leading, spacing: 0) {
                         Divider()
-                        Text(status).role(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                        HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
+                            if editor.writer.succeeded, status == editor.writer.message {
+                                Image(systemName: Tone.done.symbol).accessibilityHidden(true)
+                            }
+                            Text(status).textSelection(.enabled)
+                        }.role(.caption).foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, Space.xl).padding(.vertical, Space.s)
                     }.background(.bar)

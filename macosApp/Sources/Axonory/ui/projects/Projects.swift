@@ -15,7 +15,7 @@ extension TaskStatus {
     var symbol: String {
         switch self {
         case .open: "circle"
-        case .active: "clock"
+        case .active: "circle.inset.filled"  // only where the impulse cannot be drawn
         case .blocked: "minus.circle"
         default: "checkmark.circle"
         }
@@ -40,21 +40,30 @@ extension Priority {
         default: localized("Low")
         }
     }
-    /// P0 has the colours of P1 the other way round, so the two differ at a glance and nothing looks like a failure.
-    fileprivate var letter: AnyShapeStyle {
+    /// P0 is filled, so it differs from P1 at a glance and does not look like a failure.
+    var letter: AnyShapeStyle {
         switch self {
-        case .urgent: AnyShapeStyle(Color.attentionSoft)
+        case .urgent: AnyShapeStyle(Tint.first.color)
         case .high: AnyShapeStyle(Color.attention)
         case .medium: AnyShapeStyle(Color.accentColor)
         default: AnyShapeStyle(.secondary)
         }
     }
-    fileprivate var plate: AnyShapeStyle {
+    var plate: AnyShapeStyle {
         switch self {
-        case .urgent: AnyShapeStyle(Color.attention)
+        case .urgent: AnyShapeStyle(Tint.firstPlate.color)
         case .high: AnyShapeStyle(Color.attentionSoft)
         case .medium: AnyShapeStyle(Color.accentColor.opacity(0.12))
         default: AnyShapeStyle(.quaternary)
+        }
+    }
+    /// The same for a picture.
+    var pair: (letter: NSColor, plate: NSColor) {
+        switch self {
+        case .urgent: (Tint.first.system, Tint.firstPlate.system)
+        case .high: (Tint.attention.system, Tint.attentionSoft.system)
+        case .medium: (.controlAccentColor, .controlAccentColor.withAlphaComponent(0.12))
+        default: (.secondaryLabelColor, .quaternaryLabelColor)
         }
     }
 }
@@ -121,6 +130,8 @@ struct TaskLine: View {
     let selected: Bool
     /// Its status and priority cannot be changed now.
     let locked: Bool
+    /// Another task of the same group stands above or below.
+    let follows: Bool, leads: Bool
     let vault: String
     let projects: ProjectController
 
@@ -129,10 +140,7 @@ struct TaskLine: View {
             Menu {
                 StatusItems(note: note, projects: projects)
             } label: {
-                Image(systemName: note.status?.symbol ?? "circle").font(.system(size: 15))
-                    .foregroundStyle(selected ? AnyShapeStyle(.primary) : AnyShapeStyle(note.status?.tint ?? .secondary)).frame(
-                        width: 18, height: 24
-                    ).contentShape(Rectangle())
+                StatusGlyph(status: note.status, chosen: selected).frame(width: 18, height: 24).contentShape(Rectangle())
             }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).disabled(locked)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: note.displayTitle).role(.row).lineLimit(1).help(Text(verbatim: note.displayTitle))
@@ -149,13 +157,12 @@ struct TaskLine: View {
             Spacer(minLength: 4)
             if draft { DraftMark(chosen: selected) }
             if let priority = note.priority {
-                Text(priority.token).font(.caption.weight(.semibold))
-                    .foregroundStyle(selected ? AnyShapeStyle(.primary) : priority.letter)
-                    .padding(.horizontal, Space.s).padding(.vertical, 2)
-                    .background(selected ? AnyShapeStyle(.white.opacity(0.22)) : priority.plate, in: Capsule())
+                PriorityBadge(priority: priority, chosen: selected)
             }
         }
-        .padding(.vertical, Space.row).contentShape(Rectangle())
+        .padding(.vertical, Space.row)
+        .background(alignment: .leading) { AxonLine(above: follows, below: leads, chosen: selected).frame(width: 18) }
+        .contentShape(Rectangle())
         .draggable(TaskDrag(vault: vault, id: note.version.noteId))
         .accessibilityElement(children: .ignore).accessibilityAddTraits(.isStaticText)
         .accessibilityLabel(
@@ -186,7 +193,9 @@ private struct StatusItems: View {
 
     var body: some View {
         ForEach(TaskStatus.all, id: \.token) { status in
-            Toggle(status.caption, isOn: Binding(get: { note.status == status }, set: { _ in projects.set(note, status: status) }))
+            Toggle(isOn: Binding(get: { note.status == status }, set: { _ in projects.set(note, status: status) })) {
+                Choice(title: status.caption, sign: Glyph.of(status))
+            }
         }
     }
 }
@@ -213,26 +222,31 @@ struct TaskItems: View {
             Menu("Priority") {
                 ForEach(Priority.all, id: \.token) { priority in
                     Toggle(
-                        priority.token + " · " + priority.caption,
                         isOn: Binding(
                             get: { note.priority == priority },
                             set: { _ in
                                 act { editor.projects.set(note, priority: priority) }
                             })
-                    ).keyboardShortcut(key(KeyEquivalent(priority.token.last!), [.command, .control]))
+                    ) {
+                        Choice(title: priority.caption, sign: Glyph.of(priority))
+                    }.keyboardShortcut(key(KeyEquivalent(priority.token.last!), [.command, .control]))
                 }
                 Divider()
-                Toggle("No Priority", isOn: Binding(get: { note.priority == nil }, set: { _ in editor.projects.set(note, priority: nil) }))
+                Toggle(isOn: Binding(get: { note.priority == nil }, set: { _ in editor.projects.set(note, priority: nil) })) {
+                    Choice(title: localized("No Priority"), sign: Glyph.of(Priority?.none))
+                }
             }
             Menu("Project") {
                 ForEach(editor.projects.receivers, id: \.self) { project in
                     Toggle(
-                        project.text,
                         isOn: Binding(
                             get: { note.project.map(Exact.init) == project },
                             set: { _ in
                                 editor.projects.assign(note.version.noteId, to: project)
-                            }))
+                            })
+                    ) {
+                        Choice(title: project.text, sign: Glyph.of(project: project.text))
+                    }
                 }
             }.disabled(editor.projects.receivers.isEmpty)
         }.disabled(editor.held || editor.projects.locks(note))
@@ -284,7 +298,7 @@ struct ProjectTabs: View {
                 .menuStyle(.button).buttonStyle(.borderless).fixedSize().accessibilityLabel(localized("Filter by tag"))
                 .accessibilityValue(tag ?? localized("All tags"))
                 Spacer(minLength: 0)
-            }.font(.callout).padding(.horizontal, Space.l).padding(.bottom, Space.s)
+            }.role(.caption).padding(.horizontal, Space.l).padding(.bottom, Space.s)
         }
     }
 
@@ -302,6 +316,7 @@ private struct ProjectProgress: View {
         HStack(spacing: Space.m) {
             ProjectPlate(name: name, size: 32)
             VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: name).role(.name).lineLimit(1).accessibilityAddTraits(.isHeader).help(Text(verbatim: name))
                 Text(verbatim: board.progressText).role(.caption).foregroundStyle(.secondary).monospacedDigit()
                 if total > 0 {
                     // The line above says the same in words.
@@ -334,12 +349,14 @@ struct NoteItems: View {
         Menu("Note Project") {
             ForEach(editor.projects.receivers, id: \.self) { project in
                 Toggle(
-                    project.text,
                     isOn: Binding(
                         get: { note?.project.map(Exact.init) == project },
                         set: { _ in
                             if let id { editor.projects.assign(id, to: project) }
-                        }))
+                        })
+                ) {
+                    Choice(title: project.text, sign: Glyph.of(project: project.text))
+                }
             }
             Divider()
             Button("New Project…") { editor.forms.propose(.project, assign: id) }
@@ -363,7 +380,7 @@ struct ProjectNotes: View {
             }
             let hide = Button("Hide", systemImage: "xmark") { editor.navigator.hideMoved() }
                 .labelStyle(.iconOnly).buttonStyle(.borderless)
-            strip {
+            strip(done: true) {
                 if editor.inbox.canUndo {
                     let undo = Button("Undo") { editor.inbox.undo() }.help("Return the entry to Inbox")
                         .disabled(editor.held || editor.writer.locked)
@@ -395,7 +412,7 @@ struct ProjectNotes: View {
                 }
             }
         } else if case .project = editor.session.place?.route, let change = editor.session.altered {
-            strip {
+            strip(done: true) {
                 Text(verbatim: change.note.displayTitle).lineLimit(1).help(Text(verbatim: change.note.displayTitle))
                 Spacer(minLength: 4)
                 Button("Undo") { editor.projects.undo() }.disabled(editor.held || editor.projects.locks(change.note))
@@ -414,9 +431,12 @@ struct ProjectNotes: View {
         }
     }
 
-    private func strip(@ViewBuilder _ content: () -> some View) -> some View {
+    private func strip(done: Bool = false, @ViewBuilder _ content: () -> some View) -> some View {
         VStack(spacing: 0) {
-            HStack(spacing: Space.s) { content() }.font(.callout).controlSize(.small)
+            HStack(spacing: Space.s) {
+                if done { Image(systemName: Tone.done.symbol).foregroundStyle(.secondary).accessibilityHidden(true) }
+                content()
+            }.role(.caption).controlSize(.small)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.l).padding(.vertical, Space.s)
             Divider()
         }.background(.bar)
@@ -479,7 +499,7 @@ struct TaskCard: View {
 
     @ViewBuilder private func end(_ note: KnowledgeNote?) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.m) {  // the state comes and goes without moving the rest
-            if let doc = editor.writer.doc { NoteState(writer: editor.writer, doc: doc).font(.callout) }
+            if let doc = editor.writer.doc { NoteState(writer: editor.writer, doc: doc).role(.caption) }
             if let note {
                 Button(note.status == .done ? localized("Reopen") : localized("Close Task")) { editor.projects.toggle(note) }
                     .buttonStyle(.borderedProminent).controlSize(.large).fixedSize()
@@ -497,34 +517,26 @@ struct TaskCard: View {
         let unreadable = !(note.property(key: "priority") is Property.Missing)
         return Flow(spacing: Space.m) {
             field(localized("Status")) {
-                Image(systemName: note.status?.symbol ?? "circle").foregroundStyle(note.status?.tint ?? .secondary)
-            } control: {
                 PopUp(
                     label: localized("Status"),
-                    titles: statuses.map(\.caption),
+                    titles: statuses.map(\.caption), signs: statuses.map(Glyph.of),
                     selected: note.status.flatMap(statuses.firstIndex)
                 ) { editor.projects.set(note, status: statuses[$0]) }
             }
             field(localized("Priority")) {
-                Image(systemName: "flag").foregroundStyle(.secondary)
-            } control: {
                 PopUp(
                     label: localized("Priority"),
-                    titles: priorities.map { $0.token + " · " + $0.caption }
+                    titles: priorities.map(\.caption)
                         + [note.priority == nil && unreadable ? localized("Unrecognized") : localized("No Priority")],
+                    signs: priorities.map { Glyph.of($0) } + [Glyph.of(Priority?.none)],
                     selected: note.priority.flatMap(priorities.firstIndex) ?? priorities.count
                 ) { editor.projects.set(note, priority: $0 < priorities.count ? priorities[$0] : nil) }
             }
             field(localized("Project")) {
-                if let name = note.project {
-                    ProjectPlate(name: name, size: 18)
-                } else {
-                    Image(systemName: "square.grid.2x2").foregroundStyle(.secondary)
-                }
-            } control: {
                 PopUp(
                     label: localized("Project"),
                     titles: projects.map(\.text) + (missing ? [note.project ?? localized("Not set")] : []),
+                    signs: projects.map { Glyph.of(project: $0.text) } + [note.project.map { Glyph.of(project: $0) }],
                     selected: project.flatMap(projects.firstIndex) ?? projects.count
                 ) { if $0 < projects.count { editor.projects.assign(id, to: projects[$0]) } }
                 .disabled(projects.isEmpty)
@@ -532,14 +544,9 @@ struct TaskCard: View {
         }
     }
 
-    private func field(_ title: String, @ViewBuilder icon: () -> some View, @ViewBuilder control: () -> some View) -> some View {
+    private func field(_ title: String, @ViewBuilder control: () -> some View) -> some View {
         HStack(spacing: Space.s) {
-            Label {
-                Text(title).foregroundStyle(.secondary)
-            } icon: {
-                icon().frame(width: 18)
-            }
-            .font(.callout.weight(.medium))
+            Text(title).role(.caption).fontWeight(.medium).foregroundStyle(.secondary)
             control()
         }
     }

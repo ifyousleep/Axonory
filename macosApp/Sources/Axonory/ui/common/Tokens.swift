@@ -18,12 +18,27 @@ enum Radius {
     static let card = 16.0
 }
 
+/// The wide letters for the names of what is open. It is the file of Android: Roboto Flex in one style,
+/// read from the bundle, so an installed font of the same name does not get in the way.
+private enum Heading {
+    /// Nothing changes a descriptor once it is made.
+    nonisolated(unsafe) private static let face: CTFontDescriptor? = Bundle.main.url(forResource: "heading", withExtension: "ttf").flatMap {
+        (CTFontManagerCreateFontDescriptorsFromURL($0 as CFURL) as? [CTFontDescriptor])?.first
+    }
+
+    static func font(_ size: Double) -> Font {
+        face.map { Font(CTFontCreateWithFontDescriptor($0, size, nil)) } ?? .system(size: size, weight: .semibold)
+    }
+}
+
 /// What a text is for. The sizes are those of the system wherever it has one.
 enum TextRole {
     /// The name of a whole screen.
     case screen
     /// The name of a task or an entry.
     case title
+    /// The name of a project or a note above its content.
+    case name
     /// A part of a screen.
     case section
     case heading
@@ -38,8 +53,9 @@ enum TextRole {
 
     var font: Font {
         switch self {
-        case .screen: .largeTitle.weight(.semibold)
-        case .title: .title.weight(.semibold)
+        case .screen: Heading.font(26)
+        case .title: Heading.font(22)
+        case .name: Heading.font(15)
         case .section: .headline
         case .heading: .title3.weight(.semibold)
         case .subheading: .system(size: Self.readingSize, weight: .semibold)

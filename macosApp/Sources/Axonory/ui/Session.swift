@@ -194,7 +194,7 @@ import VaultCore
             writer.message = TextsKt.noSectionText(heading: unlanded.heading)
             writer.announce(writer.message)
         case let greeted as WindowLabelGreeted:
-            writer.message = greeted.greeting + " " + greeted.board.summary
+            writer.succeed(greeted.greeting + " " + greeted.board.summary)
             writer.announce(writer.message)
         default: break  // a row that is gone is seen in the list
         }

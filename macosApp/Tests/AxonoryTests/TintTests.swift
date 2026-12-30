@@ -29,6 +29,15 @@ private func contrast(_ a: Int, _ b: Int) -> Double {
     }
 }
 
+/// The letter of the first priority is read on its own plate, and the dot of the impulse is seen on its disc.
+@Test func filledSignsAreReadable() {
+    let (letter, plate) = (Tint.first, Tint.firstPlate)
+    #expect(contrast(letter.light, plate.light) >= 4.5 && contrast(letter.dark, plate.dark) >= 4.5)
+    #expect(contrast(letter.strongLight, plate.strongLight) > contrast(letter.light, plate.light))
+    #expect(contrast(letter.strongDark, plate.strongDark) > contrast(letter.dark, plate.dark))
+    #expect(contrast(Tint.impulse.dot, Tint.impulse.plate) >= 4.5)
+}
+
 /// The letter tells projects apart, and the tint only helps.
 @Test func lettersOfProjectsAreReadable() {
     for tint in ProjectTint.all {

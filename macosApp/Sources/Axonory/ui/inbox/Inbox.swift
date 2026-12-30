@@ -14,7 +14,7 @@ struct ThoughtRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: lines.first ?? localized("Empty")).role(.row).lineLimit(lines.count > 1 ? 1 : 2)
                 if lines.count > 1 {
-                    Text(verbatim: lines.dropFirst().joined(separator: " ")).font(.callout)
+                    Text(verbatim: lines.dropFirst().joined(separator: " ")).role(.caption)
                         .foregroundStyle(.secondary).lineLimit(1)
                 }
             }
@@ -151,8 +151,10 @@ struct ReviewCard: View {
         let chosen = review.wrappedValue.project
         let titles = known.map(\.text) + (chosen == nil ? [localized("Select project")] : []) + [localized("New Project…")]
         return ValueRow(title: localized("Project")) {
-            if let chosen { ProjectPlate(name: chosen.text) }
-            PopUp(label: localized("Project"), titles: titles, selected: chosen.flatMap(known.firstIndex) ?? known.count) {
+            PopUp(
+                label: localized("Project"), titles: titles, signs: known.map { Glyph.of(project: $0.text) },
+                selected: chosen.flatMap(known.firstIndex) ?? known.count
+            ) {
                 if known.indices.contains($0) {
                     review.wrappedValue.project = known[$0]
                 } else if $0 == titles.count - 1 {
@@ -202,10 +204,11 @@ struct ReviewMenu: View {
         id == nil ? nil : KeyboardShortcut(key, modifiers: modifiers)
     }
 
-    private func item<Value: Equatable>(_ title: String, _ field: WritableKeyPath<Review, Value>, _ value: Value) -> some View {
+    private func item<Value: Equatable>(
+        _ title: String, _ field: WritableKeyPath<Review, Value>, _ value: Value, sign: NSImage? = nil
+    ) -> some View {
         let chosen = id.map { editor.inbox.review($0)[keyPath: field] == value } ?? false
         return Toggle(
-            title,
             isOn: Binding(
                 get: { chosen },
                 set: { _ in
@@ -213,7 +216,10 @@ struct ReviewMenu: View {
                     var review = editor.inbox.review(id)
                     review[keyPath: field] = value
                     editor.inbox.reviews[id] = review
-                }))
+                })
+        ) {
+            if let sign { Choice(title: title, sign: sign) } else { Text(verbatim: title) }
+        }
     }
 
     var body: some View {
@@ -222,14 +228,14 @@ struct ReviewMenu: View {
             item(localized("Note"), \.kind, .note)
             Divider()
             Menu("Project") {
-                ForEach(editor.projects.receivers, id: \.self) { item($0.text, \.project, $0) }
+                ForEach(editor.projects.receivers, id: \.self) { item($0.text, \.project, $0, sign: Glyph.of(project: $0.text)) }
                 Divider()
                 Button("New Project…") { if let id { editor.forms.proposeProject(for: id) } }.disabled(editor.held)
             }
             Menu("Priority") {
                 item(localized("Unchanged"), \.priority, nil)
                 ForEach(Priority.all, id: \.token) { priority in
-                    item(priority.token, \.priority, priority)
+                    item(priority.caption, \.priority, priority, sign: Glyph.of(priority))
                         .keyboardShortcut(key(KeyEquivalent(priority.token.last!), [.command, .control]))
                 }
             }.disabled(id.map { editor.inbox.review($0).kind == .note } ?? true)
