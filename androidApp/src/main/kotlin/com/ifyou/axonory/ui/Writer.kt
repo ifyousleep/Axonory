@@ -129,6 +129,11 @@ internal class Writer(
         return true
     }
 
+    /** A barrier for ownership changes. Survives cancellation of the window. */
+    fun afterWrites(work: () -> Unit) {
+        workerScope.launch(workerDispatcher) { work() }
+    }
+
     fun close() {
         document = null
         draftState = TextFieldState()

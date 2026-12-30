@@ -325,6 +325,11 @@ private final class Counter: Sendable {
         }
     }
 
+    func ownership(_ work: @escaping () -> Void) {
+        let box = UncheckedBox(value: work)
+        queue.async { box.value() }
+    }
+
     /// Waits until all queued writes on the vault queue have finished.
     func drain() {
         wanted.up = true

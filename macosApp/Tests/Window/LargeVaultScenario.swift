@@ -37,6 +37,7 @@ import VaultCore
     let closed = editor!
     let parting = closed.session.state
     closed.close()
+    closed.writer.drain()
     closed.navigator.go(.inbox)
     rest(closed)
     precondition(closed.session.state === parting && closed.session.place?.route == .folder(Exact("")))

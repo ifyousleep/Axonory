@@ -23,7 +23,14 @@ func spin(file: StaticString = #fileID, line: UInt = #line, _ done: () -> Bool) 
     RunLoop.main.run(until: Date().addingTimeInterval(0.02))
     spin(file: file, line: line) { editor.writer.resting }
 }
+@MainActor func stopEditor() {
+    editor?.close()
+    editor?.writer.drain()
+    editor = nil
+}
+
 @MainActor func start() -> Editor {
+    stopEditor()
     let editor = Editor()
     rest(editor)
     return editor
@@ -57,7 +64,7 @@ func folder(_ path: String) -> Route { .folder(Exact(path)) }
 @MainActor var second = ""
 /// The private files of the first vault.
 @MainActor var index: URL!
-@MainActor var core: WorkingVault!
+@MainActor var core: WorkingVault { (editor.session.store as! WorkingBrowser).vault }
 /// A task that several scenarios change.
 @MainActor var water = ""
 /// The last task of its project.
@@ -65,7 +72,8 @@ func folder(_ path: String) -> Route { .folder(Exact(path)) }
 @MainActor let garden = Exact("Огород")
 @MainActor let yard = Exact("Двор")
 
-func crash(_ mode: String, after delay: TimeInterval) throws {
+@MainActor func crash(_ mode: String, after delay: TimeInterval) throws {
+    stopEditor()
     let child = Process()
     let pipe = Pipe()
     child.executableURL = Bundle.main.executableURL

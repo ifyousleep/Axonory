@@ -12,13 +12,16 @@ private const val SPARE = ".spare$DRAFT"
 
 /** Files of a vault by the rows of its registry. No filesystem paths supplied by the editor reach private I/O. */
 internal class RowFiles(private val files: WorkingFiles) : WorkingFiles by files {
+    internal var retired = false
+    override fun mkdir(path: String) = if (retired) Status.ACCESS else files.mkdir(path)
+
     // Asked for every row, and the platform answers across a bridge.
     override val identity = files.identity
     override val visible = files.visible
-    val stamped = files as? StampedFiles
-    val search = files as? SearchFiles
+    val stamped get() = if (retired) null else files as? StampedFiles
+    val search get() = if (retired) null else files as? SearchFiles
     val batch = files as? BatchFiles
-    val uncheckedSlots = files as? UncheckedSlots
+    private val uncheckedSlots = files as? UncheckedSlots
     private val listed = files as? ListedFiles
 
     /** All notes with a draft, those with an unfinished discard included. Null when the storage cannot list them. */
@@ -32,11 +35,13 @@ internal class RowFiles(private val files: WorkingFiles) : WorkingFiles by files
 
     /** While a discard is not finished, the spare copy is the draft. */
     override fun fetch(name: String): FileValue {
+        ensure(!retired, Status.ACCESS)
         val own = files.fetch(name)
         return if (own.text != null) own else spare(name)?.let(files::fetch) ?: own
     }
 
     override fun put(name: String, expected: String?, value: String?): Status {
+        if (retired) return Status.ACCESS
         val spare = spare(name)
         val left = spare?.let(files::get) ?: return files.put(name, expected, value)
         val own = files.get(name)
@@ -56,6 +61,7 @@ internal class RowFiles(private val files: WorkingFiles) : WorkingFiles by files
     /** Removes a draft only if the file is still the same without it. Until that is known a spare copy stays on the disk,
      * so neither a refused write nor the end of the process loses the text. False: the draft is there as before. */
     fun giveUp(name: String, draft: String, same: () -> Boolean): Boolean {
+        if (retired) return false
         val spare = requireNotNull(spare(name))
         val gone = runCatching {
             if (files.get(name) != null) {
@@ -87,6 +93,7 @@ internal class RowFiles(private val files: WorkingFiles) : WorkingFiles by files
     }
 
     fun writeSlot(name: String, value: String) {
+        ensure(!retired, Status.ACCESS)
         val status = uncheckedSlots?.putSlot(name, value) ?: files.put(name, files.get(name), value)
         ensure(status == Status.OK, status)
     }

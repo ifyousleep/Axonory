@@ -44,6 +44,7 @@ final class Editor {
         projects.end()
         inbox.end()
         session.close()
+        vaults.close()
     }
 
     /// A question is open, so the commands of the window behind it must wait.

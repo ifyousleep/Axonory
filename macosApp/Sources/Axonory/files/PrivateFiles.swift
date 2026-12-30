@@ -248,3 +248,45 @@ final class PrivateFiles: NSObject, WorkingFiles, StampedFiles, SearchFiles, Lis
     func recallSearch() -> String? { try? shelf.copy(VaultFolder.shared.SEARCH) }
     func rememberSearch(data: String) { try? shelf.keep(VaultFolder.shared.SEARCH, data) }
 }
+
+/// Cooperating instances lock persistent files outside the vault. Unlinking would permit a second inode.
+final class DeviceLocks: NSObject, VaultLocks {
+    private let home: () throws -> URL
+
+    init(home: @escaping () throws -> URL) { self.home = home }
+
+    func acquire(key: String) -> VaultLock? {
+        guard let root = try? home().appendingPathComponent("Locks") else { return nil }
+        do {
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            let parent = try directory(root.path)
+            defer { close(parent) }
+            let name = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
+            let fd = openat(parent, name, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0o600)
+            guard fd >= 0 else { return nil }
+            guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+                close(fd)
+                return nil
+            }
+            return Held(fd)
+        } catch {
+            return nil
+        }
+    }
+
+    private final class Held: NSObject, VaultLock {
+        private let fd: Int32
+        init(_ fd: Int32) { self.fd = fd }
+        func unlock() { close(fd) }
+    }
+}
+
+extension VaultSession {
+    func reserve(_ id: String, _ url: URL) throws {
+        let fd = try directory(url.path)
+        defer { Darwin.close(fd) }
+        guard prepare(id: id, root: try fingerprint(fd)) else {
+            throw Refusal(text: localized("Could not lock this vault. Close it in other windows and try again."))
+        }
+    }
+}

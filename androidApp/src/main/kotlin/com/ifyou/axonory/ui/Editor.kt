@@ -66,7 +66,7 @@ internal class Editor(
             else -> session.drafts - open
         }
     }
-    val vaults = VaultController(session, notes, vaults, start)
+    val vaults = VaultController(session, notes, vaults.forWriter(), start)
 
     /** The row of a list that gets the focus back. An open note keeps it. */
     val returning get() = Returning(session.origin.takeIf { notes.document == null }, session.revealed, navigator::returned)
@@ -80,5 +80,6 @@ internal class Editor(
         projects.end()
         inbox.end()
         session.close()
+        vaults.close()
     }
 }
