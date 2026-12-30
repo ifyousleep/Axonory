@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -16,6 +15,7 @@ import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Panel
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.files.FolderLink
+import com.ifyou.axonory.ui.common.MainButton
 import com.ifyou.axonory.ui.common.inset
 
 /** An empty vault offers the first step instead of an empty list. */
@@ -26,11 +26,11 @@ internal fun FirstStep(location: FolderLink?, enabled: Boolean, createProject: (
         location?.let {
             Text(
                 stringResource(R.string.first_step_folder, it.displayPath(stringResource(R.string.internal_storage_prefix))),
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Button(createProject, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = enabled) {
+        MainButton(createProject, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = enabled) {
             Text(stringResource(R.string.first_step_create_project))
         }
         FilledTonalButton(capture, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = enabled) {

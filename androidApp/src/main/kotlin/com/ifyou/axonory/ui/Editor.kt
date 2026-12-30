@@ -7,6 +7,7 @@ import com.ifyou.axonory.AppStringResolver
 import com.ifyou.axonory.di.WriterDispatcher
 import com.ifyou.axonory.di.WriterScope
 import com.ifyou.axonory.files.Vaults
+import com.ifyou.axonory.ui.common.Tone
 import com.ifyou.axonory.ui.drafts.draftsOf
 import com.ifyou.axonory.ui.forms.FormController
 import com.ifyou.axonory.ui.inbox.InboxController
@@ -40,9 +41,10 @@ internal class Editor(
     private val writer = Writer(uiScope, workerDispatcher, workerScope, strings)
     val busy get() = writer.busy
     val message: String get() = writer.message
+    val tone get() = if (writer.good) Tone.GOOD else Tone.ATTENTION
 
-    fun showMessage(text: String) {
-        writer.message = text
+    fun showMessage(text: String, good: Boolean = false) {
+        if (good) writer.report(text) else writer.message = text
     }
 
     val session = Session(writer)

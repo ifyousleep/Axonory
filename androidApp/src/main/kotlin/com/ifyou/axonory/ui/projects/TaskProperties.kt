@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalIconButton
@@ -38,6 +37,7 @@ import com.ifyou.axonory.knowledge.TaskStatus
 import com.ifyou.axonory.ui.common.Picker
 import com.ifyou.axonory.ui.common.Pill
 import com.ifyou.axonory.ui.common.PriorityPicker
+import com.ifyou.axonory.ui.common.ProjectPicker
 import com.ifyou.axonory.ui.common.ProjectPlate
 import com.ifyou.axonory.ui.common.StatusGlyph
 import com.ifyou.axonory.ui.common.captionRes
@@ -71,15 +71,15 @@ internal fun TaskProperties(
             status,
             { labels.getValue(it) },
             dismiss,
+            sign = { StatusGlyph(it) },
         ) { actions.status(note, it) }
 
         Field.PRIORITY -> PriorityPicker(priority, dismiss) { actions.priority(note, it) }
 
-        Field.PROJECT -> Picker(
+        Field.PROJECT -> ProjectPicker(
             stringResource(R.string.task_project_label),
             receivers,
             project,
-            { it },
             dismiss,
         ) { actions.assign(note.version.noteId, it) }
 
@@ -114,7 +114,9 @@ internal fun TaskProperties(
     }
     if (slim) {
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Space.l, vertical = Space.xs),
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                // The first button is smaller than its target.
+                .padding(start = Space.m, end = Space.l, top = Space.xs, bottom = Space.xs),
             Arrangement.spacedBy(Space.s),
             Alignment.CenterVertically,
         ) {
@@ -134,7 +136,7 @@ private fun EndPill(status: TaskStatus, saving: Boolean, enabled: Boolean, set: 
     val state = stringResource(R.string.task_saving)
     FilledTonalIconButton(
         { set(if (done) TaskStatus.OPEN else TaskStatus.DONE) },
-        Modifier.size(48.dp).semantics {
+        Modifier.semantics {
             contentDescription = spoken
             if (saving) stateDescription = state
         },
@@ -143,7 +145,7 @@ private fun EndPill(status: TaskStatus, saving: Boolean, enabled: Boolean, set: 
         if (saving) {
             CircularProgressIndicator(Modifier.size(18.dp), LocalContentColor.current, 2.dp)
         } else {
-            Icon(painterResource(if (done) R.drawable.circle else R.drawable.check), null, Modifier.size(22.dp))
+            Icon(painterResource(if (done) R.drawable.circle else R.drawable.check), null, Modifier.size(20.dp))
         }
     }
 }
@@ -165,8 +167,7 @@ private fun CardPill(
     Pill(
         text,
         onClick,
-        // A row that scrolls gives no width, and a pill without one would write its letters below each other.
-        Modifier.widthIn(max = 320.dp).semantics {
+        Modifier.semantics {
             contentDescription = label
             if (state.isNotEmpty()) stateDescription = state
         },

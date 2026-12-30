@@ -54,21 +54,24 @@ public fun BlockRow(
     color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     padding: PaddingValues = PaddingValues(horizontal = Space.l, vertical = 14.dp),
     spacing: Dp = Space.m,
+    minHeight: Dp = 64.dp,
     content: @Composable RowScope.() -> Unit,
 ) {
     val shape = blockShape(index, count)
+    // The raised ground has a quiet colour of its own for text, but a row on it is a row as any other.
+    val ink = with(MaterialTheme.colorScheme) { if (color == secondaryContainer) onSecondaryContainer else onSurface }
     val row = @Composable {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(padding),
+            Modifier.fillMaxWidth().heightIn(min = minHeight).padding(padding),
             horizontalArrangement = Arrangement.spacedBy(spacing),
             verticalAlignment = Alignment.CenterVertically,
             content = content,
         )
     }
     if (onClick == null) {
-        Surface(modifier.fillMaxWidth(), shape, color, content = row)
+        Surface(modifier.fillMaxWidth(), shape, color, ink, content = row)
     } else {
-        Surface(onClick, modifier.fillMaxWidth(), enabled, shape, color, content = row)
+        Surface(onClick, modifier.fillMaxWidth(), enabled, shape, color, ink, content = row)
     }
 }
 
@@ -82,7 +85,7 @@ public fun Panel(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(modifier.fillMaxWidth(), MaterialTheme.shapes.large, color, contentColor) {
-        Column(Modifier.padding(horizontal = 20.dp, vertical = Space.l), spacing, content = content)
+        Column(Modifier.padding(Space.l), spacing, content = content)
     }
 }
 

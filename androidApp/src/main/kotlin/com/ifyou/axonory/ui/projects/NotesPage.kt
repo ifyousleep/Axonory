@@ -12,8 +12,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,10 +23,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.BlockRow
 import com.ifyou.axonory.designsystem.Space
@@ -43,12 +41,12 @@ import com.ifyou.axonory.ui.ReturnFocus
 import com.ifyou.axonory.ui.Returning
 import com.ifyou.axonory.ui.common.AppIcon
 import com.ifyou.axonory.ui.common.BEHIND_FAB
+import com.ifyou.axonory.ui.common.BarButton
 import com.ifyou.axonory.ui.common.Chevron
 import com.ifyou.axonory.ui.common.ChoicePill
 import com.ifyou.axonory.ui.common.CreateFab
 import com.ifyou.axonory.ui.common.EmptyState
 import com.ifyou.axonory.ui.common.Heading
-import com.ifyou.axonory.ui.common.Notice
 import com.ifyou.axonory.ui.common.PageTitle
 import com.ifyou.axonory.ui.common.RowText
 import com.ifyou.axonory.ui.common.inset
@@ -112,15 +110,8 @@ internal fun NotesPage(
                             Modifier.semantics { selected = tag == null },
                         )
                         board.tags.forEach { name ->
-                            ChoicePill("#$name", tag == name, {
-                                chosen = if (tag ==
-                                    name
-                                ) {
-                                    null
-                                } else {
-                                    name
-                                }
-                            }, Modifier.semantics { selected = tag == name })
+                            val on = tag == name
+                            ChoicePill("#$name", on, { chosen = name.takeUnless { on } }, Modifier.semantics { selected = on })
                         }
                     }
                 }
@@ -205,8 +196,8 @@ internal fun LoosePage(
         verticalArrangement = Arrangement.spacedBy(Space.joint),
     ) {
         item(key = "/title", contentType = "title") {
-            PageTitle(stringResource(R.string.projects_loose_title))
-            Notice(stringResource(if (rows.isEmpty()) R.string.projects_loose_empty else R.string.projects_loose_hint))
+            val hint = stringResource(if (rows.isEmpty()) R.string.projects_loose_empty else R.string.projects_loose_hint)
+            PageTitle(stringResource(R.string.projects_loose_title), hint)
         }
         itemsIndexed(rows, key = { _, row -> row.note.version.noteId }, contentType = { _, _ -> "note" }) { index, row ->
             val returned = if (row.note.version.noteId == back.origin) Modifier.focusRequester(focus) else Modifier
@@ -220,8 +211,8 @@ internal fun LoosePage(
                 draft = row.note.version.noteId in drafts,
             ) {
                 if (row.note.assignable) {
-                    IconButton({ actions.askProject(row.note.version) }, enabled = enabled) {
-                        Icon(painterResource(R.drawable.projects), stringResource(R.string.projects_assign_cd, row.title))
+                    BarButton(R.drawable.projects, stringResource(R.string.projects_assign_cd, row.title), enabled) {
+                        actions.askProject(row.note.version)
                     }
                 }
             }
@@ -248,6 +239,8 @@ private fun NoteLine(
         inset.then(modifier),
         { open(row.note.path) },
         enabled,
+        // A button at the end has a margin of its own.
+        padding = PaddingValues(start = Space.l, end = if (action == null) Space.l else Space.xs, top = 14.dp, bottom = 14.dp),
     ) {
         AppIcon(icon, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         RowText(row.title, row.detail, lines = 3) { if (draft) DraftBadge() }

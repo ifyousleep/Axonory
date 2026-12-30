@@ -154,10 +154,11 @@ public val AxonoryTypography: Typography = defaultType.copy(
         letterSpacing = 0.sp,
     ),
     headlineMedium = defaultType.headlineMedium.copy(
-        fontSize = 30.sp,
-        lineHeight = 36.sp,
+        fontFamily = HeadingFont,
+        fontSize = 24.sp,
+        lineHeight = 32.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = (-0.4).sp,
+        letterSpacing = 0.sp,
     ),
     headlineSmall = defaultType.headlineSmall.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Medium),
     titleLarge = defaultType.titleLarge.copy(
@@ -197,7 +198,8 @@ public val LocalEditorFontSize: ProvidableCompositionLocal<TextUnit> = compositi
 
 @Composable
 public fun AxonoryTheme(darkTheme: Boolean = isSystemInDarkTheme(), dynamicColor: Boolean = false, content: @Composable () -> Unit) {
-    val colors = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    val dynamic = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val colors = if (dynamic) {
         val context = LocalContext.current
         if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else {
@@ -205,6 +207,7 @@ public fun AxonoryTheme(darkTheme: Boolean = isSystemInDarkTheme(), dynamicColor
     }
     CompositionLocalProvider(
         LocalAttention provides axonoryAttention(darkTheme),
+        LocalMainAction provides if (dynamic) MainAction(colors.primary, colors.onPrimary) else axonoryMainAction(darkTheme),
         LocalProjectTints provides axonoryProjectTints(darkTheme),
     ) {
         MaterialExpressiveTheme(

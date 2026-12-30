@@ -2,7 +2,6 @@ package com.ifyou.axonory.ui.inbox
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
@@ -18,7 +17,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.designsystem.BlockRow
-import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.path
 import com.ifyou.axonory.designsystem.springing
 import com.ifyou.axonory.ui.common.Chevron
@@ -65,11 +63,9 @@ internal fun LazyListScope.inboxRows(
                 onClick(label = triageLabel, action = null)
             }
         }
-        // The text has no plate before it, so it starts further from the round corner.
-        val padding = PaddingValues(start = 20.dp, end = Space.l, top = 14.dp, bottom = 14.dp)
         val color = if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
-        BlockRow(i, items.size, target, open?.let { { it(row) } }, enabled, color, padding = padding) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+        BlockRow(i, items.size, target, open?.let { { it(row) } }, enabled, color) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 if (rest.isNotEmpty()) {
                     Text(

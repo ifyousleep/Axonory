@@ -12,17 +12,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -72,8 +69,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.ifyou.axonory.R
+import com.ifyou.axonory.designsystem.Bar
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.attention
+import com.ifyou.axonory.designsystem.barAbove
 import com.ifyou.axonory.designsystem.path
 import com.ifyou.axonory.notes.Document
 import com.ifyou.axonory.texts.fileTitle
@@ -83,8 +82,12 @@ import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.Lasting
 import com.ifyou.axonory.ui.LocalVisualBusy
 import com.ifyou.axonory.ui.ScreenKey
+import com.ifyou.axonory.ui.common.BackButton
+import com.ifyou.axonory.ui.common.BarButton
+import com.ifyou.axonory.ui.common.MessageBanner
 import com.ifyou.axonory.ui.common.TextLinks
 import com.ifyou.axonory.ui.common.Tone
+import com.ifyou.axonory.ui.common.inset
 import com.ifyou.axonory.ui.drafts.DiscardDialog
 import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.views.LinkState
@@ -128,6 +131,7 @@ internal fun NoteScreen(editor: Editor, key: ScreenKey.NoteEditor, beside: Boole
                 notes.pageable,
                 notes.readable,
                 editor.session.landing?.takeIf { landing -> landing.id == page?.id },
+                editor.tone,
             )
         }
     val visualBusy = LocalVisualBusy.current
@@ -153,6 +157,8 @@ internal class OpenNote(
     val readable: Boolean = false,
     /** The part of the page that a link has asked for. */
     val landing: Landing? = null,
+    /** How serious the message is. */
+    val tone: Tone = Tone.ATTENTION,
 )
 
 /** What the editor asks of the window. The note itself belongs to its controller. */
@@ -168,7 +174,7 @@ internal class NoteActions(
     val delete: (Version) -> Unit = {},
     /** Leaves the note without its last changes. */
     val discard: () -> Unit = {},
-    val tell: (message: String) -> Unit = {},
+    val tell: (message: String, good: Boolean) -> Unit = { _, _ -> },
     val follow: (MarkdownLink) -> Unit = {},
     /** The part of the page that a link has asked for is in sight. */
     val landed: () -> Unit = {},
@@ -407,7 +413,7 @@ internal fun NoteEditor(
         Column(Modifier.fillMaxSize()) {
             NoteBar(card?.title ?: note.title, status, doc.id.path.takeIf { card == null }, compact, beside, enabled, actions.back) {
                 if (!large || compact || card != null) save()
-                if (card == null) BarButton(R.drawable.search, stringResource(R.string.editor_find_in_note), enabled, ::openFind)
+                if (card == null) BarButton(R.drawable.search, stringResource(R.string.editor_find_in_note), enabled, onClick = ::openFind)
                 if (page != null) {
                     BarButton(R.drawable.write, stringResource(R.string.editor_edit_note), enabled) { notes.read(false) }
                 } else if (note.pageable) {
@@ -446,15 +452,7 @@ internal fun NoteEditor(
                 if (trouble != null) TroublePanel(notes, status, trouble, enabled, half, {}, actions.tell) { loss = it }
                 if (large && card == null) Box(Modifier.padding(horizontal = Space.l, vertical = Space.s)) { save() }
             }
-            if (message.isNotEmpty()) {
-                Text(
-                    message,
-                    Modifier.fillMaxWidth().heightIn(max = half / 2).verticalScroll(rememberScrollState())
-                        .padding(horizontal = Space.l, vertical = Space.s).semantics { liveRegion = LiveRegionMode.Polite },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            MessageBanner(message, note.tone)
             if (!compact) card?.properties()
             if (page != null) {
                 OpenPage(notes, note, page, links, list, find, actions.landed, Modifier.weight(1f))
@@ -486,34 +484,25 @@ private fun NoteBar(
     back: () -> Unit,
     commands: @Composable () -> Unit,
 ) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = if (compact) 48.dp else 56.dp).padding(horizontal = Space.xs),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(back, enabled = enabled) {
-            if (beside) {
-                Icon(painterResource(R.drawable.close), stringResource(R.string.editor_close_note_cd))
-            } else {
-                Icon(painterResource(R.drawable.back), stringResource(R.string.action_back))
-            }
+    Bar(low = compact, leading = {
+        val ink = MaterialTheme.colorScheme.onSurface
+        if (beside) {
+            BarButton(R.drawable.close, stringResource(R.string.editor_close_note_cd), enabled, ink, back)
+        } else {
+            BackButton(enabled, back = back)
         }
-        Column(Modifier.weight(1f).padding(horizontal = Space.s)) {
+    }, actions = { commands() }) {
+        Column {
             Text(
                 title,
                 Modifier.semantics { heading() },
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.barAbove,
                 maxLines = if (compact || path == null) 1 else 2,
                 overflow = TextOverflow.Ellipsis,
             )
             NoteLine(status, path, compact)
         }
-        commands()
     }
-}
-
-@Composable
-private fun BarButton(icon: Int, label: String?, enabled: Boolean, onClick: () -> Unit) = IconButton(onClick, enabled = enabled) {
-    Icon(painterResource(icon), label)
 }
 
 /** Whether the text is on the disk, and where. A panel of its own tells about trouble. */
@@ -586,12 +575,12 @@ private fun InNoteFindBar(
         stringResource(R.string.editor_find_count, find.current + 1, find.matches.size)
     }
     Surface(
-        Modifier.fillMaxWidth().padding(horizontal = Space.m, vertical = Space.xs),
+        inset.fillMaxWidth().padding(vertical = Space.xs),
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = Space.m, end = Space.xs),
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = Space.l),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.xs),
         ) {
@@ -625,15 +614,9 @@ private fun InNoteFindBar(
                     maxLines = 1,
                 )
             }
-            IconButton(onPrev, enabled = enabled && find.matches.isNotEmpty()) {
-                Icon(painterResource(R.drawable.up), stringResource(R.string.editor_find_prev_cd))
-            }
-            IconButton(onNext, enabled = enabled && find.matches.isNotEmpty()) {
-                Icon(painterResource(R.drawable.down), stringResource(R.string.editor_find_next_cd))
-            }
-            IconButton(onClose, enabled = enabled) {
-                Icon(painterResource(R.drawable.close), stringResource(R.string.editor_find_close_cd))
-            }
+            BarButton(R.drawable.up, stringResource(R.string.editor_find_prev_cd), enabled && find.matches.isNotEmpty(), onClick = onPrev)
+            BarButton(R.drawable.down, stringResource(R.string.editor_find_next_cd), enabled && find.matches.isNotEmpty(), onClick = onNext)
+            BarButton(R.drawable.close, stringResource(R.string.editor_find_close_cd), enabled, onClick = onClose)
         }
     }
 }

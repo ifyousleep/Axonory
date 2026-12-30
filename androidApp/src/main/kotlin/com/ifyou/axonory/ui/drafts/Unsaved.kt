@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -36,10 +34,13 @@ import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.attention
+import com.ifyou.axonory.designsystem.outdented
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.texts.displayTitle
 import com.ifyou.axonory.ui.common.AppIcon
+import com.ifyou.axonory.ui.common.MainButton
 import com.ifyou.axonory.ui.common.Picker
+import com.ifyou.axonory.ui.common.Question
 import com.ifyou.axonory.ui.common.StatusPill
 import com.ifyou.axonory.ui.common.Tone
 import com.ifyou.axonory.ui.common.container
@@ -80,12 +81,12 @@ internal fun DraftPanel(text: String, conflict: Boolean, enabled: Boolean, actio
                 AppIcon(R.drawable.write)
                 Text(text, style = MaterialTheme.typography.bodyMedium)
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+            MainButton(actions.open, enabled = enabled) {
+                Text(stringResource(if (conflict) R.string.action_open_editor else R.string.unsaved_continue))
+            }
+            if (!conflict) {
                 val quiet = ButtonDefaults.textButtonColors(contentColor = color)
-                Button(actions.open, enabled = enabled) {
-                    Text(stringResource(if (conflict) R.string.action_open_editor else R.string.unsaved_continue))
-                }
-                if (!conflict) {
+                FlowRow(Modifier.outdented(), Arrangement.spacedBy(Space.xs)) {
                     TextButton(actions.save, enabled = enabled, colors = quiet) { Text(stringResource(R.string.action_save)) }
                     TextButton(actions.discard, enabled = enabled, colors = quiet) {
                         Text(stringResource(R.string.unsaved_discard_ellipsis))
@@ -144,16 +145,12 @@ internal fun UnsavedNotice(notes: List<KnowledgeNote>, enabled: Boolean, open: (
 
 /** Asked before the text is lost, the same from a card and from the editor. */
 @Composable
-internal fun DiscardDialog(title: String, enabled: Boolean, keep: () -> Unit, discard: () -> Unit) = AlertDialog(
-    onDismissRequest = keep,
-    title = { Text(stringResource(R.string.unsaved_discard_title)) },
-    text = { Text(stringResource(R.string.unsaved_discard_body, title)) },
-    confirmButton = {
-        TextButton(
-            discard,
-            enabled = enabled,
-            colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-        ) { Text(stringResource(R.string.unsaved_discard)) }
-    },
-    dismissButton = { TextButton(keep) { Text(stringResource(R.string.unsaved_keep)) } },
-)
+internal fun DiscardDialog(title: String, enabled: Boolean, keep: () -> Unit, discard: () -> Unit) = Question(
+    stringResource(R.string.unsaved_discard_title),
+    stringResource(R.string.unsaved_discard),
+    discard,
+    stringResource(R.string.unsaved_keep),
+    keep,
+    danger = true,
+    enabled,
+) { Text(stringResource(R.string.unsaved_discard_body, title)) }

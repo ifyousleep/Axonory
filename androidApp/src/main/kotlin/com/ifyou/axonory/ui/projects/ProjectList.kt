@@ -6,7 +6,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.BlockRow
@@ -58,7 +57,7 @@ internal fun LazyListScope.projects(board: Backlog, groups: ProjectList, enabled
             val subtitle = prefix + if (prefix.isEmpty()) extent else extent.replaceFirstChar(Char::lowercase)
             BlockRow(index, names.size, inset, { open(name) }, enabled) {
                 if (descriptions.isEmpty()) IconPlate(accent = false) { AppIcon(R.drawable.folder) } else ProjectPlate(name)
-                RowText(name, subtitle, weight = FontWeight.SemiBold)
+                RowText(name, subtitle)
                 Chevron()
             }
         }
@@ -73,7 +72,7 @@ internal fun LazyListScope.projects(board: Backlog, groups: ProjectList, enabled
             // A way to other notes and not one more project, so it stands apart from the rows above.
             BlockRow(0, 1, inset.padding(top = if (legacy.isEmpty()) 0.dp else Space.s), openLoose, enabled) {
                 IconPlate(accent = false) { AppIcon(R.drawable.file) }
-                RowText(stringResource(R.string.projects_loose_title), notesCount(board.loose.size), weight = FontWeight.SemiBold)
+                RowText(stringResource(R.string.projects_loose_title), notesCount(board.loose.size))
                 Chevron()
             }
         }

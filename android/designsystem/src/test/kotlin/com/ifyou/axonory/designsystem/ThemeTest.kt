@@ -56,6 +56,30 @@ class ThemeTest {
         }
     }
 
+    /** The same white on blue in both themes, and the button is seen on the ground and on a card. */
+    @Test fun mainActionStandsOut() {
+        for (dark in listOf(false, true)) {
+            val action = axonoryMainAction(dark)
+            assertTrue("words, dark $dark", contrast(action.content, action.container) >= 4.5f)
+            assertTrue("on ground, dark $dark", contrast(action.container, axonoryColors(dark).surface) >= 3f)
+            assertTrue("on card, dark $dark", contrast(action.container, axonoryColors(dark).surfaceContainerLow) >= 3f)
+        }
+    }
+
+    /** What lies over a page is a step lighter in the dark, and signs and words must be seen there too. */
+    @Test fun rowsOfSheetsAreReadableInTheDark() {
+        val attention = axonoryAttention(true)
+        with(axonoryColors(true)) {
+            for (color in listOf(onSurface, onSurfaceVariant, primary, error, attention.color)) {
+                assertTrue("$color", contrast(color, surfaceContainerHigh) >= 4.5f)
+            }
+            assertTrue("glyph", contrast(outline, surfaceContainerHigh) >= 3f)
+        }
+        for (dark in listOf(false, true)) {
+            with(axonoryAttention(dark)) { assertTrue("P0, dark $dark", contrast(onStrong, strong) >= 4.5f) }
+        }
+    }
+
     /** Rows and cards lie above the ground, and a tone lies on both. */
     @Test fun rolesAreReadableWhereTheyAreUsed() {
         for (dark in listOf(false, true)) {

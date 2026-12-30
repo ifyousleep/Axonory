@@ -26,6 +26,7 @@ import com.ifyou.axonory.cards.Level
 import com.ifyou.axonory.cards.PendingCard
 import com.ifyou.axonory.designsystem.Field
 import com.ifyou.axonory.designsystem.Space
+import com.ifyou.axonory.designsystem.overlay
 import com.ifyou.axonory.files.AppearancePreferences
 import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.inbox.Review
@@ -40,7 +41,6 @@ import com.ifyou.axonory.search.SearchState
 import com.ifyou.axonory.texts.fileRows
 import com.ifyou.axonory.texts.filedText
 import com.ifyou.axonory.trash.Removing
-import com.ifyou.axonory.ui.common.ActionTone
 import com.ifyou.axonory.ui.common.Banner
 import com.ifyou.axonory.ui.common.EmptyState
 import com.ifyou.axonory.ui.common.MarkdownPart
@@ -126,7 +126,7 @@ fun InboxPreview() = PreviewPage {
     Box {
         InboxPage(Samples.forest, null, enabled = true, AreaActions())
         AreaBar(Area.INBOX, Samples.forest.inbox.size, enabled = true, areaBarForm(411.dp, LocalDensity.current.fontScale), {
-        }, AreaAction("Write", R.drawable.capture, ActionTone.IMPULSE) {})
+        }, AreaAction("Write", R.drawable.capture) {})
     }
 }
 
@@ -418,8 +418,8 @@ fun RemovalPreview() = PreviewPage {
 @Composable
 fun AppearancePreview() = PreviewPage {
     val scope = rememberCoroutineScope()
-    // The section lies on a sheet, which has the colour of a card.
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+    // The section lies on a sheet.
+    Surface(color = MaterialTheme.overlay.ground) {
         AppearanceSection(remember { AppearancePreferences(DefaultPreferences, scope) })
     }
 }

@@ -15,10 +15,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,11 +38,20 @@ import com.ifyou.axonory.designsystem.end
 import com.ifyou.axonory.files.FolderLink
 import com.ifyou.axonory.ui.common.AppIcon
 import com.ifyou.axonory.ui.common.Banner
+import com.ifyou.axonory.ui.common.Caption
+import com.ifyou.axonory.ui.common.MainButton
 import com.ifyou.axonory.ui.common.RowText
+import com.ifyou.axonory.ui.common.Tone
 
 /** The first launch, and every launch that finds no vault to open. */
 @Composable
-internal fun Welcome(message: String, links: Map<String, FolderLink>, names: Map<String, String>, actions: WelcomeActions) {
+internal fun Welcome(
+    message: String,
+    links: Map<String, FolderLink>,
+    names: Map<String, String>,
+    actions: WelcomeActions,
+    tone: Tone = Tone.ATTENTION,
+) {
     Box(Modifier.fillMaxSize(), Alignment.TopCenter) {
         LazyColumn(
             Modifier.widthIn(max = 580.dp),
@@ -80,7 +87,7 @@ internal fun Welcome(message: String, links: Map<String, FolderLink>, names: Map
             }
             if (message.isNotEmpty()) {
                 item(key = "/message", contentType = "banner") {
-                    Banner(message)
+                    Banner(message, tone = tone)
                 }
             }
             item(key = "/local", contentType = "panel") {
@@ -91,7 +98,7 @@ internal fun Welcome(message: String, links: Map<String, FolderLink>, names: Map
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Button(actions.create, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    MainButton(actions.create, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.welcome_create_new))
                     }
                     FilledTonalButton(actions.openFolder, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
@@ -99,7 +106,7 @@ internal fun Welcome(message: String, links: Map<String, FolderLink>, names: Map
                     }
                     Text(
                         stringResource(R.string.welcome_keeping),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -112,19 +119,14 @@ internal fun Welcome(message: String, links: Map<String, FolderLink>, names: Map
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    OutlinedButton(actions.sample, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    FilledTonalButton(actions.sample, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.welcome_sample))
                     }
                 }
             }
             if (links.isNotEmpty() || names.isNotEmpty()) {
                 item(key = "/existing", contentType = "heading") {
-                    Text(
-                        stringResource(R.string.welcome_existing_heading),
-                        modifier = Modifier.padding(top = Space.s, start = Space.xs).semantics { heading() },
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Caption(stringResource(R.string.welcome_existing_heading), Modifier.padding(top = Space.s))
                 }
             }
             val linkEntries = links.entries.toList()
@@ -155,7 +157,7 @@ internal class WelcomeActions(
 
 @Composable
 private fun Known(title: String, place: String, linked: Boolean, remove: () -> Unit, action: () -> Unit) {
-    BlockRow(0, 1, onClick = action) {
+    BlockRow(0, 1, onClick = action, padding = PaddingValues(start = Space.l, end = Space.xs, top = 14.dp, bottom = 14.dp)) {
         IconPlate(accent = false) { AppIcon(if (linked) R.drawable.folder else R.drawable.layers) }
         RowText(title, place)
         RemoveVault(title, linked, remove)

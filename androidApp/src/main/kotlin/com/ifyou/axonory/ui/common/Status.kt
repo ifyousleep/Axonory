@@ -1,15 +1,20 @@
 package com.ifyou.axonory.ui.common
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.ImpulseNode
 import com.ifyou.axonory.designsystem.attention
@@ -58,12 +63,26 @@ internal val Priority.captionRes get() = when (this) {
 /** Every choice, the last one takes the priority away. */
 private val levels: List<Priority?> = Priority.entries + null
 
+/** The badge next to a level that is written out. */
+@Composable
+internal fun PrioritySign(level: Priority?) = Box(Modifier.widthIn(min = 36.dp).clearAndSetSemantics {}, Alignment.Center) {
+    PriorityBadge(level, "")
+}
+
 /** The same choice for a card and for a row of a list. */
 @Composable
 internal fun PriorityPicker(selected: Priority?, dismiss: () -> Unit, choose: (Priority?) -> Unit) {
     val none = stringResource(R.string.priority_none)
-    val labels = Priority.entries.associateWith { "${it.token} · ${stringResource(it.captionRes)}" }
-    Picker(stringResource(R.string.task_priority_label), levels, selected, { labels[it] ?: none }, dismiss, choose = choose)
+    val labels = Priority.entries.associateWith { stringResource(it.captionRes) }
+    Picker(
+        stringResource(R.string.task_priority_label),
+        levels,
+        selected,
+        { labels[it] ?: none },
+        dismiss,
+        sign = { PrioritySign(it) },
+        choose = choose,
+    )
 }
 
 /** A sign such as P1 says nothing aloud. */

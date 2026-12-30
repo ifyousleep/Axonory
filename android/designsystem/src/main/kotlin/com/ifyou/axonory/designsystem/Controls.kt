@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
@@ -86,6 +87,9 @@ public fun Options(
     }
 }
 
+/** A row that scrolls gives no width, and without one a pill would write its letters below each other. */
+private val PILL = 320.dp
+
 /** A small choice that stands in a row with others. It is filled, so it needs no border. */
 @Composable
 public fun Pill(
@@ -99,7 +103,7 @@ public fun Pill(
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    Surface(onClick, modifier.semantics { role = Role.Button }, enabled, CircleShape, color, contentColor) {
+    Surface(onClick, modifier.widthIn(max = PILL).semantics { role = Role.Button }, enabled, CircleShape, color, contentColor) {
         Row(
             Modifier.heightIn(min = 40.dp).padding(horizontal = 14.dp, vertical = Space.xs).alpha(if (enabled) 1f else DISABLED),
             Arrangement.spacedBy(Space.s),

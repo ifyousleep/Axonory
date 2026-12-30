@@ -4,10 +4,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -16,6 +15,7 @@ import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.reading
 import com.ifyou.axonory.texts.readingText
+import com.ifyou.axonory.ui.common.MainButton
 import com.ifyou.axonory.ui.common.inset
 import com.ifyou.axonory.window.Reading
 
@@ -31,9 +31,9 @@ internal fun ReadingNotice(reading: Reading, stop: () -> Unit, resume: () -> Uni
             LinearProgressIndicator(Modifier.fillMaxWidth())
         }
         if (reading.stopped) {
-            Button(resume) { Text(stringResource(R.string.action_continue)) }
+            MainButton(resume) { Text(stringResource(R.string.action_continue)) }
         } else {
-            OutlinedButton(stop) { Text(stringResource(R.string.action_stop)) }
+            FilledTonalButton(stop) { Text(stringResource(R.string.action_stop)) }
         }
     }
 }

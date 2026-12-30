@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,6 +36,7 @@ import com.ifyou.axonory.designsystem.ChoiceField
 import com.ifyou.axonory.designsystem.Field
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.aboveBar
+import com.ifyou.axonory.designsystem.outdented
 import com.ifyou.axonory.designsystem.pathKeyboard
 import com.ifyou.axonory.designsystem.proseKeyboard
 import com.ifyou.axonory.forms.FormKind
@@ -47,10 +47,12 @@ import com.ifyou.axonory.ui.common.AppIcon
 import com.ifyou.axonory.ui.common.Banner
 import com.ifyou.axonory.ui.common.BottomAction
 import com.ifyou.axonory.ui.common.ButtonText
+import com.ifyou.axonory.ui.common.Caption
 import com.ifyou.axonory.ui.common.ConfirmLeave
+import com.ifyou.axonory.ui.common.MainButton
 import com.ifyou.axonory.ui.common.Notice
 import com.ifyou.axonory.ui.common.Options
-import com.ifyou.axonory.ui.common.Picker
+import com.ifyou.axonory.ui.common.ProjectPicker
 import com.ifyou.axonory.ui.common.ProjectPlate
 import com.ifyou.axonory.ui.common.ScreenTopBar
 import com.ifyou.axonory.ui.common.Tone
@@ -96,18 +98,18 @@ internal fun CreationPage(
     var advanced by rememberSaveable(form.id) { mutableStateOf(form.custom != null) }
     val conflict = flaws.file != null || flaws.title != null || refused.isNotEmpty()
     LaunchedEffect(form.id, conflict) {
-        if (isProject && conflict) advanced = true
+        if (conflict) advanced = true
     }
     var choose by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     if (choose) {
-        Picker(stringResource(R.string.task_project_label), receivers, form.project, { it }, { choose = false }) { project ->
+        ProjectPicker(stringResource(R.string.task_project_label), receivers, form.project, { choose = false }) { project ->
             actions.edit { it.copy(project = project) }
         }
     }
     val submit: @Composable (Modifier) -> Unit = { modifier ->
         if (made != null) {
-            Button({ actions.open(made) }, modifier, enabled = !busy) {
+            MainButton({ actions.open(made) }, modifier, enabled = !busy) {
                 ButtonText(
                     stringResource(
                         when {
@@ -121,7 +123,7 @@ internal fun CreationPage(
                 )
             }
         } else {
-            Button({
+            MainButton({
                 focus.clearFocus()
                 actions.submit()
             }, modifier, enabled = enabled && filling.ready) {
@@ -170,8 +172,8 @@ internal fun CreationPage(
                 }
             }
             Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(Space.l),
-                verticalArrangement = Arrangement.spacedBy(Space.l),
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(horizontal = Space.l, vertical = Space.s),
+                verticalArrangement = Arrangement.spacedBy(Space.m),
             ) {
                 if (compact) {
                     TextButton(::close) { Text(stringResource(R.string.action_back)) }
@@ -205,12 +207,7 @@ internal fun CreationPage(
                     keyboardOptions = proseKeyboard,
                 )
                 if (task) {
-                    Text(
-                        stringResource(R.string.inbox_priority_label),
-                        Modifier.padding(start = Space.xs),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Caption(stringResource(R.string.inbox_priority_label), Modifier.padding(top = Space.xs))
                     Options(
                         listOf(stringResource(R.string.priority_none_short)) + Priority.entries.map { it.token },
                         (form.priority?.ordinal ?: -1) + 1,
@@ -219,16 +216,14 @@ internal fun CreationPage(
                         actions.edit { it.copy(priority = Priority.entries.getOrNull(index - 1)) }
                     }
                 }
-                if (isProject) {
-                    val description = stringResource(if (advanced) R.string.backlog_expanded else R.string.backlog_collapsed)
-                    TextButton(
-                        { advanced = !advanced },
-                        Modifier.semantics { stateDescription = description },
-                        enabled = enabled,
-                    ) { Text(stringResource(R.string.form_advanced)) }
-                }
-                val showPath = !isProject || advanced
-                if (showPath) {
+                // The path follows from the title, so only those who look for it see it.
+                val description = stringResource(if (advanced) R.string.backlog_expanded else R.string.backlog_collapsed)
+                TextButton(
+                    { advanced = !advanced },
+                    Modifier.outdented().semantics { stateDescription = description },
+                    enabled = enabled,
+                ) { Text(stringResource(R.string.form_advanced)) }
+                if (advanced) {
                     Field(
                         form.name,
                         { text -> actions.edit { it.copy(custom = text) } },
@@ -241,7 +236,9 @@ internal fun CreationPage(
                     )
                 }
                 if (compact) submit(Modifier)
-                if (showPath || form.assign != null || form.entry != null) {
+                // A bare project needs no explanation until its file is asked for.
+                val bare = isProject && form.assign == null && form.entry == null
+                if (!bare || advanced) {
                     Notice(
                         stringResource(
                             when {
@@ -252,6 +249,7 @@ internal fun CreationPage(
                                 else -> R.string.form_project_footer
                             },
                         ),
+                        Modifier,
                     )
                 }
             }

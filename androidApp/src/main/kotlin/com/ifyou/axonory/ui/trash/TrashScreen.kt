@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -21,10 +20,12 @@ import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.BlockRow
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.end
+import com.ifyou.axonory.designsystem.outdented
 import com.ifyou.axonory.designsystem.springing
 import com.ifyou.axonory.texts.displayTitle
 import com.ifyou.axonory.texts.kind
@@ -36,6 +37,7 @@ import com.ifyou.axonory.ui.Unread
 import com.ifyou.axonory.ui.common.EmptyState
 import com.ifyou.axonory.ui.common.MessageBanner
 import com.ifyou.axonory.ui.common.Notice
+import com.ifyou.axonory.ui.common.Question
 import com.ifyou.axonory.ui.common.ScreenTopBar
 import com.ifyou.axonory.ui.common.inset
 import com.ifyou.axonory.workflow.Trashed
@@ -47,7 +49,7 @@ internal fun TrashScreen(editor: Editor) {
     val enabled = !LocalVisualBusy.current
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(stringResource(R.string.trash_title), enabled, back = editor.navigator::back)
-        MessageBanner(editor.message)
+        MessageBanner(editor.message, editor.tone)
         Lasting(editor.session.trash) { trash, live ->
             val items = trash.items
             if (items == null) {
@@ -63,20 +65,14 @@ internal fun TrashScreen(editor: Editor) {
 @Composable
 internal fun TrashList(items: List<Trashed>, purging: Trashed?, enabled: Boolean, send: (TrashIntent) -> Unit) {
     purging?.let { item ->
-        AlertDialog(
-            onDismissRequest = { send(TrashIntent.Keep) },
-            title = { Text(stringResource(R.string.trash_purge_title, item.displayTitle)) },
-            text = { Text(stringResource(R.string.trash_purge_body)) },
-            confirmButton = {
-                TextButton(
-                    { send(TrashIntent.Purge) },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) {
-                    Text(stringResource(R.string.action_delete_permanently))
-                }
-            },
-            dismissButton = { TextButton({ send(TrashIntent.Keep) }) { Text(stringResource(R.string.action_cancel)) } },
-        )
+        Question(
+            stringResource(R.string.trash_purge_title, item.displayTitle),
+            stringResource(R.string.action_delete_permanently),
+            { send(TrashIntent.Purge) },
+            stringResource(R.string.action_cancel),
+            { send(TrashIntent.Keep) },
+            danger = true,
+        ) { Text(stringResource(R.string.trash_purge_body)) }
     }
     // The language of this page: a preview chooses its own.
     val locale = LocalLocale.current.platformLocale
@@ -95,22 +91,28 @@ internal fun TrashList(items: List<Trashed>, purging: Trashed?, enabled: Boolean
             itemsIndexed(items, key = { _, item -> item.version.noteId }, contentType = { _, _ -> "trash" }) { index, item ->
                 val restoreCd = stringResource(R.string.trash_restore_cd, item.displayTitle)
                 val purgeCd = stringResource(R.string.trash_purge_cd, item.displayTitle)
-                BlockRow(index, items.size, springing().then(inset)) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                BlockRow(
+                    index,
+                    items.size,
+                    springing().then(inset),
+                    // The buttons below have air of their own.
+                    padding = PaddingValues(start = Space.l, end = Space.l, top = 14.dp, bottom = Space.xs),
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(item.displayTitle, style = MaterialTheme.typography.titleMedium)
                         Text(
                             stringResource(R.string.trash_item_meta, item.kind, item.path, dates.format(Date(item.removed))),
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         if (item.damaged) {
                             Text(
                                 stringResource(R.string.trash_item_damaged),
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.error,
                             )
                         }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                        FlowRow(Modifier.outdented(), Arrangement.spacedBy(Space.xs)) {
                             TextButton(
                                 { send(TrashIntent.Restore(item)) },
                                 Modifier.semantics { contentDescription = restoreCd },

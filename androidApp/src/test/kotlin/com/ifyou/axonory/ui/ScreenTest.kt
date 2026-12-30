@@ -323,6 +323,8 @@ class ScreenTest {
         rule.runOnIdle { editor.forms.propose(FormKind.Task) }
         settle()
         rule.onNodeWithText("Title").checkKeyboard(sentences = true)
+        rule.onNodeWithText("Path from root").assertDoesNotExist()
+        rule.onNodeWithText("Advanced").performClick()
         rule.onNodeWithText("Path from root").checkKeyboard(sentences = false)
     }
 
@@ -955,7 +957,7 @@ class ScreenTest {
     @Test fun filteredPriorityCanDisappearAndReturn() {
         openProject()
         tap("Priority")
-        tap("P1 · High")
+        tap("High")
         button("Change priority: Plant cedar").performClick()
         tap("No priority")
         rule.onNodeWithText("No tasks match these filters.").assertIsDisplayed()
@@ -973,7 +975,7 @@ class ScreenTest {
         tap("Projects")
         tap("Garden")
         tap("Priority")
-        tap("P2 · Medium")
+        tap("Medium")
         rule.runOnIdle {
             val vault = (editor.session.storage as WorkingBrowser).vault
             val last = editor.session.board!!.openTasks.single().note
@@ -1062,7 +1064,7 @@ class ScreenTest {
         resize(1280, 900)
         fill(60)
         tap("Priority")
-        tap("P2 · Medium")
+        tap("Medium")
         val list = rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Row", substring = true)))
         list.performScrollToNode(hasText("Row 0030"))
         val row = rule.onNode(hasText("Row 0030") and hasClickAction())
@@ -1143,7 +1145,7 @@ class ScreenTest {
     @Test fun filteredListKeepsPositionWhenReturningFromTask() {
         fill(60)
         tap("Priority")
-        tap("P2 · Medium")
+        tap("Medium")
         val list = rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Row", substring = true)))
         list.performScrollToNode(hasText("Row 0030"))
         val row = rule.onNode(hasText("Row 0030") and hasClickAction())
@@ -1364,7 +1366,7 @@ class ScreenTest {
         )
         // Priority chip stays enabled during pending close so rapid follow-up edits aren't lost.
         rule.onNode(hasText("P1") and hasClickAction()).assertIsEnabled().performClick()
-        rule.onNode(hasText("P3 · Low") and hasClickAction()).performClick()
+        rule.onNode(hasText("Low") and hasClickAction()).performClick()
         rule.waitForIdle()
         rule.onNode(hasText("P3") and hasClickAction()).assertIsDisplayed()
         // Settle the worker and verify both changes committed and pending cleared.
@@ -1468,8 +1470,9 @@ class ScreenTest {
         val moved = rule.onNode(isRoot()).captureToImage().toPixelMap()
         val shift = (tab() - before).roundToInt()
         assertTrue("the page follows the finger", shift in 1 until moved.width)
+        // The last column is left out: the edge of the window cuts round shapes there, and they are smoothed in another way.
         for (y in 0 until moved.height) {
-            for (x in shift + 1 until moved.width) {
+            for (x in shift + 1 until moved.width - 1) {
                 assertTrue(
                     "something shows through at ($x, $y)",
                     alike(still[x - shift, y], moved[x, y]),
@@ -2098,7 +2101,7 @@ class ScreenTest {
         button("Reopen").performClick()
         settle()
         button("Priority").performClick()
-        rule.onNode(hasText("P3 · Low") and hasClickAction()).performClick()
+        rule.onNode(hasText("Low") and hasClickAction()).performClick()
         settle()
         assertEquals(session, editor.notes.opened)
         tap("Done")

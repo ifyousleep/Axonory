@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -36,9 +34,12 @@ import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.texts.message
 import com.ifyou.axonory.ui.common.AppIcon
+import com.ifyou.axonory.ui.common.MainButton
+import com.ifyou.axonory.ui.common.Question
 import com.ifyou.axonory.ui.common.Tone
 import com.ifyou.axonory.ui.common.container
 import com.ifyou.axonory.ui.common.content
+import com.ifyou.axonory.ui.common.inset
 import kotlinx.coroutines.launch
 
 @Composable
@@ -49,7 +50,7 @@ internal fun TroublePanel(
     enabled: Boolean,
     height: Dp,
     done: () -> Unit,
-    tell: (message: String) -> Unit,
+    tell: (message: String, good: Boolean) -> Unit,
     ask: (Loss) -> Unit,
 ) {
     val clipboard = LocalClipboard.current
@@ -58,7 +59,7 @@ internal fun TroublePanel(
     val color = trouble.tone.content
 
     @Composable
-    fun primary(label: String, action: () -> Unit) = Button({
+    fun primary(label: String, action: () -> Unit) = MainButton({
         done()
         action()
     }, Modifier.widthIn(max = 420.dp).fillMaxWidth().heightIn(min = 48.dp), enabled) { Text(label, textAlign = TextAlign.Center) }
@@ -78,14 +79,17 @@ internal fun TroublePanel(
         secondary(stringResource(R.string.editor_copy_text)) {
             val text = notes.draft.text
             scope.launch {
-                val message = runCatching {
-                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Axonory", text)))
-                }.fold({ copiedMsg }, { copyFailedMsg })
-                tell(message)
+                val copied = runCatching { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Axonory", text))) }.isSuccess
+                tell(if (copied) copiedMsg else copyFailedMsg, copied)
             }
         }
     }
-    Surface(color = trouble.tone.container, contentColor = color) {
+    Surface(
+        inset.padding(vertical = Space.s),
+        MaterialTheme.shapes.medium,
+        trouble.tone.container,
+        color,
+    ) {
         Column(
             Modifier.fillMaxWidth().heightIn(max = height).verticalScroll(rememberScrollState())
                 .padding(Space.l),
@@ -166,50 +170,38 @@ internal fun Trouble.titleRes(status: NoteStatus) = when (this) {
 @Composable
 internal fun LossDialog(loss: Loss, status: NoteStatus, close: () -> Unit, agree: () -> Unit) {
     val disk = loss == Loss.DISK
-    AlertDialog(
-        onDismissRequest = close,
-        title = {
-            Text(
-                stringResource(
-                    when {
-                        !disk -> R.string.editor_loss_discard_title
-                        status.missing -> R.string.editor_loss_remove_title
-                        else -> R.string.editor_loss_disk_title
-                    },
-                ),
-            )
+    Question(
+        stringResource(
+            when {
+                !disk -> R.string.editor_loss_discard_title
+                status.missing -> R.string.editor_loss_remove_title
+                else -> R.string.editor_loss_disk_title
+            },
+        ),
+        stringResource(
+            when {
+                !disk -> R.string.action_close
+                status.missing -> R.string.editor_loss_remove_confirm
+                else -> R.string.editor_loss_disk_confirm
+            },
+        ),
+        {
+            close()
+            agree()
         },
-        text = {
-            Text(
-                stringResource(
-                    when {
-                        !disk -> R.string.editor_loss_discard_body
-                        status.missing && status.own -> R.string.editor_loss_missing_own_body
-                        status.missing -> R.string.editor_loss_missing_body
-                        else -> R.string.editor_loss_disk_body
-                    },
-                ),
-            )
-        },
-        confirmButton = {
-            TextButton(
-                {
-                    close()
-                    agree()
+        stringResource(R.string.action_cancel),
+        close,
+        danger = true,
+    ) {
+        Text(
+            stringResource(
+                when {
+                    !disk -> R.string.editor_loss_discard_body
+                    status.missing && status.own -> R.string.editor_loss_missing_own_body
+                    status.missing -> R.string.editor_loss_missing_body
+                    else -> R.string.editor_loss_disk_body
                 },
-                colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-            ) {
-                Text(
-                    stringResource(
-                        when {
-                            !disk -> R.string.action_close
-                            status.missing -> R.string.editor_loss_remove_confirm
-                            else -> R.string.editor_loss_disk_confirm
-                        },
-                    ),
-                )
-            }
-        },
-        dismissButton = { TextButton(close) { Text(stringResource(R.string.action_cancel)) } },
-    )
+            ),
+        )
+    }
 }

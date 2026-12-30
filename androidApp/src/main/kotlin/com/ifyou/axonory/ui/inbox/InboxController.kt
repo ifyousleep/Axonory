@@ -137,7 +137,7 @@ internal class InboxController(private val session: Session) {
 
             is InboxLabel.Returned -> {
                 val name = label.name
-                if (name == null) back = session.window.state.place else writer.message = returnedText(name)
+                if (name == null) back = session.window.state.place else writer.report(returnedText(name))
             }
 
             is InboxLabel.Unreturned -> writer.message = unreturnedText(label.refused, label.again)

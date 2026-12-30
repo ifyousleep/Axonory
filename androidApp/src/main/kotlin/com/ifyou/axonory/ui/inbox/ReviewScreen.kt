@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Badge
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -59,12 +57,17 @@ import com.ifyou.axonory.ui.common.AppIcon
 import com.ifyou.axonory.ui.common.Banner
 import com.ifyou.axonory.ui.common.BottomAction
 import com.ifyou.axonory.ui.common.ButtonText
+import com.ifyou.axonory.ui.common.Caption
 import com.ifyou.axonory.ui.common.CardMenu
 import com.ifyou.axonory.ui.common.ConfirmLeave
+import com.ifyou.axonory.ui.common.MainButton
+import com.ifyou.axonory.ui.common.Notice
 import com.ifyou.axonory.ui.common.Options
-import com.ifyou.axonory.ui.common.Picker
+import com.ifyou.axonory.ui.common.ProjectPicker
 import com.ifyou.axonory.ui.common.ProjectPlate
 import com.ifyou.axonory.ui.common.ScreenTopBar
+import com.ifyou.axonory.ui.common.StatusPill
+import com.ifyou.axonory.ui.common.Tone
 import com.ifyou.axonory.ui.drafts.DraftActions
 import com.ifyou.axonory.ui.drafts.DraftPanel
 import com.ifyou.axonory.ui.drafts.draftActions
@@ -88,6 +91,7 @@ internal fun ReviewScreen(editor: Editor, id: String) {
         filled = editor.inbox.filled(id),
         complete = sorting.command(id) != null,
         message = editor.message,
+        tone = editor.tone,
         unsaved = id in editor.drafted,
         left = board?.inbox.orEmpty().count { it.expected.noteId != id },
     )
@@ -129,6 +133,7 @@ internal class ReviewState(
     /** The entry can be filed as it stands. */
     val complete: Boolean,
     val message: String,
+    val tone: Tone = Tone.ATTENTION,
     /** Its text waits in the editor, and nothing can be made of it until then. */
     val unsaved: Boolean = false,
     /** Entries that wait besides this one. */
@@ -199,17 +204,16 @@ internal fun ReviewPage(
         settled = true
     }
     val submit: @Composable (Modifier) -> Unit = { modifier ->
-        Button({ if (settled) actions.file() }, modifier, enabled = ready) {
+        MainButton({ if (settled) actions.file() }, modifier, enabled = ready) {
             ButtonText(stringResource(if (task) R.string.inbox_make_task else R.string.inbox_make_note))
         }
     }
     val receivers = state.receivers
     if (choose) {
-        Picker(
+        ProjectPicker(
             stringResource(R.string.task_project_label),
             receivers,
             review.project,
-            { it },
             { choose = false },
             create = actions.createProject,
         ) { project -> edit { it.copy(project = project) } }
@@ -233,13 +237,11 @@ internal fun ReviewPage(
                 ScreenTopBar(stringResource(R.string.inbox_review_title), enabled, actions = {
                     if (row != null) {
                         if (state.left > 0) {
-                            Badge(containerColor = MaterialTheme.impulse.plate, contentColor = MaterialTheme.impulse.dot) {
-                                Text(
-                                    stringResource(R.string.inbox_more, state.left),
-                                    Modifier.padding(horizontal = Space.xs, vertical = 2.dp),
-                                    style = MaterialTheme.typography.labelLarge,
-                                )
-                            }
+                            StatusPill(
+                                stringResource(R.string.inbox_more, state.left),
+                                containerColor = MaterialTheme.impulse.plate,
+                                contentColor = MaterialTheme.impulse.dot,
+                            )
                         }
                         CardMenu(
                             stringResource(R.string.inbox_delete_entry),
@@ -256,7 +258,7 @@ internal fun ReviewPage(
                 verticalArrangement = Arrangement.spacedBy(Space.m),
             ) {
                 if (compact) TextButton(::close, enabled = enabled) { Text(stringResource(R.string.action_back)) }
-                if (state.message.isNotEmpty()) Banner(state.message)
+                if (state.message.isNotEmpty()) Banner(state.message, tone = state.tone)
                 if (row == null) {
                     unread()
                     return@Column
@@ -264,7 +266,7 @@ internal fun ReviewPage(
                 if (state.unsaved) DraftPanel(stringResource(R.string.inbox_draft_locked), conflict = false, enabled, draft)
                 Text(
                     row.text.trimEnd(),
-                    Modifier.padding(horizontal = Space.xs, vertical = Space.s),
+                    Modifier.padding(vertical = Space.xs),
                     style = MaterialTheme.typography.reading,
                 )
                 Options(
@@ -313,12 +315,7 @@ internal fun ReviewPage(
                     }
                 }
                 if (task) {
-                    Text(
-                        stringResource(R.string.inbox_priority_label),
-                        Modifier.padding(start = Space.xs),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Caption(stringResource(R.string.inbox_priority_label), Modifier.padding(top = Space.xs))
                     // Without a choice an entry keeps the priority that it has, so "None" would be wrong there.
                     val unset = if (row.keepsPriority) "—" else stringResource(R.string.priority_none_short)
                     Options(
@@ -330,21 +327,13 @@ internal fun ReviewPage(
                     }
                 }
                 if (receivers.isEmpty()) {
-                    Text(
-                        stringResource(R.string.inbox_create_project_first),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Notice(stringResource(R.string.inbox_create_project_first), Modifier)
                 }
                 if (compact) {
                     project(Modifier.fillMaxWidth())
                     submit(Modifier.fillMaxWidth().heightIn(min = 48.dp))
                 }
-                Text(
-                    stringResource(R.string.inbox_triage_footer),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Notice(stringResource(R.string.inbox_triage_footer), Modifier)
             }
             // The project stays in sight next to the button that sends the entry there.
             if (!compact) {
@@ -358,7 +347,7 @@ internal fun ReviewPage(
                     } else {
                         Column(modifier, Arrangement.spacedBy(Space.m)) {
                             project(Modifier.fillMaxWidth())
-                            submit(Modifier.fillMaxWidth().heightIn(min = 60.dp))
+                            submit(Modifier.fillMaxWidth().heightIn(min = 56.dp))
                         }
                     }
                 }

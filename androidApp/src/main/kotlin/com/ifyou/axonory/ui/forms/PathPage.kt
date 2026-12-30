@@ -8,9 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,7 +31,11 @@ import com.ifyou.axonory.designsystem.aboveBar
 import com.ifyou.axonory.designsystem.pathKeyboard
 import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.texts.text
+import com.ifyou.axonory.ui.common.BottomAction
+import com.ifyou.axonory.ui.common.ButtonText
 import com.ifyou.axonory.ui.common.ConfirmLeave
+import com.ifyou.axonory.ui.common.MainButton
+import com.ifyou.axonory.ui.common.Notice
 import com.ifyou.axonory.ui.common.ScreenTopBar
 
 /** A file without properties: a new note or another path for the open one. */
@@ -73,7 +74,7 @@ internal fun PathPage(
             back = ::close,
         )
         Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(Space.l),
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Space.l, vertical = Space.s),
             verticalArrangement = Arrangement.spacedBy(Space.l),
         ) {
             Field(
@@ -87,13 +88,12 @@ internal fun PathPage(
                 keyboardOptions = pathKeyboard.copy(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { actions.submit() }),
             )
-            Button(actions.submit, enabled = enabled && filling.ready) {
-                Text(stringResource(if (moving) R.string.action_apply else R.string.form_create_note))
+            Notice(stringResource(if (moving) R.string.form_move_hint else R.string.form_new_note_hint), Modifier)
+        }
+        BottomAction { modifier ->
+            MainButton(actions.submit, modifier, enabled = enabled && filling.ready) {
+                ButtonText(stringResource(if (moving) R.string.action_apply else R.string.form_create_note))
             }
-            Text(
-                stringResource(if (moving) R.string.form_move_hint else R.string.form_new_note_hint),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }

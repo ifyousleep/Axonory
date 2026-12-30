@@ -148,12 +148,12 @@ internal class Session(val writer: Writer) {
 
             WindowLabel.Unread -> writer.message = strings.doneUnread
 
-            is WindowLabel.Gone -> writer.message = label.removed.message
+            is WindowLabel.Gone -> with(label.removed) { if (done) writer.report(message) else writer.message = message }
 
             // The entry shows its new project.
             is WindowLabel.Founded -> Unit
 
-            is WindowLabel.Greeted -> writer.message = "${label.greeting} ${label.board.summary}"
+            is WindowLabel.Greeted -> writer.report("${label.greeting} ${label.board.summary}")
         }
     }
 }
