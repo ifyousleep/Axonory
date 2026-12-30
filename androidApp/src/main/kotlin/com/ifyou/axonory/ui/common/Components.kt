@@ -8,10 +8,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -49,6 +51,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,6 +66,7 @@ import com.ifyou.axonory.designsystem.aboveBar
 import com.ifyou.axonory.designsystem.attention
 import com.ifyou.axonory.designsystem.bar
 import com.ifyou.axonory.designsystem.mainAction
+import com.ifyou.axonory.designsystem.outdented
 import com.ifyou.axonory.designsystem.overlay
 import com.ifyou.axonory.designsystem.path
 import com.ifyou.axonory.knowledge.Priority
@@ -76,7 +80,7 @@ import com.ifyou.axonory.designsystem.Pill as DesignPill
 internal val inset = Modifier.padding(horizontal = Space.l)
 
 /** The end of a list under a floating button, so that the button never covers the last row. */
-internal val BEHIND_FAB = 120.dp
+internal val BEHIND_FAB = 136.dp
 
 @Composable
 internal fun AppIcon(id: Int, tint: Color = LocalContentColor.current) = Icon(painterResource(id), contentDescription = null, tint = tint)
@@ -530,3 +534,21 @@ internal fun ConfirmLeave(text: String, stay: () -> Unit, leave: () -> Unit) = Q
     stringResource(R.string.confirm_leave_stay),
     stay,
 ) { Text(text) }
+
+@Composable
+internal fun AdvancedToggle(expanded: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val description = stringResource(if (expanded) R.string.backlog_expanded else R.string.backlog_collapsed)
+    TextButton(
+        onClick,
+        Modifier.outdented().semantics { stateDescription = description },
+        enabled = enabled,
+    ) {
+        Text(stringResource(R.string.form_advanced))
+        Spacer(Modifier.width(Space.xs))
+        Icon(
+            painterResource(if (expanded) R.drawable.collapse else R.drawable.expand),
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}

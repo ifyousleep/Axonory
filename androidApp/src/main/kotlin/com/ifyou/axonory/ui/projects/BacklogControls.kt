@@ -92,14 +92,13 @@ internal fun FilterBar(controls: BacklogControls, rows: BacklogRows) {
         )
         if (filters.active) {
             TextButton({ controls.filter = BacklogFilter() }) { Text(stringResource(R.string.backlog_reset)) }
+            Text(
+                stringResource(R.string.backlog_count, rows.count, rows.total),
+                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
-        // Without a filter the tab says how many there are.
-        Text(
-            if (filters.active) stringResource(R.string.backlog_count, rows.count, rows.total) else "",
-            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
     if (showStatus) {
         Picker(
@@ -132,7 +131,7 @@ internal fun DoneHeading(title: String, controls: BacklogControls, modifier: Mod
     BlockRow(
         0,
         1,
-        modifier.then(inset).padding(top = Space.m).semantics {
+        modifier.then(inset).padding(top = Space.m, bottom = if (controls.expanded) Space.xs else 0.dp).semantics {
             heading()
             stateDescription = state
         },

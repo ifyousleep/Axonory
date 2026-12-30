@@ -16,8 +16,6 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,7 +42,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -80,13 +77,6 @@ import com.ifyou.axonory.ui.common.Tone
 import com.ifyou.axonory.ui.common.container
 import com.ifyou.axonory.ui.common.content
 import com.ifyou.axonory.views.InboxRow
-
-@Composable
-internal fun CaptureButton(enabled: Boolean, start: () -> Unit) {
-    FilledTonalIconButton(start, enabled = enabled) {
-        Icon(painterResource(R.drawable.capture), stringResource(R.string.vault_new_thought_cd))
-    }
-}
 
 @Composable
 internal fun CaptureScreen(editor: Editor) = Lasting(editor.inbox.thought) { form, live ->
@@ -182,7 +172,7 @@ internal fun CapturePage(
         }
     }
     BoxWithConstraints(
-        Modifier.fillMaxSize().aboveBar().onPreviewKeyEvent {
+        Modifier.fillMaxSize().onPreviewKeyEvent {
             when {
                 it.key == Key.Tab && !it.isCtrlPressed && !it.isAltPressed -> {
                     val next = if (it.isShiftPressed) FocusDirection.Previous else FocusDirection.Next
@@ -201,7 +191,7 @@ internal fun CapturePage(
     ) {
         val compact = maxHeight < 250.dp
         val thoughtCd = stringResource(R.string.inbox_thought_cd)
-        Column(Modifier.fillMaxSize()) {
+        Column(if (compact) Modifier.fillMaxSize().aboveBar() else Modifier.fillMaxSize()) {
             if (compact) {
                 Bar(low = true, leading = { BackButton(enabled, close = true, back = ::close) }, actions = {
                     MainButton(actions.capture, Modifier.padding(end = Space.m), enabled = ready) {

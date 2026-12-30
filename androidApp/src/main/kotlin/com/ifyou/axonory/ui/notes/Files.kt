@@ -35,15 +35,12 @@ import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.path
 import com.ifyou.axonory.texts.FileRow
 import com.ifyou.axonory.ui.Returning
-import com.ifyou.axonory.ui.common.AppIcon
 import com.ifyou.axonory.ui.common.Chevron
 import com.ifyou.axonory.ui.common.EmptyState
 import com.ifyou.axonory.ui.common.MainButton
 import com.ifyou.axonory.ui.common.Menu
 import com.ifyou.axonory.ui.common.Pill
-import com.ifyou.axonory.ui.common.RowText
 import com.ifyou.axonory.ui.common.inset
-import com.ifyou.axonory.ui.common.tint
 import com.ifyou.axonory.ui.drafts.DraftBadge
 import com.ifyou.axonory.vault.Item
 import com.ifyou.axonory.vault.Paths
@@ -85,12 +82,6 @@ internal fun LazyListScope.files(state: FolderState, enabled: Boolean, focus: Fo
         }
         if (folder.isNotEmpty()) {
             Trail(folder, enabled, actions.browse)
-            val parent = Paths.parent(folder)
-            val parentLabel = parent.substringAfterLast('/').ifEmpty { stringResource(R.string.area_files) }
-            BlockRow(0, 1, inset.padding(bottom = Space.s), { actions.browse(parent) }, enabled) {
-                AppIcon(R.drawable.back, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                RowText(stringResource(R.string.notes_up), parentLabel)
-            }
         }
         when {
             !state.listed -> MainButton({ actions.browse(folder) }, inset.padding(vertical = Space.s), enabled) {
@@ -166,7 +157,7 @@ private fun Trail(folder: String, enabled: Boolean, open: (String) -> Unit) {
     val filesLabel = stringResource(R.string.area_files)
     Box(inset.padding(bottom = Space.m)) {
         Pill(
-            folder.replace("/", " / "),
+            "$filesLabel / ${folder.replace("/", " / ")}",
             { menu = true },
             Modifier.semantics { onClick(showParentsCd, null) },
             enabled,

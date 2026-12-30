@@ -175,25 +175,39 @@ public fun ChoiceField(
     enabled: Boolean = true,
     /** Card-colored containers can supply an alternate fill so the field stays distinct from its surface. */
     color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    hint: String? = null,
+    isError: Boolean = false,
     leading: (@Composable () -> Unit)? = null,
     trailing: @Composable () -> Unit,
 ) {
+    val shape = MaterialTheme.shapes.medium
+    val ring = if (isError) MaterialTheme.colorScheme.error else Color.Transparent
     val content = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else DISABLED)
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else DISABLED)
     val maxLines = if (LocalDensity.current.fontScale > 1.3f) 2 else 1
-    Surface(onClick, modifier.semantics { role = Role.Button }, enabled, MaterialTheme.shapes.medium, color, content) {
-        Row(
-            Modifier.heightIn(min = TextFieldDefaults.MinHeight).padding(horizontal = Space.l, vertical = Space.s),
-            horizontalArrangement = Arrangement.spacedBy(Space.m),
-            verticalAlignment = Alignment.CenterVertically,
+    Column(modifier.fillMaxWidth()) {
+        Surface(
+            onClick,
+            Modifier.fillMaxWidth().fieldRing(ring, shape).semantics { role = Role.Button },
+            enabled,
+            shape,
+            color,
+            content,
         ) {
-            leading?.invoke()
-            Column(Modifier.weight(1f)) {
-                Text(label, color = quiet, style = MaterialTheme.typography.bodySmall)
-                Text(value, maxLines = maxLines, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+            Row(
+                Modifier.heightIn(min = TextFieldDefaults.MinHeight).padding(horizontal = Space.l, vertical = Space.s),
+                horizontalArrangement = Arrangement.spacedBy(Space.m),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                leading?.invoke()
+                Column(Modifier.weight(1f)) {
+                    Text(label, color = quiet, style = MaterialTheme.typography.bodySmall)
+                    Text(value, maxLines = maxLines, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+                }
+                trailing()
             }
-            trailing()
         }
+        if (hint != null) Hint(hint, isError, Modifier.padding(start = Space.l, end = Space.l, top = Space.xs))
     }
 }
 

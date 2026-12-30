@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -111,7 +110,7 @@ internal fun Welcome(
                     )
                 }
             }
-            item {
+            item(key = "/sample", contentType = "panel") {
                 Panel(spacing = Arrangement.spacedBy(Space.m)) {
                     CardHeader(R.drawable.projects, stringResource(R.string.welcome_try_title), accent = false)
                     Text(
@@ -128,17 +127,18 @@ internal fun Welcome(
                 item(key = "/existing", contentType = "heading") {
                     Caption(stringResource(R.string.welcome_existing_heading), Modifier.padding(top = Space.s))
                 }
-            }
-            val linkEntries = links.entries.toList()
-            items(linkEntries, key = { "folder ${it.key}" }, contentType = { "vault" }) { (id, link) ->
-                Known(link.name, link.displayPath(stringResource(R.string.internal_storage_prefix)), true, {
-                    actions.remove(id)
-                }) { actions.open(id) }
-            }
-            items(names.keys.toList(), key = { "private $it" }, contentType = { "vault" }) { id ->
-                Known(names.getValue(id), stringResource(R.string.vault_private_location), false, {
-                    actions.remove(id)
-                }) { actions.open(id) }
+                item(key = "/vaults", contentType = "vaults") {
+                    val prefix = stringResource(R.string.internal_storage_prefix)
+                    val privatePlace = stringResource(R.string.vault_private_location)
+                    val existing = links.entries.map { (id, link) -> Triple(id, link.name, link.displayPath(prefix)) to true } +
+                        names.entries.map { (id, name) -> Triple(id, name, privatePlace) to false }
+                    Column(verticalArrangement = Arrangement.spacedBy(Space.joint)) {
+                        existing.forEachIndexed { index, (entry, linked) ->
+                            val (id, title, place) = entry
+                            Known(index, existing.size, title, place, linked, { actions.remove(id) }) { actions.open(id) }
+                        }
+                    }
+                }
             }
             end()
         }
@@ -156,8 +156,13 @@ internal class WelcomeActions(
 )
 
 @Composable
-private fun Known(title: String, place: String, linked: Boolean, remove: () -> Unit, action: () -> Unit) {
-    BlockRow(0, 1, onClick = action, padding = PaddingValues(start = Space.l, end = Space.xs, top = 14.dp, bottom = 14.dp)) {
+private fun Known(index: Int, count: Int, title: String, place: String, linked: Boolean, remove: () -> Unit, action: () -> Unit) {
+    BlockRow(
+        index,
+        count,
+        onClick = action,
+        padding = PaddingValues(start = Space.l, end = Space.xs, top = 14.dp, bottom = 14.dp),
+    ) {
         IconPlate(accent = false) { AppIcon(if (linked) R.drawable.folder else R.drawable.layers) }
         RowText(title, place)
         RemoveVault(title, linked, remove)

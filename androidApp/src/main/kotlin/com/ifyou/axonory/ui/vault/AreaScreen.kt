@@ -169,16 +169,17 @@ internal fun ProjectsPage(board: Backlog, enabled: Boolean, actions: AreaActions
 }
 
 @Composable
-private fun AreaPage(area: Area, summary: String?, list: LazyListState, content: LazyListScope.() -> Unit) = LazyColumn(
-    Modifier.fillMaxSize(),
-    list,
-    contentPadding = PaddingValues(bottom = BEHIND_FAB),
-    verticalArrangement = Arrangement.spacedBy(Space.joint),
-) {
-    item(key = "/title", contentType = "title") { PageTitle(stringResource(area.titleRes), summary) }
-    content()
-    end()
-}
+private fun AreaPage(area: Area, summary: String?, list: LazyListState, title: String? = null, content: LazyListScope.() -> Unit) =
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        list,
+        contentPadding = PaddingValues(bottom = BEHIND_FAB),
+        verticalArrangement = Arrangement.spacedBy(Space.joint),
+    ) {
+        item(key = "/title", contentType = "title") { PageTitle(title ?: stringResource(area.titleRes), summary) }
+        content()
+        end()
+    }
 
 @Composable
 internal fun FolderPage(state: FolderState, enabled: Boolean, actions: FolderActions) {
@@ -187,7 +188,8 @@ internal fun FolderPage(state: FolderState, enabled: Boolean, actions: FolderAct
     ReturnFocus(state.back, list, focus, ::fileKey) { name ->
         state.rows.indexOfFirst { it.item.name == name }.takeIf { it >= 0 }?.plus(BEFORE_FILES)
     }
-    AreaPage(Area.FILES, null, list) { files(state, enabled, focus, actions) }
+    val heading = state.path.substringAfterLast('/').ifEmpty { null }
+    AreaPage(Area.FILES, null, list, title = heading) { files(state, enabled, focus, actions) }
 }
 
 /** The lists could not be read. The note that stopped them can be opened and corrected. */

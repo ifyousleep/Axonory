@@ -8,10 +8,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
@@ -32,9 +35,11 @@ import org.robolectric.annotation.GraphicsMode
 class AreaBarTest {
     @get:Rule val rule = createComposeRule()
 
-    @Test fun narrowScreensAndLargeLettersMoveTheCountToTheIcon() {
-        assertEquals(AreaBarForm.ROW, areaBarForm(411.dp, 1f))
-        assertEquals(AreaBarForm.COUNT_ON_ICON, areaBarForm(360.dp, 1f))
+    @Test fun narrowScreensAndLargeLettersStackTheNameUnderTheIcon() {
+        assertEquals(AreaBarForm.ROW, areaBarForm(600.dp, 1f))
+        assertEquals(AreaBarForm.STACKED, areaBarForm(560.dp, 1f))
+        assertEquals(AreaBarForm.STACKED, areaBarForm(411.dp, 1f))
+        assertEquals(AreaBarForm.STACKED, areaBarForm(360.dp, 1f))
         assertEquals(AreaBarForm.STACKED, areaBarForm(360.dp, 1.3f))
         assertEquals(AreaBarForm.STACKED, areaBarForm(480.dp, 1.5f))
     }
@@ -45,14 +50,14 @@ class AreaBarTest {
         assertEquals("99+", shortCount(12_345))
     }
 
-    @Test fun countAndNamesFit() = checkFit("Inbox", "Projects")
+    @Test fun countAndNamesFit() = checkFit("Inbox", "Projects", "Files")
 
     @Test
     @Config(qualifiers = "ru-w600dp-h891dp")
-    fun countAndNamesFitInRussian() = checkFit("Inbox", "Проекты")
+    fun countAndNamesFitInRussian() = checkFit("Inbox", "Проекты", "Файлы")
 
     /** Real letters are measured here, so that a count that wraps, clips, or lies on the name is found, and a name that is cut off. */
-    private fun checkFit(inbox: String, projects: String) {
+    private fun checkFit(inbox: String, projects: String, files: String) {
         var screen by mutableStateOf(400.dp to 1f)
         var waiting by mutableStateOf(1)
         rule.setContent {
@@ -68,9 +73,19 @@ class AreaBarTest {
         }
         fun bounds(text: String) = rule.onNodeWithText(text, useUnmergedTree = true).getUnclippedBoundsInRoot()
         fun barBounds() = rule.onNodeWithTag(AREA_BAR_TAG, useUnmergedTree = true).getUnclippedBoundsInRoot()
-        fun widths() = listOf(inbox, projects).map { name -> bounds(name).run { (right - left).value } }
+        fun overflowInfo(text: String): String? {
+            val layouts = mutableListOf<TextLayoutResult>()
+            rule.onNodeWithText(text, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
+            val layout = layouts.single()
+            val fitsWidth = layout.multiParagraph.maxIntrinsicWidth <= layout.layoutInput.constraints.maxWidth
+            val fitsHeight = !layout.didOverflowHeight
+            if (layout.lineCount == 1 && fitsWidth && fitsHeight) return null
+            return "lines=${layout.lineCount} fitsW=$fitsWidth fitsH=$fitsHeight " +
+                "constraints=${layout.layoutInput.constraints} maxW=${layout.multiParagraph.maxIntrinsicWidth}"
+        }
         val sizes = listOf(
-            1f to listOf(411, 400, 399, 360, 345, 344, 320),
+            1f to listOf(560, 520, 411, 400, 399, 360, 345, 344, 320),
             1.2f to listOf(480, 411),
             1.3f to listOf(520, 449, 411, 360),
             1.5f to listOf(411, 360),
@@ -78,11 +93,6 @@ class AreaBarTest {
         )
         for (next in sizes.flatMap { (scale, widths) -> widths.map { it.dp to scale } }) {
             val checkFullWidth = next.second <= 1.3f || (next.second == 1.5f && next.first >= 411.dp)
-            // Here is more than enough room.
-            screen = 600.dp to next.second
-            waiting = 0
-            rule.waitForIdle()
-            val whole = widths()
             screen = next
             waiting = 1
             rule.waitForIdle()
@@ -98,7 +108,10 @@ class AreaBarTest {
             val apart = count.left >= name.right || count.right <= name.left || count.bottom <= name.top
             assertTrue("$next: $count lies on $name", apart)
             if (checkFullWidth) {
-                widths().zip(whole).forEach { (now, full) -> assertEquals("$next: a name is cut off", full, now, 1f) }
+                for (label in listOf(inbox, projects, files)) {
+                    val info = overflowInfo(label)
+                    assertTrue("$next: $label is cut off ($info)", info == null)
+                }
             }
         }
     }

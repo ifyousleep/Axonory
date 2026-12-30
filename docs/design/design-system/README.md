@@ -111,14 +111,16 @@ The editor has a size of its own, chosen by the user. Android text grows with th
 
 These rules hold for every page on Android, and a new page gets them from the shared components.
 
-- One bar (`Bar`) on every page: 64 high, 48 in a low window. The signs in it are quiet, and only the way back has the ink. A new thought is the one sign with a plate.
+- One bar (`Bar`) on every page: 64 high, 48 in a low window. The signs in it are quiet, and only the way back has the ink. No secondary capture button competes with the page's main action.
 - One left edge of 16: the cards, the name of the page, the names of groups, texts, pills and messages. A button of words has a margin inside, so `outdented` puts its words on the edge.
-- Only one main action is on a page. It is 56 high under a form (`BottomAction`) and 64 as a floating button.
+- Only one main action is on a page. It is 56 high under a form (`BottomAction`) and at least 64 high next to `AreaBar` or as a floating button (`CreateFab`).
+- The vault menu switches, creates, and opens vaults and shows vault info. `Settings` holds vault tools (`Trash`, `Save copy`, `Export`), Appearance, and extra options (`Demo`, sample vault, folder import).
+- Task cards match `NoteScreen`: the Edit/Read toggle sits in the top bar (tapping the description also opens the editor), priority pills reuse the `PriorityBadge` tones (`P0` strong attention, `P1` soft attention, `P2` accent container), and edit mode keeps a single `Status` pill without a duplicate bare glyph.
+- Triage wraps the source Inbox entry in a `Panel`, keeps `Project` inside the form (next to `BottomAction` only in low windows), and hides the filename under `Advanced`.
 - A sheet, a menu and a question lie over a page (`MaterialTheme.overlay`). In the light they have the ground and the cards of a page. In the dark a shadow is not seen, so everything there is one step lighter.
 - A sheet is a small page: a wide name and one block of rows (`Sheet`, `SheetRow`). A choice shows the sign that it has elsewhere: the glyph of a status, the badge of a priority, the plate of a project. The chosen row has the selection colour and a check.
-- The glyph of a status is what closes a task and takes it up again, in a backlog and above the text that is edited. A plain check on a plate would look like the button that ends the editing.
 - Every row of a menu has a sign (`MenuScope.entry`). Every question is a `Question`: what it does stands on the right, and it is red when something is deleted.
-- The path of a new file is asked for only under "Advanced".
+- The path of a new file is asked for only under "Advanced" (`AdvancedToggle`).
 
 ## Space, shape, motion
 
@@ -144,7 +146,7 @@ These rules hold for every page on Android, and a new page gets them from the sh
 | Message about the content below | `Banner(tone)`, `MessageBanner` | `Notice(tone)` |
 | Name of a page with what waits there | `PageTitle` | title of the window |
 | Name of a group | `Heading` | `Section` |
-| Areas of the vault | `AreaBar` with the main action next to it (hidden on Files), `AreaRail` in a wide window | sidebar |
+| Areas of the vault | `AreaBar` (`Inbox`, `Projects`, `Files`) with the contextual main action next to it, `AreaRail` in a wide window | sidebar |
 | Project | `ProjectPlate` | `ProjectPlate` |
 | Status of a task | `StatusGlyph`, `ImpulseNode` for the one in progress | in `TaskLine` |
 | Tasks that follow each other | `axonLine` over `BlockRow` | not yet |

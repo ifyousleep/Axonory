@@ -1,8 +1,8 @@
 package com.ifyou.axonory.ui.projects
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,10 +31,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,7 +91,6 @@ import com.ifyou.axonory.ui.common.gapBefore
 import com.ifyou.axonory.ui.drafts.DraftActions
 import com.ifyou.axonory.ui.drafts.DraftPanel
 import com.ifyou.axonory.ui.drafts.draftActions
-import com.ifyou.axonory.ui.inbox.CaptureButton
 import com.ifyou.axonory.ui.notes.CardFrame
 import com.ifyou.axonory.ui.notes.NoteActions
 import com.ifyou.axonory.ui.notes.NoteEditor
@@ -137,7 +138,7 @@ internal fun TaskCardScreen(editor: Editor, key: ScreenKey.TaskCard, beside: Boo
     } else {
         val start = if (last.edited && !last.whole) editor.notes.leftAt(place) else 0
         // The keyboard stays in the list next to the card until the text was edited.
-        ReadTask(editor, noteId, task, actions, start, focused = !beside || last.edited)
+        ReadTask(editor, noteId, task, actions, start, focused = !beside || last.edited, beside = beside)
     }
 }
 
@@ -181,7 +182,15 @@ private fun EditedTask(editor: Editor, noteId: String, task: ProjectTask?, title
 }
 
 @Composable
-private fun ReadTask(editor: Editor, noteId: String, task: ProjectTask?, actions: TaskActions, start: Int, focused: Boolean) {
+private fun ReadTask(
+    editor: Editor,
+    noteId: String,
+    task: ProjectTask?,
+    actions: TaskActions,
+    start: Int,
+    focused: Boolean,
+    beside: Boolean,
+) {
     val board = editor.session.board
     val navigator = editor.navigator
     val enabled = !LocalVisualBusy.current
@@ -194,15 +203,20 @@ private fun ReadTask(editor: Editor, noteId: String, task: ProjectTask?, actions
     val details = known ?: last[0].takeIf { !isActive }
     val hasShown = remember(noteId) { BooleanArray(1) }
     if (current != null) hasShown[0] = true
+    var titleHidden by remember(noteId) { mutableStateOf(false) }
+    val editHolder = remember(noteId) { arrayOf<(() -> Unit)?>(null) }
+    val pinned = task?.note?.displayTitle?.takeIf { titleHidden }
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(
-            // The card names its project below.
-            "",
+            pinned.orEmpty(),
             enabled = enabled,
-            heading = false,
+            close = beside,
+            heading = pinned != null,
             actions = {
                 if (task != null) {
-                    if (editor.session.own != null) CaptureButton(enabled, editor.inbox::startThought)
+                    BarButton(R.drawable.write, stringResource(R.string.task_edit_body), enabled) {
+                        editHolder[0]?.invoke()
+                    }
                     CardMenu(
                         stringResource(R.string.projects_delete_task),
                         enabled,
@@ -229,6 +243,8 @@ private fun ReadTask(editor: Editor, noteId: String, task: ProjectTask?, actions
                     landing = editor.session.landing?.takeIf { it.id == noteId },
                     start = start,
                     focused = focused && isActive,
+                    onTitleHidden = { titleHidden = it },
+                    onEditReady = { editHolder[0] = it },
                 )
             }
         } else {
@@ -290,15 +306,19 @@ internal fun TaskCard(
     start: Int = 0,
     /** The keys belong to this card and to no other one that is still seen. */
     focused: Boolean = false,
+    onTitleHidden: (Boolean) -> Unit = {},
+    onEditReady: ((() -> Unit)?) -> Unit = {},
 ) {
     val note = task.note
     val locked = details?.obstacle != null
     val editable = !locked && (enabled || pending != null)
     val list = rememberLazyListState()
+    TitleWatch(list, onTitleHidden)
     val page = remember(details?.text) { NotePage(details?.text.orEmpty()) }
     val root = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
     fun edit() = actions.edit(list.anchor(page))
+    SideEffect { onEditReady(if (enabled) ::edit else null) }
     LaunchedEffect(Unit) {
         if (focused) root.requestFocus()
         if (start > 0 && landing == null) list.show(page.spot(start))
@@ -371,12 +391,8 @@ private fun CardText(
         stickyHeader {
             DisableSelection {
                 Surface(Modifier.fillMaxWidth()) {
-                    Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
                         Caption(stringResource(R.string.task_body_heading), Modifier.weight(1f))
-                        // Its sign ends where the text does.
-                        Box(Modifier.offset(x = Space.m)) {
-                            BarButton(R.drawable.write, stringResource(R.string.task_edit_body), enabled, onClick = edit)
-                        }
                     }
                 }
             }
@@ -385,7 +401,7 @@ private fun CardText(
             item {
                 Text(
                     stringResource(if (details?.tooLong == true) R.string.task_body_long else R.string.editor_placeholder),
-                    Modifier.padding(top = Space.s),
+                    Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = edit).padding(vertical = Space.s),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -396,7 +412,10 @@ private fun CardText(
             MarkdownPart(
                 block,
                 links,
-                Modifier.padding(top = if (above == null) Space.s else gapBefore(above, block, page = true)),
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(interactionSource = null, indication = null, enabled = enabled, onClick = edit)
+                    .padding(top = if (above == null) Space.s else gapBefore(above, block, page = true)),
                 size = fontSize,
             )
         }

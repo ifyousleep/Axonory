@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -99,13 +100,12 @@ internal fun AreaRail(area: Area, waiting: Int, enabled: Boolean, turn: (Area) -
 /** What can be added to an area first. */
 internal class AreaAction(val label: String, val icon: Int, val run: () -> Unit)
 
-/** Where a tab puts its name and the count: in one row, with the count on the icon, or with the name under the icon as well. */
-internal enum class AreaBarForm { ROW, COUNT_ON_ICON, STACKED }
+/** Where a tab puts its name and the count: in one row, or with the name under the icon. */
+internal enum class AreaBarForm { ROW, STACKED }
 
-/** Large letters need more of the [width], so it is measured in them. */
+/** Large letters or phone widths stack the icon above the name so all three tabs stay readable. */
 internal fun areaBarForm(width: Dp, fontScale: Float): AreaBarForm = when {
-    fontScale > 1.3f || width / fontScale < 345.dp -> AreaBarForm.STACKED
-    width / fontScale < 400.dp -> AreaBarForm.COUNT_ON_ICON
+    fontScale > 1.3f || width / fontScale < 600.dp -> AreaBarForm.STACKED
     else -> AreaBarForm.ROW
 }
 
@@ -116,7 +116,8 @@ internal fun shortCount(count: Int) = if (count > 99) "99+" else count.toString(
 @Composable
 internal fun BoxScope.AreaBar(area: Area, waiting: Int, enabled: Boolean, form: AreaBarForm, turn: (Area) -> Unit, action: AreaAction?) =
     Row(
-        Modifier.align(Alignment.BottomCenter).aboveBar().padding(Space.l).widthIn(max = 480.dp).fillMaxWidth(),
+        Modifier.align(Alignment.BottomCenter).aboveBar().padding(Space.l).widthIn(max = 560.dp).fillMaxWidth()
+            .height(IntrinsicSize.Min),
         Arrangement.spacedBy(Space.m),
         Alignment.CenterVertically,
     ) {
@@ -138,7 +139,7 @@ internal fun BoxScope.AreaBar(area: Area, waiting: Int, enabled: Boolean, form: 
         if (action != null) {
             Surface(
                 onClick = action.run,
-                modifier = Modifier.size(BAR).semantics { role = Role.Button },
+                modifier = Modifier.width(BAR).fillMaxHeight().heightIn(min = BAR).semantics { role = Role.Button },
                 enabled = enabled,
                 shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.mainAction.container.copy(alpha = if (enabled) 1f else DISABLED),
@@ -172,31 +173,20 @@ private fun AreaTab(area: Area, chosen: Boolean, waiting: Int, enabled: Boolean,
             Text(
                 stringResource(area.titleRes),
                 fontWeight = FontWeight.SemiBold,
-                style = MaterialTheme.typography.titleSmall,
+                style = if (form == AreaBarForm.STACKED) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleSmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        val icon = @Composable {
-            if (waiting == 0 || form == AreaBarForm.ROW || form == AreaBarForm.STACKED) {
-                AreaIcon(area)
-            } else {
-                BadgedBox({
-                    Badge(containerColor = MaterialTheme.impulse.plate, contentColor = MaterialTheme.impulse.dot) {
-                        Text(shortCount(waiting), maxLines = 1, softWrap = false)
-                    }
-                }) { AreaIcon(area) }
-            }
-        }
         if (form == AreaBarForm.STACKED) {
-            val badgeSp = with(LocalDensity.current) { 12.dp.toSp() }
+            val badgeSp = with(LocalDensity.current) { 11.dp.toSp() }
             Column(
-                Modifier.padding(horizontal = Space.xs, vertical = Space.s).alpha(alpha),
+                Modifier.padding(horizontal = 2.dp, vertical = Space.s).alpha(alpha),
                 Arrangement.Center,
                 Alignment.CenterHorizontally,
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalAlignment = Alignment.CenterVertically) {
-                    icon()
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AreaIcon(area)
                     if (waiting > 0) {
                         Surface(
                             shape = CircleShape,
@@ -205,7 +195,7 @@ private fun AreaTab(area: Area, chosen: Boolean, waiting: Int, enabled: Boolean,
                         ) {
                             Text(
                                 shortCount(waiting),
-                                Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                                 maxLines = 1,
                                 softWrap = false,
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = badgeSp, lineHeight = badgeSp),
@@ -216,16 +206,14 @@ private fun AreaTab(area: Area, chosen: Boolean, waiting: Int, enabled: Boolean,
                 title()
             }
         } else {
-            // The count on the icon reaches out to the name, the further the larger its letters are.
-            val gap = if (waiting > 0 && form == AreaBarForm.COUNT_ON_ICON) Space.l * LocalDensity.current.fontScale else Space.s
             Row(
                 Modifier.padding(horizontal = Space.s).alpha(alpha),
-                Arrangement.spacedBy(gap, Alignment.CenterHorizontally),
+                Arrangement.spacedBy(Space.s, Alignment.CenterHorizontally),
                 Alignment.CenterVertically,
             ) {
-                icon()
+                AreaIcon(area)
                 title()
-                if (waiting > 0 && form == AreaBarForm.ROW) {
+                if (waiting > 0) {
                     Surface(shape = CircleShape, color = MaterialTheme.impulse.plate, contentColor = MaterialTheme.impulse.dot) {
                         Text(
                             shortCount(waiting),

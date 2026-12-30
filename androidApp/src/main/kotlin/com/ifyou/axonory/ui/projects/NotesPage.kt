@@ -12,7 +12,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -23,12 +24,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.BlockRow
+import com.ifyou.axonory.designsystem.IconPlate
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.end
 import com.ifyou.axonory.designsystem.springing
@@ -41,7 +44,6 @@ import com.ifyou.axonory.ui.ReturnFocus
 import com.ifyou.axonory.ui.Returning
 import com.ifyou.axonory.ui.common.AppIcon
 import com.ifyou.axonory.ui.common.BEHIND_FAB
-import com.ifyou.axonory.ui.common.BarButton
 import com.ifyou.axonory.ui.common.Chevron
 import com.ifyou.axonory.ui.common.ChoicePill
 import com.ifyou.axonory.ui.common.CreateFab
@@ -50,7 +52,6 @@ import com.ifyou.axonory.ui.common.Heading
 import com.ifyou.axonory.ui.common.PageTitle
 import com.ifyou.axonory.ui.common.RowText
 import com.ifyou.axonory.ui.common.inset
-import com.ifyou.axonory.ui.common.tint
 import com.ifyou.axonory.ui.drafts.DraftBadge
 import com.ifyou.axonory.views.Backlog
 
@@ -211,8 +212,14 @@ internal fun LoosePage(
                 draft = row.note.version.noteId in drafts,
             ) {
                 if (row.note.assignable) {
-                    BarButton(R.drawable.projects, stringResource(R.string.projects_assign_cd, row.title), enabled) {
-                        actions.askProject(row.note.version)
+                    FilledTonalIconButton(
+                        { actions.askProject(row.note.version) },
+                        enabled = enabled,
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.projects),
+                            stringResource(R.string.projects_assign_cd, row.title),
+                        )
                     }
                 }
             }
@@ -242,7 +249,7 @@ private fun NoteLine(
         // A button at the end has a margin of its own.
         padding = PaddingValues(start = Space.l, end = if (action == null) Space.l else Space.xs, top = 14.dp, bottom = 14.dp),
     ) {
-        AppIcon(icon, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        IconPlate(accent = false) { AppIcon(icon) }
         RowText(row.title, row.detail, lines = 3) { if (draft) DraftBadge() }
         if (action != null) action() else Chevron()
     }

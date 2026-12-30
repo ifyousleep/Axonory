@@ -9,5 +9,5 @@ internal val Area.titleRes get() = when (this) {
     Area.FILES -> R.string.area_files
 }
 
-/** The files are opened from the menu of the vault. */
-internal val tabs = listOf(Area.INBOX, Area.PROJECTS)
+/** The three top-level areas of the vault. */
+internal val tabs = listOf(Area.INBOX, Area.PROJECTS, Area.FILES)

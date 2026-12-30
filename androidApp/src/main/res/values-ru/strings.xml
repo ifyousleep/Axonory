@@ -50,8 +50,6 @@
     <string name="vault_private_location">Внутри приложения</string>
     <string name="vault_default_name">Мои заметки</string>
     <string name="vault_choose_cd">Выбрать хранилище</string>
-    <string name="vault_new_thought_cd">Новая мысль</string>
-    <string name="vault_files_desc">Все папки и Markdown-файлы</string>
     <string name="vault_trash">Корзина</string>
     <string name="vault_trash_desc">Удалённые заметки, задачи и проекты</string>
     <string name="vault_save_copy">Сохранить копию в папке</string>
@@ -100,7 +98,6 @@
     <string name="unsaved_discard_title">Отменить правку?</string>
     <string name="unsaved_discard_body">Несохранённый текст «%1$s» пропадёт. Последняя сохранённая версия останется как есть.</string>
     <string name="unsaved_keep">Оставить</string>
-    <string name="notes_up">Вверх</string>
     <string name="notes_empty_folder">В этой папке пока нет заметок.</string>
     <string name="notes_empty_folder_add"> Создайте первую кнопкой «Заметка».</string>
     <string name="notes_add_label">Заметка</string>
@@ -187,8 +184,6 @@
     <string name="inbox_title_missing">Введите заголовок, чтобы разобрать запись.</string>
     <string name="inbox_priority_label">Приоритет</string>
     <string name="inbox_filename_label">Имя файла</string>
-    <string name="inbox_filename_change">Изменить имя файла</string>
-    <string name="action_change">Изменить</string>
     <string name="inbox_more">ещё %1$d</string>
     <string name="inbox_triage_footer">Запись уйдёт из Inbox. Её текст сохранится.</string>
 
@@ -257,7 +252,6 @@
     <string name="task_conflict_locked">Файл изменён на диске, а у задачи есть несохранённая правка. Выберите версию в редакторе.</string>
     <string name="task_body_heading">Описание</string>
     <string name="task_edit_body">Править описание</string>
-    <string name="task_body_done">Готово</string>
     <string name="task_edit_file">Править файл Markdown</string>
     <string name="task_edit_text">Вернуться к описанию</string>
     <string name="task_body_long">Описание слишком длинное для чтения здесь. Редактор показывает его целиком.</string>
@@ -295,7 +289,7 @@
     <!-- Trash -->
     <string name="trash_title">Корзина</string>
     <string name="trash_delete_title">Удалить «%1$s»?</string>
-    <string name="trash_delete_body">Файл переместится в корзину этого хранилища. Вернуть его можно в меню хранилища → «Корзина».</string>
+    <string name="trash_delete_body">Файл переместится в корзину этого хранилища. Вернуть его можно в меню «Настройки» → «Корзина».</string>
     <string name="trash_keep_as_is">Оставить как есть</string>
     <string name="trash_keep_as_is_hint">Задачи и заметки останутся в проекте без описания</string>
     <string name="trash_move_to">Перенести в «%1$s»</string>

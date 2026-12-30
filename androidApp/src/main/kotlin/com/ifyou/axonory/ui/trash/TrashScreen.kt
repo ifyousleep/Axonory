@@ -15,6 +15,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
@@ -23,10 +24,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.BlockRow
+import com.ifyou.axonory.designsystem.IconPlate
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.end
 import com.ifyou.axonory.designsystem.outdented
 import com.ifyou.axonory.designsystem.springing
+import com.ifyou.axonory.knowledge.NoteKind
 import com.ifyou.axonory.texts.displayTitle
 import com.ifyou.axonory.texts.kind
 import com.ifyou.axonory.trash.TrashIntent
@@ -34,6 +37,7 @@ import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.Lasting
 import com.ifyou.axonory.ui.LocalVisualBusy
 import com.ifyou.axonory.ui.Unread
+import com.ifyou.axonory.ui.common.AppIcon
 import com.ifyou.axonory.ui.common.EmptyState
 import com.ifyou.axonory.ui.common.MessageBanner
 import com.ifyou.axonory.ui.common.Notice
@@ -98,6 +102,12 @@ internal fun TrashList(items: List<Trashed>, purging: Trashed?, enabled: Boolean
                     // The buttons below have air of their own.
                     padding = PaddingValues(start = Space.l, end = Space.l, top = 14.dp, bottom = Space.xs),
                 ) {
+                    val icon = when (item.type) {
+                        NoteKind.TASK -> R.drawable.done
+                        NoteKind.PROJECT -> R.drawable.projects
+                        else -> R.drawable.file
+                    }
+                    IconPlate(accent = false, modifier = Modifier.align(Alignment.Top)) { AppIcon(icon) }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(item.displayTitle, style = MaterialTheme.typography.titleMedium)
                         Text(
