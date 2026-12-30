@@ -19,6 +19,7 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "Axonory"
+include(":core:drive")
 include(":feature:editor", ":feature:inbox")
 include(":android:designsystem", ":android:storage")
 include(":core:domain", ":core:application", ":core:presentation", ":core:data", ":core:contract", ":shared", ":androidApp")
