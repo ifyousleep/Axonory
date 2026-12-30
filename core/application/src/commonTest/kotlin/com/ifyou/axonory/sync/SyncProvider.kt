@@ -1,8 +1,8 @@
 package com.ifyou.axonory.sync
 
 /** Synthetic decoded objects only. The transport does not compare revisions. */
-internal data class Binding(val provider: String, val account: String, val vault: String, val epoch: String)
-internal data class Checkpoint(val binding: Binding, val token: String)
+internal typealias Binding = SyncBinding
+internal typealias Checkpoint = SyncCheckpoint
 internal data class Change(val binding: Binding, val id: String, val parent: String?, val revision: Revision) {
     init {
         require(id.isNotBlank() && revision.version.address.vault == binding.vault)
@@ -24,7 +24,7 @@ internal class OrderedServer(override val binding: Binding) : SyncProvider {
     private val log = mutableMapOf<String, Change>()
 
     override fun read(after: Checkpoint?): Page? {
-        val head = Cursor(binding.vault, binding.epoch, log.size.toLong())
+        val head = Cursor(binding.vault, binding.incarnation, log.size.toLong())
         val start = if (after == null) 0L else after.token.toLongOrNull() ?: return null
         if (after != null && after.binding != binding) return null
         if (start < 0 || !head.copy(sequence = start).canResumeAt(head)) return null

@@ -25,6 +25,7 @@ private val layers = mapOf(
     // MVIKotlin runs the stores and stays inside this module. The window knows no feature by name.
     ":core:presentation" to setOf(":core:application", "com.arkivanov.mvikotlin:mvikotlin", "com.arkivanov.mvikotlin:mvikotlin-main"),
     ":core:data" to setOf(":core:application"),
+    ":core:drive" to setOf(":core:application", "org.jetbrains.kotlinx:kotlinx-serialization-json"),
     ":feature:editor" to setOf(":core:application"),
     ":feature:inbox" to setOf(":core:presentation"),
     ":shared" to setOf(":core:domain", ":core:application", ":core:presentation", ":core:data", ":feature:editor", ":feature:inbox"),

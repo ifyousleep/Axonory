@@ -17,5 +17,8 @@ kotlin {
 
 // The documented commands name this module only and must still run every test of the core.
 for (name in listOf("allTests", "jvmTest", "macosArm64Test")) {
-    tasks.named(name) { dependsOn(layers.map { "$it:$name" }) }
+    tasks.named(name) {
+        dependsOn(layers.map { "$it:$name" })
+        dependsOn(":core:drive:$name") // Exercise the experimental adapter without exporting it.
+    }
 }

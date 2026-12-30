@@ -200,7 +200,7 @@ class SyncProviderTest {
             scope.copy(provider = "other"),
             scope.copy(account = "other"),
             scope.copy(vault = "other"),
-            scope.copy(epoch = "reset"),
+            scope.copy(incarnation = "reset"),
         )) {
             val foreign = SyncDevice(other)
             assertEquals(Decision.RECONCILE, foreign.pull(provider))

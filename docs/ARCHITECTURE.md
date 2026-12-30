@@ -14,10 +14,11 @@ androidApp, macosApp ──► :shared ──► :core:data ──────�
 | Module | Responsibilities | Depends on |
 | --- | --- | --- |
 | `:core:domain` | `DocumentId`, `Version`, `Paths`, `Status`, `Problem`, `KnowledgeNote`, `KnowledgeIndex`, `LinkIndex`, `TaskStatus`, `Priority`, title and filename rules, Unicode NFC normalization | — |
-| `:core:application` | Commands, `Workspace`, `BoardController` (including `search`, `indexSearch`, `verify`), `Backlog`, `BacklogFilter`, `BacklogRows`, `SearchSnapshot`, `SavedView`, `CardRules`, ports `NoteStore`, `Notes`, `Document`, `@RunsCommands` guard | `:core:domain` |
+| `:core:application` | Commands, `Workspace`, `BoardController` (including `search`, `indexSearch`, `verify`), `Backlog`, `BacklogFilter`, `BacklogRows`, `SearchSnapshot`, `SavedView`, `CardRules`, ports `SyncTransport`, `NoteStore`, `Notes`, `Document`, `@RunsCommands` guard | `:core:domain` |
 | `:feature:editor` | `EditorState` transitions and `EditorWrites` revision tracking | `:core:application` |
 | `:feature:inbox` | `InboxStore`: capture state, intents, labels, receiver selection and triage validation. Reaches the window only through the `FeatureWindow` port | `:core:presentation` |
 | `:core:presentation` | The window and its unidirectional stores (`WindowStore`, `CardStore`, `FormStore`, `TrashStore`, `DraftStore`, `SearchStore`), `FeatureWindow` port, `ProjectShade` (`projectShade`, `projectInitial`), and read-only `Markdown` (`markdown`, `MarkdownBlock`, `MarkdownRun`), whose links come from `textLinks` of `:core:application`. MVIKotlin stays encapsulated inside this module | `:core:application` |
+| `:core:drive` | Experimental [Drive v3 transport](SYNC_DESIGN.md) in common Kotlin. No edge from apps or `:shared` | `:core:application`, kotlinx-serialization-json |
 | `:core:data` | `WorkingVault`, SBV registry, Markdown/YAML frontmatter parser and patcher, SB1/SB2 draft recovery, import/export, sample vault generator | `:core:application`, `:core:domain` |
 | `:shared` | Aggregates core layers and features, exports `VaultCore.framework` for Swift, holds localized string mappings | core and feature modules |
 | `:core:contract` | Test-only contracts (`StoreContract`, `WriterContract`, `MemoryStore`, `VaultBenchmark`) | `:core:application`, `:shared` |
