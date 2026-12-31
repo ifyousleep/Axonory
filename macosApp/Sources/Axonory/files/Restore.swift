@@ -1,5 +1,31 @@
+import CryptoKit
 import Foundation
 import VaultCore
+
+/// The two directories keep their fingerprints across the two exclusive renames.
+/// An absent destination alone cannot distinguish a crash from an unplugged drive.
+private struct PendingRestore: Codable {
+    let target: URL
+    let stage: URL
+    let root: String
+    let drafts: String
+
+    /// A replacement directory, new file or edited draft must not be swept on restart.
+    static func draftStamp(_ url: URL) throws -> String {
+        let fd = try directory(url.path)
+        defer { close(fd) }
+        var hash = SHA256()
+        for name in try everything(fd).sorted() {
+            var info = stat()
+            guard fstatat(fd, name, &info, AT_SYMLINK_NOFOLLOW) == 0, info.st_mode & S_IFMT == S_IFREG else {
+                throw CocoaError(.fileReadUnknown)
+            }
+            let change = info.st_ctimespec
+            hash.update(data: Data("\(name)\0\(info.st_ino):\(info.st_size):\(change.tv_sec):\(change.tv_nsec)\0".utf8))
+        }
+        return try fingerprint(fd) + ":" + Data(hash.finalize()).base64EncodedString()
+    }
+}
 
 extension VaultFiles {
     static let pending = "restore.pending."
@@ -18,11 +44,54 @@ extension VaultFiles {
         }
     }
 
+    /// Also run on retry: the picker can grant access that was unavailable at launch.
+    private static func recoverUnpublished(_ id: String, owner: VaultSession) {
+        let defaults = UserDefaults.standard
+        let key = pending + id
+        guard let data = defaults.data(forKey: key), let record = try? JSONDecoder().decode(PendingRestore.self, from: data),
+            !owner.owns(id: id), owner.prepare(id: id, root: record.root)
+        else { return }
+        defer { owner.cancel() }
+        guard defaults.data(forKey: key) == data, FolderLink.all()[id] == nil,
+            let stage = try? directory(record.stage.path)
+        else { return }
+        defer { close(stage) }
+        var info = stat()
+        guard let privateVault = try? privateRoots().appendingPathComponent(id),
+            lstat(privateVault.path, &info) == -1, errno == ENOENT,
+            (try? fingerprint(stage)) == record.root,
+            lstat(record.target.path, &info) == -1, errno == ENOENT,
+            let local = try? folderDrafts().appendingPathComponent(id)
+        else { return }
+        if lstat(local.path, &info) == 0 {
+            // Moving first makes rollback restartable even if recursive cleanup is interrupted.
+            guard (try? PendingRestore.draftStamp(local)) == record.drafts,
+                let scratch = try? support().appendingPathComponent(".restore-\(UUID().uuidString)"),
+                renamex_np(local.path, scratch.path, UInt32(RENAME_EXCL)) == 0
+            else { return }
+            try? FileManager.default.removeItem(at: scratch)
+        } else if errno != ENOENT {
+            return
+        }
+        defaults.removeObject(forKey: key)
+    }
+
+    static func recoverRestores(_ owner: VaultSession) {
+        for key in UserDefaults.standard.dictionaryRepresentation().keys where key.hasPrefix(pending) {
+            recoverUnpublished(String(key.dropFirst(pending.count)), owner: owner)
+        }
+    }
+
     static func recoveryNotice() -> String? {
         let defaults = UserDefaults.standard
         for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(pending) {
             let id = String(key.dropFirst(pending.count))
-            if FolderLink.all()[id] == nil, let path = defaults.string(forKey: key) {
+            let record = defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(PendingRestore.self, from: $0) }
+            if FolderLink.all()[id] == nil, let path = record?.target.path ?? defaults.string(forKey: key) {
+                if !FileManager.default.fileExists(atPath: path) {
+                    return localized(
+                        "Restore interrupted. Check the drive and retry with the same parent folder. Expected location: %@.", path)
+                }
                 return localized("Restore interrupted. If the folder exists, choose Open Vault… and select %@.", path)
             }
         }
@@ -46,7 +115,7 @@ extension VaultFiles {
     /// The reserved inode survives rename. Never accept this candidate into the window.
     static func restore(
         _ backup: Backup, as how: RestoreAs, under parent: URL?, owner: VaultSession, stop: Flag,
-        remember: (String, URL) throws -> Void = rememberRestore
+        beforePublish: () -> Void = {}, remember: (String, URL) throws -> Void = rememberRestore
     ) throws -> URL {
         let fs = FileManager.default
         let id = backup.targetIdentity(how: how)
@@ -65,12 +134,13 @@ extension VaultFiles {
             let connected = owner.owns(id: id) || FolderLink.all()[id] != nil
             let occupied =
                 fs.fileExists(atPath: roots.appendingPathComponent(id).path) || fs.fileExists(atPath: local.path)
-                || UserDefaults.standard.string(forKey: pending + id) != nil
+                || UserDefaults.standard.object(forKey: pending + id) != nil
             try requireBackup(backup.preflight(id: id, connected: connected, occupied: occupied, available: free))
             return free
         }
-        _ = try preflight()
         guard !stop.up else { throw CancellationError() }
+        if backup.visible { recoverUnpublished(id, owner: owner) }
+        _ = try preflight()
         let scratch = try support().appendingPathComponent(".restore-\(UUID().uuidString)")
         guard mkdir(scratch.path, 0o700) == 0 else { throw CocoaError(.fileWriteUnknown) }
         let lease = try directory(scratch.path)
@@ -117,12 +187,15 @@ extension VaultFiles {
         _ = try preflight(available: available)
         if backup.visible {
             try fs.createDirectory(at: drafts, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            defaults.set(target.path, forKey: pending + id)
+            let stagedDrafts = scratch.appendingPathComponent(id)
+            let record = try PendingRestore(target: target, stage: stage, root: token, drafts: PendingRestore.draftStamp(stagedDrafts))
+            defaults.set(try JSONEncoder().encode(record), forKey: pending + id)
             marked = true
-            guard defaults.synchronize(), renamex_np(scratch.appendingPathComponent(id).path, local.path, UInt32(RENAME_EXCL)) == 0 else {
+            guard defaults.synchronize(), renamex_np(stagedDrafts.path, local.path, UInt32(RENAME_EXCL)) == 0 else {
                 throw CocoaError(.fileWriteUnknown)
             }
             installedDrafts = true
+            beforePublish()
         }
         guard !stop.up, matches(stage), renamex_np(stage.path, target.path, UInt32(RENAME_EXCL)) == 0 else {
             throw CocoaError(.fileWriteUnknown)

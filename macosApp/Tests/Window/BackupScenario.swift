@@ -4,6 +4,49 @@ import VaultCore
 private let golden = URL(fileURLWithPath: "fixtures/backup/roundtrip.zip")
 private let destination = home.appendingPathComponent("Archives")
 
+/// Tell the parent to kill us after installing drafts, while the folder is still hidden.
+@MainActor func interruptFolderRestore() throws {
+    let backup = try Archive(Flag()).load(golden)
+    _ = try VaultFiles.restore(
+        backup, as: .original, under: destination, owner: VaultFiles.session(), stop: Flag(),
+        beforePublish: {
+            FileHandle.standardOutput.write(Data("ready\n".utf8))
+            while true { Thread.sleep(forTimeInterval: 1) }
+        })
+    preconditionFailure("Restore should never reach publication")
+}
+
+@MainActor private func checkInterruptedRestore(_ id: String, _ local: URL, owner: VaultSession) throws {
+    try crash("restore-before-publication", after: 0)
+    precondition(UserDefaults.standard.synchronize())
+    let key = VaultFiles.pending + id
+    precondition(UserDefaults.standard.data(forKey: key) != nil && FolderLink.all()[id] == nil)
+    let children = try disk.contentsOfDirectory(at: destination, includingPropertiesForKeys: nil)
+    precondition(children.count == 1 && children[0].lastPathComponent.hasPrefix(".restore-"))
+    let stage = children[0]
+    let draft = local.appendingPathComponent("thought.draft")
+    let original = try Data(contentsOf: draft)
+
+    // Missing evidence of the original stage, or changes in the private directory, forbid cleanup.
+    let away = home.appendingPathComponent("Unavailable")
+    try disk.moveItem(at: stage, to: away)
+    VaultFiles.recoverRestores(owner)
+    precondition(try! Data(contentsOf: draft) == original)
+    try disk.moveItem(at: away, to: stage)
+    let extra = local.appendingPathComponent("foreign")
+    try Data("keep".utf8).write(to: extra)
+    VaultFiles.recoverRestores(owner)
+    precondition(try! String(contentsOf: extra, encoding: .utf8) == "keep")
+    try disk.removeItem(at: extra)
+    let external = stage.appendingPathComponent("foreign")
+    try Data("keep".utf8).write(to: external)
+    editor = start()
+    precondition(!disk.fileExists(atPath: local.path))
+    precondition(UserDefaults.standard.object(forKey: key) == nil && VaultFiles.recoveryNotice() == nil)
+    precondition(try! String(contentsOf: external, encoding: .utf8) == "keep")
+    stopEditor()
+}
+
 /// Reopen by catalog ID in a fresh process, then take a live snapshot through the window's Writer.
 @MainActor func archiveAfterRestart(_ id: String) throws {
     editor = start()
@@ -83,6 +126,10 @@ private let destination = home.appendingPathComponent("Archives")
     refused { _ = try VaultFiles.restore(backup, as: .original, under: destination, owner: owner, stop: Flag()) }
     precondition(try! String(contentsOf: draft, encoding: .utf8) == "unrelated")
     try disk.removeItem(at: stale)
+    try checkInterruptedRestore(backup.identity, stale, owner: owner)
+    // Retry directly too, as when only reselecting the parent restores sandbox access.
+    try crash("restore-before-publication", after: 0)
+    precondition(UserDefaults.standard.synchronize() && disk.fileExists(atPath: draft.path))
     let target = try VaultFiles.restore(backup, as: .original, under: destination, owner: owner, stop: Flag())
     let link = FolderLink.all()[backup.identity]!
     precondition(link.bookmark != nil && FolderFiles.same(link.url, target))
@@ -104,13 +151,16 @@ private let destination = home.appendingPathComponent("Archives")
 
     var preserved: URL?
     refused {
-        _ = try VaultFiles.restore(backup, as: .fork, under: destination, owner: owner, stop: Flag()) { _, url in
-            preserved = url
-            throw CocoaError(.fileWriteOutOfSpace)
-        }
+        _ = try VaultFiles.restore(
+            backup, as: .fork, under: destination, owner: owner, stop: Flag(),
+            remember: { _, url in
+                preserved = url
+                throw CocoaError(.fileWriteOutOfSpace)
+            })
     }
+    VaultFiles.recoverRestores(owner)
     let orphan = try FolderFiles.open(preserved!, drafts: drafts).0
-    precondition(orphan.contents()?.notes == 2 && FolderLink.all()[orphan.identity] == nil)
+    precondition(orphan.contents()?.notes == 2 && orphan.contents()?.drafts == 1 && FolderLink.all()[orphan.identity] == nil)
     precondition(VaultFiles.recoveryNotice()?.contains(preserved!.path) == true)
     let bad = destination.appendingPathComponent("bad.zip")
     try Data(contentsOf: golden).dropLast().write(to: bad)

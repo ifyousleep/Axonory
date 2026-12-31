@@ -425,3 +425,4 @@
 "Vault restored in %@." = "Vault restored in %@.";
 "Operation failed. Check free space and permissions." = "Operation failed. Check free space and permissions.";
 "Operation cancelled." = "Operation cancelled.";
+"Restore interrupted. Check the drive and retry with the same parent folder. Expected location: %@." = "Restore interrupted. Check the drive and retry with the same parent folder. Expected location: %@.";

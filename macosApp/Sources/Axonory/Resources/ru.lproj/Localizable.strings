@@ -425,3 +425,4 @@
 "Vault restored in %@." = "Хранилище восстановлено в %@.";
 "Operation failed. Check free space and permissions." = "Не удалось завершить операцию. Проверьте свободное место и права доступа.";
 "Operation cancelled." = "Операция отменена.";
+"Restore interrupted. Check the drive and retry with the same parent folder. Expected location: %@." = "Восстановление прервано. Проверьте диск и повторно выберите ту же родительскую папку. Ожидаемый путь: %@.";

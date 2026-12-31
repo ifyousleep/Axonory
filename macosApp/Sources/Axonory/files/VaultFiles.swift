@@ -107,6 +107,7 @@ enum VaultFiles {
             owner.bind(vault: vault)
             return attach(vault, folder, "")
         case .restore:
+            recoverRestores(owner)
             try? reclaimRestoreStages()
             guard let last else { return nil }
             key = last
