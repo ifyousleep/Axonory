@@ -74,7 +74,12 @@ object BackupContract {
     @Throws(IllegalStateException::class)
     fun verify(visible: Boolean, sum: (ByteArray) -> String, files: (identity: String) -> WorkingFiles) {
         val sample = BackupSample(visible, sum = sum)
-        val source = MemorySource(BackupWriter(sum).write(sample.files()))
+        verifyArchive(visible, sum, BackupWriter(sum).write(sample.files()), files)
+    }
+
+    fun verifyArchive(visible: Boolean, sum: (ByteArray) -> String, bytes: ByteArray, files: (identity: String) -> WorkingFiles) {
+        val sample = BackupSample(visible, sum = sum)
+        val source = MemorySource(bytes)
         val checked = Backup.check(source)
         val backup = checkNotNull(checked.backup) { "check: ${checked.problem}" }
         same(sample.identity to visible, backup.identity to backup.visible, "the vault of a backup")

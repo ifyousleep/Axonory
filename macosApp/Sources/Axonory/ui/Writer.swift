@@ -380,6 +380,17 @@ extension Writer.Typed {
         }
     }
 
+    /// One snapshot step yields to queued edits. Only detached buffers may use the background queue.
+    func archive<T>(detached: Bool = false, _ work: @escaping () throws -> T, then: @escaping (Result<T, Error>) -> Void) {
+        let task = UncheckedBox(value: work)
+        let reply = UncheckedBox(value: then)
+        let target = detached ? DispatchQueue.global(qos: .userInitiated) : queue
+        target.async {
+            let result = UncheckedBox(value: Result { try task.value() })
+            DispatchQueue.main.async { reply.value(result.value) }
+        }
+    }
+
     func ownership(_ work: @escaping () -> Void) {
         let box = UncheckedBox(value: work)
         queue.async { box.value() }

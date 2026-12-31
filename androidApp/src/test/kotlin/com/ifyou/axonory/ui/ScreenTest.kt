@@ -157,7 +157,7 @@ class ScreenTest {
 
     private var picked: Uri? = null
     private val archive get() = folder.root.resolve("synthetic.zip")
-    private val access by lazy { SyntheticFolderAccess(folder.root) }
+    private val access by lazy { SyntheticFolderAccess(folder.root.canonicalFile) }
 
     private val canceledPicker = object : ActivityResultRegistryOwner {
         override val activityResultRegistry = object : ActivityResultRegistry() {
