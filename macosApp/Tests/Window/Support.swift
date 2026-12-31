@@ -129,7 +129,11 @@ let files = [
 
     private func ask(_ node: NSObject, _ name: String) -> Any? {
         let selector = NSSelectorFromString(name)
-        return node.responds(to: selector) ? node.perform(selector)?.takeUnretainedValue() : nil
+        if node.responds(to: selector), let result = node.perform(selector) { return result.takeUnretainedValue() }
+        // Native outline rows can expose their children only through the attribute API.
+        let attribute = NSSelectorFromString("accessibilityAttributeValue:")
+        guard node.responds(to: attribute) else { return nil }
+        return node.perform(attribute, with: "AX" + name.dropFirst("accessibility".count))?.takeUnretainedValue()
     }
     private func words(_ node: NSObject) -> [String] {
         ["accessibilityLabel", "accessibilityTitle"].compactMap {
@@ -144,6 +148,10 @@ let files = [
     /// Every sheet and alert above the window comes first.
     private var roots: [NSObject] {
         window.sheets.flatMap { sheet in Hand(sheet).roots } + [window.contentView!]
+    }
+
+    func hasValue(_ value: String, for label: String) -> Bool {
+        roots.lazy.flatMap(nodes).contains { words($0).contains(label) && ask($0, "accessibilityValue") as? String == value }
     }
 
     func button(_ title: String) -> NSObject? {
