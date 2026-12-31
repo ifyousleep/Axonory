@@ -2,6 +2,7 @@ package com.ifyou.axonory.window
 
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.notes.Document
+import com.ifyou.axonory.notes.FolderBatch
 import com.ifyou.axonory.notes.Notes
 import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.views.Backlog
@@ -77,20 +78,33 @@ internal class Reader(
 
     fun files(folder: String) = Listing(notes.list(folder).checked().items)
 
-    /** The open folder and those below the place, read again. */
-    fun listed(place: Place): Seen.Listed {
-        val files = (place.route as? Route.Folder)?.let { files(it.path) }
-        return Seen.Listed(files, folders(place, files))
+    /** The open folder and those below the place, read again unless already in [known]. */
+    fun listed(place: Place, known: Map<String, Listing> = emptyMap()): Seen.Listed {
+        val openPath = (place.route as? Route.Folder)?.path
+        val open = openPath?.let { path -> known[path]?.takeIf { it.items != null } ?: files(path) }
+        return Seen.Listed(open, folders(place, open, known))
     }
 
     /** A folder below that cannot be read stops nothing. It says so when the way back leads there. */
     private fun folders(place: Place, open: Listing?, known: Map<String, Listing> = emptyMap()): Map<String, Listing> {
         if (columns || scenarios == null) return emptyMap()
-        return place.folders.associateWith { path ->
-            open?.takeIf { place.route == Route.Folder(path) }
-                ?: known[path]?.takeIf { it.items != null }
-                ?: runCatching { files(path) }.getOrDefault(Listing(null))
+        val wanted = place.folders
+        if (wanted.isEmpty()) return emptyMap()
+        val cached = mutableMapOf<String, Listing>()
+        val missing = mutableListOf<String>()
+        for (path in wanted) {
+            val found = open?.takeIf { place.route == Route.Folder(path) } ?: known[path]?.takeIf { it.items != null }
+            if (found != null) cached[path] = found else missing += path
         }
+        if (missing.isNotEmpty()) {
+            val batch = (notes as? FolderBatch)?.let { runCatching { it.listAll(missing) }.getOrNull() }
+            for (path in missing) {
+                cached[path] = batch?.get(path)?.let { res ->
+                    runCatching { Listing(res.checked().items) }.getOrDefault(Listing(null))
+                } ?: runCatching { files(path) }.getOrDefault(Listing(null))
+            }
+        }
+        return wanted.associateWith { cached[it] ?: Listing(null) }
     }
 
     private fun readFolder(place: Place, look: Look, result: BoardResult?, lenient: Boolean, whole: Boolean, leaving: Boolean): Screen {

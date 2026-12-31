@@ -21,16 +21,12 @@ sealed interface Route {
     /** The notes that name no project. */
     data object Loose : Route
     data class Folder(val path: String) : Route
-
-    /** What is there about the whole vault: its files, the trash, copies. Only a window without columns has such a list,
-     * the other one has all of it in sight. */
-    data object Vault : Route
 }
 
 val Route.area get() = when (this) {
     Route.Inbox, Route.Problems, Route.Trash -> Area.INBOX
     Route.Projects, is Route.Project, is Route.Notes, Route.Loose -> Area.PROJECTS
-    is Route.Folder, Route.Vault -> Area.FILES
+    is Route.Folder -> Area.FILES
 }
 
 /** A row of the list. Files are addressed by path, cards and thoughts by UUID. */
@@ -47,7 +43,7 @@ data class Place(
     /** The text of the file behind a card instead of the card. */
     val source: Boolean = false,
     /** The file behind a card, the place under Trash, the card with the link that has led here,
-     * or the list to return to after leaving the Files root or the page of the vault. */
+     * or the list to return to after leaving the Files root. */
     val from: Place? = null,
     /** Only behind a link: its text was read as a page, so the way back leads there, too. */
     val page: Boolean = false,
@@ -71,7 +67,7 @@ data class Place(
         get() = from?.takeIf { route != Route.Trash && (it.page || (it.route is Route.Project && it.card != null)) }?.copy(page = false)
 
     /** The same list without a row. */
-    val list get() = Place(route, from = from.takeIf { route == Route.Trash || route is Route.Folder || route == Route.Vault })
+    val list get() = Place(route, from = from.takeIf { route == Route.Trash || route is Route.Folder })
 
     /** One step back. Null leaves the app. The demo has no Inbox. */
     fun back(working: Boolean): Place? = when {

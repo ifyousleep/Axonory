@@ -137,7 +137,7 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
 
     private fun readAndShow(reader: Reader, next: Place, here: Place?, open: Document?, returns: Boolean, shown: (Screen) -> Unit) {
         // Entering a list shows it at once and then looks for edits from outside. Moving inside it does not.
-        val still = next.route is Route.Folder || next.route == Route.Vault || (state.columns && here?.route == next.route)
+        val still = next.route is Route.Folder || (state.columns && here?.route == next.route)
         val look = if (still) Look.NONE else Look.GLANCE
         val whole = returns && header
         val services = services ?: return
@@ -187,8 +187,6 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
      * The same list is read again. */
     private fun ready(next: Place): Boolean {
         val here = state.place ?: return false
-        // The page of the vault has nothing to read, so it opens even when the notes cannot be read.
-        if (next.route == Route.Vault) return !state.columns && desk.document == null
         val project = next.project
         val sameContext = !state.columns && next != here && desk.document == null && state.board != null
         val sameProject = project == null || state.board?.project == project

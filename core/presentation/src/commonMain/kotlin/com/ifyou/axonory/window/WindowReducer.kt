@@ -27,7 +27,10 @@ private fun WindowState.next(seen: Seen): WindowState = when (seen) {
 
     is Seen.Drafted -> copy(drafts = seen.drafts ?: drafts)
 
-    is Seen.Listed -> copy(files = seen.files ?: files, folders = seen.folders)
+    is Seen.Listed -> copy(
+        files = (place?.route as? Route.Folder)?.let { seen.folders[it.path] } ?: seen.files ?: files,
+        folders = seen.folders,
+    )
 
     is Seen.Offered -> copy(offer = seen.offer)
 
@@ -119,20 +122,12 @@ private fun Route.isTransientList(): Boolean = when (this) {
 private fun WindowState.entry(route: Route): Place? {
     val here = place?.route
     return when {
-        route == Route.Vault -> if (here == Route.Vault) place.from else place?.takeIf { here == Route.Projects }
-
         route !is Route.Folder -> null
-
-        here is Route.Folder -> place.from ?: Place(Route.Vault).takeIf { working }
-
+        here is Route.Folder -> place.from
         here == Route.Projects -> place
-
         !working -> null
-
-        here == Route.Vault || (here == Route.Inbox && place.pick == null) -> place
-
-        // Search, a link or a restored place leads into a folder. The way back is the usual one.
-        else -> Place(Route.Vault)
+        here == Route.Inbox && place.pick == null -> place
+        else -> null
     }
 }
 

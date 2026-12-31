@@ -49,24 +49,30 @@ import com.ifyou.axonory.workflow.Trashed
 import java.text.DateFormat
 import java.util.Date
 
+private sealed interface TrashView {
+    data object Loading : TrashView
+    data object Failed : TrashView
+    class Loaded(val items: List<Trashed>) : TrashView
+}
+
 @Composable
 internal fun TrashScreen(editor: Editor) {
     val enabled = !LocalVisualBusy.current
-    Column(Modifier.fillMaxSize()) {
-        ScreenTopBar(stringResource(R.string.trash_title), enabled, back = editor.navigator::back)
-        MessageBanner(editor.message, editor.tone)
-        val shown = editor.session.trash
-        if (shown == null && editor.session.place?.route == Route.Trash) {
-            // Its page has come before its notes, or they could not be read.
-            if (!editor.busy) Unread(null, enabled, editor.navigator)
-            return@Column
-        }
-        Lasting(shown) { trash, live ->
-            val items = trash.items
-            if (items == null) {
-                Unread(null, enabled, editor.navigator)
-            } else {
-                TrashList(items, editor.trash.state.purging, live && enabled, editor.trash::send)
+    val items = editor.session.trash?.items
+    val view = when {
+        editor.session.place?.route != Route.Trash -> null
+        items != null -> TrashView.Loaded(items)
+        editor.busy -> TrashView.Loading
+        else -> TrashView.Failed
+    }
+    Lasting(view) { shown, live ->
+        Column(Modifier.fillMaxSize()) {
+            ScreenTopBar(stringResource(R.string.trash_title), enabled && live) { if (live) editor.navigator.back() }
+            MessageBanner(editor.message, editor.tone)
+            when (shown) {
+                TrashView.Loading -> Unit
+                TrashView.Failed -> Unread(null, enabled && live, editor.navigator)
+                is TrashView.Loaded -> TrashList(shown.items, editor.trash.state.purging, live && enabled, editor.trash::send)
             }
         }
     }

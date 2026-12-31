@@ -9,7 +9,12 @@ import kotlin.concurrent.Volatile
 
 /** Lists around the open note after its file has changed. Failure to read them does not undo the change.
  * Made on the main thread, read away from it. */
-class Around internal constructor(private val reader: Reader, private val document: Document, private val place: Place?) {
+class Around internal constructor(
+    private val reader: Reader,
+    private val document: Document,
+    private val place: Place?,
+    private val known: Map<String, Listing> = emptyMap(),
+) {
     @Volatile
     internal var listed: Seen.Listed? = null
         private set
@@ -36,13 +41,18 @@ class Around internal constructor(private val reader: Reader, private val docume
         }
         // The file may have moved to another folder.
         val now = place?.let { if (it.route is Route.Folder) it.copy(route = Route.Folder(document.id.folder)) else it }
-        listed = now?.let { runCatching { reader.listed(it) }.getOrNull() }
+        listed = now?.let { runCatching { reader.listed(it, known) }.getOrNull() }
     }
 }
 
 /** Keeps the lists and the row in step with the open note. Its text belongs to the platform. */
 internal class OpenNote(private val window: WindowSteps) {
-    fun around(document: Document): Around? = window.reader()?.let { Around(it, document, window.now.place) }
+    fun around(document: Document): Around? = window.reader()?.let {
+        val place = window.now.place
+        val oldFolder = (place?.route as? Route.Folder)?.path
+        val known = window.now.folders - document.id.folder - listOfNotNull(oldFolder).toSet()
+        Around(it, document, place, known)
+    }
 
     fun written(outcome: Outcome, around: Around?) {
         around?.result?.let { window.see(Seen.Accepted(it)) }

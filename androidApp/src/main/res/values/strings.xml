@@ -59,7 +59,7 @@
     <string name="vault_demo">Demo</string>
     <string name="vault_demo_desc">Sample notes to try the editor</string>
     <string name="vault_sample_desc">Separate sample vault inside the app</string>
-    <string name="vault_import_desc">Create a separate copy inside the app. Changes stay in the copy. Uninstalling deletes it.</string>
+    <string name="vault_import_desc">Separate copy inside the app</string>
     <string name="vault_remove_cd">%1$s “%2$s”…</string>
     <string name="vault_new_copy_title">Copy to folder</string>
     <string name="vault_new_title">New vault</string>

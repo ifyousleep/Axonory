@@ -1,10 +1,13 @@
 package com.ifyou.axonory.ui.vault
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -16,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -166,17 +170,25 @@ internal fun ProjectsPage(board: Backlog, enabled: Boolean, actions: AreaActions
 }
 
 @Composable
-private fun AreaPage(area: Area, summary: String?, list: LazyListState, title: String? = null, content: LazyListScope.() -> Unit) =
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        list,
-        contentPadding = PaddingValues(bottom = BEHIND_FAB),
-        verticalArrangement = Arrangement.spacedBy(Space.joint),
-    ) {
-        item(key = "/title", contentType = "title") { PageTitle(title ?: stringResource(area.titleRes), summary) }
-        content()
-        end()
-    }
+private fun AreaPage(
+    area: Area,
+    summary: String?,
+    list: LazyListState,
+    title: String? = null,
+    modifier: Modifier = Modifier.fillMaxSize(),
+    content: LazyListScope.() -> Unit,
+) = LazyColumn(
+    modifier,
+    list,
+    contentPadding = PaddingValues(bottom = BEHIND_FAB),
+    verticalArrangement = Arrangement.spacedBy(Space.joint),
+) {
+    item(key = "/title", contentType = "title") { PageTitle(title ?: stringResource(area.titleRes), summary) }
+    content()
+    end()
+}
+
+private val HUB_MAX_WIDTH = 600.dp
 
 /** What the page of the vault leads to. */
 @Immutable
@@ -193,10 +205,18 @@ internal fun HubPage(enabled: Boolean, actions: HubActions, list: LazyListState 
     val manage = listOf(page(VaultPage.ABOUT, actions.open), page(VaultPage.SETTINGS, actions.open))
     val safetyHeading = stringResource(R.string.vault_safety_heading)
     val manageHeading = stringResource(R.string.vault_manage_heading)
-    AreaPage(Area.FILES, null, list, stringResource(R.string.vault_page_title)) {
-        choices("content", content, enabled)
-        choices("safety", safety, enabled, safetyHeading)
-        choices("manage", manage, enabled, manageHeading)
+    Box(Modifier.fillMaxSize(), Alignment.TopCenter) {
+        AreaPage(
+            Area.FILES,
+            null,
+            list,
+            stringResource(R.string.vault_page_title),
+            Modifier.widthIn(max = HUB_MAX_WIDTH).fillMaxWidth(),
+        ) {
+            choices("content", content, enabled)
+            choices("safety", safety, enabled, safetyHeading)
+            choices("manage", manage, enabled, manageHeading)
+        }
     }
 }
 

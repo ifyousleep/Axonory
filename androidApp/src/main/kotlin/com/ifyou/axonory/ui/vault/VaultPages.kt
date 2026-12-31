@@ -1,18 +1,23 @@
 package com.ifyou.axonory.ui.vault
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -23,6 +28,7 @@ import com.ifyou.axonory.designsystem.IconPlate
 import com.ifyou.axonory.designsystem.Panel
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.end
+import com.ifyou.axonory.designsystem.path
 import com.ifyou.axonory.files.AppearancePreferences
 import com.ifyou.axonory.files.Demo
 import com.ifyou.axonory.ui.Editor
@@ -41,14 +47,18 @@ import com.ifyou.axonory.ui.common.inset
 /** The pages about the vault and the app. They stand over a place of the window and change nothing in it. */
 internal enum class VaultPage { COPIES, ABOUT, SETTINGS }
 
+private val PAGE_MAX_WIDTH = 600.dp
+
 /** What the window says stands above the rows, because most of them end with a message. */
 @Composable
 private fun RowsPage(title: String, enabled: Boolean, message: String, tone: Tone, back: () -> Unit, content: LazyListScope.() -> Unit) =
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         ScreenTopBar(title, enabled, back = back)
-        MessageBanner(message, tone)
+        Box(Modifier.widthIn(max = PAGE_MAX_WIDTH).fillMaxWidth()) {
+            MessageBanner(message, tone)
+        }
         LazyColumn(
-            Modifier.fillMaxSize(),
+            Modifier.weight(1f).widthIn(max = PAGE_MAX_WIDTH).fillMaxWidth(),
             contentPadding = PaddingValues(top = Space.xs, bottom = Space.xl),
             verticalArrangement = Arrangement.spacedBy(Space.joint),
         ) {
@@ -70,9 +80,17 @@ internal fun LazyListScope.choices(block: String, choices: List<Choice>, enabled
             enabled,
             if (choice.chosen) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
-            IconPlate(accent = false) { AppIcon(choice.icon) }
-            RowText(choice.title, choice.caption)
-            if (choice.chosen) AppIcon(R.drawable.check, tint = MaterialTheme.colorScheme.primary) else Chevron()
+            IconPlate(accent = false, danger = choice.danger) { AppIcon(choice.icon) }
+            RowText(
+                choice.title,
+                choice.caption,
+                titleColor = if (choice.danger) MaterialTheme.colorScheme.error else Color.Unspecified,
+            )
+            when {
+                choice.chosen -> AppIcon(R.drawable.check, tint = MaterialTheme.colorScheme.primary)
+                choice.dialog -> Unit
+                else -> Chevron()
+            }
         }
     }
 }
@@ -80,9 +98,11 @@ internal fun LazyListScope.choices(block: String, choices: List<Choice>, enabled
 /** The way to a page. */
 @Composable
 internal fun page(page: VaultPage, open: (VaultPage) -> Unit) = when (page) {
-    VaultPage.COPIES -> Choice(R.drawable.up, stringResource(R.string.copies_title), stringResource(R.string.copies_desc), { open(page) })
+    VaultPage.COPIES -> Choice(R.drawable.archive, stringResource(R.string.copies_title), stringResource(R.string.copies_desc), {
+        open(page)
+    })
 
-    VaultPage.ABOUT -> Choice(R.drawable.layers, stringResource(R.string.vault_about), stringResource(R.string.vault_about_desc), {
+    VaultPage.ABOUT -> Choice(R.drawable.info, stringResource(R.string.vault_about), stringResource(R.string.vault_about_desc), {
         open(page)
     })
 
@@ -109,20 +129,28 @@ internal class CopiesActions(
 )
 
 @Composable
-internal fun CopiesScreen(editor: Editor, actions: VaultActions, back: () -> Unit) {
+internal fun CopiesScreen(editor: Editor, actions: VaultActions, back: () -> Unit, active: Boolean = true) {
     val own = editor.session.own
-    CopiesPage(
-        CopiesState(own != null, own != null && own.location == null, editor.message, editor.tone),
-        !LocalVisualBusy.current,
-        CopiesActions(
-            back,
-            { editor.vaults.configure(true) },
-            { editor.vaults.configure(false) },
-            { actions.create(true) },
-            actions.export,
-            actions.import,
-        ),
-    )
+    val state = if (active && editor.session.storage != null) {
+        CopiesState(own != null, own != null && own.location == null, editor.message, editor.tone)
+    } else {
+        null
+    }
+    val enabled = !LocalVisualBusy.current
+    Lasting(state) { shown, live ->
+        CopiesPage(
+            shown,
+            enabled && live,
+            CopiesActions(
+                back,
+                { editor.vaults.configure(true) },
+                { editor.vaults.configure(false) },
+                { actions.create(true) },
+                actions.export,
+                actions.import,
+            ),
+        )
+    }
 }
 
 @Composable
@@ -136,9 +164,20 @@ internal fun CopiesPage(state: CopiesState, enabled: Boolean, actions: CopiesAct
         // A vault in a folder of the user is a copy already.
         Choice(R.drawable.folder, stringResource(R.string.vault_save_copy), stringResource(R.string.vault_save_copy_desc), actions.copy)
             .takeIf { state.private },
-        Choice(R.drawable.up, stringResource(R.string.vault_export), stringResource(R.string.vault_export_desc), actions.export)
-            .takeIf { state.working },
-        Choice(R.drawable.down, stringResource(R.string.welcome_import_copy), stringResource(R.string.vault_import_desc), actions.import),
+        Choice(
+            R.drawable.up,
+            stringResource(R.string.vault_export),
+            stringResource(R.string.vault_export_desc),
+            actions.export,
+            dialog = true,
+        ).takeIf { state.working },
+        Choice(
+            R.drawable.down,
+            stringResource(R.string.welcome_import_copy),
+            stringResource(R.string.vault_import_desc),
+            actions.import,
+            dialog = true,
+        ),
     )
     val zipHeading = stringResource(R.string.copies_backup_heading)
     val folderHeading = stringResource(R.string.copies_folder_heading)
@@ -159,14 +198,15 @@ internal class AboutState(
 )
 
 @Composable
-internal fun AboutVaultScreen(editor: Editor, back: () -> Unit) {
+internal fun AboutVaultScreen(editor: Editor, back: () -> Unit, active: Boolean = true) {
     val prefix = stringResource(R.string.internal_storage_prefix)
+    val privateLocation = stringResource(R.string.vault_private_location)
     val vaults = knownVaults(editor.vaults)
-    val state = editor.session.own?.let { own ->
+    val state = editor.session.own?.takeIf { active }?.let { own ->
         val location = own.location?.displayPath(prefix)
         AboutState(
             KnownVault(own.identity, own.label, location.orEmpty(), linked = location != null),
-            location ?: own.privatePath.orEmpty(),
+            location ?: privateLocation,
             vaults.filter { it.id != own.identity },
             editor.message,
             editor.tone,
@@ -184,6 +224,8 @@ internal fun AboutVaultPage(state: AboutState, enabled: Boolean, back: () -> Uni
         stringResource(if (vault.linked) R.string.vault_disconnect_action else R.string.action_delete_permanently_ellipsis),
         stringResource(if (vault.linked) R.string.vault_disconnect_desc else R.string.vault_delete_desc),
         { remove(vault.id) },
+        dialog = true,
+        danger = !vault.linked,
     )
     val removeHeading = stringResource(R.string.vault_remove_heading)
     val othersHeading = stringResource(R.string.vault_others_heading)
@@ -191,8 +233,8 @@ internal fun AboutVaultPage(state: AboutState, enabled: Boolean, back: () -> Uni
         item(key = "/facts", contentType = "panel") {
             Panel(inset, spacing = Arrangement.spacedBy(Space.m)) {
                 Fact(stringResource(R.string.vault_name_label), vault.name)
-                Fact(stringResource(R.string.vault_place_label), state.path)
-                Fact("ID", vault.id)
+                Fact(stringResource(R.string.vault_place_label), state.path, monospace = true, selectable = true)
+                Fact("ID", vault.id, monospace = true, selectable = true)
             }
         }
         item(key = "/hint", contentType = "hint") {
@@ -205,12 +247,17 @@ internal fun AboutVaultPage(state: AboutState, enabled: Boolean, back: () -> Uni
 
 /** Read as one: the name of the fact and the fact. */
 @Composable
-private fun Fact(label: String, value: String) = Column(
+private fun Fact(label: String, value: String, monospace: Boolean = false, selectable: Boolean = false) = Column(
     Modifier.semantics(mergeDescendants = true) {},
     Arrangement.spacedBy(Space.xs),
 ) {
     Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(value, style = MaterialTheme.typography.bodyLarge)
+    val style = if (monospace) MaterialTheme.typography.path else MaterialTheme.typography.bodyLarge
+    if (selectable) {
+        SelectionContainer { Text(value, style = style) }
+    } else {
+        Text(value, style = style)
+    }
 }
 
 /** Vaults that are not open. They are opened from the menu, here they can go. */
@@ -250,35 +297,57 @@ internal class SettingsActions(
 )
 
 @Composable
-internal fun SettingsScreen(editor: Editor, appearance: AppearancePreferences?, open: (VaultPage) -> Unit, back: () -> Unit) {
+internal fun SettingsScreen(
+    editor: Editor,
+    appearance: AppearancePreferences?,
+    open: (VaultPage) -> Unit,
+    back: () -> Unit,
+    active: Boolean = true,
+) {
     val demo = editor.session.storage is Demo
-    SettingsPage(
+    val state = if (active && editor.session.storage != null) {
         SettingsState(
             demo,
             if (demo) knownVaults(editor.vaults) else emptyList(),
             editor.message,
             editor.tone,
-        ),
-        !LocalVisualBusy.current,
-        SettingsActions(
-            back,
-            open,
-            { if (demo) back() else editor.vaults.open(null) },
-            editor.vaults::openExample,
-            editor.vaults::askRemoval,
-        ),
-    ) { if (appearance != null) AppearanceSection(appearance) }
+        )
+    } else {
+        null
+    }
+    val enabled = !LocalVisualBusy.current
+    Lasting(state) { shown, live ->
+        SettingsPage(
+            shown,
+            enabled && live,
+            SettingsActions(
+                back,
+                open,
+                { if (demo) back() else editor.vaults.open(null) },
+                editor.vaults::openExample,
+                editor.vaults::askRemoval,
+            ),
+        ) { if (appearance != null) AppearanceSection(appearance) }
+    }
 }
 
 @Composable
 internal fun SettingsPage(state: SettingsState, enabled: Boolean, actions: SettingsActions, appearance: @Composable () -> Unit) {
     val extras = listOf(
-        Choice(R.drawable.file, stringResource(R.string.vault_demo), stringResource(R.string.vault_demo_desc), actions.demo, state.demo),
+        Choice(
+            R.drawable.file,
+            stringResource(R.string.vault_demo),
+            stringResource(R.string.vault_demo_desc),
+            actions.demo,
+            chosen = state.demo,
+            dialog = true,
+        ),
         Choice(
             R.drawable.projects,
             stringResource(R.string.welcome_create_sample),
             stringResource(R.string.vault_sample_desc),
             actions.sample,
+            dialog = true,
         ),
     )
     val copies = page(VaultPage.COPIES, actions.open)

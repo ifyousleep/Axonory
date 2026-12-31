@@ -34,16 +34,8 @@ class PlaceTest {
         )
     }
 
-    @Test fun theVaultReturnsToTheListThatItWasOpenedFrom() {
-        assertEquals(listOf(inbox), way(Place(Route.Vault)))
-        val vault = Place(Route.Vault, from = projects)
-        assertEquals(vault, vault.list)
-        assertEquals(listOf(Place(Route.Folder(""), from = vault), vault, projects, inbox), way(Place(Route.Folder("Лес"), from = vault)))
-        assertEquals(listOf(vault, projects, inbox), way(Place(Route.Trash, from = vault)))
-    }
-
     @Test fun theFoldersBelowAreThoseOfTheWayBack() {
-        val folder = Place(Route.Folder("Лес/Ручей"), from = Place(Route.Vault))
+        val folder = Place(Route.Folder("Лес/Ручей"), from = projects)
         val all = listOf("", "Лес", "Лес/Ручей")
         assertEquals(all, folder.folders)
         assertEquals(all, Place(Route.Trash, from = folder).folders)
@@ -51,7 +43,7 @@ class PlaceTest {
         val note = folder.copy(pick = Pick.Note("Лес/Ручей/Тропа.md"), page = true)
         assertEquals(all, Place(Route.Folder("Сад"), Pick.Note("Сад/Дом.md"), from = note).folders)
         assertEquals(listOf(""), Place(Route.Folder("")).folders)
-        assertEquals(emptyList(), Place(Route.Vault, from = Place(Route.Projects)).folders)
+        assertEquals(emptyList(), projects.folders)
     }
 
     @Test fun demoHasNoInboxToReturnTo() =

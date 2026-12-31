@@ -16,12 +16,43 @@ internal class Catalog(private val files: RowFiles, private val ledger: Ledger, 
         val found = rows.filter { it.live && it.kind != "bin" && Paths.parent(it.path) == folder }
         val read = readings.survey(found.filter { it.kind == "md" })
         val drafts = readings.drafts()
+        buildListing(found, read, drafts)
+    }
+
+    fun listAll(folders: List<String>): Map<String, VaultResult> {
+        if (folders.isEmpty()) return emptyMap()
+        val unique = folders.distinct()
+        return try {
+            val rows = ledger.current().entries
+            val drafts = readings.drafts()
+            val dirs = rows.filter { it.kind == "dir" }.mapTo(HashSet()) { it.path }
+            val existing = unique.filter { Paths.validFolder(it) && (it.isEmpty() || it in dirs) }.toSet()
+            val grouped = rows.filter { it.live && it.kind != "bin" && Paths.parent(it.path) in existing }
+                .groupBy { Paths.parent(it.path) }
+            val read = readings.survey(grouped.values.flatten().filter { it.kind == "md" })
+            unique.associateWith { folder ->
+                when {
+                    !Paths.validFolder(folder) -> VaultResult(Status.FAILED)
+                    folder !in existing -> VaultResult(Status.CONFLICT)
+                    else -> buildListing(grouped[folder].orEmpty(), read, drafts)
+                }
+            }
+        } catch (e: Rejected) {
+            val failed = VaultResult(e.status, problem = e.problem)
+            unique.associateWith { failed }
+        } catch (_: Exception) {
+            val failed = VaultResult(Status.FAILED)
+            unique.associateWith { failed }
+        }
+    }
+
+    private fun buildListing(found: List<Entry>, read: Map<String, Reading>, drafts: (Entry) -> Boolean): VaultResult {
         val items = found.map {
             val name = it.path.substringAfterLast('/')
             // A note that cannot be read stays in the list under the name of its file.
             if (it.kind == "dir") Item(name, true) else Item(name, false, drafts(it), note = read[it.id]?.note?.at(it, files.identity))
         }
-        VaultResult(
+        return VaultResult(
             Status.OK,
             items = requireNotNull(Paths.listing(items, emptyList())).sortedWith(
                 compareBy({

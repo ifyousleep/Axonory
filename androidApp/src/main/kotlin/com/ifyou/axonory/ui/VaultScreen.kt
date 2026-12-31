@@ -24,12 +24,10 @@ import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -84,6 +82,7 @@ import com.ifyou.axonory.ui.vault.VaultActions
 import com.ifyou.axonory.ui.vault.VaultHome
 import com.ifyou.axonory.ui.vault.VaultLossDialog
 import com.ifyou.axonory.ui.vault.VaultPage
+import com.ifyou.axonory.window.Area
 import com.ifyou.axonory.window.Pick
 import com.ifyou.axonory.window.Place
 import com.ifyou.axonory.window.Route
@@ -162,36 +161,6 @@ private fun FormKind.keyName() = when (this) {
 
 private const val PAGE_LEAVES_MS = 250
 
-/** The pages about a vault that are open, the first one first. Another vault starts without them. */
-@Stable
-private class VaultPages(vault: String?, pages: List<VaultPage>) {
-    private var owner by mutableStateOf(vault)
-    private var open by mutableStateOf(pages)
-
-    fun of(vault: String?) = if (owner == vault) open else emptyList()
-
-    fun open(vault: String?, page: VaultPage) {
-        val below = of(vault)
-        owner = vault
-        open = if (page in below) below else below + page
-    }
-
-    fun close() {
-        open = open.dropLast(1)
-    }
-
-    fun clear() {
-        open = emptyList()
-    }
-
-    companion object {
-        val Saver = listSaver<VaultPages, String>(
-            save = { state -> listOf(state.owner.orEmpty()) + state.open.map { it.name } },
-            restore = { saved -> VaultPages(saved.first().ifEmpty { null }, saved.drop(1).map(VaultPage::valueOf)) },
-        )
-    }
-}
-
 /** Null when the place is no card of a task. */
 private fun Place.key(depth: Int) = project?.takeIf { !opensText }?.let { name -> card?.let { ScreenKey.TaskCard(name, it, depth) } }
 
@@ -210,13 +179,17 @@ internal fun trailKeys(trail: List<Place>, opened: Int, path: (id: String) -> St
 private fun opaquePage() = NavEntryDecorator<ScreenKey> { entry -> Surface(Modifier.fillMaxSize()) { entry.Content() } }
 
 @Composable
-private fun HomeBackHandler(editor: Editor, isHome: Boolean) {
+private fun HomeBackHandler(editor: Editor, isHome: Boolean, hubOpen: Boolean, closeHub: () -> Unit) {
     val navState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
-    val hasBack = isHome && (editor.session.place?.back(editor.session.own != null) != null || editor.busy)
+    val hasBack = isHome && (hubOpen || editor.session.place?.back(editor.session.own != null) != null || editor.busy)
     NavigationBackHandler(
         state = navState,
         isBackEnabled = hasBack,
-        onBackCompleted = { if (!editor.busy) editor.navigator.back() },
+        onBackCompleted = {
+            if (!editor.busy) {
+                if (hubOpen) closeHub() else editor.navigator.back()
+            }
+        },
     )
 }
 
@@ -277,7 +250,7 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
     val place = editor.session.place
     val vault = editor.session.storage?.key ?: editor.vaults.place.vault
     val lists = rememberVaultLists(vault, editor.session.board?.projects, place?.project)
-    val pages = rememberSaveable(saver = VaultPages.Saver) { VaultPages(null, emptyList()) }
+    val router = rememberSaveable(saver = VaultRouter.Saver) { VaultRouter() }
     val vaultState = rememberUpdatedState(vault)
     val back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     var pressed by remember { mutableStateOf(false) }
@@ -351,14 +324,17 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
             val cards = under.map { it.first }
             val taskCard = place?.key(trail.size)
             val folderPanes = tall && wide && place?.route is Route.Folder && trail.isEmpty()
+            val hasStorage = editor.session.storage != null
             val working = editor.session.own != null
+            val noteOpen = doc != null
             val projectOpen = root?.project != null || root?.route == Route.Loose
             val projectName = root?.project
             val name = newVaultState.value
-            // A result of the search leads away from the pages, and they do not come back with the tab.
-            val ground = place == null || place.route == Route.Vault || !working
-            LaunchedEffect(ground) { if (!ground) pages.clear() }
-            val shownPages = if (ground) pages.of(vault) else emptyList()
+            val hub = router.effectiveHub(vault, place, hasStorage, working)
+            val shownPages = router.effectivePages(vault, place, hasStorage, working, noteOpen)
+            LaunchedEffect(vault, place, hasStorage, working, noteOpen) {
+                router.sync(vault, place, hasStorage, working, noteOpen)
+            }
             val tools = remember(shownPages) { shownPages.map(ScreenKey::Tool) }
             val folders = remember(place, working) { if (working) place?.folders.orEmpty().map(ScreenKey::Files) else emptyList() }
             // The text of a card is edited in the card itself.
@@ -421,16 +397,50 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
             val entryDecorators = remember(saveableDecorator) { listOf(saveableDecorator, opaquePage()) }
             val folderPanesState = rememberUpdatedState(folderPanes)
             val projectPanesState = rememberUpdatedState(paired)
+            val hubState = rememberUpdatedState(hub)
+            val shownPagesState = rememberUpdatedState(shownPages)
             val belowState = rememberUpdatedState(
                 remember(under, sourceFile, origin) { under.toMap() + listOfNotNull(origin?.let { sourceFile?.to(it) }) },
             )
             // The entries outlive a change of the vault, so what they call may not be made anew for it.
-            val openPage: (VaultPage) -> Unit = remember(pages) { { pages.open(vaultState.value, it) } }
-            val closePage: () -> Unit = remember(pages) { pages::close }
-            val entryProvider = remember(editor, lists, actions, appearance, newVaultState, copyingState, placePicker) {
+            val openPage: (VaultPage) -> Unit = remember(router) { { router.openPage(vaultState.value, it) } }
+            val closePage: () -> Unit = remember(router) { router::closePage }
+            val closeHub: () -> Unit = remember(router) { router::closeHub }
+            val turnTab: (Area) -> Unit = remember(editor, router) {
+                { area ->
+                    if (!editor.busy) {
+                        if (area == Area.FILES && editor.session.own != null) {
+                            router.openHub(vaultState.value)
+                        } else {
+                            router.closeHub()
+                            editor.navigator.turn(area)
+                        }
+                    }
+                }
+            }
+            val entryProvider = remember(
+                editor,
+                lists,
+                actions,
+                appearance,
+                newVaultState,
+                copyingState,
+                placePicker,
+                openPage,
+                closePage,
+                turnTab,
+            ) {
                 entryProvider<ScreenKey> {
                     entry<ScreenKey.Home>(metadata = TwoPaneScene.listPane(PaneList.HOME)) {
-                        VaultHome(editor, lists, actions, openPage, beside = folderPanesState.value && editor.session.own == null)
+                        VaultHome(
+                            editor,
+                            lists,
+                            actions,
+                            openPage,
+                            hub = hubState.value,
+                            turnTab = turnTab,
+                            beside = folderPanesState.value && editor.session.own == null,
+                        )
                     }
                     entry<ScreenKey.Files>(metadata = TwoPaneScene.listPane(PaneList.FILES)) { key ->
                         FilesScreen(editor, key.path)
@@ -453,10 +463,11 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
                         )
                     }
                     entry<ScreenKey.Tool> { key ->
+                        val pageActive = key.page in shownPagesState.value
                         when (key.page) {
-                            VaultPage.COPIES -> CopiesScreen(editor, actions, closePage)
-                            VaultPage.ABOUT -> AboutVaultScreen(editor, closePage)
-                            VaultPage.SETTINGS -> SettingsScreen(editor, appearance, openPage, closePage)
+                            VaultPage.COPIES -> CopiesScreen(editor, actions, closePage, pageActive)
+                            VaultPage.ABOUT -> AboutVaultScreen(editor, closePage, pageActive)
+                            VaultPage.SETTINGS -> SettingsScreen(editor, appearance, openPage, closePage, pageActive)
                         }
                     }
                     entry<ScreenKey.Backup> { BackupScreen(editor.vaults, editor.drafted.size, editor.inbox::syncInput) }
@@ -480,7 +491,7 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
                 }
             }
             // The forms and the review ask before they go and have handlers of their own.
-            HomeBackHandler(editor, isHome = active == ScreenKey.Home)
+            HomeBackHandler(editor, isHome = active == ScreenKey.Home, hubOpen = hub, closeHub = closeHub)
             NavDisplay(
                 backStack = backStack,
                 modifier = Modifier.fillMaxSize(),

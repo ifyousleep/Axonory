@@ -59,7 +59,7 @@
     <string name="vault_demo">Демо</string>
     <string name="vault_demo_desc">Заметки для пробы редактора</string>
     <string name="vault_sample_desc">Отдельное учебное хранилище в приложении</string>
-    <string name="vault_import_desc">В приложении появится отдельная копия. Правки останутся в ней. При удалении приложения копия исчезнет.</string>
+    <string name="vault_import_desc">Отдельная копия внутри приложения</string>
     <string name="vault_remove_cd">%1$s «%2$s»…</string>
     <string name="vault_new_copy_title">Копия в папке</string>
     <string name="vault_new_title">Новое хранилище</string>

@@ -107,12 +107,13 @@ class FeatureWindow internal constructor(private val window: WindowSteps) {
         val reader = window.reader() ?: return
         val place = now.place ?: return
         val scope = now.scope
+        val known = now.folders - ""
         val work = safely({
             val recorded = scenarios.keepThoughtDraft(command)
             if (!recorded && scenarios.thoughtDraft() != null) error("draft")
             val first = scenarios.show(place.project ?: scope, command)
             if (first.captured) scenarios.keepThoughtDraft(null)
-            val listed = runCatching { reader.listed(place) }.getOrNull()
+            val listed = runCatching { reader.listed(place, known) }.getOrNull()
             Triple(first.captured, if (first.board == null) checkNotNull(reader.glance(place.project)) else first, listed)
         }) { (captured, result, listed) ->
             if (window.services !== services) return@safely

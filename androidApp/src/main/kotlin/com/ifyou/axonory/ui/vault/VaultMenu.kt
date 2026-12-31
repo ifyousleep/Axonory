@@ -18,10 +18,6 @@ import com.ifyou.axonory.ui.common.SheetRow
 /** The vaults of this device: another one is opened, created or found. What changes or removes a vault has a page of its own. */
 @Composable
 internal fun VaultMenu(editor: Editor, actions: VaultActions, close: () -> Unit) {
-    fun then(action: () -> Unit) = {
-        close()
-        action()
-    }
     val open = editor.session.own?.identity
     val vaults = knownVaults(editor.vaults)
     val more = listOf(
@@ -29,13 +25,13 @@ internal fun VaultMenu(editor: Editor, actions: VaultActions, close: () -> Unit)
             R.drawable.plus,
             stringResource(R.string.welcome_create_new),
             stringResource(R.string.vault_create_new_desc),
-            then { actions.create(false) },
+            { actions.create(false) },
         ),
         Choice(
             R.drawable.folder,
             stringResource(R.string.welcome_open_existing),
             stringResource(R.string.vault_open_existing_desc),
-            then(actions.open),
+            actions.open,
         ),
     )
     Sheet(stringResource(R.string.vault_heading_vaults), close) {
@@ -45,7 +41,7 @@ internal fun VaultMenu(editor: Editor, actions: VaultActions, close: () -> Unit)
                 index,
                 vaults.size,
                 vault.name,
-                if (active) close else then { editor.vaults.open(vault.id) },
+                if (active) ({}) else ({ editor.vaults.open(vault.id) }),
                 vault.place,
                 active,
             ) { VaultSign(vault.icon, active) }
@@ -72,7 +68,15 @@ internal fun knownVaults(vaults: VaultController): List<KnownVault> {
 }
 
 /** One row that does something or leads to a page. */
-internal class Choice(val icon: Int, val title: String, val caption: String, val run: () -> Unit, val chosen: Boolean = false)
+internal class Choice(
+    val icon: Int,
+    val title: String,
+    val caption: String,
+    val run: () -> Unit,
+    val chosen: Boolean = false,
+    val dialog: Boolean = false,
+    val danger: Boolean = false,
+)
 
 @Composable
 private fun VaultSign(icon: Int, active: Boolean) =
@@ -82,10 +86,12 @@ private fun VaultSign(icon: Int, active: Boolean) =
 @Composable
 internal fun RemoveVault(title: String, linked: Boolean, enabled: Boolean = true, action: () -> Unit) {
     val verb = stringResource(if (linked) R.string.action_disconnect else R.string.action_delete)
+    val tint = with(MaterialTheme.colorScheme) { if (linked) onSurfaceVariant else error }
     BarButton(
         if (linked) R.drawable.close else R.drawable.trash,
         stringResource(R.string.vault_remove_cd, verb, title),
         enabled = enabled,
+        tint = tint,
         onClick = action,
     )
 }

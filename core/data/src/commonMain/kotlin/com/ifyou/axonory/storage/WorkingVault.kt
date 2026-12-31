@@ -2,6 +2,7 @@ package com.ifyou.axonory.storage
 
 import com.ifyou.axonory.notes.Contents
 import com.ifyou.axonory.notes.Discoverable
+import com.ifyou.axonory.notes.FolderBatch
 import com.ifyou.axonory.notes.Notes
 import com.ifyou.axonory.notes.VaultResult
 import com.ifyou.axonory.vault.Version
@@ -10,7 +11,8 @@ import com.ifyou.axonory.workflow.NoteStore
 /** One writer per managed vault. The work is done by the parts below, which share one registry and one memory of notes. */
 class WorkingVault(files: WorkingFiles) :
     Notes,
-    Discoverable {
+    Discoverable,
+    FolderBatch {
     private val own = RowFiles(files)
     internal fun retire() {
         own.retired = true
@@ -43,6 +45,7 @@ class WorkingVault(files: WorkingFiles) :
     fun exportTo(target: ExportTarget): VaultResult = transfer.exportTo(target)
 
     override fun list(folder: String): VaultResult = catalog.list(folder)
+    override fun listAll(folders: List<String>): Map<String, VaultResult> = catalog.listAll(folders)
     override fun folders(): List<String>? = catalog.folders()
 
     /** Null when the registry cannot be read. */

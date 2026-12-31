@@ -149,3 +149,8 @@ interface NewFiles {
     val count: Int
     fun accept(): VaultResult
 }
+
+/** Optional batch folder listing so ancestor folders share one registry read and note survey. */
+interface FolderBatch {
+    fun listAll(folders: List<String>): Map<String, VaultResult>
+}

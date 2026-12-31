@@ -68,11 +68,32 @@ internal fun FilesScreen(editor: Editor, path: String) {
         else -> FolderState(path, rows, below?.items != null, demo = false, working = true, open = null, changed = false, Returning())
     }
     val enabled = !LocalVisualBusy.current
+    val listPane = LocalListPane.current
     val actions = remember(editor) { folderActions(editor) }
-    Lasting(state) { shown, _ ->
-        FilesPage(shown, enabled, live, actions, editor.search::open, editor.navigator::back) {
+    Lasting(state) { shown, keptLive ->
+        val active = live && keptLive
+        val guarded = remember(actions, active) {
+            FolderActions(
+                browse = { if (active) actions.browse(it) },
+                open = { if (active) actions.open(it) },
+                sample = { if (active) actions.sample() },
+                create = { if (active) actions.create() },
+            )
+        }
+        FilesPage(
+            shown,
+            enabled,
+            active,
+            guarded,
+            search = { if (active) editor.search.open() },
+            back = {
+                if (active) {
+                    if (listPane) editor.navigator.leaveFolder(path) else editor.navigator.back()
+                }
+            },
+        ) {
             // Beside a note the page of the note tells it.
-            if (!LocalListPane.current) {
+            if (!listPane) {
                 MessageBanner(editor.message, editor.tone)
                 UnsavedNotice(session.unsaved, enabled, editor.navigator::openText)
             }
@@ -95,13 +116,15 @@ internal fun FilesPage(
         state.path.substringAfterLast('/').ifEmpty { stringResource(R.string.area_files) },
         enabled,
         actions = {
-            BarButton(R.drawable.search, stringResource(R.string.search_vault_cd), enabled, onClick = search)
-            BarButton(R.drawable.new_file, stringResource(R.string.files_new), enabled && live, onClick = actions.create)
+            BarButton(R.drawable.search, stringResource(R.string.search_vault_cd), enabled) { if (live) search() }
+            BarButton(R.drawable.new_file, stringResource(R.string.files_new), enabled && state.listed) {
+                if (live) actions.create()
+            }
         },
-        back = back,
+        back = { if (live) back() },
     )
     notices()
-    FolderPage(state, enabled && live, actions)
+    FolderPage(state, enabled, actions)
 }
 
 /** The title stands above the rows where no bar has it. */

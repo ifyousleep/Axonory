@@ -19,25 +19,35 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import com.ifyou.axonory.R
+import com.ifyou.axonory.designsystem.Bar
 import com.ifyou.axonory.designsystem.BlockRow
 import com.ifyou.axonory.designsystem.Panel
 import com.ifyou.axonory.designsystem.Space
+import com.ifyou.axonory.designsystem.bar
 import com.ifyou.axonory.files.DOCUMENTS_TREE_URI
 import com.ifyou.axonory.ui.Lasting
+import com.ifyou.axonory.ui.LocalVisualBusy
 import com.ifyou.axonory.ui.common.Banner
 import com.ifyou.axonory.ui.common.BottomAction
 import com.ifyou.axonory.ui.common.ButtonText
 import com.ifyou.axonory.ui.common.MainButton
+import com.ifyou.axonory.ui.common.MessageBanner
 import com.ifyou.axonory.ui.common.RowText
 import com.ifyou.axonory.ui.common.ScreenTopBar
 import com.ifyou.axonory.ui.common.Tone
@@ -55,6 +65,7 @@ internal class BackupPageState(
     val detail: String = "",
     /** A vault has come out of the copy and can be opened. */
     val restored: Boolean = false,
+    val openError: String = "",
 ) {
     val configuring get() = status == R.string.backup_create || status == R.string.backup_restore
     val choosing get() = configuring || status == R.string.backup_parent
@@ -89,47 +100,65 @@ internal fun BackupScreen(controller: VaultController, drafts: Int, flush: () ->
             controller.progressing,
             controller.detail,
             controller.restored != null,
+            controller.openError,
         )
     }
-    Lasting(state) { shown, live ->
-        BackupPage(
-            shown,
-            live,
-            BackupActions(
-                select = { controller.option = it },
-                choose = {
-                    when (shown.status) {
-                        R.string.backup_create -> tree.launch(DOCUMENTS_TREE_URI)
-                        R.string.backup_restore -> source.launch(arrayOf("*/*"))
-                        else -> parent.launch(DOCUMENTS_TREE_URI)
-                    }
-                },
-                open = controller::openRestored,
-                close = controller::dismiss,
-            ),
+    val navState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
+    NavigationBackHandler(
+        state = navState,
+        isBackEnabled = state?.progressing == true,
+        onBackCompleted = controller::dismiss,
+    )
+    val actions = remember(controller, tree, source, parent) {
+        BackupActions(
+            select = { controller.option = it },
+            choose = {
+                when (controller.dialog) {
+                    R.string.backup_create -> tree.launch(DOCUMENTS_TREE_URI)
+                    R.string.backup_restore -> source.launch(arrayOf("*/*"))
+                    else -> parent.launch(DOCUMENTS_TREE_URI)
+                }
+            },
+            open = controller::openRestored,
+            close = controller::dismiss,
         )
     }
+    val enabled = !LocalVisualBusy.current
+    Lasting(state) { shown, live -> BackupPage(shown, live && enabled, actions) }
 }
 
 @Composable
 internal fun BackupPage(state: BackupPageState, enabled: Boolean, actions: BackupActions) {
+    val title = stringResource(if (state.creating) R.string.backup_create else R.string.backup_restore)
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        ScreenTopBar(
-            stringResource(if (state.creating) R.string.backup_create else R.string.backup_restore),
-            enabled,
-            close = true,
-            back = actions.close,
-        )
+        if (state.configuring) {
+            ScreenTopBar(title, enabled, close = true, back = actions.close)
+        } else {
+            Bar {
+                Text(
+                    title,
+                    Modifier.padding(horizontal = Space.s).semantics { heading() },
+                    style = MaterialTheme.typography.bar,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         Column(
             Modifier.weight(1f).widthIn(max = 580.dp).fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(horizontal = Space.l, vertical = Space.s),
             Arrangement.spacedBy(Space.l),
         ) {
+            if (state.openError.isNotEmpty()) MessageBanner(state.openError, Tone.DANGER)
             if (state.configuring) {
                 Configuring(state, enabled, actions.select)
             } else if (state.finished) {
-                val saved = state.status == R.string.backup_saved || state.status == R.string.backup_restored
-                Banner(words(state), tone = if (saved) Tone.GOOD else Tone.ATTENTION)
+                val tone = when (state.status) {
+                    R.string.backup_saved, R.string.backup_restored -> Tone.GOOD
+                    R.string.selection_canceled -> Tone.ATTENTION
+                    else -> Tone.DANGER
+                }
+                Banner(words(state), tone = tone)
             } else {
                 Panel(spacing = Arrangement.spacedBy(Space.m)) {
                     Text(words(state), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
@@ -139,16 +168,23 @@ internal fun BackupPage(state: BackupPageState, enabled: Boolean, actions: Backu
         }
         BottomAction { modifier ->
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                if (state.choosing) {
-                    val label = if (state.status == R.string.backup_restore) R.string.backup_file else R.string.backup_folder
-                    MainButton(actions.choose, modifier, enabled) { ButtonText(stringResource(label)) }
-                } else if (state.restored && state.finished) {
-                    MainButton(actions.open, modifier, enabled) { ButtonText(stringResource(R.string.backup_open)) }
-                }
-                if (!state.configuring) {
-                    FilledTonalButton(actions.close, modifier, enabled) {
-                        ButtonText(stringResource(if (state.finished) R.string.action_close else R.string.action_cancel))
+                when {
+                    state.choosing -> {
+                        val label = if (state.status == R.string.backup_restore) R.string.backup_file else R.string.backup_folder
+                        MainButton(actions.choose, modifier, enabled) { ButtonText(stringResource(label)) }
+                        if (!state.configuring) {
+                            FilledTonalButton(actions.close, modifier, enabled) { ButtonText(stringResource(R.string.action_cancel)) }
+                        }
                     }
+
+                    state.restored && state.finished -> {
+                        MainButton(actions.open, modifier, enabled) { ButtonText(stringResource(R.string.backup_open)) }
+                        FilledTonalButton(actions.close, modifier, enabled) { ButtonText(stringResource(R.string.action_close)) }
+                    }
+
+                    state.finished -> MainButton(actions.close, modifier, enabled) { ButtonText(stringResource(R.string.action_close)) }
+
+                    else -> FilledTonalButton(actions.close, modifier, enabled) { ButtonText(stringResource(R.string.action_cancel)) }
                 }
             }
         }
