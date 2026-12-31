@@ -14,14 +14,16 @@ import org.junit.rules.TemporaryFolder
 class StorageTest {
     @get:Rule val folder = TemporaryFolder()
 
-    @Test fun migratesDeletedDemoNoteAndRecoversToCopy() {
+    @Test fun deletedDemoNoteRecoversPrivateDraftToCopy() {
         val root = folder.newFolder("demo")
         val drafts = folder.newFolder("drafts")
         val demo = Demo(root, drafts)
-        val legacy = root.resolve("old.md.draft")
-        legacy.writeText(Note("old").checkpoint("local"))
+        root.resolve("old.md").writeText("old")
+        assertTrue(demo.persist(demo.open("old.md").id, Note("old").checkpoint("local")))
+        assertTrue(root.resolve("old.md").delete())
+        val unrelated = root.resolve("other.md.draft").apply { writeText("untouched") }
         assertTrue(demo.list("").single().hasDraft)
-        assertFalse(legacy.exists())
+        assertEquals("untouched", unrelated.readText())
         val reopened = Demo(root, drafts).open("old.md")
         assertEquals("local", reopened.initial)
         val saved = reopened.save(reopened.initial)

@@ -90,11 +90,6 @@ class Demo(private val root: File, drafts: File) : Storage(drafts, "demo") {
     override fun entries(folder: String): List<Item> {
         require(folder.isEmpty())
         val files = checkNotNull(root.listFiles()).filter { it.isFile && !Files.isSymbolicLink(it.toPath()) }
-        for (legacy in files.filter { it.name.endsWith(".md.draft") }) {
-            val id = Paths.document(identity, legacy.name.removeSuffix(".draft")) ?: continue
-            val target = checkpoint(id)
-            if (!target.exists()) Files.move(legacy.toPath(), target.toPath())
-        }
         return files.map { Item(it.name, false) }
     }
 

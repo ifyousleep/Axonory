@@ -129,18 +129,13 @@ class VaultPreferencesTest {
         }
     }
 
-    @Test fun migratesLegacySharedPreferences() {
+    @Test fun freshDataStoreHasNoSelection() {
         val context: Context = RuntimeEnvironment.getApplication()
-        context.getSharedPreferences("vault", Context.MODE_PRIVATE).edit()
-            .putString("working", "legacy-id")
-            .putBoolean("demo", true)
-            .commit()
-
         val scope = newScope()
         try {
             val prefs = DataStoreVaultPreferences(context, scope)
-            assertEquals("legacy-id", prefs.getString("working"))
-            assertTrue(prefs.getBoolean("demo"))
+            assertEquals(null, prefs.getString("working"))
+            assertFalse(prefs.getBoolean("demo"))
         } finally {
             scope.cancel()
             shutdown(scope)

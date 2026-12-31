@@ -317,8 +317,7 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
     val vault = editor.session.storage?.key ?: editor.vaults.place.vault
     val lists = rememberVaultLists(vault, editor.session.board?.projects, place?.project)
     val router = rememberSaveable(saver = VaultRouter.Saver) {
-        val legacyHubVault = editor.vaults.legacyHubVault
-        VaultRouter(vault = legacyHubVault, hub = legacyHubVault != null)
+        VaultRouter()
     }
     val vaultState = rememberUpdatedState(vault)
     val back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher

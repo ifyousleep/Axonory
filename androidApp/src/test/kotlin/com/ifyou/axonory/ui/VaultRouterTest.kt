@@ -124,8 +124,9 @@ class VaultRouterTest {
         assertEquals(listOf(ScreenKey.Home), router.searchOrigin(7))
     }
 
-    @Test fun previousRouterSaverKeepsExistingToolPages() {
-        val router = requireNotNull(VaultRouter.Saver.restore(listOf("v1", "1", "SETTINGS", "COPIES")))
-        assertEquals(listOf(VaultPage.SETTINGS, VaultPage.COPIES), router.effectivePages("v1", null, true, true, false))
+    @Test fun malformedRouterStateIsDiscarded() {
+        for (saved in listOf(listOf("v", "1"), listOf("v", "1", "?", "[]"), listOf("v", "1", "2", "{"))) {
+            assertEquals(null, VaultRouter.Saver.restore(saved))
+        }
     }
 }
