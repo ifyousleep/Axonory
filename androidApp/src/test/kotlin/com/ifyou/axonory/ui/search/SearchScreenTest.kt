@@ -11,8 +11,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -21,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.withKeyDown
@@ -83,6 +87,49 @@ class SearchScreenTest {
         rule.onNodeWithText("Try a sample").performScrollTo()
         rule.onNode(hasText("Try a sample") and hasClickAction()).performClick()
         settle()
+    }
+
+    private fun swipe() {
+        rule.runOnIdle {
+            back.dispatchOnBackStarted(BackEventCompat(0f, 300f, 0f, BackEventCompat.EDGE_LEFT))
+            back.dispatchOnBackProgressed(BackEventCompat(220f, 300f, 0.65f, BackEventCompat.EDGE_LEFT))
+        }
+        rule.waitForIdle()
+    }
+
+    @Test fun predictiveBackPreviewsAndRestoresScrolledResultsAfterCancellation() {
+        openExample()
+        val working = editor.session.storage as WorkingBrowser
+        repeat(30) { index ->
+            working.vault.create("Row$index.md", "---\ntype: note\ntitle: Row $index\n---\nBody\n")
+        }
+        rule.runOnIdle { editor.navigator.look() }
+        settle()
+        rule.onNodeWithContentDescription("Search vault").performClick()
+        settle()
+        rule.onNode(hasContentDescription("Search vault") and hasSetTextAction()).performTextInput("Row")
+        settle()
+        val hits = editor.search.state.hits
+        val list = rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Row ", substring = true)))
+        list.performScrollToIndex(14)
+        settle()
+        val row = rule.onNode(hasText(requireNotNull(hits[15].title)) and hasClickAction())
+        val top = row.assertIsDisplayed().getUnclippedBoundsInRoot().top
+        row.performClick()
+        settle()
+        assertTrue(editor.search.behind)
+        swipe()
+        row.assertIsDisplayed()
+        rule.runOnIdle { back.dispatchOnBackCancelled() }
+        settle()
+        assertTrue(editor.search.behind)
+        assertFalse(editor.search.open)
+        swipe()
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertTrue(editor.search.open)
+        assertEquals(hits, editor.search.state.hits)
+        assertEquals(top, row.assertIsDisplayed().getUnclippedBoundsInRoot().top)
     }
 
     @Test fun globalSearchOpensTaskAndBackReturnsToSearchThenOrigin() {
@@ -348,13 +395,6 @@ class SearchScreenTest {
         settle()
         assertEquals("Garden", editor.session.place?.project)
         val searchField = rule.onNode(hasContentDescription("Search vault") and hasSetTextAction())
-        fun swipe() {
-            rule.runOnIdle {
-                back.dispatchOnBackStarted(BackEventCompat(0f, 300f, 0f, BackEventCompat.EDGE_LEFT))
-                back.dispatchOnBackProgressed(BackEventCompat(220f, 300f, 0.65f, BackEventCompat.EDGE_LEFT))
-            }
-            rule.waitForIdle()
-        }
         searchField.assertDoesNotExist()
         swipe()
         searchField.assertIsDisplayed()

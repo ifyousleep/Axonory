@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -154,6 +155,8 @@ internal fun SearchPage(state: SearchState, notice: String?, enabled: Boolean, a
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        // The Search nav entry survives result navigation, including cancelled predictive Back.
+        val listState = rememberSaveable(state.answered, saver = LazyListState.Saver) { LazyListState() }
         val hits = state.hits
         if (hits.isNotEmpty() || state.query.isNotEmpty() || state.hasFilters) {
             Row(
@@ -183,6 +186,7 @@ internal fun SearchPage(state: SearchState, notice: String?, enabled: Boolean, a
         } else {
             LazyColumn(
                 Modifier.weight(1f).fillMaxWidth(),
+                state = listState,
                 contentPadding = PaddingValues(start = Space.l, end = Space.l, bottom = Space.xl),
                 verticalArrangement = Arrangement.spacedBy(Space.joint),
             ) {

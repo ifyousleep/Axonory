@@ -494,13 +494,45 @@ class SearchStoreTest {
         trash.close()
     }
 
+    @Test fun backKeepsRankingUntilANewSearchAndRefreshesDeletedRows() {
+        val (window, search) = setup()
+        window.go(Route.Project("Garden"))
+        search.accept(SearchIntent.Open)
+        window.desk.settle()
+        val before = search.state.hits
+        val cedar = before.single { it.title == "Plant cedar" }
+        assertTrue(before.indexOf(cedar) > 0)
+        search.accept(SearchIntent.Select(cedar))
+        window.desk.settle()
+        window.back()
+        assertTrue(search.state.open)
+        assertEquals(before, search.state.hits)
+
+        val soil = before.single { it.title == "Soil notes" }
+        search.accept(SearchIntent.Select(soil))
+        window.desk.settle()
+        val loose = before.single { it.title == "Loose thoughts" }
+        window.vault.delete(loose.version)
+        window.back()
+        assertEquals(before - loose, search.state.hits)
+        assertEquals(before.size - 1, search.state.total)
+
+        search.accept(SearchIntent.Close)
+        search.accept(SearchIntent.Open)
+        window.desk.settle()
+        assertEquals(listOf(soil, cedar).map { it.path }, search.state.hits.take(2).map { it.path })
+    }
+
     @Test fun singlePaneBackRefreshesSearchResultsAfterEdit() {
         val (window, search) = setup(columns = false)
         search.accept(SearchIntent.Open)
         window.desk.settle()
         search.accept(SearchIntent.Type("cedar"))
         search.accept(SearchIntent.OpenOnly(true))
+        search.accept(SearchIntent.Project("Forest"))
+        search.accept(SearchIntent.Sort(SearchSort.PATH))
         window.desk.settle()
+        val request = search.state.answered
         val cedar = search.state.hits.single()
         search.accept(SearchIntent.Select(cedar))
         window.desk.settle()
@@ -513,7 +545,10 @@ class SearchStoreTest {
 
         window.back()
         assertTrue(search.state.open)
+        assertTrue(search.state.fresh)
+        assertEquals(request, search.state.answered)
         assertTrue(search.state.hits.isEmpty())
+        assertEquals(0, search.state.total)
     }
 
     @Test fun independentSearchFromCardReturnsThroughSearch() {
