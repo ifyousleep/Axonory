@@ -4,7 +4,12 @@ import android.net.Uri
 import androidx.core.net.toUri
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.ifyou.axonory.TestAppStrings
+import com.ifyou.axonory.contract.BackupSample
+import com.ifyou.axonory.contract.BackupWriter
+import com.ifyou.axonory.contract.MemorySource
 import com.ifyou.axonory.forms.FormKind
+import com.ifyou.axonory.storage.Backup
+import com.ifyou.axonory.storage.RestoreAs
 import com.ifyou.axonory.storage.VaultFolder
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.Threads
@@ -16,8 +21,10 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -30,6 +37,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
 
 /** Minimal File-backed Docs for synthetic folder durability tests. */
 private class SyntheticDocs(private val base: File, private val checkAccess: () -> Unit) : Docs {
@@ -208,6 +216,51 @@ class VaultsDurabilityTest {
     private fun readNoteFromActive(noteName: String): String {
         val result = editor.session.storage!!.notes.read(noteName)
         return checkNotNull(result.document).initial
+    }
+
+    @Test fun privateRestoreAcceptsAnAliasedAppHome() = restoreFromAliasedHome(visible = false)
+
+    @Test fun folderRestoreAcceptsAnAliasedAppHome() = restoreFromAliasedHome(visible = true)
+
+    private fun restoreFromAliasedHome(visible: Boolean) {
+        val physicalHome = home
+        val alias = folder.root.resolve("home-alias")
+        Files.createSymbolicLink(alias.toPath(), physicalHome.toPath())
+        assertNotEquals(alias.absoluteFile, alias.canonicalFile)
+        home = alias
+        startSession()
+        val sample = BackupSample(visible, sum = ::sha)
+        val backup = checkNotNull(Backup.check(MemorySource(BackupWriter(::sha).write(sample.files()))).backup)
+        val tree = if (visible) {
+            check(diskRoot.resolve("Restores").mkdir())
+            "content://com.android.externalstorage.documents/tree/primary%3ARestores".toUri().also {
+                folderAccess.register(it, "Restores")
+            }
+        } else {
+            null
+        }
+        val writer = device.forWriter()
+        try {
+            val restored = writer.restore(backup, RestoreAs.FORK, tree) { true }
+            assertNotEquals(sample.identity, restored.id)
+            val link = restored.known.links[restored.id]
+            val notes = if (visible) diskRoot.resolve(checkNotNull(link).key) else physicalHome.resolve("Working/${restored.id}")
+            val drafts = if (visible) physicalHome.resolve("Folders/${restored.id}") else notes
+            val note = notes.resolve(if (visible) "Дом.md" else "${sample.home}.md")
+            val attachment = notes.resolve(if (visible) "Сад/Фото/план.png" else "${sample.picture}.bin")
+            assertArrayEquals(sample.homeText.encodeToByteArray(), note.readBytes())
+            assertArrayEquals(sample.pictureBytes, attachment.readBytes())
+            assertTrue(drafts.resolve("${sample.plan}.draft").isFile)
+            assertFalse(physicalHome.resolve("Restore/${restored.id}").exists())
+            val opened = writer.open(restored.id) as WorkingBrowser
+            assertEquals(restored.id, opened.identity)
+            assertEquals(sample.planDraft, opened.notes.read("Сад/Полив.md").document?.initial)
+            assertEquals(sample.thought, opened.store.thoughtDraft()?.text)
+        } finally {
+            writer.owner.close()
+        }
+        // Restoring beside the current vault must not select it automatically.
+        assertNull(device.last())
     }
 
     @Test fun safHandoffWaitsForTheLastQueuedDraftEvenWhenTheWindowCloses() {
