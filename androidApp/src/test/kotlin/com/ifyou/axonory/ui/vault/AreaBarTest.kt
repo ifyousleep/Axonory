@@ -73,11 +73,13 @@ class AreaBarTest {
         }
         fun bounds(text: String) = rule.onNodeWithText(text, useUnmergedTree = true).getUnclippedBoundsInRoot()
         fun barBounds() = rule.onNodeWithTag(AREA_BAR_TAG, useUnmergedTree = true).getUnclippedBoundsInRoot()
-        fun overflowInfo(text: String): String? {
+        fun layoutOf(text: String): TextLayoutResult {
             val layouts = mutableListOf<TextLayoutResult>()
             rule.onNodeWithText(text, useUnmergedTree = true)
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
-            val layout = layouts.single()
+            return layouts.single()
+        }
+        fun overflowInfo(layout: TextLayoutResult): String? {
             val fitsWidth = layout.multiParagraph.maxIntrinsicWidth <= layout.layoutInput.constraints.maxWidth
             val fitsHeight = !layout.didOverflowHeight
             if (layout.lineCount == 1 && fitsWidth && fitsHeight) return null
@@ -107,9 +109,19 @@ class AreaBarTest {
             assertTrue("$next: $count escapes $bar horizontally", count.left >= bar.left && count.right <= bar.right)
             val apart = count.left >= name.right || count.right <= name.left || count.bottom <= name.top
             assertTrue("$next: $count lies on $name", apart)
+            val layouts = listOf(inbox, projects, files).map { it to layoutOf(it) }
+            val fontSizes = layouts.map { it.second.layoutInput.style.fontSize }
+            assertTrue(
+                "$next: tab font sizes must match: $fontSizes",
+                fontSizes.distinct().size == 1,
+            )
+            assertTrue(
+                "$next: tab font size must be >= 10.sp, got ${fontSizes.first()}",
+                fontSizes.first().value >= 10f,
+            )
             if (checkFullWidth) {
-                for (label in listOf(inbox, projects, files)) {
-                    val info = overflowInfo(label)
+                for ((label, layout) in layouts) {
+                    val info = overflowInfo(layout)
                     assertTrue("$next: $label is cut off ($info)", info == null)
                 }
             }

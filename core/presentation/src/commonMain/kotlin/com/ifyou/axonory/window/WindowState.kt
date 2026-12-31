@@ -20,7 +20,7 @@ enum class Column { SIDEBAR, LIST, DETAIL }
 data class Reading(val done: Int = 0, val total: Int = 0, val stopped: Boolean = false)
 
 /** The files of the open folder. Null items mean that it could not be read, so it is not shown as empty. */
-class Listing(val items: List<Item>?)
+data class Listing(val items: List<Item>?)
 
 /** Child folders of every folder that has them. */
 class Tree(val children: Map<String, List<String>>)
@@ -180,7 +180,7 @@ data class WindowState(
             when (area) {
                 Area.INBOX -> Route.Inbox
                 Area.PROJECTS -> Route.Projects
-                Area.FILES -> if (working) Route.Vault else Route.Folder(folder)
+                Area.FILES -> Route.Folder(folder)
             },
         )
 

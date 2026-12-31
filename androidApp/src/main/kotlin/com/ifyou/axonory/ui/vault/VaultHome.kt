@@ -63,6 +63,8 @@ internal fun VaultHome(
     lists: SaveableStateHolder,
     actions: VaultActions,
     openPage: (VaultPage) -> Unit,
+    hub: Boolean = false,
+    turnTab: (Area) -> Unit = editor.navigator::turn,
     beside: Boolean = false,
 ) {
     val store = editor.session.storage
@@ -84,14 +86,14 @@ internal fun VaultHome(
     var menu by rememberSaveable { mutableStateOf(false) }
     if (menu) VaultMenu(editor, actions) { menu = false }
     val managed = store is WorkingBrowser
-    val area = editor.session.area
+    val area = if (managed && hub) Area.FILES else editor.session.area
     val waiting = editor.session.board?.inbox?.size ?: 0
     val reviewing = LocalListPane.current && area == Area.INBOX
     val rail = !reviewing && !beside && currentWindowAdaptiveInfoV2().windowSizeClass
         .isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
     val bar = managed && !rail && !reviewing
     Row(Modifier.fillMaxSize()) {
-        if (managed && rail) AreaRail(area, waiting, enabled, editor.navigator::turn)
+        if (managed && rail) AreaRail(area, waiting, enabled, turnTab)
         val alone = !reviewing && (!beside || editor.notes.document == null)
         Column(Modifier.weight(1f)) {
             if (!reviewing) {
@@ -125,7 +127,7 @@ internal fun VaultHome(
                 }
                 val action = if (managed && !reviewing) areaAction(editor, area) else null
                 if (bar) {
-                    AreaBar(area, waiting, enabled, form, editor.navigator::turn, action)
+                    AreaBar(area, waiting, enabled, form, turnTab, action)
                 } else if (action != null) {
                     CreateFab(action.label, action.icon, enabled, action.run)
                 }

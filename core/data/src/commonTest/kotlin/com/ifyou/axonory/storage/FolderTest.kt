@@ -421,4 +421,39 @@ class FolderTest {
         )
         assertEquals(Reason.BAD_TEXT, oversized.problem?.reason)
     }
+
+    @Test fun listAllMatchesListAndSharesOneRegistryRead() {
+        val nestedDisk = WorkingTest.Disk(visible = true)
+        val nested = WorkingVault(nestedDisk)
+        assertEquals(
+            Status.OK,
+            nested.initialize(object : ImportSource {
+                override fun legacy(path: String) = FileValue(null)
+                override fun childrenAt(folder: String) = when (folder) {
+                    "" -> listOf(Item("root.md", false), Item("Forest", true))
+                    "Forest" -> listOf(Item("plan.md", false), Item("Stream", true))
+                    "Forest/Stream" -> listOf(Item("water.md", false))
+                    else -> emptyList()
+                }
+                override fun load(path: String, binary: Boolean) = "body $path"
+            }).status,
+        )
+        assertEquals(emptyMap(), nested.listAll(emptyList()))
+        val wanted = listOf("", "Forest", "Forest/Stream", "Forest", "Missing", "../bad")
+        val batch = nested.listAll(wanted)
+        assertEquals(setOf("", "Forest", "Forest/Stream", "Missing", "../bad"), batch.keys)
+        for (path in listOf("", "Forest", "Forest/Stream")) {
+            val expected = nested.list(path)
+            val actual = batch.getValue(path)
+            assertEquals(expected.status, actual.status, path)
+            assertEquals(expected.items.map { it.name to it.directory }, actual.items.map { it.name to it.directory }, path)
+        }
+        assertEquals(Status.CONFLICT, batch.getValue("Missing").status)
+        assertEquals(Status.FAILED, batch.getValue("../bad").status)
+        // Corrupt registry propagates failure for every requested folder.
+        nestedDisk.files["index"] = "broken"
+        val failed = WorkingVault(nestedDisk).listAll(listOf("", "Forest"))
+        assertEquals(Status.FAILED, failed.getValue("").status)
+        assertEquals(Status.FAILED, failed.getValue("Forest").status)
+    }
 }

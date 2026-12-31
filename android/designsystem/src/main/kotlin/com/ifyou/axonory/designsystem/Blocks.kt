@@ -93,14 +93,21 @@ private val PLATE = 44.dp
 
 /** The plate under the icon of a folder or a file. */
 @Composable
-public fun IconPlate(accent: Boolean, modifier: Modifier = Modifier, icon: @Composable () -> Unit) {
+public fun IconPlate(accent: Boolean, modifier: Modifier = Modifier, danger: Boolean = false, icon: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Surface(
-        modifier.size(PLATE),
-        PlateShape,
-        if (accent) colors.primaryContainer else colors.surfaceContainerHigh,
-        if (accent) colors.onPrimaryContainer else colors.onSurfaceVariant,
-    ) { Box(contentAlignment = Alignment.Center) { icon() } }
+    val container = when {
+        danger -> colors.errorContainer
+        accent -> colors.primaryContainer
+        else -> colors.surfaceContainerHigh
+    }
+    val content = when {
+        danger -> colors.onErrorContainer
+        accent -> colors.onPrimaryContainer
+        else -> colors.onSurfaceVariant
+    }
+    Surface(modifier.size(PLATE), PlateShape, container, content) {
+        Box(contentAlignment = Alignment.Center) { icon() }
+    }
 }
 
 /**

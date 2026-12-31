@@ -57,10 +57,12 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.isOff
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -2050,9 +2052,11 @@ class ScreenTest {
         assertEquals("", editor.session.folder)
         rule.onNodeWithContentDescription("New file").assertIsDisplayed()
         cancelThenGoBack()
-        assertEquals(Route.Vault, editor.session.place?.route)
+        assertEquals(projects, editor.session.place)
+        rule.onNodeWithText("About this vault").performScrollTo().assertIsDisplayed()
         cancelThenGoBack()
         assertEquals(projects, editor.session.place)
+        rule.onNodeWithText("Garden").assertIsDisplayed()
     }
 
     /** The gesture is held, let go, and leads nowhere. */
@@ -2128,7 +2132,8 @@ class ScreenTest {
         settle()
         rule.onNodeWithText("Trash is empty.").assertIsDisplayed()
         cancelThenGoBack()
-        assertEquals(Route.Vault, editor.session.place?.route)
+        assertEquals(Route.Inbox, editor.session.place?.route)
+        rule.onNodeWithText("About this vault").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag(AREA_BAR_TAG).assertIsDisplayed()
     }
 
@@ -2650,5 +2655,98 @@ class ScreenTest {
         button("Read note").performClick()
         settle()
         rule.onNodeWithText("Большие буквы", substring = true).assertExists()
+    }
+
+    @Test fun aSheetIgnoresBackAndSecondRowWhileLeaving() {
+        openExample()
+        button("Choose vault").performClick()
+        settle()
+        rule.mainClock.autoAdvance = false
+        val create = rule.onNode(hasText("Create local vault") and hasClickAction())
+        val openExisting = rule.onNode(hasText("Open existing") and hasClickAction())
+        create.performClick()
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle { back.onBackPressed() }
+        openExisting.assertIsNotEnabled()
+        rule.mainClock.autoAdvance = true
+        settle()
+        rule.onNodeWithText("Choose location").assertIsDisplayed()
+        rule.onNodeWithText("Open existing").assertDoesNotExist()
+    }
+
+    @Test fun demoSettingsOpensSearchNoteDirectlyWithoutBeingTrapped() {
+        rule.runOnIdle { editor.vaults.open(null) }
+        settle()
+        rule.onNodeWithContentDescription("Settings").performClick()
+        settle()
+        rule.runOnIdle { editor.navigator.open("Демо.md") }
+        settle()
+        assertEquals("Демо.md", editor.notes.document?.id?.path)
+        rule.onNodeWithText("App settings").assertDoesNotExist()
+    }
+
+    @Test fun backupKeepsConfigOnPickerCancelShowsSingleCloseOnFailureAndStaysOpenWhenRestoredVaultFails() {
+        openExample()
+        copiesAction("Create backup")
+        val draftsToggle = rule.onNode(isToggleable())
+        draftsToggle.performClick()
+        rule.onNode(isToggleable() and isOff()).assertExists()
+        picked = null
+        tap("Choose folder")
+        rule.onNodeWithText("Choose folder").assertIsDisplayed()
+        rule.onNode(isToggleable() and isOff()).assertExists()
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+
+        // Valid backup for restore test, then corrupt archive for failure state.
+        backupThroughPages()
+        val copy = archive.readBytes()
+        archive.writeText("damaged")
+        copiesAction("Restore backup")
+        picked = Uri.fromFile(archive)
+        tap("Choose archive")
+        rule.onNodeWithText("Cannot read or verify", substring = true).assertExists()
+        val closeCount = rule.onAllNodesWithText("Close").fetchSemanticsNodes().size +
+            rule.onAllNodesWithContentDescription("Close").fetchSemanticsNodes().size
+        assertEquals(1, closeCount)
+        tap("Close")
+
+        // Corrupt restored vault so Open vault fails and keeps BackupScreen open with error banner.
+        archive.writeBytes(copy)
+        copiesAction("Restore backup")
+        picked = Uri.fromFile(archive)
+        tap("Choose archive")
+        val restoredId = requireNotNull(editor.vaults.restored)
+        folder.root.resolve("home/Working/$restoredId/index").writeText("broken")
+        tap("Open vault")
+        assertTrue(editor.vaults.openError.isNotEmpty())
+        rule.onNodeWithText("Vault restored", substring = true).assertExists()
+        rule.onNodeWithText(editor.vaults.openError).assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h1000dp")
+    fun twoPaneFilesBackLeavesFolderInsteadOfOnlyClosingNote() {
+        resize(1280, 900)
+        openExample()
+        openFiles()
+        openFolder("Forest")
+        tap("Plant cedar")
+        assertEquals("Forest/Plan.md", editor.notes.document?.id?.path)
+        assertEquals("Forest", editor.session.folder)
+        rule.onNodeWithContentDescription("Back").performClick()
+        settle()
+        assertEquals("", editor.session.folder)
+    }
+
+    @Test fun demoSettingsExitsCleanlyIntoSampleVault() {
+        rule.runOnIdle { editor.vaults.open(null) }
+        settle()
+        rule.onNodeWithContentDescription("Settings").performClick()
+        settle()
+        scrollTap("Create sample tasks")
+        rule.onNodeWithText("Ask neighbors about saplings").assertIsDisplayed()
+        rule.onNodeWithText("App settings").assertDoesNotExist()
     }
 }

@@ -47,6 +47,8 @@ internal class VaultController(
     private var result by mutableIntStateOf(0)
     var detail by mutableStateOf("")
         private set
+    var openError by mutableStateOf("")
+        private set
     private var job: BackupJob? = null
     private var closed = false
     private val backup = StoreHolder(BackupStore()) { job?.destination(null) }
@@ -78,6 +80,7 @@ internal class VaultController(
     fun configure(create: Boolean) {
         if (busy || job != null) return
         detail = ""
+        openError = ""
         restored = null
         creating = create
         backup.send(if (create) BackupIntent.Create(session.own?.identity ?: return) else BackupIntent.Restore)
@@ -89,12 +92,16 @@ internal class VaultController(
         if (!closed) backup.send(BackupIntent.Finish)
     }
 
-    fun dismiss() = backup.send(BackupIntent.Dismiss)
+    fun dismiss() {
+        openError = ""
+        backup.send(BackupIntent.Dismiss)
+    }
 
     fun openRestored() {
         val id = restored ?: return
-        dismiss()
-        open(id)
+        if (busy) return
+        openError = ""
+        enter(session.strings.vaultOpenFailed, dismissBackup = true) { Vaults.Entered(device.open(id)) }
     }
 
     fun parent(tree: Uri?) {
@@ -102,7 +109,7 @@ internal class VaultController(
     }
 
     fun picked(uri: Uri?) {
-        if (uri == null) return dismiss()
+        if (uri == null) return
         if (dialog != R.string.backup_create && dialog != R.string.backup_restore) return
         if (writer.busy) return writer.later(Request.BACKUP) { picked(uri) }
         val id = backup.state.source
@@ -173,15 +180,22 @@ internal class VaultController(
         enter(session.strings.vaultEnterFailed, found = true) { device.openIn(tree) }
     }
 
-    private fun enter(error: String, found: Boolean = false, before: WindowSnapshot? = null, find: () -> Vaults.Entered?) {
+    private fun enter(
+        error: String,
+        found: Boolean = false,
+        before: WindowSnapshot? = null,
+        dismissBackup: Boolean = false,
+        find: () -> Vaults.Entered?,
+    ) {
         session.desk.entering = error
-        session.send(WindowIntent.Enter(VaultOpener(found, before, find)))
+        session.send(WindowIntent.Enter(VaultOpener(found, before, dismissBackup, find)))
     }
 
     /** The way into the chosen vault. Before is the place that the last process was in. */
     private inner class VaultOpener(
         private val found: Boolean,
         private val before: WindowSnapshot?,
+        private val dismissBackup: Boolean,
         private val find: () -> Vaults.Entered?,
     ) : Door {
         // The list of vaults is worth showing even when the chosen one does not open.
@@ -226,6 +240,9 @@ internal class VaultController(
             if (arrival != null && back?.edited == true) notes.read(false)
             start = null
             list()
+            if (dismissBackup) {
+                if (arrival != null) dismiss() else openError = session.strings.vaultOpenFailed
+            }
             val opened = arrival?.greeting?.let { text -> lists?.board?.let { "$text ${it.summary}" } ?: text }
             if (arrival == null) return
             writer.afterWrites(device.owner::accept)
@@ -235,6 +252,7 @@ internal class VaultController(
         }
 
         override fun failed() {
+            if (dismissBackup) openError = session.strings.vaultOpenFailed
             writer.afterWrites(device.owner::cancel)
             list()
         }

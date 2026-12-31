@@ -12,6 +12,7 @@ import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
@@ -45,8 +46,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
+
+@OptIn(ExperimentalMaterial3Api::class)
+private fun SheetState.offsetOrNull(): Float? = try {
+    requireOffset()
+} catch (_: IllegalStateException) {
+    null
+}
 
 /** How a sheet goes when one of its rows is chosen. It leaves first, and only then the row acts, so that a sheet and a page
  * never move at the same time. What is tapped meanwhile is not heard. */
@@ -58,25 +67,31 @@ private class SheetExit(private val state: SheetState, private val scope: Corout
 
     /** Where nothing of the sheet is seen any more. The spring goes on for a while after that, and nobody should wait for it. */
     var gone = Float.POSITIVE_INFINITY
+    var onDismiss: () -> Unit = {}
 
     fun leave(then: () -> Unit) {
         if (leaving) return
         leaving = true
         scope.launch {
             val hiding = launch {
-                try {
-                    state.hide()
-                } catch (_: CancellationException) {
-                    // Something has stopped the sheet on its way. The row was chosen all the same, unless the whole screen is gone.
-                    ensureActive()
+                while (isActive && state.isVisible) {
+                    try {
+                        state.hide()
+                        break
+                    } catch (_: CancellationException) {
+                        // A fling or scrim gesture may interrupt hide; retry until hidden unless the sheet itself left composition.
+                        ensureActive()
+                    }
                 }
             }
-            val sinking = launch { snapshotFlow { state.requireOffset() }.first { it >= gone } }
+            val sinking = launch { snapshotFlow { state.offsetOrNull() }.first { it != null && it >= gone } }
             select {
                 hiding.onJoin {}
                 sinking.onJoin {}
             }
+            hiding.cancel()
             sinking.cancel()
+            onDismiss()
             then()
         }
     }
@@ -92,15 +107,22 @@ internal fun Sheet(title: String, dismiss: () -> Unit, content: LazyListScope.()
     val scope = rememberCoroutineScope()
     val exit = remember(state, scope) { SheetExit(state, scope) }
     ModalBottomSheet(
-        onDismissRequest = dismiss,
+        onDismissRequest = { if (!exit.leaving) dismiss() },
         containerColor = MaterialTheme.overlay.ground,
         dragHandle = { BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outline) },
         sheetState = state,
         sheetGesturesEnabled = !exit.leaving,
+        properties = ModalBottomSheetProperties(
+            shouldDismissOnBackPress = !exit.leaving,
+            shouldDismissOnClickOutside = !exit.leaving,
+        ),
     ) {
         val height = LocalWindowInfo.current.containerSize.height
         val edge = with(LocalDensity.current) { 1.dp.toPx() }
-        SideEffect { exit.gone = height - edge }
+        SideEffect {
+            exit.onDismiss = dismiss
+            exit.gone = if (height > 0) (height - edge).coerceAtLeast(1f) else Float.POSITIVE_INFINITY
+        }
         CompositionLocalProvider(LocalSheetExit provides exit) {
             LazyColumn(contentPadding = PaddingValues(bottom = Space.l), verticalArrangement = Arrangement.spacedBy(Space.joint)) {
                 item(key = "/title", contentType = "title") {
@@ -131,6 +153,7 @@ internal fun SheetRow(
         count,
         inset.semantics { if (chosen != null) selected = chosen },
         { exit.leave(onClick) },
+        enabled = !exit.leaving,
         color = if (chosen == true) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.overlay.card,
         padding = PaddingValues(horizontal = Space.l, vertical = Space.s),
         minHeight = 56.dp,
@@ -166,10 +189,7 @@ internal fun <T> Picker(
             index,
             count,
             label(option),
-            {
-                if (option != selected) choose(option)
-                dismiss()
-            },
+            { if (option != selected) choose(option) },
             detail?.invoke(option),
             option == selected,
             sign?.let { { it(option) } },
@@ -181,10 +201,7 @@ internal fun <T> Picker(
                 count - 1,
                 count,
                 stringResource(R.string.picker_new_project),
-                {
-                    create()
-                    dismiss()
-                },
+                create,
                 sign = { AppIcon(R.drawable.plus, tint = MaterialTheme.colorScheme.primary) },
             )
         }

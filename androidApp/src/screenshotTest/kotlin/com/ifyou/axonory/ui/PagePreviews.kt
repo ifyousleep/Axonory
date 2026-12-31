@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -26,7 +24,6 @@ import com.ifyou.axonory.cards.Level
 import com.ifyou.axonory.cards.PendingCard
 import com.ifyou.axonory.designsystem.Field
 import com.ifyou.axonory.designsystem.Space
-import com.ifyou.axonory.designsystem.overlay
 import com.ifyou.axonory.files.AppearancePreferences
 import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.inbox.Review
@@ -204,7 +201,11 @@ fun AboutVaultPreview() = PreviewPage {
 @ThemePreviews
 @Composable
 fun SettingsPreview() = PreviewPage {
-    SettingsPage(SettingsState(demo = false), enabled = true, SettingsActions()) {}
+    val scope = rememberCoroutineScope()
+    val appearance = remember { AppearancePreferences(DefaultPreferences, scope) }
+    SettingsPage(SettingsState(demo = false), enabled = true, SettingsActions()) {
+        AppearanceSection(appearance)
+    }
 }
 
 @PreviewTest
@@ -480,10 +481,7 @@ fun RemovalPreview() = PreviewPage {
 @Composable
 fun AppearancePreview() = PreviewPage {
     val scope = rememberCoroutineScope()
-    // The section lies on a sheet.
-    Surface(color = MaterialTheme.overlay.ground) {
-        AppearanceSection(remember { AppearancePreferences(DefaultPreferences, scope) })
-    }
+    AppearanceSection(remember { AppearancePreferences(DefaultPreferences, scope) })
 }
 
 @PreviewTest

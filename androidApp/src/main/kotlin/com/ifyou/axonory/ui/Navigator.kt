@@ -29,6 +29,15 @@ internal class Navigator(private val session: Session, private val notes: NoteCo
 
     fun turn(area: Area) = session.send(WindowIntent.Turn(area))
     fun browse(folder: String) = go(Place(Route.Folder(folder)))
+
+    /** Leaves the given folder for the one above, or for the place underneath the Files root. */
+    fun leaveFolder(path: String) {
+        if (path.isNotEmpty()) {
+            browse(Paths.parent(path))
+        } else {
+            session.place?.list?.back(session.own != null)?.let(::go)
+        }
+    }
     fun open(item: Item) {
         val path = Paths.child(session.folder, item.name)
         if (item.directory) browse(path) else open(path)

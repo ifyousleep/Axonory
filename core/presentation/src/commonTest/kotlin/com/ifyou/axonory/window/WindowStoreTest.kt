@@ -1,9 +1,18 @@
 package com.ifyou.axonory.window
 
+import com.ifyou.axonory.contract.Disk
 import com.ifyou.axonory.contract.Shelf
 import com.ifyou.axonory.contract.TestWindow
 import com.ifyou.axonory.knowledge.TaskStatus
+import com.ifyou.axonory.notes.FolderBatch
+import com.ifyou.axonory.notes.Notes
+import com.ifyou.axonory.notes.VaultResult
 import com.ifyou.axonory.presentation.Attempt
+import com.ifyou.axonory.storage.FileValue
+import com.ifyou.axonory.storage.ImportSource
+import com.ifyou.axonory.storage.WorkingVault
+import com.ifyou.axonory.vault.Item
+import com.ifyou.axonory.views.BoardResult
 import com.ifyou.axonory.workflow.AssignProject
 import com.ifyou.axonory.workflow.ChangeStatus
 import kotlin.test.Test
@@ -111,27 +120,22 @@ class WindowStoreTest {
         assertEquals(projects, window.place)
     }
 
-    @Test fun theVaultOpensWithoutReadingAndFoldersReturnToIt() {
+    @Test fun filesAreaOpensLastFolderAndPreservesOrigin() {
         val window = window()
         window.send(WindowIntent.Turn(Area.FILES))
-        val vault = Place(Route.Vault)
-        assertEquals(vault, window.place)
+        assertEquals(Place(Route.Folder(""), from = Place(Route.Inbox)), window.place)
         window.go(Route.Folder("Лес"))
         window.back()
-        assertEquals(Place(Route.Folder(""), from = vault), window.place)
-        window.back()
-        assertEquals(vault, window.place)
-        // The tab is remembered as itself and not as the last folder.
-        assertEquals("", window.state.folder)
+        assertEquals(Place(Route.Folder(""), from = Place(Route.Inbox)), window.place)
         window.back()
         assertEquals(Place(Route.Inbox), window.place)
         window.go(Route.Projects)
         window.send(WindowIntent.Turn(Area.FILES))
-        assertEquals(Place(Route.Vault, from = Place(Route.Projects)), window.place)
+        assertEquals(Place(Route.Folder(""), from = Place(Route.Projects)), window.place)
         // From a card nothing says which list a folder should return to.
         window.go(garden)
         window.go(Route.Folder("Лес"))
-        assertEquals(vault, window.place?.from)
+        assertNull(window.place?.from)
     }
 
     private fun TestWindow.names(folder: String) = state.folders[folder]?.items?.map { it.name }?.sorted()
@@ -310,5 +314,107 @@ class WindowStoreTest {
     @Test fun demoShowsOnlyItsFiles() {
         assertNull(WindowState().start(Area.INBOX))
         assertEquals(Place(Route.Folder("")), WindowState().start(Area.FILES))
+    }
+
+    @Test fun folderBatchReadsMissingAncestorsOnceAndFallsBackWithoutIt() {
+        val (disk, vault) = nestedVault()
+        val batchSpy = object : Notes by vault, FolderBatch {
+            val listCalls = mutableListOf<String>()
+            val batchCalls = mutableListOf<List<String>>()
+            override fun list(folder: String): VaultResult = vault.list(folder).also { listCalls += folder }
+            override fun listAll(folders: List<String>): Map<String, VaultResult> = vault.listAll(folders).also { batchCalls += folders }
+        }
+        val window = TestWindow(columns = false, Shelf(disk))
+        enterWith(window, vault, batchSpy)
+        batchSpy.listCalls.clear()
+        batchSpy.batchCalls.clear()
+        window.go(Route.Folder("Forest/Stream"))
+        assertEquals(listOf("Forest/Stream"), batchSpy.listCalls)
+        assertEquals(listOf(listOf("", "Forest")), batchSpy.batchCalls)
+        assertEquals(window.state.folders["Forest/Stream"], window.state.files)
+
+        // Fallback when Notes does not implement FolderBatch (e.g. Swift PlainNotes).
+        val plainSpy = object : Notes by vault {
+            val listCalls = mutableListOf<String>()
+            override fun list(folder: String): VaultResult = vault.list(folder).also { listCalls += folder }
+        }
+        val fallbackWindow = TestWindow(columns = false, Shelf(disk))
+        enterWith(fallbackWindow, vault, plainSpy)
+        plainSpy.listCalls.clear()
+        fallbackWindow.go(Route.Folder("Forest/Stream"))
+        assertEquals(listOf("Forest/Stream", "", "Forest"), plainSpy.listCalls)
+        assertEquals(fallbackWindow.state.folders["Forest/Stream"], fallbackWindow.state.files)
+    }
+
+    @Test fun warmSaveAndCaptureInvalidateOnlyAffectedFolders() {
+        val (disk, vault) = nestedVault()
+        val spy = object : Notes by vault, FolderBatch {
+            val listCalls = mutableListOf<String>()
+            val batchCalls = mutableListOf<List<String>>()
+            override fun list(folder: String): VaultResult = vault.list(folder).also { listCalls += folder }
+            override fun listAll(folders: List<String>): Map<String, VaultResult> = vault.listAll(folders).also { batchCalls += folders }
+        }
+        val window = TestWindow(columns = false, Shelf(disk))
+        enterWith(window, vault, spy)
+        window.go(Route.Folder("Forest/Stream"), Pick.Note("Forest/Stream/water.md"))
+        spy.listCalls.clear()
+        spy.batchCalls.clear()
+
+        val doc = checkNotNull(window.desk.document)
+        val around = checkNotNull(window.store.around(doc))
+        val saved = doc.save("updated water")
+        around.read()
+        window.send(WindowIntent.Written(saved, around))
+        window.desk.show(Page(saved.document, null), kept = false)
+        assertEquals(listOf("Forest/Stream"), spy.listCalls)
+        assertEquals(emptyList(), spy.batchCalls)
+        assertEquals(window.state.folders["Forest/Stream"], window.state.files)
+
+        // Capture writes Inbox-<id>.md in root "", so only "" is re-read.
+        spy.listCalls.clear()
+        spy.batchCalls.clear()
+        val feature = FeatureWindow(window.store.steps)
+        val command = checkNotNull(feature.thought("Quick idea"))
+        var captured = false
+        feature.capture(command, failed = { error("capture failed") }) { ok, _ -> captured = ok }
+        window.desk.settle()
+        assertTrue(captured)
+        assertEquals(emptyList(), spy.listCalls)
+        assertEquals(listOf(listOf("")), spy.batchCalls)
+        assertTrue(window.state.folders[""]?.items?.any { it.name.startsWith("Inbox-") } == true)
+        assertEquals(window.state.folders["Forest/Stream"], window.state.files)
+    }
+
+    private fun nestedVault(): Pair<Disk, WorkingVault> {
+        val disk = Disk()
+        val vault = WorkingVault(disk)
+        vault.initialize(object : ImportSource {
+            override fun legacy(path: String) = FileValue(null)
+            override fun childrenAt(folder: String) = when (folder) {
+                "" -> listOf(Item("root.md", false), Item("Forest", true))
+                "Forest" -> listOf(Item("plan.md", false), Item("Stream", true))
+                "Forest/Stream" -> listOf(Item("water.md", false))
+                else -> emptyList()
+            }
+            override fun load(path: String, binary: Boolean) = "body $path"
+        })
+        return disk to vault
+    }
+
+    private fun enterWith(window: TestWindow, vault: WorkingVault, notes: Notes) {
+        val browser = object : Browser {
+            override val key = vault.identity
+            override val label = "vault"
+            override val notes = notes
+            override val portable = true
+        }
+        window.send(
+            WindowIntent.Enter(object : Door {
+                override fun open() = Found(Arrival(browser, vault.store, Place(Route.Inbox), emptyList(), emptySet(), false, null))
+                override fun leaving() = Unit
+                override fun entered(arrival: Arrival?, lists: BoardResult?) = Unit
+                override fun failed() = Unit
+            }),
+        )
     }
 }

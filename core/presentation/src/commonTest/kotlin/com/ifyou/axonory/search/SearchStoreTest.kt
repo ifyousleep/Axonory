@@ -428,4 +428,90 @@ class SearchStoreTest {
         assertFalse(search.state.open)
         assertEquals(before, window.state.place)
     }
+
+    @Test fun singlePaneBackFromResultReopensSearchAndSecondBackReturnsToOrigin() {
+        val (window, search) = setup(columns = false)
+        val origin = Place(Route.Project("Garden"))
+        window.send(WindowIntent.Go(origin, null))
+        val cases = listOf("Forest", "Plant cedar", "Soil notes", "Loose thoughts", "Buy watering can", "Broken")
+        for (query in cases) {
+            search.accept(SearchIntent.Open)
+            window.desk.settle()
+            search.accept(SearchIntent.Type(query))
+            window.desk.settle()
+            val hit = search.state.hits.first {
+                it.title.orEmpty().contains(query, ignoreCase = true) || it.path.contains(query, ignoreCase = true)
+            }
+            window.desk.pauseShow = true
+            search.accept(SearchIntent.Select(hit))
+            window.desk.settle()
+            window.desk.flushShows()
+            window.desk.settle()
+            // While target loads, Search stays open so origin does not flash.
+            assertTrue(search.state.open, "Search closed prematurely for $query")
+            assertEquals(origin, window.state.place, "Origin changed prematurely for $query")
+            window.desk.pauseShow = false
+            window.desk.flushShows()
+            window.desk.settle()
+
+            assertFalse(search.state.open)
+            assertNotNull(search.state.opened, "Expected search.opened for $query")
+            window.back()
+            assertTrue(search.state.open, "Back should reopen Search for $query")
+            assertNull(search.state.opened)
+            assertEquals(origin, window.state.place, "Back should return to origin for $query")
+            assertEquals(query, search.state.query)
+            search.accept(SearchIntent.Close)
+            assertFalse(search.state.open)
+            assertEquals(origin, window.state.place)
+        }
+    }
+
+    @Test fun singlePaneRevealOrDeleteClearsSearchBehind() {
+        val (window, search) = setup(columns = false)
+        val cedar = window.found(search, "cedar")
+        search.accept(SearchIntent.Select(cedar))
+        window.desk.settle()
+        assertNotNull(search.state.opened)
+
+        window.send(WindowIntent.Reveal(cedar.path))
+        assertNull(search.state.opened)
+        assertFalse(search.state.open)
+
+        val soil = window.found(search, "soil")
+        search.accept(SearchIntent.Select(soil))
+        window.desk.settle()
+        assertNotNull(search.state.opened)
+
+        val trash = com.ifyou.axonory.trash.TrashStore(window.store)
+        trash.accept(com.ifyou.axonory.trash.TrashIntent.Ask(soil.version))
+        window.desk.settle()
+        trash.accept(com.ifyou.axonory.trash.TrashIntent.Delete)
+        window.desk.settle()
+        assertNull(search.state.opened)
+        assertFalse(search.state.open)
+        trash.close()
+    }
+
+    @Test fun singlePaneBackRefreshesSearchResultsAfterEdit() {
+        val (window, search) = setup(columns = false)
+        search.accept(SearchIntent.Open)
+        window.desk.settle()
+        search.accept(SearchIntent.Type("cedar"))
+        search.accept(SearchIntent.OpenOnly(true))
+        window.desk.settle()
+        val cedar = search.state.hits.single()
+        search.accept(SearchIntent.Select(cedar))
+        window.desk.settle()
+
+        val cards = com.ifyou.axonory.cards.CardStore(window.store)
+        val cedarNote = checkNotNull(window.board.note(cedar.version.noteId))
+        cards.accept(com.ifyou.axonory.cards.CardIntent.Status(cedarNote, com.ifyou.axonory.knowledge.TaskStatus.DONE))
+        window.desk.settle()
+        cards.close()
+
+        window.back()
+        assertTrue(search.state.open)
+        assertTrue(search.state.hits.isEmpty())
+    }
 }

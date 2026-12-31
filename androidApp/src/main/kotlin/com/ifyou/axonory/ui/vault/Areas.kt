@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -23,7 +24,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -33,6 +33,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -44,9 +45,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ifyou.axonory.R
@@ -94,7 +98,7 @@ internal fun AreaRail(area: Area, waiting: Int, enabled: Boolean, turn: (Area) -
                 }
             },
             enabled = enabled,
-            label = { Text(stringResource(tab.titleRes)) },
+            label = { Text(stringResource(tab.titleRes), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
         )
     }
 }
@@ -117,39 +121,59 @@ internal fun shortCount(count: Int) = if (count > 99) "99+" else count.toString(
 /** The areas of the vault in a narrow window, within reach of a thumb. The list goes on under them. */
 @Composable
 internal fun BoxScope.AreaBar(area: Area, waiting: Int, enabled: Boolean, form: AreaBarForm, turn: (Area) -> Unit, action: AreaAction?) =
-    Row(
-        Modifier.align(Alignment.BottomCenter).aboveBar().padding(Space.l).widthIn(max = 560.dp).fillMaxWidth()
-            .height(IntrinsicSize.Min),
-        Arrangement.spacedBy(Space.m),
-        Alignment.CenterVertically,
+    BoxWithConstraints(
+        Modifier.align(Alignment.BottomCenter).aboveBar().padding(Space.l).widthIn(max = 560.dp).fillMaxWidth(),
     ) {
-        Surface(
-            Modifier.weight(1f).testTag(AREA_BAR_TAG),
-            RoundedCornerShape(BAR / 2),
-            MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            shadowElevation = FLOATING,
+        val barWidth = if (action != null) (maxWidth - BAR - Space.m).coerceAtLeast(0.dp) else maxWidth
+        val labels = tabs.map { stringResource(it.titleRes) }
+        val baseStyle = (if (form == AreaBarForm.STACKED) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleSmall)
+            .copy(fontWeight = FontWeight.SemiBold)
+        val badgeStyle = MaterialTheme.typography.labelMedium
+        val inboxCount = if (area != Area.INBOX) waiting else 0
+        val tabFontSize = rememberTabFontSize(labels, baseStyle, badgeStyle, barWidth, form, inboxCount)
+        Row(
+            Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+            Arrangement.spacedBy(Space.m),
+            Alignment.CenterVertically,
         ) {
-            Row(Modifier.height(IntrinsicSize.Min).padding(6.dp).selectableGroup(), Arrangement.spacedBy(Space.xs)) {
-                tabs.forEach { tab ->
-                    // The open Inbox shows its rows, and its summary counts them.
-                    val count = if (tab == Area.INBOX && area != tab) waiting else 0
-                    AreaTab(tab, area == tab, count, enabled, form, Modifier.weight(1f).fillMaxHeight()) { turn(tab) }
+            Surface(
+                Modifier.weight(1f).testTag(AREA_BAR_TAG),
+                RoundedCornerShape(BAR / 2),
+                MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shadowElevation = FLOATING,
+            ) {
+                Row(Modifier.height(IntrinsicSize.Min).padding(6.dp).selectableGroup(), Arrangement.spacedBy(Space.xs)) {
+                    tabs.forEachIndexed { index, tab ->
+                        // The open Inbox shows its rows, and its summary counts them.
+                        val count = if (tab == Area.INBOX) inboxCount else 0
+                        AreaTab(
+                            tab,
+                            labels[index],
+                            area == tab,
+                            count,
+                            enabled,
+                            form,
+                            baseStyle,
+                            tabFontSize,
+                            Modifier.weight(1f).fillMaxHeight(),
+                        ) { turn(tab) }
+                    }
                 }
             }
-        }
-        if (action != null) {
-            Surface(
-                onClick = action.run,
-                modifier = Modifier.width(BAR).fillMaxHeight().heightIn(min = BAR).semantics { role = Role.Button },
-                enabled = enabled,
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.mainAction.container.copy(alpha = if (enabled) 1f else DISABLED),
-                contentColor = MaterialTheme.mainAction.content.copy(alpha = if (enabled) 1f else DISABLED),
-                shadowElevation = if (enabled) FLOATING else 0.dp,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(painterResource(action.icon), action.label, Modifier.size(26.dp))
+            if (action != null) {
+                Surface(
+                    onClick = action.run,
+                    modifier = Modifier.width(BAR).fillMaxHeight().heightIn(min = BAR).semantics { role = Role.Button },
+                    enabled = enabled,
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.mainAction.container.copy(alpha = if (enabled) 1f else DISABLED),
+                    contentColor = MaterialTheme.mainAction.content.copy(alpha = if (enabled) 1f else DISABLED),
+                    shadowElevation = if (enabled) FLOATING else 0.dp,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(painterResource(action.icon), action.label, Modifier.size(26.dp))
+                    }
                 }
             }
         }
@@ -158,77 +182,135 @@ internal fun BoxScope.AreaBar(area: Area, waiting: Int, enabled: Boolean, form: 
 private val BAR = 64.dp
 private val FLOATING = 6.dp
 private const val DISABLED = 0.38f
+private const val MIN_TAB_FONT_SP = 10f
+private const val TAB_FONT_STEP_SP = 0.5f
 
 @Composable
-private fun AreaTab(area: Area, chosen: Boolean, waiting: Int, enabled: Boolean, form: AreaBarForm, modifier: Modifier, turn: () -> Unit) =
-    Surface(
-        chosen,
-        turn,
-        modifier.heightIn(min = 52.dp).semantics { role = Role.Tab },
-        enabled,
-        RoundedCornerShape(26.dp),
-        if (chosen) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-        with(MaterialTheme.colorScheme) { if (chosen) onSecondaryContainer else onSurfaceVariant },
-    ) {
-        val alpha = if (enabled) 1f else DISABLED
-        val title = @Composable {
-            val style = if (form == AreaBarForm.STACKED) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleSmall
-            // A whole name in smaller letters says more than its beginning in large ones.
-            Text(
-                stringResource(area.titleRes),
-                autoSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = style.fontSize, stepSize = 0.5.sp),
-                fontWeight = FontWeight.SemiBold,
-                style = style,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (form == AreaBarForm.STACKED) {
-            val badgeSp = with(LocalDensity.current) { 11.dp.toSp() }
-            Column(
-                Modifier.padding(horizontal = 2.dp, vertical = Space.s).alpha(alpha),
-                Arrangement.Center,
-                Alignment.CenterHorizontally,
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AreaIcon(area)
-                    if (waiting > 0) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.impulse.plate,
-                            contentColor = MaterialTheme.impulse.dot,
-                        ) {
-                            Text(
-                                shortCount(waiting),
-                                Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                                maxLines = 1,
-                                softWrap = false,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = badgeSp, lineHeight = badgeSp),
-                            )
-                        }
-                    }
-                }
-                title()
+private fun rememberTabFontSize(
+    labels: List<String>,
+    baseStyle: TextStyle,
+    badgeStyle: TextStyle,
+    maxWidth: Dp,
+    form: AreaBarForm,
+    inboxCount: Int,
+): TextUnit {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    return remember(labels, baseStyle, badgeStyle, maxWidth, form, inboxCount, density.density, density.fontScale, measurer) {
+        with(density) {
+            val tabWidth = (maxWidth - 20.dp) / tabs.size
+            val baseAvailPx = when (form) {
+                AreaBarForm.STACKED -> (tabWidth - 4.dp).toPx().toInt().coerceAtLeast(1)
+                AreaBarForm.ROW -> (tabWidth - 48.dp).toPx().toInt().coerceAtLeast(1)
             }
-        } else {
-            Row(
-                Modifier.padding(horizontal = Space.s).alpha(alpha),
-                Arrangement.spacedBy(Space.s, Alignment.CenterHorizontally),
-                Alignment.CenterVertically,
-            ) {
+            val badgeWidthPx = if (form == AreaBarForm.ROW && inboxCount > 0) {
+                (22.dp).toPx().toInt() + measurer.measure(shortCount(inboxCount), style = badgeStyle, maxLines = 1).size.width
+            } else {
+                0
+            }
+            val inboxIndex = tabs.indexOf(Area.INBOX)
+            val availPerTab = labels.indices.map { i ->
+                if (i == inboxIndex && badgeWidthPx > 0) (baseAvailPx - badgeWidthPx).coerceAtLeast(1) else baseAvailPx
+            }
+            var candidate = baseStyle.fontSize.value
+            while (candidate > MIN_TAB_FONT_SP) {
+                val testStyle = baseStyle.copy(fontSize = candidate.sp)
+                val allFit = labels.indices.all { i ->
+                    val measured = measurer.measure(
+                        labels[i],
+                        style = testStyle,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Clip,
+                    )
+                    !measured.didOverflowWidth && measured.size.width <= availPerTab[i]
+                }
+                if (allFit) break
+                candidate = (candidate - TAB_FONT_STEP_SP).coerceAtLeast(MIN_TAB_FONT_SP)
+            }
+            candidate.coerceAtLeast(MIN_TAB_FONT_SP).sp
+        }
+    }
+}
+
+@Composable
+private fun AreaTab(
+    area: Area,
+    label: String,
+    chosen: Boolean,
+    waiting: Int,
+    enabled: Boolean,
+    form: AreaBarForm,
+    baseStyle: TextStyle,
+    fontSize: TextUnit,
+    modifier: Modifier,
+    turn: () -> Unit,
+) = Surface(
+    chosen,
+    turn,
+    modifier.heightIn(min = 52.dp).semantics { role = Role.Tab },
+    enabled,
+    RoundedCornerShape(26.dp),
+    if (chosen) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+    with(MaterialTheme.colorScheme) { if (chosen) onSecondaryContainer else onSurfaceVariant },
+) {
+    val alpha = if (enabled) 1f else DISABLED
+    val title = @Composable {
+        Text(
+            label,
+            fontSize = fontSize,
+            style = baseStyle,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+    if (form == AreaBarForm.STACKED) {
+        val badgeSp = with(LocalDensity.current) { 11.dp.toSp() }
+        Column(
+            Modifier.padding(horizontal = 2.dp, vertical = Space.s).alpha(alpha),
+            Arrangement.Center,
+            Alignment.CenterHorizontally,
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                 AreaIcon(area)
-                title()
                 if (waiting > 0) {
-                    Surface(shape = CircleShape, color = MaterialTheme.impulse.plate, contentColor = MaterialTheme.impulse.dot) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.impulse.plate,
+                        contentColor = MaterialTheme.impulse.dot,
+                    ) {
                         Text(
                             shortCount(waiting),
-                            Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                             maxLines = 1,
                             softWrap = false,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = badgeSp, lineHeight = badgeSp),
                         )
                     }
                 }
             }
+            title()
+        }
+    } else {
+        Row(
+            Modifier.padding(horizontal = Space.s).alpha(alpha),
+            Arrangement.spacedBy(Space.s, Alignment.CenterHorizontally),
+            Alignment.CenterVertically,
+        ) {
+            AreaIcon(area)
+            title()
+            if (waiting > 0) {
+                Surface(shape = CircleShape, color = MaterialTheme.impulse.plate, contentColor = MaterialTheme.impulse.dot) {
+                    Text(
+                        shortCount(waiting),
+                        Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                        maxLines = 1,
+                        softWrap = false,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
         }
     }
+}

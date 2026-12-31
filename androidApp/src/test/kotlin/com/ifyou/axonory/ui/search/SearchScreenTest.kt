@@ -83,7 +83,7 @@ class SearchScreenTest {
         settle()
     }
 
-    @Test fun globalSearchOpensTaskAndBackReturnsToOrigin() {
+    @Test fun globalSearchOpensTaskAndBackReturnsToSearchThenOrigin() {
         openExample()
         rule.onNodeWithContentDescription("Search vault").performClick()
         settle()
@@ -96,10 +96,115 @@ class SearchScreenTest {
         settle()
 
         assertFalse(editor.search.open)
+        assertTrue(editor.search.behind)
         assertEquals("Plant cedar", editor.session.task?.title)
         rule.runOnIdle { back.onBackPressed() }
         settle()
+        assertTrue(editor.search.open)
+        assertEquals("cedar", editor.search.state.query)
         assertTrue(editor.session.task == null)
+        rule.onNode(hasText("Plant cedar") and hasClickAction()).assertIsDisplayed()
+
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertFalse(editor.search.open)
+        assertFalse(editor.search.behind)
+    }
+
+    @Test fun searchFromVaultHubReturnsToSearchThenVaultHub() {
+        openExample()
+        rule.onNodeWithText("Vault").performClick()
+        settle()
+        rule.onNodeWithText("Files").assertIsDisplayed()
+
+        rule.onNodeWithContentDescription("Search vault").performClick()
+        settle()
+        rule.onNode(hasContentDescription("Search vault") and hasSetTextAction()).performTextInput("cedar")
+        settle()
+        rule.onNode(hasText("Plant cedar") and hasClickAction()).performClick()
+        settle()
+        assertEquals("Plant cedar", editor.session.task?.title)
+
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertTrue(editor.search.open)
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertFalse(editor.search.open)
+        rule.onNodeWithText("Files").assertIsDisplayed()
+    }
+
+    @Test fun searchFromProjectToProjectAndTaskReturnsThroughProjectThenSearchThenOrigin() {
+        openExample()
+        rule.runOnIdle { editor.navigator.openProject("Garden") }
+        settle()
+        rule.onNodeWithContentDescription("Search vault").performClick()
+        settle()
+        rule.onNode(hasContentDescription("Search vault") and hasSetTextAction()).performTextInput("Forest")
+        settle()
+        rule.onNode(hasText("Forest") and hasClickAction() and !hasSetTextAction()).performClick()
+        settle()
+        assertEquals("Forest", editor.session.place?.project)
+
+        rule.onNode(hasText("Plant cedar") and hasClickAction()).performClick()
+        settle()
+        assertEquals("Plant cedar", editor.session.task?.title)
+
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertFalse(editor.search.open)
+        assertEquals("Forest", editor.session.place?.project)
+        assertTrue(editor.session.task == null)
+
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertTrue(editor.search.open)
+        assertEquals("Garden", editor.session.place?.project)
+
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertFalse(editor.search.open)
+        assertEquals("Garden", editor.session.place?.project)
+    }
+
+    @Test fun searchIntoBrokenFolderFileReturnsDirectlyToSearchThenOrigin() {
+        openExample()
+        val working = editor.session.storage as WorkingBrowser
+        working.vault.create("Broken.md", "---\ntype: task\nproject: Forest\nstatus: weird\n---\nFix me\n")
+        rule.runOnIdle { editor.navigator.look() }
+        settle()
+        rule.runOnIdle { editor.navigator.browse("") }
+        settle()
+        rule.onNodeWithContentDescription("Search vault").performClick()
+        settle()
+        rule.onNode(hasContentDescription("Search vault") and hasSetTextAction()).performTextInput("Broken")
+        settle()
+        rule.onNode(hasText("Broken.md", substring = true) and hasClickAction() and !hasSetTextAction()).performClick()
+        settle()
+        assertEquals("Broken.md", editor.notes.document?.id?.path)
+
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertTrue(editor.search.open)
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertFalse(editor.search.open)
+        assertEquals("", editor.session.folder)
+    }
+
+    @Test fun searchStaysOpenWhileTargetLoadsSoOriginDoesNotFlash() {
+        openExample()
+        rule.onNodeWithContentDescription("Search vault").performClick()
+        settle()
+        rule.onNode(hasContentDescription("Search vault") and hasSetTextAction()).performTextInput("cedar")
+        settle()
+        rule.onNode(hasText("Plant cedar") and hasClickAction()).performClick()
+        // Before worker settles, Search remains open so origin never flashes underneath.
+        assertTrue(editor.search.open)
+        settle()
+        assertFalse(editor.search.open)
+        assertTrue(editor.search.behind)
+        assertEquals("Plant cedar", editor.session.task?.title)
     }
 
     @Test fun globalSearchShowsStaleNoticeWhenFileDeleted() {
