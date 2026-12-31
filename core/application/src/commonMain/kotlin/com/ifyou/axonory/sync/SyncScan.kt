@@ -136,12 +136,9 @@ sealed interface SyncScanStep {
     data class Complete(override val scanId: String, val checkpoint: SyncCheckpoint, override val progress: SyncScanProgress) : SyncScanStep
 }
 
-/**
- * Optional extension of [SyncTransport] for bounded, resumable scanning with separate staging.
- * Existing providers implementing only [SyncTransport] remain unchanged.
- */
+/** Bounded resumable scans with separate staging and explicit confirmation. */
 @HiddenFromObjC
-interface ResumableSyncTransport : SyncTransport {
+interface ResumableSyncTransport : SyncPublisher {
     val isPublicationFrozen: Boolean
 
     fun scanStep(
@@ -154,7 +151,8 @@ interface ResumableSyncTransport : SyncTransport {
 
     fun readStagedBatch(scanId: String, afterLogicalId: String? = null, budget: SyncScanBudget = SyncScanBudget()): List<SyncObject>
 
-    fun acknowledgeScan(scanId: String, checkpoint: SyncCheckpoint)
+    /** Supply a stable view of durably applied objects, independent of the scan staging area. */
+    fun acknowledgeScan(scanId: String, checkpoint: SyncCheckpoint, applied: SyncKnownHistory)
 
     fun abortScan()
 }
