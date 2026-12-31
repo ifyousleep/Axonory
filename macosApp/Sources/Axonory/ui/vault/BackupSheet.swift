@@ -31,10 +31,14 @@ struct BackupSheet: View {
                     Text(
                         "The ZIP is unencrypted and includes trash and previous versions. Only registered files are included. Register new Markdown files first."
                     )
-                    Toggle("Include private drafts and the unsent thought", isOn: Binding(get: { state.drafts }, set: controller.select))
+                    Toggle(
+                        "Include private drafts and the unsent thought",
+                        isOn: Binding(get: { state.drafts }, set: { value in controller.select(value) }))
                 } else {
                     Text("A folder vault needs a new folder. Private vaults stay inside the app. Your current vault stays open.")
-                    Toggle("Make an independent copy with a new vault ID", isOn: Binding(get: { state.fork }, set: controller.select))
+                    Toggle(
+                        "Make an independent copy with a new vault ID",
+                        isOn: Binding(get: { state.fork }, set: { value in controller.select(value) }))
                     if !state.fork { Text("Keep the original ID only to recover a missing vault.") }
                 }
             } else if state.running {
