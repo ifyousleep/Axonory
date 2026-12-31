@@ -15,8 +15,8 @@ Axonory is a second brain that keeps your notes, projects and tasks in plain Mar
     <img src="docs/images/macos-task.png" width="49%" alt="Backlog of a project and the card of a task on macOS">
   </picture>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/macos-editor-dark.png">
-    <img src="docs/images/macos-editor.png" width="49%" alt="The same task in the Markdown editor on macOS">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/macos-inbox-dark.png">
+    <img src="docs/images/macos-inbox.png" width="49%" alt="Inbox on macOS with a thought being organized into a project task">
   </picture>
 </p>
 
@@ -39,7 +39,7 @@ Axonory is a second brain that keeps your notes, projects and tasks in plain Mar
   </picture>
 </p>
 
-> **Status:** early development. No first release has been tagged yet. The formats on disk are versioned, but keep a copy of notes you care about. The apps are localized in English and Russian. The screenshots above illustrate the design as of 2026-12-28; the changelog describes newer features.
+> **Status:** early development. No first release has been tagged yet. The formats on disk are versioned, but keep a copy of notes you care about. The apps are localized in English and Russian. The screenshots illustrate the design as of 2026-12-30, with the macOS Inbox captured on 2026-12-31. The changelog describes newer features.
 
 ## Design Goals
 
