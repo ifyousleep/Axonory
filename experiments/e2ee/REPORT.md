@@ -5,7 +5,7 @@
 ## 1. Result
 
 - **HPKE, Ed25519 and HKDF-SHA256 are enough.** Tink and Swift Crypto have all three ready, read each other's data and pass the published vectors. No construction outside HPKE encrypts anything. Algorithms and bytes are fixed in [FORMAT.md](FORMAT.md).
-- **The four defects of the first round are fixed in the model,** and so are two more that were reported against it (section 3). The tests try every way to hide objects in a small history, and what a removed device can do with its keys.
+- **The four defects of the first round are fixed in the model,** and so are three more that the owner reported (section 3). The tests try every way to hide objects in a small history, and what a removed device can do with its keys.
 - **The fix has a price that the owner has to accept:** only the recovery secret on paper removes a device, and all other devices are paired again afterwards.
 - **Not shown:** CryptoKit, Apple Silicon, any phone, Keystore, Keychain. Everything ran on Linux x86-64. Section 5 lists what is needed there. An independent cryptographic review is still required.
 
@@ -50,6 +50,7 @@ What changed is one rule and its consequences: **the storage has no order, so eq
 | **4. "Parse only after the signature" was impossible** | Keys come only from records of the recovery key, which is known beforehand. For other objects the author has a fixed place. The parser takes a type that only the check of a signature can make | `aRecordIsRefusedBeforeItIsOpened`, and the compiler |
 | **5. A removal counts as done although the storage hides it** (reported by the owner) | An own envelope is done only after it was read back *and* counts. Until then the state is `UNCONFIRMED`, the same bytes stay pending and nothing else is written. The same holds for changes and admissions, and no welcome is sent before | `aRemovalThatIsConfirmedButHiddenIsNotDone`, `nothingCountsBeforeItWasReadBack`, `everyStopWithAHiddenRecord` |
 | **6. Two late statements with one number block everybody** (reported by the owner) | They are put aside. A contradiction stops others only if a present member signed it | `twinsOfARemovedDeviceStopNobody` |
+| **7. A repeated recovery makes a second record** (reported by the owner). When the first one appears, both stop everybody | A begun record is taken up again with the same bytes. A new one is made only when the storage shows the begun one, and then names it. The first record of a vault had the same fault | `aRepeatedRecoveryIsTheSameOne`, `aRepeatedRecoveryThatWasOvertaken`, `aRepeatedCreationIsTheSameOne` |
 
 The two missing rules of the first round are settled too:
 
@@ -60,7 +61,7 @@ The code on paper is new. After each use of the recovery secret the person write
 
 Two further errors of the model were found and fixed on the way: a device could forget its own last number in an incomplete view, and a recovery with a proven gap got stuck. Now the person sees the gap and has to accept it by name.
 
-**How far the tests carry.** 66 tests passed, the scenarios in both distributions of the libraries over the devices, and the 20 tests closest to the libraries once more with Conscrypt. A removal was stopped at each of its 12 steps, also with a lost reply (13) and with a hidden record. 34,224 damaged envelopes were refused. 27 checks of the model were removed or changed one at a time, among them those for defects 5 and 6, and each time at least one test failed. This is evidence for the cases that were tried and no proof of the protocol.
+**How far the tests carry.** 69 tests passed, the scenarios in both distributions of the libraries over the devices, and the 20 tests closest to the libraries once more with Conscrypt. A removal was stopped at each of its 12 steps, also with a lost reply (13) and with a hidden record. 34,224 damaged envelopes were refused. 29 checks of the model were removed or changed one at a time, among them those for defects 5 to 7, and each time at least one test failed. This is evidence for the cases that were tried and no proof of the protocol.
 
 ## 4. What stays possible
 
@@ -70,6 +71,7 @@ Each is shown by a test that expects it, unless marked.
 - **A cold recovery without the mark** accepts an old state. A removed device that works together with the storage can have written into it.
 - **A member can do damage until it is removed:** write, delete notes, stop the others. What the remover has already seen of it counts. Old versions stay in the history. Restoring them is not modelled.
 - **Whoever can delete in the storage can stop sync.** Devices that knew the objects notice. No cryptography prevents this.
+- **A new device that is lost in the middle of a recovery** takes the begun record with it. A recovery from paper on yet another device is then a second record. If the first one still appears, sync stops until the paper is used once more. Nobody gains access, and nothing is lost (`twoRecoveriesAtOnce`).
 - **Paper is needed more often,** and a device on which it is typed learns it. If that device is compromised, everything is lost and a new vault with a new secret is needed (not tested). Without the paper a device cannot be removed at all.
 - **Content rests on X25519** and not only the handing over of keys. A future quantum computer could open stored objects. There is no forward secrecy: one current key opens the whole history.
 - **AES-GCM does not commit to its key.** Keys come only from signed records with a commitment. A reviewer should confirm that this is enough.

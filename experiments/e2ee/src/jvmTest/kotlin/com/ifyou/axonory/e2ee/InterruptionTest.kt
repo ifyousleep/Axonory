@@ -163,6 +163,96 @@ class InterruptionTest {
         Bench.ran("change interrupted while the vault moves on: $counts, $names")
     }
 
+    /** What can go wrong with an upload whose fate stays unknown. */
+    private val failures = mapOf<String, (Hostile) -> Unit>(
+        "never arrived" to { it.dropRequests = 1 },
+        "arrived, both replies lost, not shown" to {
+            it.loseReplies = 2
+            it.swallow = true
+        },
+        "confirmed, not shown" to { it.swallow = true },
+    )
+
+    /**
+     * Reported against the second round: the person tries again after a failure. A second record would not know the first one,
+     * and both would stop everybody as soon as the first one appears. So trying again always means the same record.
+     */
+    @Test
+    fun aRepeatedRecoveryIsTheSameOne() = Bench.everywhere {
+        pair(laptop, fleet[1], "phone")
+        val storage = server.objects.toMap()
+        val state = laptop.disk.state
+        for ((name, fail) in failures) {
+            for (cold in listOf(false, true)) {
+                server.objects.clear()
+                server.objects.putAll(storage)
+                var attempt = if (cold) recovering() else recovering(restart(laptop, Disk(state)))
+                fail(attempt.transport)
+                assertTrue(runCatching { attempt.recover() }.exceptionOrNull() is Exception, name)
+                val device = attempt.device
+                val first = device.disk.state.pending!!
+                // Again in the same process, and after a restart, while the storage still does not show it.
+                repeat(2) {
+                    attempt.transport.swallow = true
+                    assertEquals(Status.UNCONFIRMED, assertFailsWith<Refused> { attempt.recover() }.status, name)
+                    assertEquals(first.bytes, attempt.device.disk.state.pending!!.bytes, name)
+                    val hidden = attempt.transport.hidden
+                    attempt = recovering(restart(attempt.device)).also { it.transport.hidden = hidden }
+                }
+                assertEquals(2, records().size, name)
+                // Now it appears.
+                attempt.transport.hidden = emptySet()
+                val done = attempt.recover()
+                assertEquals(null, done.disk.state.pending)
+                assertEquals(Status.READY, done.sync().status, name)
+                assertEquals(listOf(first.id), records().drop(1), name)
+                assertEquals(setOf(done.id), done.sync().members.keys)
+                done.write("goes on")
+                // A finished one is not repeated: the next use of the paper is a new decision.
+                assertEquals(Status.READY, recovering(done).recover().sync().status)
+                assertEquals(3, records().size, name)
+            }
+        }
+        Bench.ran("recovery repeated after ${failures.keys}, on an old and a new device: one record, $names")
+    }
+
+    /** The record is stuck, and meanwhile the paper was used elsewhere. Repeating finishes the old one first, then both are settled. */
+    @Test
+    fun aRepeatedRecoveryThatWasOvertaken() = Bench.everywhere {
+        laptop.view.dropRequests = 1
+        assertFailsWith<TransportException> { keepOnly(laptop) }
+        val first = laptop.disk.state.pending!!
+        recovering("rival").recover()
+        val attempt = recovering(laptop)
+        assertEquals(Status.LEFT_OUT, assertFailsWith<Refused> { attempt.recover() }.status)
+        assertTrue(first.id in records())
+        val view = attempt.look()
+        assertEquals(2, view.tips.size)
+        val done = attempt.recover(view, view.tips.first())
+        assertEquals(Status.READY, done.sync().status)
+        assertEquals(4, records().size)
+        assertEquals(1, recovering().look().tips.size)
+        Bench.ran("stuck recovery overtaken by another one, both settled, $names")
+    }
+
+    /** The same for the first record of a vault. Two of them have no common ground, and nothing could settle them. */
+    @Test
+    fun aRepeatedCreationIsTheSameOne() = Bench.everywhere {
+        for ((name, fail) in failures) {
+            val other = RecoverySecret(fleet[0], randomBytes(KEY_SIZE))
+            val device = vault.prepare(fleet[0], other, "first")
+            fail(device.view)
+            assertTrue(runCatching { device.settle() }.exceptionOrNull() is Exception, name)
+            val again = restart(device)
+            assertTrue(again.settle())
+            assertEquals(Status.READY, again.sync().status, name)
+            assertEquals(1, server.ids(other.incarnation).size)
+            // Without the unfinished state the secret belongs to a vault that exists: this is a case for recovery.
+            assertFailsWith<IllegalStateException> { vault.prepare(fleet[0], other, "second") }
+        }
+        Bench.ran("creation repeated after ${failures.keys}: one genesis, $names")
+    }
+
     @Test
     fun aTruncatedCopyCountsForNothing() = Bench.everywhere {
         val phone = pair(laptop, fleet[1], "phone")

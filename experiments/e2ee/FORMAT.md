@@ -89,6 +89,8 @@ From 256 random bits `R`: `HKDF(R, info J("recovery-" || purpose))` for `signing
 
 `short(x)` is the first 80 bits of `x` in base32 (`a` to `z`, `2` to `7`) in four groups of four. The **mark** of a record is `short(digest)`. The person writes it beside `R`.
 
+A use of the paper is one operation. The finished record is stored before the first upload, and trying again, also after a restart, sends the same bytes until the storage shows them. A new record may be made only when the begun one is shown, so that it can name it as parent or among the other heads. The same holds for genesis, for which there is no such second chance: two under one secret cannot be settled.
+
 ## Pairing
 
 The code on the screen has two random aliases, a secret `s` (32), an expiry, and either the public recovery signing key (shown by a member) or the three request fields (shown by the new device). Its form as a QR code is not defined here.

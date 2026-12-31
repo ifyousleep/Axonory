@@ -181,7 +181,9 @@ class Device(val crypto: Crypto, val disk: Disk, val transport: SyncTransport) {
             transport.publish(transport.prepare(item))
         }
         val report = sync()
-        if (report.status != Status.READY) throw Refused(report.status)
+        // A new device can open nothing before its own record is shown.
+        val alone = pending.sequence == null && report.status == Status.NO_ANCHOR
+        if (report.status != Status.READY && !alone) throw Refused(report.status)
         if (pending.id !in report.counted) throw Refused(Status.UNCONFIRMED)
         return true
     }

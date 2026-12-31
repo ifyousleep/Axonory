@@ -10,16 +10,22 @@ class Vault(val server: Server) {
 
     fun device(crypto: Crypto, disk: Disk, binding: SyncBinding) = Device(crypto, disk, Hostile(server, binding, disk.fuse))
 
-    /** Makes genesis. The secret itself is not kept by the device. */
-    fun create(crypto: Crypto, secret: RecoverySecret, name: String): Device {
+    /**
+     * Makes genesis. The secret itself is not kept by the device. [Device.settle] publishes the record, and after a failure
+     * the same device tries again: a second genesis under one secret would be a contradiction that nothing can settle.
+     */
+    fun prepare(crypto: Crypto, secret: RecoverySecret, name: String): Device {
+        val fuse = Fuse()
+        val transport = transport(secret, fuse)
+        check(transport.read(null, emptyList()).objects.isEmpty()) { "The secret already belongs to a vault" }
         val identity = Identity.fresh(crypto, name)
         val key = EpochKey.fresh()
         val body = Body.Genesis(Id(randomBytes(16)), identity.member, key.commitment(crypto))
-        val fuse = Fuse()
         val pending = start(crypto, secret, identity, key, body, NO_DIGEST)
-        val disk = Disk(State(identity, secret.signingPublic, pending = pending), fuse)
-        return Device(crypto, disk, transport(secret, fuse)).also { check(it.settle()) }
+        return Device(crypto, Disk(State(identity, secret.signingPublic, pending = pending), fuse), transport)
     }
+
+    fun create(crypto: Crypto, secret: RecoverySecret, name: String): Device = prepare(crypto, secret, name).also { check(it.settle()) }
 
     private fun start(crypto: Crypto, secret: RecoverySecret, identity: Identity, key: EpochKey, body: Body.Start, parent: Id): Pending {
         val place = Place(secret.vault, secret.incarnation, alias())
@@ -40,7 +46,7 @@ class Vault(val server: Server) {
         private val warm: Device? = null,
         val transport: Hostile = warm?.transport as Hostile? ?: transport(secret, Fuse()),
     ) {
-        private val device = warm ?: Device(crypto, Disk(State(Identity.fresh(crypto, name), secret.signingPublic)), transport)
+        val device = warm ?: Device(crypto, Disk(State(Identity.fresh(crypto, name), secret.signingPublic)), transport)
 
         init {
             require(device.disk.state.recovery == secret.signingPublic) { "The secret of another vault" }
@@ -71,9 +77,13 @@ class Vault(val server: Server) {
          * One record that keeps this device alone and settles all branches in favour of [head]. [Device.settle] publishes it.
          * If the history has a gap or a contradiction, the person has to accept exactly this by naming it as [despite].
          * Then each device counts up to the problem. The rest stays readable beside the notes.
+         *
+         * A record that was begun and not confirmed is taken up again, whatever is asked for now. It may still appear, and a new
+         * one that does not name it would contradict it.
          */
         fun prepare(resolution: Resolution, head: Id, despite: Status = Status.READY): Device {
             val state = device.disk.state
+            if (unfinished(resolution, despite)) return device
             val views = resolution.all.keys.associateWith { inspect(resolution, it) }
             val view = views.getValue(head)
             if (view.status != Status.READY && view.status != despite) throw Refused(view.status)
@@ -96,6 +106,15 @@ class Vault(val server: Server) {
             val own = state.own.takeIf { sound }
             device.disk.save(state.copy(identity = identity, own = own, expected = emptySet(), pending = pending))
             return device
+        }
+
+        /** False as soon as a new record would build on the begun one or settle it, because the storage shows it. */
+        private fun unfinished(resolution: Resolution, despite: Status): Boolean {
+            val pending = device.disk.state.pending?.takeIf { it.sequence == null } ?: return false
+            val begun = checkNotNull(device.envelope(pending.id, pending.bytes.toByteArray(), secret.signingPublic) as? Envelope.Recovery)
+            if (begun.digest !in resolution.all) return true
+            // Shown and in force: only the confirmation is missing, unless the person has just accepted a new problem.
+            return begun.digest == resolution.current?.digest && despite == Status.READY
         }
 
         /** Returns only when the storage has shown the record. Until then nobody may be told that a device is removed. */
