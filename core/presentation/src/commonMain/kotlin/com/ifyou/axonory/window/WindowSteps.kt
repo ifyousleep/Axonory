@@ -20,6 +20,8 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
     internal val guests = mutableListOf<() -> Unit>()
     internal val stayed = mutableListOf<() -> Unit>()
     internal val indexed = mutableListOf<() -> Unit>()
+    internal val moved = mutableListOf<(Place?) -> Unit>()
+    internal val backHandlers = mutableListOf<() -> Boolean>()
     val commands = WindowCommands(this)
     val note = OpenNote(this)
     val page = NotePage(this)
@@ -114,10 +116,25 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
         return { indexed -= listener }
     }
 
+    fun whenMoved(listener: (Place?) -> Unit): () -> Unit {
+        moved += listener
+        return { moved -= listener }
+    }
+
+    fun whenBack(handler: () -> Boolean): () -> Unit {
+        backHandlers += handler
+        return { backHandlers -= handler }
+    }
+
     /** The writer may outlive the window and must not read for it any more. */
     override fun dispose() = desk.whenIdle(null)
 
-    fun see(seen: Seen) = dispatch(seen)
+    fun see(seen: Seen) {
+        val before = state.place
+        dispatch(seen)
+        val after = state.place
+        if (after != before) moved.toList().forEach { it(after) }
+    }
     fun tell(label: WindowLabel) = publish(label)
     fun focus(column: Column?) = see(Seen.Wanted(column))
     fun quiet() = see(Seen.Quiet)
@@ -135,7 +152,15 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
     /** The file that a card was opened from was shown with its header. */
     private var header = false
 
-    private fun readAndShow(reader: Reader, next: Place, here: Place?, open: Document?, returns: Boolean, shown: (Screen) -> Unit) {
+    private fun readAndShow(
+        reader: Reader,
+        next: Place,
+        here: Place?,
+        open: Document?,
+        returns: Boolean,
+        failed: () -> Unit,
+        shown: (Screen) -> Unit,
+    ) {
         // Entering a list shows it at once and then looks for edits from outside. Moving inside it does not.
         val still = next.route is Route.Folder || (state.columns && here?.route == next.route)
         val look = if (still) Look.NONE else Look.GLANCE
@@ -151,13 +176,16 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
             val saved = leaving.save()
             reader.read(leaving.follow(next), if (saved) Look.GLANCE else look, whole = whole, leaving = alone, known = known)
         }, {
-            if (this.services === services) leaving.stay()
+            if (this.services === services) {
+                leaving.stay()
+                failed()
+            }
         }) { screen ->
             if (this.services === services) shown(screen)
         }
     }
 
-    fun go(place: Place, focus: Column? = null, revealed: String? = null, then: () -> Unit = {}) = desk.next {
+    fun go(place: Place, focus: Column? = null, revealed: String? = null, failed: () -> Unit = {}, then: () -> Unit = {}) = desk.next {
         val here = state.place
         // With columns the row of the list may be chosen again. That is no other way to it.
         val next = place.whole.let { if (state.columns && it.from == null && it == here?.copy(from = null)) here else it }
@@ -180,7 +208,7 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
             desk.message = ""
             return@next shown(Screen(next))
         }
-        readAndShow(reader, next, here, open, returns, ::shown)
+        readAndShow(reader, next, here, open, returns, failed, ::shown)
     }
 
     /** The lists behind a row are still there when nothing was open above them, and so are both lists of a project.
@@ -221,7 +249,9 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
     }
 
     private fun back() {
-        if (!desk.busy) state.place?.back(state.working)?.let { go(it) }
+        if (desk.busy) return
+        if (backHandlers.toList().any { it() }) return
+        state.place?.back(state.working)?.let { go(it) }
     }
 
     private fun open(path: String) {

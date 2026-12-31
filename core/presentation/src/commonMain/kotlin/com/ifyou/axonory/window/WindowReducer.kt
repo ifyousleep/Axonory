@@ -119,20 +119,29 @@ private fun Route.isTransientList(): Boolean = when (this) {
 }
 
 /** Folder and editor steps can supply a fresh Place. Keep the entry list for this visit only. */
-private fun WindowState.entry(route: Route): Place? {
-    val here = place?.route
+private fun WindowState.entry(destination: Place): Place? {
+    val here = place ?: return null
     return when {
-        route !is Route.Folder -> null
-        here is Route.Folder -> place.from
-        here == Route.Projects -> place
-        !working -> null
-        here == Route.Inbox && place.pick == null -> place
+        destination.route is Route.Folder -> when {
+            here.route is Route.Folder -> here.from
+            here.route == Route.Projects -> here
+            !working -> null
+            here.route == Route.Inbox && here.pick == null -> here
+            else -> null
+        }
+
+        destination.pick == null && destination.project != null && destination.project == here.project && here.pick == null ->
+            here.from
+
+        destination.pick != null && destination.project != null && destination.project == here.project &&
+            here.pick == null && here.from != null -> here
+
         else -> null
     }
 }
 
 private fun WindowState.placed(destination: Place): WindowState {
-    val to = if (columns || destination.from != null) destination else destination.copy(from = entry(destination.route))
+    val to = if (columns || destination.from != null) destination else destination.copy(from = entry(destination))
     return copy(
         place = to,
         chosen = to,

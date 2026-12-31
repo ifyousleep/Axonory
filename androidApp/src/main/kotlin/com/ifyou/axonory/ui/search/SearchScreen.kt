@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -46,6 +47,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -104,16 +106,16 @@ internal class SearchActions(
 @Composable
 internal fun SearchScreen(editor: Editor) {
     val search = editor.search
-    val actions = remember(search) {
+    val actions = remember(editor, search) {
         SearchActions(
-            close = search::close,
-            type = search::type,
-            kind = search::kind,
-            project = search::project,
-            openOnly = search::openOnly,
-            sort = search::sort,
-            clear = search::clear,
-            select = search::select,
+            close = { if (!editor.busy && search.open) search.close() },
+            type = { if (search.open) search.type(it) },
+            kind = { if (search.open) search.kind(it) },
+            project = { if (search.open) search.project(it) },
+            openOnly = { if (search.open) search.openOnly(it) },
+            sort = { if (search.open) search.sort(it) },
+            clear = { if (search.open) search.clear() },
+            select = { if (search.open) search.select(it) },
         )
     }
     SearchPage(search.state, search.notice, !LocalVisualBusy.current, actions)
@@ -123,10 +125,16 @@ internal fun SearchScreen(editor: Editor) {
 @Composable
 internal fun SearchPage(state: SearchState, notice: String?, enabled: Boolean, actions: SearchActions) {
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        try {
-            focus.requestFocus()
-        } catch (_: IllegalStateException) {
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    var autoFocused by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(state.open) {
+        if (state.open && !autoFocused) {
+            autoFocused = true
+            try {
+                focus.requestFocus()
+            } catch (_: IllegalStateException) {
+            }
         }
     }
     Column(Modifier.fillMaxSize()) {
@@ -182,7 +190,11 @@ internal fun SearchPage(state: SearchState, notice: String?, enabled: Boolean, a
                     BlockRow(
                         index = index,
                         count = hits.size,
-                        onClick = { actions.select(hit) },
+                        onClick = {
+                            focusManager.clearFocus()
+                            keyboard?.hide()
+                            actions.select(hit)
+                        },
                         enabled = enabled,
                     ) {
                         SearchHitContent(hit)

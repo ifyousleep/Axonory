@@ -92,4 +92,28 @@ class VaultRouterTest {
         assertTrue(router.effectiveHub("v1", revealed, hasStorage = true, working = true))
         assertFalse(router.effectiveHub("v1", revealed, hasStorage = true, working = false))
     }
+
+    @Test fun searchBehindKeepsHubAndClearsPagesAndSaverRoundTripsOrigin() {
+        val router = VaultRouter("v1", hub = true, pages = listOf(VaultPage.SETTINGS))
+        val origin = listOf(ScreenKey.Home, ScreenKey.Files(""))
+        router.recordSearchOrigin(3, origin)
+        val card = Place(Route.Project("Forest"), Pick.Card("task-1"))
+        assertTrue(router.effectiveHub("v1", card, hasStorage = true, working = true, searchBehind = true))
+        assertEquals(
+            emptyList<VaultPage>(),
+            router.effectivePages("v1", card, hasStorage = true, working = true, noteOpen = false, searchBehind = true),
+        )
+        router.sync("v1", card, hasStorage = true, working = true, noteOpen = false, searchOpen = false, searchBehind = true)
+        assertEquals(origin, router.searchOrigin(3))
+
+        val saved = with(VaultRouter.Saver) { SaverScope { true }.save(router) }
+        val restored = VaultRouter.Saver.restore(saved!!)!!
+        assertTrue(restored.effectiveHub("v1", card, hasStorage = true, working = true, searchBehind = true))
+        assertEquals(origin, restored.searchOrigin(3))
+        assertEquals(listOf(ScreenKey.Home), restored.searchOrigin(99))
+
+        restored.sync("v1", card, hasStorage = true, working = true, noteOpen = false, searchOpen = false, searchBehind = false)
+        assertEquals(listOf(ScreenKey.Home), restored.searchOrigin(3))
+        assertFalse(restored.effectiveHub("v1", card, hasStorage = true, working = true, searchBehind = false))
+    }
 }

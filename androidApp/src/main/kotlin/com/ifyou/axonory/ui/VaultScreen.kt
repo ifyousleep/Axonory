@@ -112,6 +112,7 @@ internal fun buildBackStack(
     val origin = returnFrom?.takeIf { trail.isEmpty() && usesOriginBack && active.canReturnToOrigin() }
     if (origin != null) {
         addReturnLayer(origin, active)
+        addOriginOverlayLayers(projectOpen, projectName, active, taskCard, openNote)
     } else if (active !is ScreenKey.Project) {
         if (sourceFile != null) {
             add(sourceFile)
@@ -131,8 +132,59 @@ internal fun buildBackStack(
     add(active)
 }
 
-private fun ScreenKey.canReturnToOrigin() =
-    this is ScreenKey.TaskCard || this is ScreenKey.Project || this is ScreenKey.NoteEditor || this is ScreenKey.Review
+internal fun buildSearchResultStack(
+    originStack: List<ScreenKey>,
+    searchKey: ScreenKey.Search,
+    openedProject: Boolean,
+    projectName: String?,
+    active: ScreenKey,
+    taskCard: ScreenKey.TaskCard? = null,
+    sourceFile: ScreenKey.NoteEditor? = null,
+    trail: List<ScreenKey> = emptyList(),
+    reviewEntryId: String? = null,
+    openNote: ScreenKey.NoteEditor? = null,
+): List<ScreenKey> = buildList {
+    addAll(originStack.filterNot { it is ScreenKey.Tool || it is ScreenKey.Search })
+    add(searchKey)
+    if (active == searchKey) return@buildList
+    if (active !is ScreenKey.Project) {
+        if (sourceFile != null) {
+            add(sourceFile)
+        } else if (openedProject) {
+            add(ScreenKey.Project(projectName, searchKey.sessionId))
+        }
+        addAll(trail)
+        if (taskCard != null && active !is ScreenKey.TaskCard) add(taskCard)
+    }
+    if (reviewEntryId != null && active !is ScreenKey.Review) {
+        add(ScreenKey.Review(reviewEntryId, searchKey.sessionId))
+    }
+    if (openNote != null && active !is ScreenKey.NoteEditor) {
+        add(openNote)
+    }
+    add(active)
+}
+
+private fun ScreenKey.canReturnToOrigin() = this != ScreenKey.Home && this !is ScreenKey.Files
+
+private fun MutableList<ScreenKey>.addOriginOverlayLayers(
+    projectOpen: Boolean,
+    projectName: String?,
+    active: ScreenKey,
+    taskCard: ScreenKey.TaskCard?,
+    openNote: ScreenKey.NoteEditor?,
+) {
+    val isLeaf = active is ScreenKey.Project || active is ScreenKey.TaskCard ||
+        active is ScreenKey.NoteEditor || active is ScreenKey.Review
+    val showsProject = projectOpen && taskCard == null && openNote == null
+    if (showsProject && !isLeaf) {
+        val currentProject = ScreenKey.Project(projectName)
+        if (lastOrNull() != currentProject) add(currentProject)
+    }
+    if (taskCard != null && active !is ScreenKey.TaskCard && lastOrNull() != taskCard) {
+        add(taskCard)
+    }
+}
 
 private fun MutableList<ScreenKey>.addReturnLayer(returnFrom: Place, active: ScreenKey) {
     val originProject = returnFrom.project
@@ -140,16 +192,24 @@ private fun MutableList<ScreenKey>.addReturnLayer(returnFrom: Place, active: Scr
     when {
         returnFrom.route is Route.Folder -> Unit
 
-        originProject != null && active !is ScreenKey.Project -> {
-            add(ScreenKey.Project(originProject))
-            if (originCard != null && !returnFrom.opensText && active !is ScreenKey.TaskCard) {
-                add(ScreenKey.TaskCard(originProject, originCard))
+        originProject != null -> {
+            val projectKey = ScreenKey.Project(originProject)
+            if (projectKey != active) add(projectKey)
+            if (originCard != null && !returnFrom.opensText) {
+                val cardKey = ScreenKey.TaskCard(originProject, originCard)
+                if (cardKey != active) add(cardKey)
             }
         }
 
-        returnFrom.route == Route.Loose && active !is ScreenKey.Project -> add(ScreenKey.Project(null))
+        returnFrom.route == Route.Loose -> {
+            val looseKey = ScreenKey.Project(null)
+            if (looseKey != active) add(looseKey)
+        }
 
-        returnFrom.route == Route.Inbox && originCard != null && active !is ScreenKey.Review -> add(ScreenKey.Review(originCard))
+        returnFrom.route == Route.Inbox && originCard != null -> {
+            val reviewKey = ScreenKey.Review(originCard)
+            if (reviewKey != active) add(reviewKey)
+        }
     }
 }
 private fun FormKind.keyName() = when (this) {
@@ -162,14 +222,20 @@ private fun FormKind.keyName() = when (this) {
 private const val PAGE_LEAVES_MS = 250
 
 /** Null when the place is no card of a task. */
-private fun Place.key(depth: Int) = project?.takeIf { !opensText }?.let { name -> card?.let { ScreenKey.TaskCard(name, it, depth) } }
+private fun Place.key(depth: Int, searchSession: Int = 0) =
+    project?.takeIf { !opensText }?.let { name -> card?.let { ScreenKey.TaskCard(name, it, depth, searchSession) } }
 
 /** The keys of the [trail]. A note gets the session that it will have when the way back opens it again,
  * so that the page below is the same one that comes back. */
-internal fun trailKeys(trail: List<Place>, opened: Int, path: (id: String) -> String?): List<Pair<ScreenKey, Place>> {
+internal fun trailKeys(
+    trail: List<Place>,
+    opened: Int,
+    searchSession: Int = 0,
+    path: (id: String) -> String?,
+): List<Pair<ScreenKey, Place>> {
     var session = opened
     return trail.withIndex().reversed().mapNotNull { (depth, place) ->
-        val key = place.key(depth)
+        val key = place.key(depth, searchSession)
             ?: ((place.pick as? Pick.Note)?.path ?: place.card?.let(path))?.let { ScreenKey.NoteEditor(it, ++session) }
         key?.let { it to place }
     }.reversed()
@@ -320,20 +386,27 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
             val root = trail.firstOrNull() ?: place
             val board = editor.session.board
             val opened = editor.notes.opened
-            val under = remember(trail, opened, board) { trailKeys(trail, opened) { board?.note(it)?.path } }
+            val searchOpen = editor.search.open
+            val searchBehind = editor.search.behind
+            val searchOpened = editor.search.opened
+            val searchSession = editor.search.sessionId
+            val keySession = if (searchBehind) searchSession else 0
+            val openedProject = searchOpened != null && searchOpened.pick == null && searchOpened.project != null
+            val searchKey = ScreenKey.Search(searchSession)
+            val under = remember(trail, opened, board, keySession) { trailKeys(trail, opened, keySession) { board?.note(it)?.path } }
             val cards = under.map { it.first }
-            val taskCard = place?.key(trail.size)
-            val folderPanes = tall && wide && place?.route is Route.Folder && trail.isEmpty()
+            val taskCard = place?.key(trail.size, keySession)
+            val folderPanes = tall && wide && place?.route is Route.Folder && trail.isEmpty() && !searchBehind
             val hasStorage = editor.session.storage != null
             val working = editor.session.own != null
             val noteOpen = doc != null
             val projectOpen = root?.project != null || root?.route == Route.Loose
             val projectName = root?.project
             val name = newVaultState.value
-            val hub = router.effectiveHub(vault, place, hasStorage, working)
-            val shownPages = router.effectivePages(vault, place, hasStorage, working, noteOpen)
-            LaunchedEffect(vault, place, hasStorage, working, noteOpen) {
-                router.sync(vault, place, hasStorage, working, noteOpen)
+            val hub = router.effectiveHub(vault, place, hasStorage, working, searchBehind)
+            val shownPages = router.effectivePages(vault, place, hasStorage, working, noteOpen, searchBehind)
+            LaunchedEffect(vault, place, hasStorage, working, noteOpen, searchOpen, searchBehind) {
+                router.sync(vault, place, hasStorage, working, noteOpen, searchOpen, searchBehind)
             }
             val tools = remember(shownPages) { shownPages.map(ScreenKey::Tool) }
             val folders = remember(place, working) { if (working) place?.folders.orEmpty().map(ScreenKey::Files) else emptyList() }
@@ -342,15 +415,15 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
             val active: ScreenKey = when {
                 name != null -> ScreenKey.NewVault
                 editor.vaults.dialog != 0 -> ScreenKey.Backup
-                editor.search.open -> ScreenKey.Search
+                searchOpen -> searchKey
                 thought != null -> ScreenKey.Capture
                 form != null -> ScreenKey.Form(form.kind.keyName())
                 tools.isNotEmpty() -> tools.last()
                 place?.route == Route.Trash -> ScreenKey.Trash
                 openNote != null -> openNote
-                entry != null -> ScreenKey.Review(entry)
+                entry != null -> ScreenKey.Review(entry, keySession)
                 taskCard != null -> taskCard
-                place?.project != null || place?.route == Route.Loose -> ScreenKey.Project(place.project)
+                place?.project != null || place?.route == Route.Loose -> ScreenKey.Project(place.project, keySession)
                 place?.route is Route.Folder && working -> folders.last()
                 else -> ScreenKey.Home
             }
@@ -365,9 +438,34 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
                 null
             }
             val usesOriginBack = origin != null && sourceFile == null && place?.route !is Route.Folder
-            val layers = listOf(taskCard, active, sourceFile, cards, openNote, tools, folders)
-            val rawBackStack =
-                remember(projectOpen, projectName, layers, entry, origin, usesOriginBack) {
+            val searchOrigin = if (searchBehind && !searchOpen) router.searchOrigin(searchSession) else emptyList()
+            val layers = listOf(taskCard, active, sourceFile, cards, openNote, tools, folders, searchOrigin)
+            val rawBackStack = remember(
+                projectOpen,
+                projectName,
+                layers,
+                entry,
+                origin,
+                usesOriginBack,
+                searchBehind,
+                searchOpen,
+                searchKey,
+                openedProject,
+            ) {
+                if (searchBehind && !searchOpen) {
+                    buildSearchResultStack(
+                        searchOrigin,
+                        searchKey,
+                        openedProject,
+                        projectName,
+                        active,
+                        taskCard,
+                        sourceFile,
+                        cards,
+                        reviewEntryId = entry,
+                        openNote = openNote,
+                    )
+                } else {
                     buildBackStack(
                         projectOpen,
                         projectName,
@@ -383,15 +481,24 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
                         folders = folders,
                     )
                 }
+            }
             var pendingPopFrom by remember { mutableStateOf<List<ScreenKey>?>(null) }
             val optimisticPop = pendingPopFrom != null && pendingPopFrom == rawBackStack && editor.busy
             SideEffect {
                 if (pendingPopFrom != null && !optimisticPop) pendingPopFrom = null
+                if (searchOpen && active == searchKey) {
+                    router.recordSearchOrigin(searchSession, rawBackStack.dropLast(1))
+                }
             }
             val backStack = remember(rawBackStack, optimisticPop) {
                 if (optimisticPop) rawBackStack.dropLast(1) else rawBackStack
             }
-            val paired = folderPanes || (tall && wide && trail.isEmpty() && (entry != null || (taskCard != null && sourceFile == null)))
+            val paired = folderPanes || (
+                tall && wide && trail.isEmpty() && (
+                    (entry != null && !searchBehind) ||
+                        (taskCard != null && sourceFile == null && (!searchBehind || openedProject))
+                    )
+                )
             val twoPaneStrategy = rememberTwoPaneSceneStrategy<ScreenKey>(enabled = paired)
             val saveableDecorator = rememberSaveableStateHolderNavEntryDecorator<ScreenKey>()
             val entryDecorators = remember(saveableDecorator) { listOf(saveableDecorator, opaquePage()) }
@@ -503,13 +610,16 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
 
                         is ScreenKey.Tool -> closePage()
 
-                        ScreenKey.Search -> editor.search.close()
+                        is ScreenKey.Search -> if (!editor.busy) editor.search.close()
 
                         ScreenKey.Capture -> if (!editor.busy) editor.inbox.drop()
 
                         is ScreenKey.Form -> if (!editor.busy) editor.forms.close()
 
-                        is ScreenKey.Review -> if (!editor.busy) editor.inbox.leave(top.entryId)
+                        is ScreenKey.Review -> if (!editor.busy) {
+                            pendingPopFrom = rawBackStack
+                            editor.inbox.leave(top.entryId)
+                        }
 
                         else -> if (!editor.busy) {
                             pendingPopFrom = rawBackStack

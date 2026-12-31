@@ -112,7 +112,7 @@ class TwoPaneSceneTest {
         val card = Place(Route.Project("Forest"), Pick.Card("t1"))
         val second = Place(Route.Loose, Pick.Card("n1"), source = true)
         val names = mapOf("n1" to "Б.md")
-        fun keys(trail: List<Place>, opened: Int) = trailKeys(trail, opened, names::get).map { it.first }
+        fun keys(trail: List<Place>, opened: Int) = trailKeys(trail, opened, path = names::get).map { it.first }
         val top = ScreenKey.NoteEditor("В.md", 5)
         val full = buildBackStack(false, null, top, openNote = top, trail = keys(listOf(first, card, second), 5))
         assertEquals(
@@ -170,6 +170,43 @@ class TwoPaneSceneTest {
                 active = form,
                 openNote = note,
             ),
+        )
+    }
+
+    @Test fun backStackPreservesOriginProjectUnderDifferentProjectAndOverlays() {
+        val origin = Place(Route.Project("Garden"))
+        assertEquals(
+            listOf(ScreenKey.Home, ScreenKey.Project("Garden"), ScreenKey.Project("Forest")),
+            buildBackStack(
+                projectOpen = true,
+                projectName = "Forest",
+                active = ScreenKey.Project("Forest"),
+                returnFrom = origin,
+            ),
+        )
+        assertEquals(
+            listOf(ScreenKey.Home, ScreenKey.Project("Garden"), ScreenKey.Project("Forest"), ScreenKey.Search(1)),
+            buildBackStack(
+                projectOpen = true,
+                projectName = "Forest",
+                active = ScreenKey.Search(1),
+                returnFrom = origin,
+            ),
+        )
+    }
+
+    @Test fun searchResultStackKeepsSearchAndDropsToolPages() {
+        val search = ScreenKey.Search(2)
+        val origin = listOf(ScreenKey.Home, ScreenKey.Project("Garden"), ScreenKey.Tool(com.ifyou.axonory.ui.vault.VaultPage.SETTINGS))
+        val opened = ScreenKey.Project("Forest", 2)
+        assertEquals(
+            listOf(ScreenKey.Home, ScreenKey.Project("Garden"), search, opened),
+            buildSearchResultStack(origin, search, openedProject = true, projectName = "Forest", active = opened),
+        )
+        val card = ScreenKey.TaskCard("Forest", "t1", searchSession = 2)
+        assertEquals(
+            listOf(ScreenKey.Home, ScreenKey.Project("Garden"), search, opened, card),
+            buildSearchResultStack(origin, search, openedProject = true, projectName = "Forest", active = card, taskCard = card),
         )
     }
 }

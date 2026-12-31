@@ -41,6 +41,7 @@ public data class SearchState(
     val contextProject: String? = null,
     val working: Boolean = true,
     val answered: SearchQuery? = null,
+    val opened: Place? = null,
 ) {
     public val hasFilters: Boolean get() = filter.active || sort != SearchSort.RELEVANCE
     internal val asked: SearchQuery get() = SearchQuery(query, filter, sort)
@@ -72,6 +73,7 @@ public sealed interface SearchLabel {
 internal sealed interface SearchMessage {
     data class Opened(val projects: List<String>, val contextProject: String?, val working: Boolean) : SearchMessage
     data object Closed : SearchMessage
+    data class Behind(val place: Place) : SearchMessage
     data class Query(val text: String) : SearchMessage
     data class Filtered(val filter: SearchFilter) : SearchMessage
     data class Sorted(val sort: SearchSort) : SearchMessage
@@ -89,12 +91,15 @@ public class SearchStore(window: WindowStore) :
 private fun SearchState.reduce(message: SearchMessage): SearchState = when (message) {
     is SearchMessage.Opened -> copy(
         open = true,
+        opened = null,
         projects = message.projects,
         contextProject = message.contextProject,
         working = message.working,
     )
 
-    SearchMessage.Closed -> copy(open = false, loading = false)
+    SearchMessage.Closed -> copy(open = false, opened = null, loading = false)
+
+    is SearchMessage.Behind -> copy(open = false, opened = message.place, loading = false)
 
     is SearchMessage.Query -> copy(query = message.text)
 
@@ -126,21 +131,35 @@ private class SearchSteps(window: com.ifyou.axonory.window.WindowSteps) :
 
     @Volatile private var generation = 0
     private val recent = mutableListOf<String>()
+    private var visit: SearchVisit? = null
+    private var returning = false
 
     /** What to open once the current query is answered. Any other intent takes it back. */
     private var awaited: ((List<SearchHit>) -> SearchHit?)? = null
     private val unindexed = window.whenIndexed {
         if (state.open && state.partial) runSearch()
     }
+    private val unmoved = window.whenMoved { place ->
+        val active = visit
+        if (!returning && active != null && !active.contains(place)) {
+            visit = null
+            dispatch(SearchMessage.Closed)
+        }
+    }
+    private val unback = window.whenBack { returnToSearch() }
 
     override fun dispose() {
         unindexed()
+        unmoved()
+        unback()
         super.dispose()
     }
 
     override fun forget() {
         generation++
         awaited = null
+        visit = null
+        returning = false
         recent.clear()
         dispatch(SearchMessage.Reset)
     }
@@ -152,6 +171,8 @@ private class SearchSteps(window: com.ifyou.axonory.window.WindowSteps) :
 
             SearchIntent.Close -> {
                 generation++
+                visit = null
+                returning = false
                 dispatch(SearchMessage.Closed)
             }
 
@@ -196,12 +217,39 @@ private class SearchSteps(window: com.ifyou.axonory.window.WindowSteps) :
 
     private fun open() {
         val services = window.services ?: return
+        visit = null
+        returning = false
+        reopen(services)
+    }
+
+    private fun reopen(services: Services) {
         val now = window.now
         val working = services.scenarios != null
         val context = now.place?.project ?: now.recent
         val projects = now.board?.projects.orEmpty()
         dispatch(SearchMessage.Opened(projects, context, working))
         runSearch()
+    }
+
+    private fun returnToSearch(): Boolean {
+        val active = visit ?: return false
+        val here = window.now.place ?: return false
+        if (!active.atRoot(here)) return false
+        val services = window.services ?: return false
+        val origin = active.origin
+        if (origin == null) {
+            visit = null
+            reopen(services)
+            return true
+        }
+        returning = true
+        window.go(origin, failed = { returning = false }) {
+            returning = false
+            if (window.services !== services) return@go
+            visit = null
+            reopen(services)
+        }
+        return true
     }
 
     private fun runSearch() {
@@ -257,6 +305,11 @@ private class SearchSteps(window: com.ifyou.axonory.window.WindowSteps) :
         val ticket = ++generation
         window.desk.run(Attempt.OPEN_NOTE, {
             verifyHit(services, hit, query, recentSnapshot, context)
+        }, {
+            if (window.services === services && ticket == generation) {
+                visit = null
+                dispatch(SearchMessage.Closed)
+            }
         }) { result ->
             if (window.services !== services || ticket != generation) return@run
             when (result) {
@@ -267,21 +320,48 @@ private class SearchSteps(window: com.ifyou.axonory.window.WindowSteps) :
                     publish(SearchLabel.Stale(hit.path))
                 }
 
-                is VerifyOutcome.Found -> {
-                    val targetId = result.note?.version?.noteId ?: result.demoPath
-                    if (targetId != null) remember(targetId)
-                    val destination = if (result.note != null) {
-                        destinationFor(result.note, window.now, origin, columns)
-                    } else {
-                        val path = checkNotNull(result.demoPath)
-                        val raw = Place(Route.Folder(Paths.parent(path)), Pick.Note(path))
-                        raw.copy(from = returnFrom(origin, raw, columns))
-                    }
-                    dispatch(SearchMessage.Closed)
-                    publish(SearchLabel.Opened)
-                    window.go(destination, focus = if (destination.pick != null) Column.DETAIL else Column.LIST)
-                }
+                is VerifyOutcome.Found -> navigateToFound(services, ticket, origin, columns, result)
             }
+        }
+    }
+
+    private fun navigateToFound(services: Services, ticket: Int, origin: Place?, columns: Boolean, result: VerifyOutcome.Found) {
+        val targetId = result.note?.version?.noteId ?: result.demoPath
+        if (targetId != null) remember(targetId)
+        val raw = if (result.note != null) {
+            rawDestinationFor(result.note, window.now)
+        } else {
+            val path = checkNotNull(result.demoPath)
+            Place(Route.Folder(Paths.parent(path)), Pick.Note(path))
+        }
+        val sameItem = origin != null && origin.route == raw.route && origin.pick == raw.pick
+        if (!columns && sameItem) {
+            visit = null
+            dispatch(SearchMessage.Closed)
+            publish(SearchLabel.Opened)
+            return
+        }
+        val destination = raw.copy(from = returnFrom(origin, raw, columns))
+        window.go(
+            destination,
+            focus = if (destination.pick != null) Column.DETAIL else Column.LIST,
+            failed = {
+                if (window.services === services && ticket == generation) {
+                    visit = null
+                    dispatch(SearchMessage.Closed)
+                }
+            },
+        ) {
+            if (window.services !== services || ticket != generation) return@go
+            val landed = window.now.place
+            if (!columns && landed != null && landed != origin) {
+                visit = SearchVisit(origin, landed)
+                dispatch(SearchMessage.Behind(landed))
+            } else {
+                visit = null
+                dispatch(SearchMessage.Closed)
+            }
+            publish(SearchLabel.Opened)
         }
     }
 
@@ -333,10 +413,39 @@ private class SearchSteps(window: com.ifyou.axonory.window.WindowSteps) :
     }
 }
 
-private fun destinationFor(note: KnowledgeNote, state: WindowState, origin: Place?, columns: Boolean): Place {
+private class SearchVisit(val origin: Place?, val entry: Place) {
+    fun atRoot(here: Place): Boolean {
+        val editingCardSource = here.source && !here.opensText
+        if (editingCardSource || here.linked != null || here.route == Route.Trash) return false
+        return when {
+            entry.pick == null -> here.pick == null && here.project != null && here.project == entry.project
+            entry.route is Route.Folder -> here.route is Route.Folder && here.pick is Pick.Note
+            entry.route == Route.Inbox -> here.route == Route.Inbox && here.card != null
+            entry.opensText -> here.opensText && here.card == entry.card
+            entry.route is Route.Project -> here.route is Route.Project && here.card == entry.card
+            else -> here == entry
+        }
+    }
+
+    fun contains(place: Place?): Boolean {
+        val current = place ?: return false
+        return when {
+            atRoot(current) -> true
+            current.source && !current.opensText && atRoot(current.copy(source = false)) -> true
+            current.linked != null -> contains(current.linked)
+            current.route == Route.Trash -> contains(current.from)
+            entry.pick == null && entry.project != null && current.project == entry.project -> true
+            else -> entry.isFolderNote() && current.from?.isFolderNote() == true
+        }
+    }
+}
+
+private fun Place.isFolderNote() = route is Route.Folder && pick is Pick.Note
+
+private fun rawDestinationFor(note: KnowledgeNote, state: WindowState): Place {
     val id = note.version.noteId
     val project = note.project
-    val raw = when {
+    return when {
         note.kind == NoteKind.PROJECT && project != null -> Place(state.home(project))
         note.isCard && project != null -> Place(Route.Project(project), Pick.Card(id))
         note.inboxPreview != null -> Place(Route.Inbox, Pick.Card(id))
@@ -344,7 +453,6 @@ private fun destinationFor(note: KnowledgeNote, state: WindowState, origin: Plac
         note.plain && project == null -> Place(Route.Loose, Pick.Card(id), source = true)
         else -> Place(Route.Folder(Paths.parent(note.path)), Pick.Note(note.path))
     }
-    return raw.copy(from = returnFrom(origin, raw, columns))
 }
 
 private fun returnFrom(origin: Place?, target: Place, columns: Boolean): Place? {

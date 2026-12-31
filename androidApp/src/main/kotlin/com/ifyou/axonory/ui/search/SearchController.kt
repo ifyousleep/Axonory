@@ -2,6 +2,7 @@ package com.ifyou.axonory.ui.search
 
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ifyou.axonory.search.SearchHit
@@ -14,6 +15,7 @@ import com.ifyou.axonory.search.SearchStore
 import com.ifyou.axonory.texts.searchStale
 import com.ifyou.axonory.ui.Session
 import com.ifyou.axonory.ui.StoreHolder
+import com.ifyou.axonory.window.Place
 
 /** Global vault search backed by the shared [SearchStore]. */
 @Stable
@@ -21,10 +23,15 @@ internal class SearchController(private val session: Session) {
     private val held = StoreHolder(SearchStore(session.window)) { handle(it) }
     val state: SearchState get() = held.state
     val open: Boolean get() = held.state.open
+    val behind: Boolean get() = held.state.opened != null
+    val opened: Place? get() = held.state.opened
+    var sessionId by mutableIntStateOf(0)
+        private set
     var notice by mutableStateOf<String?>(null)
         private set
 
     fun open() {
+        if (!open) sessionId++
         notice = null
         held.send(SearchIntent.Open)
     }
@@ -69,7 +76,7 @@ internal class SearchController(private val session: Session) {
     }
 
     fun select(hit: SearchHit) {
-        if (session.writer.busy) return
+        if (session.writer.busy || !open) return
         notice = null
         held.send(SearchIntent.Select(hit))
     }
