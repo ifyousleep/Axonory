@@ -1,5 +1,6 @@
 package com.ifyou.axonory.ui.search
 
+import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.material3.Surface
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.Density
 import com.ifyou.axonory.TestAppStrings
 import com.ifyou.axonory.designsystem.AxonoryTheme
@@ -321,5 +323,54 @@ class SearchScreenTest {
         rule.runOnIdle { editor.navigator.openFile() }
         settle()
         assertEquals("Forest/Plan.md", editor.notes.document?.id?.path)
+    }
+
+    @Test fun independentKeyboardSearchFromEditedCardReturnsThroughSearch() {
+        openExample()
+        rule.onNodeWithText("Projects").performClick()
+        settle()
+        rule.onNode(hasText("Forest") and hasClickAction()).performClick()
+        settle()
+        rule.onNode(hasText("Plant cedar") and hasClickAction()).performClick()
+        settle()
+        rule.onNodeWithContentDescription("Edit description").performClick()
+        settle()
+        val origin = editor.session.place
+        assertTrue(origin?.card != null)
+        val field = rule.onNode(hasContentDescription("Note text") and hasSetTextAction())
+        field.performClick()
+        field.performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.K) } }
+        settle()
+        assertTrue(editor.search.open)
+        rule.onNode(hasContentDescription("Search vault") and hasSetTextAction()).performTextInput("Garden")
+        settle()
+        rule.onNode(hasText("Garden") and hasClickAction() and !hasSetTextAction()).performClick()
+        settle()
+        assertEquals("Garden", editor.session.place?.project)
+        val searchField = rule.onNode(hasContentDescription("Search vault") and hasSetTextAction())
+        fun swipe() {
+            rule.runOnIdle {
+                back.dispatchOnBackStarted(BackEventCompat(0f, 300f, 0f, BackEventCompat.EDGE_LEFT))
+                back.dispatchOnBackProgressed(BackEventCompat(220f, 300f, 0.65f, BackEventCompat.EDGE_LEFT))
+            }
+            rule.waitForIdle()
+        }
+        searchField.assertDoesNotExist()
+        swipe()
+        searchField.assertIsDisplayed()
+        rule.runOnIdle { back.dispatchOnBackCancelled() }
+        settle()
+        assertFalse(editor.search.open)
+        assertEquals("Garden", editor.session.place?.project)
+        searchField.assertDoesNotExist()
+        swipe()
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertTrue(editor.search.open)
+        assertEquals("Garden", editor.search.state.query)
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        assertFalse(editor.search.open)
+        assertEquals(origin?.card, editor.session.place?.card)
     }
 }

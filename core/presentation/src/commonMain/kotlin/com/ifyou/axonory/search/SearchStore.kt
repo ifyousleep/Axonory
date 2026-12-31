@@ -416,7 +416,8 @@ private class SearchSteps(window: com.ifyou.axonory.window.WindowSteps) :
 private class SearchVisit(val origin: Place?, val entry: Place) {
     fun atRoot(here: Place): Boolean {
         val editingCardSource = here.source && !here.opensText
-        if (editingCardSource || here.linked != null || here.route == Route.Trash) return false
+        // The search origin may itself be a card. Its inherited link is not a new link followed from the result.
+        if (editingCardSource || here.linked != entry.linked || here.route == Route.Trash) return false
         return when {
             entry.pick == null -> here.pick == null && here.project != null && here.project == entry.project
             entry.route is Route.Folder -> here.route is Route.Folder && here.pick is Pick.Note

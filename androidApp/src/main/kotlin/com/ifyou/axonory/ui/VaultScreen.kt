@@ -316,7 +316,10 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
     val place = editor.session.place
     val vault = editor.session.storage?.key ?: editor.vaults.place.vault
     val lists = rememberVaultLists(vault, editor.session.board?.projects, place?.project)
-    val router = rememberSaveable(saver = VaultRouter.Saver) { VaultRouter() }
+    val router = rememberSaveable(saver = VaultRouter.Saver) {
+        val legacyHubVault = editor.vaults.legacyHubVault
+        VaultRouter(vault = legacyHubVault, hub = legacyHubVault != null)
+    }
     val vaultState = rememberUpdatedState(vault)
     val back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     var pressed by remember { mutableStateOf(false) }
@@ -381,14 +384,16 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
             val thought = editor.inbox.thought
             val form = editor.forms.form
             val entry = editor.inbox.entry
-            // What a link has opened lies on the card with the link, and all of them on the list of the first card.
-            val trail = remember(place) { place?.trail?.toList().orEmpty().reversed() }
-            val root = trail.firstOrNull() ?: place
-            val board = editor.session.board
-            val opened = editor.notes.opened
             val searchOpen = editor.search.open
             val searchBehind = editor.search.behind
             val searchOpened = editor.search.opened
+            // Search already owns the origin stack. Only links followed after the result belong above Search.
+            val trail = remember(place, searchOpened) {
+                place?.trail?.takeWhile { it != searchOpened?.linked }?.toList().orEmpty().reversed()
+            }
+            val root = trail.firstOrNull() ?: place
+            val board = editor.session.board
+            val opened = editor.notes.opened
             val searchSession = editor.search.sessionId
             val keySession = if (searchBehind) searchSession else 0
             val openedProject = searchOpened != null && searchOpened.pick == null && searchOpened.project != null
@@ -428,7 +433,7 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
                 else -> ScreenKey.Home
             }
             // Place.back returns directly to the file when its task card was opened from Files.
-            val origin = root?.from
+            val origin = root?.from?.takeUnless { searchBehind && it == searchOpened?.from }
             val rootCard = if (trail.isEmpty()) taskCard else cards.firstOrNull() as? ScreenKey.TaskCard
             val taskPath = editor.session.task?.path
             val sourceFile = if (rootCard != null && origin?.route is Route.Folder) {

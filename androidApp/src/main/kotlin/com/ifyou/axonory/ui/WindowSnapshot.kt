@@ -12,6 +12,11 @@ private val snapshotJson = Json { ignoreUnknownKeys = true }
 
 @Serializable
 private sealed interface RouteDto {
+    // Decode-only migration for snapshots written before the Android hub moved out of KMP.
+    @Serializable
+    @SerialName("vault")
+    data object LegacyVault : RouteDto
+
     @Serializable
     @SerialName("inbox")
     data object Inbox : RouteDto
@@ -76,6 +81,7 @@ private data class WindowSnapshotDto(
     val end: Int = 0,
     val anchor: Int = 0,
     val edited: Boolean = false,
+    val legacyHub: Boolean = false,
 )
 
 /** Restores the current window location after process death. Note text comes back from drafts, never from here. */
@@ -92,9 +98,10 @@ internal data class WindowSnapshot(
     val anchor: Int = 0,
     /** The open note was in the editor and not read as a page. */
     val edited: Boolean = false,
+    val legacyHub: Boolean = false,
 ) {
     fun bundle() = Bundle().apply {
-        val dto = WindowSnapshotDto(vault, place?.toDto(), folder, atNotes, whole, start, end, anchor, edited)
+        val dto = WindowSnapshotDto(vault, place?.toDto(), folder, atNotes, whole, start, end, anchor, edited, legacyHub)
         putString(KEY_JSON, snapshotJson.encodeToString(dto))
     }
 
@@ -105,8 +112,12 @@ internal data class WindowSnapshot(
         fun from(data: Bundle?): WindowSnapshot? {
             val raw = data?.getString(KEY_JSON) ?: return null
             val dto = runCatching { snapshotJson.decodeFromString<WindowSnapshotDto>(raw) }.getOrNull() ?: return null
-            val place = dto.place?.toPlace() ?: return null
-            return WindowSnapshot(dto.vault, place, dto.folder, dto.atNotes, dto.whole, dto.start, dto.end, dto.anchor, dto.edited)
+            val saved = dto.place ?: return null
+            val place = saved.toPlace() ?: Place(Route.Inbox)
+            val legacyHub = dto.legacyHub || generateSequence(saved) { it.from }.any { it.route == RouteDto.LegacyVault }
+            return WindowSnapshot(
+                dto.vault, place, dto.folder, dto.atNotes, dto.whole, dto.start, dto.end, dto.anchor, dto.edited, legacyHub,
+            )
         }
     }
 }
@@ -132,8 +143,9 @@ private fun Place.toDto(): PlaceDto = PlaceDto(
     page = page,
 )
 
-private fun PlaceDto.toPlace(): Place = Place(
-    route = when (val r = route) {
+private fun PlaceDto.toPlace(): Place? {
+    val mapped = when (val r = route) {
+        RouteDto.LegacyVault -> return from?.toPlace()
         RouteDto.Inbox -> Route.Inbox
         RouteDto.Problems -> Route.Problems
         RouteDto.Trash -> Route.Trash
@@ -142,13 +154,16 @@ private fun PlaceDto.toPlace(): Place = Place(
         is RouteDto.Notes -> Route.Notes(r.name)
         RouteDto.Loose -> Route.Loose
         is RouteDto.Folder -> Route.Folder(r.path)
-    },
-    pick = when (val p = pick) {
-        is PickDto.Card -> Pick.Card(p.id)
-        is PickDto.Note -> Pick.Note(p.path)
-        null -> null
-    },
-    source = source,
-    from = from?.toPlace(),
-    page = page,
-)
+    }
+    return Place(
+        route = mapped,
+        pick = when (val p = pick) {
+            is PickDto.Card -> Pick.Card(p.id)
+            is PickDto.Note -> Pick.Note(p.path)
+            null -> null
+        },
+        source = source,
+        from = from?.toPlace(),
+        page = page,
+    )
+}

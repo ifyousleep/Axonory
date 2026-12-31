@@ -28,6 +28,7 @@ public final class com/ifyou/axonory/knowledge/Issue : java/lang/Enum {
 }
 
 public final class com/ifyou/axonory/knowledge/KnowledgeIndex {
+	public final fun folderNotes (Ljava/util/Set;)Ljava/util/Map;
 	public final fun get (Ljava/lang/String;)Lcom/ifyou/axonory/knowledge/KnowledgeNote;
 	public final fun query (Lcom/ifyou/axonory/knowledge/NoteQuery;)Ljava/util/List;
 	public static synthetic fun query$default (Lcom/ifyou/axonory/knowledge/KnowledgeIndex;Lcom/ifyou/axonory/knowledge/NoteQuery;ILjava/lang/Object;)Ljava/util/List;

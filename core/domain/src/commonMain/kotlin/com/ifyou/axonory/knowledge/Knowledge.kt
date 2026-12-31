@@ -143,6 +143,11 @@ public class KnowledgeIndex internal constructor(internal val notes: Map<String,
             (filter.priority == null || it.priority == filter.priority)
     }.sortedWith(compareBy({ it.priority?.ordinal ?: Int.MAX_VALUE }, { it.path }))
 
+    /** Indexed notes in these folders only, without sorting the whole index. */
+    @HiddenFromObjC
+    public fun folderNotes(folders: Set<String>): Map<String, List<KnowledgeNote>> =
+        notes.values.filter { it.version.address.folder in folders }.groupBy { it.version.address.folder }
+
     /** The version alone does not tell: a note with a draft keeps it although its file has another text by now. */
     @HiddenFromObjC
     public fun same(other: KnowledgeIndex): Boolean = notes == other.notes

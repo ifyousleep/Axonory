@@ -184,6 +184,20 @@ internal class Checks(private val window: WindowSteps) {
         val reader = window.reader() ?: return
         val place = window.now.place ?: return
         if (window.desk.document != null) {
+            val cached = window.now.folders
+            if (cached.isNotEmpty() && board != null) {
+                val services = window.services
+                window.desk.aside(
+                    safely({
+                        val retained = reader.retained(cached, board)
+                        if (retained.size == cached.size) null else reader.listed(place, retained)
+                    }) { listed ->
+                        // A newer reading or navigation wins; never replace the editor or another vault's previews.
+                        if (listed == null || window.services !== services || window.now.place != place) return@safely
+                        if (window.now.folders === cached && !window.desk.busy) window.see(listed)
+                    },
+                )
+            }
             window.see(Seen.Settled(open = true))
             // Its links may lead elsewhere by now.
             return window.page.again()

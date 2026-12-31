@@ -78,6 +78,23 @@ internal class Reader(
 
     fun files(folder: String) = Listing(notes.list(folder).checked().items)
 
+    /** A cached preview may precede a change discovered by the board. Read just those folders again.
+     * Compare the whole note, not only its version (outside text can change while a draft keeps the version). */
+    fun retained(cached: Map<String, Listing>, board: Backlog?, drafts: Set<String>? = null): Map<String, Listing> {
+        if (cached.isEmpty() || board == null) return cached
+        val notes = board.folderNotes(cached.keys)
+        return cached.filter { (folder, listing) ->
+            val items = listing.items ?: return@filter false
+            val indexed = notes[folder].orEmpty().associateBy { it.version.noteId }
+            val listed = items.mapNotNull { it.note }.associateBy { it.version.noteId }
+            listed == indexed && (
+                drafts == null || items.all { item ->
+                    item.note?.let { item.hasDraft == (it.version.noteId in drafts) } ?: true
+                }
+                )
+        }
+    }
+
     /** The open folder and those below the place, read again unless already in [known]. */
     fun listed(place: Place, known: Map<String, Listing> = emptyMap()): Seen.Listed {
         val openPath = (place.route as? Route.Folder)?.path

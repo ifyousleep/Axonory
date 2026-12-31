@@ -151,6 +151,7 @@ internal class VaultController(
         private set
 
     // Stays the answer until a vault is open. The process may end again before that.
+    val legacyHubVault = start?.takeIf { it.legacyHub }?.vault
     private var start: WindowSnapshot? = start
 
     /** An example of notes in a new private vault. */
