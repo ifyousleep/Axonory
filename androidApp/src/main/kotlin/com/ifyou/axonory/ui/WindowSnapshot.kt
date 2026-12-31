@@ -43,6 +43,10 @@ private sealed interface RouteDto {
     @Serializable
     @SerialName("folder")
     data class Folder(val path: String) : RouteDto
+
+    @Serializable
+    @SerialName("vault")
+    data object Vault : RouteDto
 }
 
 @Serializable
@@ -121,6 +125,7 @@ private fun Place.toDto(): PlaceDto = PlaceDto(
         is Route.Notes -> RouteDto.Notes(r.name)
         Route.Loose -> RouteDto.Loose
         is Route.Folder -> RouteDto.Folder(r.path)
+        Route.Vault -> RouteDto.Vault
     },
     pick = when (val p = pick) {
         is Pick.Card -> PickDto.Card(p.id)
@@ -142,6 +147,7 @@ private fun PlaceDto.toPlace(): Place = Place(
         is RouteDto.Notes -> Route.Notes(r.name)
         RouteDto.Loose -> Route.Loose
         is RouteDto.Folder -> Route.Folder(r.path)
+        RouteDto.Vault -> Route.Vault
     },
     pick = when (val p = pick) {
         is PickDto.Card -> Pick.Card(p.id)

@@ -18,6 +18,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -63,13 +64,18 @@ internal class FolderState(
 
 /** What the list of files asks for. */
 @Immutable
-internal class FolderActions(val browse: (folder: String) -> Unit = {}, val open: (Item) -> Unit = {}, val sample: () -> Unit = {})
+internal class FolderActions(
+    val browse: (folder: String) -> Unit = {},
+    val open: (Item) -> Unit = {},
+    val sample: () -> Unit = {},
+    val create: () -> Unit = {},
+)
 
 /** A folder may be called like a part of the page, so its row has a key that no part has. */
 internal fun fileKey(name: String) = "/file/$name"
 
-/** The title and the folder come before the files. */
-internal const val BEFORE_FILES = 2
+/** The folder comes before the files. */
+internal const val BEFORE_FILES = 1
 
 internal fun LazyListScope.files(state: FolderState, enabled: Boolean, focus: FocusRequester, actions: FolderActions) {
     val folder = state.path
@@ -88,11 +94,12 @@ internal fun LazyListScope.files(state: FolderState, enabled: Boolean, focus: Fo
                 Text(stringResource(R.string.action_retry_read))
             }
 
-            rows.isEmpty() -> EmptyState(
-                R.drawable.folder,
-                stringResource(R.string.notes_empty_folder),
-                subtitle = if (state.working) stringResource(R.string.notes_empty_folder_add).trim() else null,
-            )
+            rows.isEmpty() -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                EmptyState(R.drawable.folder, stringResource(R.string.notes_empty_folder))
+                if (state.working) {
+                    FilledTonalButton(actions.create, enabled = enabled) { Text(stringResource(R.string.files_new)) }
+                }
+            }
         }
     }
     itemsIndexed(

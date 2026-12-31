@@ -22,11 +22,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,6 +66,7 @@ import com.ifyou.axonory.ui.inbox.PageInboxNotices
 import com.ifyou.axonory.ui.inbox.ReviewScreen
 import com.ifyou.axonory.ui.notes.Below
 import com.ifyou.axonory.ui.notes.FilePreview
+import com.ifyou.axonory.ui.notes.FilesScreen
 import com.ifyou.axonory.ui.notes.NoteScreen
 import com.ifyou.axonory.ui.notes.PagePreview
 import com.ifyou.axonory.ui.projects.ProjectQuestion
@@ -71,14 +75,19 @@ import com.ifyou.axonory.ui.projects.TaskCardScreen
 import com.ifyou.axonory.ui.search.SearchScreen
 import com.ifyou.axonory.ui.trash.RemovalDialog
 import com.ifyou.axonory.ui.trash.TrashScreen
-import com.ifyou.axonory.ui.vault.BackupDialog
+import com.ifyou.axonory.ui.vault.AboutVaultScreen
+import com.ifyou.axonory.ui.vault.BackupScreen
+import com.ifyou.axonory.ui.vault.CopiesScreen
 import com.ifyou.axonory.ui.vault.NewVaultScreen
+import com.ifyou.axonory.ui.vault.SettingsScreen
 import com.ifyou.axonory.ui.vault.VaultActions
 import com.ifyou.axonory.ui.vault.VaultHome
 import com.ifyou.axonory.ui.vault.VaultLossDialog
+import com.ifyou.axonory.ui.vault.VaultPage
 import com.ifyou.axonory.window.Pick
 import com.ifyou.axonory.window.Place
 import com.ifyou.axonory.window.Route
+import com.ifyou.axonory.window.folders
 import com.ifyou.axonory.window.trail
 
 internal fun buildBackStack(
@@ -93,9 +102,14 @@ internal fun buildBackStack(
     openNote: ScreenKey.NoteEditor? = null,
     returnFrom: Place? = null,
     usesOriginBack: Boolean = returnFrom != null && sourceFile == null,
+    /** The pages about the vault, the first one first. They cover the place, and whatever is written over them leads back to them. */
+    tools: List<ScreenKey.Tool> = emptyList(),
+    /** The open folder below everything else, and those above it. */
+    folders: List<ScreenKey.Files> = emptyList(),
 ): List<ScreenKey> = buildList {
     add(ScreenKey.Home)
     if (active == ScreenKey.Home) return@buildList
+    addAll(folders.filter { it != active })
     val origin = returnFrom?.takeIf { trail.isEmpty() && usesOriginBack && active.canReturnToOrigin() }
     if (origin != null) {
         addReturnLayer(origin, active)
@@ -114,6 +128,7 @@ internal fun buildBackStack(
     if (openNote != null && active !is ScreenKey.NoteEditor) {
         add(openNote)
     }
+    addAll(tools.filter { it != active })
     add(active)
 }
 
@@ -146,6 +161,36 @@ private fun FormKind.keyName() = when (this) {
 }
 
 private const val PAGE_LEAVES_MS = 250
+
+/** The pages about a vault that are open, the first one first. Another vault starts without them. */
+@Stable
+private class VaultPages(vault: String?, pages: List<VaultPage>) {
+    private var owner by mutableStateOf(vault)
+    private var open by mutableStateOf(pages)
+
+    fun of(vault: String?) = if (owner == vault) open else emptyList()
+
+    fun open(vault: String?, page: VaultPage) {
+        val below = of(vault)
+        owner = vault
+        open = if (page in below) below else below + page
+    }
+
+    fun close() {
+        open = open.dropLast(1)
+    }
+
+    fun clear() {
+        open = emptyList()
+    }
+
+    companion object {
+        val Saver = listSaver<VaultPages, String>(
+            save = { state -> listOf(state.owner.orEmpty()) + state.open.map { it.name } },
+            restore = { saved -> VaultPages(saved.first().ifEmpty { null }, saved.drop(1).map(VaultPage::valueOf)) },
+        )
+    }
+}
 
 /** Null when the place is no card of a task. */
 private fun Place.key(depth: Int) = project?.takeIf { !opensText }?.let { name -> card?.let { ScreenKey.TaskCard(name, it, depth) } }
@@ -196,7 +241,6 @@ private fun NoteOrPreview(editor: Editor, key: ScreenKey.NoteEditor, below: Plac
 @Composable
 internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = null) {
     val doc = editor.notes.document
-    BackupDialog(editor.vaults, editor.drafted.size, editor.inbox::syncInput)
     val canceledMessage = stringResource(R.string.selection_canceled)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) {
         if (it != null) editor.vaults.importFrom(it) else editor.showMessage(canceledMessage)
@@ -233,6 +277,8 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
     val place = editor.session.place
     val vault = editor.session.storage?.key ?: editor.vaults.place.vault
     val lists = rememberVaultLists(vault, editor.session.board?.projects, place?.project)
+    val pages = rememberSaveable(saver = VaultPages.Saver) { VaultPages(null, emptyList()) }
+    val vaultState = rememberUpdatedState(vault)
     val back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     var pressed by remember { mutableStateOf(false) }
     val windowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass
@@ -277,7 +323,7 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
                             editor.inbox.thought == null && editor.forms.form == null &&
                             editor.trash.state.removing == null && editor.drafts.state.discarding == null &&
                             editor.projects.asking == null && editor.vaults.loss == null &&
-                            newVaultState.value == null
+                            newVaultState.value == null && editor.vaults.dialog == 0
                         if (canSearch) {
                             editor.search.toggle()
                             return@onPreviewKeyEvent true
@@ -305,21 +351,31 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
             val cards = under.map { it.first }
             val taskCard = place?.key(trail.size)
             val folderPanes = tall && wide && place?.route is Route.Folder && trail.isEmpty()
+            val working = editor.session.own != null
             val projectOpen = root?.project != null || root?.route == Route.Loose
             val projectName = root?.project
             val name = newVaultState.value
+            // A result of the search leads away from the pages, and they do not come back with the tab.
+            val ground = place == null || place.route == Route.Vault || !working
+            LaunchedEffect(ground) { if (!ground) pages.clear() }
+            val shownPages = if (ground) pages.of(vault) else emptyList()
+            val tools = remember(shownPages) { shownPages.map(ScreenKey::Tool) }
+            val folders = remember(place, working) { if (working) place?.folders.orEmpty().map(ScreenKey::Files) else emptyList() }
             // The text of a card is edited in the card itself.
             val openNote = doc?.takeUnless { taskCard != null && place.source }?.let { ScreenKey.NoteEditor(it.id.path, opened) }
             val active: ScreenKey = when {
                 name != null -> ScreenKey.NewVault
+                editor.vaults.dialog != 0 -> ScreenKey.Backup
                 editor.search.open -> ScreenKey.Search
                 thought != null -> ScreenKey.Capture
                 form != null -> ScreenKey.Form(form.kind.keyName())
+                tools.isNotEmpty() -> tools.last()
                 place?.route == Route.Trash -> ScreenKey.Trash
                 openNote != null -> openNote
                 entry != null -> ScreenKey.Review(entry)
                 taskCard != null -> taskCard
                 place?.project != null || place?.route == Route.Loose -> ScreenKey.Project(place.project)
+                place?.route is Route.Folder && working -> folders.last()
                 else -> ScreenKey.Home
             }
             // Place.back returns directly to the file when its task card was opened from Files.
@@ -333,8 +389,9 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
                 null
             }
             val usesOriginBack = origin != null && sourceFile == null && place?.route !is Route.Folder
+            val layers = listOf(taskCard, active, sourceFile, cards, openNote, tools, folders)
             val rawBackStack =
-                remember(projectOpen, projectName, taskCard, active, sourceFile, cards, entry, openNote, origin, usesOriginBack) {
+                remember(projectOpen, projectName, layers, entry, origin, usesOriginBack) {
                     buildBackStack(
                         projectOpen,
                         projectName,
@@ -346,6 +403,8 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
                         openNote = openNote,
                         returnFrom = origin,
                         usesOriginBack = usesOriginBack,
+                        tools = tools,
+                        folders = folders,
                     )
                 }
             var pendingPopFrom by remember { mutableStateOf<List<ScreenKey>?>(null) }
@@ -365,10 +424,16 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
             val belowState = rememberUpdatedState(
                 remember(under, sourceFile, origin) { under.toMap() + listOfNotNull(origin?.let { sourceFile?.to(it) }) },
             )
+            // The entries outlive a change of the vault, so what they call may not be made anew for it.
+            val openPage: (VaultPage) -> Unit = remember(pages) { { pages.open(vaultState.value, it) } }
+            val closePage: () -> Unit = remember(pages) { pages::close }
             val entryProvider = remember(editor, lists, actions, appearance, newVaultState, copyingState, placePicker) {
                 entryProvider<ScreenKey> {
                     entry<ScreenKey.Home>(metadata = TwoPaneScene.listPane(PaneList.HOME)) {
-                        VaultHome(editor, lists, actions, appearance, beside = folderPanesState.value)
+                        VaultHome(editor, lists, actions, openPage, beside = folderPanesState.value && editor.session.own == null)
+                    }
+                    entry<ScreenKey.Files>(metadata = TwoPaneScene.listPane(PaneList.FILES)) { key ->
+                        FilesScreen(editor, key.path)
                     }
                     entry<ScreenKey.Project>(metadata = TwoPaneScene.listPane(PaneList.PROJECT)) { key ->
                         ProjectScreen(editor, lists, key.projectName)
@@ -379,7 +444,7 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
                     entry<ScreenKey.Review>(metadata = TwoPaneScene.detailPane(PaneList.HOME)) { key ->
                         ReviewScreen(editor, key.entryId)
                     }
-                    entry<ScreenKey.NoteEditor>(metadata = TwoPaneScene.detailPane(PaneList.HOME)) { key ->
+                    entry<ScreenKey.NoteEditor>(metadata = TwoPaneScene.detailPane(PaneList.HOME, PaneList.FILES)) { key ->
                         NoteOrPreview(
                             editor,
                             key,
@@ -387,6 +452,14 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
                             beside = folderPanesState.value,
                         )
                     }
+                    entry<ScreenKey.Tool> { key ->
+                        when (key.page) {
+                            VaultPage.COPIES -> CopiesScreen(editor, actions, closePage)
+                            VaultPage.ABOUT -> AboutVaultScreen(editor, closePage)
+                            VaultPage.SETTINGS -> SettingsScreen(editor, appearance, openPage, closePage)
+                        }
+                    }
+                    entry<ScreenKey.Backup> { BackupScreen(editor.vaults, editor.drafted.size, editor.inbox::syncInput) }
                     entry<ScreenKey.Trash> { TrashScreen(editor) }
                     entry<ScreenKey.Search> { SearchScreen(editor) }
                     entry<ScreenKey.Form> { FormScreen(editor) }
@@ -414,6 +487,10 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
                 onBack = {
                     when (val top = backStack.lastOrNull()) {
                         ScreenKey.NewVault -> newVaultState.value = null
+
+                        ScreenKey.Backup -> editor.vaults.dismiss()
+
+                        is ScreenKey.Tool -> closePage()
 
                         ScreenKey.Search -> editor.search.close()
 

@@ -3,7 +3,6 @@ package com.ifyou.axonory.ui.common
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -13,12 +12,25 @@ import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
@@ -29,25 +41,79 @@ import com.ifyou.axonory.designsystem.BlockRow
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.bar
 import com.ifyou.axonory.designsystem.overlay
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 
-/** A small page over the open one. It has a name and the same blocks of rows as every other page. */
+/** How a sheet goes when one of its rows is chosen. It leaves first, and only then the row acts, so that a sheet and a page
+ * never move at the same time. What is tapped meanwhile is not heard. */
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun Sheet(title: String, dismiss: () -> Unit, content: LazyListScope.() -> Unit) = ModalBottomSheet(
-    onDismissRequest = dismiss,
-    containerColor = MaterialTheme.overlay.ground,
-    dragHandle = { BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outline) },
-    sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)),
-) {
-    LazyColumn(contentPadding = PaddingValues(bottom = Space.l), verticalArrangement = Arrangement.spacedBy(Space.joint)) {
-        item(key = "/title", contentType = "title") {
-            Text(title, inset.padding(bottom = Space.m).semantics { heading() }, style = MaterialTheme.typography.bar)
+@Stable
+private class SheetExit(private val state: SheetState, private val scope: CoroutineScope) {
+    var leaving by mutableStateOf(false)
+        private set
+
+    /** Where nothing of the sheet is seen any more. The spring goes on for a while after that, and nobody should wait for it. */
+    var gone = Float.POSITIVE_INFINITY
+
+    fun leave(then: () -> Unit) {
+        if (leaving) return
+        leaving = true
+        scope.launch {
+            val hiding = launch {
+                try {
+                    state.hide()
+                } catch (_: CancellationException) {
+                    // Something has stopped the sheet on its way. The row was chosen all the same, unless the whole screen is gone.
+                    ensureActive()
+                }
+            }
+            val sinking = launch { snapshotFlow { state.requireOffset() }.first { it >= gone } }
+            select {
+                hiding.onJoin {}
+                sinking.onJoin {}
+            }
+            sinking.cancel()
+            then()
         }
-        content()
     }
 }
 
-/** One row of a sheet. The chosen one has the colour that a chosen row has everywhere, and a check. */
+private val LocalSheetExit = staticCompositionLocalOf<SheetExit> { error("A row of a sheet outside of a sheet") }
+
+/** A small page over the open one, for a quick choice only. It has a name and the same blocks of rows as every other page. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun Sheet(title: String, dismiss: () -> Unit, content: LazyListScope.() -> Unit) {
+    val state = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
+    val scope = rememberCoroutineScope()
+    val exit = remember(state, scope) { SheetExit(state, scope) }
+    ModalBottomSheet(
+        onDismissRequest = dismiss,
+        containerColor = MaterialTheme.overlay.ground,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outline) },
+        sheetState = state,
+        sheetGesturesEnabled = !exit.leaving,
+    ) {
+        val height = LocalWindowInfo.current.containerSize.height
+        val edge = with(LocalDensity.current) { 1.dp.toPx() }
+        SideEffect { exit.gone = height - edge }
+        CompositionLocalProvider(LocalSheetExit provides exit) {
+            LazyColumn(contentPadding = PaddingValues(bottom = Space.l), verticalArrangement = Arrangement.spacedBy(Space.joint)) {
+                item(key = "/title", contentType = "title") {
+                    Text(title, inset.padding(bottom = Space.m).semantics { heading() }, style = MaterialTheme.typography.bar)
+                }
+                content()
+            }
+        }
+    }
+}
+
+/** One row of a sheet. The chosen one has the colour that a chosen row has everywhere, and a check.
+ * [onClick] runs when the sheet is gone. */
 @Composable
 internal fun SheetRow(
     index: Int,
@@ -58,21 +124,22 @@ internal fun SheetRow(
     /** Null for a row that is no choice. */
     chosen: Boolean? = null,
     sign: (@Composable () -> Unit)? = null,
-    action: (@Composable RowScope.() -> Unit)? = null,
-) = BlockRow(
-    index,
-    count,
-    inset.semantics { if (chosen != null) selected = chosen },
-    onClick,
-    color = if (chosen == true) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.overlay.card,
-    padding = PaddingValues(start = Space.l, end = if (action == null) Space.l else Space.xs, top = Space.s, bottom = Space.s),
-    minHeight = 56.dp,
 ) {
-    // The signs differ in width, and the names stand below each other.
-    if (sign != null) Box(Modifier.widthIn(min = 28.dp), Alignment.Center) { sign() }
-    RowText(title, caption)
-    if (chosen == true) AppIcon(R.drawable.check, tint = MaterialTheme.colorScheme.primary)
-    action?.invoke(this)
+    val exit = LocalSheetExit.current
+    BlockRow(
+        index,
+        count,
+        inset.semantics { if (chosen != null) selected = chosen },
+        { exit.leave(onClick) },
+        color = if (chosen == true) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.overlay.card,
+        padding = PaddingValues(horizontal = Space.l, vertical = Space.s),
+        minHeight = 56.dp,
+    ) {
+        // The signs differ in width, and the names stand below each other.
+        if (sign != null) Box(Modifier.widthIn(min = 28.dp), Alignment.Center) { sign() }
+        RowText(title, caption)
+        if (chosen == true) AppIcon(R.drawable.check, tint = MaterialTheme.colorScheme.primary)
+    }
 }
 
 @Composable

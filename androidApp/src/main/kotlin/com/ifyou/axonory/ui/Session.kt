@@ -57,8 +57,10 @@ internal class Session(val writer: Writer) {
     val own get() = storage as? WorkingBrowser
     val place by part { it.place }
 
-    /** The trash covers the place that it was opened from. */
-    val area by part { state -> (state.place?.let { if (it.route == Route.Trash) it.from ?: it else it })?.route?.area ?: Area.INBOX }
+    /** The part of the window that lies under every open page: what was opened from it returns to it. */
+    val area by part { state ->
+        generateSequence(state.place) { place -> place.from.takeIf { place.route != Route.Vault } }.lastOrNull()?.route?.area ?: Area.INBOX
+    }
 
     /** Null until the lists are read, and when they cannot be. */
     val board by part { it.board }
@@ -92,6 +94,9 @@ internal class Session(val writer: Writer) {
         com.ifyou.axonory.AppLocale.version
         fileRows(files)
     }
+
+    /** The open folder and those that the way back leads through. */
+    val folders by part { it.folders }
 
     /** False when the folder could not be read, so that it is not shown as empty. */
     val listed get() = listing.items != null

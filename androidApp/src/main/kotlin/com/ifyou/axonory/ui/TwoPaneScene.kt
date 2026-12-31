@@ -20,7 +20,7 @@ import androidx.navigation3.scene.Scene
 import androidx.navigation3.scene.SceneStrategy
 import androidx.navigation3.scene.SceneStrategyScope
 
-internal enum class PaneList { HOME, PROJECT }
+internal enum class PaneList { HOME, PROJECT, FILES }
 
 internal val LocalListPane = compositionLocalOf { false }
 
@@ -49,7 +49,9 @@ internal data class TwoPaneScene<T : Any>(
         internal const val DETAIL_KEY = "TwoPaneDetail"
 
         fun listPane(list: PaneList): Map<String, Any> = mapOf(LIST_KEY to list)
-        fun detailPane(list: PaneList): Map<String, Any> = mapOf(DETAIL_KEY to list)
+
+        /** The lists that the page may stand beside. */
+        fun detailPane(vararg lists: PaneList): Map<String, Any> = mapOf(DETAIL_KEY to lists.toSet())
     }
 }
 
@@ -60,7 +62,7 @@ internal class TwoPaneSceneStrategy<T : Any>(private val enabled: Boolean) : Sce
         val listEntry = entries[entries.lastIndex - 1]
         val detailEntry = entries.last()
         val list = listEntry.metadata[TwoPaneScene.LIST_KEY] ?: return null
-        if (detailEntry.metadata[TwoPaneScene.DETAIL_KEY] != list) return null
+        if (list !in (detailEntry.metadata[TwoPaneScene.DETAIL_KEY] as? Set<*>).orEmpty()) return null
         return TwoPaneScene(
             key = listEntry.contentKey to detailEntry.contentKey,
             previousEntries = entries.dropLast(1),

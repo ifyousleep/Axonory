@@ -1,6 +1,7 @@
 package com.ifyou.axonory.ui
 
 import androidx.navigation3.runtime.NavKey
+import com.ifyou.axonory.ui.vault.VaultPage
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -16,6 +17,9 @@ internal sealed interface ScreenKey : NavKey {
 
     @Serializable data class NoteEditor(val path: String, val sessionId: Int) : ScreenKey
 
+    /** A folder of the vault. The root has an empty path. */
+    @Serializable data class Files(val path: String) : ScreenKey
+
     @Serializable data object Trash : ScreenKey
 
     @Serializable data object Search : ScreenKey
@@ -25,4 +29,9 @@ internal sealed interface ScreenKey : NavKey {
     @Serializable data object Capture : ScreenKey
 
     @Serializable data object NewVault : ScreenKey
+
+    /** A page about the vault or the app, over any place of the window. */
+    @Serializable data class Tool(val page: VaultPage) : ScreenKey
+
+    @Serializable data object Backup : ScreenKey
 }

@@ -27,7 +27,7 @@ private fun WindowState.next(seen: Seen): WindowState = when (seen) {
 
     is Seen.Drafted -> copy(drafts = seen.drafts ?: drafts)
 
-    is Seen.Listed -> copy(files = seen.files)
+    is Seen.Listed -> copy(files = seen.files ?: files, folders = seen.folders)
 
     is Seen.Offered -> copy(offer = seen.offer)
 
@@ -90,6 +90,7 @@ private fun WindowState.took(screen: Screen) = (screen.result?.let { accepted(it
         trash = screen.trash,
         branches = screen.branches ?: branches,
         files = screen.files,
+        folders = screen.folders,
         drafts = screen.drafts ?: drafts,
     )
 
@@ -114,14 +115,29 @@ private fun Route.isTransientList(): Boolean = when (this) {
     else -> false
 }
 
-private fun WindowState.placed(destination: Place): WindowState {
-    // Folder and editor steps can supply a fresh Place. Keep the entry list for this visit only.
-    val to = when {
-        columns || destination.route !is Route.Folder || destination.from != null -> destination
-        place?.route == Route.Projects -> destination.copy(from = place)
-        place?.route is Route.Folder -> destination.copy(from = place.from)
-        else -> destination
+/** Folder and editor steps can supply a fresh Place. Keep the entry list for this visit only. */
+private fun WindowState.entry(route: Route): Place? {
+    val here = place?.route
+    return when {
+        route == Route.Vault -> if (here == Route.Vault) place.from else place?.takeIf { here == Route.Projects }
+
+        route !is Route.Folder -> null
+
+        here is Route.Folder -> place.from ?: Place(Route.Vault).takeIf { working }
+
+        here == Route.Projects -> place
+
+        !working -> null
+
+        here == Route.Vault || (here == Route.Inbox && place.pick == null) -> place
+
+        // Search, a link or a restored place leads into a folder. The way back is the usual one.
+        else -> Place(Route.Vault)
     }
+}
+
+private fun WindowState.placed(destination: Place): WindowState {
+    val to = if (columns || destination.from != null) destination else destination.copy(from = entry(destination.route))
     return copy(
         place = to,
         chosen = to,

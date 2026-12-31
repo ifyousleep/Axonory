@@ -51,6 +51,14 @@ internal class VaultController(
     private var closed = false
     private val backup = StoreHolder(BackupStore()) { job?.destination(null) }
     val progressing get() = backup.state.running
+
+    /** The page is about a new copy and not about a vault out of one. */
+    var creating by mutableStateOf(false)
+        private set
+
+    /** The vault that has just come out of a copy. */
+    var restored by mutableStateOf<String?>(null)
+        private set
     val dialog get() = when (backup.state.phase) {
         BackupPhase.CLOSED -> 0
         BackupPhase.CREATE -> R.string.backup_create
@@ -70,6 +78,8 @@ internal class VaultController(
     fun configure(create: Boolean) {
         if (busy || job != null) return
         detail = ""
+        restored = null
+        creating = create
         backup.send(if (create) BackupIntent.Create(session.own?.identity ?: return) else BackupIntent.Restore)
     }
 
@@ -80,6 +90,12 @@ internal class VaultController(
     }
 
     fun dismiss() = backup.send(BackupIntent.Dismiss)
+
+    fun openRestored() {
+        val id = restored ?: return
+        dismiss()
+        open(id)
+    }
 
     fun parent(tree: Uri?) {
         job?.destination(tree)
@@ -107,6 +123,7 @@ internal class VaultController(
                         links = it.links
                     }
                     detail = result.detail
+                    restored = result.id
                     finish(result.message)
                 }
             }

@@ -137,14 +137,19 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
 
     private fun readAndShow(reader: Reader, next: Place, here: Place?, open: Document?, returns: Boolean, shown: (Screen) -> Unit) {
         // Entering a list shows it at once and then looks for edits from outside. Moving inside it does not.
-        val look = if (next.route is Route.Folder || (state.columns && here?.route == next.route)) Look.NONE else Look.GLANCE
+        val still = next.route is Route.Folder || next.route == Route.Vault || (state.columns && here?.route == next.route)
+        val look = if (still) Look.NONE else Look.GLANCE
         val whole = returns && header
         val services = services ?: return
         val alone = !state.columns && open != null
         val leaving = Leaving(this)
+        // A step changes no folder. An open text does, and edits from outside have waited for its end.
+        val known = if (open == null) state.folders else emptyMap()
+        // The page of the trash comes at once and fills when it is read. Nothing below it has to be saved first.
+        if (next.route == Route.Trash && !state.columns && open == null) see(Seen.Placed(next))
         desk.run(attempt(next), {
             val saved = leaving.save()
-            reader.read(leaving.follow(next), if (saved) Look.GLANCE else look, whole = whole, leaving = alone)
+            reader.read(leaving.follow(next), if (saved) Look.GLANCE else look, whole = whole, leaving = alone, known = known)
         }, {
             if (this.services === services) leaving.stay()
         }) { screen ->
@@ -182,6 +187,8 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
      * The same list is read again. */
     private fun ready(next: Place): Boolean {
         val here = state.place ?: return false
+        // The page of the vault has nothing to read, so it opens even when the notes cannot be read.
+        if (next.route == Route.Vault) return !state.columns && desk.document == null
         val project = next.project
         val sameContext = !state.columns && next != here && desk.document == null && state.board != null
         val sameProject = project == null || state.board?.project == project

@@ -114,7 +114,9 @@ These rules hold for every page on Android, and a new page gets them from the sh
 - One bar (`Bar`) on every page: 64 high, 48 in a low window. The signs in it are quiet, and only the way back has the ink. No secondary capture button competes with the page's main action.
 - One left edge of 16: the cards, the name of the page, the names of groups, texts, pills and messages. A button of words has a margin inside, so `outdented` puts its words on the edge.
 - Only one main action is on a page. It is 56 high under a form (`BottomAction`) and at least 64 high next to `AreaBar` or as a floating button (`CreateFab`).
-- The vault menu switches, creates, and opens vaults and shows vault info. `Settings` holds vault tools (`Trash`, `Save copy`, `Export`), Appearance, and extra options (`Demo`, sample vault, folder import).
+- The vault menu only switches, creates and opens vaults. Everything else about the vault is on the `Vault` tab («Данные» in Russian, the page itself is «Хранилище»): `Files`, `Trash`, `Copies and transfer`, `About this vault` and `App settings`. A vault is removed or disconnected on `About this vault`, never from a row that opens it. The demo has no tabs, so a button in its bar leads to `App settings`.
+- A sheet is for one quick choice without typing or steps. A list to work in, a text to fill in, progress or several steps are a page, and a `Question` asks for one confirmation. When a row of a sheet leads to a page, the sheet leaves first, and Back returns to what was under the sheet.
+- A folder is a page over the tab, and Back goes through the folders above it. A plain Markdown file is made by the button in the bar of its folder. The main action of the `Vault` tab writes a thought, as in `Inbox`.
 - Task cards match `NoteScreen`: the Edit/Read toggle sits in the top bar (tapping the description also opens the editor), priority pills reuse the `PriorityBadge` tones (`P0` strong attention, `P1` soft attention, `P2` accent container), and edit mode keeps a single `Status` pill without a duplicate bare glyph.
 - Triage wraps the source Inbox entry in a `Panel`, keeps `Project` inside the form (next to `BottomAction` only in low windows), and hides the filename under `Advanced`.
 - A sheet, a menu and a question lie over a page (`MaterialTheme.overlay`). In the light they have the ground and the cards of a page. In the dark a shadow is not seen, so everything there is one step lighter.
@@ -146,7 +148,7 @@ These rules hold for every page on Android, and a new page gets them from the sh
 | Message about the content below | `Banner(tone)`, `MessageBanner` | `Notice(tone)` |
 | Name of a page with what waits there | `PageTitle` | title of the window |
 | Name of a group | `Heading` | `Section` |
-| Areas of the vault | `AreaBar` (`Inbox`, `Projects`, `Files`) with the contextual main action next to it, `AreaRail` in a wide window | sidebar |
+| Areas of the vault | `AreaBar` (`Inbox`, `Projects`, `Vault`) with the contextual main action next to it, `AreaRail` in a wide window | sidebar |
 | Project | `ProjectPlate` | `ProjectPlate` |
 | Status of a task | `StatusGlyph`, `ImpulseNode` for the one in progress | `StatusGlyph`, `Impulse` for the one in progress |
 | Tasks that follow each other | `axonLine` over `BlockRow` | `AxonLine` in `TaskLine` |

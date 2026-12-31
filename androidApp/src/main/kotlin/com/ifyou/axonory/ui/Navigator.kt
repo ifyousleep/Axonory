@@ -74,7 +74,10 @@ internal class Navigator(private val session: Session, private val notes: NoteCo
     fun openText(note: KnowledgeNote) = go(session.state.text(note))
 
     fun openEntry(id: String) = go(Place(Route.Inbox, Pick.Card(id)))
-    fun openTrash() = go(Place(Route.Trash, from = session.place))
+    fun openTrash() {
+        val here = session.place
+        if (here?.route != Route.Trash) go(Place(Route.Trash, from = here))
+    }
 
     /** Leaves the note without its last changes. */
     fun discard() = session.send(WindowIntent.Discard)

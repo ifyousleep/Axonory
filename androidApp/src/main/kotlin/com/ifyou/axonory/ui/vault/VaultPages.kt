@@ -1,0 +1,296 @@
+package com.ifyou.axonory.ui.vault
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.ifyou.axonory.R
+import com.ifyou.axonory.designsystem.BlockRow
+import com.ifyou.axonory.designsystem.IconPlate
+import com.ifyou.axonory.designsystem.Panel
+import com.ifyou.axonory.designsystem.Space
+import com.ifyou.axonory.designsystem.end
+import com.ifyou.axonory.files.AppearancePreferences
+import com.ifyou.axonory.files.Demo
+import com.ifyou.axonory.ui.Editor
+import com.ifyou.axonory.ui.Lasting
+import com.ifyou.axonory.ui.LocalVisualBusy
+import com.ifyou.axonory.ui.common.AppIcon
+import com.ifyou.axonory.ui.common.Chevron
+import com.ifyou.axonory.ui.common.Heading
+import com.ifyou.axonory.ui.common.MessageBanner
+import com.ifyou.axonory.ui.common.Notice
+import com.ifyou.axonory.ui.common.RowText
+import com.ifyou.axonory.ui.common.ScreenTopBar
+import com.ifyou.axonory.ui.common.Tone
+import com.ifyou.axonory.ui.common.inset
+
+/** The pages about the vault and the app. They stand over a place of the window and change nothing in it. */
+internal enum class VaultPage { COPIES, ABOUT, SETTINGS }
+
+/** What the window says stands above the rows, because most of them end with a message. */
+@Composable
+private fun RowsPage(title: String, enabled: Boolean, message: String, tone: Tone, back: () -> Unit, content: LazyListScope.() -> Unit) =
+    Column(Modifier.fillMaxSize()) {
+        ScreenTopBar(title, enabled, back = back)
+        MessageBanner(message, tone)
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = Space.xs, bottom = Space.xl),
+            verticalArrangement = Arrangement.spacedBy(Space.joint),
+        ) {
+            content()
+            end()
+        }
+    }
+
+/** The rows of a page. Each one leads further, and the chosen one is where the user already is. */
+internal fun LazyListScope.choices(block: String, choices: List<Choice>, enabled: Boolean, heading: String? = null) {
+    if (choices.isEmpty()) return
+    if (heading != null) item(key = "/$block", contentType = "heading") { Heading(heading) }
+    itemsIndexed(choices, key = { index, _ -> "/$block/$index" }, contentType = { _, _ -> "choice" }) { index, choice ->
+        BlockRow(
+            index,
+            choices.size,
+            inset.semantics { if (choice.chosen) selected = true },
+            choice.run,
+            enabled,
+            if (choice.chosen) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            IconPlate(accent = false) { AppIcon(choice.icon) }
+            RowText(choice.title, choice.caption)
+            if (choice.chosen) AppIcon(R.drawable.check, tint = MaterialTheme.colorScheme.primary) else Chevron()
+        }
+    }
+}
+
+/** The way to a page. */
+@Composable
+internal fun page(page: VaultPage, open: (VaultPage) -> Unit) = when (page) {
+    VaultPage.COPIES -> Choice(R.drawable.up, stringResource(R.string.copies_title), stringResource(R.string.copies_desc), { open(page) })
+
+    VaultPage.ABOUT -> Choice(R.drawable.layers, stringResource(R.string.vault_about), stringResource(R.string.vault_about_desc), {
+        open(page)
+    })
+
+    VaultPage.SETTINGS -> Choice(
+        R.drawable.settings,
+        stringResource(R.string.app_settings_title),
+        stringResource(R.string.app_settings_desc),
+        { open(page) },
+    )
+}
+
+/** What the page of copies offers. Without a vault of the user nothing can be copied, only brought in. */
+@Immutable
+internal class CopiesState(val working: Boolean, val private: Boolean, val message: String = "", val tone: Tone = Tone.ATTENTION)
+
+@Immutable
+internal class CopiesActions(
+    val back: () -> Unit = {},
+    val backup: () -> Unit = {},
+    val restore: () -> Unit = {},
+    val copy: () -> Unit = {},
+    val export: () -> Unit = {},
+    val import: () -> Unit = {},
+)
+
+@Composable
+internal fun CopiesScreen(editor: Editor, actions: VaultActions, back: () -> Unit) {
+    val own = editor.session.own
+    CopiesPage(
+        CopiesState(own != null, own != null && own.location == null, editor.message, editor.tone),
+        !LocalVisualBusy.current,
+        CopiesActions(
+            back,
+            { editor.vaults.configure(true) },
+            { editor.vaults.configure(false) },
+            { actions.create(true) },
+            actions.export,
+            actions.import,
+        ),
+    )
+}
+
+@Composable
+internal fun CopiesPage(state: CopiesState, enabled: Boolean, actions: CopiesActions) {
+    val zip = listOfNotNull(
+        Choice(R.drawable.up, stringResource(R.string.backup_create), stringResource(R.string.backup_create_desc), actions.backup)
+            .takeIf { state.working },
+        Choice(R.drawable.down, stringResource(R.string.backup_restore), stringResource(R.string.backup_restore_desc), actions.restore),
+    )
+    val folder = listOfNotNull(
+        // A vault in a folder of the user is a copy already.
+        Choice(R.drawable.folder, stringResource(R.string.vault_save_copy), stringResource(R.string.vault_save_copy_desc), actions.copy)
+            .takeIf { state.private },
+        Choice(R.drawable.up, stringResource(R.string.vault_export), stringResource(R.string.vault_export_desc), actions.export)
+            .takeIf { state.working },
+        Choice(R.drawable.down, stringResource(R.string.welcome_import_copy), stringResource(R.string.vault_import_desc), actions.import),
+    )
+    val zipHeading = stringResource(R.string.copies_backup_heading)
+    val folderHeading = stringResource(R.string.copies_folder_heading)
+    RowsPage(stringResource(R.string.copies_title), enabled, state.message, state.tone, actions.back) {
+        choices("zip", zip, enabled, zipHeading)
+        choices("folder", folder, enabled, folderHeading)
+    }
+}
+
+@Immutable
+internal class AboutState(
+    val vault: KnownVault,
+    val path: String,
+    /** Every other vault of the device. One that does not open any more can only be removed from here. */
+    val others: List<KnownVault> = emptyList(),
+    val message: String = "",
+    val tone: Tone = Tone.ATTENTION,
+)
+
+@Composable
+internal fun AboutVaultScreen(editor: Editor, back: () -> Unit) {
+    val prefix = stringResource(R.string.internal_storage_prefix)
+    val vaults = knownVaults(editor.vaults)
+    val state = editor.session.own?.let { own ->
+        val location = own.location?.displayPath(prefix)
+        AboutState(
+            KnownVault(own.identity, own.label, location.orEmpty(), linked = location != null),
+            location ?: own.privatePath.orEmpty(),
+            vaults.filter { it.id != own.identity },
+            editor.message,
+            editor.tone,
+        )
+    }
+    val enabled = !LocalVisualBusy.current
+    Lasting(state) { shown, live -> AboutVaultPage(shown, enabled && live, back, editor.vaults::askRemoval) }
+}
+
+@Composable
+internal fun AboutVaultPage(state: AboutState, enabled: Boolean, back: () -> Unit, remove: (id: String) -> Unit) {
+    val vault = state.vault
+    val removal = Choice(
+        if (vault.linked) R.drawable.close else R.drawable.trash,
+        stringResource(if (vault.linked) R.string.vault_disconnect_action else R.string.action_delete_permanently_ellipsis),
+        stringResource(if (vault.linked) R.string.vault_disconnect_desc else R.string.vault_delete_desc),
+        { remove(vault.id) },
+    )
+    val removeHeading = stringResource(R.string.vault_remove_heading)
+    val othersHeading = stringResource(R.string.vault_others_heading)
+    RowsPage(stringResource(R.string.vault_about), enabled, state.message, state.tone, back) {
+        item(key = "/facts", contentType = "panel") {
+            Panel(inset, spacing = Arrangement.spacedBy(Space.m)) {
+                Fact(stringResource(R.string.vault_name_label), vault.name)
+                Fact(stringResource(R.string.vault_place_label), state.path)
+                Fact("ID", vault.id)
+            }
+        }
+        item(key = "/hint", contentType = "hint") {
+            Notice(stringResource(if (vault.linked) R.string.welcome_keeping else R.string.vault_private_details))
+        }
+        choices("remove", listOf(removal), enabled, removeHeading)
+        others(state.others, enabled, othersHeading, remove)
+    }
+}
+
+/** Read as one: the name of the fact and the fact. */
+@Composable
+private fun Fact(label: String, value: String) = Column(
+    Modifier.semantics(mergeDescendants = true) {},
+    Arrangement.spacedBy(Space.xs),
+) {
+    Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(value, style = MaterialTheme.typography.bodyLarge)
+}
+
+/** Vaults that are not open. They are opened from the menu, here they can go. */
+private fun LazyListScope.others(vaults: List<KnownVault>, enabled: Boolean, heading: String, remove: (id: String) -> Unit) {
+    if (vaults.isEmpty()) return
+    item(key = "/others", contentType = "heading") { Heading(heading) }
+    itemsIndexed(vaults, key = { _, vault -> vault.key }, contentType = { _, _ -> "vault" }) { index, vault ->
+        BlockRow(
+            index,
+            vaults.size,
+            inset,
+            padding = PaddingValues(start = Space.l, end = Space.xs, top = 14.dp, bottom = 14.dp),
+        ) {
+            IconPlate(accent = false) { AppIcon(vault.icon) }
+            RowText(vault.name, vault.place)
+            RemoveVault(vault.name, vault.linked, enabled) { remove(vault.id) }
+        }
+    }
+}
+
+/** What concerns the app and no vault. The demo has no page of a vault, so its ways out are here, too. */
+@Immutable
+internal class SettingsState(
+    val demo: Boolean,
+    val vaults: List<KnownVault> = emptyList(),
+    val message: String = "",
+    val tone: Tone = Tone.ATTENTION,
+)
+
+@Immutable
+internal class SettingsActions(
+    val back: () -> Unit = {},
+    val open: (VaultPage) -> Unit = {},
+    val demo: () -> Unit = {},
+    val sample: () -> Unit = {},
+    val remove: (id: String) -> Unit = {},
+)
+
+@Composable
+internal fun SettingsScreen(editor: Editor, appearance: AppearancePreferences?, open: (VaultPage) -> Unit, back: () -> Unit) {
+    val demo = editor.session.storage is Demo
+    SettingsPage(
+        SettingsState(
+            demo,
+            if (demo) knownVaults(editor.vaults) else emptyList(),
+            editor.message,
+            editor.tone,
+        ),
+        !LocalVisualBusy.current,
+        SettingsActions(
+            back,
+            open,
+            { if (demo) back() else editor.vaults.open(null) },
+            editor.vaults::openExample,
+            editor.vaults::askRemoval,
+        ),
+    ) { if (appearance != null) AppearanceSection(appearance) }
+}
+
+@Composable
+internal fun SettingsPage(state: SettingsState, enabled: Boolean, actions: SettingsActions, appearance: @Composable () -> Unit) {
+    val extras = listOf(
+        Choice(R.drawable.file, stringResource(R.string.vault_demo), stringResource(R.string.vault_demo_desc), actions.demo, state.demo),
+        Choice(
+            R.drawable.projects,
+            stringResource(R.string.welcome_create_sample),
+            stringResource(R.string.vault_sample_desc),
+            actions.sample,
+        ),
+    )
+    val copies = page(VaultPage.COPIES, actions.open)
+    val tryHeading = stringResource(R.string.app_settings_try_heading)
+    val safetyHeading = stringResource(R.string.vault_safety_heading)
+    val vaultsHeading = stringResource(R.string.vault_heading_vaults)
+    RowsPage(stringResource(R.string.app_settings_title), enabled, state.message, state.tone, actions.back) {
+        item(key = "/appearance", contentType = "section") { appearance() }
+        choices("try", extras, enabled, tryHeading)
+        if (state.demo) {
+            choices("safety", listOf(copies), enabled, safetyHeading)
+            others(state.vaults, enabled, vaultsHeading, actions.remove)
+        }
+    }
+}

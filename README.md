@@ -65,9 +65,9 @@ On the first launch, **Create local vault** creates a folder for saved Markdown 
 
 Saved notes in a user-selected folder outlive the app. In-app samples and imported copies are app-local; use **Save copy to folder** to keep them independently. Drafts are app-local, and export to an empty folder does not include them. Keep a separate backup before relying on the app for important data.
 
-On Android, use **Settings → Create backup** and choose a folder on primary storage. The ZIP is unencrypted. It includes registered files, revisions, trash and previous versions. Drafts and the unsent thought are included by default. Register other Markdown files first. Each note, attachment and previous version must fit in 4 MiB.
+On Android, use **Vault → Copies and transfer → Create backup** and choose a folder on primary storage. The ZIP is unencrypted. It includes registered files, revisions, trash and previous versions. Drafts and the unsent thought are included by default. Register other Markdown files first. Each note, attachment and previous version must fit in 4 MiB.
 
-Use **Restore backup** from Settings or the welcome screen. A fork gets a new vault ID. Clear the fork option only to recover a missing original whose ID and drafts are free. Folder backups need a parent for a new child folder. Open the restored vault from the vault list. See [recovery after interruption](docs/adr/0006-vault-backup.md#7-backups-of-an-open-vault).
+Use **Restore backup** from the same page or the welcome screen. A fork gets a new vault ID. Clear the fork option only to recover a missing original whose ID and drafts are free. Folder backups need a parent for a new child folder. Open the restored vault right there or later from the vault list. See [recovery after interruption](docs/adr/0006-vault-backup.md#7-backups-of-an-open-vault).
 
 ## Tech Stack
 

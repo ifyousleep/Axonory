@@ -200,7 +200,7 @@ class EditorTest {
         assertEquals("", editor.message)
 
         // The files are at hand, and a thought is written down at once.
-        did { navigator.turn(Area.FILES) }
+        did { navigator.browse("") }
         assertTrue(names().isNotEmpty())
         did { inbox.startThought() }
         editor.inbox.type("не ждёт")
@@ -343,7 +343,6 @@ class EditorTest {
         vault.create("Б.md", "Второй [[В]]")
         vault.create("В.md", "Третий")
         did { session.send(WindowIntent.Reload) }
-        did { navigator.turn(Area.FILES) }
         did { navigator.browse("") }
         did { navigator.open("А.md") }
         fun link() = markdown(editor.notes.page!!.text).flatMap { it.runs }.firstNotNullOf { it.link }
@@ -447,7 +446,7 @@ class EditorTest {
     }
 
     @Test fun newNoteAndItsMoveExplainATakenName() {
-        did { navigator.turn(Area.FILES) }
+        did { navigator.browse("") }
         did { forms.createNote() }
         path("Лес/План.md")
         did { forms.submit() }
@@ -594,7 +593,7 @@ class EditorTest {
     @Test fun oldTechnicalNameIsReplacedOnlyWhenTheUserAgrees() {
         val note = capture("# Купить лодку\nи вёсла")
         val name = "Inbox-$note.md"
-        did { navigator.turn(Area.FILES) }
+        did { navigator.browse("") }
         assertEquals("Купить лодку", editor.session.files.single { it.name == name }.heading)
         did { navigator.open(name) }
         assertEquals("Купить лодку", editor.notes.title)
@@ -799,7 +798,6 @@ class EditorTest {
 
     /** A file with nothing but text, as another program leaves it. */
     private fun plainNote(path: String, text: String): Version {
-        did { navigator.turn(Area.FILES) }
         did { navigator.browse("") }
         did { forms.createNote() }
         path(path)

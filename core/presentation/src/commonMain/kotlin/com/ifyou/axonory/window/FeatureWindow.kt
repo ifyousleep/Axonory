@@ -112,15 +112,16 @@ class FeatureWindow internal constructor(private val window: WindowSteps) {
             if (!recorded && scenarios.thoughtDraft() != null) error("draft")
             val first = scenarios.show(place.project ?: scope, command)
             if (first.captured) scenarios.keepThoughtDraft(null)
-            val files = (place.route as? Route.Folder)?.let { runCatching { reader.files(it.path) }.getOrNull() }
-            Triple(first.captured, if (first.board == null) checkNotNull(reader.glance(place.project)) else first, files)
-        }) { (captured, result, files) ->
+            val listed = runCatching { reader.listed(place) }.getOrNull()
+            Triple(first.captured, if (first.board == null) checkNotNull(reader.glance(place.project)) else first, listed)
+        }) { (captured, result, listed) ->
             if (window.services !== services) return@safely
             if (captured) {
                 scenarios.acknowledgeCapture(command.noteId)
                 services.thoughtDraft = null
             }
-            window.commands.beside(result, files)
+            // Nobody waits for a thought, so the window may be elsewhere by now.
+            window.commands.beside(result, listed.takeIf { now.place?.folders == place.folders })
             done(captured, result)
         }
         window.desk.beside(Attempt.CAPTURE, work) {

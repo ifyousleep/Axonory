@@ -11,10 +11,10 @@ import com.ifyou.axonory.designsystem.AxonoryTheme
 import com.ifyou.axonory.search.SearchState
 import com.ifyou.axonory.texts.fileRows
 import com.ifyou.axonory.ui.notes.FolderActions
+import com.ifyou.axonory.ui.notes.FolderPage
 import com.ifyou.axonory.ui.notes.FolderState
 import com.ifyou.axonory.ui.search.SearchActions
 import com.ifyou.axonory.ui.search.SearchPage
-import com.ifyou.axonory.ui.vault.FolderPage
 import com.ifyou.axonory.vault.Item
 import org.junit.Assert.assertEquals
 import org.junit.Rule

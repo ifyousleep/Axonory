@@ -111,11 +111,13 @@ import com.ifyou.axonory.ui.vault.AREA_BAR_TAG
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.views.BoardController
 import com.ifyou.axonory.window.Area
+import com.ifyou.axonory.window.Route
 import com.ifyou.axonory.window.WindowIntent
 import com.ifyou.axonory.workflow.ChangeStatus
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -232,30 +234,41 @@ class ScreenTest {
     }
 
     private fun settle() = rule.runOnIdle { threads.settle() }.also { rule.waitForIdle() }
-    private fun settingsAction(label: String) {
-        rule.onNodeWithContentDescription("Settings").performClick()
-        rule.waitForIdle()
-        rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Trash"))).performScrollToNode(hasText(label))
+
+    /** A row of a page may lie below its edge. */
+    private fun scrollTap(label: String) {
+        rule.onNode(hasScrollAction() and hasAnyDescendant(hasClickAction())).performScrollToNode(hasText(label))
         tap(label)
     }
 
-    private fun backupThroughSettings() {
-        settingsAction("Create backup")
+    private fun openVaultPage(title: String) {
+        tap("Vault")
+        scrollTap(title)
+    }
+
+    /** The page of copies stays below the page of one copy. */
+    private fun copiesAction(label: String) {
+        if (rule.onAllNodesWithText("Backup, one ZIP").fetchSemanticsNodes().isEmpty()) openVaultPage("Copies and transfer")
+        scrollTap(label)
+    }
+
+    private fun backupThroughPages() {
+        copiesAction("Create backup")
         rule.onNodeWithText("not encrypted", substring = true).assertExists()
         picked = Uri.fromFile(folder.root)
         tap("Choose folder")
-        rule.onNodeWithText("Backup verified and saved").assertExists()
+        rule.onNodeWithText("Backup verified and saved", substring = true).assertExists()
         tap("Close")
     }
 
     @Test fun privateSampleBackupAndForkThroughPickersKeepTheOriginalOpen() {
         openExample()
         val original = editor.session.own!!.identity
-        backupThroughSettings()
-        settingsAction("Restore backup")
+        backupThroughPages()
+        copiesAction("Restore backup")
         picked = Uri.fromFile(archive)
         tap("Choose archive")
-        rule.onNodeWithText("Vault restored.", substring = true).assertExists()
+        rule.onNodeWithText("Vault restored", substring = true).assertExists()
         tap("Close")
         assertEquals(original, editor.session.own!!.identity)
         assertEquals(2, editor.vaults.ids.size)
@@ -263,15 +276,15 @@ class ScreenTest {
 
     @Test fun restoringAnActiveIdentityOrACorruptArchiveNeverAddsAVault() {
         openExample()
-        backupThroughSettings()
-        settingsAction("Restore backup")
+        backupThroughPages()
+        copiesAction("Restore backup")
         rule.onNode(isToggleable()).performClick()
         picked = Uri.fromFile(archive)
         tap("Choose archive")
         rule.onNodeWithText("Vault ID is unavailable", substring = true).assertExists()
         tap("Close")
         archive.writeText("damaged")
-        settingsAction("Restore backup")
+        copiesAction("Restore backup")
         picked = Uri.fromFile(archive)
         tap("Choose archive")
         rule.onNodeWithText("Cannot read or verify", substring = true).assertExists()
@@ -286,7 +299,7 @@ class ScreenTest {
         picked = tree
         tap("Open existing")
         assertEquals(original, editor.session.own!!.identity)
-        tap("Files")
+        openFiles()
         tap("mint")
         if (editor.notes.page != null) {
             rule.onNodeWithContentDescription("Edit note").performClick()
@@ -294,8 +307,11 @@ class ScreenTest {
         }
         rule.onNode(hasSetTextAction()).performTextInput("fresh draft")
         settle()
-        backupThroughSettings()
-        settingsAction("Restore backup")
+        // Leaving saves the text, unless the file has changed outside. Then it stays a draft.
+        folder.root.resolve("Source/Garden/mint.md").appendText("\noutside")
+        repeat(3) { goBack() }
+        backupThroughPages()
+        copiesAction("Restore backup")
         picked = Uri.fromFile(archive)
         tap("Choose archive")
         val parent = folder.newFolder("Destination")
@@ -303,7 +319,7 @@ class ScreenTest {
         access.register(destination, parent.name)
         picked = destination
         tap("Choose folder")
-        rule.onNodeWithText("Vault restored.", substring = true).assertExists()
+        rule.onNodeWithText("Vault restored", substring = true).assertExists()
         tap("Close")
         assertEquals(original, editor.session.own!!.identity)
         assertEquals(2, editor.vaults.links.size)
@@ -348,15 +364,96 @@ class ScreenTest {
         rule.onNodeWithText(sample.identity, substring = true).assertDoesNotExist()
         rule.onNodeWithContentDescription("Choose vault").performClick()
         rule.waitForIdle()
-        tap("Vault info")
-        rule.onNodeWithText("ID: ${sample.identity}", substring = true).assertExists()
-        tap("Close")
+        // The menu only switches. What removes a vault is on its page.
+        rule.onNodeWithText("Create local vault").assertExists()
+        rule.onNodeWithContentDescription("Delete “Sample vault”…").assertDoesNotExist()
+        tap("Inside the app") // the open vault: the menu has nothing to do
+        rule.onNodeWithText("Create local vault").assertDoesNotExist()
+        openVaultPage("About this vault")
+        rule.onNodeWithText(sample.identity).assertExists()
+        rule.onNodeWithText("Delete permanently…").assertExists()
         rule.runOnIdle { back.onBackPressed() }
-        rule.waitForIdle()
-        rule.onNodeWithContentDescription("Settings").performClick()
-        rule.waitForIdle()
-        rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Trash"))).performScrollToNode(hasText("Import folder copy"))
+        settle()
+        rule.onNodeWithContentDescription("Settings").assertDoesNotExist()
+        scrollTap("Copies and transfer")
         rule.onNodeWithText("Import folder copy").performScrollTo().assertIsDisplayed()
+    }
+
+    /** No frame shows the page without its sheet before the sheet has left, and a second tap does nothing. */
+    @Test fun aSheetLeavesBeforeThePageComes() {
+        openExample()
+        button("Choose vault").performClick()
+        settle()
+        rule.mainClock.autoAdvance = false
+        val row = rule.onNode(hasText("Create local vault") and hasClickAction())
+        row.performClick()
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+        row.assertExists()
+        rule.onNodeWithText("Choose location").assertDoesNotExist()
+        row.performClick()
+        rule.mainClock.autoAdvance = true
+        settle()
+        rule.onNodeWithText("Choose location").assertIsDisplayed()
+        rule.onNodeWithText("Open existing").assertDoesNotExist()
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        rule.onNodeWithText("Choose location").assertDoesNotExist()
+        rule.onNodeWithText("Open existing").assertDoesNotExist()
+        rule.onNodeWithText("Ask neighbors about saplings").assertIsDisplayed()
+    }
+
+    @Test fun pagesOfTheVaultReturnOneByOneAndOutliveARestart() {
+        openExample()
+        openVaultPage("Copies and transfer")
+        scrollTap("Save copy to folder")
+        rule.onNodeWithText("Choose location").assertIsDisplayed()
+        swipe()
+        rule.runOnIdle { back.dispatchOnBackCancelled() }
+        settle()
+        rule.onNodeWithText("Choose location").assertIsDisplayed()
+        restoration.emulateSavedInstanceStateRestore()
+        settle()
+        rule.onNodeWithText("Choose location").assertIsDisplayed()
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        rule.onNodeWithText("Backup, one ZIP").assertIsDisplayed()
+        scrollTap("Create backup")
+        rule.onNodeWithText("Choose folder").assertIsDisplayed()
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        rule.onNodeWithText("Backup, one ZIP").assertIsDisplayed()
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+        rule.onNodeWithText("Backup, one ZIP").assertDoesNotExist()
+        rule.onNodeWithText("Copies and transfer").assertExists()
+    }
+
+    @Test fun aRestoredVaultOpensFromItsPage() {
+        openExample()
+        val original = editor.session.own!!.identity
+        backupThroughPages()
+        copiesAction("Restore backup")
+        picked = Uri.fromFile(archive)
+        tap("Choose archive")
+        tap("Open vault")
+        assertNotEquals(original, editor.session.own!!.identity)
+        rule.onNodeWithText("Ask neighbors about saplings").assertIsDisplayed()
+        rule.onNodeWithText("Backup, one ZIP").assertDoesNotExist()
+    }
+
+    @Test fun aVaultLeavesFromItsPageOnlyAfterTheQuestion() {
+        openExample()
+        val first = editor.session.own!!.identity
+        openVaultPage("About this vault")
+        scrollTap("Delete permanently…")
+        tap("Cancel")
+        assertEquals(first, editor.session.own!!.identity)
+        scrollTap("Delete permanently…")
+        tap("Delete permanently")
+        assertNull(editor.session.storage)
+        rule.onNodeWithText("Create local vault").assertExists()
+        rule.onNodeWithText("About this vault").assertDoesNotExist()
     }
 
     @Test fun cancelingEitherFolderPickerLeavesStorageEmpty() {
@@ -690,7 +787,9 @@ class ScreenTest {
         rule.runOnIdle { back.onBackPressed() }
         settle()
         follow("мысль")
-        assertEquals(Area.INBOX, editor.session.area)
+        // The entry lies on the card with the link, so the list of projects stays below both.
+        assertEquals(Route.Inbox, editor.session.place?.route)
+        assertEquals(Area.PROJECTS, editor.session.area)
         rule.runOnIdle { back.onBackPressed() }
         settle()
         rule.onNodeWithText("План посадки 🌲").assertExists()
@@ -1379,7 +1478,7 @@ class ScreenTest {
         openExample()
         button("Choose vault").performClick()
         rule.waitForIdle()
-        rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Vault info"))).performScrollToNode(hasText("Create local vault"))
+        rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Open existing"))).performScrollToNode(hasText("Create local vault"))
         tap("Create local vault")
         val field = rule.onNode(hasSetTextAction()).getUnclippedBoundsInRoot()
         val root = rule.onNode(isRoot()).getUnclippedBoundsInRoot()
@@ -1593,6 +1692,7 @@ class ScreenTest {
     @Test fun predictiveBackFromTaskCardPreviewsItsFileAndCanBeCancelled() {
         openExample()
         val path = "Forest/Plan.md"
+        tap("Vault")
         rule.runOnIdle { editor.navigator.open(path) }
         settle()
         val original = editor.notes.draft.text
@@ -1888,92 +1988,181 @@ class ScreenTest {
         assertTrue(editor.session.board!!.inbox.none { it.expected.noteId == id })
     }
 
-    private fun openFilesFromMenu() {
-        tap("Files")
+    private fun openFiles() {
+        tap("Vault")
+        scrollTap("Files")
         assertEquals(Area.FILES, editor.session.area)
+    }
+
+    /** The description of a project may have the same name as its folder. */
+    private fun openFolder(name: String) {
+        rule.onNode(hasText(name) and hasContentDescription("Folder") and hasClickAction()).performClick()
+        settle()
+    }
+
+    private fun goBack() {
+        rule.runOnIdle { back.onBackPressed() }
+        settle()
+    }
+
+    /** The gesture shows what lies below, and only its end leads there. */
+    private fun cancelThenGoBack() {
+        val here = editor.session.place
+        swipe()
+        rule.runOnIdle { back.dispatchOnBackCancelled() }
+        settle()
+        assertEquals(here, editor.session.place)
+        swipe()
+        goBack()
     }
 
     @Config(sdk = [34])
     @Test
-    fun filesFromProjectsReturnToProjectsOnSystemBack() {
+    fun theVaultReturnsToTheTabThatItWasOpenedFrom() {
         openExample()
         tap("Projects")
         val projects = editor.session.place
-        openFilesFromMenu()
-        rule.runOnIdle { back.onBackPressed() }
-        settle()
+        openFiles()
+        goBack()
+        rule.onNodeWithText("About this vault").performScrollTo().assertIsDisplayed()
+        goBack()
         assertEquals(projects, editor.session.place)
         rule.onNodeWithText("Garden").assertIsDisplayed()
-        rule.runOnIdle { back.onBackPressed() }
-        settle()
+        goBack()
         assertEquals(Area.INBOX, editor.session.area)
-        openFilesFromMenu()
-        rule.runOnIdle { back.onBackPressed() }
-        settle()
+        tap("Vault")
+        goBack()
         assertEquals(Area.INBOX, editor.session.area)
     }
 
-    @Test fun filesFromProjectsKeepTheirOriginThroughEditorAndTrash() {
+    @Test fun foldersReturnOneByOneToTheVaultAndThenToProjects() {
         openExample()
         tap("Projects")
         val projects = editor.session.place
-        openFilesFromMenu()
-        rule.runOnIdle { editor.navigator.browse("Forest") }
-        settle()
+        openFiles()
+        openFolder("Forest")
         val folderPlace = editor.session.place
-        rule.runOnIdle { editor.navigator.open("Forest/Plan.md") }
-        settle()
-        swipe()
-        rule.runOnIdle { back.dispatchOnBackCancelled() }
-        settle()
+        tap("Plant cedar")
         assertEquals("Forest/Plan.md", editor.notes.document?.id?.path)
-        swipe()
-        rule.runOnIdle { back.onBackPressed() }
-        settle()
+        cancelThenGoBack()
         assertEquals(folderPlace, editor.session.place)
-        rule.runOnIdle { editor.navigator.openTrash() }
-        settle()
-        swipe()
-        rule.runOnIdle { back.onBackPressed() }
-        settle()
-        assertEquals(folderPlace, editor.session.place)
-        rule.runOnIdle { back.onBackPressed() }
-        settle()
-        assertEquals(Area.FILES, editor.session.area)
+        cancelThenGoBack()
         assertEquals("", editor.session.folder)
-        swipe()
-        rule.runOnIdle { back.dispatchOnBackCancelled() }
-        settle()
-        assertEquals(Area.FILES, editor.session.area)
-        swipe()
-        rule.runOnIdle { back.onBackPressed() }
-        settle()
+        rule.onNodeWithContentDescription("New file").assertIsDisplayed()
+        cancelThenGoBack()
+        assertEquals(Route.Vault, editor.session.place?.route)
+        cancelThenGoBack()
         assertEquals(projects, editor.session.place)
     }
 
-    @Test fun trashBackCanBeCancelledThenReturnsToTheSameFolder() {
-        openExample()
-        rule.runOnIdle { editor.navigator.browse("Forest") }
+    /** The gesture is held, let go, and leads nowhere. */
+    private fun assertRootUnderTheGesture() {
+        val above = rule.onNode(hasText("Garden") and hasContentDescription("Folder"))
+        val here = editor.session.place
+        above.assertDoesNotExist()
+        swipe()
+        above.assertExists()
+        rule.runOnIdle { back.dispatchOnBackCancelled() }
         settle()
+        assertEquals(here, editor.session.place)
+    }
+
+    /** The folder above was never on the screen. */
+    @Test fun theGestureShowsTheFolderAboveOneThatACardHasLedTo() {
+        openProject()
+        tap("Plant cedar")
+        button("Actions").performClick()
+        rule.waitForIdle()
+        tap("Show in Files")
+        assertEquals("Forest", editor.session.folder)
+        assertRootUnderTheGesture()
+    }
+
+    @Test fun theGestureShowsTheFolderAboveAfterARestart() {
+        openExample()
+        openFiles()
+        openFolder("Forest")
+        restoration.emulateSavedInstanceStateRestore()
+        assertRootUnderTheGesture()
+    }
+
+    @Test fun theGestureShowsTheFolderUnderTheTrashAfterARestart() {
+        openExample()
+        openFiles()
+        openFolder("Forest")
+        rule.runOnIdle { editor.navigator.openTrash() }
+        settle()
+        restoration.emulateSavedInstanceStateRestore()
+        rule.onNodeWithText("Plant cedar").assertDoesNotExist()
+        swipe()
+        rule.onNodeWithText("Plant cedar").assertExists()
+        rule.runOnIdle { back.dispatchOnBackCancelled() }
+        settle()
+    }
+
+    @Test fun theGestureShowsTheRowsOfTheFolderAbove() {
+        openExample()
+        openFiles()
+        openFolder("Forest")
+        val above = rule.onNode(hasText("Garden") and hasContentDescription("Folder"))
+        above.assertDoesNotExist()
+        swipe()
+        above.assertExists()
+        rule.onNodeWithText("Plant cedar").assertExists()
+        rule.runOnIdle { back.dispatchOnBackCancelled() }
+        settle()
+        rule.onNodeWithText("Plant cedar").assertIsDisplayed()
+        assertEquals("Forest", editor.session.folder)
+    }
+
+    @Test fun trashOpensAtOnceAndReturnsToTheVault() {
+        openExample()
+        tap("Vault")
+        rule.onNode(hasText("Trash") and hasClickAction()).performClick()
+        rule.waitForIdle()
+        // Its notes are not read yet, and its page is there already.
+        assertTrue(editor.busy)
+        assertNull(editor.session.trash)
+        rule.onNodeWithContentDescription("Back").assertIsDisplayed()
+        rule.onNodeWithText("Retry").assertDoesNotExist()
+        settle()
+        rule.onNodeWithText("Trash is empty.").assertIsDisplayed()
+        cancelThenGoBack()
+        assertEquals(Route.Vault, editor.session.place?.route)
+        rule.onNodeWithTag(AREA_BAR_TAG).assertIsDisplayed()
+    }
+
+    @Test fun trashOpenedOverAFolderReturnsToIt() {
+        openExample()
+        openFiles()
+        openFolder("Forest")
         val folderPlace = editor.session.place
         rule.runOnIdle { editor.navigator.openTrash() }
         settle()
-        swipe()
-        rule.runOnIdle { back.dispatchOnBackCancelled() }
+        rule.runOnIdle { editor.navigator.openTrash() }
         settle()
-        rule.onNodeWithText("Trash is empty.").assertIsDisplayed()
-        swipe()
-        rule.runOnIdle { back.onBackPressed() }
-        settle()
+        cancelThenGoBack()
         assertEquals(folderPlace, editor.session.place)
-        assertEquals("Forest", editor.session.folder)
-        rule.runOnIdle { back.onBackPressed() }
+        rule.onNodeWithText("Plant cedar").assertIsDisplayed()
+    }
+
+    /** What the search has found lies over the tabs, and a page of the vault does not come back with it. */
+    @Test fun aResultOfTheSearchLeavesThePagesOfTheVault() {
+        openExample()
+        openVaultPage("App settings")
+        rule.runOnIdle { editor.search.open() }
         settle()
-        assertEquals(Area.FILES, editor.session.area)
-        assertEquals("", editor.session.folder)
-        rule.runOnIdle { back.onBackPressed() }
+        rule.runOnIdle { editor.search.close() }
         settle()
-        assertEquals(Area.INBOX, editor.session.area)
+        rule.onNodeWithText("Vault demo").assertDoesNotExist()
+        rule.onNodeWithText("App settings").assertIsDisplayed()
+        rule.runOnIdle { editor.navigator.openProject("Forest") }
+        settle()
+        rule.onNodeWithText("Plant cedar").assertIsDisplayed()
+        goBack()
+        rule.onNodeWithText("Garden").assertIsDisplayed()
+        tap("Vault")
+        rule.onNodeWithText("Files").assertIsDisplayed()
     }
 
     @Test fun trashStaysWholeWhileItGoesAway() {
@@ -2034,7 +2223,7 @@ class ScreenTest {
         tap("Inbox")
         rule.onNodeWithContentDescription("Choose vault").performClick()
         rule.waitForIdle()
-        rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Vault info"))).performScrollToNode(hasText("Create local vault"))
+        rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Open existing"))).performScrollToNode(hasText("Create local vault"))
         tap("Create local vault")
         rule.onNodeWithText("Choose location").assertExists()
         swipe()
@@ -2188,20 +2377,43 @@ class ScreenTest {
         settle()
     }
 
-    @Test fun filesKeepAreaBarAtRootAndShowBackInSubfolders() {
+    @Test fun onlyTheVaultHasTheAreaBarAndAFolderMakesFiles() {
         openExample()
-        openFilesFromMenu()
+        tap("Vault")
         rule.onNodeWithTag(AREA_BAR_TAG).assertIsDisplayed()
-        rule.onNodeWithContentDescription("Note").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Write").assertIsDisplayed()
+        rule.onNodeWithContentDescription("New file").assertDoesNotExist()
         rule.onNodeWithContentDescription("Back").assertDoesNotExist()
-        rule.runOnIdle { editor.navigator.browse("Forest") }
+        scrollTap("Files")
+        rule.onNodeWithTag(AREA_BAR_TAG).assertDoesNotExist()
+        openFolder("Forest")
+        button("New file").performClick()
         settle()
-        rule.onNodeWithTag(AREA_BAR_TAG).assertIsDisplayed()
-        rule.onNodeWithContentDescription("Back").assertIsDisplayed().performClick()
+        rule.onNodeWithText("New file").assertIsDisplayed()
+        rule.onNode(hasSetTextAction() and hasText("Forest/New note.md")).assertExists()
+        rule.onNodeWithText("Create file").assertIsDisplayed()
+        rule.runOnIdle { editor.forms.close() }
         settle()
-        assertEquals(Area.FILES, editor.session.area)
+        rule.onNodeWithText("Plant cedar").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Back").performClick()
+        settle()
         assertEquals("", editor.session.folder)
-        rule.onNodeWithContentDescription("Back").assertDoesNotExist()
+        rule.onNode(hasText("Forest") and hasContentDescription("Folder")).assertIsDisplayed()
+    }
+
+    @Test fun theDemoKeepsItsFilesAndItsSettings() {
+        rule.runOnIdle { editor.vaults.open(null) }
+        settle()
+        rule.onNodeWithTag(AREA_BAR_TAG).assertDoesNotExist()
+        rule.onNodeWithContentDescription("New file").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Settings").performClick()
+        settle()
+        scrollTap("Copies and transfer")
+        rule.onNodeWithText("Restore backup").assertIsDisplayed()
+        rule.onNodeWithText("Create backup").assertDoesNotExist()
+        goBack()
+        goBack()
+        rule.onNodeWithContentDescription("Settings").assertIsDisplayed()
     }
 
     @Test fun taskCardShowsPropertiesAndKeepsItsPathInTheMenu() {
@@ -2260,6 +2472,7 @@ class ScreenTest {
         rule.waitForIdle()
         button("Status").performClick()
         rule.onNode(hasText("Done") and hasClickAction()).performClick()
+        rule.waitForIdle() // the sheet leaves first
         // The command runs, and the letters go on.
         assertTrue(editor.busy)
         field().performTextInput(" and more")
@@ -2300,6 +2513,7 @@ class ScreenTest {
         rule.waitForIdle()
         button("Project").performScrollTo().performClick()
         rule.onNode(hasText(target) and hasClickAction()).performClick()
+        rule.waitForIdle()
         assertTrue(editor.busy)
         field().performTextInput(" and more")
         settle()

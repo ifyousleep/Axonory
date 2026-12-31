@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Android: the third tab is the whole vault. It leads to the files, the trash, copies and transfer, the page of the vault and the settings of the app, which were spread over the vault menu and the settings sheet. Folders and the trash are ordinary pages, and the back gesture shows the folder above with its rows. A new Markdown file is made by the button in the bar of its folder, and the main button of the tab writes a thought.
+- Android: a sheet leaves before the page that it leads to comes, and a second tap meanwhile does nothing. The trash opens at once and fills when it is read. A backup is made and restored on a page of its own, which can open the restored vault. A vault is deleted or disconnected on its own page and no longer from the list that opens it.
+- Android: with very large letters the names of the tabs become smaller instead of being cut off.
 - macOS: the question about new files in the folder stands under the list instead of lying on top of the sidebar.
 - macOS: the lists of a project show how much they hold, the group of done tasks has its check, the first screen has the mark of the app, and several names in Russian are now the same as on Android.
 - macOS: the filters of the search have two lines, so their words no longer break into letters. In Russian the filter of a backlog says «Открытые» and «Заблокированные», and an entry of Inbox opens in the editor by the same words as on Android.

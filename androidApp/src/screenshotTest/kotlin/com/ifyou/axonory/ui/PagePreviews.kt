@@ -63,6 +63,7 @@ import com.ifyou.axonory.ui.inbox.ReviewActions
 import com.ifyou.axonory.ui.inbox.ReviewPage
 import com.ifyou.axonory.ui.inbox.ReviewState
 import com.ifyou.axonory.ui.notes.CardFrame
+import com.ifyou.axonory.ui.notes.FilesPage
 import com.ifyou.axonory.ui.notes.FolderActions
 import com.ifyou.axonory.ui.notes.FolderState
 import com.ifyou.axonory.ui.notes.NoteActions
@@ -82,14 +83,27 @@ import com.ifyou.axonory.ui.search.SearchActions
 import com.ifyou.axonory.ui.search.SearchPage
 import com.ifyou.axonory.ui.trash.RemovalDialog
 import com.ifyou.axonory.ui.trash.TrashList
+import com.ifyou.axonory.ui.vault.AboutState
+import com.ifyou.axonory.ui.vault.AboutVaultPage
 import com.ifyou.axonory.ui.vault.AppearanceSection
 import com.ifyou.axonory.ui.vault.AreaAction
 import com.ifyou.axonory.ui.vault.AreaActions
 import com.ifyou.axonory.ui.vault.AreaBar
-import com.ifyou.axonory.ui.vault.FolderPage
+import com.ifyou.axonory.ui.vault.BackupActions
+import com.ifyou.axonory.ui.vault.BackupPage
+import com.ifyou.axonory.ui.vault.BackupPageState
+import com.ifyou.axonory.ui.vault.CopiesActions
+import com.ifyou.axonory.ui.vault.CopiesPage
+import com.ifyou.axonory.ui.vault.CopiesState
+import com.ifyou.axonory.ui.vault.HubActions
+import com.ifyou.axonory.ui.vault.HubPage
 import com.ifyou.axonory.ui.vault.InboxPage
+import com.ifyou.axonory.ui.vault.KnownVault
 import com.ifyou.axonory.ui.vault.NewVaultScreen
 import com.ifyou.axonory.ui.vault.ProjectsPage
+import com.ifyou.axonory.ui.vault.SettingsActions
+import com.ifyou.axonory.ui.vault.SettingsPage
+import com.ifyou.axonory.ui.vault.SettingsState
 import com.ifyou.axonory.ui.vault.Welcome
 import com.ifyou.axonory.ui.vault.WelcomeActions
 import com.ifyou.axonory.ui.vault.areaBarForm
@@ -152,11 +166,59 @@ fun FilesPreview() = PreviewPage {
             Item("Reading.md", directory = false, hasDraft = true),
         ),
     )
-    FolderPage(
+    FilesPage(
         FolderState("Forest", rows, listed = true, demo = false, working = true, open = null, changed = false, Returning()),
         enabled = true,
+        live = true,
         FolderActions(),
     )
+}
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun VaultPreview() = PreviewPage {
+    Box {
+        HubPage(enabled = true, HubActions())
+        AreaBar(Area.FILES, Samples.forest.inbox.size, enabled = true, areaBarForm(411.dp, LocalDensity.current.fontScale), {
+        }, AreaAction("Write", R.drawable.capture) {})
+    }
+}
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun CopiesPreview() = PreviewPage { CopiesPage(CopiesState(working = true, private = true), enabled = true, CopiesActions()) }
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun AboutVaultPreview() = PreviewPage {
+    val id = "0d5c7f6e-2b1a-4c3d-9e8f-7a6b5c4d3e2f"
+    val garden = KnownVault(id, "Garden", "Documents/Garden", linked = true)
+    val other = KnownVault("b", "Sample vault", "Inside the app", linked = false)
+    AboutVaultPage(AboutState(garden, garden.place, listOf(other)), enabled = true, {}, {})
+}
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun SettingsPreview() = PreviewPage {
+    SettingsPage(SettingsState(demo = false), enabled = true, SettingsActions()) {}
+}
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun BackupPreview() = PreviewPage {
+    BackupPage(BackupPageState(creating = true, R.string.backup_create, drafts = 2), enabled = true, BackupActions())
+}
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun RestoredPreview() = PreviewPage {
+    BackupPage(BackupPageState(creating = false, R.string.backup_restored, restored = true), enabled = true, BackupActions())
 }
 
 @PreviewTest

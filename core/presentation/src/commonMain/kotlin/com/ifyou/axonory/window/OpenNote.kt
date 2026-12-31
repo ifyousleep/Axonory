@@ -9,9 +9,9 @@ import kotlin.concurrent.Volatile
 
 /** Lists around the open note after its file has changed. Failure to read them does not undo the change.
  * Made on the main thread, read away from it. */
-class Around internal constructor(private val reader: Reader, private val document: Document, private val project: String?) {
+class Around internal constructor(private val reader: Reader, private val document: Document, private val place: Place?) {
     @Volatile
-    internal var files: Listing? = null
+    internal var listed: Seen.Listed? = null
         private set
 
     @Volatile
@@ -23,6 +23,7 @@ class Around internal constructor(private val reader: Reader, private val docume
         private set
 
     fun read() {
+        val project = place?.project
         drafts = runCatching { reader.drafts() }.getOrNull()
         val first = runCatching { reader.glance(project) }.getOrNull()
         result = first
@@ -33,18 +34,20 @@ class Around internal constructor(private val reader: Reader, private val docume
                 result = runCatching { reader.glance(moved) }.getOrNull() ?: first
             }
         }
-        files = runCatching { reader.files(document.id.folder) }.getOrNull()
+        // The file may have moved to another folder.
+        val now = place?.let { if (it.route is Route.Folder) it.copy(route = Route.Folder(document.id.folder)) else it }
+        listed = now?.let { runCatching { reader.listed(it) }.getOrNull() }
     }
 }
 
 /** Keeps the lists and the row in step with the open note. Its text belongs to the platform. */
 internal class OpenNote(private val window: WindowSteps) {
-    fun around(document: Document): Around? = window.reader()?.let { Around(it, document, window.now.place?.project) }
+    fun around(document: Document): Around? = window.reader()?.let { Around(it, document, window.now.place) }
 
     fun written(outcome: Outcome, around: Around?) {
         around?.result?.let { window.see(Seen.Accepted(it)) }
         around?.let { window.see(Seen.Drafted(it.drafts)) }
-        if (window.now.place?.route is Route.Folder) around?.files?.let { window.see(Seen.Listed(it)) }
+        around?.listed?.let(window::see)
         if (outcome.success) follow(outcome.document.takeUnless { outcome.removed }) // a conflict may have opened a copy
         window.page.again()
     }

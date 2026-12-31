@@ -50,11 +50,11 @@ class AreaBarTest {
         assertEquals("99+", shortCount(12_345))
     }
 
-    @Test fun countAndNamesFit() = checkFit("Inbox", "Projects", "Files")
+    @Test fun countAndNamesFit() = checkFit("Inbox", "Projects", "Vault")
 
     @Test
     @Config(qualifiers = "ru-w600dp-h891dp")
-    fun countAndNamesFitInRussian() = checkFit("Inbox", "Проекты", "Файлы")
+    fun countAndNamesFitInRussian() = checkFit("Inbox", "Проекты", "Данные")
 
     /** Real letters are measured here, so that a count that wraps, clips, or lies on the name is found, and a name that is cut off. */
     private fun checkFit(inbox: String, projects: String, files: String) {
