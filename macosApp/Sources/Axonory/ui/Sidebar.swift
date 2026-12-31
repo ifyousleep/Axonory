@@ -46,7 +46,10 @@ struct Sidebar: View {
                         }
                     }
                 }
-                if editor.session.working { Label("Trash", systemImage: "trash").tag(Route.trash) }
+                if editor.session.working {
+                    Divider()
+                    Label("Trash", systemImage: "trash").tag(Route.trash)
+                }
             }
         }
         .accessibilityLabel(localized("Navigation"))
@@ -63,7 +66,9 @@ struct Sidebar: View {
         if let board = editor.session.board {
             let names = editor.session.lists.projects
             ForEach(names.filter { board.hasDescription(name: $0.text) }, id: \.self) { name in
-                ProjectRow(editor: editor, name: name, accepts: editor.projects.receivers.contains(name)).tag(Route.project(name))
+                ProjectRow(editor: editor, name: name, accepts: editor.projects.receivers.contains(name))
+                    .projectBadge(board.extent(project: name.text).open)
+                    .tag(Route.project(name))
                     .contextMenu {
                         Button("Show Description in Files") {
                             if let note = editor.projects.description(name) { editor.navigator.reveal(note.noteId) }
@@ -74,7 +79,7 @@ struct Sidebar: View {
             }
             ForEach(names.filter { !board.hasDescription(name: $0.text) }, id: \.self) { name in
                 Label(name.text, systemImage: "square.dashed").foregroundStyle(.secondary)
-                    .listItemTint(Color.secondary).tag(Route.project(name))
+                    .listItemTint(Color.secondary).projectBadge(board.extent(project: name.text).open).tag(Route.project(name))
                     .accessibilityHint("No description").help("No description")
             }
             let loose = editor.session.lists.loose.count
@@ -127,6 +132,12 @@ struct Sidebar: View {
                 : editor.session.vault == Place.demo ? localized("Demo") : editor.session.store!.label
         )
         .padding(.horizontal, Space.l).padding(.vertical, Space.s)
+    }
+}
+
+extension View {
+    fileprivate func projectBadge(_ open: Int32) -> some View {
+        badge(Int(open)).accessibilityValue(Text(verbatim: TextsKt.openCount(n: open)))
     }
 }
 
