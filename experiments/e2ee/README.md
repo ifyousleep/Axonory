@@ -16,7 +16,7 @@ Needs JDK 21, network for the first run, and either Swift 6.2 or Docker on Linux
 
 Every test prints `RAN …` with what it did and by which library. The Swift program and the vectors are required. If they are missing, the tests fail and are not skipped.
 
-On a Mac the same command builds the bridge against **CryptoKit** instead of Swift Crypto, and the lines say `cryptokit`. This has not been done yet.
+On a Mac the same command builds the bridge against **CryptoKit** instead of Swift Crypto, and the lines say `cryptokit`. See [the Apple Silicon run](APPLE_SILICON.md) for native results and Keychain limits.
 
 ## What is where
 
