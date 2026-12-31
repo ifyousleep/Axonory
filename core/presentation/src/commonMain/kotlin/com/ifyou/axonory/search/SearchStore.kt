@@ -131,6 +131,7 @@ private class SearchSteps(window: com.ifyou.axonory.window.WindowSteps) :
 
     @Volatile private var generation = 0
     private val recent = mutableListOf<String>()
+
     // A refresh reads current notes but ranks them with the history of the original request.
     private var rankingHistory = emptyList<String>()
     private var visit: SearchVisit? = null
