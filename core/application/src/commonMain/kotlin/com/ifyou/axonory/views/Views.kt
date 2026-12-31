@@ -198,6 +198,10 @@ class Backlog internal constructor(private val all: Overview, selected: String?,
     /** Structured fields from this snapshot. */
     fun note(id: String): KnowledgeNote? = index.get(id)
 
+    /** The indexed files of a few cached folders, as a group rather than per-folder queries. */
+    @HiddenFromObjC
+    fun folderNotes(folders: Set<String>) = index.folderNotes(folders)
+
     val projectNotes get() = all.projectNotes
     private val byName get() = all.byName
     val destinations get() = all.destinations

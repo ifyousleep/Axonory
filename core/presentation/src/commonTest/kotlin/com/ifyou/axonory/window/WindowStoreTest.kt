@@ -385,6 +385,55 @@ class WindowStoreTest {
         assertEquals(window.state.folders["Forest/Stream"], window.state.files)
     }
 
+    @Test fun anExternalChangeInvalidatesOnlyItsCachedAncestorDuringSaveAndCheck() {
+        val (disk, vault) = nestedVault()
+        val spy = object : Notes by vault, FolderBatch {
+            val listCalls = mutableListOf<String>()
+            val batchCalls = mutableListOf<List<String>>()
+            override fun list(folder: String): VaultResult = vault.list(folder).also { listCalls += folder }
+            override fun listAll(folders: List<String>): Map<String, VaultResult> = vault.listAll(folders).also { batchCalls += folders }
+        }
+        val window = TestWindow(columns = false, Shelf(disk))
+        enterWith(window, vault, spy)
+        window.go(Route.Folder("Forest/Stream"), Pick.Note("Forest/Stream/water.md"))
+        val document = checkNotNull(window.desk.document)
+        val other = WorkingVault(disk)
+        val root = checkNotNull(other.read("root.md").document)
+        assertTrue(root.save("# changed outside").success)
+        spy.listCalls.clear()
+        spy.batchCalls.clear()
+
+        val around = checkNotNull(window.store.around(document))
+        val saved = document.save("updated water")
+        around.read()
+        window.send(WindowIntent.Written(saved, around))
+        window.desk.show(Page(saved.document, null), kept = false)
+        assertEquals("changed outside", window.state.folders[""]?.items?.single { it.name == "root.md" }?.heading)
+        assertEquals(listOf("Forest/Stream"), spy.listCalls)
+        assertEquals(listOf(listOf("")), spy.batchCalls)
+
+        assertTrue(checkNotNull(other.read("Forest/plan.md").document).save("# changed plan").success)
+        spy.listCalls.clear()
+        spy.batchCalls.clear()
+        window.send(WindowIntent.Look(returned = true))
+        assertEquals("changed plan", window.state.folders["Forest"]?.items?.single { it.name == "plan.md" }?.heading)
+        assertEquals(emptyList(), spy.listCalls)
+        assertEquals(listOf(listOf("Forest")), spy.batchCalls)
+        assertEquals(saved.document.id, window.desk.document?.id)
+
+        // The capture writes only root, but an indexed change elsewhere must still refresh that preview.
+        assertTrue(checkNotNull(other.read("Forest/plan.md").document).save("# changed before capture").success)
+        spy.listCalls.clear()
+        spy.batchCalls.clear()
+        val feature = FeatureWindow(window.store.steps)
+        val command = checkNotNull(feature.thought("another thought"))
+        feature.capture(command, failed = { error("capture failed") }) { captured, _ -> assertTrue(captured) }
+        window.desk.settle()
+        assertEquals("changed before capture", window.state.folders["Forest"]?.items?.single { it.name == "plan.md" }?.heading)
+        assertEquals(emptyList(), spy.listCalls)
+        assertEquals(listOf(listOf("", "Forest")), spy.batchCalls)
+    }
+
     private fun nestedVault(): Pair<Disk, WorkingVault> {
         val disk = Disk()
         val vault = WorkingVault(disk)

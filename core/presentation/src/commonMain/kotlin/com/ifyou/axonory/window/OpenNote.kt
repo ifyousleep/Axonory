@@ -41,7 +41,7 @@ class Around internal constructor(
         }
         // The file may have moved to another folder.
         val now = place?.let { if (it.route is Route.Folder) it.copy(route = Route.Folder(document.id.folder)) else it }
-        listed = now?.let { runCatching { reader.listed(it, known) }.getOrNull() }
+        listed = now?.let { runCatching { reader.listed(it, reader.retained(known, result?.board, drafts)) }.getOrNull() }
     }
 }
 

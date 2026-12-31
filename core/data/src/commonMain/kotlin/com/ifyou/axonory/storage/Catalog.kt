@@ -29,12 +29,19 @@ internal class Catalog(private val files: RowFiles, private val ledger: Ledger, 
             val existing = unique.filter { Paths.validFolder(it) && (it.isEmpty() || it in dirs) }.toSet()
             val grouped = rows.filter { it.live && it.kind != "bin" && Paths.parent(it.path) in existing }
                 .groupBy { Paths.parent(it.path) }
-            val read = readings.survey(grouped.values.flatten().filter { it.kind == "md" })
+            // Some providers can refuse an entire multi-folder request when just one folder is inaccessible.
+            // Retry independently with the same registry and draft snapshot, not another full registry read.
+            val read = runCatching { readings.survey(grouped.values.flatten().filter { it.kind == "md" }) }.getOrNull()
             unique.associateWith { folder ->
                 when {
                     !Paths.validFolder(folder) -> VaultResult(Status.FAILED)
+
                     folder !in existing -> VaultResult(Status.CONFLICT)
-                    else -> buildListing(grouped[folder].orEmpty(), read, drafts)
+
+                    else -> attempt {
+                        val found = grouped[folder].orEmpty()
+                        buildListing(found, read ?: readings.survey(found.filter { it.kind == "md" }), drafts)
+                    }
                 }
             }
         } catch (e: Rejected) {

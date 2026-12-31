@@ -424,7 +424,25 @@ class FolderTest {
 
     @Test fun listAllMatchesListAndSharesOneRegistryRead() {
         val nestedDisk = WorkingTest.Disk(visible = true)
-        val nested = WorkingVault(nestedDisk)
+        val stamped = ScaleTest.Stamped(nestedDisk)
+        val counted = object : WorkingFiles by stamped, StampedFiles by stamped {
+            var reads = 0
+            var scans = 0
+            var blocked = false
+            override fun fetch(name: String): FileValue {
+                if (name == VaultFolder.LOG) reads++
+                return stamped.fetch(name)
+            }
+            override fun drafts(): List<String> {
+                scans++
+                return stamped.drafts()
+            }
+            override fun stamps(names: List<String>): Map<String, String> {
+                if (blocked && names.any { it.startsWith("/Forest/Stream/") }) error("provider access")
+                return stamped.stamps(names)
+            }
+        }
+        val nested = WorkingVault(counted)
         assertEquals(
             Status.OK,
             nested.initialize(object : ImportSource {
@@ -439,15 +457,36 @@ class FolderTest {
             }).status,
         )
         assertEquals(emptyMap(), nested.listAll(emptyList()))
+        val plan = checkNotNull(nested.read("Forest/plan.md").document)
+        assertTrue(plan.checkpoint("draft plan"))
+        counted.reads = 0
+        counted.scans = 0
         val wanted = listOf("", "Forest", "Forest/Stream", "Forest", "Missing", "../bad")
         val batch = nested.listAll(wanted)
+        assertEquals(1, counted.reads)
+        assertEquals(1, counted.scans)
+        assertTrue(batch.getValue("Forest").items.single { it.name == "plan.md" }.hasDraft)
         assertEquals(setOf("", "Forest", "Forest/Stream", "Missing", "../bad"), batch.keys)
+        counted.reads = 0
+        counted.scans = 0
         for (path in listOf("", "Forest", "Forest/Stream")) {
             val expected = nested.list(path)
             val actual = batch.getValue(path)
             assertEquals(expected.status, actual.status, path)
-            assertEquals(expected.items.map { it.name to it.directory }, actual.items.map { it.name to it.directory }, path)
+            assertEquals(expected.items, actual.items, path)
         }
+        assertEquals(3, counted.reads)
+        assertEquals(3, counted.scans)
+        counted.blocked = true
+        val partial = nested.listAll(wanted)
+        assertEquals(batch.getValue("").items, partial.getValue("").items)
+        assertEquals(batch.getValue("Forest").items, partial.getValue("Forest").items)
+        assertEquals(Status.OK, partial.getValue("").status)
+        assertEquals(Status.OK, partial.getValue("Forest").status)
+        assertEquals(Status.FAILED, partial.getValue("Forest/Stream").status)
+        assertEquals(Status.CONFLICT, partial.getValue("Missing").status)
+        assertEquals(Status.FAILED, partial.getValue("../bad").status)
+        counted.blocked = false
         assertEquals(Status.CONFLICT, batch.getValue("Missing").status)
         assertEquals(Status.FAILED, batch.getValue("../bad").status)
         // Corrupt registry propagates failure for every requested folder.

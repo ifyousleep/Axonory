@@ -161,6 +161,7 @@ final class com.ifyou.axonory.knowledge/FileRef { // com.ifyou.axonory.knowledge
 }
 
 final class com.ifyou.axonory.knowledge/KnowledgeIndex { // com.ifyou.axonory.knowledge/KnowledgeIndex|null[0]
+    final fun folderNotes(kotlin.collections/Set<kotlin/String>): kotlin.collections/Map<kotlin/String, kotlin.collections/List<com.ifyou.axonory.knowledge/KnowledgeNote>> // com.ifyou.axonory.knowledge/KnowledgeIndex.folderNotes|folderNotes(kotlin.collections.Set<kotlin.String>){}[0]
     final fun get(kotlin/String): com.ifyou.axonory.knowledge/KnowledgeNote? // com.ifyou.axonory.knowledge/KnowledgeIndex.get|get(kotlin.String){}[0]
     final fun query(com.ifyou.axonory.knowledge/NoteQuery = ...): kotlin.collections/List<com.ifyou.axonory.knowledge/KnowledgeNote> // com.ifyou.axonory.knowledge/KnowledgeIndex.query|query(com.ifyou.axonory.knowledge.NoteQuery){}[0]
     final fun same(com.ifyou.axonory.knowledge/KnowledgeIndex): kotlin/Boolean // com.ifyou.axonory.knowledge/KnowledgeIndex.same|same(com.ifyou.axonory.knowledge.KnowledgeIndex){}[0]
