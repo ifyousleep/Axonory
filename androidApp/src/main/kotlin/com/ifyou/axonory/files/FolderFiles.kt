@@ -652,10 +652,12 @@ internal class Folders(
         var committing = false
         try {
             if (!running()) refuse(BackupIssue.CANCELLED)
+            // Validate the private staging directory before creating anything in the user folder.
+            val privateDrafts = PrivateFiles(local)
             val made = docs.create(root, name, null)
             check(made.key == link.key && docs.children(made.key).isEmpty())
             check(docs.create(made.key, VaultFolder.SERVICE, null).name == VaultFolder.SERVICE)
-            val files = FolderFiles(FolderStore(docs, made.key, ::sha), PrivateFiles(local))
+            val files = FolderFiles(FolderStore(docs, made.key, ::sha), privateDrafts)
             val target = object : WorkingFiles by files, StagingFiles by files {
                 override fun put(name: String, expected: String?, value: String?): Status {
                     if (name == VaultFolder.INDEX) {

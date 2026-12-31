@@ -118,6 +118,9 @@ internal class Vaults(
 
     private val roots get() = home.canonicalFile.resolve("Working")
     private val folderDrafts get() = home.canonicalFile.resolve("Folders")
+    // Android may expose the app home through /data/user/0 even when it resolves to /data/data.
+    // Use the canonical home, not a canonicalized staging child, so PrivateFiles still rejects substituted paths.
+    private val restoreRoot get() = home.canonicalFile.resolve("Restore")
     private val demoDrafts get() = home.resolve("Drafts")
 
     class Restored(val id: String, val known: Known, val name: String)
@@ -127,7 +130,7 @@ internal class Vaults(
         val id = backup.targetIdentity(how)
         val target = root(id)
         val local = folderDrafts.resolve(id)
-        val stage = home.resolve("Restore").resolve(id)
+        val stage = restoreRoot.resolve(id)
         fun admit(path: String) {
             reserve(id, path)
             val connected = owner.owns(id) || target.exists() || id in links()
@@ -195,7 +198,7 @@ internal class Vaults(
 
     /** If the process died after the registry, opening precisely that folder completes publication. */
     private fun publishDrafts(id: String, link: FolderLink) {
-        val stage = home.resolve("Restore").resolve(id)
+        val stage = restoreRoot.resolve(id)
         val marker = stage.resolve("link")
         if (!marker.exists()) return
         val pending = FolderLink.decode(marker.readText())
@@ -225,7 +228,7 @@ internal class Vaults(
     /** The vault or the demo that was open last. Null on the first start. */
     fun last(): Browser? {
         // The UUID lock distinguishes a dead process from another window staging a restore.
-        home.resolve("Restore").listFiles()?.forEach { stage ->
+        restoreRoot.listFiles()?.forEach { stage ->
             if (!stage.resolve("link").exists() && owner.prepare(stage.name, stage.canonicalPath)) {
                 try {
                     if (!stage.resolve("link").exists()) stage.deleteRecursively()
