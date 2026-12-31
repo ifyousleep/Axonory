@@ -49,9 +49,10 @@ class VectorTest {
             }
         }
 
-        fun done() {
+        fun done(requireAgreement: Boolean = false) {
             val differ = open.values.flatten().toSet().filter { id -> open.values.any { id !in it } }
             Bench.ran("$what $count, \"acceptable\" vectors on which the libraries differ: $differ")
+            if (requireAgreement) assertTrue(differ.isEmpty(), "$what differs at tcIds $differ")
         }
     }
 
@@ -180,7 +181,7 @@ class VectorTest {
                 for (crypto in Bench.cryptos) verdicts.add(crypto.name, test, crypto.verify(public, message, signature))
             }
         }
-        verdicts.done()
+        verdicts.done(requireAgreement = true)
     }
 
     @Test
