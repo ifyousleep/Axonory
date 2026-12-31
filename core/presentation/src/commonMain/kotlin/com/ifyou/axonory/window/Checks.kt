@@ -193,11 +193,8 @@ internal class Checks(private val window: WindowSteps) {
                         if (retained.size == cached.size) null else reader.listed(place, retained)
                     }) { listed ->
                         // A newer reading or navigation wins; never replace the editor or another vault's previews.
-                        if (listed != null && window.services === services && window.now.place == place &&
-                            window.now.folders === cached && !window.desk.busy
-                        ) {
-                            window.see(listed)
-                        }
+                        if (listed == null || window.services !== services || window.now.place != place) return@safely
+                        if (window.now.folders === cached && !window.desk.busy) window.see(listed)
                     },
                 )
             }
