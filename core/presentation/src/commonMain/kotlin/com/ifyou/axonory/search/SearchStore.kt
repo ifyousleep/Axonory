@@ -131,6 +131,9 @@ private class SearchSteps(window: com.ifyou.axonory.window.WindowSteps) :
 
     @Volatile private var generation = 0
     private val recent = mutableListOf<String>()
+
+    // A refresh reads current notes but ranks them with the history of the original request.
+    private var rankingHistory = emptyList<String>()
     private var visit: SearchVisit? = null
     private var returning = false
 
@@ -161,6 +164,7 @@ private class SearchSteps(window: com.ifyou.axonory.window.WindowSteps) :
         visit = null
         returning = false
         recent.clear()
+        rankingHistory = emptyList()
         dispatch(SearchMessage.Reset)
     }
 
@@ -176,35 +180,17 @@ private class SearchSteps(window: com.ifyou.axonory.window.WindowSteps) :
                 dispatch(SearchMessage.Closed)
             }
 
-            is SearchIntent.Type -> {
-                dispatch(SearchMessage.Query(intent.text))
-                runSearch()
-            }
+            is SearchIntent.Type -> change(SearchMessage.Query(intent.text))
 
-            is SearchIntent.Kind -> {
-                dispatch(SearchMessage.Filtered(state.filter.copy(kind = intent.kind)))
-                runSearch()
-            }
+            is SearchIntent.Kind -> change(SearchMessage.Filtered(state.filter.copy(kind = intent.kind)))
 
-            is SearchIntent.Project -> {
-                dispatch(SearchMessage.Filtered(state.filter.copy(project = intent.project)))
-                runSearch()
-            }
+            is SearchIntent.Project -> change(SearchMessage.Filtered(state.filter.copy(project = intent.project)))
 
-            is SearchIntent.OpenOnly -> {
-                dispatch(SearchMessage.Filtered(state.filter.copy(openOnly = intent.enabled)))
-                runSearch()
-            }
+            is SearchIntent.OpenOnly -> change(SearchMessage.Filtered(state.filter.copy(openOnly = intent.enabled)))
 
-            is SearchIntent.Sort -> {
-                dispatch(SearchMessage.Sorted(intent.sort))
-                runSearch()
-            }
+            is SearchIntent.Sort -> change(SearchMessage.Sorted(intent.sort))
 
-            SearchIntent.Clear -> {
-                dispatch(SearchMessage.Cleared)
-                runSearch()
-            }
+            SearchIntent.Clear -> change(SearchMessage.Cleared)
 
             is SearchIntent.Select -> choose { hits -> hits.withId(intent.hit.version.noteId) }
 
@@ -219,15 +205,25 @@ private class SearchSteps(window: com.ifyou.axonory.window.WindowSteps) :
         val services = window.services ?: return
         visit = null
         returning = false
-        reopen(services)
-    }
-
-    private fun reopen(services: Services) {
+        rankingHistory = recent.toList()
         val now = window.now
         val working = services.scenarios != null
         val context = now.place?.project ?: now.recent
         val projects = now.board?.projects.orEmpty()
         dispatch(SearchMessage.Opened(projects, context, working))
+        runSearch()
+    }
+
+    private fun change(message: SearchMessage) {
+        val previous = state.asked
+        dispatch(message)
+        if (state.asked != previous) rankingHistory = recent.toList()
+        runSearch()
+    }
+
+    private fun resumeSearch() {
+        visit = null
+        dispatch(SearchMessage.Opened(state.projects, state.contextProject, state.working))
         runSearch()
     }
 
@@ -238,16 +234,14 @@ private class SearchSteps(window: com.ifyou.axonory.window.WindowSteps) :
         val services = window.services ?: return false
         val origin = active.origin
         if (origin == null) {
-            visit = null
-            reopen(services)
+            resumeSearch()
             return true
         }
         returning = true
         window.go(origin, failed = { returning = false }) {
             returning = false
             if (window.services !== services) return@go
-            visit = null
-            reopen(services)
+            resumeSearch()
         }
         return true
     }
@@ -256,7 +250,7 @@ private class SearchSteps(window: com.ifyou.axonory.window.WindowSteps) :
         val services = window.services ?: return
         val ticket = ++generation
         val query = state.asked
-        val recentSnapshot = recent.toList()
+        val recentSnapshot = rankingHistory
         val context = state.contextProject
         val working = services.scenarios != null
         val fallbackProjects = window.now.board?.projects.orEmpty()
@@ -297,7 +291,7 @@ private class SearchSteps(window: com.ifyou.axonory.window.WindowSteps) :
         val services = window.services ?: return
         if (window.desk.busy) return
         val query = state.asked
-        val recentSnapshot = recent.toList()
+        val recentSnapshot = rankingHistory
         val context = state.contextProject
         val origin = window.now.place
         val columns = window.now.columns

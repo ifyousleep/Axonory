@@ -1,9 +1,12 @@
 package com.ifyou.axonory.search
 
+import com.ifyou.axonory.cards.CardIntent
+import com.ifyou.axonory.cards.CardStore
 import com.ifyou.axonory.contract.Disk
 import com.ifyou.axonory.contract.Forest
 import com.ifyou.axonory.contract.Shelf
 import com.ifyou.axonory.contract.TestWindow
+import com.ifyou.axonory.knowledge.TaskStatus
 import com.ifyou.axonory.presentation.markdown
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.window.Pick
@@ -494,26 +497,71 @@ class SearchStoreTest {
         trash.close()
     }
 
+    @Test fun backKeepsRankingUntilANewSearchAndRefreshesDeletedRows() {
+        val (window, search) = setup()
+        window.go(Route.Project("Garden"))
+        search.accept(SearchIntent.Open)
+        window.desk.settle()
+        val before = search.state.hits
+        val cedar = before.single { it.title == "Plant cedar" }
+        assertTrue(before.indexOf(cedar) > 0)
+        search.accept(SearchIntent.Select(cedar))
+        window.desk.settle()
+        window.back()
+        assertTrue(search.state.open)
+        assertEquals(before, search.state.hits)
+
+        val soil = before.single { it.title == "Soil notes" }
+        search.accept(SearchIntent.Select(soil))
+        window.desk.settle()
+        val loose = before.single { it.title == "Loose thoughts" }
+        window.vault.delete(loose.version)
+        window.back()
+        assertEquals(before - loose, search.state.hits)
+        assertEquals(before.size - 1, search.state.total)
+
+        search.accept(SearchIntent.Close)
+        search.accept(SearchIntent.Open)
+        window.desk.settle()
+        assertEquals(listOf(soil, cedar).map { it.path }, search.state.hits.take(2).map { it.path })
+    }
+
     @Test fun singlePaneBackRefreshesSearchResultsAfterEdit() {
+        val updated = afterCompletingTask(openOnly = false).hits.single()
+        assertEquals(TaskStatus.DONE, updated.status)
+    }
+
+    @Test fun backDropsEditedResultThatNoLongerMatchesFilters() {
+        val returned = afterCompletingTask(openOnly = true)
+        assertTrue(returned.hits.isEmpty())
+        assertEquals(0, returned.total)
+    }
+
+    private fun afterCompletingTask(openOnly: Boolean): SearchState {
         val (window, search) = setup(columns = false)
         search.accept(SearchIntent.Open)
         window.desk.settle()
         search.accept(SearchIntent.Type("cedar"))
-        search.accept(SearchIntent.OpenOnly(true))
+        search.accept(SearchIntent.OpenOnly(openOnly))
+        search.accept(SearchIntent.Project("Forest"))
+        search.accept(SearchIntent.Sort(SearchSort.PATH))
         window.desk.settle()
+        val request = search.state.answered
         val cedar = search.state.hits.single()
         search.accept(SearchIntent.Select(cedar))
         window.desk.settle()
 
-        val cards = com.ifyou.axonory.cards.CardStore(window.store)
+        val cards = CardStore(window.store)
         val cedarNote = checkNotNull(window.board.note(cedar.version.noteId))
-        cards.accept(com.ifyou.axonory.cards.CardIntent.Status(cedarNote, com.ifyou.axonory.knowledge.TaskStatus.DONE))
+        cards.accept(CardIntent.Status(cedarNote, TaskStatus.DONE))
         window.desk.settle()
         cards.close()
 
         window.back()
         assertTrue(search.state.open)
-        assertTrue(search.state.hits.isEmpty())
+        assertTrue(search.state.fresh)
+        assertEquals(request, search.state.answered)
+        return search.state
     }
 
     @Test fun independentSearchFromCardReturnsThroughSearch() {
