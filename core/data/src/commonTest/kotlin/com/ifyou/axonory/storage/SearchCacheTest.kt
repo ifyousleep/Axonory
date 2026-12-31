@@ -48,6 +48,20 @@ class SearchCacheTest {
         }
     }
 
+    @Test fun findsSnippetBeyondWarmPrefix() {
+        val disk = DeviceFiles()
+        val vault = WorkingVault(disk)
+        assertEquals(Status.OK, vault.initialize(null).status)
+        val text = "---\ntype: note\ntitle: Дневник\n---\n" + "строка.\n".repeat(9000) + "На краю маяк 🌊"
+        assertEquals(Status.OK, vault.create("long.md", text).status)
+        val board = BoardController(vault.store)
+        assertTrue(board.show(null, null).confirmed)
+        assertTrue(board.indexSearch { _, _ -> true })
+        val hit = board.search(SearchQuery("МАЯК")).hits.single()
+        assertEquals("long.md", hit.path)
+        assertEquals("На краю маяк 🌊", hit.snippet)
+    }
+
     @Test fun persistsAndRecoversAcrossRestartAndIgnoresCorruptCache() {
         val disk = DeviceFiles()
         val vault = WorkingVault(disk)
