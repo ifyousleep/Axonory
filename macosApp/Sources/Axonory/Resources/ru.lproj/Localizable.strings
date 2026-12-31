@@ -65,6 +65,10 @@
 "Project Backlog" = "Бэклог проекта";
 "Project Notes" = "Заметки проекта";
 "Reload" = "Перечитать";
+"Appearance" = "Оформление";
+"Open System Settings…" = "Открыть Системные настройки…";
+"Editor Text Size" = "Размер текста в редакторе";
+"%d pt" = "%d пт";
 "Larger Text" = "Увеличить текст";
 "Smaller Text" = "Уменьшить текст";
 "Default Size" = "Обычный размер";

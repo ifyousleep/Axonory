@@ -13,6 +13,10 @@ struct Axonory: App {
         .defaultSize(width: 1180, height: 740)
         .windowResizability(.contentMinSize)
         .commands { Menus(editor: delegate.editor) }
+
+        Settings {
+            AppSettings()
+        }
     }
 }
 
@@ -117,7 +121,6 @@ private struct FormatItems: View {
 
 private struct ViewItems: View {
     let editor: Editor
-    @AppStorage("textSize") private var size = TextSize.normal
 
     private func show(_ tab: (Exact) -> Route) {
         if let name = editor.session.place?.project { editor.navigator.go(tab(Exact(name)), focus: .list) }
@@ -165,11 +168,7 @@ private struct ViewItems: View {
             .keyboardShortcut("y", modifiers: [.command, .option]).disabled(!editor.session.settledNote || editor.covered)
         Button("Reload", action: editor.navigator.reload).keyboardShortcut("r").disabled(editor.session.store == nil || editor.covered)
         Divider()
-        Button("Larger Text") { size = TextSize.larger(size) }.keyboardShortcut("+")
-            .disabled(size >= TextSize.range.upperBound)
-        Button("Smaller Text") { size = max(size - 1, TextSize.range.lowerBound) }.keyboardShortcut("-")
-            .disabled(size <= TextSize.range.lowerBound)
-        Button("Default Size") { size = TextSize.normal }.keyboardShortcut("0").disabled(size == TextSize.normal)
+        TextSizeCommands(shortcuts: true)
         Divider()
     }
 }
