@@ -49,7 +49,7 @@ class WindowStoreTest {
         assertNotNull(window.state.details)
         window.back()
         assertEquals("Полив.md", window.desk.document?.id?.path)
-        assertEquals(Place(Route.Folder(""), Pick.Note("Полив.md")), window.place)
+        assertEquals(Place(Route.Folder(""), Pick.Note("Полив.md"), from = Place(Route.Inbox)), window.place)
     }
 
     @Test fun fileOpensInsideTheListThatHasIt() {
@@ -63,7 +63,7 @@ class WindowStoreTest {
         assertEquals(setOf("Сад"), window.state.atNotes)
         window.go(Route.Inbox)
         window.send(WindowIntent.Open("Лес/Тропа.md"))
-        assertEquals(Place(Route.Folder("Лес"), Pick.Note("Лес/Тропа.md")), window.place)
+        assertEquals(Place(Route.Folder("Лес"), Pick.Note("Лес/Тропа.md"), from = Place(Route.Inbox)), window.place)
         window.back()
         assertEquals("Тропа.md", window.state.origin)
         window.back()
@@ -111,6 +111,29 @@ class WindowStoreTest {
         assertEquals(projects, window.place)
     }
 
+    @Test fun theVaultOpensWithoutReadingAndFoldersReturnToIt() {
+        val window = window()
+        window.send(WindowIntent.Turn(Area.FILES))
+        val vault = Place(Route.Vault)
+        assertEquals(vault, window.place)
+        window.go(Route.Folder("Лес"))
+        window.back()
+        assertEquals(Place(Route.Folder(""), from = vault), window.place)
+        window.back()
+        assertEquals(vault, window.place)
+        // The tab is remembered as itself and not as the last folder.
+        assertEquals("", window.state.folder)
+        window.back()
+        assertEquals(Place(Route.Inbox), window.place)
+        window.go(Route.Projects)
+        window.send(WindowIntent.Turn(Area.FILES))
+        assertEquals(Place(Route.Vault, from = Place(Route.Projects)), window.place)
+        // From a card nothing says which list a folder should return to.
+        window.go(garden)
+        window.go(Route.Folder("Лес"))
+        assertEquals(vault, window.place?.from)
+    }
+
     @Test fun placeThatIsGoneIsLeftOut() {
         val window = window(columns = true)
         val task = window.task("Полив", "Сад")
@@ -151,7 +174,7 @@ class WindowStoreTest {
         assertEquals("мой", window.desk.draft)
         window.send(WindowIntent.Discard)
         assertNull(window.desk.document)
-        assertEquals(Place(Route.Folder("")), window.place)
+        assertEquals(Place(Route.Folder(""), from = Place(Route.Inbox)), window.place)
     }
 
     @Test fun editFromOutsideReachesTheOpenCard() {

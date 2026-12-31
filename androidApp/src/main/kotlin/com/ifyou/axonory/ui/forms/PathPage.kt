@@ -67,7 +67,7 @@ internal fun PathPage(
     LaunchedEffect(refused) { focus.requestFocus() }
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(
-            stringResource(if (moving) R.string.form_move_title else R.string.form_new_note_title),
+            stringResource(if (moving) R.string.form_move_title else R.string.files_new),
             enabled,
             close = true,
             back = ::close,
@@ -91,7 +91,7 @@ internal fun PathPage(
         }
         BottomAction { modifier ->
             MainButton(actions.submit, modifier, enabled = enabled && filling.ready) {
-                ButtonText(stringResource(if (moving) R.string.action_apply else R.string.form_create_note))
+                ButtonText(stringResource(if (moving) R.string.action_apply else R.string.files_create))
             }
         }
     }

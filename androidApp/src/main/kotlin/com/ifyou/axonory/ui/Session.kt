@@ -57,8 +57,10 @@ internal class Session(val writer: Writer) {
     val own get() = storage as? WorkingBrowser
     val place by part { it.place }
 
-    /** The trash covers the place that it was opened from. */
-    val area by part { state -> (state.place?.let { if (it.route == Route.Trash) it.from ?: it else it })?.route?.area ?: Area.INBOX }
+    /** The part of the window that lies under every open page: what was opened from it returns to it. */
+    val area by part { state ->
+        generateSequence(state.place) { place -> place.from.takeIf { place.route != Route.Vault } }.lastOrNull()?.route?.area ?: Area.INBOX
+    }
 
     /** Null until the lists are read, and when they cannot be. */
     val board by part { it.board }

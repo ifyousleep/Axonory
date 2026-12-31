@@ -44,9 +44,6 @@
     <string name="welcome_import_copy">Import folder copy</string>
     <string name="welcome_existing_heading">Already on this device</string>
     <string name="vault_private_details">Open this vault from the vault list. Uninstalling deletes it. Use “Save copy to folder” first to keep your notes.</string>
-    <string name="vault_info">Vault info</string>
-    <string name="vault_info_desc">Its place and identifier</string>
-    <string name="vault_details">%1$s\n\n%2$s\n\nID: %3$s</string>
     <string name="vault_private_location">Inside the app</string>
     <string name="vault_default_name">My Notes</string>
     <string name="vault_choose_cd">Choose vault</string>
@@ -59,7 +56,6 @@
     <string name="vault_heading_vaults">Vaults</string>
     <string name="vault_create_new_desc">A folder with notes on this device</string>
     <string name="vault_open_existing_desc">A folder created in Axonory</string>
-    <string name="vault_heading_testing">More options</string>
     <string name="vault_demo">Demo</string>
     <string name="vault_demo_desc">Sample notes to try the editor</string>
     <string name="vault_sample_desc">Separate sample vault inside the app</string>
@@ -99,7 +95,6 @@
     <string name="unsaved_discard_body">The unsaved text of “%1$s” will be lost. The last saved version stays as it is.</string>
     <string name="unsaved_keep">Keep</string>
     <string name="notes_empty_folder">No notes in this folder yet.</string>
-    <string name="notes_empty_folder_add"> Create one using “Note”.</string>
     <string name="notes_add_label">Note</string>
     <string name="notes_show_parents_cd">Show parent folders</string>
     <string name="editor_close_note_cd">Close note</string>
@@ -305,7 +300,6 @@
     <string name="trash_purge_cd">Delete %1$s permanently</string>
 
     <!-- Appearance -->
-    <string name="appearance_heading">Appearance</string>
     <string name="settings_title">Settings</string>
     <string name="appearance_theme_label">Theme</string>
     <string name="appearance_theme_system">System</string>
@@ -441,7 +435,7 @@
     <string name="backup_publishing">Saving and comparing the copy…</string>
     <string name="backup_checking">Checking archive…</string>
     <string name="backup_restoring">Restoring files…</string>
-    <string name="backup_restored">Vault restored. Open it from the vault list.</string>
+    <string name="backup_restored">Vault restored</string>
     <string name="backup_saved">Backup verified and saved</string>
     <string name="backup_identity">Vault ID is unavailable. Check the active vault or restore as FORK.</string>
     <string name="backup_occupied">Existing drafts or unfinished restore. Check the folder before retrying.</string>
@@ -452,4 +446,29 @@
     <string name="backup_invalid">Cannot read or verify the archive or file</string>
     <string name="backup_write_failed">Operation failed. Check access and free space.</string>
     <string name="backup_collision">Conflicting names. No existing file was replaced.</string>
+    <string name="area_vault">Vault</string>
+    <string name="vault_page_title">Vault</string>
+    <string name="vault_files_desc">Folders and Markdown files</string>
+    <string name="vault_safety_heading">Safekeeping</string>
+    <string name="vault_manage_heading">Manage</string>
+    <string name="vault_about">About this vault</string>
+    <string name="vault_about_desc">Location, ID, removal</string>
+    <string name="vault_place_label">Location</string>
+    <string name="vault_remove_heading">Remove from this device</string>
+    <string name="vault_disconnect_action">Disconnect…</string>
+    <string name="vault_disconnect_desc">Files stay in the folder</string>
+    <string name="vault_delete_desc">You can save a copy first</string>
+    <string name="vault_others_heading">Other vaults</string>
+    <string name="copies_title">Copies and transfer</string>
+    <string name="copies_desc">Backup ZIP, export, import</string>
+    <string name="copies_backup_heading">Backup, one ZIP</string>
+    <string name="copies_folder_heading">Folder with Markdown</string>
+    <string name="backup_create_desc">The whole vault, with drafts if you like</string>
+    <string name="backup_restore_desc">Into a new vault; the current one stays as it is</string>
+    <string name="backup_open">Open vault</string>
+    <string name="app_settings_title">App settings</string>
+    <string name="app_settings_desc">Theme, text, samples</string>
+    <string name="app_settings_try_heading">Try it out</string>
+    <string name="files_new">New file</string>
+    <string name="files_create">Create file</string>
 </resources>

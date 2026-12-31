@@ -169,7 +169,7 @@ private fun Known(index: Int, count: Int, title: String, place: String, linked: 
     ) {
         IconPlate(accent = false) { AppIcon(if (linked) R.drawable.folder else R.drawable.layers) }
         RowText(title, place)
-        RemoveVault(title, linked, remove)
+        RemoveVault(title, linked, action = remove)
     }
 }
 

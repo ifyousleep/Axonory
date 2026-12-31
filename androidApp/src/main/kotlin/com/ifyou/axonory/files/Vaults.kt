@@ -120,7 +120,7 @@ internal class Vaults(
     private val folderDrafts get() = home.canonicalFile.resolve("Folders")
     private val demoDrafts get() = home.resolve("Drafts")
 
-    class Restored(val known: Known, val name: String)
+    class Restored(val id: String, val known: Known, val name: String)
 
     /** Restore beside the active vault. Never change the current selection. */
     fun restore(backup: Backup, how: RestoreAs, tree: Uri?, running: () -> Boolean): Restored {
@@ -161,7 +161,7 @@ internal class Vaults(
             }
         }
         val list = known()
-        return Restored(list, list.links[id]?.name ?: list.names.getValue(id))
+        return Restored(id, list, list.links[id]?.name ?: list.names.getValue(id))
     }
 
     private fun restoreFolder(

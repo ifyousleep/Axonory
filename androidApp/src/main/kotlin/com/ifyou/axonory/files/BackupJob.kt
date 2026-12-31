@@ -10,7 +10,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
-internal class ArchiveResult(val message: Int, val detail: String = "", val known: Vaults.Known? = null)
+internal class ArchiveResult(val message: Int, val detail: String = "", val known: Vaults.Known? = null, val id: String? = null)
 
 /** The I/O coroutine sees only scratch files. All access to the owner goes through the window's dispatcher. */
 internal class BackupJob(private val device: Vaults, private val worker: CoroutineDispatcher, private val phase: (BackupPhase) -> Unit) {
@@ -56,7 +56,7 @@ internal class BackupJob(private val device: Vaults, private val worker: Corouti
         phase(BackupPhase.RESTORING)
         val how = if (fork) RestoreAs.FORK else RestoreAs.ORIGINAL
         val restored = withContext(worker) { device.restore(backup, how, tree, ::running) }
-        ArchiveResult(R.string.backup_restored, restored.name, restored.known)
+        ArchiveResult(R.string.backup_restored, restored.name, restored.known, restored.id)
     }
 
     private suspend fun freeze(id: String, drafts: Boolean, spool: Scratch): FrozenBackup {

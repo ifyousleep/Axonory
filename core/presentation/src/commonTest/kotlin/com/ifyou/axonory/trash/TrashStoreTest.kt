@@ -88,7 +88,7 @@ class TrashStoreTest {
         window.go(Route.Folder(""), Pick.Note("Полив.md"))
         window.go(Route.Project("Дом"), Pick.Card(task), from = window.place)
         delete(window.state.task!!.version)
-        assertEquals(Place(Route.Folder("")), window.place)
+        assertEquals(Place(Route.Folder(""), from = Place(Route.Inbox)), window.place)
         assertFalse(window.state.files.items!!.any { it.name == "Полив.md" })
     }
 
@@ -121,7 +121,7 @@ class TrashStoreTest {
         send(TrashIntent.Restore(window.state.trash!!.items!!.single()))
         assertEquals(emptyList(), window.state.trash!!.items)
         window.back()
-        assertEquals(Place(Route.Folder("")), window.place)
+        assertEquals(Place(Route.Folder(""), from = Place(Route.Inbox)), window.place)
         assertTrue(window.state.files.items!!.any { it.name == "Дом.md" })
         delete(window.board.description("Дом")!!.version)
         window.go(Route.Trash, from = window.place)

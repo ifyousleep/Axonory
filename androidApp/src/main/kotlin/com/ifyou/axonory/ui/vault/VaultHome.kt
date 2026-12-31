@@ -43,7 +43,6 @@ import androidx.window.core.layout.WindowSizeClass
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Bar
 import com.ifyou.axonory.designsystem.Space
-import com.ifyou.axonory.files.AppearancePreferences
 import com.ifyou.axonory.files.Demo
 import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.forms.FormKind
@@ -51,7 +50,6 @@ import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.LocalListPane
 import com.ifyou.axonory.ui.LocalVisualBusy
 import com.ifyou.axonory.ui.common.BEHIND_FAB
-import com.ifyou.axonory.ui.common.BackButton
 import com.ifyou.axonory.ui.common.BarButton
 import com.ifyou.axonory.ui.common.CreateFab
 import com.ifyou.axonory.ui.common.MessageBanner
@@ -64,7 +62,7 @@ internal fun VaultHome(
     editor: Editor,
     lists: SaveableStateHolder,
     actions: VaultActions,
-    appearance: AppearancePreferences? = null,
+    openPage: (VaultPage) -> Unit,
     beside: Boolean = false,
 ) {
     val store = editor.session.storage
@@ -85,8 +83,6 @@ internal fun VaultHome(
     }
     var menu by rememberSaveable { mutableStateOf(false) }
     if (menu) VaultMenu(editor, actions) { menu = false }
-    var settings by rememberSaveable { mutableStateOf(false) }
-    if (settings) SettingsSheet(editor, actions, appearance) { settings = false }
     val managed = store is WorkingBrowser
     val area = editor.session.area
     val waiting = editor.session.board?.inbox?.size ?: 0
@@ -101,14 +97,14 @@ internal fun VaultHome(
             if (!reviewing) {
                 val vaultLabel = if (store is Demo) stringResource(R.string.vault_demo) else store.label
                 Bar(
-                    leading = if (managed && area == Area.FILES && editor.session.folder.isNotEmpty()) {
-                        { BackButton(enabled, back = editor.navigator::back) }
-                    } else {
-                        null
-                    },
                     actions = {
                         BarButton(R.drawable.search, stringResource(R.string.search_vault_cd), enabled, onClick = editor.search::open)
-                        BarButton(R.drawable.settings, stringResource(R.string.settings_title), enabled) { settings = true }
+                        // The demo has no page of a vault that would lead there.
+                        if (!managed) {
+                            BarButton(R.drawable.settings, stringResource(R.string.settings_title), enabled) {
+                                openPage(VaultPage.SETTINGS)
+                            }
+                        }
                     },
                 ) { VaultButton(vaultLabel, enabled) { menu = true } }
             }
@@ -119,16 +115,13 @@ internal fun VaultHome(
             }
             BoxWithConstraints(Modifier.weight(1f)) {
                 val form = areaBarForm(maxWidth, LocalDensity.current.fontScale)
-                val activeFolder = if (area == Area.FILES) editor.session.folder else ""
                 val motion = MaterialTheme.motionScheme
                 AnimatedContent(
-                    targetState = area to activeFolder,
+                    targetState = area,
                     transitionSpec = { fadeIn(motion.defaultEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec()) },
                     label = "area",
-                ) { (targetArea, targetFolder) ->
-                    lists.SaveableStateProvider("${targetArea.name}/$targetFolder") {
-                        AreaScreen(editor, targetArea, targetFolder)
-                    }
+                ) { target ->
+                    lists.SaveableStateProvider(target.name) { AreaScreen(editor, target, openPage) }
                 }
                 val action = if (managed && !reviewing) areaAction(editor, area) else null
                 if (bar) {
@@ -162,17 +155,13 @@ private fun welcomeActions(editor: Editor, actions: VaultActions) = WelcomeActio
 /** The first thing to add to each area. */
 @Composable
 private fun areaAction(editor: Editor, area: Area): AreaAction? = when (area) {
-    Area.INBOX -> AreaAction(stringResource(R.string.inbox_write), R.drawable.capture) {
+    Area.INBOX, Area.FILES -> AreaAction(stringResource(R.string.inbox_write), R.drawable.capture) {
         if (!editor.busy) editor.inbox.startThought()
     }
 
     Area.PROJECTS -> AreaAction(stringResource(R.string.projects_add_label), R.drawable.plus) {
         if (!editor.busy) editor.forms.propose(FormKind.Project)
     }.takeIf { editor.session.board != null }
-
-    Area.FILES -> AreaAction(stringResource(R.string.notes_add_label), R.drawable.plus) {
-        if (!editor.busy) editor.forms.createNote()
-    }
 }
 
 private const val DISABLED = 0.38f

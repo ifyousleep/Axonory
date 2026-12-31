@@ -177,7 +177,7 @@ data class WindowState(
             when (area) {
                 Area.INBOX -> Route.Inbox
                 Area.PROJECTS -> Route.Projects
-                Area.FILES -> Route.Folder(folder)
+                Area.FILES -> if (working) Route.Vault else Route.Folder(folder)
             },
         )
 

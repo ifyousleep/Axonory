@@ -71,7 +71,8 @@ class LeavingTest {
             open()
             type { "$it [[${next.route}]]" }
             window.send(WindowIntent.Go(next, null))
-            assertEquals(next, window.place)
+            // Only a folder remembers the list that it returns to.
+            assertEquals(next, window.place?.copy(from = null))
             assertNull(draft)
             if (next.project != null) {
                 assertTrue(window.board.note(task.noteId)!!.links.any { it.target == "${next.route}" }, "$next")

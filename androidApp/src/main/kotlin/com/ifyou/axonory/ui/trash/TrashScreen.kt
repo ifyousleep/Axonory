@@ -44,6 +44,7 @@ import com.ifyou.axonory.ui.common.Notice
 import com.ifyou.axonory.ui.common.Question
 import com.ifyou.axonory.ui.common.ScreenTopBar
 import com.ifyou.axonory.ui.common.inset
+import com.ifyou.axonory.window.Route
 import com.ifyou.axonory.workflow.Trashed
 import java.text.DateFormat
 import java.util.Date
@@ -54,7 +55,13 @@ internal fun TrashScreen(editor: Editor) {
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(stringResource(R.string.trash_title), enabled, back = editor.navigator::back)
         MessageBanner(editor.message, editor.tone)
-        Lasting(editor.session.trash) { trash, live ->
+        val shown = editor.session.trash
+        if (shown == null && editor.session.place?.route == Route.Trash) {
+            // Its page has come before its notes, or they could not be read.
+            if (!editor.busy) Unread(null, enabled, editor.navigator)
+            return@Column
+        }
+        Lasting(shown) { trash, live ->
             val items = trash.items
             if (items == null) {
                 Unread(null, enabled, editor.navigator)

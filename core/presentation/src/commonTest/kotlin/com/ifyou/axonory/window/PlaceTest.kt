@@ -34,6 +34,14 @@ class PlaceTest {
         )
     }
 
+    @Test fun theVaultReturnsToTheListThatItWasOpenedFrom() {
+        assertEquals(listOf(inbox), way(Place(Route.Vault)))
+        val vault = Place(Route.Vault, from = projects)
+        assertEquals(vault, vault.list)
+        assertEquals(listOf(Place(Route.Folder(""), from = vault), vault, projects, inbox), way(Place(Route.Folder("Лес"), from = vault)))
+        assertEquals(listOf(vault, projects, inbox), way(Place(Route.Trash, from = vault)))
+    }
+
     @Test fun demoHasNoInboxToReturnTo() =
         assertEquals(listOf(Place(Route.Folder(""))), way(Place(Route.Folder(""), Pick.Note("а.md")), working = false))
 

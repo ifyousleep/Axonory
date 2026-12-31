@@ -177,7 +177,8 @@ class FormStoreTest {
             propose(FormKind.Note)
             edit { if (path) copy(custom = "Лес/Тропа.md") else copy(custom = "Тропа") }
             submit()
-            assertEquals(Place(Route.Folder("Лес"), Pick.Note("Лес/Тропа.md")), window.place)
+            val from = Place(Route.Inbox).takeUnless { columns }
+            assertEquals(Place(Route.Folder("Лес"), Pick.Note("Лес/Тропа.md"), from = from), window.place)
             assertEquals("Лес/Тропа.md", window.desk.document?.id?.path)
             assertIs<FormLabel.Written>(labels.last())
         }

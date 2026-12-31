@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -47,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.aboveBar
@@ -64,7 +66,7 @@ private fun AreaIcon(area: Area) = AppIcon(
     when (area) {
         Area.INBOX -> R.drawable.inbox
         Area.PROJECTS -> R.drawable.projects
-        Area.FILES -> R.drawable.folder
+        Area.FILES -> R.drawable.layers
     },
 )
 
@@ -170,10 +172,13 @@ private fun AreaTab(area: Area, chosen: Boolean, waiting: Int, enabled: Boolean,
     ) {
         val alpha = if (enabled) 1f else DISABLED
         val title = @Composable {
+            val style = if (form == AreaBarForm.STACKED) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleSmall
+            // A whole name in smaller letters says more than its beginning in large ones.
             Text(
                 stringResource(area.titleRes),
+                autoSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = style.fontSize, stepSize = 0.5.sp),
                 fontWeight = FontWeight.SemiBold,
-                style = if (form == AreaBarForm.STACKED) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleSmall,
+                style = style,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

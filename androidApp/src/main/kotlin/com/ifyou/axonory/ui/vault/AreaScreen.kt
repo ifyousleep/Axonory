@@ -17,7 +17,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
@@ -37,7 +36,6 @@ import com.ifyou.axonory.ui.Lasting
 import com.ifyou.axonory.ui.LocalListPane
 import com.ifyou.axonory.ui.LocalVisualBusy
 import com.ifyou.axonory.ui.ReadingNotice
-import com.ifyou.axonory.ui.ReturnFocus
 import com.ifyou.axonory.ui.common.AppIcon
 import com.ifyou.axonory.ui.common.BEHIND_FAB
 import com.ifyou.axonory.ui.common.EmptyState
@@ -51,40 +49,39 @@ import com.ifyou.axonory.ui.common.inset
 import com.ifyou.axonory.ui.common.tint
 import com.ifyou.axonory.ui.inbox.inboxRows
 import com.ifyou.axonory.ui.inbox.rememberInboxItems
-import com.ifyou.axonory.ui.notes.BEFORE_FILES
-import com.ifyou.axonory.ui.notes.FolderActions
-import com.ifyou.axonory.ui.notes.FolderState
-import com.ifyou.axonory.ui.notes.fileKey
-import com.ifyou.axonory.ui.notes.files
+import com.ifyou.axonory.ui.notes.FolderPage
+import com.ifyou.axonory.ui.notes.folderActions
+import com.ifyou.axonory.ui.notes.folderState
 import com.ifyou.axonory.ui.projects.projects
 import com.ifyou.axonory.ui.projects.rememberProjectGroups
 import com.ifyou.axonory.ui.titleRes
 import com.ifyou.axonory.views.Backlog
 import com.ifyou.axonory.window.Area
+import com.ifyou.axonory.window.Route
 
-/** The list of the chosen area: the Inbox, the projects or a folder. */
+/** The list of the chosen area: the Inbox, the projects or what there is about the vault. The demo has only its files. */
 @Composable
-internal fun AreaScreen(editor: Editor, area: Area, expectedFolder: String = editor.session.folder) {
+internal fun AreaScreen(editor: Editor, area: Area, openPage: (VaultPage) -> Unit) {
     val enabled = !LocalVisualBusy.current
     val navigator = editor.navigator
     val session = editor.session
     if (area == Area.FILES) {
-        val doc = editor.notes.document
-        val folder = FolderState(
-            session.folder,
-            session.rows,
-            session.listed,
-            demo = session.storage is Demo,
-            working = session.own != null,
-            open = doc?.id?.path,
-            changed = doc != null && editor.notes.status.own,
-            back = editor.returning,
-        )
-        val actions = remember(editor) {
-            FolderActions(navigator::browse, navigator::open, editor.vaults::openExample)
-        }
-        Lasting(folder.takeIf { it.path == expectedFolder }) { state, live ->
-            FolderPage(state, enabled && live, actions)
+        if (session.own != null) {
+            val actions = remember(editor, openPage) { HubActions({ navigator.browse("") }, navigator::openTrash, openPage) }
+            HubPage(enabled, actions)
+        } else {
+            val state = folderState(editor).takeIf { session.storage is Demo && session.place?.route is Route.Folder }
+            val actions = remember(editor) { folderActions(editor) }
+            Lasting(state) { shown, live ->
+                FolderPage(
+                    shown,
+                    enabled && live,
+                    actions,
+                    title = shown.path.substringAfterLast('/').ifEmpty {
+                        stringResource(R.string.area_files)
+                    },
+                )
+            }
         }
         return
     }
@@ -181,15 +178,26 @@ private fun AreaPage(area: Area, summary: String?, list: LazyListState, title: S
         end()
     }
 
+/** What the page of the vault leads to. */
+@Immutable
+internal class HubActions(val files: () -> Unit = {}, val trash: () -> Unit = {}, val open: (VaultPage) -> Unit = {})
+
+/** Everything about the vault that is neither an entry nor a project. It reads nothing, so it is there even when the lists are not. */
 @Composable
-internal fun FolderPage(state: FolderState, enabled: Boolean, actions: FolderActions) {
-    val list = rememberLazyListState()
-    val focus = remember { FocusRequester() }
-    ReturnFocus(state.back, list, focus, ::fileKey) { name ->
-        state.rows.indexOfFirst { it.item.name == name }.takeIf { it >= 0 }?.plus(BEFORE_FILES)
+internal fun HubPage(enabled: Boolean, actions: HubActions, list: LazyListState = rememberLazyListState()) {
+    val content = listOf(
+        Choice(R.drawable.folder, stringResource(R.string.area_files), stringResource(R.string.vault_files_desc), actions.files),
+        Choice(R.drawable.trash, stringResource(R.string.vault_trash), stringResource(R.string.vault_trash_desc), actions.trash),
+    )
+    val safety = listOf(page(VaultPage.COPIES, actions.open))
+    val manage = listOf(page(VaultPage.ABOUT, actions.open), page(VaultPage.SETTINGS, actions.open))
+    val safetyHeading = stringResource(R.string.vault_safety_heading)
+    val manageHeading = stringResource(R.string.vault_manage_heading)
+    AreaPage(Area.FILES, null, list, stringResource(R.string.vault_page_title)) {
+        choices("content", content, enabled)
+        choices("safety", safety, enabled, safetyHeading)
+        choices("manage", manage, enabled, manageHeading)
     }
-    val heading = state.path.substringAfterLast('/').ifEmpty { null }
-    AreaPage(Area.FILES, null, list, title = heading) { files(state, enabled, focus, actions) }
 }
 
 /** The lists could not be read. The note that stopped them can be opened and corrected. */

@@ -26,6 +26,7 @@ class WindowSnapshotTest {
                 Route.Folder(""),
             ),
             file, Place(Route.Folder(""), Pick.Note("Б.md"), from = file.copy(page = true)), Place(Route.Trash, from = file),
+            Place(Route.Folder("Лес"), from = Place(Route.Vault, from = Place(Route.Projects))),
         )) {
             val saved = WindowSnapshot("vault", place, "Лес", setOf("Сад"), true, 1, 2, 3)
             assertEquals(saved, WindowSnapshot.from(saved.bundle()))

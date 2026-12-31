@@ -44,9 +44,6 @@
     <string name="welcome_import_copy">Импортировать копию папки</string>
     <string name="welcome_existing_heading">Уже на этом устройстве</string>
     <string name="vault_private_details">Открывайте это хранилище из списка хранилищ. При удалении приложения оно исчезнет. Чтобы сохранить заметки, сначала сохраните копию в папку.</string>
-    <string name="vault_info">О хранилище</string>
-    <string name="vault_info_desc">Где лежит и какой у него идентификатор</string>
-    <string name="vault_details">%1$s\n\n%2$s\n\nID: %3$s</string>
     <string name="vault_private_location">Внутри приложения</string>
     <string name="vault_default_name">Мои заметки</string>
     <string name="vault_choose_cd">Выбрать хранилище</string>
@@ -59,7 +56,6 @@
     <string name="vault_heading_vaults">Хранилища</string>
     <string name="vault_create_new_desc">Папка с заметками на этом устройстве</string>
     <string name="vault_open_existing_desc">Папка, созданная в Axonory</string>
-    <string name="vault_heading_testing">Дополнительно</string>
     <string name="vault_demo">Демо</string>
     <string name="vault_demo_desc">Заметки для пробы редактора</string>
     <string name="vault_sample_desc">Отдельное учебное хранилище в приложении</string>
@@ -99,7 +95,6 @@
     <string name="unsaved_discard_body">Несохранённый текст «%1$s» пропадёт. Последняя сохранённая версия останется как есть.</string>
     <string name="unsaved_keep">Оставить</string>
     <string name="notes_empty_folder">В этой папке пока нет заметок.</string>
-    <string name="notes_empty_folder_add"> Создайте первую кнопкой «Заметка».</string>
     <string name="notes_add_label">Заметка</string>
     <string name="notes_show_parents_cd">Показать папки выше</string>
     <string name="editor_close_note_cd">Закрыть заметку</string>
@@ -305,7 +300,6 @@
     <string name="trash_purge_cd">Удалить навсегда %1$s</string>
 
     <!-- Appearance -->
-    <string name="appearance_heading">Внешний вид</string>
     <string name="settings_title">Настройки</string>
     <string name="appearance_theme_label">Тема</string>
     <string name="appearance_theme_system">Системная</string>
@@ -441,7 +435,7 @@
     <string name="backup_publishing">Сохранение и сверка копии…</string>
     <string name="backup_checking">Проверка архива…</string>
     <string name="backup_restoring">Восстановление файлов…</string>
-    <string name="backup_restored">Хранилище восстановлено. Откройте его в списке хранилищ.</string>
+    <string name="backup_restored">Хранилище восстановлено</string>
     <string name="backup_saved">Копия проверена и сохранена</string>
     <string name="backup_identity">ID недоступен. Проверьте текущее хранилище или выберите FORK.</string>
     <string name="backup_occupied">Найдены черновики или незавершённое восстановление. Проверьте папку.</string>
@@ -452,4 +446,29 @@
     <string name="backup_invalid">Не удалось прочитать или проверить архив или файл</string>
     <string name="backup_write_failed">Операция не удалась. Проверьте доступ и свободное место.</string>
     <string name="backup_collision">Конфликт имён. Существующий файл не заменён.</string>
+    <string name="area_vault">Данные</string>
+    <string name="vault_page_title">Хранилище</string>
+    <string name="vault_files_desc">Папки и файлы Markdown</string>
+    <string name="vault_safety_heading">Сохранность</string>
+    <string name="vault_manage_heading">Управление</string>
+    <string name="vault_about">Об этом хранилище</string>
+    <string name="vault_about_desc">Место, ID, отключение</string>
+    <string name="vault_place_label">Место</string>
+    <string name="vault_remove_heading">Убрать с устройства</string>
+    <string name="vault_disconnect_action">Отключить…</string>
+    <string name="vault_disconnect_desc">Файлы останутся в папке</string>
+    <string name="vault_delete_desc">Сначала предложим сохранить копию</string>
+    <string name="vault_others_heading">Другие хранилища</string>
+    <string name="copies_title">Копии и перенос</string>
+    <string name="copies_desc">Резервный ZIP, экспорт, импорт</string>
+    <string name="copies_backup_heading">Резервная копия, один ZIP</string>
+    <string name="copies_folder_heading">Папка с Markdown</string>
+    <string name="backup_create_desc">Всё хранилище, можно с черновиками</string>
+    <string name="backup_restore_desc">В новое хранилище, текущее не изменится</string>
+    <string name="backup_open">Открыть хранилище</string>
+    <string name="app_settings_title">Настройки приложения</string>
+    <string name="app_settings_desc">Тема, текст, примеры</string>
+    <string name="app_settings_try_heading">Попробовать</string>
+    <string name="files_new">Новый файл</string>
+    <string name="files_create">Создать файл</string>
 </resources>
