@@ -158,10 +158,11 @@ import VaultCore
     rest(editor)
     precondition(editor.forms.form == nil && editor.writer.doc?.id.path == "a.md" && !editor.writer.message.isEmpty)
 
-    // A place written by an older version has no source.
-    let old = try JSONSerialization.jsonObject(with: JSONEncoder().encode(Place(route: .inbox, pick: .card("x")))) as! [String: Any]
-    let older = try JSONSerialization.data(withJSONObject: old.filter { $0.key != "source" })
-    precondition(try! JSONDecoder().decode(Place.self, from: older) == Place(route: .inbox, pick: .card("x")))
+    let location = Place(route: .inbox, pick: .card("x"), source: true)
+    location.store(first, in: .standard)
+    precondition(Place.load(first, from: .standard) == location)
+    UserDefaults.standard.set(Data("{}".utf8), forKey: "place." + first)
+    precondition(Place.load(first, from: .standard) == nil)
 
     // A missing vault leaves the others to choose from.
     UserDefaults.standard.set(UUID().uuidString.lowercased(), forKey: "working")

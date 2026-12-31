@@ -592,7 +592,6 @@ object WriterContract {
 
     private object Notes : ImportSource {
         private val texts = mapOf(NOTE to "альфа", OTHER to "бета", "Дом.md" to "---\ntype: project\nproject: Дом\n---\n")
-        override fun legacy(path: String) = FileValue(null)
         override fun childrenAt(folder: String) = texts.keys.map { Item(it, false) }
         override fun load(path: String, binary: Boolean) = texts.getValue(path)
     }

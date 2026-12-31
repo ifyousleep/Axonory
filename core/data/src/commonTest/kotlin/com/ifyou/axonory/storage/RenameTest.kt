@@ -31,7 +31,6 @@ class RenameTest {
             "Сад/Лук.md" to "Без ссылок",
             "Вложения/схема сада.png" to "AAAA",
         )
-        override fun legacy(path: String) = FileValue(null)
         override fun childrenAt(folder: String): List<Item> {
             val inside = texts.keys.filter {
                 folder.isEmpty() || it.startsWith("$folder/")

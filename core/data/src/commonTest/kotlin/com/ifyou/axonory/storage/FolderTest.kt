@@ -281,7 +281,6 @@ class FolderTest {
         assertEquals(
             Status.OK,
             old.initialize(object : ImportSource {
-                override fun legacy(path: String) = FileValue(null)
                 override fun childrenAt(folder: String) = when (folder) {
                     "" -> listOf(
                         Item("a?.md", false), Item("a:.md", false), Item("a-.md", false), Item(" .md", false),
@@ -393,7 +392,6 @@ class FolderTest {
 
     @Test fun visibleImportRejectsNonPortableServiceFolderNfcCollisionsAndOversizedNotes() {
         fun source(children: Map<String, List<Item>>, contents: Map<String, String>) = object : ImportSource {
-            override fun legacy(path: String) = FileValue(null)
             override fun childrenAt(folder: String) = children[folder].orEmpty()
             override fun load(path: String, binary: Boolean) = contents.getValue(path)
         }
@@ -446,7 +444,6 @@ class FolderTest {
         assertEquals(
             Status.OK,
             nested.initialize(object : ImportSource {
-                override fun legacy(path: String) = FileValue(null)
                 override fun childrenAt(folder: String) = when (folder) {
                     "" -> listOf(Item("root.md", false), Item("Forest", true))
                     "Forest" -> listOf(Item("plan.md", false), Item("Stream", true))

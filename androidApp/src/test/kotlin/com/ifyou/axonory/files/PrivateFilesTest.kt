@@ -11,7 +11,6 @@ import com.ifyou.axonory.contract.StoreContract
 import com.ifyou.axonory.storage.Backup
 import com.ifyou.axonory.storage.BackupIssue
 import com.ifyou.axonory.storage.ExportTarget
-import com.ifyou.axonory.storage.FileValue
 import com.ifyou.axonory.storage.ImportSource
 import com.ifyou.axonory.storage.RestoreAs
 import com.ifyou.axonory.storage.WorkingFiles
@@ -108,7 +107,6 @@ class PrivateFilesTest {
         val vault = WorkingVault(PrivateFiles(root))
         val bytes = "\uFEFF---\r\next: 🌱\r\n---\r\n[[Сад]]  \r\n"
         val source = object : ImportSource {
-            override fun legacy(path: String) = FileValue(null)
             override fun childrenAt(folder: String) = if (folder == "") {
                 listOf(Item("sub", true), Item("x", false))
             } else {

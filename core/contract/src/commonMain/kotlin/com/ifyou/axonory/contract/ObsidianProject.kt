@@ -1,6 +1,5 @@
 package com.ifyou.axonory.contract
 
-import com.ifyou.axonory.storage.FileValue
 import com.ifyou.axonory.storage.ImportSource
 import com.ifyou.axonory.vault.Item
 import com.ifyou.axonory.vault.Paths
@@ -78,7 +77,6 @@ object ObsidianProject : ImportSource {
         "Projects/Кедр/схема.png" to "iVBORw0KGgo=",
     )
 
-    override fun legacy(path: String) = FileValue(null)
     override fun childrenAt(folder: String): List<Item> {
         val inside = files.keys.filter { folder.isEmpty() || it.startsWith("$folder/") }
             .map { it.removePrefix("$folder/").substringBefore('/') to (Paths.parent(it) != folder) }

@@ -30,7 +30,6 @@ class DiscoveryTest {
     }
     private val vault = WorkingVault(source).also {
         it.initialize(object : ImportSource {
-            override fun legacy(path: String) = FileValue(null)
             override fun childrenAt(folder: String) = if (folder.isEmpty()) listOf(Item("known", true)) else emptyList()
             override fun load(path: String, binary: Boolean) = error(path)
         })

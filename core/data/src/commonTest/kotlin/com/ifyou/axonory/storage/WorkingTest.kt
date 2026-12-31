@@ -67,7 +67,6 @@ class WorkingTest {
         val disk = Disk(visible)
         val vault = WorkingVault(disk)
         vault.initialize(object : ImportSource {
-            override fun legacy(path: String) = FileValue(null)
             override fun childrenAt(folder: String) = if (folder == "") listOf(Item("Лес", true)) else emptyList()
             override fun load(path: String, binary: Boolean) = ""
         })
@@ -153,16 +152,16 @@ class WorkingTest {
         assertNull(disk.files["$id.draft"])
     }
 
-    @Test fun importKeepsScopedLegacyDraftSeparateFromSource() {
+    @Test fun importKeepsScopedPrivateDraftSeparateFromSource() {
         var original = prefix
         val source = object : ImportSource {
             override fun childrenAt(folder: String) = listOf(Item("same.md", false))
             override fun load(path: String, binary: Boolean) = original
-            override fun legacy(path: String) = FileValue(Note(prefix).checkpoint("legacy"))
+            override fun privateDraft(path: String) = FileValue(Note(prefix).checkpoint("pending"))
         }
         val copy = WorkingVault(Disk())
         assertEquals(Status.OK, copy.initialize(source).status)
-        assertEquals("legacy", copy.read("same.md").document!!.initial)
+        assertEquals("pending", copy.read("same.md").document!!.initial)
         original = "external"
         val other = Disk()
         assertEquals(Status.CONFLICT, WorkingVault(other).initialize(source).status)
@@ -556,7 +555,6 @@ class WorkingTest {
         fun source(vararg items: Item, load: (String) -> String) = object : ImportSource {
             override fun childrenAt(folder: String) = items.toList()
             override fun load(path: String, binary: Boolean) = load(path)
-            override fun legacy(path: String) = FileValue(null)
         }
         val copy = WorkingVault(Disk())
         val result = copy.initialize(

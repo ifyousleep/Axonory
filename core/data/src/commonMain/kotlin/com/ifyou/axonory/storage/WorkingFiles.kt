@@ -79,8 +79,9 @@ interface StagingFiles {
 internal fun WorkingFiles.get(name: String) = fetch(name).text
 
 interface ImportSource {
+    /** Private checkpoint written by a plain-file editor, scoped to this source and path. */
     @Throws(Exception::class)
-    fun legacy(path: String): FileValue
+    fun privateDraft(path: String): FileValue = FileValue(null)
 
     @Throws(Exception::class)
     fun childrenAt(folder: String): List<Item>

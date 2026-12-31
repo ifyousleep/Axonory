@@ -279,7 +279,7 @@ internal class Vaults(
         val root = root(UUID.randomUUID().toString())
         val from = when (source) {
             Source.Example -> example
-            is Source.Folder -> Tree(resolver(), source.tree, demoDrafts)
+            is Source.Folder -> Tree(resolver(), source.tree)
         }
         check(root.mkdirs())
         try {
@@ -361,7 +361,7 @@ internal class Vaults(
 
     /** Tells what was left out or renamed. Empty when everything went as it is. */
     fun export(browser: WorkingBrowser, to: Uri): String {
-        val tree = Tree(resolver(), to, demoDrafts)
+        val tree = Tree(resolver(), to)
         check(tree.childrenAt("").isEmpty())
         val report = browser.vault.exportTo(tree).checked().report
         val renamed = tree.renamed

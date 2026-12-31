@@ -76,7 +76,6 @@ class LargeVault(val size: Int) : ImportSource {
         for (i in 0 until size / 100) add("Вложения/$i.bin", Base64.encode(random.nextBytes(20000)))
     }
 
-    override fun legacy(path: String) = FileValue(null)
     override fun childrenAt(folder: String): List<Item> = folders.getValue(folder)
     override fun load(path: String, binary: Boolean) = files.getValue(path)
 

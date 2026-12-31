@@ -36,6 +36,7 @@ Two properties of `SBV3` matter for a backup:
 
 ## 2. Compatibility after the release
 
+- Window state and demo sidecars from development builds have no migration. Listing a demo never moves adjacent files. Plain-file imports can recover a private checkpoint written by the current editor for the same source and path. A damaged or conflicting checkpoint blocks the import.
 - `SBV3` is the first published format. `SBV1` and `SBV2` were never released and get no migration.
 - The formats of the registry (`SBV`), of a backup (`AXB`), of drafts (`SB1`, `SB2`, `SBT1`) and of the caches (`SBS2` and others) have versions of their own. A cache with another version is thrown away. All others are refused and stay untouched.
 - A reader accepts the versions that it knows and never guesses. Any change that an older app would misread, an additional column included, needs a new version.
