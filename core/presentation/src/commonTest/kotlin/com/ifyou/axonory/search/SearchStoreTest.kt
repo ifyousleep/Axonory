@@ -4,6 +4,7 @@ import com.ifyou.axonory.contract.Disk
 import com.ifyou.axonory.contract.Forest
 import com.ifyou.axonory.contract.Shelf
 import com.ifyou.axonory.contract.TestWindow
+import com.ifyou.axonory.presentation.markdown
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.window.Pick
 import com.ifyou.axonory.window.Place
@@ -513,5 +514,48 @@ class SearchStoreTest {
         window.back()
         assertTrue(search.state.open)
         assertTrue(search.state.hits.isEmpty())
+    }
+
+    @Test fun independentSearchFromCardReturnsThroughSearch() {
+        val (window, search) = setup(columns = false)
+        val id = window.found(search, "cedar").version.noteId
+        search.accept(SearchIntent.Close)
+        window.go(Route.Project("Forest"), Pick.Card(id))
+        val origin = window.state.place
+        assertNotNull(origin?.card)
+        val result = window.found(search, "soil")
+        search.accept(SearchIntent.Select(result))
+        window.desk.settle()
+        assertNotNull(search.state.opened)
+        window.back()
+        assertTrue(
+            search.state.open,
+            "Back from search result must reopen search before the origin card: actual=${window.state.place}, origin=$origin, opened=${search.state.opened}",
+        )
+        assertEquals(origin, window.state.place)
+    }
+
+    @Test fun linkedCardAboveSearchResultReturnsToResultBeforeSearchAndOrigin() {
+        val (window, search) = setup(columns = false)
+        val cedar = window.found(search, "cedar").version.noteId
+        search.accept(SearchIntent.Close)
+        val linked = window.note(
+            "Linked task.md",
+            "---\ntype: task\nproject: Forest\nstatus: open\n---\n# Linked task\n[[Plant cedar]]",
+        )
+        window.go(Route.Project("Forest"), Pick.Card(cedar))
+        val origin = window.state.place
+        search.accept(SearchIntent.Select(window.found(search, "Linked task")))
+        window.desk.settle()
+        assertEquals(linked.noteId, window.state.place?.card)
+        val link = markdown(requireNotNull(window.state.details).text).flatMap { it.runs }.firstNotNullOf { it.link }
+        window.send(WindowIntent.Follow(link))
+        assertEquals(cedar, window.state.place?.card)
+        window.back()
+        assertEquals(linked.noteId, window.state.place?.card)
+        assertFalse(search.state.open)
+        window.back()
+        assertTrue(search.state.open)
+        assertEquals(origin, window.state.place)
     }
 }

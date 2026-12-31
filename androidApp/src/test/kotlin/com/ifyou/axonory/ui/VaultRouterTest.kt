@@ -116,4 +116,16 @@ class VaultRouterTest {
         assertEquals(listOf(ScreenKey.Home), restored.searchOrigin(3))
         assertFalse(restored.effectiveHub("v1", card, hasStorage = true, working = true, searchBehind = false))
     }
+
+    @Test fun switchingVaultClearsRecordedSearchEvenIfSearchFlagIsStillSet() {
+        val router = VaultRouter("v1", hub = true)
+        router.recordSearchOrigin(7, listOf(ScreenKey.Home, ScreenKey.Project("Forest")))
+        router.sync("v2", Place(Route.Inbox), hasStorage = true, working = true, noteOpen = false, searchOpen = true)
+        assertEquals(listOf(ScreenKey.Home), router.searchOrigin(7))
+    }
+
+    @Test fun previousRouterSaverKeepsExistingToolPages() {
+        val router = requireNotNull(VaultRouter.Saver.restore(listOf("v1", "1", "SETTINGS", "COPIES")))
+        assertEquals(listOf(VaultPage.SETTINGS, VaultPage.COPIES), router.effectivePages("v1", null, true, true, false))
+    }
 }

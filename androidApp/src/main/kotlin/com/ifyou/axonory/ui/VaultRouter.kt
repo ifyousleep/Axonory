@@ -69,10 +69,11 @@ internal class VaultRouter(
     ) {
         val nextHub = effectiveHub(vault, place, hasStorage, working, searchBehind)
         val nextPages = effectivePages(vault, place, hasStorage, working, noteOpen, searchBehind)
-        if (owner != vault) owner = vault
+        val ownerChanged = owner != vault
+        if (ownerChanged) owner = vault
         if (hubOpen != nextHub) hubOpen = nextHub
         if (openPages != nextPages) openPages = nextPages
-        if (owner != vault || (!searchOpen && !searchBehind)) {
+        if (ownerChanged || (!searchOpen && !searchBehind)) {
             searchOriginSession = 0
             searchOriginStack = listOf(ScreenKey.Home)
         }
@@ -130,11 +131,20 @@ internal class VaultRouter(
             restore = { saved ->
                 val vault = saved.getOrNull(0)?.ifEmpty { null }
                 val hub = saved.getOrNull(1) == "1"
-                val session = saved.getOrNull(2)?.toIntOrNull() ?: 0
-                val stack = saved.getOrNull(3)?.let { raw ->
+                val savedSession = saved.getOrNull(2)?.toIntOrNull()
+                val session = savedSession ?: 0
+                val stack = saved.getOrNull(3)?.takeIf { savedSession != null }?.let { raw ->
                     runCatching { routerJson.decodeFromString<List<ScreenKey>>(raw) }.getOrNull()
                 }?.takeIf { it.isNotEmpty() } ?: listOf(ScreenKey.Home)
-                val pages = saved.drop(4).mapNotNull { name -> runCatching { VaultPage.valueOf(name) }.getOrNull() }
+                val pages = saved.drop(
+                    if (savedSession ==
+                        null
+                    ) {
+                        2
+                    } else {
+                        4
+                    },
+                ).mapNotNull { name -> runCatching { VaultPage.valueOf(name) }.getOrNull() }
                 VaultRouter(vault, hub, pages, session, stack)
             },
         )
