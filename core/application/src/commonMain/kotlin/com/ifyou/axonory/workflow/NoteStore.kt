@@ -148,7 +148,12 @@ interface NoteStore {
     )
 
     /** Extracts short body snippets for the requested note ids whose disk content still matches the registry hash. */
-    @HiddenFromObjC fun bodySnippets(noteIds: List<String>, terms: List<String>, phrase: String): Map<String, String> = emptyMap()
+    @HiddenFromObjC fun bodySnippets(
+        noteIds: List<String>,
+        terms: List<String>,
+        phrase: String,
+        isCurrent: () -> Boolean = { true },
+    ): Map<String, String> = emptyMap()
 
     /** Incrementally indexes missing or changed note bodies. Returns true when complete, false if stopped by watch. */
     @HiddenFromObjC fun indexBodies(watch: ((done: Int, total: Int) -> Boolean)? = null): Boolean = true

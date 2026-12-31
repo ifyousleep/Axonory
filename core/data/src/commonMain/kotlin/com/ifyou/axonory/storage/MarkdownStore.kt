@@ -150,8 +150,8 @@ internal class MarkdownStore(
 
     override fun matchBodies(terms: List<String>, partial: Map<String, List<String>>): BodyMatches = scanner.matchBodies(terms, partial)
 
-    override fun bodySnippets(noteIds: List<String>, terms: List<String>, phrase: String): Map<String, String> =
-        scanner.bodySnippets(noteIds, terms, phrase)
+    override fun bodySnippets(noteIds: List<String>, terms: List<String>, phrase: String, isCurrent: () -> Boolean): Map<String, String> =
+        scanner.bodySnippets(noteIds, terms, phrase, isCurrent)
 
     override fun indexBodies(watch: ((done: Int, total: Int) -> Boolean)?): Boolean = scanner.indexBodies(watch)
 

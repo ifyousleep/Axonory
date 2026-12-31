@@ -231,12 +231,14 @@ class MemoryStore : NoteStore {
         return BodyMatches(matched, indexed, total)
     }
 
-    override fun bodySnippets(noteIds: List<String>, terms: List<String>, phrase: String): Map<String, String> = buildMap {
-        for (id in noteIds) {
-            val body = bodies[id] ?: continue
-            extractSnippet(body, terms, phrase)?.let { put(id, it) }
+    override fun bodySnippets(noteIds: List<String>, terms: List<String>, phrase: String, isCurrent: () -> Boolean): Map<String, String> =
+        buildMap {
+            for (id in noteIds) {
+                if (!isCurrent()) return emptyMap()
+                val body = bodies[id] ?: continue
+                extractSnippet(body, terms, phrase)?.let { put(id, it) }
+            }
         }
-    }
 
     override fun indexBodies(watch: ((done: Int, total: Int) -> Boolean)?): Boolean {
         bodyIndexCalls++

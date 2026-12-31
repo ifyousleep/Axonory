@@ -372,7 +372,12 @@ class BoardController(private val store: NoteStore) {
     private var searchSnapshot: SearchSnapshot? = null
 
     /** Searches the current index and derived body index without triggering a full vault scan. */
-    fun search(query: SearchQuery, recentIds: List<String> = emptyList(), currentProject: String? = null): SearchAnswer {
+    fun search(
+        query: SearchQuery,
+        recentIds: List<String> = emptyList(),
+        currentProject: String? = null,
+        isCurrent: () -> Boolean = { true },
+    ): SearchAnswer {
         if (workspace.unread() || workspace.refresh() != Status.OK) {
             return SearchAnswer(emptyList(), 0, partial = true, indexed = 0, count = 0)
         }
@@ -393,7 +398,7 @@ class BoardController(private val store: NoteStore) {
             .take(25)
             .toList()
         if (bodyIds.isEmpty()) return preliminary
-        val snippets = store.bodySnippets(bodyIds, terms, phrase)
+        val snippets = store.bodySnippets(bodyIds, terms, phrase, isCurrent)
         if (snippets.isEmpty()) return preliminary
         return preliminary.copy(
             hits = preliminary.hits.map { hit ->

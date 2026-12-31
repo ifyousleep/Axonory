@@ -263,7 +263,8 @@ private class SearchSteps(window: com.ifyou.axonory.window.WindowSteps) :
                     if (scenarios == null) {
                         demoSearch(services.vault.notes, query, recentSnapshot) to emptyList<String>()
                     } else {
-                        val answer = scenarios.search(query, recentSnapshot, context)
+                        val answer = scenarios.search(query, recentSnapshot, context) { ticket == generation }
+                        if (ticket != generation) return@safely null
                         val projects = scenarios.projects().ifEmpty { fallbackProjects }
                         answer to projects
                     }

@@ -49,6 +49,29 @@ class SearchScaleTest {
         }
     }
 
+    @Test fun readsOnlyRequestedLongNotesAndKeepsThePrefixBounded() {
+        val disk = MemoryVaultFiles("22222222-2222-4222-8222-222222222222")
+        val cache = SearchCache(RowFiles(disk))
+        val text = "startword\n" + ("padding ".repeat(15) + "filler!\n").repeat(8192) + "last tailword"
+        val rows = List(100) { i ->
+            disk.files["/$i.md"] = text
+            Entry("$i", "1", "md", disk.digest(text), "", "$i.md")
+        }
+        fun snippets(term: String) = cache.snippets(rows, listOf("7", "42", "7"), listOf(term), term)
+
+        val expected = mapOf("7" to "last tailword", "42" to "last tailword")
+        val start = TimeSource.Monotonic.markNow()
+        assertEquals(expected, snippets("tailword"))
+        val cold = start.elapsedNow()
+        assertEquals(2, disk.fetchCalls)
+        assertEquals(2, snippets("startword").size)
+        assertEquals(2, disk.fetchCalls)
+        val warmStart = TimeSource.Monotonic.markNow()
+        assertEquals(expected, snippets("tailword"))
+        assertEquals(4, disk.fetchCalls)
+        println("SearchScaleTest(two 1 MiB tails): cold=$cold warm=${warmStart.elapsedNow()}")
+    }
+
     @Test fun searchesTenThousandSyntheticNotesWithoutRescanningOnEachKeystroke() {
         val disk = MemoryVaultFiles("22222222-2222-4222-8222-222222222222")
         disk.files.putAll(LargeVault(10_000).files(disk.identity, disk::digest))
