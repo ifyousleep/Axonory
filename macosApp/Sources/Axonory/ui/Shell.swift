@@ -120,6 +120,10 @@ struct Shell: View {
         .task(id: editor.writer.clean) {
             vaultWindow?.isDocumentEdited = !editor.writer.clean  // the dot in the red button
         }
+        .sheet(
+            isPresented: Binding(get: { editor.vaults.backup.shown }, set: { if !$0 { editor.vaults.backup.dismiss() } }),
+            onDismiss: { editor.vaults.refresh() }
+        ) { BackupSheet(controller: editor.vaults.backup) }
         .sheet(item: editor.forms.bind(\.form)) { CreateSheet(editor: editor, shown: $0) }
         .sheet(
             isPresented: Binding(

@@ -50,7 +50,7 @@ final class Editor {
     /// A question is open, so the commands of the window behind it must wait.
     var asking: Bool {
         forms.form != nil || trash.state.removing != nil || trash.state.purging != nil || vaults.loss != nil || discarding != nil
-            || search.isOpen
+            || search.isOpen || vaults.backup.shown
     }
 
     /// Notes with unsaved text. The open one is asked itself, because the lists know only what the last step has seen.

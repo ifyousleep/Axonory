@@ -7,6 +7,10 @@ precondition(support.resolvingSymlinksInPath().path.hasPrefix(home.path + "/"), 
 
 // The part of a crash: another process types into the chosen vault until it is killed.
 if let mode = CommandLine.arguments.dropFirst().first {
+    if mode == "roundtrip" {
+        try archiveAfterRestart(CommandLine.arguments[2])
+        exit(0)
+    }
     let editor = start()
     if mode == "occupied" {
         precondition(editor.session.store == nil)
@@ -78,6 +82,7 @@ let scenarios: [(name: String, run: @MainActor () throws -> Void)] = [
     ("Search", searchScenario),
     ("Smooth", smoothScenario),
     ("Hurry", hurryScenario),
+    ("Backup", backupScenario),
 ]
 for scenario in scenarios {
     // stderr is not buffered when the runner traps on a failed precondition.

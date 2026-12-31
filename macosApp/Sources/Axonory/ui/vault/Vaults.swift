@@ -39,6 +39,8 @@ struct VaultCommands: View {
         Button("New Vault…") { editor.vaults.create() }
         Button("Open Vault…") { editor.vaults.open() }
             .keyboardShortcut(shortcuts ? KeyboardShortcut("o") : nil)
+        Button("Create Backup…") { editor.vaults.backup.create() }.disabled(!editor.session.working || editor.busy)
+        Button("Restore Backup…") { editor.vaults.backup.restore() }.disabled(editor.busy)
         if editor.session.working, editor.session.location == nil {
             Button("Save Copy to Folder…") { editor.vaults.create(copy: true) }.disabled(!editor.writer.clean)
         }

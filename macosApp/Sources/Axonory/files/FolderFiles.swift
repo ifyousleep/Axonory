@@ -11,30 +11,47 @@ struct Refusal: LocalizedError {
     var errorDescription: String? { text }
 }
 
+/// Keep the grant alive for as long as the native adapter can read the directory.
+final class AccessScope {
+    private let resource: URL?
+    init(_ url: URL) { resource = url.startAccessingSecurityScopedResource() ? url : nil }
+    var active: Bool { resource != nil }
+    deinit { resource?.stopAccessingSecurityScopedResource() }
+}
+
 /// Where a vault lies. The bookmark follows a folder that was renamed or moved in the Finder.
-/// The app has no sandbox. With one, the bookmark must become security-scoped.
 struct FolderLink: Codable, Equatable {
     var path: String
     var bookmark: Data?
 
+    var scoped: Bool?
+
     init(_ url: URL) {
         path = url.path
-        bookmark = try? url.bookmarkData()
+        if let data = try? url.bookmarkData(options: .withSecurityScope) {
+            bookmark = data
+            scoped = true
+        } else if ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] == nil {
+            bookmark = try? url.bookmarkData()
+        }
     }
 
     var name: String { (path as NSString).lastPathComponent }
     var shown: String { (path as NSString).abbreviatingWithTildeInPath }
 
-    /// The folder at its known place wins: a bookmark may follow the old folder into the Trash.
+    var resolved: URL? {
+        guard let bookmark else { return nil }
+        var stale = false
+        var options: URL.BookmarkResolutionOptions = [.withoutUI, .withoutMounting]
+        if scoped == true { options.insert(.withSecurityScope) }
+        return try? URL(resolvingBookmarkData: bookmark, options: options, relativeTo: nil, bookmarkDataIsStale: &stale)
+    }
+
     var url: URL {
         let known = URL(fileURLWithPath: path, isDirectory: true)
-        var stale = false
-        guard !fs.fileExists(atPath: known.appendingPathComponent(service).path), let bookmark,
-            let moved = try? URL(
-                resolvingBookmarkData: bookmark, options: [.withoutUI, .withoutMounting],
-                relativeTo: nil, bookmarkDataIsStale: &stale)
-        else { return known }
-        return moved
+        // A regular bookmark can follow the old folder into the Trash. Scoped links need the grant even at the same path.
+        if scoped != true, fs.fileExists(atPath: known.appendingPathComponent(service).path) { return known }
+        return resolved ?? known
     }
 
     static func all(_ defaults: UserDefaults = .standard) -> [String: FolderLink] {
@@ -55,6 +72,7 @@ final class FolderFiles: NSObject, WorkingFiles, FolderSurvey, StampedFiles, Sea
     private let shelf: Shelf
     /// Drafts and what else stays on this Mac.
     private let device: PrivateFiles
+    private var access: AccessScope?
 
     /// Takes over both descriptors.
     private init(root: Int32, service: Int32, identity: String, drafts: URL) throws {
@@ -85,15 +103,7 @@ final class FolderFiles: NSObject, WorkingFiles, FolderSurvey, StampedFiles, Sea
         }
         let parent = URL(fileURLWithPath: try resolved(url.deletingLastPathComponent()), isDirectory: true)
         let target = parent.appendingPathComponent(name, isDirectory: true)
-        try refuse(target, drafts)
-        var above = parent
-        while above.path != "/" {
-            guard !fs.fileExists(atPath: above.appendingPathComponent(service).path) else {
-                throw Refusal(
-                    text: localized("This location is inside vault “%@”. Open it or choose another folder.", above.lastPathComponent))
-            }
-            above.deleteLastPathComponent()
-        }
+        try validateDestination(target, drafts)
         let fresh = Darwin.mkdir(target.path, 0o755) == 0
         if !fresh {
             guard errno == EEXIST else {
@@ -145,6 +155,7 @@ final class FolderFiles: NSObject, WorkingFiles, FolderSurvey, StampedFiles, Sea
 
     /// The same files with the same identity. Only a folder made by Axonory is accepted, nothing is written to others.
     static func open(_ url: URL, drafts: URL) throws -> (WorkingVault, URL) {
+        let access = AccessScope(url)
         guard let path = try? resolved(url), fs.isReadableFile(atPath: path) else {
             throw Refusal(
                 text: localized(
@@ -176,7 +187,9 @@ final class FolderFiles: NSObject, WorkingFiles, FolderSurvey, StampedFiles, Sea
                     "Service folder %@ is corrupted or created by another version. Files were not modified and can still be read with any editor.",
                     service))
         }
-        return (WorkingVault(files: try files(folder, id, drafts)), folder)
+        let adapter = try files(folder, id, drafts)
+        adapter.access = access
+        return (WorkingVault(files: adapter), folder)
     }
 
     /// A folder that already has its service folder. The vault in it may still have to be made.
@@ -188,6 +201,18 @@ final class FolderFiles: NSObject, WorkingFiles, FolderSurvey, StampedFiles, Sea
             throw error
         }
         return try FolderFiles(root: root, service: shelf, identity: id, drafts: drafts)
+    }
+
+    static func validateDestination(_ target: URL, _ drafts: URL) throws {
+        try refuse(target, drafts)
+        var above = target.deletingLastPathComponent()
+        while above.path != "/" {
+            guard !fs.fileExists(atPath: above.appendingPathComponent(service).path) else {
+                throw Refusal(
+                    text: localized("This location is inside vault “%@”. Open it or choose another folder.", above.lastPathComponent))
+            }
+            above.deleteLastPathComponent()
+        }
     }
 
     /// The private data of the app must not become a vault, nor lie inside one.

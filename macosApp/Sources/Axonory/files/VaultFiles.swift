@@ -24,7 +24,7 @@ private let erased = ".deleted"
 enum VaultFiles {
     static func session() -> VaultSession { VaultSession(locks: DeviceLocks(home: support)) }
 
-    private static func support() throws -> URL {
+    static func support() throws -> URL {
         try FileManager.default.url(
             for: .applicationSupportDirectory, in: .userDomainMask,
             appropriateFor: nil, create: true
@@ -32,7 +32,7 @@ enum VaultFiles {
         .appendingPathComponent(Bundle.main.bundleIdentifier ?? "com.ifyou.axonory", isDirectory: true)
     }
 
-    private static func privateRoots() throws -> URL {
+    static func privateRoots() throws -> URL {
         let roots = try support().appendingPathComponent("Working")
         try FileManager.default.createDirectory(
             at: roots, withIntermediateDirectories: true,
@@ -41,7 +41,7 @@ enum VaultFiles {
         return roots
     }
 
-    private static func folderDrafts() throws -> URL { try support().appendingPathComponent("Folders") }
+    static func folderDrafts() throws -> URL { try support().appendingPathComponent("Folders") }
     private static func plainDrafts() throws -> URL { try support().appendingPathComponent("Drafts") }
 
     /// The vault to open on the next launch. Nil means that none has been chosen on this Mac yet.
@@ -74,8 +74,12 @@ enum VaultFiles {
         let fs = FileManager.default
         var links = FolderLink.all()
         func attach(_ vault: WorkingVault, _ url: URL, _ report: String) -> Connection {
-            links[vault.identity] = FolderLink(url)
+            let link = FolderLink(url)
+            if links[vault.identity]?.scoped != true || link.scoped == true { links[vault.identity] = link }
             FolderLink.store(links)
+            if link.bookmark != nil, FolderLink.all()[vault.identity] == link {
+                UserDefaults.standard.removeObject(forKey: pending + vault.identity)
+            }
             return Connection(key: vault.identity, browser: WorkingBrowser(vault, folder: url), report: report)
         }
         let key: String
@@ -103,6 +107,7 @@ enum VaultFiles {
             owner.bind(vault: vault)
             return attach(vault, folder, "")
         case .restore:
+            try? reclaimRestoreStages()
             guard let last else { return nil }
             key = last
         case .folder, .sample: key = UUID().uuidString.lowercased()

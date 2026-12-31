@@ -5,6 +5,7 @@ import VaultCore
 @MainActor
 @Observable final class VaultController {
     private let owner = VaultFiles.session()
+    let backup: BackupController
     private let session: Session
     private let notes: NoteController
     private let inbox: InboxController
@@ -18,6 +19,7 @@ import VaultCore
     var loss: VaultLoss?
 
     init(_ session: Session, _ notes: NoteController, _ inbox: InboxController) {
+        backup = BackupController(session, inbox, owner)
         (self.session, self.notes, self.inbox, writer) = (session, notes, inbox, session.writer)
     }
 
@@ -100,6 +102,7 @@ import VaultCore
         @MainActor func entered(arrival: Arrival?, lists: BoardResult?) {
             let (known, next) = lock.withLock { (self.known, self.next) }
             vaults.know(known ?? [])
+            if case .restore = selection, let notice = VaultFiles.recoveryNotice() { vaults.writer.message = notice }
             guard let next else { return }
             vaults.writer.ownership(owner.accept)
             let greeting = arrived(for: next)
@@ -117,6 +120,10 @@ import VaultCore
         @MainActor func failed() {
             vaults.writer.ownership(owner.cancel)
             vaults.know(lock.withLock { known })
+            if case .restore = selection, let notice = VaultFiles.recoveryNotice() {
+                vaults.writer.message = notice
+                return
+            }
             if desk.trouble is Refusal { return }
             if case .restore = selection, vaults.writer.message.isEmpty || vaults.links[VaultFiles.last ?? ""] == nil {
                 vaults.writer.message = localized("Could not open the last vault. Choose another one.")
@@ -166,7 +173,14 @@ import VaultCore
         )
     }
 
-    func close() { writer.ownership(owner.close) }
+    func close() {
+        backup.close()
+        writer.ownership(owner.close)
+    }
+
+    func refresh() {
+        writer.read({ try? VaultFiles.ids() }, apply: { self.know($0) })
+    }
 
     private func leave() {
         inbox.giveUp()
