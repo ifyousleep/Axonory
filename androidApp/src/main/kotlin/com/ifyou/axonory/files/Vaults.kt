@@ -118,6 +118,7 @@ internal class Vaults(
 
     private val roots get() = home.canonicalFile.resolve("Working")
     private val folderDrafts get() = home.canonicalFile.resolve("Folders")
+
     // Android may expose the app home through /data/user/0 even when it resolves to /data/data.
     // Use the canonical home, not a canonicalized staging child, so PrivateFiles still rejects substituted paths.
     private val restoreRoot get() = home.canonicalFile.resolve("Restore")
