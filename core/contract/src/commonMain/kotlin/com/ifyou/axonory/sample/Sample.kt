@@ -1,6 +1,5 @@
 package com.ifyou.axonory.sample
 
-import com.ifyou.axonory.storage.FileValue
 import com.ifyou.axonory.storage.ImportSource
 import com.ifyou.axonory.vault.Item
 import com.ifyou.axonory.vault.Paths
@@ -32,7 +31,6 @@ object Sample : ImportSource {
         "Лес/Семена.md" to card("Лес", "Купить семена", "medium", "done"),
         "Сад/План.md" to card("Сад", "Собрать яблоки", "medium", "open"),
     )
-    override fun legacy(path: String) = FileValue(null)
     override fun childrenAt(folder: String) = if (folder.isEmpty()) {
         listOf(Item("Лес", true), Item("Сад", true))
     } else {

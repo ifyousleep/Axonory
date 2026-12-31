@@ -257,7 +257,6 @@ class BackupTest {
         val files = Files(visible)
         val vault = WorkingVault(files)
         val import = object : ImportSource {
-            override fun legacy(path: String) = FileValue(null)
             override fun childrenAt(folder: String) = when (folder) {
                 "" -> listOf(Item("Лес", true), Item("a.md", false))
                 "Лес" -> listOf(Item("b.png", false), Item("c.md", false))

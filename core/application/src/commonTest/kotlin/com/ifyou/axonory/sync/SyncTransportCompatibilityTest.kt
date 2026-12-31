@@ -111,7 +111,6 @@ class SyncTransportCompatibilityTest {
         val transport = object : ResumableSyncTransport {
             override val binding: SyncBinding = this@SyncTransportCompatibilityTest.binding
             override val isPublicationFrozen: Boolean get() = frozen
-            override fun read(after: SyncCheckpoint?, known: Collection<SyncObject>): SyncBatch = error("unused")
             override fun prepare(item: SyncObject): Publication = Publication(item, "alloc")
             override fun publish(publication: Publication) = Unit
             override fun scanStep(
@@ -135,7 +134,8 @@ class SyncTransportCompatibilityTest {
             override fun readStagedBatch(scanId: String, afterLogicalId: String?, budget: SyncScanBudget): List<SyncObject> =
                 if (scanId == active && afterLogicalId == null) listOf(item) else emptyList()
 
-            override fun acknowledgeScan(scanId: String, checkpoint: SyncCheckpoint) {
+            override fun acknowledgeScan(scanId: String, checkpoint: SyncCheckpoint, applied: SyncKnownHistory) {
+                require(applied.matches(item, item.digest()))
                 require(scanId == active && checkpoint == expectedCheckpoint)
                 active = null
                 frozen = false
@@ -155,7 +155,7 @@ class SyncTransportCompatibilityTest {
         val second = transport.scanStep(null, SyncKnownHistory.empty(binding))
         assertTrue(second is SyncScanStep.Complete)
         assertEquals(listOf("a"), transport.readStagedBatch(second.scanId).map { it.id })
-        transport.acknowledgeScan(second.scanId, second.checkpoint)
+        transport.acknowledgeScan(second.scanId, second.checkpoint, SyncKnownHistory.of(binding, listOf(item)))
         assertFalse(transport.isPublicationFrozen)
         transport.abortScan()
     }

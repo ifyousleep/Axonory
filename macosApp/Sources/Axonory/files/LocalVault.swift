@@ -103,7 +103,6 @@ final class LocalVault: NSObject, Vault, Browser, ImportSource, ExportTarget {
     let root: URL
     private let drafts: URL
     private let token: String
-    private let demo: Bool
     /// exFAT and FAT know no exclusive rename. There a new file is made under its own name, which never overwrites either.
     private var renames = true
 
@@ -115,7 +114,6 @@ final class LocalVault: NSObject, Vault, Browser, ImportSource, ExportTarget {
         }
         self.root = root
         self.drafts = drafts
-        self.demo = demo
         let fd = try directory(root.path)
         defer { close(fd) }
         token = try fingerprint(fd)
@@ -140,11 +138,6 @@ final class LocalVault: NSObject, Vault, Browser, ImportSource, ExportTarget {
         return folder
     }
 
-    func checkpoint(_ id: DocumentId) throws -> URL {
-        guard id.vault == identity else { throw denied }
-        return try draftDirectory(id.directoryKey).appendingPathComponent(id.draftName)
-    }
-
     private func withDraftShelf<T>(_ id: DocumentId, _ work: (Shelf, String) throws -> T) throws -> T {
         guard id.vault == identity else { throw denied }
         let folder = try draftDirectory(id.directoryKey)
@@ -153,7 +146,7 @@ final class LocalVault: NSObject, Vault, Browser, ImportSource, ExportTarget {
         return try work(Shelf(fd: fd, stage: fd), id.draftName)
     }
 
-    func legacy(path: String) throws -> FileValue {
+    func privateDraft(path: String) throws -> FileValue {
         guard let id = paths.document(vault: identity, path: path) else { throw denied }
         return FileValue(text: try withDraftShelf(id) { try $0.get($1) })
     }
@@ -182,14 +175,6 @@ final class LocalVault: NSObject, Vault, Browser, ImportSource, ExportTarget {
             var info = stat()
             guard fstatat(fd, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else { throw denied }
             let kind = info.st_mode & S_IFMT
-            if demo && folder.isEmpty && name.hasSuffix(".md.draft") && kind == S_IFREG {
-                guard let id = paths.document(vault: identity, path: String(name.dropLast(6))) else { throw denied }
-                let destination = try checkpoint(id)
-                if !fs.fileExists(atPath: destination.path) {
-                    try fs.moveItem(at: root.appendingPathComponent(name), to: destination)
-                }
-                continue
-            }
             items.append(
                 Item(
                     name: name, directory: kind == S_IFDIR, hasDraft: false,

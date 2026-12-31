@@ -11,7 +11,6 @@ import com.ifyou.axonory.notes.Document
 import com.ifyou.axonory.notes.Notes
 import com.ifyou.axonory.notes.VaultResult
 import com.ifyou.axonory.storage.ExportTarget
-import com.ifyou.axonory.storage.FileValue
 import com.ifyou.axonory.storage.ImportSource
 import com.ifyou.axonory.storage.Note
 import com.ifyou.axonory.storage.StoredDocument
@@ -90,11 +89,6 @@ class Demo(private val root: File, drafts: File) : Storage(drafts, "demo") {
     override fun entries(folder: String): List<Item> {
         require(folder.isEmpty())
         val files = checkNotNull(root.listFiles()).filter { it.isFile && !Files.isSymbolicLink(it.toPath()) }
-        for (legacy in files.filter { it.name.endsWith(".md.draft") }) {
-            val id = Paths.document(identity, legacy.name.removeSuffix(".draft")) ?: continue
-            val target = checkpoint(id)
-            if (!target.exists()) Files.move(legacy.toPath(), target.toPath())
-        }
         return files.map { Item(it.name, false) }
     }
 
@@ -285,7 +279,7 @@ internal class Saf(private val resolver: ContentResolver, val tree: Uri) : Docs 
     override fun delete(key: String) = check(DC.deleteDocument(resolver, uri(key)))
 }
 
-class Tree(resolver: ContentResolver, val tree: Uri, private val drafts: File) :
+class Tree(resolver: ContentResolver, val tree: Uri) :
     ImportSource,
     ExportTarget {
     private val docs = Saf(resolver, tree)
@@ -312,12 +306,6 @@ class Tree(resolver: ContentResolver, val tree: Uri, private val drafts: File) :
         return folders.getOrPut(path) {
             checkNotNull(children(folder(Paths.parent(path)))[path.substringAfterLast('/')]?.takeIf { it.directory }).key
         }
-    }
-
-    override fun legacy(path: String): FileValue {
-        val id = requireNotNull(Paths.document("saf:$tree", path))
-        val draft = folderFor(drafts, id.directoryKey).resolve(id.draftName)
-        return FileValue(if (Files.notExists(draft.toPath())) null else DemoFile(draft).read())
     }
 
     override fun childrenAt(folder: String) = children(folder(folder)).values.map { Item(it.name, it.directory) }

@@ -80,8 +80,8 @@ internal class Transfer(private val files: RowFiles, private val ledger: Ledger)
         }
     }
 
-    private fun restoreLegacyDraft(source: ImportSource, path: String, data: String, draftName: String) {
-        source.legacy(path).text?.let { checkpoint ->
+    private fun restorePrivateDraft(source: ImportSource, path: String, data: String, draftName: String) {
+        source.privateDraft(path).text?.let { checkpoint ->
             val session = requireNotNull(Recovery.open(data, checkpoint))
             if (session.damagedDraft || session.conflict) {
                 throw Rejected(Status.CONFLICT, Problem(path, Reason.DRAFT_DIFFERS))
@@ -131,7 +131,7 @@ internal class Transfer(private val files: RowFiles, private val ledger: Ledger)
             } else if (files.visible) {
                 files.mkdir(path).let { ensure(it == Status.OK, it) }
             }
-            if (kind == "md") restoreLegacyDraft(source, path, data, row.draft)
+            if (kind == "md") restorePrivateDraft(source, path, data, row.draft)
             rows += row
             if (item.directory) visitImportFolder(source, path, rows, skipped)
         }

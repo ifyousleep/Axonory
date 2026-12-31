@@ -40,18 +40,14 @@ data class DriveScanRecord(
     val knownFingerprint: String = "",
     val verifyAfterLogicalId: String? = null,
     val verifyContextId: String? = null,
+    val candidateCount: Int? = null,
+    val verifiedObjects: Int = 0,
     val verifyRestarts: Int = 0,
 )
 
-/** Confirmed per-binding checkpoint pointer, catalog generation, optional publication freeze reason, and unconfirmed legacy recovery candidate. */
+/** Confirmed per-binding checkpoint pointer, catalog generation, optional publication freeze reason. */
 @HiddenFromObjC
-data class DriveConfirmedState(
-    val checkpoint: SyncCheckpoint?,
-    val catalogGeneration: String?,
-    val freezeReason: SyncFailure?,
-    val pendingLegacyRecovery: SyncCheckpoint? = null,
-    val pendingLegacyRecoveryDigests: Map<String, SyncDigest> = emptyMap(),
-)
+data class DriveConfirmedState(val checkpoint: SyncCheckpoint?, val catalogGeneration: String?, val freezeReason: SyncFailure?)
 
 /**
  * Durability and recovery contract for bounded resumable Drive scanning.
@@ -59,8 +55,7 @@ data class DriveConfirmedState(
  * Implementations MUST uphold:
  * 1. Strict isolation by [SyncBinding] (provider, account, vault, incarnation).
  * 2. Complete separation between unfinished scan continuation/staged payloads and the confirmed checkpoint/catalog.
- * 3. Atomic per-binding persistence for [saveScan], [abortScan], [setFreezeReason], [recordLegacyRecoveryCandidate],
- *    [confirmLegacyRecovery], and [commitScan].
+ * 3. Atomic per-binding persistence for [saveScan], [abortScan], [setFreezeReason] and [commitScan].
  * 4. Write-ahead ordering: callers write physical names, staged objects, seen page tokens, and dependency updates
  *    before [saveScan] advances past an entry or page, so replaying an uncommitted entry after crash is idempotent.
  * 5. Bounded-memory access via point lookups and sorted cursor pagination ([listStagedIds]) rather than loading the
@@ -75,8 +70,6 @@ interface DriveScanStaging {
     fun confirmedState(binding: SyncBinding): DriveConfirmedState
     fun confirmedPhysicalName(binding: SyncBinding, physicalId: String): String?
     fun setFreezeReason(binding: SyncBinding, reason: SyncFailure)
-    fun recordLegacyRecoveryCandidate(binding: SyncBinding, checkpoint: SyncCheckpoint, objects: Map<String, SyncDigest>)
-    fun confirmLegacyRecovery(binding: SyncBinding, checkpoint: SyncCheckpoint, knownDigests: Map<String, SyncDigest>)
 
     fun loadScan(binding: SyncBinding): DriveScanRecord?
     fun saveScan(record: DriveScanRecord)
@@ -107,8 +100,6 @@ class InMemoryDriveScanStaging : DriveScanStaging {
         var checkpoint: SyncCheckpoint? = null
         var catalogGeneration: String? = null
         var freezeReason: SyncFailure? = null
-        var pendingLegacyRecovery: SyncCheckpoint? = null
-        var pendingLegacyRecoveryDigests: Map<String, SyncDigest> = emptyMap()
         val catalog = mutableMapOf<String, String>()
     }
 
@@ -138,13 +129,11 @@ class InMemoryDriveScanStaging : DriveScanStaging {
     private fun existingBucket(binding: SyncBinding, scanId: String): ActiveBucket? = active[binding]?.takeIf { it.scanId == scanId }
 
     override fun confirmedState(binding: SyncBinding): DriveConfirmedState {
-        val bucket = confirmed[binding] ?: return DriveConfirmedState(null, null, null, null, emptyMap())
+        val bucket = confirmed[binding] ?: return DriveConfirmedState(null, null, null)
         return DriveConfirmedState(
             bucket.checkpoint,
             bucket.catalogGeneration,
             bucket.freezeReason,
-            bucket.pendingLegacyRecovery,
-            bucket.pendingLegacyRecoveryDigests,
         )
     }
 
@@ -153,33 +142,6 @@ class InMemoryDriveScanStaging : DriveScanStaging {
     override fun setFreezeReason(binding: SyncBinding, reason: SyncFailure) {
         val bucket = confirmedBucket(binding)
         bucket.freezeReason = reason
-        bucket.pendingLegacyRecovery = null
-        bucket.pendingLegacyRecoveryDigests = emptyMap()
-    }
-
-    override fun recordLegacyRecoveryCandidate(binding: SyncBinding, checkpoint: SyncCheckpoint, objects: Map<String, SyncDigest>) {
-        if (checkpoint.binding != binding) fail(SyncFailure.RESET)
-        if (active[binding] != null) fail(SyncFailure.INCOMPLETE)
-        val bucket = confirmedBucket(binding)
-        if (bucket.catalogGeneration != null) fail(SyncFailure.RESET)
-        if (objects.size > LEGACY_MAX_DOWNLOADS) fail(SyncFailure.LIMIT)
-        if (objects.keys.any { !opaque.matches(it) }) invalid()
-        bucket.pendingLegacyRecovery = checkpoint
-        bucket.pendingLegacyRecoveryDigests = objects.toMap()
-    }
-
-    override fun confirmLegacyRecovery(binding: SyncBinding, checkpoint: SyncCheckpoint, knownDigests: Map<String, SyncDigest>) {
-        if (checkpoint.binding != binding) fail(SyncFailure.RESET)
-        if (active[binding] != null) fail(SyncFailure.INCOMPLETE)
-        val bucket = confirmedBucket(binding)
-        if (bucket.catalogGeneration != null || bucket.pendingLegacyRecovery != checkpoint) fail(SyncFailure.RESET)
-        for ((id, expectedDigest) in bucket.pendingLegacyRecoveryDigests) {
-            val supplied = knownDigests[id] ?: fail(SyncFailure.INCOMPLETE)
-            if (supplied != expectedDigest) fail(SyncFailure.COLLISION)
-        }
-        bucket.freezeReason = null
-        bucket.pendingLegacyRecovery = null
-        bucket.pendingLegacyRecoveryDigests = emptyMap()
     }
 
     override fun loadScan(binding: SyncBinding): DriveScanRecord? = active[binding]?.record
@@ -194,8 +156,6 @@ class InMemoryDriveScanStaging : DriveScanStaging {
         if (freezeReason != null) {
             val bucket = confirmedBucket(binding)
             bucket.freezeReason = freezeReason
-            bucket.pendingLegacyRecovery = null
-            bucket.pendingLegacyRecoveryDigests = emptyMap()
         }
     }
 
@@ -269,8 +229,6 @@ class InMemoryDriveScanStaging : DriveScanStaging {
         if (record.mode == DriveScanMode.FULL) {
             target.catalog.clear()
             target.freezeReason = null
-            target.pendingLegacyRecovery = null
-            target.pendingLegacyRecoveryDigests = emptyMap()
         }
         target.catalog.putAll(scoped)
         target.checkpoint = checkpoint

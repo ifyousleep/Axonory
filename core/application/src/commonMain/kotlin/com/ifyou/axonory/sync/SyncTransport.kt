@@ -50,15 +50,21 @@ class TransportException(val failure: SyncFailure) : Exception(failure.name)
 
 /**
  * Worker-only, serialized per session. Failures throw TransportException. No operation acknowledges local state.
- * Null starts full inventory. Return a complete bounded batch or fail, never expose an intermediate page.
- * Compare with retained history even on incremental reads. A provider without a feed may always rescan.
  */
 @HiddenFromObjC
-interface SyncTransport {
+interface SyncPublisher {
     val binding: SyncBinding
-    fun read(after: SyncCheckpoint?, known: Collection<SyncObject>): SyncBatch
     fun prepare(item: SyncObject): Publication
 
     /** Success confirms exact read-back only. On uncertainty replay the same publication. */
     fun publish(publication: Publication)
+}
+
+/**
+ * Null starts full inventory. Return a complete bounded batch or fail, never expose an intermediate page.
+ * Compare with retained history even on incremental reads. A provider without a feed may always rescan.
+ */
+@HiddenFromObjC
+interface SyncTransport : SyncPublisher {
+    fun read(after: SyncCheckpoint?, known: Collection<SyncObject>): SyncBatch
 }

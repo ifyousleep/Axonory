@@ -8,7 +8,6 @@ import com.ifyou.axonory.notes.FolderBatch
 import com.ifyou.axonory.notes.Notes
 import com.ifyou.axonory.notes.VaultResult
 import com.ifyou.axonory.presentation.Attempt
-import com.ifyou.axonory.storage.FileValue
 import com.ifyou.axonory.storage.ImportSource
 import com.ifyou.axonory.storage.WorkingVault
 import com.ifyou.axonory.vault.Item
@@ -438,7 +437,6 @@ class WindowStoreTest {
         val disk = Disk()
         val vault = WorkingVault(disk)
         vault.initialize(object : ImportSource {
-            override fun legacy(path: String) = FileValue(null)
             override fun childrenAt(folder: String) = when (folder) {
                 "" -> listOf(Item("root.md", false), Item("Forest", true))
                 "Forest" -> listOf(Item("plan.md", false), Item("Stream", true))

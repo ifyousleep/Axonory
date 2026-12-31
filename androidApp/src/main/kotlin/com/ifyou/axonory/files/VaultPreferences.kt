@@ -2,7 +2,6 @@ package com.ifyou.axonory.files
 
 import android.content.Context
 import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.SharedPreferencesMigration
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -24,8 +23,6 @@ internal interface VaultPreferences {
 }
 
 /**
- * Preferences DataStore implementation with one-time migration from legacy SharedPreferences ("vault").
- *
  * Uses an in-memory cache warmed asynchronously on creation and serialized writes on a dedicated
  * single-threaded IO scope. Calls block the invoking writer worker thread via a latch until the
  * initial load or DataStore edit completes durably, so this store must only be called off the main
@@ -37,7 +34,6 @@ internal class DataStoreVaultPreferences(private val dataStore: DataStore<Prefer
     VaultPreferences {
     constructor(context: Context, scope: CoroutineScope) : this(
         dataStore = PreferenceDataStoreFactory.create(
-            migrations = listOf(SharedPreferencesMigration(context, "vault")),
             scope = scope,
             produceFile = { context.noBackupFilesDir.resolve("vault.preferences_pb") },
         ),

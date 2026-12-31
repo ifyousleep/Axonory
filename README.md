@@ -65,6 +65,8 @@ On the first launch, **Create local vault** creates a folder for saved Markdown 
 
 Saved notes in a user-selected folder outlive the app. In-app samples and imported copies are app-local; use **Save copy to folder** to keep them independently. Drafts are app-local, and export to an empty folder does not include them. Keep a separate backup before relying on the app for important data.
 
+Before installing a development build over another, verify an AXB1 backup and check your drafts and vault selection in the current formats. Development builds may discard incompatible window state. See the [pre-release compatibility audit](docs/PRERELEASE_AUDIT.md).
+
 The AXB1 ZIP is **unencrypted**. It includes registered files, revisions, trash and previous versions. Register other Markdown files first. Each note, attachment and previous version must fit in 4 MiB.
 
 - On Android, use **Vault → Copies and transfer → Create backup** and choose a folder on primary storage. Drafts and the unsent thought are included by default. Restore from the same page or the welcome screen.

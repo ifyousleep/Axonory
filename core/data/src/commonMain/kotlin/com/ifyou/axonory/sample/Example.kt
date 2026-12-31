@@ -1,6 +1,5 @@
 package com.ifyou.axonory.sample
 
-import com.ifyou.axonory.storage.FileValue
 import com.ifyou.axonory.storage.ImportSource
 import com.ifyou.axonory.vault.Item
 import com.ifyou.axonory.vault.Paths
@@ -57,7 +56,6 @@ object Example : ImportSource {
         """.trimIndent(),
     )
 
-    override fun legacy(path: String) = FileValue(null)
     override fun childrenAt(folder: String) = when (folder) {
         "" -> listOf(Item("Forest", true), Item("Garden", true)) +
             data.keys.filter { '/' !in it }.map { Item(it, false) }

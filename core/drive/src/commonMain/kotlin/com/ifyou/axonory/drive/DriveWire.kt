@@ -15,54 +15,24 @@ internal const val DRIVE_API = "https://www.googleapis.com/drive/v3"
 internal const val APP_DATA_SPACE = "appDataFolder"
 internal const val MAX_OBJECT = 5 * 1024 * 1024
 internal const val MAX_METADATA_BYTES = 256 * 1024
-internal const val LEGACY_MAX_DOWNLOADS = 512
-internal const val LEGACY_MAX_BYTES = 32 * 1024 * 1024
-internal const val LEGACY_MAX_PAGES = 128
 internal const val FILE_FIELDS = "id,name,size,trashed"
 internal val opaque = Regex("[A-Za-z0-9_-]{1,128}")
 
-internal data class ParsedCheckpoint(val cursor: String, val inlineFiles: Map<String, String>?, val catalogGeneration: String?)
+internal data class ParsedCheckpoint(val cursor: String, val catalogGeneration: String)
 
 internal data class ParsedDrivePage(val entries: List<DrivePendingEntry>, val nextPageToken: String?, val newStartPageToken: String?)
 
-internal fun parseCheckpoint(binding: SyncBinding, prefix: String, after: SyncCheckpoint): ParsedCheckpoint {
+internal fun parseCheckpoint(binding: SyncBinding, after: SyncCheckpoint): ParsedCheckpoint {
     if (after.binding != binding || after.token.isBlank()) fail(SyncFailure.RESET)
     val state = try {
         after.token.encodeToByteArray().json()
     } catch (_: TransportException) {
         fail(SyncFailure.RESET)
     }
-    val version = state["v"]
-    return when (version) {
-        null -> parseV1Checkpoint(state, prefix)
-        JsonPrimitive(2) -> parseV2Checkpoint(state)
-        else -> fail(SyncFailure.RESET)
-    }
-}
-
-private fun parseV1Checkpoint(state: JsonObject, prefix: String): ParsedCheckpoint {
-    val files = state["files"] as? JsonObject ?: fail(SyncFailure.RESET)
-    val parsed = mutableMapOf<String, String>()
-    for (id in files.keys) {
-        val name = files.string(id) ?: fail(SyncFailure.RESET)
-        if (!opaque.matches(id) || !name.startsWith(prefix)) fail(SyncFailure.RESET)
-        parsed[id] = name
-    }
-    val cursor = state.string("cursor") ?: fail(SyncFailure.RESET)
-    return ParsedCheckpoint(cursor, inlineFiles = parsed, catalogGeneration = null)
-}
-
-private fun parseV2Checkpoint(state: JsonObject): ParsedCheckpoint {
+    if (state["v"] != JsonPrimitive(2)) fail(SyncFailure.RESET)
     val cursor = state.string("cursor") ?: fail(SyncFailure.RESET)
     val catalog = state.string("catalog")?.takeIf(opaque::matches) ?: fail(SyncFailure.RESET)
-    return ParsedCheckpoint(cursor, inlineFiles = null, catalogGeneration = catalog)
-}
-
-internal fun encodeV1Checkpoint(binding: SyncBinding, cursor: String, scopedFiles: Map<String, String>): SyncCheckpoint {
-    if (scopedFiles.size > LEGACY_MAX_DOWNLOADS) fail(SyncFailure.LIMIT)
-    val files = JsonObject(scopedFiles.mapValues { JsonPrimitive(it.value) })
-    val state = JsonObject(mapOf("cursor" to JsonPrimitive(cursor), "files" to files))
-    return SyncCheckpoint(binding, state.toString())
+    return ParsedCheckpoint(cursor, catalogGeneration = catalog)
 }
 
 internal fun encodeV2Checkpoint(binding: SyncBinding, cursor: String, catalogGeneration: String): SyncCheckpoint {

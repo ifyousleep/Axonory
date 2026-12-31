@@ -50,7 +50,6 @@ class Disk(override val identity: String = Uuid.random().toString()) : WorkingFi
 /** A vault cannot make a folder by itself, so it begins with one. */
 @HiddenFromObjC
 object Forest : ImportSource {
-    override fun legacy(path: String) = FileValue(null)
     override fun childrenAt(folder: String) = if (folder.isEmpty()) listOf(Item("Лес", true)) else emptyList()
     override fun load(path: String, binary: Boolean) = error(path)
 }

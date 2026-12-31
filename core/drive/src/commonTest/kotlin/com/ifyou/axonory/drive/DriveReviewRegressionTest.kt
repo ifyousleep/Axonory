@@ -56,17 +56,13 @@ class DriveReviewRegressionTest {
         server.seedFile(physicalId, prefix + id, content.encodeToByteArray())
     }
 
-    @Test fun rejectsLegacyReadOnV2CheckpointWithoutLosingPhysicalCatalog() {
+    @Test fun confirmedPhysicalCatalogSurvivesRestart() {
         val server = FakeDrive().apply { pageSize = 10 }
         seed(server, "old", "payload", physicalId = "physical")
         val known = SyncKnownHistory.of(binding, listOf(SyncObject(binding, "old", "payload".encodeToByteArray())))
         val (done, staging) = runToCompletion(server, FakeDurableStaging())
-        client(server, staging).acknowledgeScan(done.scanId, done.checkpoint)
+        client(server, staging).applyAndConfirm(done)
         val afterAck = staging.restart()
-        // Mixed-mode v2 -> legacy v1 downgrade must fail closed without issuing an incomplete v1 checkpoint.
-        failure(SyncFailure.RESET) {
-            client(server, afterAck).read(done.checkpoint, listOf(SyncObject(binding, "old", "payload".encodeToByteArray())))
-        }
         assertEquals(done.checkpoint, afterAck.confirmedState(binding).checkpoint)
         assertFalse(client(server, afterAck).isPublicationFrozen)
         // Confirming catalog integrity: renaming "physical" -> "new" is still caught on the next resumable scan.
@@ -99,7 +95,7 @@ class DriveReviewRegressionTest {
         assertTrue(client(server, restarted.restart()).isPublicationFrozen)
         // Incremental scan also pins known context: colliding staged entry -> COLLISION; non-colliding change -> RESET.
         val (base, baseStaging) = runToCompletion(server, FakeDurableStaging())
-        client(server, baseStaging).acknowledgeScan(base.scanId, base.checkpoint)
+        client(server, baseStaging).applyAndConfirm(base)
         seed(server, "inc_one", "A")
         val incKnownA = SyncKnownHistory.of(binding, listOf(SyncObject(binding, "inc_one", "A".encodeToByteArray())))
         val incKnownB = SyncKnownHistory.of(binding, listOf(SyncObject(binding, "inc_one", "B".encodeToByteArray())))
@@ -129,7 +125,7 @@ class DriveReviewRegressionTest {
         assertTrue(client(server, resumedFull.restart()).isPublicationFrozen)
         // Incremental scan with stricter deps after restart -> INCOMPLETE.
         val (base, baseStaging) = runToCompletion(server, FakeDurableStaging())
-        client(server, baseStaging).acknowledgeScan(base.scanId, base.checkpoint)
+        client(server, baseStaging).applyAndConfirm(base)
         seed(server, "one_inc", "X")
         val strictInc = SyncDependencyExtractor { if (it.id == "one_inc") setOf("missing_parent") else emptySet() }
         val incStaging = baseStaging.restart()
@@ -154,7 +150,7 @@ class DriveReviewRegressionTest {
         val server = FakeDrive().apply { pageSize = 10 }
         seed(server, "one", "A")
         val (base, staging) = runToCompletion(server, FakeDurableStaging())
-        client(server, staging).acknowledgeScan(base.scanId, base.checkpoint)
+        client(server, staging).applyAndConfirm(base)
         val pubClient = client(server, staging)
         val divergent = pubClient.prepare(SyncObject(binding, "one", "B".encodeToByteArray()))
         failure(SyncFailure.COLLISION) { pubClient.publish(divergent) }
@@ -170,7 +166,7 @@ class DriveReviewRegressionTest {
         assertEquals(base.checkpoint, restarted.confirmedState(binding).checkpoint)
         // Only a verified full scan + acknowledge unfreezes publication.
         val (recovered, afterFull) = runToCompletion(server, restarted)
-        client(server, afterFull).acknowledgeScan(recovered.scanId, recovered.checkpoint)
+        client(server, afterFull).applyAndConfirm(recovered)
         val unfrozen = client(server, afterFull.restart())
         assertFalse(unfrozen.isPublicationFrozen)
         unfrozen.publish(unfrozen.prepare(SyncObject(binding, "two", "C".encodeToByteArray())))
@@ -180,42 +176,11 @@ class DriveReviewRegressionTest {
     private fun ResumableSyncTransport.prepareOrNull(id: String, text: String) =
         Publication(SyncObject(binding, id, text.encodeToByteArray()), "alloc_two")
 
-    @Test fun legacyResetRecoveryRequiresConfirmationWithoutPrematureUnfreezeOrDeadlock() {
-        val server = FakeDrive().apply { pageSize = 10 }
-        val staging = FakeDurableStaging()
-        val legacy = client(server, staging)
-        legacy.publish(legacy.prepare(SyncObject(binding, "one", "A".encodeToByteArray())))
-        val before = legacy.read(null, emptyList())
-        failure(SyncFailure.RESET) { legacy.read(SyncCheckpoint(binding, "expired"), before.objects) }
-        assertTrue(legacy.isPublicationFrozen)
-        failure(SyncFailure.RESET) { legacy.prepare(SyncObject(binding, "two", "B".encodeToByteArray())) }
-        // Advance remote state so before.checkpoint differs from the fresh full recovery checkpoint.
-        seed(server, "extra", "E")
-        // Full legacy read succeeds, records a recovery candidate, and keeps publication frozen until confirmed.
-        val full = legacy.read(null, before.objects)
-        assertEquals(2, full.objects.size)
-        assertTrue(legacy.isPublicationFrozen)
-        failure(SyncFailure.RESET) { legacy.prepare(SyncObject(binding, "two", "B".encodeToByteArray())) }
-        // Stale checkpoint cannot confirm recovery.
-        failure(SyncFailure.RESET) { legacy.read(before.checkpoint, before.objects) }
-        assertTrue(legacy.isPublicationFrozen)
-        // Restarting the adapter preserves the frozen state until confirmation arrives.
-        val restarted = client(server, staging.restart())
-        assertTrue(restarted.isPublicationFrozen)
-        failure(SyncFailure.RESET) { restarted.prepare(SyncObject(binding, "two", "B".encodeToByteArray())) }
-        // Confirming with the recovery candidate unfreezes publication cleanly without deadlock.
-        val confirmed = restarted.read(full.checkpoint, full.objects)
-        assertTrue(confirmed.objects.isEmpty())
-        assertFalse(restarted.isPublicationFrozen)
-        restarted.publish(restarted.prepare(SyncObject(binding, "two", "B".encodeToByteArray())))
-        assertEquals(3, server.files().size)
-    }
-
     @Test fun readStagedBatchFailsClosedWhenStagedBodyCorruptedWithSameLength() {
         val server = FakeDrive().apply { pageSize = 10 }
         seed(server, "seed", "SEED_DATA")
         val (base, baseStaging) = runToCompletion(server, FakeDurableStaging())
-        client(server, baseStaging).acknowledgeScan(base.scanId, base.checkpoint)
+        client(server, baseStaging).applyAndConfirm(base)
         seed(server, "target", "ABCDEFGH")
         val (done, readyStaging) = runToCompletion(server, baseStaging.restart())
         // Overwrite staged_body with exact same byte length (8 bytes), leaving staged_digest untouched.
@@ -226,7 +191,7 @@ class DriveReviewRegressionTest {
         assertEquals(base.checkpoint, restarted.confirmedState(binding).checkpoint)
         assertEquals(prefix + "seed", restarted.confirmedPhysicalName(binding, "p_seed"))
         assertTrue(client(server, restarted.restart()).isPublicationFrozen)
-        failure(SyncFailure.INCOMPLETE) { reader.acknowledgeScan(done.scanId, done.checkpoint) }
+        failure(SyncFailure.INCOMPLETE) { reader.acknowledgeScan(done.scanId, done.checkpoint, SyncKnownHistory.empty(binding)) }
         // Sanity check: uncorrupted object bytes on server were never altered.
         assertContentEquals("ABCDEFGH".encodeToByteArray(), server.files().first { it.id == "p_target" }.bytes)
     }
@@ -252,7 +217,7 @@ class DriveReviewRegressionTest {
         val server = FakeDrive().apply { pageSize = 1 }
         seed(server, "seed", "S")
         val (base, baseStaging) = runToCompletion(server, FakeDurableStaging())
-        client(server, baseStaging).acknowledgeScan(base.scanId, base.checkpoint)
+        client(server, baseStaging).applyAndConfirm(base)
         seed(server, "one", "A")
         seed(server, "two", "T")
         val budget = SyncScanBudget(maxObjects = 1, maxBytes = 1024, maxPages = 1)
@@ -280,43 +245,55 @@ class DriveReviewRegressionTest {
         val namedDeps = SyncDependencyExtractor.named("valid_v1") { emptySet() }
         val (ok, okStaging) = runToCompletion(server, baseStaging.restart(), budget = budget, dependencies = namedDeps)
         assertEquals("valid_v1", okStaging.loadScan(binding)?.verifyContextId)
-        client(server, okStaging).acknowledgeScan(ok.scanId, ok.checkpoint)
+        client(server, okStaging).applyAndConfirm(ok)
         assertFalse(client(server, okStaging.restart()).isPublicationFrozen)
     }
 
-    @Test fun legacyResetRecoveryRequiresProofOfAllRecoveredObjectsBeforeUnfreezing() {
-        val server = FakeDrive().apply { pageSize = 10 }
+    @Test fun missingStagedIndexEntryCannotShrinkRecoveryProof() {
+        val server = FakeDrive()
+        seed(server, "one", "A")
         val staging = FakeDurableStaging()
-        val legacy = client(server, staging)
-        legacy.publish(legacy.prepare(SyncObject(binding, "old", "A".encodeToByteArray())))
-        val before = legacy.read(null, emptyList())
-        failure(SyncFailure.RESET) { legacy.read(SyncCheckpoint(binding, "expired"), before.objects) }
-        assertTrue(legacy.isPublicationFrozen)
+        staging.setFreezeReason(binding, SyncFailure.RESET)
+        val (done, ready) = runToCompletion(server, staging)
+        ready.removeStagedDigest(binding, done.scanId, "one")
+        val restarted = ready.restart()
+        val reader = client(server, restarted)
+        val empty = SyncKnownHistory.empty(binding)
+        failure(SyncFailure.INCOMPLETE) { reader.acknowledgeScan(done.scanId, done.checkpoint, empty) }
+        failure(SyncFailure.INCOMPLETE) {
+            reader.scanStep(null, empty, dependencies = SyncDependencyExtractor { emptySet() })
+        }
+        assertTrue(reader.isPublicationFrozen)
+        assertEquals(null, restarted.confirmedState(binding).checkpoint)
+    }
+
+    @Test fun resetRequiresEveryRecoveredObjectBeforeUnfreezing() {
+        val server = FakeDrive()
+        seed(server, "old", "A")
+        val (base, staging) = runToCompletion(server, FakeDurableStaging())
+        client(server, staging).applyAndConfirm(base)
+        val old = SyncObject(binding, "old", "A".encodeToByteArray())
+        val known = SyncKnownHistory.of(binding, listOf(old))
+        val reader = client(server, staging)
+        failure(SyncFailure.RESET) { reader.scanStep(SyncCheckpoint(binding, """{"cursor":"x","files":{}}"""), known) }
         seed(server, "later", "L")
-        val full = legacy.read(null, before.objects)
-        assertEquals(2, full.objects.size)
-        val afterFull = staging.restart()
-        // Missing "later" in known must keep freeze and recovery candidate intact.
-        failure(SyncFailure.INCOMPLETE) { client(server, afterFull).read(full.checkpoint, before.objects) }
-        val afterMissing = afterFull.restart()
-        assertTrue(client(server, afterMissing).isPublicationFrozen)
-        assertEquals(null, afterMissing.confirmedState(binding).checkpoint)
-        failure(SyncFailure.RESET) { client(server, afterMissing).prepare(SyncObject(binding, "two", "B".encodeToByteArray())) }
-        // Wrong digest for "later" must fail COLLISION without unfreezing.
-        val wrongLater = SyncObject(binding, "later", "X".encodeToByteArray())
-        failure(SyncFailure.COLLISION) { client(server, afterMissing).read(full.checkpoint, listOf(before.objects.single(), wrongLater)) }
-        val afterWrong = afterMissing.restart()
-        assertTrue(client(server, afterWrong).isPublicationFrozen)
-        failure(SyncFailure.RESET) { client(server, afterWrong).prepare(SyncObject(binding, "two", "B".encodeToByteArray())) }
-        // Conflicting duplicate inside known must fail COLLISION without unfreezing.
-        failure(SyncFailure.COLLISION) { client(server, afterWrong).read(full.checkpoint, full.objects + wrongLater) }
-        val afterDup = afterWrong.restart()
-        assertTrue(client(server, afterDup).isPublicationFrozen)
-        // Supplying every recovered ID with matching bytes proves application and unfreezes publication.
-        assertTrue(client(server, afterDup).read(full.checkpoint, full.objects).objects.isEmpty())
-        val unfrozen = client(server, afterDup.restart())
-        assertFalse(unfrozen.isPublicationFrozen)
-        unfrozen.publish(unfrozen.prepare(SyncObject(binding, "two", "B".encodeToByteArray())))
-        assertEquals(3, server.files().size)
+        val (done, ready) = runToCompletion(server, staging.restart(), known = known)
+        val missing = client(server, ready)
+        failure(SyncFailure.INCOMPLETE) { missing.acknowledgeScan(done.scanId, done.checkpoint, known) }
+        val restarted = ready.restart()
+        val retry = client(server, restarted)
+        val wrong = SyncObject(binding, "later", "X".encodeToByteArray())
+        failure(SyncFailure.COLLISION) {
+            retry.acknowledgeScan(done.scanId, done.checkpoint, SyncKnownHistory.of(binding, listOf(old, wrong)))
+        }
+        failure(SyncFailure.INCOMPLETE) { retry.acknowledgeScan(done.scanId, base.checkpoint, known) }
+        assertEquals(base.checkpoint, restarted.confirmedState(binding).checkpoint)
+        assertTrue(retry.isPublicationFrozen)
+        failure(SyncFailure.RESET) { retry.prepare(old) }
+        val later = SyncObject(binding, "later", "L".encodeToByteArray())
+        val applied = SyncKnownHistory.of(binding, listOf(old, later))
+        retry.acknowledgeScan(done.scanId, done.checkpoint, applied)
+        assertFalse(client(server, restarted.restart()).isPublicationFrozen)
+        assertEquals(done.checkpoint, restarted.confirmedState(binding).checkpoint)
     }
 }

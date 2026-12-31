@@ -272,7 +272,6 @@ class ScaleTest {
         val folder = List(6) { "д".repeat(60) }
         val large = WorkingTest.Disk(visible = true)
         val source = object : ImportSource {
-            override fun legacy(path: String) = FileValue(null)
             override fun childrenAt(folder: String): List<Item> = folder.count { it == '/' }.let { depth ->
                 when {
                     folder.isEmpty() -> listOf(Item("д".repeat(60), true))

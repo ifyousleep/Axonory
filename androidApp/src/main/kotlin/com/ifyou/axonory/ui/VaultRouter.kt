@@ -128,24 +128,14 @@ internal class VaultRouter(
                     routerJson.encodeToString(state.searchOriginStack),
                 ) + state.openPages.map { it.name }
             },
-            restore = { saved ->
-                val vault = saved.getOrNull(0)?.ifEmpty { null }
-                val hub = saved.getOrNull(1) == "1"
-                val savedSession = saved.getOrNull(2)?.toIntOrNull()
-                val session = savedSession ?: 0
-                val stack = saved.getOrNull(3)?.takeIf { savedSession != null }?.let { raw ->
-                    runCatching { routerJson.decodeFromString<List<ScreenKey>>(raw) }.getOrNull()
-                }?.takeIf { it.isNotEmpty() } ?: listOf(ScreenKey.Home)
-                val pages = saved.drop(
-                    if (savedSession ==
-                        null
-                    ) {
-                        2
-                    } else {
-                        4
-                    },
-                ).mapNotNull { name -> runCatching { VaultPage.valueOf(name) }.getOrNull() }
-                VaultRouter(vault, hub, pages, session, stack)
+            restore = restore@{ saved ->
+                if (saved.size < 4 || saved[1] !in listOf("0", "1")) return@restore null
+                val session = saved[2].toIntOrNull() ?: return@restore null
+                runCatching {
+                    val stack = routerJson.decodeFromString<List<ScreenKey>>(saved[3])
+                    val pages = saved.drop(4).map { VaultPage.valueOf(it) }
+                    VaultRouter(saved[0].ifEmpty { null }, saved[1] == "1", pages, session, stack)
+                }.getOrNull()
             },
         )
     }

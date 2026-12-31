@@ -141,15 +141,13 @@ class DriveResumableScanTest {
             }
         }
         val staging = FakeDurableStaging()
-        // Legacy single-shot read still enforces its original 512-object cap.
-        failure(SyncFailure.LIMIT) { client(server, FakeDurableStaging()).read(null, emptyList()) }
         val (done, afterScan, portions) = runToCompletion(server, staging, dependencies = deps, restartEveryStep = true)
         assertTrue(portions >= 16)
         val drained = drainAll(client(server, afterScan), done.scanId)
         assertEquals(expected.keys, drained.keys)
         expected.forEach { (id, bytes) -> assertContentEquals(bytes, drained.getValue(id).bytes()) }
         val reader = client(server, afterScan)
-        reader.acknowledgeScan(done.scanId, done.checkpoint)
+        reader.applyAndConfirm(done)
         assertFalse(reader.isPublicationFrozen)
         assertEquals(0, afterScan.activeBlockCount(binding))
     }
@@ -160,12 +158,12 @@ class DriveResumableScanTest {
         val budget = SyncScanBudget(maxObjects = 250, maxBytes = 256 * 1024, maxPages = 4)
         val (done, afterFull, _) = runToCompletion(server, FakeDurableStaging(), budget = budget)
         assertTrue(done.checkpoint.token.length < 256)
-        client(server, afterFull).acknowledgeScan(done.scanId, done.checkpoint)
+        client(server, afterFull).applyAndConfirm(done)
         val restarted = afterFull.restart()
         repeat(100) { i -> server.seedFile("n$i", "${prefix}new_$i", payload("new_$i", 32)) }
         val (inc, afterInc, _) = runToCompletion(server, restarted, after = done.checkpoint, budget = budget)
         assertEquals(100, drainAll(client(server, afterInc), inc.scanId, budget).size)
-        client(server, afterInc).acknowledgeScan(inc.scanId, inc.checkpoint)
+        client(server, afterInc).applyAndConfirm(inc)
         val confirmedBeforeRename = afterInc.confirmedState(binding).checkpoint
         server.replaceFile("f0", "${prefix}renamed_0", payload("obj_0", 32))
         val afterRename = afterInc.restart()
@@ -197,7 +195,7 @@ class DriveResumableScanTest {
         val drained = drainAll(client(server, afterScan), done.scanId, budget)
         assertEquals(600, drained.size)
         assertContentEquals(payload("blob_599", objectSize), drained.getValue("blob_599").bytes())
-        client(server, afterScan).acknowledgeScan(done.scanId, done.checkpoint)
+        client(server, afterScan).applyAndConfirm(done)
         // A single object exceeding budget.maxBytes fails closed instead of exceeding the portion budget.
         val oversized = FakeDrive().apply { seedFile("big", "${prefix}big", ByteArray(4096)) }
         val smallStaging = FakeDurableStaging()
@@ -264,7 +262,7 @@ class DriveResumableScanTest {
         }
         assertTrue(done.progress.totalPages >= 175)
         assertEquals(150, drainAll(client(server, staging, http = emptyHttp), done.scanId, budget).size)
-        client(server, staging, http = emptyHttp).acknowledgeScan(done.scanId, done.checkpoint)
+        client(server, staging, http = emptyHttp).applyAndConfirm(done)
         assertNotNull(staging.confirmedState(binding).checkpoint)
     }
 
@@ -310,7 +308,7 @@ class DriveResumableScanTest {
         val budget = SyncScanBudget(maxObjects = 30, maxBytes = 64 * 1024, maxPages = 2)
         val (done, afterCoalesce, _) = runToCompletion(server, FakeDurableStaging(), budget = budget, restartEveryStep = true)
         assertEquals(199, drainAll(client(server, afterCoalesce), done.scanId, budget).size)
-        client(server, afterCoalesce).acknowledgeScan(done.scanId, done.checkpoint)
+        client(server, afterCoalesce).applyAndConfirm(done)
         val baseCp = afterCoalesce.confirmedState(binding).checkpoint
         // Divergent bytes across separate portions fail with COLLISION and freeze publication.
         val badServer = FakeDrive().apply { pageSize = 25 }
@@ -336,7 +334,7 @@ class DriveResumableScanTest {
             known = known,
             budget = budget,
         )
-        client(server, afterIncOk).acknowledgeScan(incOk.scanId, incOk.checkpoint)
+        client(server, afterIncOk).applyAndConfirm(incOk)
         val preConflictCp = afterIncOk.confirmedState(binding).checkpoint
         server.seedFile("dup_diff", "${prefix}shared", byteArrayOf(9, 9))
         failure(SyncFailure.COLLISION) {
@@ -356,7 +354,7 @@ class DriveResumableScanTest {
         val objects = drainAll(client(server, afterOk), done.scanId)
         assertEquals(16, objects.size)
         assertTrue("mid_visible" in objects)
-        client(server, afterOk).acknowledgeScan(done.scanId, done.checkpoint)
+        client(server, afterOk).applyAndConfirm(done)
         // Hidden from files.list during inventory, still caught in catch-up.
         val hidden = FakeDrive().apply {
             pageSize = 10
@@ -459,11 +457,11 @@ class DriveResumableScanTest {
         assertEquals(done.progress.totalPages, replayed.progress.totalPages)
         // 5. Simulate crash during commitScan: confirmed checkpoint stays null, retry succeeds cleanly.
         val crashCommit = readyStaging.restart().apply { crashOnCommitScan = true }
-        assertFailsWith<IllegalStateException> { client(server, crashCommit).acknowledgeScan(done.scanId, done.checkpoint) }
+        assertFailsWith<IllegalStateException> { client(server, crashCommit).applyAndConfirm(done) }
         assertNull(crashCommit.confirmedState(binding).checkpoint)
         val committed = crashCommit.restart()
         assertEquals(12, drainAll(client(server, committed), done.scanId).size)
-        client(server, committed).acknowledgeScan(done.scanId, done.checkpoint)
+        client(server, committed).applyAndConfirm(done)
         assertEquals(done.checkpoint, committed.confirmedState(binding).checkpoint)
         // 6. Corrupt active scan block fails closed with RESET, freezes publication, preserves confirmed checkpoint.
         val prevCp = committed.confirmedState(binding).checkpoint
@@ -480,7 +478,7 @@ class DriveResumableScanTest {
             seedFile("f2", "${prefix}two", byteArrayOf(2))
         }
         val (base, staging, _) = runToCompletion(server, FakeDurableStaging())
-        client(server, staging).acknowledgeScan(base.scanId, base.checkpoint)
+        client(server, staging).applyAndConfirm(base)
         val known = SyncKnownHistory.of(
             binding,
             listOf(SyncObject(binding, "one", byteArrayOf(1)), SyncObject(binding, "two", byteArrayOf(2))),
@@ -528,7 +526,7 @@ class DriveResumableScanTest {
         failure(SyncFailure.RESET) { restarted.scanStep(baseCheckpoint, known) }
         // Full recovery unfreezes publication once history is verified complete.
         val (recovered, afterRec, _) = runToCompletion(server, s.restart(), known = known)
-        client(server, afterRec).acknowledgeScan(recovered.scanId, recovered.checkpoint)
+        client(server, afterRec).applyAndConfirm(recovered)
         assertFalse(client(server, afterRec).isPublicationFrozen)
     }
 
@@ -575,16 +573,18 @@ class DriveResumableScanTest {
             val otherClient = client(otherServer, shared, scope = other)
             failure(SyncFailure.RESET) { otherClient.scanStep(aliceDone.checkpoint, SyncKnownHistory.empty(other)) }
             failure(SyncFailure.RESET) { otherClient.scanStep(null, SyncKnownHistory.empty(binding)) }
-            failure(SyncFailure.RESET) { otherClient.acknowledgeScan(aliceDone.scanId, aliceDone.checkpoint) }
+            failure(SyncFailure.RESET) {
+                otherClient.acknowledgeScan(aliceDone.scanId, aliceDone.checkpoint, SyncKnownHistory.empty(binding))
+            }
             failure(SyncFailure.INCOMPLETE) { otherClient.readStagedBatch(aliceDone.scanId) }
             assertFalse(otherClient.isPublicationFrozen)
             val (done, _, _) = runToCompletion(otherServer, shared, scope = other)
-            otherClient.acknowledgeScan(done.scanId, done.checkpoint)
+            otherClient.applyAndConfirm(done)
             assertFalse(otherClient.isPublicationFrozen)
         }
         // Alice's pending scan stayed completely intact and isolated.
         assertTrue(client(server, shared).isPublicationFrozen)
-        client(server, shared).acknowledgeScan(aliceDone.scanId, aliceDone.checkpoint)
+        client(server, shared).applyAndConfirm(aliceDone)
         assertFalse(client(server, shared).isPublicationFrozen)
     }
 
@@ -611,7 +611,9 @@ class DriveResumableScanTest {
         assertEquals(2, first.progress.pendingDependencies)
         // Partial staged reads and early acknowledgement must fail closed.
         failure(SyncFailure.INCOMPLETE) { client(server, staging).readStagedBatch(first.scanId) }
-        failure(SyncFailure.INCOMPLETE) { client(server, staging).acknowledgeScan(first.scanId, SyncCheckpoint(binding, "early")) }
+        failure(SyncFailure.INCOMPLETE) {
+            client(server, staging).acknowledgeScan(first.scanId, SyncCheckpoint(binding, "early"), SyncKnownHistory.empty(binding))
+        }
         assertNull(staging.confirmedState(binding).checkpoint)
         val (done, readyStaging, _) = runToCompletion(
             server,
@@ -639,7 +641,8 @@ class DriveResumableScanTest {
         staging = readyStaging.restart()
         val replayed = drainAll(client(server, staging), done.scanId, budget)
         applyBatch(replayed.values.toList())
-        client(server, staging).acknowledgeScan(done.scanId, done.checkpoint)
+        val history = SyncKnownHistory.of(binding, applied.map { (id, bytes) -> SyncObject(binding, id, bytes) })
+        client(server, staging).acknowledgeScan(done.scanId, done.checkpoint, history)
         assertEquals(6, applied.size)
         assertEquals(6, applyOps)
         assertEquals(done.checkpoint, staging.confirmedState(binding).checkpoint)

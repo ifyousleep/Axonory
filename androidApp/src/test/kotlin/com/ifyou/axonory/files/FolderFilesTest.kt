@@ -11,7 +11,6 @@ import com.ifyou.axonory.contract.MemorySource
 import com.ifyou.axonory.contract.StoreContract
 import com.ifyou.axonory.storage.Backup
 import com.ifyou.axonory.storage.BackupIssue
-import com.ifyou.axonory.storage.FileValue
 import com.ifyou.axonory.storage.ImportSource
 import com.ifyou.axonory.storage.RestoreAs
 import com.ifyou.axonory.storage.WorkingVault
@@ -694,7 +693,6 @@ class FolderFilesTest {
         val root = temporary.newFolder(java.util.UUID.randomUUID().toString()).canonicalFile
         val old = WorkingVault(PrivateFiles(root))
         old.initialize(object : ImportSource {
-            override fun legacy(path: String) = FileValue(null)
             override fun childrenAt(folder: String) = if (folder ==
                 ""
             ) {
