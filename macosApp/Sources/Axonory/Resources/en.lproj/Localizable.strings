@@ -65,6 +65,10 @@
 "Project Backlog" = "Project Backlog";
 "Project Notes" = "Project Notes";
 "Reload" = "Reload";
+"Appearance" = "Appearance";
+"Open System Settings…" = "Open System Settings…";
+"Editor Text Size" = "Editor Text Size";
+"%d pt" = "%d pt";
 "Larger Text" = "Larger Text";
 "Smaller Text" = "Smaller Text";
 "Default Size" = "Default Size";
