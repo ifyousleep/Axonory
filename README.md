@@ -30,16 +30,16 @@ Axonory is a second brain that keeps your notes, projects and tasks in plain Mar
     <img src="docs/images/android-project.png" width="24%" alt="Backlog of a project with open and done tasks">
   </picture>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/android-task-dark.png">
-    <img src="docs/images/android-task.png" width="24%" alt="Card of a task with its status, priority and project">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/android-editor-dark.png">
+    <img src="docs/images/android-editor.png" width="24%" alt="Markdown task editor with Live Preview, status, priority and project">
   </picture>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/android-editor-dark.png">
-    <img src="docs/images/android-editor.png" width="24%" alt="Markdown editor with Live Preview">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/android-vault-dark.png">
+    <img src="docs/images/android-vault.png" width="24%" alt="Vault tab with files, trash, backups and app settings">
   </picture>
 </p>
 
-> **Status:** early development. No first release has been tagged yet. The formats on disk are versioned, but keep a copy of notes you care about. The apps are localized in English and Russian. The screenshots illustrate the design as of 2026-12-30, with the macOS Inbox captured on 2026-12-31. The changelog describes newer features.
+> **Status:** early development. No first release has been tagged yet. The formats on disk are versioned, but keep a copy of notes you care about. The apps are localized in English and Russian. The macOS task screenshot illustrates the design as of 2026-12-30; the macOS Inbox and Android screenshots were captured on 2026-12-31. The changelog describes newer features.
 
 ## Design Goals
 
