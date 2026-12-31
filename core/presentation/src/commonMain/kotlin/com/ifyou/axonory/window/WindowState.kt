@@ -85,6 +85,9 @@ data class WindowState(
     /** Why the vault refused the last command, when it is known. */
     val refusal: Problem? = null,
     val files: Listing = Listing(emptyList()),
+    /** The [folders][Place.folders] of the place by their paths, the open one included, so that the way back is known before
+     * it is taken. Empty in a window with columns, which has a tree, and for the demo. */
+    val folders: Map<String, Listing> = emptyMap(),
     val branches: Tree = Tree(emptyMap()),
     val expanded: Set<String> = emptySet(),
     /** The folders are in the sidebar only while the user works with files. */

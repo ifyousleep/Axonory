@@ -95,6 +95,9 @@ internal class Session(val writer: Writer) {
         fileRows(files)
     }
 
+    /** The open folder and those that the way back leads through. */
+    val folders by part { it.folders }
+
     /** False when the folder could not be read, so that it is not shown as empty. */
     val listed get() = listing.items != null
 

@@ -7,26 +7,28 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.stringResource
+import com.ifyou.axonory.AppLocale
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.end
 import com.ifyou.axonory.files.Demo
+import com.ifyou.axonory.texts.fileRows
 import com.ifyou.axonory.ui.Editor
+import com.ifyou.axonory.ui.Lasting
 import com.ifyou.axonory.ui.LocalListPane
 import com.ifyou.axonory.ui.LocalVisualBusy
 import com.ifyou.axonory.ui.ReturnFocus
+import com.ifyou.axonory.ui.Returning
 import com.ifyou.axonory.ui.common.BEHIND_FAB
 import com.ifyou.axonory.ui.common.BarButton
 import com.ifyou.axonory.ui.common.MessageBanner
 import com.ifyou.axonory.ui.common.PageTitle
 import com.ifyou.axonory.ui.common.ScreenTopBar
 import com.ifyou.axonory.ui.drafts.UnsavedNotice
-import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.window.Route
 
 /** The open folder as the window knows it. */
@@ -52,44 +54,37 @@ internal fun folderActions(editor: Editor) = FolderActions(
     create = { if (!editor.busy) editor.forms.createNote() },
 )
 
-/** The folder and those above it, the root first. Each of them is a page, so that the way back is the same as everywhere. */
-internal fun foldersTo(path: String): List<String> =
-    generateSequence(path) { if (it.isEmpty()) null else Paths.parent(it) }.toList().reversed()
-
-/** The folders of one vault as they were left. The window knows the rows of only one, and the gesture back already shows
- * the one above. A class and not a map: two empty maps are equal, and a state would keep that of the vault before. */
-internal class SeenFolders {
-    private val states = mutableMapOf<String, FolderState>()
-    operator fun get(path: String) = states[path]
-    operator fun set(path: String, state: FolderState) {
-        states[path] = state
-    }
-}
-
-/** A folder of the user's vault. */
+/** A folder of the user's vault. The gesture back shows the one above before the window is there, so its rows come with the place. */
 @Composable
-internal fun FilesScreen(editor: Editor, path: String, seen: SeenFolders) {
+internal fun FilesScreen(editor: Editor, path: String) {
     val session = editor.session
-    val live = folderState(editor).takeIf { session.own != null && (session.place?.route as? Route.Folder)?.path == path }
-    SideEffect { if (live != null) seen[path] = live }
+    val live = session.own != null && (session.place?.route as? Route.Folder)?.path == path
+    val below = session.folders[path].takeIf { !live }
+    val language = AppLocale.version
+    val rows = remember(below, language) { below?.let { fileRows(it.items.orEmpty()) } }
+    val state = when {
+        live -> folderState(editor)
+        rows == null -> null
+        else -> FolderState(path, rows, below?.items != null, demo = false, working = true, open = null, changed = false, Returning())
+    }
     val enabled = !LocalVisualBusy.current
     val actions = remember(editor) { folderActions(editor) }
-    FilesPage(path, live ?: seen[path], enabled, live != null, actions, editor.search::open, editor.navigator::back) {
-        // Beside a note the page of the note tells it.
-        if (!LocalListPane.current) {
-            MessageBanner(editor.message, editor.tone)
-            UnsavedNotice(session.unsaved, enabled, editor.navigator::openText)
+    Lasting(state) { shown, _ ->
+        FilesPage(shown, enabled, live, actions, editor.search::open, editor.navigator::back) {
+            // Beside a note the page of the note tells it.
+            if (!LocalListPane.current) {
+                MessageBanner(editor.message, editor.tone)
+                UnsavedNotice(session.unsaved, enabled, editor.navigator::openText)
+            }
         }
     }
 }
 
-/** Without a state the folder has not been seen yet, so nothing is said about its rows. */
 @Composable
 internal fun FilesPage(
-    path: String,
-    state: FolderState?,
+    state: FolderState,
     enabled: Boolean,
-    /** False while the page only shows how it was left. */
+    /** False while the page is only seen under another one. */
     live: Boolean,
     actions: FolderActions,
     search: () -> Unit = {},
@@ -97,7 +92,7 @@ internal fun FilesPage(
     notices: @Composable () -> Unit = {},
 ) = Column(Modifier.fillMaxSize()) {
     ScreenTopBar(
-        path.substringAfterLast('/').ifEmpty { stringResource(R.string.area_files) },
+        state.path.substringAfterLast('/').ifEmpty { stringResource(R.string.area_files) },
         enabled,
         actions = {
             BarButton(R.drawable.search, stringResource(R.string.search_vault_cd), enabled, onClick = search)
@@ -106,7 +101,7 @@ internal fun FilesPage(
         back = back,
     )
     notices()
-    if (state != null) FolderPage(state, enabled && live, actions)
+    FolderPage(state, enabled && live, actions)
 }
 
 /** The title stands above the rows where no bar has it. */

@@ -29,6 +29,7 @@ enum class Miss {
 internal data class Screen(
     val place: Place,
     val files: Listing = Listing(emptyList()),
+    val folders: Map<String, Listing> = emptyMap(),
     /** Read with a folder only. The sidebar shows no tree before one is opened. */
     val branches: Tree? = null,
     val page: Page? = null,
@@ -76,6 +77,22 @@ internal class Reader(
 
     fun files(folder: String) = Listing(notes.list(folder).checked().items)
 
+    /** The open folder and those below the place, read again. */
+    fun listed(place: Place): Seen.Listed {
+        val files = (place.route as? Route.Folder)?.let { files(it.path) }
+        return Seen.Listed(files, folders(place, files))
+    }
+
+    /** A folder below that cannot be read stops nothing. It says so when the way back leads there. */
+    private fun folders(place: Place, open: Listing?, known: Map<String, Listing> = emptyMap()): Map<String, Listing> {
+        if (columns || scenarios == null) return emptyMap()
+        return place.folders.associateWith { path ->
+            open?.takeIf { place.route == Route.Folder(path) }
+                ?: known[path]?.takeIf { it.items != null }
+                ?: runCatching { files(path) }.getOrDefault(Listing(null))
+        }
+    }
+
     private fun readFolder(place: Place, look: Look, result: BoardResult?, lenient: Boolean, whole: Boolean, leaving: Boolean): Screen {
         val route = place.route as Route.Folder
         val files = try {
@@ -93,11 +110,12 @@ internal class Reader(
             if (lenient) runCatching { page(it.path, whole) }.getOrNull() else page(it.path, whole)
         }
         val resolvedPlace = if (openNote == null && place.pick is Pick.Note) place.copy(pick = null) else place
-        return Screen(resolvedPlace, files, if (columns) tree() else null, openNote, result)
+        return Screen(resolvedPlace, files, branches = if (columns) tree() else null, page = openNote, result = result)
     }
 
     /** A lenient reading, used after a restart, settles for the folder or the list. Whole opens files with their header.
-     * Leaving a note never fails because of its folder, the draft is written already. */
+     * Leaving a note never fails because of its folder, the draft is written already.
+     * Known are the folders that nothing has changed since they were read. */
     fun read(
         next: Place,
         look: Look,
@@ -105,11 +123,16 @@ internal class Reader(
         whole: Boolean = false,
         leaving: Boolean = false,
         keepDetails: Details? = null,
+        known: Map<String, Listing> = emptyMap(),
     ): Screen {
         val screen = look(next, look, lenient, whole, leaving, keepDetails)
         // Opening a note removes a draft that says the same as its file, so they are counted after it.
         val document = screen.page?.document?.takeIf { pages && screen.place.showsNote }
-        return screen.copy(text = document?.let { text(it) }, drafts = drafts())
+        return screen.copy(
+            folders = folders(screen.place, screen.files, known),
+            text = document?.let { text(it) },
+            drafts = drafts(),
+        )
     }
 
     /** A note as a page. Null when only the editor can show it: the header, nothing written yet, a very long text,

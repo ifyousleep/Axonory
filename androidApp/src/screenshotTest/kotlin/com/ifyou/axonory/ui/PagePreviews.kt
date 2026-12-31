@@ -167,7 +167,6 @@ fun FilesPreview() = PreviewPage {
         ),
     )
     FilesPage(
-        "Forest",
         FolderState("Forest", rows, listed = true, demo = false, working = true, open = null, changed = false, Returning()),
         enabled = true,
         live = true,

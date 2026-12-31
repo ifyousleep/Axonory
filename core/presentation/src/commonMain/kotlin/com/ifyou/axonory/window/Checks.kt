@@ -70,17 +70,17 @@ internal class Checks(private val window: WindowSteps) {
         val services = window.services ?: return
         val scenarios = services.scenarios ?: return
         val project = window.now.place?.project ?: window.now.scope
-        val folder = (window.now.place?.route as? Route.Folder)?.takeIf { window.desk.document != null }
+        val place = window.now.place?.takeIf { window.desk.document != null }
         val reader = window.reader()
         window.desk.run(Attempt.CHANGE, {
             val result = files.accept()
             if (result.status != Status.OK) throw Unread(result)
             val board = scenarios.glance(project)
-            val listing = folder?.let { runCatching { reader?.files(it.path) }.getOrNull() }
-            Triple(board, result.skipped.isNotEmpty(), listing)
-        }, { look(true) }) { (board, skipped, listing) ->
+            val listed = place?.let { runCatching { reader?.listed(it) }.getOrNull() }
+            Triple(board, result.skipped.isNotEmpty(), listed)
+        }, { look(true) }) { (board, skipped, listed) ->
             if (window.services === services) {
-                if (listing != null && window.now.place?.route == folder) window.see(Seen.Listed(listing))
+                if (window.now.place == place) listed?.let(window::see)
                 adopt(board)
                 searchIndexed = false
                 if (skipped || board.pending) {

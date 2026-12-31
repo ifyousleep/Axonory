@@ -110,9 +110,9 @@ internal class WindowCommands(private val window: WindowSteps) {
     }
 
     /** Something was written while the window stayed where it is. */
-    fun beside(result: BoardResult, files: Listing?) {
+    fun beside(result: BoardResult, listed: Seen.Listed?) {
         window.see(Seen.Accepted(result))
-        if (files != null && window.now.place?.route is Route.Folder) window.see(Seen.Listed(files))
+        listed?.let(window::see)
         window.see(Seen.Settled(window.desk.document != null))
     }
 

@@ -134,6 +134,57 @@ class WindowStoreTest {
         assertEquals(vault, window.place?.from)
     }
 
+    private fun TestWindow.names(folder: String) = state.folders[folder]?.items?.map { it.name }?.sorted()
+
+    /** The gesture back shows the folder above before it is opened, whatever has led here. */
+    @Test fun theFoldersAboveComeWithThePlace() {
+        val window = window()
+        window.note("Лес/Тропа.md", "тропа")
+        window.note("Дом.md", "дом")
+        window.send(WindowIntent.Reveal("Лес/Тропа.md"))
+        val root = window.names("")
+        assertEquals(true, root?.containsAll(listOf("Дом.md", "Лес")))
+        assertEquals(listOf("Тропа.md"), window.names("Лес"))
+        window.send(WindowIntent.Go(Place(Route.Trash, from = window.place), null))
+        assertEquals(root, window.names(""))
+        assertEquals(listOf("Тропа.md"), window.names("Лес"))
+        val next = window.restart()
+        assertEquals(root, next.names(""))
+        next.go(Route.Inbox)
+        assertEquals(emptyMap(), next.state.folders)
+    }
+
+    @Test fun theFoldersAboveFollowEditsFromOutside() {
+        val window = window()
+        window.note("Лес/Тропа.md", "тропа")
+        window.go(Route.Folder(""))
+        window.go(Route.Folder("Лес"))
+        window.vault.create("Дом.md", "дом")
+        window.send(WindowIntent.Look(returned = true))
+        assertEquals(true, window.names("")?.contains("Дом.md"))
+    }
+
+    /** An open text is left alone by such an edit, so the way back from it reads the folders again. */
+    @Test fun theFoldersAboveAreReadAgainAfterANote() {
+        val window = window()
+        window.note("Лес/Тропа.md", "тропа")
+        window.go(Route.Folder("Лес"))
+        window.send(WindowIntent.Go(Place(Route.Folder("Лес"), Pick.Note("Лес/Тропа.md"), from = window.place?.from), null))
+        window.vault.create("Дом.md", "дом")
+        window.send(WindowIntent.Look(returned = true))
+        window.back()
+        assertEquals("Лес", window.state.folder)
+        assertEquals(true, window.names("")?.contains("Дом.md"))
+    }
+
+    /** With columns there is a tree instead. */
+    @Test fun aWindowWithColumnsKeepsNoFoldersAbove() {
+        val window = window(columns = true)
+        window.note("Лес/Тропа.md", "тропа")
+        window.go(Route.Folder("Лес"))
+        assertEquals(emptyMap(), window.state.folders)
+    }
+
     @Test fun placeThatIsGoneIsLeftOut() {
         val window = window(columns = true)
         val task = window.task("Полив", "Сад")

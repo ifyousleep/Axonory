@@ -91,6 +91,14 @@ data class Place(
 /** The cards and pages that links have led through, the last one first. */
 val Place.trail get() = generateSequence(linked) { it.linked }
 
+/** The folder that lies under everything open and those above it, the root first. The way back leads through all of them.
+ * Empty when the place was not opened from a folder. */
+val Place.folders: List<String>
+    get() {
+        val base = generateSequence(trail.lastOrNull() ?: this) { it.from }.firstNotNullOfOrNull { it.route as? Route.Folder }
+        return base?.path?.let { (listOf("") + above(it) + it).distinct() }.orEmpty()
+    }
+
 /** Tells the note of a row apart: a card by its UUID, a file by its path. */
 internal val Place.note: String? get() = card ?: (pick as? Pick.Note)?.path
 

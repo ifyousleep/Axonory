@@ -143,11 +143,13 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
         val services = services ?: return
         val alone = !state.columns && open != null
         val leaving = Leaving(this)
+        // A step changes no folder. An open text does, and edits from outside have waited for its end.
+        val known = if (open == null) state.folders else emptyMap()
         // The page of the trash comes at once and fills when it is read. Nothing below it has to be saved first.
         if (next.route == Route.Trash && !state.columns && open == null) see(Seen.Placed(next))
         desk.run(attempt(next), {
             val saved = leaving.save()
-            reader.read(leaving.follow(next), if (saved) Look.GLANCE else look, whole = whole, leaving = alone)
+            reader.read(leaving.follow(next), if (saved) Look.GLANCE else look, whole = whole, leaving = alone, known = known)
         }, {
             if (this.services === services) leaving.stay()
         }) { screen ->

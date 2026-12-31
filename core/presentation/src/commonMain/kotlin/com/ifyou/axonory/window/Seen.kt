@@ -24,7 +24,8 @@ internal sealed interface Seen {
     /** Null when it could not be told, then nothing changes. */
     class Drafted(val drafts: Set<String>?) : Seen
 
-    class Listed(val files: Listing) : Seen
+    /** Files is null when no folder is open, only below. */
+    class Listed(val files: Listing?, val folders: Map<String, Listing>) : Seen
 
     class Offered(val offer: FileOffer?) : Seen
     class Progress(val reading: Reading?) : Seen

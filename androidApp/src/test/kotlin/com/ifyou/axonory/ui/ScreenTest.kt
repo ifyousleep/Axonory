@@ -2055,7 +2055,51 @@ class ScreenTest {
         assertEquals(projects, editor.session.place)
     }
 
-    /** The window knows the rows of one folder only, and the gesture must not uncover an empty page. */
+    /** The gesture is held, let go, and leads nowhere. */
+    private fun assertRootUnderTheGesture() {
+        val above = rule.onNode(hasText("Garden") and hasContentDescription("Folder"))
+        val here = editor.session.place
+        above.assertDoesNotExist()
+        swipe()
+        above.assertExists()
+        rule.runOnIdle { back.dispatchOnBackCancelled() }
+        settle()
+        assertEquals(here, editor.session.place)
+    }
+
+    /** The folder above was never on the screen. */
+    @Test fun theGestureShowsTheFolderAboveOneThatACardHasLedTo() {
+        openProject()
+        tap("Plant cedar")
+        button("Actions").performClick()
+        rule.waitForIdle()
+        tap("Show in Files")
+        assertEquals("Forest", editor.session.folder)
+        assertRootUnderTheGesture()
+    }
+
+    @Test fun theGestureShowsTheFolderAboveAfterARestart() {
+        openExample()
+        openFiles()
+        openFolder("Forest")
+        restoration.emulateSavedInstanceStateRestore()
+        assertRootUnderTheGesture()
+    }
+
+    @Test fun theGestureShowsTheFolderUnderTheTrashAfterARestart() {
+        openExample()
+        openFiles()
+        openFolder("Forest")
+        rule.runOnIdle { editor.navigator.openTrash() }
+        settle()
+        restoration.emulateSavedInstanceStateRestore()
+        rule.onNodeWithText("Plant cedar").assertDoesNotExist()
+        swipe()
+        rule.onNodeWithText("Plant cedar").assertExists()
+        rule.runOnIdle { back.dispatchOnBackCancelled() }
+        settle()
+    }
+
     @Test fun theGestureShowsTheRowsOfTheFolderAbove() {
         openExample()
         openFiles()

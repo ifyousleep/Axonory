@@ -69,8 +69,6 @@ import com.ifyou.axonory.ui.notes.FilePreview
 import com.ifyou.axonory.ui.notes.FilesScreen
 import com.ifyou.axonory.ui.notes.NoteScreen
 import com.ifyou.axonory.ui.notes.PagePreview
-import com.ifyou.axonory.ui.notes.SeenFolders
-import com.ifyou.axonory.ui.notes.foldersTo
 import com.ifyou.axonory.ui.projects.ProjectQuestion
 import com.ifyou.axonory.ui.projects.ProjectScreen
 import com.ifyou.axonory.ui.projects.TaskCardScreen
@@ -89,6 +87,7 @@ import com.ifyou.axonory.ui.vault.VaultPage
 import com.ifyou.axonory.window.Pick
 import com.ifyou.axonory.window.Place
 import com.ifyou.axonory.window.Route
+import com.ifyou.axonory.window.folders
 import com.ifyou.axonory.window.trail
 
 internal fun buildBackStack(
@@ -361,13 +360,7 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
             LaunchedEffect(ground) { if (!ground) pages.clear() }
             val shownPages = if (ground) pages.of(vault) else emptyList()
             val tools = remember(shownPages) { shownPages.map(ScreenKey::Tool) }
-            // The folder that is open, or that the lowest page was opened from.
-            val folder = remember(root) { generateSequence(root) { it.from }.firstNotNullOfOrNull { it.route as? Route.Folder } }
-            val folders = remember(folder, working) {
-                if (folder == null || !working) emptyList() else foldersTo(folder.path).map(ScreenKey::Files)
-            }
-            val seenFolders = remember(vault) { SeenFolders() }
-            val seenFoldersState = rememberUpdatedState(seenFolders)
+            val folders = remember(place, working) { if (working) place?.folders.orEmpty().map(ScreenKey::Files) else emptyList() }
             // The text of a card is edited in the card itself.
             val openNote = doc?.takeUnless { taskCard != null && place.source }?.let { ScreenKey.NoteEditor(it.id.path, opened) }
             val active: ScreenKey = when {
@@ -440,7 +433,7 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
                         VaultHome(editor, lists, actions, openPage, beside = folderPanesState.value && editor.session.own == null)
                     }
                     entry<ScreenKey.Files>(metadata = TwoPaneScene.listPane(PaneList.FILES)) { key ->
-                        FilesScreen(editor, key.path, seenFoldersState.value)
+                        FilesScreen(editor, key.path)
                     }
                     entry<ScreenKey.Project>(metadata = TwoPaneScene.listPane(PaneList.PROJECT)) { key ->
                         ProjectScreen(editor, lists, key.projectName)

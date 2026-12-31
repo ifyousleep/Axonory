@@ -27,7 +27,7 @@ private fun WindowState.next(seen: Seen): WindowState = when (seen) {
 
     is Seen.Drafted -> copy(drafts = seen.drafts ?: drafts)
 
-    is Seen.Listed -> copy(files = seen.files)
+    is Seen.Listed -> copy(files = seen.files ?: files, folders = seen.folders)
 
     is Seen.Offered -> copy(offer = seen.offer)
 
@@ -90,6 +90,7 @@ private fun WindowState.took(screen: Screen) = (screen.result?.let { accepted(it
         trash = screen.trash,
         branches = screen.branches ?: branches,
         files = screen.files,
+        folders = screen.folders,
         drafts = screen.drafts ?: drafts,
     )
 
