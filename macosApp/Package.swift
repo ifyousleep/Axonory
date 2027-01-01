@@ -33,6 +33,7 @@ let package = Package(
                     "-framework", "VaultCore",
                     "-framework", "AuthenticationServices",
                     "-framework", "Security",
+                    "-Xlinker", "-dead_strip",
                 ]),
             ]
         ),
@@ -45,6 +46,7 @@ let package = Package(
                 "-framework", "VaultCore",
                 "-framework", "AuthenticationServices",
                 "-framework", "Security",
+                "-Xlinker", "-dead_strip",
             ])]
         ),
     ]

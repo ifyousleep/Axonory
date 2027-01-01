@@ -40,7 +40,7 @@ compile() {
     fw_kind=$(tr '[:upper:]' '[:lower:]' <<< "$kind")
     xcrun swiftc -swift-version 6 -warnings-as-errors -target arm64-apple-macos14.0 ${fast[@]+"${fast[@]}"} \
         -F "$core/build/bin/macosArm64/${fw_kind}Framework" -framework VaultCore \
-        -framework Security -framework AuthenticationServices "$@"
+        -framework Security -framework AuthenticationServices -Xlinker -dead_strip "$@"
 }
 # Everything under Sources/Axonory, whatever folder it lies in.
 sources=()

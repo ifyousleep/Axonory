@@ -197,7 +197,7 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
         }
     }
 
-    private func runCrossDevice(_ work: @escaping (String, String, String) -> String) async {
+    private func runCrossDevice(_ work: @escaping @Sendable (String, String, String) -> String) async {
         busy = true
         status = ""
         defer { busy = false }
