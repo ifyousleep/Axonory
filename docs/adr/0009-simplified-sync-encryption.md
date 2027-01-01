@@ -36,22 +36,81 @@ accidental weakening of the earlier scheme.
 
 One vault has one random 256-bit vault key. Every sync object is
 encrypted on the device with an AEAD. AES-256-GCM is available in both
-Google Tink and Apple CryptoKit and is the intended primitive; the
-reviewer still has to confirm the construction, nonce rule and limits.
+Google Tink and Apple CryptoKit. Whether that primitive is used
+directly, with per-object subkeys, or replaced, is an open decision
+below: one long-lived AES-256-GCM key with random 96-bit nonces is not
+acceptable without a recorded mitigation.
 
-Associated data binds at least the vault ID, the incarnation, the
-logical publication ID and the parent references of that object. An
-object moved to another vault, another incarnation, another publication
-ID, or presented with different parents, must fail to open.
+Associated data binds at least the format version, the object kind, the
+vault ID and the incarnation. Envelope objects also bind the logical
+publication ID and the parent references. Blob objects bind the blob
+ID. Snapshot objects and wrapped-key objects have no parents and no
+publication ID in the envelope sense; they bind their own object ID
+instead. A wrapped-key object also binds the KDF identifier, the KDF
+parameters and the salt. An object moved to another vault, another
+incarnation, another kind, another ID, presented with different
+parents, or opened with substituted KDF parameters or salt, must fail
+to open.
 
-The vault key is wrapped by a key derived from a user secret. The
-wrapped key is stored in Drive as a separate object. Each device caches
-the unwrapped vault key only in Android Keystore or the macOS Keychain.
-Those items are not synchronized to other devices. The unwrapped key
-never enters the vault, `SBV3`, `AXB1`, logs or crash reports.
+Object kinds are `envelope`, `blob`, `snapshot` and `wrapped-key`.
 
-Changing the user secret rewraps the same vault key. It does not rotate
-the vault key and does not rewrite existing objects.
+The vault key is wrapped by a key derived from a user secret. Each
+wrapped-key object is immutable and carries a generation number and a
+unique object ID. Drive may hold more than one wrapped-key object for
+an incarnation while a secret change is in flight.
+
+Each device caches the unwrapped vault key in device-private storage.
+On macOS the Keychain item uses `kSecAttrSynchronizable = false` and a
+`*ThisDeviceOnly` accessibility class. Android Keystore holds keys, and
+exportable secret bytes live outside it. The Android cache construction
+is an open decision below. The unwrapped key never enters the vault,
+`SBV3`, `AXB1`, logs or crash reports.
+
+### Changing the user secret
+
+Changing the user secret does not rotate the vault key and does not
+rewrite existing envelopes, blobs or snapshots. Because objects are
+immutable, a rewrap publishes a **new** wrapped-key object with
+generation `n+1` under the new secret. The previous wrapped-key object
+stays in Drive until the new object is confirmed by exact read-back.
+Only then is the old wrapped-key object deleted. A crash between those
+steps leaves both objects; selection below still finds the current
+generation.
+
+**Changing the secret does not help after a secret leak.** Anyone who
+learned the old secret can still unwrap a leftover old object, and
+anyone who already unwrapped the vault key still holds that key.
+Repair after a leak is vault-key rotation: a new incarnation, a new
+vault key, and re-upload of the current state.
+
+### Selecting the current wrapped-key object
+
+Generation numbers are visible without the secret, so a device can see
+a newer wrap it cannot open. After a complete inventory of wrapped-key
+objects for the binding and incarnation:
+
+1. Ignore objects whose format version, kind, vault ID or incarnation
+   is wrong, once an open is attempted.
+2. Let `Gmax` be the highest generation present.
+3. Derive wrapping keys with the KDF parameters and salt bound to each
+   candidate, using the secret the user entered.
+4. If the entered secret does not open every remaining object of
+   generation `Gmax`, fail closed. A newer wrap that this secret
+   cannot open means another secret change raced or storage is
+   incomplete. Do not fall back to a lower generation.
+5. If the objects of generation `Gmax` open to more than one vault
+   key, freeze. Do not pick by name, size or time.
+6. If they open to one vault key, that key is current. Duplicate
+   copies of the same generation and the same vault key coalesce.
+7. A lower generation that still opens is a leftover, not current.
+   After `Gmax` is confirmed, leftovers are deleted.
+
+A device that already caches the vault key still inventories wrapped-key
+objects. If `Gmax` is higher than the generation it last confirmed, it
+asks for the current secret or freezes. It does not keep writing under
+a superseded wrap.
+
+### Disconnect and rotation
 
 Disconnecting a device revokes that device's Google access. It does not
 cryptographically exclude the device. A copy of the vault key that the
@@ -68,15 +127,37 @@ The transport still treats content as opaque bytes. Encryption,
 verification, binding of associated data and key wrapping sit above
 [`DriveTransport`](../../core/drive), not inside it.
 
+## Nonce and key-use limits
+
+AES-256-GCM with random 96-bit nonces has a birthday bound of about
+2^32 messages per key ([SP 800-38D](https://csrc.nist.gov/pubs/sp/800/38/d/final)).
+Several devices write offline with one vault key and share no counter,
+so counting objects in Drive cannot enforce a tighter bound. Using that
+construction unchanged on one long-lived vault key is not acceptable.
+
+Before review, the direction is one of the following. This ADR does
+not choose among them:
+
+- per-object subkeys, for example HKDF of the vault key with a random
+  salt or with the object ID, then AES-256-GCM under the subkey;
+- a different AEAD with a larger nonce or misuse resistance, such as
+  XChaCha20-Poly1305 or AES-GCM-SIV;
+- at minimum, a hard per-key object limit and rotation through a new
+  incarnation when the limit is reached. Stage 5 compaction already
+  starts a new incarnation and can carry that rotation.
+
+The chosen construction, nonce rule and limit belong to the object
+format the reviewer must see.
+
 ## Kept guarantees
 
 | Guarantee | What the MVP still claims |
 | --- | --- |
 | Confidentiality against the storage provider and against stolen OAuth tokens | Drive, and anyone who obtains a grant without the user secret, sees ciphertext. This holds only if the user secret is strong enough that wrapping-key derivation resists offline search. |
-| Detection of substitution, corruption and cross-vault moves | AEAD plus the associated data above refuses a changed object, a truncated object, and an object replayed under another vault, incarnation, publication ID or parent set. |
+| Detection of substitution, corruption and cross-vault moves | AEAD plus the associated data above refuses a changed object, a truncated object, and an object replayed under another vault, incarnation, kind, ID, parent set, or substituted KDF parameters or salt. |
 | Plaintext never leaves the device | Markdown, YAML, paths and attachments are encrypted before upload. The apps keep working from local files. |
 | Local-first is unchanged | Opening, editing and saving a vault still need no account and no network. |
-| Sync is replication, never backup | Encrypted Drive objects can be thrown away. A separate backup remains required. Losing Drive data, or losing the secret and every cached key, is not recovered from sync. |
+| Sync is replication, never backup | Encrypted Drive objects can be thrown away. A Drive object cannot be restored without the user secret. The user can wipe `appDataFolder` with Drive's hidden-app-data deletion. A separate local backup remains required. Losing Drive data, or losing the secret and every cached key, is not recovered from sync. |
 
 ## Consciously dropped guarantees
 
@@ -92,7 +173,7 @@ upgrade of this ADR.
 | Per-device authorship and attribution | A shared vault key proves only that someone who held the key wrote the object. It does not name the device. | Per-device signing keys and a rule for which signatures count. |
 | Freshness and rollback protection | Storage can withhold new objects or serve an old but still authentic state. Parent chains reveal gaps in a history the device already knows. They do not prove that the device sees the newest state, and they do not detect a whole-vault rollback on a fresh install. | Retained authenticated heads, a freshness protocol, or an independent channel. Even the earlier scheme could not stop withholding. |
 | Metadata hiding | Object sizes, counts, timing, and the grouping implied by file names remain visible to the provider. | Padding, dummy traffic, and a naming scheme that does not group objects. The current `ax1.<vault>.<incarnation>.<id>` names already leak grouping. |
-| Strength independent of the user secret | Anyone with Drive access can fetch the wrapped vault key and try secrets offline. A weak secret yields the vault key. Google account access alone must not be treated as recovery. | A high-entropy generated recovery key, a memory-hard KDF with reviewed parameters, rate limits that storage cannot bypass (it cannot), or a wrapping scheme that never puts a guessable secret in front of the vault key. |
+| Strength independent of the user secret | Anyone with Drive access can fetch a wrapped vault key and try secrets offline. A weak secret yields the vault key. Google account access alone must not be treated as recovery. | A high-entropy generated recovery key, a memory-hard KDF with reviewed parameters, rate limits that storage cannot bypass (it cannot), or a wrapping scheme that never puts a guessable secret in front of the vault key. |
 
 ## Open decisions
 
@@ -103,18 +184,34 @@ must not invent answers in code.
 1. **KDF choice and parameters.** PBKDF2-SHA256 is available natively
    on Android and macOS. Argon2id would need libsodium or another
    reviewed library on both platforms. Iteration counts, memory cost
-   and salt handling are unset.
+   and salt handling are unset. Whatever is chosen is bound into the
+   wrapped-key AAD.
 2. **User passphrase, generated recovery key, or both.** A passphrase
    is easier to lose in the other direction: people choose weak ones.
    A generated key is stronger and easier to lose entirely. Offering
-   both needs a wrapping story for each.
+   both needs a wrapping story for each. **This decision is a gate
+   for Stage 3.** A Drive snapshot cannot be restored without the
+   secret, and `appDataFolder` can be wiped. Stage 3 must not ship
+   until the owner decides how a person recovers the wrapping secret.
 3. **Minimum secret strength policy.** The confidentiality claim in
    the kept-guarantees table is conditional on this policy. The policy
    is not written yet.
+4. **AEAD construction and nonce rule.** Per-object subkeys, a
+   different AEAD, or a per-key object limit with incarnation
+   rotation, as listed above. Raw AES-256-GCM with random 96-bit
+   nonces on one long-lived vault key is not an acceptable default.
+5. **Android cache of the vault key.** Either import a non-exportable
+   AES key into Android Keystore and perform every AEAD operation
+   through Keystore, in which case Keystore generates IVs and Tink is
+   not used directly for those operations; or store the vault key
+   encrypted by a Keystore wrapping key in an app-private file, and
+   use Tink or another reviewed library for object AEAD. Keystore
+   does not hold the exportable vault key itself.
 
-Nonce construction, associated-data encoding, the exact wrapped-key
-object, and the Keystore/Keychain access flags are also unspecified
-here. They belong to the object format that the review must see.
+Associated-data encoding and the exact wrapped-key object layout are
+also unspecified here. They belong to the object format that the
+review must see. The macOS Keychain attributes above are decided:
+not synchronizable, `*ThisDeviceOnly`.
 
 ## Hard gate
 
@@ -132,13 +229,16 @@ passes:
 A passed review of the earlier experiment does not satisfy this gate.
 The constructions differ.
 
+Stage 3 has a further gate: open decision 2, the recovery-key choice,
+must be settled first.
+
 ## Consequences
 
 - [SYNC_DESIGN](../SYNC_DESIGN.md) re-plans the stages around this
   model. Stage 0 is this decision and the historical marking of the
   E2EE experiment. Later stages add a test-account Drive slice,
-  simplified encryption, encrypted AXB1 snapshots, opt-in keep-both
-  sync, compaction, and only then three-way merge.
+  simplified encryption, optional encrypted AXB1 copies on Drive,
+  opt-in keep-both sync, compaction, and only then three-way merge.
 - Pairing, per-device signatures, paper-only revocation and re-pairing
   of remaining devices are out of the MVP. A second device joins by
   obtaining the user secret and unwrapping the vault key, after its
@@ -147,11 +247,14 @@ The constructions differ.
   replica. Local Markdown remains. An independent backup remains
   required.
 - `AXB1` stays unencrypted on disk, as [ADR 0006](0006-vault-backup.md)
-  already says. Stage 3 encrypts a snapshot for Drive with the same
-  vault key; restore still goes through the existing restore path
-  after decryption on the device.
+  already says. Stage 3 may upload an encrypted copy of a snapshot to
+  Drive. That copy is not a backup: restore needs the secret, and
+  Drive can delete hidden app data. After decryption, restore still
+  goes through the existing restore path.
 - Writes of wrapped keys, publications and checkpoints still go
   through the single owner of [ADR 0007](0007-vault-owner.md).
+- Stage 1 plaintext test objects use a distinct name prefix so they
+  never mix with later encrypted `ax1.` objects.
 
 ## Alternatives
 
@@ -165,6 +268,8 @@ The constructions differ.
   plaintext from storage.
 - **Encrypt with a key that never leaves one device.** Other devices
   could not read the replica. Rejected for a multi-device vault.
+- **Treat a Drive AXB1 object as the backup.** Rejected. Restore
+  needs the secret, and the user can wipe `appDataFolder`.
 
 ## Status of this record
 
