@@ -78,10 +78,9 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
         }
         busy = true
         status = ""
-        // Kotlin/Native exports names that start with "new" as theNew* in Swift.
-        let verifier = DriveStage1.shared.theNewPkceVerifier()
+        let verifier = DriveStage1.shared.pkceVerifier()
         let challenge = DriveStage1.shared.pkceChallenge(verifier: verifier)
-        let state = DriveStage1.shared.theNewState()
+        let state = DriveStage1.shared.oauthState()
         let redirect = DriveStage1.shared.macosRedirect(clientId: clientId)
         guard let scheme = redirect.split(separator: ":").first.map(String.init),
             let url = URL(

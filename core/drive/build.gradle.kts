@@ -11,6 +11,14 @@ kotlin {
         implementation(libs.ktor.client.okhttp)
     }
     macosArm64 {
+        compilations.getByName("main") {
+            cinterops {
+                create("secrandom") {
+                    defFile(project.file("src/nativeInterop/cinterop/secrandom.def"))
+                    includeDirs(project.file("src/nativeInterop/cinterop"))
+                }
+            }
+        }
         binaries.all {
             linkerOpts("-framework", "Security")
         }

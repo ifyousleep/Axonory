@@ -1,0 +1,3 @@
+headers = axonory_secrandom.h
+package = com.ifyou.axonory.drive.secrandom
+linkerOpts = -framework Security
