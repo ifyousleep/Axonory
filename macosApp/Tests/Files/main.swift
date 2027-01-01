@@ -279,13 +279,12 @@ func searchParts() throws {
     let files = try PrivateFiles(dir)
     let first = dir.appendingPathComponent(VaultFolder.shared.search(part: 0))
     precondition(files.recallSearch(part: 0) == nil)
-    files.rememberSearch(part: 0, data: "old")
-    files.rememberSearch(part: 1, data: "other")
+    precondition(files.rememberSearch(part: 0, data: "old") && files.rememberSearch(part: 1, data: "other"))
     precondition(files.recallSearch(part: 0) == "old" && files.recallSearch(part: 1) == "other")
 
     try Data([0xff]).write(to: first)
     precondition(files.recallSearch(part: 0) == "")
-    files.rememberSearch(part: 0, data: "old")
+    precondition(files.rememberSearch(part: 0, data: "old"))
 
     // A limit on the size of a file fails the write as a full disk does.
     var limit = rlimit()
@@ -293,12 +292,20 @@ func searchParts() throws {
     let handler = signal(SIGXFSZ, SIG_IGN)
     var small = rlimit(rlim_cur: 4, rlim_max: limit.rlim_max)
     precondition(setrlimit(RLIMIT_FSIZE, &small) == 0)
-    files.rememberSearch(part: 0, data: "longer than the limit")
+    let written = files.rememberSearch(part: 0, data: "longer than the limit")
     precondition(setrlimit(RLIMIT_FSIZE, &limit) == 0)
     signal(SIGXFSZ, handler)
-    precondition(files.recallSearch(part: 0) == nil && files.recallSearch(part: 1) == "other")
+    precondition(!written && files.recallSearch(part: 0) == nil && files.recallSearch(part: 1) == "other")
     let left = try files.leftovers()
     precondition(left == [VaultFolder.shared.search(part: 1)])
+
+    // A locked file can be neither replaced nor removed. The old text stays, so this must not pass for a success.
+    let second = dir.appendingPathComponent(VaultFolder.shared.search(part: 1)).path
+    precondition(chflags(second, UInt32(UF_IMMUTABLE)) == 0)
+    let replaced = files.rememberSearch(part: 1, data: "new")
+    precondition(chflags(second, 0) == 0)
+    precondition(!replaced && files.recallSearch(part: 1) == "other")
+    precondition(files.rememberSearch(part: 1, data: "new") && files.recallSearch(part: 1) == "new")
     print("Search parts OK")
 }
 try searchParts()

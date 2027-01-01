@@ -26,6 +26,7 @@ class SearchCacheTest {
         val searchCache get() = parts.values.joinToString("\n")
         val written = mutableListOf<Int>()
         var full = false
+        var stuck = false
         var fetches = 0
         var onRead: () -> Unit = {}
 
@@ -53,10 +54,12 @@ class SearchCacheTest {
         }
 
         override fun recallSearch(part: Int) = parts[part]
-        override fun rememberSearch(part: Int, data: String) {
+        override fun rememberSearch(part: Int, data: String): Boolean {
             check(!full)
+            if (stuck) return false
             written += part
             parts[part] = data
+            return true
         }
     }
 
@@ -449,6 +452,26 @@ class SearchCacheTest {
         cache.trim(Index(rows.drop(1)))
         assertFalse("6:слово0" in disk.searchCache)
         assertEquals(listOf(SearchPart.of(rows[0].id)), disk.written)
+    }
+
+    /** The device can neither write the new part nor remove the old one, and says so without an exception. */
+    @Test fun deletionIsTriedAgainUntilTheDeviceConfirmsIt() {
+        val disk = DeviceFiles()
+        val (cache, rows) = reopened(disk, 100)
+        val (first, second) = rows
+        disk.stuck = true
+        cache.evict(first.id)
+        cache.trim(Index(rows - first))
+        assertTrue("6:слово0" in disk.searchCache)
+        assertEquals(emptyList(), disk.written)
+        disk.stuck = false
+        // Any later deletion finishes the one before it.
+        cache.evict(second.id)
+        assertFalse("6:слово0" in disk.searchCache || "6:слово1" in disk.searchCache)
+        assertEquals(setOf(SearchPart.of(first.id), SearchPart.of(second.id)), disk.written.toSet())
+        disk.written.clear()
+        cache.trim(Index(rows - first - second))
+        assertEquals(emptyList(), disk.written)
     }
 
     @Test fun unreadablePartIsWrittenAgainWithoutTheOthers() {

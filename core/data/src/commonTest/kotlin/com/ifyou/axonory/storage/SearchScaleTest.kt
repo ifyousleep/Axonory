@@ -44,8 +44,9 @@ class SearchScaleTest {
         }
 
         override fun recallSearch(part: Int) = search[part]
-        override fun rememberSearch(part: Int, data: String) {
+        override fun rememberSearch(part: Int, data: String): Boolean {
             search[part] = data
+            return true
         }
     }
 

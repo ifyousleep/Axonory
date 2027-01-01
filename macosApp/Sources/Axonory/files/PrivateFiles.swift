@@ -250,10 +250,16 @@ final class PrivateFiles: NSObject, WorkingFiles, StampedFiles, SearchFiles, Lis
         let name = VaultFolder.shared.search(part: part)
         return (try? shelf.copy(name)) ?? (missingFiles(shelf.fd, [name]) { $0 }.isEmpty ? "" : nil)
     }
-    /// Without the new text the old one must not stay either. The part can be made again.
-    func rememberSearch(part: Int32, data: String) {
+    /// Without the new text the old one should not stay either. It may refuse to go too, so only a written text is a success.
+    func rememberSearch(part: Int32, data: String) -> Bool {
         let name = VaultFolder.shared.search(part: part)
-        do { try shelf.keep(name, data) } catch { unlinkat(shelf.fd, name, 0) }
+        do {
+            try shelf.keep(name, data)
+            return true
+        } catch {
+            unlinkat(shelf.fd, name, 0)
+            return false
+        }
     }
 }
 

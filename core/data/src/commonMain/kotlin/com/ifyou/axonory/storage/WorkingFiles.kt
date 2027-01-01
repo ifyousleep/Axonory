@@ -60,7 +60,10 @@ interface StampedFiles {
  * Each part is a file of its own, see [VaultFolder.search]. */
 interface SearchFiles {
     fun recallSearch(part: Int): String?
-    fun rememberSearch(part: Int, data: String)
+
+    /** True only when the new text is in place. After any other answer, or a failure, the old one may still hold words of
+     * removed notes, so the part is written again. */
+    fun rememberSearch(part: Int, data: String): Boolean
 }
 
 /** Storage that finds out whether files are there without reading them. */

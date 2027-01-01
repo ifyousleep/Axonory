@@ -23,9 +23,10 @@ class SearchMemoryTest {
         override fun fetch(name: String) = FileValue(null)
         override fun put(name: String, expected: String?, value: String?) = Status.FAILED
         override fun recallSearch(part: Int) = search[part]
-        override fun rememberSearch(part: Int, data: String) {
+        override fun rememberSearch(part: Int, data: String): Boolean {
             search[part] = data
             written += data.length
+            return true
         }
     }
 

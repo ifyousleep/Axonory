@@ -266,13 +266,13 @@ internal class SearchCache(private val files: RowFiles) {
 
     private fun keep() = write(overdue + fresh.map(SearchPart::of))
 
-    /** A part that could not be written stays due. Without it the next start is slower, nothing else. */
+    /** A part stays due until the device confirms that the new text is there: the old one may hold words of a removed note. */
     private fun write(parts: Set<Int>) {
         if (parts.isEmpty()) return
         val device = files.search ?: return
         for (part in parts.toList()) {
             val data = SearchPart.encode(files.identity, part, files::digest, docs.values.filter { it.part == part }, words)
-            if (runCatching { device.rememberSearch(part, data) }.isFailure) continue
+            if (!runCatching { device.rememberSearch(part, data) }.getOrDefault(false)) continue
             overdue -= part
             fresh.removeAll { SearchPart.of(it) == part }
         }
