@@ -2,6 +2,7 @@ package com.ifyou.axonory.files
 
 import android.net.Uri
 import com.ifyou.axonory.R
+import com.ifyou.axonory.notes.BackupOmission
 import com.ifyou.axonory.presentation.BackupIntent
 import com.ifyou.axonory.presentation.BackupPhase
 import com.ifyou.axonory.storage.BackupIssue
@@ -22,8 +23,8 @@ internal class BackupJob(private val device: Vaults, private val worker: Corouti
         decision.complete(true)
     }
 
-    private suspend fun review(missing: List<String>) {
-        send(BackupIntent.Review(missing))
+    private suspend fun review(omissions: List<BackupOmission>) {
+        send(BackupIntent.Review(omissions))
         if (!decision.await() || stopped) refuse(BackupIssue.CANCELLED)
     }
 
@@ -64,8 +65,8 @@ internal class BackupJob(private val device: Vaults, private val worker: Corouti
 
     private suspend fun restore(uri: Uri, fork: Boolean) = archives.scratch(::running).use { input ->
         val backup = archives.load(uri, input)
-        if (backup.missing.isNotEmpty()) {
-            review(backup.missing)
+        if (backup.omissions.isNotEmpty()) {
+            review(backup.omissions)
             backup.confirmIncomplete()
         }
         val tree = if (backup.visible) {
@@ -84,8 +85,8 @@ internal class BackupJob(private val device: Vaults, private val worker: Corouti
         val cursor = withContext(worker) { device.owner.snapshot(id, drafts, spool) } ?: refuse(BackupIssue.WRONG_IDENTITY)
         while (running()) {
             val step = withContext(worker) { cursor.advance() }
-            if (step.missing.isNotEmpty()) {
-                review(step.missing)
+            if (step.omissions.isNotEmpty()) {
+                review(step.omissions)
                 return step.confirmIncomplete()
             }
             step.problem?.let { throw ArchiveFailure(it) }

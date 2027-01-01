@@ -53,7 +53,7 @@ internal class VaultController(
     private var closed = false
     private val backup = StoreHolder(BackupStore()) { job?.destination(null) }
     val progressing get() = backup.state.running
-    val missing get() = backup.state.missing.joinToString("\n")
+    val omissions get() = backup.state.omissions
 
     fun confirmIncomplete() {
         if (backup.state.phase == BackupPhase.REVIEW) job?.confirm()

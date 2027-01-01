@@ -74,6 +74,8 @@ drafts
 
 Only an incomplete backup inserts one or more lines of the form `incomplete<TAB><archive name>` immediately after the draft policy and before the first digest record. The manifest digest covers the policy, omissions and file records together. The writer requests an `Axonory-incomplete-<uuid>.zip` name. The manifest remains authoritative even if a provider or the user renames the ZIP.
 
+For review and reporting, KMP pairs each canonical archive name with the registry path and its role (note, attachment, previous version or trash). Android and macOS localize the role. A deleted note and its previous version may share a display path. Consent, order and checksums still refer to the exact archive names. Display labels never enter AXB1.
+
 Both capture passes must observe absence, with the same settled registry. A failed read or listing, malformed data, oversized file or failed checksum cannot authorize an omission. A listed draft that disappears stops capture. Draft inclusion remains a separate choice. Included drafts are checked against the registered note even when its Markdown is absent. The snapshot reports all missing paths and withholds the frozen copy until the user explicitly accepts that exact list. The user can instead return to the vault, open the affected entry or put the file back and retry. Cancellation discards private scratch data.
 
 The reader derives all required note, attachment, trash and previous-version names from SBV3. Their difference from the actual payload names must equal the declared omissions exactly. Duplicate, unknown, present, registry and draft omissions fail. A missing ZIP entry promised by a digest record always fails. The digest detects damage, not deliberate rewriting by someone who can recompute it.

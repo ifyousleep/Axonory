@@ -5,6 +5,8 @@ import com.ifyou.axonory.contract.BackupSample
 import com.ifyou.axonory.contract.BackupWriter
 import com.ifyou.axonory.contract.MemorySource
 import com.ifyou.axonory.contract.Packed
+import com.ifyou.axonory.notes.BackupOmission
+import com.ifyou.axonory.notes.OmissionKind
 import com.ifyou.axonory.vault.Item
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.workflow.ThoughtDraft
@@ -31,6 +33,29 @@ class IncompleteBackupTest {
         assertEquals(BackupIssue.MISSING, step.problem?.issue)
         assertEquals("notes/a.md", step.problem?.path)
         assertEquals(before, source.texts)
+    }
+
+    @Test fun missingVersionAndTrashShareAPathButKeepDistinctManifestNames() = both.forEach { visible ->
+        val sample = BackupSample(visible, sum = ::sha256)
+        val expected = listOf(
+            BackupOmission("service/${sample.deleted}.1", "Сад/Старое.md", OmissionKind.PREVIOUS),
+            BackupOmission("service/${sample.deleted}.trash", "Сад/Старое.md", OmissionKind.TRASH),
+            BackupOmission("notes/Сад/Фото/план.png", "Сад/Фото/план.png", OmissionKind.ATTACHMENT),
+            BackupOmission("notes/Сад/Полив.md", "Сад/Полив.md", OmissionKind.NOTE),
+        )
+        val names = expected.map { it.archiveName }
+        val kept = sample.files().filterNot { it.name in names }
+        val bytes = writer.zip(listOf(writer.manifest(kept, missing = names)) + kept)
+        val backup = Backup.check(MemorySource(bytes)).sound()
+        assertEquals(names, backup.missing)
+        assertEquals(expected, backup.omissions)
+        val target = Files(visible)
+        backup.confirmIncomplete()
+        assertNull(backup.restore(target, RestoreAs.FORK))
+        val step = WorkingVault(target).snapshot(true, Buffer()).finish()
+        assertEquals(expected.toSet(), step.omissions.toSet())
+        assertEquals(step.missing, step.omissions.map { it.archiveName })
+        assertEquals(step.omissions, step.confirmIncomplete().pack(Buffer()) { true }.sound().omissions)
     }
 
     @Test fun partialSnapshotPreservesRowsAndDraftsThroughWriteFailures() = both.forEach { visible ->

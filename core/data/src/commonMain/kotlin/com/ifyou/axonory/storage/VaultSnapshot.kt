@@ -1,5 +1,6 @@
 package com.ifyou.axonory.storage
 
+import com.ifyou.axonory.notes.BackupOmission
 import kotlin.io.encoding.Base64
 
 /** A new, private scratch file. No vault paths are passed to it. */
@@ -23,6 +24,7 @@ class SnapshotStep internal constructor(
     val snapshot: FrozenBackup? = null,
     val problem: BackupProblem? = null,
     private val pending: FrozenBackup? = null,
+    val omissions: List<BackupOmission> = emptyList(),
 ) {
     val missing get() = pending?.missing.orEmpty()
     fun confirmIncomplete(): FrozenBackup = checkNotNull(pending)
@@ -131,7 +133,11 @@ class VaultSnapshot internal constructor(
         return if (missing.isEmpty()) {
             SnapshotStep(snapshot = frozen)
         } else {
-            SnapshotStep(problem = BackupProblem(BackupIssue.MISSING, missing.first()), pending = frozen)
+            SnapshotStep(
+                problem = BackupProblem(BackupIssue.MISSING, missing.first()),
+                pending = frozen,
+                omissions = BackupNames.describe(rows, missing),
+            )
         }
     }
 

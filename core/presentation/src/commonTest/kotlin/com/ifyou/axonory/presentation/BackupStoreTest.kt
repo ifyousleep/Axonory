@@ -1,5 +1,7 @@
 package com.ifyou.axonory.presentation
 
+import com.ifyou.axonory.notes.BackupOmission
+import com.ifyou.axonory.notes.OmissionKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -31,14 +33,15 @@ class BackupStoreTest {
         store.accept(BackupIntent.Start)
         assertEquals(BackupPhase.CHECKING, store.state.phase)
         assertFalse(store.state.fork)
-        store.accept(BackupIntent.Review(listOf("notes/a.md")))
+        val omissions = listOf(BackupOmission("notes/a.md", "a.md", OmissionKind.NOTE))
+        store.accept(BackupIntent.Review(omissions))
         assertEquals(BackupPhase.REVIEW, store.state.phase)
         store.accept(BackupIntent.Dismiss)
         assertEquals(2, stops)
         store.accept(BackupIntent.Finish)
-        assertEquals(listOf("notes/a.md"), store.state.missing)
+        assertEquals(omissions, store.state.omissions)
         store.accept(BackupIntent.Create("C"))
-        assertTrue(store.state.missing.isEmpty())
+        assertTrue(store.state.omissions.isEmpty())
         store.close()
     }
 }

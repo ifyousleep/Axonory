@@ -99,11 +99,11 @@ import VaultCore
         guard state.source == session.vault else { return cancelled() }
         run {
             let step = cursor.advance()
-            if step.missing.isEmpty { try requireBackup(step.problem) }
+            if step.omissions.isEmpty { try requireBackup(step.problem) }
             return step
         } then: { [self] step in
-            if !step.missing.isEmpty {
-                review(step.missing) { self.pack(step.confirmIncomplete(), parent) }
+            if !step.omissions.isEmpty {
+                review(step.omissions) { self.pack(step.confirmIncomplete(), parent) }
             } else if let snapshot = step.snapshot {
                 pack(snapshot, parent)
             } else {
@@ -112,10 +112,10 @@ import VaultCore
         }
     }
 
-    private func review(_ missing: [String], proceed: @escaping () -> Void) {
+    private func review(_ omissions: [BackupOmission], proceed: @escaping () -> Void) {
         if stop.up { return cancelled() }
         continuation = proceed
-        held.send(BackupIntentReview(missing: missing))
+        held.send(BackupIntentReview(omissions: omissions))
     }
 
     func confirmIncomplete() {
@@ -125,8 +125,8 @@ import VaultCore
     }
 
     private func reviewRestore(_ backup: Backup) {
-        if backup.missing.isEmpty { return destination(backup) }
-        review(backup.missing) {
+        if backup.omissions.isEmpty { return destination(backup) }
+        review(backup.omissions) {
             backup.confirmIncomplete()
             self.destination(backup)
         }

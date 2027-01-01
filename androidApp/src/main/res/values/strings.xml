@@ -448,6 +448,10 @@
     <string name="backup_repair">Go back to repair</string>
     <string name="backup_skip">Save incomplete backup</string>
     <string name="backup_accept">Restore incomplete backup</string>
+    <string name="backup_omitted_note">Note</string>
+    <string name="backup_omitted_attachment">Attachment</string>
+    <string name="backup_omitted_previous">Previous version</string>
+    <string name="backup_omitted_trash">Note in trash</string>
     <string name="backup_missing">Registered file missing</string>
     <string name="backup_limit">AXB1 size or file count limit exceeded. Notes, versions and attachments are limited to 4 MiB each.</string>
     <string name="backup_invalid">Cannot read or verify the archive or file</string>

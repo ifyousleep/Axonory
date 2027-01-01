@@ -1,5 +1,6 @@
 package com.ifyou.axonory.storage
 
+import com.ifyou.axonory.notes.BackupOmission
 import com.ifyou.axonory.notes.Contents
 import com.ifyou.axonory.vault.FolderNames
 import com.ifyou.axonory.vault.Paths
@@ -86,6 +87,7 @@ class Backup private constructor(private val archive: BackupArchive) {
 
     /** False: drafts were left out on purpose, so their number says nothing about the vault. */
     val draftsIncluded: Boolean get() = manifest.drafts
+    val omissions: List<BackupOmission>
     val missing get() = manifest.missing.toList()
     private var accepted = false
 
@@ -116,6 +118,7 @@ class Backup private constructor(private val archive: BackupArchive) {
         rows = index.rows.values.toList()
         checkRows()
         pieces = expected()
+        omissions = BackupNames.describe(rows, manifest.missing)
         for (piece in pieces) value(piece)
         bytes = pieces.sumOf { archive.size(it.source).toLong() }
         contents = Contents(

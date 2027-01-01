@@ -437,3 +437,7 @@
 "Go back to repair" = "Вернуться и исправить";
 "Save incomplete backup" = "Сохранить неполную копию";
 "Restore incomplete backup" = "Восстановить неполную копию";
+"Note · %@" = "Заметка · %@";
+"Attachment · %@" = "Вложение · %@";
+"Previous version · %@" = "Предыдущая версия · %@";
+"Note in trash · %@" = "Заметка в корзине · %@";

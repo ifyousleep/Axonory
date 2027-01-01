@@ -437,3 +437,7 @@
 "Go back to repair" = "Go back to repair";
 "Save incomplete backup" = "Save incomplete backup";
 "Restore incomplete backup" = "Restore incomplete backup";
+"Note · %@" = "Note · %@";
+"Attachment · %@" = "Attachment · %@";
+"Previous version · %@" = "Previous version · %@";
+"Note in trash · %@" = "Note in trash · %@";

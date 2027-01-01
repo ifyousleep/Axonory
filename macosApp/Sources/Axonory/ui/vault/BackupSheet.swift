@@ -4,6 +4,16 @@ import VaultCore
 struct BackupSheet: View {
     let controller: BackupController
 
+    private func omissionLabel(_ item: BackupOmission) -> String {
+        switch item.kind {
+        case .note: localized("Note · %@", item.path)
+        case .attachment: localized("Attachment · %@", item.path)
+        case .previous: localized("Previous version · %@", item.path)
+        case .trash: localized("Note in trash · %@", item.path)
+        default: item.path
+        }
+    }
+
     private var phase: String {
         switch controller.state.phase {
         case .reading: localized("Reading vault…")
@@ -59,10 +69,11 @@ struct BackupSheet: View {
             } else {
                 Text(controller.result).textSelection(.enabled)
             }
-            if !state.missing.isEmpty && (state.phase == .review || state.phase == .finished) {
+            if !state.omissions.isEmpty && (state.phase == .review || state.phase == .finished) {
                 Text("Incomplete backup · missing files").font(.headline).accessibilityAddTraits(.isHeader)
                 ScrollView {
-                    Text(state.missing.joined(separator: "\n")).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(state.omissions.map(omissionLabel).joined(separator: "\n")).textSelection(.enabled).frame(
+                        maxWidth: .infinity, alignment: .leading)
                 }.frame(height: 140)
             }
             HStack {

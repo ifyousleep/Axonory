@@ -84,7 +84,8 @@ private let destination = home.appendingPathComponent("Archives")
         controller.select(true)
         controller.start(destination)
         spin { controller.state.phase == .review }
-        precondition(controller.state.missing == ["notes/Сад/Полив.md"])
+        precondition(controller.state.omissions.map(\.archiveName) == ["notes/Сад/Полив.md"])
+        precondition(controller.state.omissions.first?.path == "Сад/Полив.md")
         if cancel {
             controller.dismiss()
             precondition(controller.state.phase == .closed)

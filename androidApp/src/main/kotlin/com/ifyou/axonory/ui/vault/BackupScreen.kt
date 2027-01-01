@@ -41,6 +41,8 @@ import com.ifyou.axonory.designsystem.Panel
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.bar
 import com.ifyou.axonory.files.DOCUMENTS_TREE_URI
+import com.ifyou.axonory.notes.BackupOmission
+import com.ifyou.axonory.notes.OmissionKind
 import com.ifyou.axonory.ui.Lasting
 import com.ifyou.axonory.ui.LocalVisualBusy
 import com.ifyou.axonory.ui.common.Banner
@@ -66,7 +68,7 @@ internal class BackupPageState(
     /** A vault has come out of the copy and can be opened. */
     val restored: Boolean = false,
     val openError: String = "",
-    val missing: String = "",
+    val omissions: List<BackupOmission> = emptyList(),
 ) {
     val reviewing get() = status == R.string.backup_review || status == R.string.backup_review_restore
     val configuring get() = status == R.string.backup_create || status == R.string.backup_restore
@@ -104,7 +106,7 @@ internal fun BackupScreen(controller: VaultController, drafts: Int, flush: () ->
             controller.detail,
             controller.restored != null,
             controller.openError,
-            controller.missing,
+            controller.omissions,
         )
     }
     val navState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
@@ -159,7 +161,7 @@ internal fun BackupPage(state: BackupPageState, enabled: Boolean, actions: Backu
                 Configuring(state, enabled, actions.select)
             } else if (state.finished) {
                 val tone = when (state.status) {
-                    R.string.backup_saved, R.string.backup_restored -> if (state.missing.isEmpty()) Tone.GOOD else Tone.ATTENTION
+                    R.string.backup_saved, R.string.backup_restored -> if (state.omissions.isEmpty()) Tone.GOOD else Tone.ATTENTION
                     R.string.selection_canceled -> Tone.ATTENTION
                     else -> Tone.DANGER
                 }
@@ -171,9 +173,9 @@ internal fun BackupPage(state: BackupPageState, enabled: Boolean, actions: Backu
                 }
             }
             if (state.reviewing || (state.finished && state.status in listOf(R.string.backup_saved, R.string.backup_restored))) {
-                if (state.missing.isNotEmpty()) {
+                if (state.omissions.isNotEmpty()) {
                     Text(stringResource(R.string.backup_incomplete), Modifier.semantics { heading() })
-                    Text(state.missing)
+                    Text(omissionReport(state.omissions))
                 }
             }
         }
@@ -206,6 +208,23 @@ internal fun BackupPage(state: BackupPageState, enabled: Boolean, actions: Backu
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun omissionReport(omissions: List<BackupOmission>): String {
+    val note = stringResource(R.string.backup_omitted_note)
+    val attachment = stringResource(R.string.backup_omitted_attachment)
+    val previous = stringResource(R.string.backup_omitted_previous)
+    val trash = stringResource(R.string.backup_omitted_trash)
+    return omissions.joinToString("\n") {
+        val label = when (it.kind) {
+            OmissionKind.NOTE -> note
+            OmissionKind.ATTACHMENT -> attachment
+            OmissionKind.PREVIOUS -> previous
+            OmissionKind.TRASH -> trash
+        }
+        "$label · ${it.path}"
     }
 }
 
