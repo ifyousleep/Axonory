@@ -321,8 +321,8 @@ final class FolderFiles: NSObject, WorkingFiles, FolderSurvey, StampedFiles, Sea
     func drafts() throws -> [String] { try device.drafts() }
     func recall() -> String? { device.recall() }
     func remember(data: String) { device.remember(data: data) }
-    func recallSearch() -> String? { device.recallSearch() }
-    func rememberSearch(data: String) { device.rememberSearch(data: data) }
+    func recallSearch(part: Int32) -> String? { device.recallSearch(part: part) }
+    func rememberSearch(part: Int32, data: String) -> Bool { device.rememberSearch(part: part, data: data) }
 
     func mkdir(path: String) throws -> Status {
         try note("/" + path) { shelf, name, _ in

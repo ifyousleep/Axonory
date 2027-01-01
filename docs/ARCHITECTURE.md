@@ -51,7 +51,7 @@ Inside `:core:data`, `WorkingVault` coordinates focused internal components shar
 - `Transfer` — vault initialization, import, and export.
 - `Backup` — checks a backup (`AXB1`) and restores it into new files that no vault is opened on. `StagingFiles` shows that they are empty. Both platforms use BackupStore and VaultSession.snapshot on the existing Writer, then FrozenBackup.pack on a background worker. Android Vaults and macOS VaultFiles reserve the destination through restoreChecked and publication. On macOS, Archive owns unlinked scratch files and FolderFiles keeps scoped access for the lifetime of the adapter.
 - `Readings` & `Scanner` & `Catalog` — cached metadata, incremental/full scans, folder listings.
-- `SearchCache` — incremental, recoverable device-local full-text inverted index (`search.cache`, format `SBS2`, length-prefixed with SHA-256 verification) backed by `WorkingFiles.SearchFiles`, with bounded body LRU cache and compaction.
+- `SearchCache` — incremental, recoverable device-local full-text inverted index backed by `SearchFiles`, with bounded body LRU cache and compaction. `SearchWords` keeps every word once and refers to it by number. `SearchPart` is the format of one of the 32 files (`search.cache`, `search.cache.1` … `search.cache.31`, format `SBS3`, length-prefixed with SHA-256 verification). `VaultFolder.derived` names everything that goes when a vault is forgotten.
 
 ### Search and backlog projections
 
@@ -144,7 +144,7 @@ The macOS SwiftPM package follows standard `Sources/Axonory` and `Tests/AxonoryT
 | `Keeping` | Preserving user-entered text, drafts, and unknown YAML fields, comments, BOM, and line endings across saves, errors, and conflicts. |
 | `Ledger` | Write-ahead registry coordinator in `:core:data` enforcing row rules and the intent → file publish → commit protocol. |
 | `Settlement` | Recovery step run by `Ledger` on vault reopen to finish or roll back any interrupted write-ahead operation. |
-| `SBV / SB1 / SB2 / SBS2 / AXB` | On-disk format headers: `AXB1` identifies a backup; `SBV3` identifies the vault registry/log format; `SB1`/`SB2` identify draft checkpoint headers (rendered text vs. raw source with byte lengths); `SBS2` identifies the device-local length-prefixed SHA-256 full-text search index (`search.cache`). |
+| `SBV / SB1 / SB2 / SBS3 / AXB` | On-disk format headers: `AXB1` identifies a backup; `SBV3` identifies the vault registry/log format; `SB1`/`SB2` identify draft checkpoint headers (rendered text vs. raw source with byte lengths); `SBS3` identifies a part of the device-local length-prefixed SHA-256 full-text search index (`search.cache*`). |
 
 See [ADR 0005](adr/0005-knowledge-contracts.md) for identity, links, properties, derived indexes, saved views and attachments.
 

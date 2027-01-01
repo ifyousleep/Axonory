@@ -422,12 +422,11 @@ internal class Vaults(
             remove("origin.$id")
             if (get("working") == id) remove("working")
         }
-        // The copy has the words of the notes and can be made again. Drafts exist nowhere else.
+        // The copies have the words of the notes and can be made again. Drafts exist nowhere else.
         if (link == null) {
             eraseVault(roots, id)
         } else {
-            folderDrafts.resolve(id).resolve(VaultFolder.COPY).delete()
-            folderDrafts.resolve(id).resolve(VaultFolder.SEARCH).delete()
+            for (name in VaultFolder.derived) folderDrafts.resolve(id).resolve(name).delete()
             sweepDrafts(id)
             release(link)
         }

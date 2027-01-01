@@ -13,6 +13,7 @@ import com.ifyou.axonory.storage.BackupIssue
 import com.ifyou.axonory.storage.ExportTarget
 import com.ifyou.axonory.storage.ImportSource
 import com.ifyou.axonory.storage.RestoreAs
+import com.ifyou.axonory.storage.VaultFolder
 import com.ifyou.axonory.storage.WorkingFiles
 import com.ifyou.axonory.storage.WorkingVault
 import com.ifyou.axonory.vault.Item
@@ -168,7 +169,7 @@ class PrivateFilesTest {
         assertEquals("два", vault.restore(control.trash().items!!.single().version).checked().document!!.body)
         vault.delete(vault.read("a.md").document!!.version!!).checked()
         vault.purge(control.trash().items!!.single().version).checked()
-        assertEquals(listOf("index", "log"), root.list()!!.sorted() - "notes.cache" - "search.cache")
+        assertEquals(listOf("index", "log"), root.list()!!.sorted() - VaultFolder.derived.toSet())
         for (name in listOf("index", "log")) assertThrows(IllegalArgumentException::class.java) { PrivateFiles(root).put(name, "", null) }
     }
 
@@ -204,8 +205,8 @@ class PrivateFilesTest {
         refused { disk.fetch("a.md") }
         refused { disk.remember("x") }
         refused { disk.recall() }
-        refused { disk.rememberSearch("x") }
-        refused { disk.recallSearch() }
+        refused { disk.rememberSearch(0, "x") }
+        refused { disk.recallSearch(0) }
         refused { disk.drafts() }
         refused { disk.sweep() }
         assertEquals(emptyMap<String, String>(), disk.stamps(listOf("a.md")))

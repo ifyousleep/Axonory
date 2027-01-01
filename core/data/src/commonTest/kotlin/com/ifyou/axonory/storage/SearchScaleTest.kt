@@ -20,7 +20,7 @@ class SearchScaleTest {
         override val visible = true
         val files = HashMap<String, String>(20_000)
         var noteCache: String? = null
-        var searchCache: String? = null
+        val search = HashMap<Int, String>()
         var fetchCalls = 0
 
         override fun mkdir(path: String) = Status.OK
@@ -43,9 +43,10 @@ class SearchScaleTest {
             noteCache = data
         }
 
-        override fun recallSearch() = searchCache
-        override fun rememberSearch(data: String) {
-            searchCache = data
+        override fun recallSearch(part: Int) = search[part]
+        override fun rememberSearch(part: Int, data: String): Boolean {
+            search[part] = data
+            return true
         }
     }
 
@@ -130,7 +131,7 @@ class SearchScaleTest {
         println(
             "SearchScaleTest(10k): scan=${scanMs}ms coldFirst=${coldMs}ms warmBodyUnique=${warmBodyMs}ms " +
                 "warmTitle=${titleMs}ms warmBodyCommon=${bodyMs}ms keystrokeFetches=${disk.fetchCalls - fetchesAfterTitle} " +
-                "cacheBytes=${disk.searchCache?.length ?: 0}",
+                "cacheChars=${disk.search.values.sumOf { it.length }}",
         )
         assertTrue(warmBodyMs < 250.0, "Warm body query took too long: ${warmBodyMs}ms")
         assertTrue(titleMs < 250.0, "Warm title query took too long: ${titleMs}ms")
