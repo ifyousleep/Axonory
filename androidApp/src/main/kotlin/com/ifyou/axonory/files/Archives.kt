@@ -77,9 +77,10 @@ internal open class Archives(
 
     protected open fun destination(tree: Uri, name: String): ArchiveDestination = SafDestination(resolver(), tree, name)
 
-    fun publish(tree: Uri, source: Scratch): String {
+    fun publish(tree: Uri, source: Scratch, incomplete: Boolean = false): String {
         if (externalSpace() < source.size) refuse(BackupIssue.NO_SPACE)
-        val name = "Axonory-${UUID.randomUUID()}.zip"
+        val prefix = if (incomplete) "Axonory-incomplete" else "Axonory"
+        val name = "$prefix-${UUID.randomUUID()}.zip"
         val stage = destination(tree, name)
         var document: ArchiveDocument = stage
         try {

@@ -5,6 +5,8 @@ import com.ifyou.axonory.contract.BackupSample
 import com.ifyou.axonory.contract.BackupWriter
 import com.ifyou.axonory.contract.MemorySource
 import com.ifyou.axonory.contract.Packed
+import com.ifyou.axonory.notes.BackupOmission
+import com.ifyou.axonory.notes.OmissionKind
 import com.ifyou.axonory.vault.Item
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.workflow.ThoughtDraft
@@ -15,6 +17,154 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.uuid.Uuid
+
+class IncompleteBackupTest {
+    private val both = listOf(false, true)
+    private val writer = BackupWriter(::sha256)
+
+    @Test fun missingNoteRequiresAChoice() = both.forEach { visible ->
+        val source = used(visible)
+        val files = RowFiles(source)
+        val row = Ledger(files).current().entries.single { it.path == "a.md" }
+        assertNotNull(source.texts.remove(files.name(row)))
+        val before = source.texts.toMap()
+        val step = WorkingVault(source).snapshot(true, Buffer()).finish()
+        assertNull(step.snapshot)
+        assertEquals(BackupIssue.MISSING, step.problem?.issue)
+        assertEquals("notes/a.md", step.problem?.path)
+        assertEquals(before, source.texts)
+    }
+
+    @Test fun missingVersionAndTrashShareAPathButKeepDistinctManifestNames() = both.forEach { visible ->
+        val sample = BackupSample(visible, sum = ::sha256)
+        val expected = listOf(
+            BackupOmission("service/${sample.deleted}.1", "Сад/Старое.md", OmissionKind.PREVIOUS),
+            BackupOmission("service/${sample.deleted}.trash", "Сад/Старое.md", OmissionKind.TRASH),
+            BackupOmission("notes/Сад/Фото/план.png", "Сад/Фото/план.png", OmissionKind.ATTACHMENT),
+            BackupOmission("notes/Сад/Полив.md", "Сад/Полив.md", OmissionKind.NOTE),
+        )
+        val names = expected.map { it.archiveName }
+        val kept = sample.files().filterNot { it.name in names }
+        val bytes = writer.zip(listOf(writer.manifest(kept, missing = names)) + kept)
+        val backup = Backup.check(MemorySource(bytes)).sound()
+        assertEquals(names, backup.missing)
+        assertEquals(expected, backup.omissions)
+        val target = Files(visible)
+        backup.confirmIncomplete()
+        assertNull(backup.restore(target, RestoreAs.FORK))
+        val step = WorkingVault(target).snapshot(true, Buffer()).finish()
+        assertEquals(expected.toSet(), step.omissions.toSet())
+        assertEquals(step.missing, step.omissions.map { it.archiveName })
+        assertEquals(step.omissions, step.confirmIncomplete().pack(Buffer()) { true }.sound().omissions)
+    }
+
+    @Test fun partialSnapshotPreservesRowsAndDraftsThroughWriteFailures() = both.forEach { visible ->
+        val source = used(visible)
+        val files = RowFiles(source)
+        val rows = Ledger(files).current().entries
+        val note = rows.single { it.path == "Лес/c.md" }
+        val picture = rows.single { it.kind == "bin" }
+        val old = rows.single { it.path == "a.md" }
+        val trash = rows.single { it.kind == DELETED }
+        for (row in listOf(note, picture, trash)) assertNotNull(source.texts.remove(files.name(row)))
+        assertNotNull(source.texts.remove("${old.id}.${old.backup}"))
+        val before = source.texts.toMap()
+        val step = WorkingVault(source).snapshot(true, Buffer()).finish()
+        assertNull(step.snapshot)
+        val missing = setOf(BackupNames.content(note), BackupNames.content(picture), BackupNames.content(trash), BackupNames.previous(old))
+        assertEquals(missing, step.missing.toSet())
+        val frozen = step.confirmIncomplete()
+        val output = Buffer()
+        val backup = frozen.pack(output) { true }.sound()
+        assertEquals(step.missing, backup.missing)
+        repeat(output.writes) { stop ->
+            val broken = Buffer().also { it.fail = stop }
+            assertEquals(BackupIssue.NOT_WRITTEN, frozen.pack(broken) { true }.problem?.issue)
+            assertNull(Backup.check(broken).backup)
+        }
+        for (how in RestoreAs.entries) {
+            val checked = Backup.check(output).sound()
+            val target = Files(visible, checked.targetIdentity(how))
+            assertEquals(BackupIssue.MISSING, checked.restore(target, how)?.issue)
+            assertTrue(target.leftovers().isEmpty())
+            checked.confirmIncomplete()
+            var writes = 0
+            target.before = {
+                writes++
+                Status.OK
+            }
+            assertNull(checked.restore(target, how))
+            assertEquals(source.kept(), target.kept())
+            assertEquals("черновик", WorkingVault(target).read(note.path).document!!.initial)
+            repeat(writes) { stop ->
+                val failed = Files(visible, target.identity)
+                var left = stop
+                failed.before = { if (left-- == 0) Status.FAILED else Status.OK }
+                assertEquals(BackupIssue.NOT_WRITTEN, checked.restore(failed, how)?.issue)
+                assertNull(failed.texts[VaultFolder.INDEX])
+            }
+        }
+        assertEquals(before, source.texts)
+    }
+
+    @Test fun aReappearingFileRestartsCaptureAndOutsideEditsNeverCommitToSource() {
+        val source = used(true)
+        val before = source.texts.filterKeys(VaultFolder::registry)
+        val path = "/Лес/c.md"
+        val bytes = source.texts.remove(path)!!
+        source.texts["/a.md"] = "external"
+        val cursor = WorkingVault(source).snapshot(true, Buffer())
+        var reads = 0
+        source.onRead = {
+            if (it == path && ++reads == 2) source.texts[path] = bytes
+        }
+        val step = cursor.finish()
+        assertTrue(step.missing.isEmpty())
+        assertNotNull(step.snapshot).pack(Buffer()) { true }.sound()
+        assertEquals(before, source.texts.filterKeys(VaultFolder::registry))
+    }
+
+    @Test fun omissionsMustExactlyMatchMissingRegisteredPayloads() {
+        val files = BackupSample(true, sum = ::sha256).files()
+        val note = "notes/Дом.md"
+        val kept = files.filterNot { it.name == note }
+        fun invalid(parts: List<Packed>, vararg omissions: String) {
+            val zip = writer.zip(listOf(writer.manifest(parts, missing = omissions.toList())) + parts)
+            assertNull(Backup.check(MemorySource(zip)).backup)
+        }
+        invalid(files, note)
+        invalid(kept, note, note)
+        invalid(kept, "notes/other.md")
+        invalid(kept, note, "../bad")
+        invalid(kept, note, "registry")
+        invalid(kept.filterNot { it.name.startsWith("drafts/") }, note, BackupNames.THOUGHT)
+    }
+
+    @Test fun unreadableCorruptAndVanishingDraftAreNeverOptional() = both.forEach { visible ->
+        val source = used(visible)
+        val own = RowFiles(source)
+        val rows = Ledger(own).current().entries
+        val note = rows.single { it.path == "a.md" }
+        val other = rows.single { it.path == "Лес/c.md" }
+        source.texts.remove(own.name(other))
+        source.denied = own.name(note)
+        fun capture() = WorkingVault(source).snapshot(true, Buffer()).finish()
+        val unreadable = capture()
+        assertTrue(unreadable.missing.isEmpty())
+        assertEquals(BackupIssue.UNREADABLE, unreadable.problem?.issue)
+        source.denied = null
+        val draft = source.texts.getValue(other.draft)
+        source.texts[other.draft] = "damaged"
+        assertEquals(BackupIssue.INCONSISTENT, capture().confirmIncomplete().pack(Buffer()) { true }.problem?.issue)
+        source.texts[other.draft] = draft
+        val cursor = WorkingVault(source).snapshot(true, Buffer())
+        cursor.advance()
+        source.texts.remove(other.draft)
+        val vanished = cursor.finish()
+        assertTrue(vanished.missing.isEmpty())
+        assertEquals(BackupIssue.MISSING, vanished.problem?.issue)
+    }
+}
 
 class BackupTest {
     private val both = listOf(false, true)
@@ -57,7 +207,7 @@ class BackupTest {
         assertEquals(BackupIssue.NO_SPACE, backup.preflight(id, false, false, 0)?.issue)
         assertNull(backup.preflight(target.identity, false, false, backup.requiredBytes))
         assertNull(backup.restore(target, RestoreAs.FORK))
-        assertEquals(source.kept(), target.kept())
+        assertEquals(source.kept() - "rows", target.kept() - "rows")
         assertEquals("changed outside", WorkingVault(target).read("a.md").document!!.initial)
     }
 
@@ -78,29 +228,6 @@ class BackupTest {
             assertEquals(BackupIssue.CANCELLED, problem?.issue)
             assertNull(target.texts[VaultFolder.INDEX])
         }
-    }
-
-    private class Buffer : BackupBuffer {
-        var data = byteArrayOf()
-        var writes = 0
-        var fail = -1
-        override val size get() = data.size.toLong()
-        override fun read(offset: Long, count: Int) = data.copyOfRange(offset.toInt(), offset.toInt() + count)
-        override fun append(bytes: ByteArray) {
-            check(writes++ != fail)
-            data += bytes
-        }
-        override fun reset() {
-            data = byteArrayOf()
-        }
-    }
-
-    private fun VaultSnapshot.finish(): SnapshotStep {
-        repeat(200) {
-            val result = advance()
-            if (result.snapshot != null || result.problem != null) return result
-        }
-        error("Snapshot did not terminate")
     }
 
     private fun Files.freeze(drafts: Boolean = true): FrozenBackup {
@@ -182,43 +309,7 @@ class BackupTest {
         assertEquals("notes/a.md", WorkingVault(source).snapshot(false, Buffer()).finish().problem?.path)
     }
 
-    /** New files of a vault as an adapter shows them, with folders and drafts that can be listed. */
-    private class Files(override val visible: Boolean, override val identity: String = Uuid.random().toString()) :
-        WorkingFiles,
-        FolderSurvey,
-        StampedFiles,
-        StagingFiles {
-        val texts = mutableMapOf<String, String>()
-        val folders = mutableSetOf<String>()
-        var before: () -> Status = { Status.OK }
-        override fun digest(text: String) = sha256(text.encodeToByteArray())
-        override fun fetch(name: String) = FileValue(texts[name])
-        override fun mkdir(path: String): Status {
-            if (path in folders) return Status.CONFLICT
-            return before().also { if (it == Status.OK) folders += path }
-        }
-        override fun put(name: String, expected: String?, value: String?): Status {
-            if (texts[name] != expected) return Status.CONFLICT
-            val status = before()
-            if (status == Status.OK) if (value == null) texts.remove(name) else texts[name] = value
-            return status
-        }
-        override fun children(folder: String) = listOf(Item(VaultFolder.SERVICE, true)) +
-            folders.filter { '/' !in it }.map { Item(it, true) } +
-            texts.keys.filter { it.startsWith('/') && it.count { sign -> sign == '/' } == 1 }.map { Item(it.drop(1), false) }
-        override fun inspect(name: String) = fetch(name)
-        override fun stamps(names: List<String>) = emptyMap<String, String>()
-        override fun drafts() = texts.keys.filter { it.endsWith(".draft") }
-        private var cache: String? = null
-        override fun recall() = cache
-        override fun remember(data: String) {
-            cache = data
-        }
-        override fun leftovers() = texts.keys.toList() + folders + listOfNotNull(cache?.let { VaultFolder.COPY })
-    }
-
     private fun check(files: List<Packed>, drafts: Boolean = true) = Backup.check(MemorySource(writer.write(files, drafts)))
-    private fun BackupCheck.sound() = assertNotNull(backup, "$problem")
     private fun refused(issue: BackupIssue, path: String?, bytes: ByteArray) {
         val found = Backup.check(MemorySource(bytes))
         assertNull(found.backup, "$issue · $path")
@@ -250,37 +341,6 @@ class BackupTest {
         }
         return (listOf(registry(files.visible, files.identity, rows)) + texts + pack(BackupNames.THOUGHT, VaultFolder.THOUGHT_DRAFT))
             .filterNotNull()
-    }
-
-    /** A vault that has been worked in: folders, an attachment, edits, a draft, the trash and an erased note. */
-    private fun used(visible: Boolean): Files {
-        val files = Files(visible)
-        val vault = WorkingVault(files)
-        val import = object : ImportSource {
-            override fun childrenAt(folder: String) = when (folder) {
-                "" -> listOf(Item("Лес", true), Item("a.md", false))
-                "Лес" -> listOf(Item("b.png", false), Item("c.md", false))
-                else -> emptyList()
-            }
-            override fun load(path: String, binary: Boolean) = if (binary) "AP8Q" else "\uFEFF---\r\nx: [1] # ?\r\n---\r\n$path\r\n"
-        }
-        assertEquals(Status.OK, vault.initialize(import).status)
-        repeat(3) { step -> vault.read("a.md").document!!.let { assertTrue(it.save(it.body + step).success) } }
-        assertTrue(vault.read("Лес/c.md").document!!.checkpoint("черновик"))
-        val gone = vault.create("gone.md", "erased").document!!.version!!
-        vault.delete(gone)
-        vault.trash { version, _, _ -> assertEquals(Status.OK, vault.purge(version).status) }
-        assertEquals(Status.OK, vault.delete(vault.create("old.md", "one").document!!.save("two").document.version!!).status)
-        assertTrue(vault.store.keepThoughtDraft(ThoughtDraft("мысль")))
-        return files
-    }
-
-    /** What a backup promises: everything but a slot that no row refers to. */
-    private fun Files.kept(): Map<String, String> {
-        val rows = Ledger(RowFiles(this)).current().entries
-        val slots = rows.filter { it.backup != "-" }.map { "${it.id}.${it.backup}" }
-        return texts.filterKeys { !VaultFolder.registry(it) && (!VaultFolder.previous(it) || it in slots) } +
-            ("rows" to rows.joinToString("\n") { it.encode() })
     }
 
     @Test fun aRestoredVaultKeepsTheContract() = both.forEach { visible ->
@@ -433,6 +493,18 @@ class BackupTest {
     private fun ByteArray.at(text: String): Int {
         val sign = text.encodeToByteArray()
         return indices.first { at -> at + sign.size <= size && sign.indices.all { i -> this[at + i] == sign[i] } }
+    }
+
+    @Test fun changingTheOmissionListAfterConsentStopsRestoreBeforeAnyWrite() {
+        val missing = listOf("notes/Дом.md")
+        val kept = sample().filterNot { it.name in missing }
+        val bytes = writer.zip(listOf(writer.manifest(kept, missing = missing)) + kept)
+        val checked = Backup.check(MemorySource(bytes)).sound()
+        checked.confirmIncomplete()
+        bytes[bytes.at("incomplete\t")] = 0
+        val target = Files(true)
+        assertEquals(BackupIssue.CHECKSUM, checked.restore(target, RestoreAs.FORK)?.issue)
+        assertTrue(target.leftovers().isEmpty())
     }
 
     @Test fun checksumsNameTheFile() {
@@ -657,4 +729,101 @@ class BackupTest {
         }
         assertEquals(BackupIssue.UNREADABLE, Backup.check(short).problem?.issue)
     }
+}
+
+private class Buffer : BackupBuffer {
+    var data = byteArrayOf()
+    var writes = 0
+    var fail = -1
+    override val size get() = data.size.toLong()
+    override fun read(offset: Long, count: Int) = data.copyOfRange(offset.toInt(), offset.toInt() + count)
+    override fun append(bytes: ByteArray) {
+        check(writes++ != fail)
+        data += bytes
+    }
+    override fun reset() {
+        data = byteArrayOf()
+    }
+}
+
+private fun VaultSnapshot.finish(): SnapshotStep {
+    repeat(200) {
+        val result = advance()
+        if (result.snapshot != null || result.problem != null) return result
+    }
+    error("Snapshot did not terminate")
+}
+
+/** New files of a vault as an adapter shows them, with folders and drafts that can be listed. */
+private class Files(override val visible: Boolean, override val identity: String = Uuid.random().toString()) :
+    WorkingFiles,
+    FolderSurvey,
+    StampedFiles,
+    StagingFiles {
+    val texts = mutableMapOf<String, String>()
+    val folders = mutableSetOf<String>()
+    var before: () -> Status = { Status.OK }
+    override fun digest(text: String) = sha256(text.encodeToByteArray())
+    var onRead: (String) -> Unit = {}
+    var denied: String? = null
+    override fun fetch(name: String): FileValue {
+        onRead(name)
+        check(name != denied)
+        return FileValue(texts[name])
+    }
+    override fun mkdir(path: String): Status {
+        if (path in folders) return Status.CONFLICT
+        return before().also { if (it == Status.OK) folders += path }
+    }
+    override fun put(name: String, expected: String?, value: String?): Status {
+        if (texts[name] != expected) return Status.CONFLICT
+        val status = before()
+        if (status == Status.OK) if (value == null) texts.remove(name) else texts[name] = value
+        return status
+    }
+    override fun children(folder: String) = listOf(Item(VaultFolder.SERVICE, true)) +
+        folders.filter { '/' !in it }.map { Item(it, true) } +
+        texts.keys.filter { it.startsWith('/') && it.count { sign -> sign == '/' } == 1 }.map { Item(it.drop(1), false) }
+    override fun inspect(name: String) = fetch(name)
+    override fun stamps(names: List<String>) = emptyMap<String, String>()
+    override fun drafts() = texts.keys.filter { it.endsWith(".draft") }
+    private var cache: String? = null
+    override fun recall() = cache
+    override fun remember(data: String) {
+        cache = data
+    }
+    override fun leftovers() = texts.keys.toList() + folders + listOfNotNull(cache?.let { VaultFolder.COPY })
+}
+
+private fun BackupCheck.sound() = assertNotNull(backup, "$problem")
+
+/** A vault that has been worked in: folders, an attachment, edits, a draft, the trash and an erased note. */
+private fun used(visible: Boolean): Files {
+    val files = Files(visible)
+    val vault = WorkingVault(files)
+    val import = object : ImportSource {
+        override fun childrenAt(folder: String) = when (folder) {
+            "" -> listOf(Item("Лес", true), Item("a.md", false))
+            "Лес" -> listOf(Item("b.png", false), Item("c.md", false))
+            else -> emptyList()
+        }
+        override fun load(path: String, binary: Boolean) = if (binary) "AP8Q" else "\uFEFF---\r\nx: [1] # ?\r\n---\r\n$path\r\n"
+    }
+    assertEquals(Status.OK, vault.initialize(import).status)
+    repeat(3) { step -> vault.read("a.md").document!!.let { assertTrue(it.save(it.body + step).success) } }
+    assertTrue(vault.read("Лес/c.md").document!!.checkpoint("черновик"))
+    val gone = vault.create("gone.md", "erased").document!!.version!!
+    vault.delete(gone)
+    vault.trash { version, _, _ -> assertEquals(Status.OK, vault.purge(version).status) }
+    assertEquals(Status.OK, vault.delete(vault.create("old.md", "one").document!!.save("two").document.version!!).status)
+    assertTrue(vault.store.keepThoughtDraft(ThoughtDraft("мысль")))
+    return files
+}
+
+/** What a backup promises: everything but a slot that no row refers to. */
+private fun Files.kept(): Map<String, String> {
+    val rows = Ledger(RowFiles(this)).current().entries
+    val slots = rows.filter { it.backup != "-" }.map { "${it.id}.${it.backup}" }
+    return texts.filterKeys { !VaultFolder.registry(it) && (!VaultFolder.previous(it) || it in slots) } +
+        ("rows" to rows.joinToString("\n") { it.encode() })
 }

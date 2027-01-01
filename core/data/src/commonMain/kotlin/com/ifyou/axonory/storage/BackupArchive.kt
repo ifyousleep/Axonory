@@ -1,5 +1,7 @@
 package com.ifyou.axonory.storage
 
+import com.ifyou.axonory.notes.BackupOmission
+import com.ifyou.axonory.notes.OmissionKind
 import com.ifyou.axonory.vault.Paths
 
 /** The bytes of a backup. The platform opens one file, and nothing else can be reached through it. */
@@ -31,12 +33,35 @@ internal object BackupNames {
     fun previous(row: Entry) = "service/${row.id}.${row.backup}"
     fun draft(row: Entry) = "drafts/${row.draft}"
 
+    /** Resolve canonical names in manifest order, without parsing service filenames in either UI. */
+    fun describe(rows: List<Entry>, missing: Set<String>): List<BackupOmission> {
+        if (missing.isEmpty()) return emptyList()
+        val byName = mutableMapOf<String, BackupOmission>()
+        for (row in rows) {
+            if (row.kind == GONE || row.kind == "dir") continue
+            val name = content(row)
+            if (name in missing) {
+                val kind = when (row.kind) {
+                    DELETED -> OmissionKind.TRASH
+                    "bin" -> OmissionKind.ATTACHMENT
+                    else -> OmissionKind.NOTE
+                }
+                byName[name] = BackupOmission(name, row.path, kind)
+            }
+            if (row.backup != "-") {
+                val slot = previous(row)
+                if (slot in missing) byName[slot] = BackupOmission(slot, row.path, OmissionKind.PREVIOUS)
+            }
+        }
+        return missing.map(byName::getValue)
+    }
+
     /** What the storage ports accept in one piece. */
     fun limit(name: String) = if (name == REGISTRY || name.startsWith("drafts/")) VaultFolder.REGISTRY_LIMIT else NOTE_LIMIT
 }
 
 /** The list of a backup: its version, the digest of the rest, whether drafts were taken, and every other file with its digest. */
-internal class BackupManifest private constructor(val drafts: Boolean, val files: Map<String, File>) {
+internal class BackupManifest private constructor(val drafts: Boolean, val files: Map<String, File>, val missing: Set<String>) {
     class File(val digest: String, val size: Int)
 
     companion object {
@@ -44,6 +69,7 @@ internal class BackupManifest private constructor(val drafts: Boolean, val files
 
         /** All versions start with this. */
         const val FAMILY = "AXB"
+        const val OMITTED = "incomplete\t"
         const val DRAFTS = "drafts"
         const val NO_DRAFTS = "no drafts"
         val digest = Regex("[0-9a-f]{64}")
@@ -54,12 +80,17 @@ internal class BackupManifest private constructor(val drafts: Boolean, val files
             val lines = opened(text.substringAfter('\n')) { sha256(it.encodeToByteArray()) }.split('\n')
             require(lines[0] == DRAFTS || lines[0] == NO_DRAFTS)
             val files = LinkedHashMap<String, File>(lines.size * 2)
+            val missing = linkedSetOf<String>()
             for (i in 1 until lines.size) {
+                if (lines[i].startsWith(OMITTED)) {
+                    require(files.isEmpty() && missing.add(lines[i].removePrefix(OMITTED)))
+                    continue
+                }
                 val (sum, size, name) = lines[i].split('\t').also { require(it.size == 3) }
                 require(digest.matches(sum) && size.toInt() >= 0)
                 require(files.put(name, File(sum, size.toInt())) == null)
             }
-            BackupManifest(lines[0] == DRAFTS, files)
+            BackupManifest(lines[0] == DRAFTS, files, missing)
         }.getOrNull()
     }
 }

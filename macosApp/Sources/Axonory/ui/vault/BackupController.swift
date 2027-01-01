@@ -8,6 +8,7 @@ import VaultCore
     private let inbox: InboxController
     private let owner: VaultSession
     private var stop = Flag()
+    private var continuation: (() -> Void)?
     private var closed = false
     private let held: StoreHolder<any BackupIntent, BackupState, KotlinUnit>
     private(set) var result = ""
@@ -21,6 +22,7 @@ import VaultCore
     }
 
     func close() {
+        continuation = nil
         closed = true
         stop.up = true
         held.close()
@@ -29,6 +31,10 @@ import VaultCore
     func dismiss() {
         guard shown, !closed else { return }
         if state.running { stop.up = true }
+        if state.phase == .review {
+            continuation = nil
+            cancelled()
+        }
         held.send(BackupIntentDismiss.shared)
     }
 
@@ -84,7 +90,7 @@ import VaultCore
             run(detached: true) { [stop] in
                 try Archive(stop).load(url)
             } then: {
-                self.destination($0)
+                self.reviewRestore($0)
             }
         }
     }
@@ -93,23 +99,53 @@ import VaultCore
         guard state.source == session.vault else { return cancelled() }
         run {
             let step = cursor.advance()
-            try requireBackup(step.problem)
-            return step.snapshot
-        } then: { [self] snapshot in
-            guard let snapshot else { return advance(cursor, parent) }
-            held.send(BackupIntentProgress(phase: .packing))
-            run(detached: true) { [stop] in
-                let output = try Archive(stop)
-                try output.pack(snapshot)
-                return output
-            } then: { [self] output in
-                held.send(BackupIntentProgress(phase: .publishing))
-                let target = parent.appendingPathComponent("Axonory-\(UUID().uuidString).zip")
-                run(detached: true) {
-                    try output.publish(target)
-                } then: {
-                    self.finish(localized("Backup verified and saved in %@.", target.path))
-                }
+            if step.omissions.isEmpty { try requireBackup(step.problem) }
+            return step
+        } then: { [self] step in
+            if !step.omissions.isEmpty {
+                review(step.omissions) { self.pack(step.confirmIncomplete(), parent) }
+            } else if let snapshot = step.snapshot {
+                pack(snapshot, parent)
+            } else {
+                advance(cursor, parent)
+            }
+        }
+    }
+
+    private func review(_ omissions: [BackupOmission], proceed: @escaping () -> Void) {
+        if stop.up { return cancelled() }
+        continuation = proceed
+        held.send(BackupIntentReview(omissions: omissions))
+    }
+
+    func confirmIncomplete() {
+        guard state.phase == .review, let proceed = continuation else { return }
+        continuation = nil
+        proceed()
+    }
+
+    private func reviewRestore(_ backup: Backup) {
+        if backup.omissions.isEmpty { return destination(backup) }
+        review(backup.omissions) {
+            backup.confirmIncomplete()
+            self.destination(backup)
+        }
+    }
+
+    private func pack(_ snapshot: FrozenBackup, _ parent: URL) {
+        held.send(BackupIntentProgress(phase: .packing))
+        run(detached: true) { [stop] in
+            let output = try Archive(stop)
+            try output.pack(snapshot)
+            return output
+        } then: { [self] output in
+            held.send(BackupIntentProgress(phase: .publishing))
+            let prefix = snapshot.missing.isEmpty ? "Axonory" : "Axonory-incomplete"
+            let target = parent.appendingPathComponent("\(prefix)-\(UUID().uuidString).zip")
+            run(detached: true) {
+                try output.publish(target)
+            } then: {
+                self.finish(localized("Backup verified and saved in %@.", target.path))
             }
         }
     }

@@ -76,6 +76,35 @@ private let destination = home.appendingPathComponent("Archives")
     let other = try archives().first { $0 != file }!
     let checked = try Archive(Flag()).load(other)
     precondition(!checked.draftsIncluded && checked.contents.drafts == 0)
+    let missing = destination.appendingPathComponent("Moved/Сад/Полив.md")
+    try disk.removeItem(at: missing)
+    for cancel in [true, false] {
+        controller.create()
+        spin { controller.state.configuring }
+        controller.select(true)
+        controller.start(destination)
+        spin { controller.state.phase == .review }
+        precondition(controller.state.omissions.map(\.archiveName) == ["notes/Сад/Полив.md"])
+        precondition(controller.state.omissions.first?.path == "Сад/Полив.md")
+        if cancel {
+            controller.dismiss()
+            precondition(controller.state.phase == .closed)
+            precondition(try! archives().count == 2)
+        } else {
+            controller.confirmIncomplete()
+            spin { controller.state.phase == .finished }
+            precondition(try! archives().count == 3)
+            controller.dismiss()
+        }
+    }
+    let partial = try archives().first { $0.lastPathComponent.hasPrefix("Axonory-incomplete-") }!
+    let verified = try Archive(Flag()).load(partial)
+    precondition(verified.missing == ["notes/Сад/Полив.md"] && verified.contents.drafts == 1)
+    controller.restore()
+    controller.start(partial)
+    spin { controller.state.phase == .review }
+    controller.dismiss()
+    precondition(controller.state.phase == .closed && !disk.fileExists(atPath: missing.path))
     editor.vaults.select(.sample)
     rest(editor)
     let active = editor.session.vault!

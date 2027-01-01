@@ -6,7 +6,7 @@ Accepted on 2026-12-29. Checksums of ZIP, empty targets and the link of a draft 
 
 Markdown files with YAML properties are the only source of truth for what a person has written. The identity of a vault and its notes, revisions, previous versions and the trash are not in these files. They are lost when only the Markdown is copied, and **Save copy to folder** does exactly that: `Transfer.exportTo` writes the live notes and attachments, and nothing else.
 
-This record says what a vault consists of, how its format may change after the first release, what a backup holds and how it becomes a vault again. Android and macOS use the common reader, writer and restore logic. Both formats remain unchanged.
+This record says what a vault consists of, how its format may change after the first release, what a backup holds and how it becomes a vault again. Android and macOS use the common reader, writer and restore logic. On 2027-01-01 AXB1 gained an explicit omission list before first release. Complete archives and SBV3 retain their byte format.
 
 ## 1. What a vault consists of
 
@@ -70,6 +70,18 @@ drafts
 - The third line is `drafts` or `no drafts`. A backup that has left drafts out says so.
 - The kind and the ID of the vault are only in `registry`. They are not repeated.
 
+### Explicitly incomplete archives
+
+Only an incomplete backup inserts one or more lines of the form `incomplete<TAB><archive name>` immediately after the draft policy and before the first digest record. The manifest digest covers the policy, omissions and file records together. The writer requests an `Axonory-incomplete-<uuid>.zip` name. The manifest remains authoritative even if a provider or the user renames the ZIP.
+
+For review and reporting, KMP pairs each canonical archive name with the registry path and its role (note, attachment, previous version or trash). Android and macOS localize the role. A deleted note and its previous version may share a display path. Consent, order and checksums still refer to the exact archive names. Display labels never enter AXB1.
+
+Both capture passes must observe absence, with the same settled registry. A failed read or listing, malformed data, oversized file or failed checksum cannot authorize an omission. A listed draft that disappears stops capture. Draft inclusion remains a separate choice. Included drafts are checked against the registered note even when its Markdown is absent. The snapshot reports all missing paths and withholds the frozen copy until the user explicitly accepts that exact list. The user can instead return to the vault, open the affected entry or put the file back and retry. Cancellation discards private scratch data.
+
+The reader derives all required note, attachment, trash and previous-version names from SBV3. Their difference from the actual payload names must equal the declared omissions exactly. Duplicate, unknown, present, registry and draft omissions fail. A missing ZIP entry promised by a digest record always fails. The digest detects damage, not deliberate rewriting by someone who can recompute it.
+
+Both ORIGINAL and FORK require separate consent to restore an incomplete archive. Restoration rechecks the manifest and registry before writing, copies available payloads and creates the full registry last. Missing files stay absent. No placeholder, tombstone or deletion is inferred. Counts describe registered rows. The omission report accompanies the result. A private scan reports absent notes alongside the remaining board, while unexpected private edits and read failures still fail. The files list retains the entry to open its draft or resolve the discrepancy.
+
 The ZIP has one strict shape: files are stored without compression, one directly behind the other in the order of the list at the end. Names are UTF-8 (flag `0x0800`). There are no comments, extra fields, folders, links, data descriptors, ZIP64 or bytes between the files. The version needed is 2.0, and the time is always the first that ZIP knows. The checksums of ZIP (CRC-32) have to be right as well: the SHA-256 in the manifest is the stronger one, but other programs know only the CRC and refuse a file when it is wrong. A backup that was unpacked and packed again is therefore refused. This is the price for a format in which nothing can overlap, unfold into gigabytes or be seen by one program and not by another.
 
 **Limits of `AXB1`:** 4 GiB and 65,534 files in a backup, 4 MiB for a note, an attachment and a previous version, 16 MiB for the registry, the manifest and a draft. The sizes of files are the limits that the storage ports have for writing. With a previous version for every note about 32,000 notes fit, which is less than the 80,000 of a registry. More needs ZIP64 and is a new version of the format.
@@ -101,7 +113,7 @@ The ZIP has one strict shape: files are stored without compression, one directly
 - The target has to be empty, not only free of the names in the backup. The port `StagingFiles` lists everything that is there: hidden files, links, folders, caches. For a visible vault these are the folder, the contents of `.axonory` and the private files on the device. Only the directory `.axonory` itself may exist. One name, a listing that fails or a storage without this port gives `NOT_EMPTY`, and nothing is written.
 - The target belongs to the restoration until its end. The list is read once at the beginning, so it cannot stop another program from adding a file later. Every file is still written with `put(name, null, …)`, which never replaces one.
 - Every file is read and compared again before it is written, because the backup may have changed since the check. Every write is compared by the adapter.
-- The registry comes last. A stop at any point leaves files without a registry, which no app opens. Only when the last confirmation is lost can the registry be there, and then the vault is whole. The caller removes the target in both cases and starts again. The backup is never changed.
+- The registry comes last. A stop at any point leaves files without a registry, which no app opens. Only when the last confirmation is lost can the registry be there, and then every promised file is present. The caller removes the target in both cases and starts again. The backup is never changed.
 - A private vault is restored into private files and a folder into a folder. To change the kind, open the restored vault and copy it, as today. That copy has no previous versions and no drafts.
 
 At most one file is in memory. The ports take a file as one text, so an attachment cannot be written in pieces. This is why the limit of 4 MiB exists.
@@ -134,7 +146,7 @@ The contract `BackupContract` in `:core:contract` restores a vault whose registr
 
 ## 7. Backups of an open vault
 
-Each app checkpoints the editor with the existing Writer. Only the active VaultSession may start a snapshot. Each advance runs on the same worker and yields after one input. Ledger settles pending work. Two passes compare the SHA-256 of every included payload, including attachments and previous versions. A fresh ledger checks the rows again. A changed input restarts the entire capture, at most three attempts in all. A stable external Markdown edit without a draft becomes a revision. The Writer checks for a draft again immediately before advancing each affected row, even when drafts are excluded. The normal check decides whether a draft and an external edit belong together. This detects changes between observations. There is no filesystem snapshot or lock on unrelated editors.
+Each app checkpoints the editor with the existing Writer. Only the active VaultSession may start a snapshot. Each advance runs on the same worker and yields after one input. Ledger settles pending work. Two passes compare the SHA-256 of every included payload, including attachments and previous versions. A fresh ledger checks the rows again. A changed input restarts the entire capture, at most three attempts in all. A stable external Markdown edit without a draft becomes a revision in the archive only. Capture never commits those rows to the source. The Writer checks again for a draft before freezing the revision, even when drafts are excluded. The normal check decides whether a draft and an external edit belong together. This detects changes between observations. There is no filesystem snapshot or lock on unrelated editors.
 
 FrozenBackup holds offsets into private scratch storage and has no access to the vault. On another dispatcher it writes a new stored ZIP and calls Backup.check. Android unlinks the scratch files on opening them. Publication uses a newly created document in a primary-storage tree, compares the bytes read back, then requests a new UUID-based name. The provider can leave a .partial file after a stop. A failed stage comparison reports the actual temporary name. After rename Android opens the returned URI and compares the entire published document, including its length, before reporting success. A backup can always be checked again without importing it into an existing vault.
 
@@ -160,7 +172,6 @@ ArchiveInteropTest and the Mac window test share [a synthetic AXB1](../../fixtur
 
 - **Attachments over 4 MiB** cannot be restored: `WorkingFiles.put` takes one Base64 text, and the adapters refuse more. A folder may hold such a file, because other programs can enlarge a registered attachment. A backup of such a vault has to be refused by name until the ports can stream. This is a change of the storage contract and of the hash in the row ([ADR 0005](0005-knowledge-contracts.md), section 7), so it is not worked around here.
 - **A conflict whose draft is older than its row** (section 5) stops a backup with drafts. The UI has to name the note and offer to settle the conflict.
-- **A registered file that is gone** has a row and no text. `AXB1` refuses it (`MISSING`), because it looks the same as a damaged backup. Repair the missing file before trying again.
 - **Files that the registry does not know** in a folder, such as pictures added with Obsidian and its settings, are not in a backup. The UI has to say this and offer to register Markdown files first (`Discovery`).
 - **The owner of a private vault with twins** (`é.md` in two spellings) from an early version has to rename one of them before a backup.
 

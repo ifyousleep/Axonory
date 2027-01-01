@@ -1,5 +1,6 @@
 package com.ifyou.axonory.storage
 
+import com.ifyou.axonory.notes.BackupOmission
 import kotlin.io.encoding.Base64
 
 /** A new, private scratch file. No vault paths are passed to it. */
@@ -19,7 +20,15 @@ interface BackupReads {
 
 internal class Part(val name: String, val offset: Long, val size: Int, val digest: String)
 
-class SnapshotStep internal constructor(val snapshot: FrozenBackup? = null, val problem: BackupProblem? = null)
+class SnapshotStep internal constructor(
+    val snapshot: FrozenBackup? = null,
+    val problem: BackupProblem? = null,
+    private val pending: FrozenBackup? = null,
+    val omissions: List<BackupOmission> = emptyList(),
+) {
+    val missing get() = pending?.missing.orEmpty()
+    fun confirmIncomplete(): FrozenBackup = checkNotNull(pending)
+}
 
 /** Advance on the owning Writer, yielding between files. Two matching passes bracket the snapshot point.
  * Only FrozenBackup may leave that worker. A retry discards the entire attempt. */
@@ -35,6 +44,8 @@ class VaultSnapshot internal constructor(
     private var waiting = emptySet<String>()
     private val inputs = mutableListOf<Input>()
     private val parts = mutableListOf<Part>()
+    private val missing = linkedSetOf<String>()
+    private var compared = 0
     private val changed = mutableMapOf<String, Entry>()
     private var attempts = 0
     private var at = 0
@@ -53,10 +64,14 @@ class VaultSnapshot internal constructor(
         inputs.clear()
         parts.clear()
         changed.clear()
+        missing.clear()
+        compared = 0
         at = 0
         path = BackupNames.REGISTRY
         rows = ledger.current().entries.toList()
-        waiting = draftNames()
+        val now = draftNames()
+        waiting.find { it !in now }?.let { throw Unfit(BackupIssue.MISSING, "drafts/$it") }
+        waiting = now
         val left = waiting.toMutableSet()
         for (row in rows) {
             if (row.kind == GONE || row.kind == "dir") continue
@@ -69,9 +84,14 @@ class VaultSnapshot internal constructor(
         fit(inputs.size + 2 <= MOST_FILES, BackupIssue.LIMIT)
     }
 
-    private fun read(input: Input): ByteArray {
+    private fun read(input: Input): ByteArray? {
         path = input.name
-        val text = files.strict(input.key) ?: throw Unfit(BackupIssue.MISSING, path)
+        val text = files.strict(input.key)
+        if (text == null) {
+            // A listed draft must be readable. Never retry by silently dropping it.
+            fit(!path.startsWith("drafts/"), BackupIssue.MISSING, path)
+            return null
+        }
         val row = input.row
         val binary = row?.kind == "bin"
         val bytes = if (binary) Base64.decode(text) else text.encodeToByteArray(throwOnInvalidSequence = true)
@@ -94,7 +114,7 @@ class VaultSnapshot internal constructor(
         }
     }
 
-    private fun finish(): FrozenBackup {
+    private fun finish(): SnapshotStep {
         path = BackupNames.REGISTRY
         // Bypass the ledger's index cache on the final comparison.
         val current = Ledger(files).current()
@@ -104,17 +124,21 @@ class VaultSnapshot internal constructor(
         val index = encodeIndex(title, 1, finalRows, files::digest).encodeToByteArray()
         fit(index.size <= VaultFolder.REGISTRY_LIMIT, BackupIssue.LIMIT, path)
         add(index)
-        if (changed.isNotEmpty()) {
-            // A checkpoint can run between the second read and this step. Excluding drafts from
-            // the ZIP never grants permission to advance a revision underneath a live draft.
-            for (row in changed.values) {
-                path = BackupNames.content(row)
-                fit(files.get(row.draft) == null, BackupIssue.INCONSISTENT, path)
-            }
-            path = BackupNames.REGISTRY
-            ledger.commit(Index(finalRows))
+        // External revisions belong to the archive only. A checkpoint may have arrived after pass two.
+        for (row in changed.values) {
+            path = BackupNames.content(row)
+            fit(files.get(row.draft) == null, BackupIssue.INCONSISTENT, path)
         }
-        return FrozenBackup(parts.toList(), spool, drafts)
+        val frozen = FrozenBackup(parts.toList(), spool, drafts, missing.toList())
+        return if (missing.isEmpty()) {
+            SnapshotStep(snapshot = frozen)
+        } else {
+            SnapshotStep(
+                problem = BackupProblem(BackupIssue.MISSING, missing.first()),
+                pending = frozen,
+                omissions = BackupNames.describe(rows, missing),
+            )
+        }
     }
 
     /** Both fields null means enqueue another step. Stop calling to cancel. */
@@ -124,11 +148,16 @@ class VaultSnapshot internal constructor(
             fit(!files.retired, BackupIssue.WRONG_IDENTITY)
             if (attempts == 0) start()
             if (at == inputs.size * 2) {
-                SnapshotStep(snapshot = finish())
+                finish()
             } else {
                 val i = at % inputs.size
                 val bytes = read(inputs[i])
-                if (at < inputs.size) add(bytes) else fit(sha256(bytes) == parts[i].digest, BackupIssue.INCONSISTENT, path)
+                if (at < inputs.size) {
+                    if (bytes == null) missing.add(path) else add(bytes)
+                } else {
+                    fit((bytes == null) == (path in missing), BackupIssue.INCONSISTENT, path)
+                    if (bytes != null) fit(sha256(bytes) == parts[compared++].digest, BackupIssue.INCONSISTENT, path)
+                }
                 at++
                 SnapshotStep()
             }

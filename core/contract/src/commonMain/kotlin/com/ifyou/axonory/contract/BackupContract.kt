@@ -19,8 +19,12 @@ import com.ifyou.axonory.workflow.Workspace
 import kotlin.io.encoding.Base64
 
 /** An invented vault whose registry is written out by hand, so the format of a backup cannot change unnoticed. */
-class BackupSample(private val visible: Boolean, pictureSize: Int = 100_000, private val sum: (ByteArray) -> String) {
-    val identity = "aaaaaaaa-0000-4000-8000-000000000000"
+class BackupSample(
+    private val visible: Boolean,
+    pictureSize: Int = 100_000,
+    val identity: String = "aaaaaaaa-0000-4000-8000-000000000000",
+    private val sum: (ByteArray) -> String,
+) {
     val home = "00000001-0000-4000-8000-000000000000"
     val plan = "00000002-0000-4000-8000-000000000000"
     val picture = "00000003-0000-4000-8000-000000000000"
@@ -75,6 +79,31 @@ object BackupContract {
     fun verify(visible: Boolean, sum: (ByteArray) -> String, files: (identity: String) -> WorkingFiles) {
         val sample = BackupSample(visible, sum = sum)
         verifyArchive(visible, sum, BackupWriter(sum).write(sample.files()), files)
+        incomplete(visible, sum, files)
+    }
+
+    private fun incomplete(visible: Boolean, sum: (ByteArray) -> String, files: (String) -> WorkingFiles) {
+        val sample = BackupSample(visible, identity = "11111111-0000-4000-8000-000000000000", sum = sum)
+        val missing = listOf("notes/Сад/Полив.md", "notes/Сад/Фото/план.png", "service/${sample.home}.0")
+        val kept = sample.files().filterNot { it.name in missing }
+        val writer = BackupWriter(sum)
+        val bytes = writer.zip(listOf(writer.manifest(kept, missing = missing)) + kept)
+        for (how in RestoreAs.entries) {
+            val backup = checkNotNull(Backup.check(MemorySource(bytes)).backup)
+            same(missing, backup.missing, "omission report")
+            val id = backup.targetIdentity(how)
+            same(BackupIssue.MISSING, backup.restore(files(id), how)?.issue, "no consent")
+            backup.confirmIncomplete()
+            same(null, backup.restore(files(id), how)?.issue, "restore incomplete")
+            val vault = WorkingVault(files(id))
+            val workspace = Workspace(vault.store)
+            same(Status.OK, workspace.rebuild(), "scan incomplete")
+            same(sample.home, workspace.index?.query()?.single()?.version?.noteId, "remaining note")
+            val plan = vault.read("Сад/Полив.md").document
+            same(OpenNotice.FILE_MISSING, plan?.notice, "missing note")
+            same(sample.planDraft, plan?.initial, "recoverable draft")
+            same(sample.plan, plan?.version?.noteId, "registered identity")
+        }
     }
 
     fun verifyArchive(visible: Boolean, sum: (ByteArray) -> String, bytes: ByteArray, files: (identity: String) -> WorkingFiles) {

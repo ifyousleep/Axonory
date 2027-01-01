@@ -1,5 +1,6 @@
 package com.ifyou.axonory.storage
 
+import com.ifyou.axonory.notes.BackupOmission
 import com.ifyou.axonory.notes.Contents
 import com.ifyou.axonory.vault.FolderNames
 import com.ifyou.axonory.vault.Paths
@@ -69,11 +70,12 @@ enum class RestoreAs {
 
 class BackupCheck(val backup: Backup?, val problem: BackupProblem?)
 
-/** A backup that has been read to the end and holds one whole vault. The format is described in docs/adr/0006-vault-backup.md. */
+/** A backup that has been read to the end and accounts for every registered file. The format is described in docs/adr/0006-vault-backup.md. */
 class Backup private constructor(private val archive: BackupArchive) {
     /** A file of the vault. The names come from the registry, never from the archive. */
     private class Piece(val source: String, val row: Entry?, val target: (RowFiles) -> String)
 
+    private val manifestDigest: String
     private val manifest: BackupManifest
     private val rows: List<Entry>
     private val pieces: List<Piece>
@@ -85,13 +87,24 @@ class Backup private constructor(private val archive: BackupArchive) {
 
     /** False: drafts were left out on purpose, so their number says nothing about the vault. */
     val draftsIncluded: Boolean get() = manifest.drafts
+    val omissions: List<BackupOmission>
+    val missing get() = manifest.missing.toList()
+    private var accepted = false
+
+    /** Consent belongs to this checked archive only. */
+    fun confirmIncomplete() {
+        accepted = true
+    }
+
     val contents: Contents
 
     /** What the files of the vault take. The registry comes on top. */
     val bytes: Long
 
     init {
-        val list = decode(BackupNames.MANIFEST, archive.bytes(BackupNames.MANIFEST))
+        val raw = archive.bytes(BackupNames.MANIFEST)
+        manifestDigest = sha256(raw)
+        val list = decode(BackupNames.MANIFEST, raw)
         manifest = BackupManifest.decode(list) ?: throw Unfit(BackupIssue.DAMAGED, BackupNames.MANIFEST)
         checkList()
         val index = registry()
@@ -105,6 +118,7 @@ class Backup private constructor(private val archive: BackupArchive) {
         rows = index.rows.values.toList()
         checkRows()
         pieces = expected()
+        omissions = BackupNames.describe(rows, manifest.missing)
         for (piece in pieces) value(piece)
         bytes = pieces.sumOf { archive.size(it.source).toLong() }
         contents = Contents(
@@ -156,7 +170,10 @@ class Backup private constructor(private val archive: BackupArchive) {
             found += Piece(BackupNames.content(row), row) { it.name(row) }
             if (row.backup != "-") found += Piece(BackupNames.previous(row), row) { "${row.id}.${row.backup}" }
         }
-        found.find { it.source !in manifest.files }?.let { throw Unfit(BackupIssue.MISSING, it.source) }
+        val absent = found.filter { it.source !in manifest.files }.mapTo(mutableSetOf()) { it.source }
+        absent.find { it !in manifest.missing }?.let { throw Unfit(BackupIssue.MISSING, it) }
+        manifest.missing.find { it !in absent }?.let { throw Unfit(BackupIssue.UNEXPECTED, it) }
+        found.removeAll { it.source in absent }
         if (manifest.drafts) {
             for (row in rows) {
                 val draft = BackupNames.draft(row)
@@ -235,6 +252,7 @@ class Backup private constructor(private val archive: BackupArchive) {
 
     fun restoreChecked(target: WorkingFiles, how: RestoreAs, available: Long, proceed: () -> Boolean): BackupProblem? =
         refusal(BackupIssue.NOT_WRITTEN) {
+            fit(accepted || manifest.missing.isEmpty(), BackupIssue.MISSING, manifest.missing.firstOrNull())
             fit(available >= requiredBytes, BackupIssue.NO_SPACE)
             fit(proceed(), BackupIssue.CANCELLED)
             fit(target.visible == visible, BackupIssue.WRONG_KIND)
@@ -242,6 +260,9 @@ class Backup private constructor(private val archive: BackupArchive) {
             fit(!other && (target.identity == identity) == (how == RestoreAs.ORIGINAL), BackupIssue.WRONG_IDENTITY)
             val empty = runCatching { (target as? StagingFiles)?.leftovers()?.isEmpty() }.getOrNull() == true
             fit(empty, BackupIssue.NOT_EMPTY)
+            // Bind the confirmed omissions to the same manifest and registry before the first write.
+            fit(sha256(archive.bytes(BackupNames.MANIFEST)) == manifestDigest, BackupIssue.CHECKSUM, BackupNames.MANIFEST)
+            bytes(BackupNames.REGISTRY)
             val files = RowFiles(target)
             if (visible) {
                 for (row in rows.filter { it.kind == "dir" }.sortedBy { it.path.count { sign -> sign == '/' } }) {

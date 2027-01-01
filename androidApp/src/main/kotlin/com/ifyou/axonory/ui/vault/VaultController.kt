@@ -53,6 +53,11 @@ internal class VaultController(
     private var closed = false
     private val backup = StoreHolder(BackupStore()) { job?.destination(null) }
     val progressing get() = backup.state.running
+    val omissions get() = backup.state.omissions
+
+    fun confirmIncomplete() {
+        if (backup.state.phase == BackupPhase.REVIEW) job?.confirm()
+    }
 
     /** The page is about a new copy and not about a vault out of one. */
     var creating by mutableStateOf(false)
@@ -68,6 +73,7 @@ internal class VaultController(
         BackupPhase.READING -> R.string.backup_reading
         BackupPhase.PACKING -> R.string.backup_packing
         BackupPhase.PUBLISHING -> R.string.backup_publishing
+        BackupPhase.REVIEW -> if (creating) R.string.backup_review else R.string.backup_review_restore
         BackupPhase.CHECKING -> R.string.backup_checking
         BackupPhase.PARENT -> R.string.backup_parent
         BackupPhase.RESTORING -> R.string.backup_restoring
@@ -117,7 +123,7 @@ internal class VaultController(
         backup.send(BackupIntent.Start)
         if (id != null && id != session.own?.identity) return finish(R.string.backup_identity)
         val task = BackupJob(device, writer.dispatcher) { status ->
-            writer.show { if (!closed && job != null) backup.send(BackupIntent.Progress(status)) }
+            writer.show { if (!closed && job != null) backup.send(status) }
         }
         job = task
         writer.perform(session.strings.writeFailed, { Unit }, failed = { finish(R.string.backup_write_failed) }) {

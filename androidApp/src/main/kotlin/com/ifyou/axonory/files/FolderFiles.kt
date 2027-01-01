@@ -181,11 +181,11 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
     }
 
     /** While a stage of our own is waiting, a missing target is simply missing. */
-    fun read(name: String, recover: Boolean = true, seen: (Collection<Node>) -> Unit = {}): ByteArray? {
+    fun read(name: String, recover: Boolean = true, fresh: Boolean = false, seen: (Collection<Node>) -> Unit = {}): ByteArray? {
         val leaf = leaf(name)
         val parent = parent(name)
         val key = "$parent/$leaf"
-        if (recover) {
+        if (recover && !fresh) {
             missing(name)?.let {
                 seen(it.nodes)
                 return null
@@ -197,7 +197,7 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
             // Providers report a missing file in several ways, only a listing is certain.
             if (gone(parent)) return null
             fun Collection<Node>.found() = any { it.name.equals(leaf, true) }
-            var nodes = list(parent, fresh = VaultFolder.registry(name))
+            var nodes = list(parent, fresh = fresh || VaultFolder.registry(name))
             if (parent == service && nodes.found()) nodes = list(parent, fresh = true)
             seen(nodes)
             if (nodes.found()) throw e
@@ -539,7 +539,10 @@ internal class FolderFiles(private val store: FolderStore, private val drafts: P
         return value(name, store.inspect(name))
     }
 
-    override fun strict(name: String) = FileValue(store.read(name)?.decodeToString(throwOnInvalidSequence = true))
+    override fun strict(name: String): FileValue {
+        val bytes = store.read(name, fresh = true)
+        return if (VaultFolder.previous(name)) FileValue(bytes?.decodeToString(throwOnInvalidSequence = true)) else value(name, bytes)
+    }
 
     override fun fetch(name: String): FileValue {
         if (local(name)) return drafts.fetch(name)

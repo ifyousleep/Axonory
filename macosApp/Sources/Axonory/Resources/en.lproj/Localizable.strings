@@ -430,3 +430,14 @@
 "Operation failed. Check free space and permissions." = "Operation failed. Check free space and permissions.";
 "Operation cancelled." = "Operation cancelled.";
 "Restore interrupted. Check the drive and retry with the same parent folder. Expected location: %@." = "Restore interrupted. Check the drive and retry with the same parent folder. Expected location: %@.";
+"File could not be read. Check access and try again." = "File could not be read. Check access and try again.";
+"Return to the vault to open the affected entry or put the file back, then retry. You can also save an incomplete backup. Registry entries will remain." = "Return to the vault to open the affected entry or put the file back, then retry. You can also save an incomplete backup. Registry entries will remain.";
+"This backup is incomplete. Missing files will stay missing after restoration. Registry entries will remain." = "This backup is incomplete. Missing files will stay missing after restoration. Registry entries will remain.";
+"Incomplete backup · missing files" = "Incomplete backup · missing files";
+"Go back to repair" = "Go back to repair";
+"Save incomplete backup" = "Save incomplete backup";
+"Restore incomplete backup" = "Restore incomplete backup";
+"Note · %@" = "Note · %@";
+"Attachment · %@" = "Attachment · %@";
+"Previous version · %@" = "Previous version · %@";
+"Note in trash · %@" = "Note in trash · %@";

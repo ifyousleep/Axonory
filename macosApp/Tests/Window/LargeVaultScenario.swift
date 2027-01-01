@@ -45,7 +45,7 @@ import VaultCore
     spin { editor.session.store != nil }
     precondition(editor.session.board?.taskCount == 600 && editor.session.reading == nil)
     rest(editor)
-    // Lists that cannot be read leave the window at rest. Otherwise one failed look would lead to the next.
+    // A missing file is reported while the rest of the board stays available.
     editor.navigator.go(.inbox)
     rest(editor)
     precondition(editor.writer.doc == nil)
@@ -54,7 +54,8 @@ import VaultCore
     try disk.moveItem(at: hole, to: spare)
     editor.navigator.look()
     rest(editor)
-    precondition(editor.session.board == nil && editor.session.failure?.path == "Склад/7.md" && editor.session.reading == nil)
+    precondition(
+        editor.session.board?.taskCount == 599 && editor.session.board?.unread.first?.path == "Склад/7.md" && editor.session.reading == nil)
     try disk.moveItem(at: spare, to: hole)
     editor.navigator.look()
     rest(editor)

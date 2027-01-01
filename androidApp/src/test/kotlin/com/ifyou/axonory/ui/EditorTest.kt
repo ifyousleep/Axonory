@@ -255,8 +255,9 @@ class EditorTest {
         val task = editor.session.board!!.openTasks.first().change.expected
         assertTrue(file(task.noteId).delete())
         did { navigator.look() }
-        assertNull(editor.session.board)
-        assertTrue(editor.message.isNotEmpty())
+        val board = checkNotNull(editor.session.board)
+        assertEquals(task.address.path, board.unread.single().path)
+        assertNull(board.note(task.noteId))
     }
 
     @Test fun vaultThatDoesNotOpenLeavesTheCurrentOne() {

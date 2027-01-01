@@ -10,6 +10,7 @@ func requireBackup(_ problem: BackupProblem?) throws {
     case .wrongIdentity: message = localized("This vault ID is in use. Restore an independent copy.")
     case .notEmpty: message = localized("Existing files or drafts would be overwritten. Restore an independent copy.")
     case .inconsistent: message = localized("Resolve the conflicting edit or draft and try again.")
+    case .unreadable: message = localized("File could not be read. Check access and try again.")
     case .missing: message = localized("A registered file is missing.")
     case .limit: message = localized("Backup limit exceeded. Each note, attachment and previous version must fit in 4 MiB.")
     case .unknownVersion: message = localized("Unsupported backup version.")
