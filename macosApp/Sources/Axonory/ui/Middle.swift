@@ -49,9 +49,12 @@ struct Middle: View {
                         // A row inserted at the top keeps the default height, so it must be the real one.
                         .environment(\.defaultMinListRowHeight, low ? 34 : 52)
                         // The same goes for a group title, so every place and every filter gets a list of its own.
+                        // Even the same project in another vault has unrelated rows and cached heights.
                         .id(
-                            [editor.session.place?.route, editor.session.tag, editor.session.backlog.map { ObjectIdentifier($0.settings) }]
-                                as [AnyHashable?]
+                            [
+                                editor.session.vault, editor.session.place?.route, editor.session.tag,
+                                editor.session.backlog.map { ObjectIdentifier($0.settings) },
+                            ] as [AnyHashable?]
                         )
                         .accessibilityLabel("List")
                         .focused(column, equals: .list)

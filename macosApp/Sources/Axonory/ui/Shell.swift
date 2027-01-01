@@ -112,7 +112,8 @@ struct Shell: View {
             }
             for attempt in 0..<5 {
                 column = request.column
-                if column == request.column || editor.session.wanted != nil || attempt == 4 { break }
+                let focused = column == request.column && (request.column != .list || text.listFocused)
+                if focused || editor.session.wanted != nil || attempt == 4 { break }
                 try? await Task.sleep(for: .milliseconds(50))
                 if Task.isCancelled { break }  // a newer request has come
             }
