@@ -65,10 +65,10 @@ class SearchCacheTest {
 
     @Test fun findsSnippetBeyondWarmPrefix() {
         val disk = DeviceFiles()
-        val vault = WorkingVault(disk)
+        val vault = vaultOn(disk)
         assertEquals(Status.OK, vault.initialize(null).status)
         val text = "---\ntype: note\ntitle: Дневник\n---\n" + "строка.\n".repeat(9000) + "На краю маяк 🌊"
-        assertEquals(Status.OK, vault.create("long.md", text).status)
+        assertEquals(Status.OK, vault.seed("long.md", text).status)
         val board = BoardController(vault.store)
         assertTrue(board.show(null, null).confirmed)
         assertTrue(board.indexSearch { _, _ -> true })
@@ -79,10 +79,10 @@ class SearchCacheTest {
 
     @Test fun exactTailPhraseReplacesPartialLeadInGlobalSearch() {
         val disk = DeviceFiles()
-        val vault = WorkingVault(disk)
+        val vault = vaultOn(disk)
         assertEquals(Status.OK, vault.initialize(null).status)
         val text = "polar nearby\n" + "padding\n".repeat(9000) + "A polar star appears"
-        assertEquals(Status.OK, vault.create("sky.md", text).status)
+        assertEquals(Status.OK, vault.seed("sky.md", text).status)
         val board = BoardController(vault.store)
         assertTrue(board.show(null, null).confirmed)
         assertTrue(board.indexSearch { _, _ -> true })
@@ -94,12 +94,12 @@ class SearchCacheTest {
     }
 
     @Test fun exactLeadDoesNotConsumeTheBudgetForPartialLeadsOrChangeRanking() {
-        val vault = WorkingVault(DeviceFiles())
+        val vault = vaultOn(DeviceFiles())
         assertEquals(Status.OK, vault.initialize(null).status)
         val header = "---\ntype: note\ntitle: Sky\n---\n"
-        assertEquals(Status.OK, vault.create("a.md", header + "Polar Star above").status)
+        assertEquals(Status.OK, vault.seed("a.md", header + "Polar Star above").status)
         repeat(26) { i ->
-            assertEquals(Status.OK, vault.create("b$i.md", header + "polar nearby\nA polar star appears").status)
+            assertEquals(Status.OK, vault.seed("b$i.md", header + "polar nearby\nA polar star appears").status)
         }
         val board = BoardController(vault.store)
         assertTrue(board.show(null, null).confirmed)
@@ -134,10 +134,10 @@ class SearchCacheTest {
 
     @Test fun rejectsChangedAndMissingTailsUntilTheIndexCatchesUp() {
         val disk = DeviceFiles()
-        val vault = WorkingVault(disk)
+        val vault = vaultOn(disk)
         assertEquals(Status.OK, vault.initialize(null).status)
         val prefix = "first\n" + "padding ".repeat(8200) + "\n"
-        assertEquals(Status.OK, vault.create("log.md", prefix + "old beacon").status)
+        assertEquals(Status.OK, vault.seed("log.md", prefix + "old beacon").status)
         val board = BoardController(vault.store)
         assertTrue(board.show(null, null).confirmed)
         assertTrue(board.indexSearch { _, _ -> true })
@@ -184,9 +184,9 @@ class SearchCacheTest {
 
     @Test fun persistsAndRecoversAcrossRestartAndIgnoresCorruptCache() {
         val disk = DeviceFiles()
-        val vault = WorkingVault(disk)
+        val vault = vaultOn(disk)
         assertEquals(Status.OK, vault.initialize(null).status)
-        val created = vault.create("Plan.md", "---\ntype: note\ntitle: Весенний план\nproject: Forest\n---\nКупить саженцы кедра\n")
+        val created = vault.seed("Plan.md", "---\ntype: note\ntitle: Весенний план\nproject: Forest\n---\nКупить саженцы кедра\n")
         assertEquals(Status.OK, created.status)
         assertTrue(vault.store.indexBodies())
 
@@ -201,7 +201,7 @@ class SearchCacheTest {
         assertNull(decode(disk.identity, part, disk.digest(old) + "\n" + old))
 
         disk.parts[part] = "broken\nSBS3"
-        val restarted = WorkingVault(disk)
+        val restarted = vaultOn(disk)
         val board = BoardController(restarted.store)
         assertTrue(board.show(null, null).confirmed)
         val partial = board.search(SearchQuery("кедра"))
@@ -211,15 +211,15 @@ class SearchCacheTest {
 
     @Test fun indexesIncrementallySupportsCancellationAndEvictsPurgedNotes() {
         val disk = DeviceFiles()
-        val vault = WorkingVault(disk)
+        val vault = vaultOn(disk)
         assertEquals(Status.OK, vault.initialize(null).status)
         repeat(60) { i ->
             assertEquals(
                 Status.OK,
-                vault.create("n$i.md", "---\ntype: note\ntitle: Запись $i\n---\nСекретное слово-$i\n").status,
+                vault.seed("n$i.md", "---\ntype: note\ntitle: Запись $i\n---\nСекретное слово-$i\n").status,
             )
         }
-        val restarted = WorkingVault(disk)
+        val restarted = vaultOn(disk)
         var calls = 0
         val stopped = restarted.store.indexBodies { _, _ ->
             calls++
@@ -245,10 +245,10 @@ class SearchCacheTest {
 
     @Test fun keystrokesDoNotScanAllFilesAndStaleExternalEditSkipsSnippet() {
         val disk = DeviceFiles()
-        val vault = WorkingVault(disk)
+        val vault = vaultOn(disk)
         assertEquals(Status.OK, vault.initialize(null).status)
-        assertEquals(Status.OK, vault.create("a.md", "---\ntype: note\ntitle: Первая\n---\nРедкий токен альфа\n").status)
-        assertEquals(Status.OK, vault.create("b.md", "---\ntype: note\ntitle: Вторая\n---\nОбычный текст\n").status)
+        assertEquals(Status.OK, vault.seed("a.md", "---\ntype: note\ntitle: Первая\n---\nРедкий токен альфа\n").status)
+        assertEquals(Status.OK, vault.seed("b.md", "---\ntype: note\ntitle: Вторая\n---\nОбычный текст\n").status)
         val board = BoardController(vault.store)
         assertTrue(board.show(null, null).confirmed)
         assertTrue(board.indexSearch { _, _ -> true })
@@ -263,7 +263,7 @@ class SearchCacheTest {
 
         // Modified file on disk invalidates snippet until rescan.
         disk.files["/a.md"] = "совсем другой текст"
-        val restarted = WorkingVault(disk)
+        val restarted = vaultOn(disk)
         val restartedBoard = BoardController(restarted.store)
         restartedBoard.show(null, null)
         // Update index cache scenario: after rescan, new content is indexed and old token disappears.
@@ -274,9 +274,9 @@ class SearchCacheTest {
     @Test fun encodeAndDecodeRoundTripWithUnicodeAndLongBody() {
         val disk = DeviceFiles()
         val longBody = "слово ".repeat(15_000)
-        val vault = WorkingVault(disk)
+        val vault = vaultOn(disk)
         assertEquals(Status.OK, vault.initialize(null).status)
-        assertEquals(Status.OK, vault.create("long.md", "---\ntype: note\ntitle: Длинная\n---\n$longBody\n").status)
+        assertEquals(Status.OK, vault.seed("long.md", "---\ntype: note\ntitle: Длинная\n---\n$longBody\n").status)
         assertTrue(vault.store.indexBodies())
         val board = BoardController(vault.store)
         assertTrue(board.show(null, null).confirmed)
@@ -287,10 +287,10 @@ class SearchCacheTest {
 
     @Test fun handlesCrossFieldPartialMatchAndCompactionAfterManyUpdates() {
         val disk = DeviceFiles()
-        val vault = WorkingVault(disk)
+        val vault = vaultOn(disk)
         assertEquals(Status.OK, vault.initialize(null).status)
-        assertEquals(Status.OK, vault.create("p.md", "---\ntype: project\nproject: Сад\n---\n# Сад\n").status)
-        assertEquals(Status.OK, vault.create("t.md", "---\ntype: note\ntitle: Полив\nproject: Сад\n---\nКупить шланг\n").status)
+        assertEquals(Status.OK, vault.seed("p.md", "---\ntype: project\nproject: Сад\n---\n# Сад\n").status)
+        assertEquals(Status.OK, vault.seed("t.md", "---\ntype: note\ntitle: Полив\nproject: Сад\n---\nКупить шланг\n").status)
         val board = BoardController(vault.store)
         assertTrue(board.show(null, null).confirmed)
         assertTrue(board.indexSearch { _, _ -> true })
@@ -311,16 +311,16 @@ class SearchCacheTest {
 
     @Test fun fetchesSnippetsFromDiskUsesLruAndIntersectsSmallestPostingFirst() {
         val disk = DeviceFiles()
-        val vault = WorkingVault(disk)
+        val vault = vaultOn(disk)
         assertEquals(Status.OK, vault.initialize(null).status)
         repeat(5) { i ->
-            assertEquals(Status.OK, vault.create("common-$i.md", "---\ntype: note\n---\nобщий термин текст\n").status)
+            assertEquals(Status.OK, vault.seed("common-$i.md", "---\ntype: note\n---\nобщий термин текст\n").status)
         }
-        assertEquals(Status.OK, vault.create("target.md", "---\ntype: note\ntitle: Цель\n---\nпервая строка\nобщий редкийтокен\n").status)
+        assertEquals(Status.OK, vault.seed("target.md", "---\ntype: note\ntitle: Цель\n---\nпервая строка\nобщий редкийтокен\n").status)
         assertTrue(vault.store.indexBodies())
 
         // Restart so bodyLru is cold while search.cache is warm: exercises snippets() disk fetch & getBody() LRU hit.
-        val restarted = WorkingVault(disk)
+        val restarted = vaultOn(disk)
         val board = BoardController(restarted.store)
         assertTrue(board.show(null, null).confirmed)
         val first = board.search(SearchQuery("общий редкийтокен"))
@@ -342,7 +342,7 @@ class SearchCacheTest {
         coldDisk.files.putAll(disk.files)
         coldDisk.cache = disk.cache
         coldDisk.parts.putAll(disk.parts)
-        val coldVault = WorkingVault(coldDisk)
+        val coldVault = vaultOn(coldDisk)
         assertTrue(coldVault.store.matchBodies(listOf("общий"), emptyMap()).matchedIds.isNotEmpty())
         assertTrue(coldVault.store.bodySnippets(listOf(first.hits.single().version.noteId), listOf("общий"), "").isEmpty())
         // Also cover reversed smallest-posting intersection (second term has fewer matches than first).
@@ -355,11 +355,11 @@ class SearchCacheTest {
 
     @Test fun matchesMultiLinePunctuatedBodyQueriesAndPurgesIndexedTokens() {
         val disk = DeviceFiles()
-        val vault = WorkingVault(disk)
+        val vault = vaultOn(disk)
         assertEquals(Status.OK, vault.initialize(null).status)
         assertEquals(
             Status.OK,
-            vault.create(
+            vault.seed(
                 "report.md",
                 "---\ntype: note\ntitle: Отчёт\n---\nКраткая сводка\nДата 2026-04-01 секретныйтокен слово-42 чай и кофе\n",
             ).status,
@@ -383,16 +383,16 @@ class SearchCacheTest {
 
     @Test fun editingOneNoteAfterRestartPreservesPersistedSearchCache() {
         val disk = DeviceFiles()
-        val vault = WorkingVault(disk)
+        val vault = vaultOn(disk)
         assertEquals(Status.OK, vault.initialize(null).status)
-        assertEquals(Status.OK, vault.create("keep.md", "---\ntype: note\ntitle: Первая\n---\nПервая строка\nУникальныйякорь\n").status)
-        assertEquals(Status.OK, vault.create("edit.md", "---\ntype: note\ntitle: Вторая\n---\nВторая строка\nСтарыймаркер\n").status)
+        assertEquals(Status.OK, vault.seed("keep.md", "---\ntype: note\ntitle: Первая\n---\nПервая строка\nУникальныйякорь\n").status)
+        assertEquals(Status.OK, vault.seed("edit.md", "---\ntype: note\ntitle: Вторая\n---\nВторая строка\nСтарыймаркер\n").status)
         val firstBoard = BoardController(vault.store)
         assertTrue(firstBoard.show(null, null).confirmed)
         assertTrue(firstBoard.indexSearch { _, _ -> true })
 
         // Warm restart: notes.cache is populated, SearchCache.recalled starts false.
-        val restarted = WorkingVault(disk)
+        val restarted = vaultOn(disk)
         val board = BoardController(restarted.store)
         assertTrue(board.show(null, null).confirmed)
         val doc = restarted.read("edit.md").document!!
@@ -401,7 +401,7 @@ class SearchCacheTest {
 
         // Persisted cache must still contain keep.md's token after another restart.
         assertTrue(disk.searchCache.contains("уникальныйякорь"))
-        val reopened = WorkingVault(disk)
+        val reopened = vaultOn(disk)
         val reopenedBoard = BoardController(reopened.store)
         assertTrue(reopenedBoard.show(null, null).confirmed)
         assertEquals(listOf("keep.md"), reopenedBoard.search(SearchQuery("уникальныйякорь")).hits.map { it.path })
@@ -501,11 +501,11 @@ class SearchCacheTest {
 
     @Test fun singleCharacterWordsNarrowBodyMatches() {
         val disk = DeviceFiles()
-        val vault = WorkingVault(disk)
+        val vault = vaultOn(disk)
         assertEquals(Status.OK, vault.initialize(null).status)
-        assertEquals(Status.OK, vault.create("one.md", "---\ntype: note\ntitle: Первая\n---\nСводка\nверсия 1\n").status)
-        assertEquals(Status.OK, vault.create("two.md", "---\ntype: note\ntitle: Вторая\n---\nСводка\nверсия 2\n").status)
-        assertEquals(Status.OK, vault.create("letter.md", "---\ntype: note\ntitle: Третья\n---\nСводка\nверсия Б\n").status)
+        assertEquals(Status.OK, vault.seed("one.md", "---\ntype: note\ntitle: Первая\n---\nСводка\nверсия 1\n").status)
+        assertEquals(Status.OK, vault.seed("two.md", "---\ntype: note\ntitle: Вторая\n---\nСводка\nверсия 2\n").status)
+        assertEquals(Status.OK, vault.seed("letter.md", "---\ntype: note\ntitle: Третья\n---\nСводка\nверсия Б\n").status)
         assertTrue(vault.store.indexBodies())
         val board = BoardController(vault.store)
         assertTrue(board.show(null, null).confirmed)

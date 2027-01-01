@@ -16,8 +16,8 @@ import VaultCore
     editor.notes.edit("бета и новая правка", session: session)
     rest(editor)
     precondition(editor.inbox.thought.isEmpty && !editor.inbox.composing && editor.inbox.refusal == nil)
-    let written = try Data(contentsOf: stored("[[Тропа]]", first))
-    precondition(written == Data((header + thought).utf8))
+    let written = try String(contentsOf: stored("[[Тропа]]", first), encoding: .utf8)
+    precondition(undated(written).utf8.elementsEqual((header + thought).utf8) && written.contains("\ncreated: '"))
     precondition(editor.notes.opened == session && editor.writer.draft == "бета и новая правка" && editor.writer.keeping == .written)
     precondition(editor.session.files.contains { $0.name.hasPrefix("Inbox-") } && editor.session.board?.inbox.count == 1)
     editor.notes.save()
@@ -117,7 +117,7 @@ import VaultCore
     precondition(rows() == queue)
     let former = editor.session.board!.note(id: queue[0])!.path
     let own = app.appendingPathComponent("Working/\(first)/\(queue[0]).md")
-    let bytes = try Data(contentsOf: own)
+    let bytes = undated(try String(contentsOf: own, encoding: .utf8))
     editor.inbox.reviews[queue[0]] = Review(project: Exact("Огород"), title: "Первая задача ", priority: .high)
     editor.inbox.reviews[queue[1]] = Review(kind: .note, project: Exact("Огород"), title: "Заметка", priority: .low)
     editor.inbox.triage(queue[0])
@@ -130,15 +130,15 @@ import VaultCore
     precondition(task.type == "task" && task.title == "Первая задача" && task.priority == .high && task.project == "Огород")
     precondition(task.path == "Огород — Первая задача.md" && task.version.noteId == queue[0])
 
-    // The filing is taken back: the same bytes and name, the same fields, and the next entry keeps its own.
+    // The filing is taken back: the same text and name, the same fields, and the next entry keeps its own.
     precondition(editor.inbox.canUndo)
     editor.inbox.undo()
     rest(editor)
     precondition(rows() == queue && editor.session.place?.pick == .card(queue[0]) && editor.session.wanted == .detail)
     let back = editor.session.board!.note(id: queue[0])!
     precondition(back.path == former && back.type == "note" && back.title == nil && back.project == nil && back.priority == nil)
-    let restored = try Data(contentsOf: own)
-    precondition(restored == bytes)
+    let restored = undated(try String(contentsOf: own, encoding: .utf8))
+    precondition(restored.utf8.elementsEqual(bytes.utf8))
     precondition(editor.inbox.review(queue[0]).title == "Первая задача " && editor.inbox.review(queue[0]).priority == .high)
     precondition(editor.inbox.review(queue[1]).title == "Заметка" && !editor.inbox.canUndo && editor.session.moved == nil)
     editor.inbox.triage(queue[0])

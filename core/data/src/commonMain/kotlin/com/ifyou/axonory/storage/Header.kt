@@ -15,7 +15,7 @@ internal class Header(
     fun dateSource(source: String) = dates.mapValues { source.substring(it.value) }
 
     fun canStamp(key: String) = if (key in values) {
-        key == "updated" && key in ranges && documentDate(values[key]) is DocumentDate.Moment
+        key == "updated" && key in ranges && momentOf(values[key]) != null
     } else {
         values.keys.none { it.equals(key, ignoreCase = true) }
     }

@@ -55,6 +55,8 @@
 "Edit Markdown File" = "Править файл Markdown";
 "Back to Description" = "Вернуться к описанию";
 "Show in Files" = "Показать в файлах";
+"Created: %@" = "Создано: %@";
+"Updated: %@" = "Изменено: %@";
 "Show Source" = "Показать исходник";
 "Back to Link" = "Назад к ссылке";
 "Back to the text with the link" = "Назад к тексту со ссылкой";

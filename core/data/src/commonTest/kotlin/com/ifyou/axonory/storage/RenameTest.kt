@@ -43,8 +43,8 @@ class RenameTest {
     }
 
     private class Home(visible: Boolean) {
-        val disk = WorkingTest.Disk(visible).also { assertEquals(Status.OK, WorkingVault(it).initialize(Forest).status) }
-        val vault = WorkingVault(disk)
+        val disk = WorkingTest.Disk(visible).also { assertEquals(Status.OK, vaultOn(it).initialize(Forest).status) }
+        val vault = vaultOn(disk)
         val ws = Workspace(vault.store).also { assertEquals(Status.OK, it.rebuild()) }
         val index get() = ws.index!!
         fun version(path: String): Version = index.query().single { it.path == path }.version
@@ -53,7 +53,7 @@ class RenameTest {
 
         /** The texts by their paths, as a new start finds them. */
         fun texts(): Map<String, String> {
-            val fresh = Workspace(WorkingVault(disk).store).also { assertEquals(Status.OK, it.rebuild()) }
+            val fresh = Workspace(vaultOn(disk).store).also { assertEquals(Status.OK, it.rebuild()) }
             return fresh.index!!.query().associate {
                 it.path to
                     disk.files.getValue(if (disk.visible) "/${it.path}" else "${it.version.noteId}.md")
@@ -108,7 +108,7 @@ class RenameTest {
         assertEquals(untouched, version("Сад/Лук.md"))
         assertEquals(ways, ways())
         // The index that followed the writes and the one from the files alone are the same.
-        val reopened = Workspace(WorkingVault(disk).store).also { assertEquals(Status.OK, it.rebuild()) }.index!!
+        val reopened = Workspace(vaultOn(disk).store).also { assertEquals(Status.OK, it.rebuild()) }.index!!
         assertTrue(reopened.same(index))
         assertEquals(ways, ways(reopened))
         assertEquals(Property.Scalar("3"), reopened.get(before.noteId)!!.property("оценка"))
@@ -144,7 +144,7 @@ class RenameTest {
     @Test fun aNewTwinDoesNotTakeLinksOfOthers() = each {
         val ways = ways()
         // Two notes called Журнал: the links to the first one now need its whole path.
-        vault.create("Ссылка.md", "[[Журнал]] [[журнал.md]] [[/Журнал]] [ж](Журнал.md)")
+        vault.seed("Ссылка.md", "[[Журнал]] [[журнал.md]] [[/Журнал]] [ж](Журнал.md)")
         ws.rebuild()
         val done = ws.execute(plan("Сад/Лук.md", "Сад/Журнал.md"))
         assertEquals(Status.OK, done.status)
@@ -203,11 +203,11 @@ class RenameTest {
             assertEquals(before, disk.files.filterKeys { it.endsWith(".md") })
         }
         // A link that nobody has seen in the plan.
-        refused(plan(from, to)) { assertEquals(Status.OK, vault.create("Новая.md", "[[Полив]]").status) }
+        refused(plan(from, to)) { assertEquals(Status.OK, vault.seed("Новая.md", "[[Полив]]").status) }
         refused(plan(from, to)) { assertTrue(vault.read("Лес/План.md").document!!.let { it.save(it.body + "!") }.success) }
         refused(plan(from, to), reason = Reason.HAS_DRAFT) { assertTrue(vault.read("Журнал.md").document!!.checkpoint("черновик")) }
         assertTrue(vault.read("Журнал.md").document!!.discard().success)
-        refused(plan(from, to), reason = Reason.PATH_TAKEN) { vault.create(to, "") }
+        refused(plan(from, to), reason = Reason.PATH_TAKEN) { vault.seed(to, "") }
         // A plan by somebody else must keep the links, too.
         val good = plan(from, "Лес/Вода.md")
         refused(good.copy(links = good.links.drop(1))) {}
@@ -224,7 +224,7 @@ class RenameTest {
             val done = ws.execute(plan(old, new))
             assertNotEquals(before, ways())
             // Somebody has relied on the new name since, and taking it back would break the link.
-            val later = vault.create("Позже.md", "[[${new.dropLast(3)}]]").document!!.version!!
+            val later = vault.seed("Позже.md", "[[${new.dropLast(3)}]]").document!!.version!!
             assertEquals(Status.CONFLICT, ws.execute(done.undo!!).status)
             vault.delete(later)
             val undone = ws.execute(done.undo!!)
@@ -241,7 +241,7 @@ class RenameTest {
     /** A file that was added past the app is not in the registry, and its link looks like any broken one. */
     @Test fun linksToUnknownFilesAreNamedAndStay() = each {
         val text = "![фото](фото.jpg) [нет](Нет.md) [[Нет]] [[./Нет]] [корень](/нет.png) [[Сад/Нет]] [вне](../../x) f[0](x)"
-        vault.create("Лес/Дневник.md", text)
+        vault.seed("Лес/Дневник.md", text)
         ws.rebuild()
         fun strays(to: String) = ws.plan(version("Лес/Дневник.md"), to).strays.map { it.target }
         assertEquals(emptyList(), strays("Лес/Журнал.md"))
@@ -276,7 +276,7 @@ class RenameTest {
         val torn = object : WorkingFiles by folder.disk {
             override fun fetch(name: String) = if (name == "/Сад/Лук.md") error("denied") else folder.disk.fetch(name)
         }
-        val ws = Workspace(WorkingVault(torn).store).also { it.rebuild() }
+        val ws = Workspace(vaultOn(torn).store).also { it.rebuild() }
         val note = ws.index!!.query().single { it.path == from }.version
         val refused = ws.plan(note, to)
         assertEquals(Status.FAILED to Reason.FILE_UNREADABLE, refused.status to refused.problem?.reason)
@@ -297,7 +297,7 @@ class RenameTest {
             "- пункт\r\n    - [[$name|вложенный]]\r\n\r\n          [[Полив]]\r\n\r\n> [п]($path)\r\n>\r\n>     [[Полив]]\r\n\r\n" +
             "```\n<!-- [[Полив]]\n```\n[[$name|после кода]] `<!--` [[$name]]\r\n<!-- [[Полив]]\n\n[п](Полив.md) [[Полив]]"
         val body = body("Полив", "Полив.md")
-        assertEquals(Status.OK, vault.create("Лес/Буквы.md", body).status)
+        assertEquals(Status.OK, vault.seed("Лес/Буквы.md", body).status)
         ws.rebuild()
         val ways = ways()
         val note = version("Лес/Буквы.md")
@@ -331,7 +331,7 @@ class RenameTest {
         val name = if (disk.visible) "/$picture" else disk.files.keys.single { it.endsWith(".bin") }
         val data = disk.files.getValue(name)
         for (files in listOf(Listed(disk), disk, ScaleTest.Stamped(disk))) {
-            val vault = WorkingVault(files)
+            val vault = vaultOn(files)
             val ws = Workspace(vault.store)
             fun link() = ws.index!!.query().single { it.path == from }.let { note ->
                 val links = LinkIndex(ws.index!!, vault.store.attachments()!!)
@@ -359,15 +359,15 @@ class RenameTest {
     }
 
     @Test fun backlinksComeFromTheFilesAlone() {
-        val disk = ScaleTest.Stamped(WorkingTest.Disk(visible = true).also { WorkingVault(it).initialize(Forest) })
+        val disk = ScaleTest.Stamped(WorkingTest.Disk(visible = true).also { vaultOn(it).initialize(Forest) })
         fun backlinks(ws: Workspace, store: WorkingVault): Map<String, List<String>> {
             assertEquals(Status.OK, ws.refresh())
             val links = LinkIndex(ws.index!!, store.store.attachments()!!)
             return (ws.index!!.query().map { it.version.noteId to it.path } + store.store.attachments()!!.map { it.id to it.path })
                 .associate { (id, path) -> path to links.backlinks(id).map { it.path } }
         }
-        fun restarted() = WorkingVault(disk).let { backlinks(Workspace(it.store).also { ws -> ws.rebuild() }, it) }
-        val vault = WorkingVault(disk)
+        fun restarted() = vaultOn(disk).let { backlinks(Workspace(it.store).also { ws -> ws.rebuild() }, it) }
+        val vault = vaultOn(disk)
         val ws = Workspace(vault.store).also { it.rebuild() }
         val first = backlinks(ws, vault)
         assertEquals(listOf("Журнал.md", "Лес/План.md", "Сад/План.md"), first[from])

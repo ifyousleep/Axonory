@@ -1,3 +1,12 @@
+public final class com/ifyou/axonory/knowledge/DatePrecision : java/lang/Enum {
+	public static final field DAY Lcom/ifyou/axonory/knowledge/DatePrecision;
+	public static final field LOCAL Lcom/ifyou/axonory/knowledge/DatePrecision;
+	public static final field MOMENT Lcom/ifyou/axonory/knowledge/DatePrecision;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/ifyou/axonory/knowledge/DatePrecision;
+	public static fun values ()[Lcom/ifyou/axonory/knowledge/DatePrecision;
+}
+
 public final class com/ifyou/axonory/knowledge/FileNames {
 	public static final field INSTANCE Lcom/ifyou/axonory/knowledge/FileNames;
 	public final fun readable (Ljava/lang/String;)Ljava/lang/String;
@@ -55,6 +64,7 @@ public final class com/ifyou/axonory/knowledge/KnowledgeNote {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAssignable ()Z
 	public final fun getBare ()Z
+	public final fun getCreated ()Lcom/ifyou/axonory/knowledge/NoteDate;
 	public final fun getHeading ()Ljava/lang/String;
 	public final fun getInboxPreview ()Ljava/lang/String;
 	public final fun getInvalidHeader ()Z
@@ -74,6 +84,7 @@ public final class com/ifyou/axonory/knowledge/KnowledgeNote {
 	public final fun getTaskSnapshot ()Lcom/ifyou/axonory/knowledge/TaskSnapshot;
 	public final fun getTitle ()Ljava/lang/String;
 	public final fun getType ()Ljava/lang/String;
+	public final fun getUpdated ()Lcom/ifyou/axonory/knowledge/NoteDate;
 	public final fun getVersion ()Lcom/ifyou/axonory/vault/Version;
 	public fun hashCode ()I
 	public final fun isCard ()Z
@@ -113,6 +124,23 @@ public final class com/ifyou/axonory/knowledge/LinkResult {
 
 public final class com/ifyou/axonory/knowledge/LinksKt {
 	public static final fun decodedTarget (Ljava/lang/String;)Ljava/lang/String;
+}
+
+public final class com/ifyou/axonory/knowledge/NoteDate {
+	public fun <init> (JLcom/ifyou/axonory/knowledge/DatePrecision;)V
+	public final fun component1 ()J
+	public final fun component2 ()Lcom/ifyou/axonory/knowledge/DatePrecision;
+	public final fun copy (JLcom/ifyou/axonory/knowledge/DatePrecision;)Lcom/ifyou/axonory/knowledge/NoteDate;
+	public static synthetic fun copy$default (Lcom/ifyou/axonory/knowledge/NoteDate;JLcom/ifyou/axonory/knowledge/DatePrecision;ILjava/lang/Object;)Lcom/ifyou/axonory/knowledge/NoteDate;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMillis ()J
+	public final fun getPrecision ()Lcom/ifyou/axonory/knowledge/DatePrecision;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/ifyou/axonory/knowledge/NoteDateKt {
+	public static final fun noteDate (Lcom/ifyou/axonory/knowledge/Property;)Lcom/ifyou/axonory/knowledge/NoteDate;
 }
 
 public final class com/ifyou/axonory/knowledge/NoteKind : java/lang/Enum {

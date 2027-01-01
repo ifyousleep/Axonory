@@ -1,8 +1,52 @@
 # ADR 0008 — Markdown dates and recoverable saves
 
-Proposed for the first release on 2027-01-01. The audit refers to main at
-`254abe1`. This document and [ADR 0005 §4](0005-knowledge-contracts.md)
-describe the target contract. No production behavior changes in this PR.
+Accepted for the first release on 2027-01-01 and implemented in both apps.
+This document and [ADR 0005 §4](0005-knowledge-contracts.md) describe the
+contract. The design was written against main at `254abe1`, before the code.
+Where the implementation is simpler, [As implemented](#as-implemented) says so
+and has the last word.
+
+## As implemented
+
+- **The draft is the prepared record.** A save writes one `AXC1` draft that
+  holds the base, the submitted input and the finished result with its
+  revision, and then publishes that result. This takes no more writes than a
+  save without dates. A refused draft stops the save before the file.
+- **Commands and creations have no prepared record of their own.** They have no
+  typed text that could be lost. The intent of the ledger already names the
+  revision and the hash of their result, and settlement finishes it or takes it
+  back. A command repeated by the user is a new edit with a new time. Capture
+  keeps its stable ID and its unsent thought until the creation is confirmed.
+  There are therefore no rowless preparations for a snapshot to wait for.
+- **No phase and no intent in the codec.** A record with a result is prepared,
+  one without is an editing checkpoint. Saving is the only intent that a record
+  can have. Creating, editing and preserving are different functions.
+- **Plain files carry no dates.** The demo and a folder opened without a vault
+  keep editing checkpoints bound to source and path. Their saved text follows
+  from the input alone.
+- **Typing on in a source during a save.** Such a text still has the former
+  date. It is known by when it was typed, never by the date in it:
+  `EditorWrites` is told whether a text comes from during the write, and
+  `Document.rebase` gives only that text the date of the save. When the result
+  arrives, the window puts the date on the screen, also under letters that were
+  typed meanwhile. From then on every date in the text is what the user wants,
+  and a former one typed by hand is kept. If a save reaches the file but is not
+  confirmed, the session itself knows that the editor still shows the former
+  date, until a save is confirmed.
+- **A draft of another revision is never published by a save.** Equal bytes are
+  no proof, neither on opening nor on saving. The save answers with a conflict
+  and keeps the draft, and the user chooses. The only exception is the
+  completion of the same prepared save, known by its operation.
+- **Limits.** A text that grows over 4 MiB with its dates is refused as too
+  long and stays a draft. A file over 4 MiB cannot be edited.
+- **Undo of triage** repeats the filing in a fixed order of properties and
+  requires the same bytes.
+- **Display.** `KnowledgeNote.created` and `updated` are derived from the
+  properties. Android shows them at the end of the menu of a note and a task
+  card. macOS shows them in the same menu of a card and in the properties of a
+  note. A moment is shown in the local zone, a day and a local time as they were
+  written. Values that are missing or not understood are left out there and stay
+  readable in the source. Lists, sorting and forms have not changed.
 
 ## What a date means
 
@@ -115,22 +159,23 @@ leaves it open with creation at 09:00 and update at 11:02.
 
 ## One durable record for editing and prepared saves
 
-Today `Recovery.decode` recognizes a completed write by rendering the draft,
-`WorkingDocument.advance` renders its unconfirmed input again and
-`Backup.belongs` hashes that rendering. After automatic dating these can
-all disagree with the bytes already on disk. Store the result itself.
+Before the dates a completed write was recognized by rendering the draft
+again. With automatic dates a new rendering can disagree with the bytes
+already on disk. Store the result itself.
 
 Use one current, versioned UTF-8 record for a document. An editing checkpoint
 and a prepared save share the same codec. The following is its logical layout.
 
 | Field | Invariant |
 | --- | --- |
-| Format, phase, intent | One magic/version. Phase is editing or prepared. Intent is explicit. |
+| Format | One magic/version, `AXC1`. A record with a prepared result is a save, one without is an editing checkpoint. |
 | Binding | Managed document ID and path, expected revision UUID (absent for create). For plain source files use source identity and path instead. The owning private namespace supplies vault scope. Check it on every access. |
 | Input | Exact original Markdown bytes (absent for create), editor mode (body, source, or no editor for commands), exact submitted editor buffer when present. Empty and absent differ. |
 | Prepared result | Only in prepared phase. Operation UUID allocated once and exact final Markdown bytes including BOM, delimiters, quoting and line endings. Use this UUID as the managed target revision. |
 
-Use fixed field order, explicit presence and decimal UTF-8 byte lengths in
+The header is `AXC1 <managed or plain> <BODY or SOURCE>` and seven byte counts,
+`-` for an absent field: ID or source, path, revision, base, input, operation,
+result. Use fixed field order, explicit presence and decimal UTF-8 byte lengths in
 a bounded ASCII header followed by raw UTF-8 slices. End with a fixed-width
 SHA-256 checksum over the header and slices to detect accidental corruption
 of a pending result even before its digest reaches the ledger. Verify on
@@ -146,9 +191,8 @@ Editing checkpoints contain no generated time. The submitted buffer uses
 the existing document adapter's editable text, including any restored task
 heading, in its actual mode. Never put final Markdown in the body buffer.
 Keep the unsent thought as a separate domain draft until capture. Its stable
-ID connects it to a prepared creation. Use the same prepared layout for
-commands and creation, with absent editor input. Preserve the thought until
-creation is confirmed.
+ID connects it to its creation. Preserve the thought until the creation is
+confirmed.
 
 ### Writer, retry and recovery
 
@@ -203,9 +247,9 @@ Android and macOS. No UI thread performs storage work.
 
 Keep the [ADR 0006](0006-vault-backup.md) AXB1 envelope, manifest, limits,
 checksums, referenced previous slot, trash and optional private drafts.
-Change the draft payload and its membership check together. This proposal
+Change the draft payload and its membership check together. This decision
 replaces the pre-release document draft rules in ADR 0006 §§2 and 5 and
-the corresponding [audit entry](../PRERELEASE_AUDIT.md) when implemented.
+the corresponding [audit entry](../PRERELEASE_AUDIT.md).
 
 - `VaultSnapshot` checkpoints the editor, settles the ledger and checks
   stability across both passes. Pending commands and rowless creations
@@ -273,7 +317,5 @@ leave unknown creation unknown.
 | ArchiveInteropTest, BackupContract and Mac window tests | Round-trip both directions, ORIGINAL and FORK, drafts included and excluded. Cover editing, prepared before and after commit, external conflict, trash, previous slot, pending creation and unsent thought. Reject swapped IDs, wrong hashes, truncated records and stale revisions. Verify private source import and untouched Obsidian fixtures. |
 | Future sync comparison | Skewed clocks, date-only divergence, repeated pull, competing heads and explicit merge. No echo revision or automatic winner. |
 
-Start with the pure policy and record codec. Integrate the guarded write,
-recovery, both Writers and archive validation together before enabling any
-automatic dates. Date UI, general sorting, bulk migration and sync transport
-are outside this proposal.
+Sorting by these dates, bulk migration and sync transport are outside this
+decision.

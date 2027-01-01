@@ -42,7 +42,7 @@ class DemoFileTest {
         val source = "---\nkey: old\n---\nТекст"
         path.writeText(source)
         val file = DemoFile(path)
-        file.persist(file.open().note.checkpoint("Правка"))
+        file.persist(file.open().note.checkpoint(file.id, "Правка"))
         assertEquals(source, path.readText())
         path.delete()
         val restored = DemoFile(path).open()
@@ -57,7 +57,7 @@ class DemoFileTest {
     @Test fun invalidOriginalStillAllowsRecovery() {
         val path = folder.newFile("example.md")
         val file = DemoFile(path)
-        file.persist(Note("Исходник").checkpoint("Правка"))
+        file.persist(Note("Исходник").checkpoint(file.id, "Правка"))
         path.writeBytes(byteArrayOf(-1))
         val session = file.open()
         assertTrue(session.conflict)
@@ -74,7 +74,7 @@ class DemoFileTest {
         assertTrue(file.open().damagedDraft)
         val backup = folder.root.listFiles()!!.single { it.extension == "invalid" }
         assertArrayEquals(byteArrayOf(-1), backup.readBytes())
-        file.persist(Note("Old").checkpoint("Saved"))
+        file.persist(Note("Old").checkpoint(file.id, "Saved"))
         assertFalse(file.open().recovered)
         assertFalse(file.checkpoint.exists())
         path.writeText("External")

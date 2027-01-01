@@ -13,7 +13,9 @@ import VaultCore
     editor.navigator.go(.project(garden))
     rest(editor)
     water = find("Дом/Полить.md").version.noteId
-    func bytes() throws -> String { String(decoding: try Data(contentsOf: index.appendingPathComponent(water + ".md")), as: UTF8.self) }
+    func bytes() throws -> String {
+        undated(String(decoding: try Data(contentsOf: index.appendingPathComponent(water + ".md")), as: UTF8.self))
+    }
     editor.navigator.go(.project(garden), .card(water))
     rest(editor)
     // The title stands above the text. The indent of the first line stays, it may be the depth of a list.
@@ -138,7 +140,7 @@ import VaultCore
     // The whole file is one command away, and the way back hides the title again.
     editor.notes.toggleSource()
     rest(editor)
-    precondition(editor.writer.draft == expected.replacingOccurrences(of: "\r\n", with: "\n") && editor.projects.card == water)
+    precondition(undated(editor.writer.draft) == expected.replacingOccurrences(of: "\r\n", with: "\n") && editor.projects.card == water)
     precondition(expected.contains("\r\n") && (try! bytes()).utf8.elementsEqual(expected.utf8))
     editor.notes.toggleSource()
     rest(editor)

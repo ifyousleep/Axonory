@@ -55,6 +55,8 @@
 "Edit Markdown File" = "Edit Markdown File";
 "Back to Description" = "Back to Description";
 "Show in Files" = "Show in Files";
+"Created: %@" = "Created: %@";
+"Updated: %@" = "Updated: %@";
 "Show Source" = "Show Source";
 "Back to Link" = "Back to Link";
 "Back to the text with the link" = "Back to the text with the link";

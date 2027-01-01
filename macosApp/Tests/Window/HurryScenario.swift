@@ -332,6 +332,57 @@ import VaultCore
         expect(body("Plan").contains("first second") && editor.writer.clean, "The letters after a save wait for a third one")
     }
 
+    try part("A source typed on during a save") {
+        open("Plan")
+        editor.notes.toggleSource()
+        settle()
+        spin { PlainText.note?.string == editor.writer.draft && PlainText.note?.isEditable == true }
+        let former = "updated: '2020-01-01T00:00:00Z'"
+        @MainActor func date() {
+            let text = field().string as NSString
+            field().insertText(former, replacementRange: text.range(of: "updated: .*", options: .regularExpression))
+            field().setSelectedRange(NSRange(location: field().string.utf16.count, length: 0))
+        }
+        date()
+        editor.notes.save()
+        settle()
+        expect(body("Plan").contains(former), "The date of the user is not saved")
+
+        key(" one")
+        editor.notes.save()
+        precondition(editor.writer.saving)
+        key(" two")
+        // The save comes back in the middle of an unfinished input.
+        field().setMarkedText("zhong", selectedRange: NSRange(location: 5, length: 0), replacementRange: anywhere)
+        settle()
+        field().unmarkText()
+        settle()
+        expect(!body("Plan").contains(former) && body("Plan").hasSuffix(" one"), "The save has no date: \(body("Plan"))")
+        expect(editor.writer.draft == body("Plan") + " twozhong", "The text: \(editor.writer.draft)")
+        expect(field().string == editor.writer.draft, "The view and the text differ")
+        expect(field().selectedRange().location == field().string.utf16.count, "The cursor")
+
+        // The same with nothing else typed on.
+        key(" three")
+        editor.notes.save()
+        precondition(editor.writer.saving)
+        field().setMarkedText("wen", selectedRange: NSRange(location: 3, length: 0), replacementRange: anywhere)
+        settle()
+        field().unmarkText()
+        settle()
+        expect(editor.writer.draft == body("Plan") + "wen", "The unfinished input: \(editor.writer.draft)")
+        expect(field().string == editor.writer.draft, "The view and the unfinished input differ")
+
+        // The new date is on the screen, so the former one is an edit.
+        date()
+        let mine = editor.writer.draft
+        editor.notes.save()
+        settle()
+        expect(body("Plan") == mine && editor.writer.draft == mine, "The date of the user is replaced: \(body("Plan"))")
+        editor.notes.toggleSource()
+        settle()
+    }
+
     try part("Signs") {
         open("Plan")
         // A letter that joins the one before it, a sign of several scalars and an unfinished input.
@@ -462,6 +513,25 @@ import VaultCore
         go(.notes(Exact("Roof")), .card(costs.version.noteId))
         expect(editor.writer.draft == old + "tail", "The letters are lost: \(editor.writer.draft.debugDescription)")
         expect(!said.isEmpty, "Nobody is told where the letters are")
+        editor.notes.discard()
+        settle()
+
+        // The note that is left is saved on the way, and its header gets a date.
+        editor.notes.toggleSource()
+        settle()
+        spin { PlainText.note?.string == editor.writer.draft && PlainText.note?.isEditable == true }
+        field().setSelectedRange(NSRange(location: field().string.utf16.count, length: 0))
+        key(" saved")
+        settle()
+        editor.navigator.go(.notes(Exact("Roof")), .card(plan.version.noteId))
+        precondition(editor.busy)
+        key(" tail")
+        settle()
+        spin { editor.writer.doc?.version?.noteId == plan.version.noteId }
+        settle()
+        expect(body("Costs").hasSuffix(" saved") && body("Costs").contains("updated: "), "The note that was left is not saved")
+        go(.notes(Exact("Roof")), .card(costs.version.noteId))
+        expect(editor.writer.draft.hasSuffix(" saved tail"), "The letters are lost: \(editor.writer.draft.debugDescription)")
         editor.notes.discard()
         settle()
     }

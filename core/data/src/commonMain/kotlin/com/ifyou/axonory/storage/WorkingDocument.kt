@@ -8,32 +8,76 @@ import com.ifyou.axonory.notes.VaultResult
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.vault.Version
 import kotlin.concurrent.Volatile
+import kotlin.time.Instant
 
 /** A note of a working vault, tied to the revision it was read from. */
-internal class WorkingDocument(
-    binding: Binding,
-    note: Note,
+internal class WorkingDocument private constructor(
+    @Volatile private var state: State,
     override val initial: String,
     override val notice: OpenNotice?,
-    conflict: Boolean,
-    missing: Boolean = false,
 ) : Document {
-    /** The window reads the document while the worker changes it, so what belongs together is replaced at once. */
-    private data class State(val binding: Binding, val note: Note, val conflict: Boolean, val missing: Boolean) {
-        // During a conflict the draft may hold the only copy of the registered text, so never drop it.
-        fun payload(value: String) = if (value == note.body && (!conflict || binding.data == null)) null else note.checkpoint(value)
+    /** A note as it is in its file, with no unsaved text. */
+    constructor(
+        revisions: Revisions,
+        version: Version,
+        note: Note,
+        notice: OpenNotice? = null,
+        conflict: Boolean = false,
+        missing: Boolean = false,
+    ) : this(State(Binding(revisions, version, null), note, version.revision, conflict, missing), note.body, notice)
+
+    /** A note with the unsaved text that was left on the device. */
+    constructor(revisions: Revisions, version: Version, draft: Draft, notice: OpenNotice?, conflict: Boolean, missing: Boolean) : this(
+        State(Binding(revisions, version, draft), draft.record.note, draft.record.revision, conflict, missing),
+        draft.record.editor.buffer,
+        notice,
+    )
+
+    /** The window reads the document while the worker changes it, so what belongs together is replaced at once.
+     * The origin is the revision that the text behind the editor was read from. Former are the dates that the editor showed
+     * in the text that this note was saved from, if the save has changed them. */
+    internal data class State(
+        val binding: Binding,
+        val note: Note,
+        val origin: String,
+        val conflict: Boolean,
+        val missing: Boolean,
+        val former: DateLines? = null,
+        /** A save was finished later, and the editor has not heard of it. All that it hands over still shows the former dates. */
+        val unseen: Boolean = false,
+        /** The draft has got its date in this way, so the editor shows another one. */
+        val carried: Boolean = false,
+    ) {
+        fun carry(value: String) = if (unseen) note.carried(value, former) else value
+
+        /** This note was saved from the draft of the state before. */
+        fun after(before: State, draft: Draft): State {
+            if (!note.source) return this
+            val lines = if (before.carried) before.former else dateLines(draft.record.editor.buffer)
+            return copy(former = lines?.takeIf { it != dateLines(note.body) })
+        }
+
+        /** What has to be on the device. With a clock the result of a save is prepared, too, unless the text is too long for a note.
+         * The same text keeps the result that it already has: a save that was interrupted is repeated and not made anew. */
+        fun draft(value: String, now: (() -> Instant)?): Draft? {
+            val kept = binding.draft
+            // During a conflict the draft may hold the only copy of the registered text, so never drop it.
+            if (value == note.body && (!conflict || kept == null)) return null
+            val input = note.input(value)
+            val same = kept?.takeIf { it.record.editor == input && it.record.base == note.registered }
+            if (same != null && (now == null || same.record.prepared != null)) return same
+            val (address, id) = binding.version
+            val record = DocumentCheckpoint(CheckpointBinding.Managed(id, address.path, origin), note.registered, input)
+            val text = now?.let { note.datedEdit(value, it) }?.takeIf { it.encodeToByteArray().size <= NOTE_LIMIT }
+            return Draft(if (text == null) record else record.copy(prepared = PreparedSave(uuid(), text)))
+        }
     }
 
-    @Volatile private var state = State(binding, note, conflict, missing)
-
-    /** The text of a save that has failed. Used on the worker only. */
-    private var unconfirmed: String? = null
-
-    override val id = binding.version.address
+    override val id get() = state.binding.version.address
     override val version get() = state.binding.version
     override val conflict get() = state.conflict
     override val missing get() = state.missing
-    override val hasDraft get() = state.binding.data != null
+    override val hasDraft get() = state.binding.draft != null
     override val body get() = state.note.body
     override val source get() = state.note.source
     val registered get() = state.note.registered
@@ -42,43 +86,52 @@ internal class WorkingDocument(
 
     override fun finished(value: String): Boolean {
         val now = state
-        if (now.conflict || value == now.note.body) return false
-        val issue = describe(now.binding.version, now.note.render(value)).issue
+        val text = now.carry(value)
+        if (now.conflict || text == now.note.body) return false
+        val issue = describe(now.binding.version, now.note.render(text)).issue
         return issue == null || issue == describe(now.binding.version, now.note.registered).issue
     }
 
-    override fun checkpoint(value: String) = store(value) || ((advance() || diverge()) && store(value))
+    override fun rebase(typed: String) = state.let { it.note.carried(typed, it.former) }
 
-    private fun store(value: String): Boolean {
-        val now = state
-        state = now.copy(binding = now.binding.checkpoint(now.payload(value)) ?: return false)
+    override fun checkpoint(value: String) = store(value, null)
+
+    private fun store(value: String, now: (() -> Instant)?) = write(value, now) || ((advance() || diverge()) && write(value, now))
+
+    private fun write(value: String, now: (() -> Instant)?): Boolean {
+        val before = state
+        val text = before.carry(value)
+        val binding = runCatching { before.binding.checkpoint(before.draft(text, now)) }.getOrNull() ?: return false
+        state = before.copy(binding = binding, carried = text != value)
         return true
     }
 
     /** The file was edited outside and read again while this session was open. Its text continues as a conflict. */
     private fun diverge(): Boolean {
         val now = state
-        if (now.binding.data != null) return false
+        if (now.binding.draft != null) return false
         val revisions = now.binding.revisions
         val version = revisions.superseded(now.binding.version) ?: return false
         state = now.copy(binding = Binding(revisions, version, null), conflict = true)
         return true
     }
 
-    /** A save may publish the text and then fail. Recovery finishes it under a new revision; follow that revision. */
+    /** A save may publish the text and then fail. Recovery finishes it under the prepared revision; follow that revision. */
     private fun advance(): Boolean {
-        val now = state
-        val text = now.note.render(unconfirmed ?: return false)
-        val fresh = now.binding.revisions.published(now.binding.version, now.note, text, now.binding.data ?: return false)
-            .session?.state ?: return false
-        state = now.copy(binding = fresh.binding, note = fresh.note)
-        unconfirmed = null
+        val former = state
+        val binding = former.binding
+        val draft = binding.draft?.takeIf { it.record.prepared != null } ?: return false
+        val saved = binding.revisions.published(binding.version, draft).session ?: return false
+        state = saved.state.after(former, draft).copy(unseen = true)
         return true
     }
 
+    private fun clean(binding: Binding) =
+        state.let { WorkingDocument(it.copy(binding = binding, conflict = false, missing = false, unseen = false), it.note.body, null) }
+
     override fun save(value: String): Outcome {
         if (value == body) return Outcome(this, if (conflict) SaveReply.CONFLICT else SaveReply.UNCHANGED, false)
-        if (!checkpoint(value)) {
+        if (!store(value, state.binding.revisions.now)) {
             return Outcome(
                 this,
                 SaveReply.DRAFT_FAILED,
@@ -89,18 +142,19 @@ internal class WorkingDocument(
         val now = state
         val (binding, note) = now
         // The way there may have finished an earlier save of the same text.
-        if (value == note.body) return Outcome(WorkingDocument(binding, note, note.body, null, false), SaveReply.SAVED, true)
-        val text = note.render(value)
-        if (text.encodeToByteArray().size > NOTE_LIMIT) return Outcome(this, SaveReply.TOO_LARGE, false)
-        val result = binding.revisions.update(binding.version, note, text, requireNotNull(binding.data))
-        if (result.status != Status.OK) unconfirmed = value
+        if (now.carry(value) == note.body) {
+            return if (now.conflict) Outcome(this, SaveReply.CONFLICT, false) else Outcome(clean(binding), SaveReply.SAVED, true)
+        }
+        val draft = checkNotNull(binding.draft)
+        if (draft.record.prepared == null) return Outcome(this, SaveReply.TOO_LARGE, false)
+        val result = binding.revisions.update(binding.version, draft)
         if (result.status == Status.CONFLICT) {
             binding.revisions.disk(binding.version)?.let { disk ->
                 if (disk.text?.let(note::matches) != true) state = now.copy(conflict = true, missing = disk.text == null)
             }
         }
         return Outcome(
-            result.document ?: this,
+            result.session?.also { it.state = it.state.after(now, draft) } ?: this,
             when (result.status) {
                 Status.OK -> SaveReply.SAVED
                 Status.CONFLICT -> if (conflict) SaveReply.CONFLICT else SaveReply.REJECTED
@@ -120,7 +174,7 @@ internal class WorkingDocument(
         return Outcome(document, SaveReply.ADOPTED, true)
     }
 
-    private fun adopt() = state.binding.let { it.revisions.adopt(it.version, it.data) }
+    private fun adopt() = state.binding.let { it.revisions.adopt(it.version, it.draft) }
 
     /** The draft also remembers the text it was made from. So it only goes when that text is still in the file.
      * Another program may write in the meantime, so the file is compared again before the last copy of the draft goes. */
@@ -129,8 +183,8 @@ internal class WorkingDocument(
         // The registry does not know the version when an unconfirmed save was finished after all.
         val disk = disk() ?: (if (advance()) disk() else null) ?: return Outcome(this, SaveReply.NOT_DISCARDED, false)
         if (differs(disk)) return Outcome(this, SaveReply.CONFLICT, false)
-        val (binding, note) = state
-        val draft = binding.data
+        val binding = state.binding
+        val draft = binding.draft
         val gone = draft == null || binding.revisions.giveUp(binding.version, draft) { disk()?.let(::differs) == false }
         if (!gone) {
             val kept = binding.checkpoint(draft) != null
@@ -143,9 +197,8 @@ internal class WorkingDocument(
             }
             return Outcome(this, reply, false, drafted = kept)
         }
-        val clean = Binding(binding.revisions, binding.version, null)
-        state = state.copy(binding = clean)
-        return Outcome(WorkingDocument(clean, note, note.body, null, false), SaveReply.DISCARDED, true)
+        state = state.copy(binding = Binding(binding.revisions, binding.version, null))
+        return Outcome(clean(state.binding), SaveReply.DISCARDED, true)
     }
 
     /** Whether the file has another text than this session was made from. That is a conflict from now on. */
@@ -159,7 +212,7 @@ internal class WorkingDocument(
     private fun disk() = state.binding.let { it.revisions.disk(it.version) }
 
     override fun saveCopy(value: String): Outcome {
-        val rendered = state.note.render(value)
+        val rendered = state.let { it.note.render(it.carry(value)) }
         val size = runCatching { rendered.encodeToByteArray(throwOnInvalidSequence = true).size }.getOrNull()
             ?: return Outcome(this, SaveReply.NOT_COPIED, false)
         if (size > NOTE_LIMIT) return Outcome(this, SaveReply.TOO_LARGE, false)
@@ -190,7 +243,7 @@ internal class WorkingDocument(
 internal val VaultResult.session get() = document as WorkingDocument?
 
 /** The revision that a session continues, and its draft on the disk. */
-internal class Binding(val revisions: Revisions, val version: Version, val data: String?) {
+internal class Binding(val revisions: Revisions, val version: Version, val draft: Draft?) {
     /** Null when the draft was not written. */
-    fun checkpoint(value: String?) = if (revisions.checkpoint(version, data, value)) Binding(revisions, version, value) else null
+    fun checkpoint(value: Draft?) = if (revisions.checkpoint(version, draft, value)) Binding(revisions, version, value) else null
 }

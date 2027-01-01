@@ -72,6 +72,21 @@ class SearchTest {
         assertTrue(answer.hits.any { it.version.noteId == "path" && it.source == MatchSource.PATH })
     }
 
+    @Test fun theDatesOfANoteAreFoundByTheirDayAndNotByEveryNumber() {
+        val dated = note(
+            "dated",
+            "a.md",
+            scalarProps("type" to "note", "title" to "План", "created" to "2026-12-31T10:15:00Z", "updated" to "2027-01-01T08:20:00Z"),
+        )
+        val told = note("told", "b.md", scalarProps("type" to "note", "title" to "Встреча в 10:15"))
+        val index = knowledgeIndex(listOf(dated, told))
+        fun found(text: String) = searchIndex(index, SearchQuery(text), null, emptyMap()).hits.map { it.version.noteId }
+
+        for (term in listOf("10", "2027", "z", "updated", "created")) assertFalse("dated" in found(term), term)
+        assertEquals(listOf("told"), found("10:15"))
+        for (term in listOf("2026-12", "2027-01-01", "created:2026", "updated:2027-01")) assertEquals(listOf("dated"), found(term), term)
+    }
+
     @Test fun filtersByKindProjectOpenOnlyAndSortsDeterministically() {
         val proj = note("p1", "Forest/Forest.md", scalarProps("type" to "project", "project" to "Forest"))
         val openTask = note(

@@ -52,6 +52,7 @@ Axonory is a second brain that keeps your notes, projects and tasks in plain Mar
 ## What works today
 
 - Capture a thought in Inbox, then file it as a task or note in an existing or newly created project. Undo a filing without overwriting newer edits.
+- See creation and modification dates on Android and macOS. New notes, tasks and Inbox thoughts get `created` and `updated` in Markdown. Editing an undated imported note adds only `updated`. Both apps use `AXC1` to recover document drafts and interrupted editor saves.
 - View tasks by project, filter the backlog by status and priority (including P0 and no priority), and collapse the done group. Both platforms share the filter and grouping rules.
 - Search the current vault by title, path, properties, tags and body, with type/project/open-only filters and relevance/title/path sorting. The index is local and rebuildable; its shared SBS3 cache is split into 32 parts and keeps a compact word dictionary. On macOS open the quick switcher with ⌘K; Android has vault search and find-in-note. Search does not include other vaults or connect to a server.
 - Work on a task in one place: its status, priority and project stay above its description, which is read and edited in the card. The whole Markdown file and its path are in the menu.
@@ -65,14 +66,14 @@ On the first launch, **Create local vault** creates a folder for saved Markdown 
 
 Saved notes in a user-selected folder outlive the app. In-app samples and imported copies are app-local; use **Save copy to folder** to keep them independently. Drafts are app-local, and export to an empty folder does not include them. Keep a separate backup before relying on the app for important data.
 
-Before installing a development build over another, settle pending writes, save or export unsent text in the producing build, verify a complete AXB1 backup and check your vault selection in the current formats. Keep that build if a draft format changes; do not assume an archive containing older private drafts is recoverable by a later development build. Development builds may discard incompatible window state. See the [pre-release compatibility audit](docs/PRERELEASE_AUDIT.md).
+Before installing a development build over another, settle pending writes, save or export unsent text in the producing build, verify a complete AXB1 backup and check your vault selection in the current formats. The switch to `AXC1` leaves the `SBV3` registry and the `AXB1` container unchanged. The new reader rejects the entire archive, even a complete one, if it contains any `SB1` or `SB2` draft. Archives without those drafts are unaffected by this change. Development builds may discard incompatible window state. See the [pre-release compatibility audit](docs/PRERELEASE_AUDIT.md).
 
 The AXB1 ZIP is **unencrypted**. It includes registered files, revisions, trash and previous versions. Register other Markdown files first. Each note, attachment and previous version must fit in 4 MiB.
 
 - On Android, use **Vault → Copies and transfer → Create backup** and choose a folder on primary storage. Drafts and the unsent thought are included by default. Restore from the same page or the welcome screen.
 - On macOS, use **File → [Create Backup…](docs/images/macos-backup.png)** or the vault menu in the sidebar. Select the checkbox to include private drafts and the unsent thought. Choose a folder for a new ZIP. Use **File → [Restore Backup…](docs/images/macos-restore.png)** even if no vault is open. Choose the ZIP and, for a folder vault, the parent of the new folder. Private vaults return to Application Support. Your current vault stays selected.
 
-If a registered note, attachment, previous version or trash payload is missing, backup creation stops for an explicit choice. You can repair the vault or explicitly save an incomplete ZIP, named `Axonory-incomplete-…zip`, with a readable omission report. Restoration requires separate consent; the missing payloads remain absent, surviving notes and eligible drafts are retained. Corrupt or unreadable data is not silently omitted. A complete AXB1 archive is unchanged; builds before PR 58 cannot read the incomplete variant and may report it as damaged.
+If a registered note, attachment, previous version or trash payload is missing, backup creation stops for an explicit choice. You can repair the vault or explicitly save an incomplete ZIP, named `Axonory-incomplete-…zip`, with a readable omission report. Restoration requires separate consent; the missing payloads remain absent, surviving notes and eligible drafts are retained. Corrupt or unreadable data is not silently omitted. The omission report does not change the format of complete archives. Builds before PR 58 cannot read the incomplete variant and may report it as damaged.
 
 A fork gets a new vault ID. Clear the fork option only to recover a missing original whose ID and drafts are free. Folder backups need a parent for a new child folder. Open the restored vault from the vault list. See [recovery after interruption](docs/adr/0006-vault-backup.md#7-backups-of-an-open-vault).
 
@@ -194,7 +195,6 @@ See the architecture decisions ([ADR 0001](docs/adr/0001-editor-and-boundaries.m
 ## Roadmap
 
 - Optional end-to-end encrypted sync: Google Drive first, self-hosted Ktor + SQLite server second. The provider contract and resumable Drive transport are experimental; real OAuth, integration, recovery UX and independent cryptographic review remain open. See [sync design](docs/SYNC_DESIGN.md).
-- Markdown creation and modification dates: ADR 0008 and the isolated AXC1 codec are groundwork; application save/recovery integration and display are not in this version of main.
 - SKIE integration once Kotlin `2.5.0` compiler support is released.
 - Optional AI-assisted workflows and a future MCP interface. Neither an MCP server nor remote AI access is implemented.
 

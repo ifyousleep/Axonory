@@ -26,7 +26,7 @@ import kotlin.test.assertTrue
 
 class KnowledgeTest {
     private val disk = WorkingTest.Disk()
-    private val vault = WorkingVault(disk).also { assertEquals(Status.OK, it.initialize(Sample).status) }
+    private val vault = vaultOn(disk).also { assertEquals(Status.OK, it.initialize(Sample).status) }
     private val workspace = Workspace(vault.store).also { assertEquals(Status.OK, it.rebuild()) }
     private val initial = workspace.index!!
     private val board = Backlog(initial, "Лес")
@@ -70,14 +70,14 @@ class KnowledgeTest {
         assertNotEquals(version.revision, event.saved.revision)
         assertEquals(version.noteId, event.saved.noteId)
         for ((key, text) in before) {
-            val expected = if (filename == key) text.replaceFirst("'open'", "'done'") else text
+            val expected = if (filename == key) edited(text.replaceFirst("'open'", "'done'")) else text
             assertContentEquals(expected.encodeToByteArray(), disk.files.getValue(key).encodeToByteArray())
         }
         val updated = workspace.index!!
         assertEquals(event.saved, Backlog(updated, "Лес").doneTasks.first().change.expected)
         assertEquals(1, Backlog(updated, "Лес").openTasks.size)
         assertEquals(Status.CONFLICT, workspace.execute(command).status)
-        for (session in listOf(workspace, Workspace(WorkingVault(disk).store))) {
+        for (session in listOf(workspace, Workspace(vaultOn(disk).store))) {
             assertEquals(Status.OK, session.rebuild())
             assertEquals(updated.query(), session.index!!.query())
         }
@@ -95,7 +95,7 @@ class KnowledgeTest {
         }
         assertEquals(Property.Scalar("null"), parseHeader("---\nproject: 'null'\n---")!!.values["project"])
         val text = "---\ntype: task\nstatus: open\nstatus: done\n---"
-        val invalid = vault.create("bad.md", text).document!!.version!!
+        val invalid = vault.seed("bad.md", text).document!!.version!!
         workspace.rebuild()
         assertEquals(Property.Invalid, workspace.index!!.get(invalid.noteId)!!.property("status"))
         val before = disk.files.toMap()
@@ -203,14 +203,14 @@ class KnowledgeTest {
     }
 
     @Test fun summaryCountsEveryNoteOnce() {
-        val vault = WorkingVault(WorkingTest.Disk()).also { it.initialize(null) }
+        val vault = vaultOn(WorkingTest.Disk()).also { it.initialize(null) }
         listOf(
             "---\ntype: project\nproject: Дом\n---\n",
             "---\ntype: project\n---\n",
             "---\ntype: task\nproject: Дом\nstatus: open\n---\n",
             "мысль",
         )
-            .forEachIndexed { i, text -> assertEquals(Status.OK, vault.create("$i.md", text).status) }
+            .forEachIndexed { i, text -> assertEquals(Status.OK, vault.seed("$i.md", text).status) }
         val ws = com.ifyou.axonory.workflow.Workspace(vault.store).also { it.rebuild() }
         val board = com.ifyou.axonory.views.Backlog(ws.index!!, null)
         assertEquals(4, board.taskCount + board.noteCount + board.projectNotes.size)
@@ -270,7 +270,7 @@ class KnowledgeTest {
     }
 
     @Test fun linksIgnoreUnicodeForm() {
-        vault.create("Мой ёж.md".decomposed(), "")
+        vault.seed("Мой ёж.md".decomposed(), "")
         workspace.rebuild()
         assertEquals(Resolution.FOUND, resolve(NoteLink("Мой ёж", null)).resolution)
     }
@@ -294,7 +294,7 @@ class KnowledgeTest {
             "status: open",
             "type: task\nstatus:",
         )) {
-            val v = vault.create("a${disk.files.size}.md", "---\n$header\n---").document!!.version!!
+            val v = vault.seed("a${disk.files.size}.md", "---\n$header\n---").document!!.version!!
             workspace.rebuild()
             assertEquals(Property.Missing, workspace.index!!.get(v.noteId)!!.property("priority"))
             assertEquals(Status.FAILED, workspace.execute(ChangeStatus(v, TaskStatus.DONE)).status)
@@ -307,7 +307,7 @@ class KnowledgeTest {
 
     @Test fun renameAndReusedPath() {
         val moved = vault.rename(version, "Лес/Новый.md").document!!.version!!
-        vault.create(version.address.path, "new")
+        vault.seed(version.address.path, "new")
         assertEquals(Status.CONFLICT, workspace.execute(command).status)
         workspace.rebuild()
         assertEquals(moved, workspace.index!!.get(version.noteId)!!.version)
@@ -355,7 +355,7 @@ class KnowledgeTest {
     }
 
     @Test fun exampleHasNothingToRepair() {
-        val example = WorkingVault(WorkingTest.Disk()).also { assertEquals(Status.OK, it.initialize(Example).status) }
+        val example = vaultOn(WorkingTest.Disk()).also { assertEquals(Status.OK, it.initialize(Example).status) }
         val board = assertNotNull(BoardController(example.store).show("Forest", null).board)
         assertTrue(board.projects.all(board::hasDescription) && board.invalid.isEmpty() && board.loose.isEmpty())
         assertEquals(1, board.inbox.size)

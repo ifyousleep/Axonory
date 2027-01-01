@@ -165,6 +165,19 @@ The same texts in a vault behind Android SAF, `Pixel_9_Pro` emulator with a heap
 
 CPU: 9.1 s of 8.42 s wall time, peak RSS: 177 MiB. Functional and structural editor guarantees (`Painter` off-main-thread highlighting past `Painter.quick`, live-sign toggling, and minimal `Highlighter.changes` diffing) stay in `MarkupScenario.swift` and `HighlighterTests.swift` without wall-clock limits.
 
+## Memory of the Longest Note
+
+The smallest heap of a JVM (Serial GC, 4 MiB steps) in which each step passes for one note of 4 MiB. Every step is a process of its own on real files, so each includes opening the note. The draft of a save holds the base, the input and the result.
+
+| Step | `SB1` drafts, ASCII / Cyrillic, MiB | `AXC1` drafts with dates, ASCII / Cyrillic, MiB |
+| --- | ---: | ---: |
+| Open | 11 / 19 | 11 / 19 |
+| Draft of typed text | 27 / 43 | 43 / 59 |
+| Draft, then save | 82 / 59 | 98 / 98 |
+| Open after an interrupted save | 27 / 43 | 51 / 59 |
+| Repeat that save | 82 / 59 | 90 / 67 |
+| Archive with that draft | 35 / 43 | 67 / 67 |
+
 ## Key Optimizations & Safety Invariants
 
 1. **In-fd SAF verification (`Saf.writeFd` / `Os.pread`):** Verifies written bytes directly on the open descriptor without a second Binder `openInputStream` round-trip (falls back to `read(key)` on `ErrnoException`). Fast paths in `Saf.create` and `Saf.rename` avoid redundant `find()` queries when the provider returns a standard child document ID.

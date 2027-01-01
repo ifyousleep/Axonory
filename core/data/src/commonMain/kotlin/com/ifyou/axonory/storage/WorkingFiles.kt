@@ -83,6 +83,9 @@ interface StagingFiles {
 internal fun WorkingFiles.get(name: String) = fetch(name).text
 
 interface ImportSource {
+    /** The source that its private checkpoints belong to. */
+    val identity: String get() = ""
+
     /** Private checkpoint written by a plain-file editor, scoped to this source and path. */
     @Throws(Exception::class)
     fun privateDraft(path: String): FileValue = FileValue(null)

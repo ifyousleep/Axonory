@@ -80,14 +80,17 @@ internal class Transfer(private val files: RowFiles, private val ledger: Ledger)
         }
     }
 
-    private fun restorePrivateDraft(source: ImportSource, path: String, data: String, draftName: String) {
-        source.privateDraft(path).text?.let { checkpoint ->
-            val session = requireNotNull(Recovery.open(data, checkpoint))
-            if (session.damagedDraft || session.conflict) {
-                throw Rejected(Status.CONFLICT, Problem(path, Reason.DRAFT_DIFFERS))
-            }
-            if (session.recovered) files.write(draftName, null, checkpoint)
+    /** Unsaved text of a plain file goes with the file and then belongs to the new note. */
+    private fun restorePrivateDraft(source: ImportSource, row: Entry, data: String) {
+        val checkpoint = source.privateDraft(row.path).text ?: return
+        val session = Paths.document(source.identity, row.path)?.let { Recovery.open(it, data, checkpoint) }
+        if (session == null || session.damagedDraft || session.conflict) {
+            throw Rejected(Status.CONFLICT, Problem(row.path, Reason.DRAFT_DIFFERS))
         }
+        if (!session.recovered) return
+        val binding = CheckpointBinding.Managed(row.id, row.path, row.revision)
+        val draft = Draft(DocumentCheckpoint(binding, data, session.note.input(session.draft)))
+        files.write(row.draft, null, draft.data)
     }
 
     private fun <T> guardedTransfer(path: String, reason: Reason, action: () -> T): T = try {
@@ -131,7 +134,7 @@ internal class Transfer(private val files: RowFiles, private val ledger: Ledger)
             } else if (files.visible) {
                 files.mkdir(path).let { ensure(it == Status.OK, it) }
             }
-            if (kind == "md") restorePrivateDraft(source, path, data, row.draft)
+            if (kind == "md") restorePrivateDraft(source, row, data)
             rows += row
             if (item.directory) visitImportFolder(source, path, rows, skipped)
         }

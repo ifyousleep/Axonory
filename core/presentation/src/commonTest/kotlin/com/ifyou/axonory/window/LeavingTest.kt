@@ -93,7 +93,7 @@ class LeavingTest {
         window.outside(task) { "$it чужое" }
         window.go(garden, card)
         assertTrue(file.endsWith(" чужое"))
-        assertTrue(draft!!.endsWith(" моё"))
+        assertTrue(window.vault.read("Полив.md").document!!.initial.endsWith(" моё"))
         assertTrue(window.vault.read("Полив.md").document!!.conflict)
         assertEquals(setOf(task.noteId), window.state.drafts)
     }
@@ -105,7 +105,7 @@ class LeavingTest {
         window.disk.refuses = { it.endsWith(".0") || it.endsWith(".1") }
         window.go(garden, card)
         assertEquals(before, file)
-        assertTrue(draft!!.endsWith(" и ещё"))
+        assertTrue(window.vault.read("Полив.md").document!!.initial.endsWith(" и ещё"))
         assertEquals(Hindrance.DRAFT, window.state.details?.obstacle)
         window.disk.refuses = { false }
         open()

@@ -22,21 +22,21 @@ import kotlin.test.assertTrue
 /** A vault whose notes are ordinary files in a folder of the user. */
 class FolderTest {
     private val disk = WorkingTest.Disk(visible = true)
-    private val vault = WorkingVault(disk).also { assertEquals(Status.OK, it.initialize(null).status) }
-    private val doc = vault.create("a.md", "text").document!!
+    private val vault = vaultOn(disk).also { assertEquals(Status.OK, it.initialize(null).status) }
+    private val doc = vault.seed("a.md", "text").document!!
     private val id = doc.version!!.noteId
 
     /** The app was removed together with its drafts. Only the folder is left. */
     private fun reinstall(): WorkingVault {
         disk.files.keys.filter { it.endsWith(".draft") }.forEach(disk.files::remove)
         assertEquals(disk.identity, VaultFolder.identity(disk.files["index"]))
-        return WorkingVault(disk)
+        return vaultOn(disk)
     }
 
     @Test fun notesLieUnderTheirOwnNames() {
         assertEquals("text", disk.files["/a.md"])
         assertTrue(doc.save("text 2").success)
-        assertEquals("text 2", disk.files["/a.md"])
+        assertEquals(edited("text 2"), disk.files["/a.md"])
         assertEquals(setOf("index", "log", "/a.md", "$id.0"), disk.files.keys)
         assertEquals("text", disk.files["$id.0"])
     }
@@ -62,22 +62,22 @@ class FolderTest {
 
     @Test fun identityComesOnlyFromAFolderRegistry() {
         val private = WorkingTest.Disk()
-        WorkingVault(private).initialize(null)
+        vaultOn(private).initialize(null)
         for (index in listOf(null, "", "a\nb", "a\nSBV3\tfolder\tb\t1", private.files["index"])) assertNull(VaultFolder.identity(index))
         disk.files["log"] = disk.files.getValue("log").replace("a.md", "b.md")
-        assertEquals(Status.FAILED, WorkingVault(disk).list("").status)
+        assertEquals(Status.FAILED, vaultOn(disk).list("").status)
         assertEquals("text", disk.files["/a.md"])
     }
 
     @Test fun existingRegistryIsNeverReplaced() {
         val before = disk.files.toMap()
-        assertEquals(Status.CONFLICT, WorkingVault(disk).initialize(null).status)
+        assertEquals(Status.CONFLICT, vaultOn(disk).initialize(null).status)
         assertEquals(before, disk.files)
     }
 
     @Test fun unknownFilesStayUntouched() {
         disk.files["/foreign.md"] = "foreign"
-        val created = vault.create("foreign.md", "mine")
+        val created = vault.seed("foreign.md", "mine")
         assertEquals(Status.CONFLICT, created.status)
         assertEquals("foreign.md", created.problem?.path)
         assertEquals(Status.CONFLICT, vault.rename(doc.version!!, "foreign.md").status)
@@ -117,13 +117,13 @@ class FolderTest {
         assertTrue(doc.conflict)
         assertEquals(Status.CONFLICT, doc.save("mine!").status)
         assertEquals("outside", disk.files["/a.md"])
-        val again = WorkingVault(disk).read("a.md").document!!
+        val again = vaultOn(disk).read("a.md").document!!
         assertEquals("mine!", again.initial)
         assertEquals("outside", again.acceptDisk().document.body)
     }
 
     @Test fun missingAndUnreadableNotesDoNotHideTheRest() {
-        vault.create("b.md", "---\ntype: note\nstatus: inbox\n---\nмысль")
+        vault.seed("b.md", "---\ntype: note\nstatus: inbox\n---\nмысль")
         disk.files.remove("/a.md")
         val board = BoardController(vault.store).show(null, null).board!!
         assertEquals(1, board.inbox.size)
@@ -163,7 +163,7 @@ class FolderTest {
         val saved = doc.save("second").document
         val moved = vault.rename(saved.version!!, "b.md").document!!
         assertEquals(id, moved.version!!.noteId)
-        assertEquals("second", disk.files["/b.md"])
+        assertEquals(edited("second"), disk.files["/b.md"])
         assertNull(disk.files["/a.md"])
         assertEquals("text", vault.previous(moved.version!!).text)
     }
@@ -174,25 +174,26 @@ class FolderTest {
             var stop = 0
             while (true) {
                 val copy = WorkingTest.Disk(visible = true)
-                val target = WorkingVault(copy).also { it.initialize(null) }
-                target.create("a.md", "text")
+                val target = vaultOn(copy).also { it.initialize(null) }
+                target.seed("a.md", "text")
                 var writes = 0
                 copy.fail = { writes++ >= stop }
                 work(target)
                 if (writes <= stop) return stop
                 copy.fail = { false }
-                val again = WorkingVault(copy)
+                val again = vaultOn(copy)
                 val texts = mutableMapOf<String, String>()
                 val result = again.scan { texts[it.path] = it.lead!! }
                 assertEquals(Status.OK, result.status, "step $stop")
                 assertTrue(result.skipped.isEmpty(), "step $stop")
-                assertEquals(texts, copy.files.filterKeys { it.startsWith("/") }.mapKeys { it.key.drop(1) }, "step $stop")
+                val files = copy.files.filterKeys { it.startsWith("/") }.mapKeys { it.key.drop(1) }
+                assertEquals(texts.mapValues { (_, text) -> if (text == "new") edited(text) else text }, files, "step $stop")
                 assertTrue("text" in texts.values || "new" in texts.values)
-                assertEquals(Status.OK, again.create("later.md", "").status, "step $stop")
+                assertEquals(Status.OK, again.seed("later.md", "").status, "step $stop")
                 stop++
             }
         }
-        assertEquals(3, interrupted { it.create("b.md", "other") })
+        assertEquals(3, interrupted { it.seed("b.md", "other") })
         assertEquals(6, interrupted { it.read("a.md").document!!.save("new") })
         assertEquals(4, interrupted { it.rename(it.read("a.md").document!!.version!!, "b.md") })
     }
@@ -200,15 +201,15 @@ class FolderTest {
     @Test fun moveInterruptedByAnOutsideEditKeepsTheEdit() {
         for (path in listOf("/a.md", "/b.md")) {
             val copy = WorkingTest.Disk(visible = true)
-            val target = WorkingVault(copy).also { it.initialize(null) }
-            val version = target.create("a.md", "text").document!!.version!!
+            val target = vaultOn(copy).also { it.initialize(null) }
+            val version = target.seed("a.md", "text").document!!.version!!
             copy.fail = { it == "/a.md" }
             assertNotEquals(Status.OK, target.rename(version, "b.md").status)
             copy.fail = { false }
             assertEquals("text", copy.files["/b.md"])
             copy.files[path] = "outside"
             val texts = mutableListOf<String>()
-            WorkingVault(copy).scan { texts += it.lead!! }
+            vaultOn(copy).scan { texts += it.lead!! }
             assertContains(copy.files.values, "outside")
             assertEquals(if (path == "/a.md") "outside" else "text", texts.single())
         }
@@ -219,7 +220,7 @@ class FolderTest {
         assertFalse(doc.save("mine").success)
         disk.fail = { false }
         disk.files["/a.md"] = "outside"
-        val open = WorkingVault(disk).read("a.md").document!!
+        val open = vaultOn(disk).read("a.md").document!!
         assertTrue(open.conflict)
         assertEquals("mine", open.initial)
         assertEquals("outside", disk.files["/a.md"])
@@ -229,7 +230,7 @@ class FolderTest {
         disk.files["/a.md"] = "outside"
         val before = disk.files.toMap()
         disk.fail = { true }
-        val again = WorkingVault(disk)
+        val again = vaultOn(disk)
         val texts = mutableListOf<String>()
         assertEquals(
             Status.OK,
@@ -247,7 +248,7 @@ class FolderTest {
 
     @Test fun exportTakesWhatTheFolderHolds() {
         disk.files["/a.md"] = "outside"
-        val gone = vault.create("b.md", "").document!!
+        val gone = vault.seed("b.md", "").document!!
         disk.files.remove("/${gone.id.path}")
         val out = mutableMapOf<String, String?>()
         val result = vault.exportTo(object : ExportTarget {
@@ -258,25 +259,25 @@ class FolderTest {
     }
 
     @Test fun missingFolderIsNotATakenPath() {
-        val problem = vault.create("Нет/a.md", "").problem!!
+        val problem = vault.seed("Нет/a.md", "").problem!!
         assertEquals("Нет" to Reason.FOLDER_MISSING, problem.path to problem.reason)
     }
 
     @Test fun namesMustSuitEverySystem() {
         for (name in listOf(".a.md", "a?.md", "a:b.md", "b|.md")) {
-            val result = vault.create(name, "")
+            val result = vault.seed(name, "")
             assertEquals(Status.FAILED, result.status, name)
             assertEquals(name, result.problem?.path)
             assertTrue(FolderNames.valid(FolderNames.portable(name)))
         }
-        assertEquals(Status.FAILED, vault.create(".axonory/a.md", "").status)
+        assertEquals(Status.FAILED, vault.seed(".axonory/a.md", "").status)
         assertEquals("Что дальше-.md", FolderNames.portable("Что дальше?.md"))
         assertEquals("a---", FolderNames.portable("a. ."))
     }
 
     @Test fun namesThatBecomeTheSameAreCopiedApart() {
         val private = WorkingTest.Disk()
-        val old = WorkingVault(private)
+        val old = vaultOn(private)
         val long = "д".repeat(58)
         assertEquals(
             Status.OK,
@@ -293,7 +294,7 @@ class FolderTest {
             }).status,
         )
         val target = WorkingTest.Disk(visible = true)
-        val next = WorkingVault(target)
+        val next = vaultOn(target)
         val result = next.initializeFrom(old)
         assertEquals(Status.OK, result.status, "${result.problem}")
         assertTrue(result.skipped.isEmpty())
@@ -306,7 +307,7 @@ class FolderTest {
         assertEquals(setOf("Дом?/c.md", "Дом:/c.md"), setOf(file("Дом-/c.md"), file("Дом- 2/c.md")))
         assertEquals(2, target.files.keys.count { it.startsWith("/д") })
         var notes = 0
-        assertEquals(Status.OK, WorkingVault(target).scan { notes++ }.status)
+        assertEquals(Status.OK, vaultOn(target).scan { notes++ }.status)
         assertEquals(8, notes)
     }
 
@@ -318,18 +319,18 @@ class FolderTest {
                 return disk.put(name, expected, value)
             }
         }
-        val result = WorkingVault(racing).create("b.md", "mine")
+        val result = vaultOn(racing).seed("b.md", "mine")
         assertEquals(Status.CONFLICT to Reason.FILE_EXISTS, result.status to result.problem?.reason)
-        assertEquals(listOf("a.md"), WorkingVault(disk).list("").items.map { it.name })
+        assertEquals(listOf("a.md"), vaultOn(disk).list("").items.map { it.name })
         assertEquals("foreign", disk.files["/b.md"])
     }
 
     @Test fun lostPreviousVersionDoesNotBlockTheVault() {
-        disk.fail = { it == "log" && disk.files["/a.md"] == "text 2" }
+        disk.fail = { it == "log" && disk.files["/a.md"] == edited("text 2") }
         assertFalse(doc.save("text 2").success)
         disk.fail = { false }
         disk.files.remove("$id.0")
-        val again = WorkingVault(disk)
+        val again = vaultOn(disk)
         assertEquals(1, again.list("").items.size)
         val open = again.read("a.md").document!!
         assertEquals("text 2", open.initial)
@@ -338,25 +339,25 @@ class FolderTest {
     }
 
     @Test fun interruptedStepStaysReadableInAFolderThatCannotBeWritten() {
-        disk.fail = { it == "log" && disk.files["/a.md"] == "text 2" }
+        disk.fail = { it == "log" && disk.files["/a.md"] == edited("text 2") }
         assertFalse(doc.save("text 2").success)
         disk.fail = { true }
         val before = disk.files.toMap()
-        val again = WorkingVault(disk)
+        val again = vaultOn(disk)
         assertEquals(listOf("a.md"), again.list("").items.map { it.name })
         var text: String? = null
         assertEquals(Status.OK, again.scan { text = it.lead }.status)
         assertEquals("text 2", text)
         assertEquals(before, disk.files)
-        assertNotEquals(Status.OK, again.create("b.md", "").status)
+        assertNotEquals(Status.OK, again.seed("b.md", "").status)
         disk.fail = { false }
-        assertEquals("text 2", WorkingVault(disk).read("a.md").document!!.initial)
+        assertEquals("text 2", vaultOn(disk).read("a.md").document!!.initial)
     }
 
     @Test fun choiceOfTheDiskIsFinishedAfterTheDraftCouldNotBeRemoved() = listOf(false, true).forEach { missing ->
         val disk = WorkingTest.Disk(visible = true)
-        val vault = WorkingVault(disk).also { it.initialize(null) }
-        val doc = vault.create("a.md", "text").document!!
+        val vault = vaultOn(disk).also { it.initialize(null) }
+        val doc = vault.seed("a.md", "text").document!!
         assertTrue(doc.checkpoint("mine"))
         if (missing) disk.files.remove("/a.md") else disk.files["/a.md"] = "outside"
         val open = vault.read("a.md").document!!
@@ -372,13 +373,13 @@ class FolderTest {
 
     @Test fun privateVaultMovesIntoAFolderWithItsIds() {
         val private = WorkingTest.Disk()
-        val old = WorkingVault(private).also { it.initialize(null) }
-        val kept = old.create("Вопрос?.md", "a").document!!.version!!.noteId
-        val gone = old.create("gone.md", "b").document!!.version!!.noteId
+        val old = vaultOn(private).also { it.initialize(null) }
+        val kept = old.seed("Вопрос?.md", "a").document!!.version!!.noteId
+        val gone = old.seed("gone.md", "b").document!!.version!!.noteId
         private.files.remove("$gone.md")
         val before = private.files.toMap()
         val target = WorkingTest.Disk(visible = true)
-        val next = WorkingVault(target)
+        val next = vaultOn(target)
         val result = next.initializeFrom(old)
         assertEquals(Status.OK, result.status)
         assertEquals(listOf("gone.md"), result.skipped.map { it.path })
@@ -396,17 +397,17 @@ class FolderTest {
             override fun load(path: String, binary: Boolean) = contents.getValue(path)
         }
 
-        val badName = WorkingVault(WorkingTest.Disk(visible = true)).initialize(
+        val badName = vaultOn(WorkingTest.Disk(visible = true)).initialize(
             source(mapOf("" to listOf(Item("a:b.md", false))), mapOf("a:b.md" to "x")),
         )
         assertEquals(Reason.NOT_PORTABLE, badName.problem?.reason)
 
-        val serviceDir = WorkingVault(WorkingTest.Disk(visible = true)).initialize(
+        val serviceDir = vaultOn(WorkingTest.Disk(visible = true)).initialize(
             source(mapOf("" to listOf(Item(VaultFolder.SERVICE, true))), emptyMap()),
         )
         assertEquals(Reason.NOT_PORTABLE, serviceDir.problem?.reason)
 
-        val nfcTwin = WorkingVault(WorkingTest.Disk(visible = true)).initialize(
+        val nfcTwin = vaultOn(WorkingTest.Disk(visible = true)).initialize(
             source(
                 mapOf("" to listOf(Item("Caf\u00e9.md", false), Item("Cafe\u0301.md", false))),
                 mapOf("Caf\u00e9.md" to "1", "Cafe\u0301.md" to "2"),
@@ -414,7 +415,7 @@ class FolderTest {
         )
         assertEquals(Reason.CASE_COLLISION, nfcTwin.problem?.reason)
 
-        val oversized = WorkingVault(WorkingTest.Disk(visible = true)).initialize(
+        val oversized = vaultOn(WorkingTest.Disk(visible = true)).initialize(
             source(mapOf("" to listOf(Item("huge.md", false))), mapOf("huge.md" to "a".repeat(NOTE_LIMIT + 1))),
         )
         assertEquals(Reason.BAD_TEXT, oversized.problem?.reason)
@@ -440,7 +441,7 @@ class FolderTest {
                 return stamped.stamps(names)
             }
         }
-        val nested = WorkingVault(counted)
+        val nested = vaultOn(counted)
         assertEquals(
             Status.OK,
             nested.initialize(object : ImportSource {
@@ -488,7 +489,7 @@ class FolderTest {
         assertEquals(Status.FAILED, batch.getValue("../bad").status)
         // Corrupt registry propagates failure for every requested folder.
         nestedDisk.files["index"] = "broken"
-        val failed = WorkingVault(nestedDisk).listAll(listOf("", "Forest"))
+        val failed = vaultOn(nestedDisk).listAll(listOf("", "Forest"))
         assertEquals(Status.FAILED, failed.getValue("").status)
         assertEquals(Status.FAILED, failed.getValue("Forest").status)
     }

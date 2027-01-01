@@ -1,5 +1,6 @@
 package com.ifyou.axonory.storage
 
+import com.ifyou.axonory.notes.SaveReply
 import com.ifyou.axonory.vault.DocumentId
 import com.ifyou.axonory.vault.Item
 import com.ifyou.axonory.vault.Paths
@@ -43,6 +44,18 @@ class VaultTest {
         }
 
         fun open(path: String, text: String?) = StoredDocument.open(this, Paths.document(identity, path)!!, text, drafts[path])!!
+    }
+
+    @Test fun aTextThatNoDraftCanHoldIsRefusedAndTheLastDraftStays() {
+        val store = Store("a")
+        val doc = store.open("a.md", "base")
+        assertTrue(doc.checkpoint("typed"))
+        val kept = store.drafts.toMap()
+        for (text in listOf("x\uD83C", "x".repeat(CheckpointCodec.LIMIT))) {
+            assertFalse(doc.checkpoint(text))
+            assertEquals(SaveReply.DRAFT_FAILED, doc.save(text).reply)
+            assertEquals(kept, store.drafts.toMap())
+        }
     }
 
     @Test fun pathsRejectTraversalAndAmbiguity() {

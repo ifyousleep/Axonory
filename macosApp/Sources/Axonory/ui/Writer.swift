@@ -62,15 +62,31 @@ extension Writer.Typed {
     /// The letters that were added.
     var letters: String { Self.string(edit.new) }
 
-    /// The same edit in the text that the note has now: the same one, or with the header shown or hidden.
+    /// The same edit in the text that the note has now: the same one, with the header shown or hidden, or with the date of a save.
     /// Nil when the note has become another one.
     func onto(_ now: String) -> String? {
         if same(now, base) { return text }
         let edit = edit
         let (old, new) = (Array(base.unicodeScalars), Array(now.unicodeScalars))
         let common = min(old.count, new.count)
-        guard edit.tail + edit.cut <= common, old.suffix(common) == new.suffix(common) else { return nil }
+        if edit.tail + edit.cut <= common, old.suffix(common) == new.suffix(common) {
+            return Self.string(new.dropLast(edit.tail + edit.cut) + edit.new + new.suffix(edit.tail))
+        }
+        // Only the headers differ, and not where the letters are.
+        let text = Self.body(base)
+        guard text < old.count, text == Self.body(now), old.suffix(text) == new.suffix(text) else { return nil }
+        let head = (0..<common).first { old[$0] != new[$0] } ?? common
+        let tail = (0..<(common - head)).first { old[old.count - 1 - $0] != new[new.count - 1 - $0] } ?? common - head
+        let start = old.count - edit.tail - edit.cut
+        if start + edit.cut <= head { return Self.string(new[..<start] + edit.new + new[(start + edit.cut)...]) }
+        guard edit.tail + edit.cut <= tail else { return nil }
         return Self.string(new.dropLast(edit.tail + edit.cut) + edit.new + new.suffix(edit.tail))
+    }
+
+    /// How many scalars follow the header.
+    private static func body(_ text: String) -> Int {
+        let start = text.utf16.index(text.startIndex, offsetBy: Int(HeaderKt.bodyStart(text: text)))
+        return text.unicodeScalars.distance(from: start, to: text.endIndex)
     }
 }
 
@@ -651,13 +667,26 @@ extension Writer.Typed {
                 return (result, around())
             },
             apply: { result, lists in
+                @MainActor func dated() -> String {
+                    let latest = self.draft.utf8.elementsEqual(text.utf8)
+                    return latest ? result.document.initial : result.document.rebase(typed: self.draft)
+                }
+                if result.success, !same(dated(), self.draft) {
+                    // An unfinished input would bring the old date back later. It was typed during the save, too.
+                    self.saving = true
+                    PlainText.finish()
+                    self.saving = false
+                }
                 let typed = !self.draft.utf8.elementsEqual(text.utf8)
                 self.state = self.state.finished(outcome: result, latest: !typed)
                 if result.success {
                     self.doc = result.document
-                    if !typed {
-                        self.draft = result.document.initial
-                        if self.strokes.value != saveRev, !same(self.draft, text), let doc = self.doc { self.keep(doc) }
+                    // From now on the editor shows the date of the save, and a date in it is what the user wants.
+                    let (shown, next) = (self.draft, dated())
+                    if !same(next, shown) {
+                        PlainText.redate(shown, as: next)
+                        self.draft = next
+                        if typed || self.strokes.value != saveRev, let doc = self.doc { self.keep(doc) }
                     }
                     self.message = result.reply == .saved && !result.draftLeft ? "" : result.message
                 } else {

@@ -7,12 +7,16 @@ import com.ifyou.axonory.notes.Notes
 import com.ifyou.axonory.notes.VaultResult
 import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.workflow.NoteStore
+import kotlin.time.Clock
+import kotlin.time.Instant
 
 /** One writer per managed vault. The work is done by the parts below, which share one registry and one memory of notes. */
-class WorkingVault(files: WorkingFiles) :
+class WorkingVault internal constructor(files: WorkingFiles, now: () -> Instant) :
     Notes,
     Discoverable,
     FolderBatch {
+    constructor(files: WorkingFiles) : this(files, Clock.System::now)
+
     private val own = RowFiles(files)
     internal fun retire() {
         own.retired = true
@@ -20,7 +24,7 @@ class WorkingVault(files: WorkingFiles) :
     private val ledger = Ledger(own)
     internal fun snapshot(drafts: Boolean, spool: BackupBuffer) = VaultSnapshot(own, ledger, drafts, spool)
     private val readings = Readings(own)
-    internal val revisions = Revisions(own, ledger, readings)
+    internal val revisions = Revisions(own, ledger, readings, now)
     private val trash = Trash(own, ledger, readings, revisions)
     private val catalog = Catalog(own, ledger, readings)
     private val transfer = Transfer(own, ledger)
@@ -53,7 +57,7 @@ class WorkingVault(files: WorkingFiles) :
 
     override fun read(path: String): VaultResult = revisions.read(path)
     override fun readSource(path: String): VaultResult = revisions.open(path, true)
-    override fun create(path: String, text: String): VaultResult = revisions.create(uuid(), path, text)
+    override fun create(path: String, text: String): VaultResult = revisions.create(uuid(), path, datedMarkdown(null, text, revisions.now))
     override fun rename(version: Version, path: String): VaultResult = revisions.rename(version, path)
     fun previous(version: Version): FileValue = revisions.previous(version)
 

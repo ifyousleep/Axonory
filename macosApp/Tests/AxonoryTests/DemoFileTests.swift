@@ -21,6 +21,7 @@ private func makeTempDirectory() throws -> URL {
 
     let note = Note(original: try file.read())
     #expect(note.save(draft: "Updated", file: file) == .saved)
+    // Plain files have no dates of the vault.
     #expect(try file.read() == "Updated")
 
     try Data("External change".utf8).write(to: noteURL)

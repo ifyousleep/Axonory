@@ -34,7 +34,11 @@ class StoredDocument private constructor(
 
     override fun describe() = null
 
-    override fun checkpoint(value: String) = store.persist(id, if (value == body) null else note.checkpoint(value))
+    /** A text that no draft can hold is not kept, and the one that was kept before stays. */
+    override fun checkpoint(value: String): Boolean {
+        val data = if (value == body) null else runCatching { note.checkpoint(id, value) }.getOrNull() ?: return false
+        return store.persist(id, data)
+    }
 
     override fun save(value: String): Outcome {
         if (value == body) return Outcome(this, SaveReply.UNCHANGED, false)
@@ -92,7 +96,7 @@ class StoredDocument private constructor(
     companion object {
         fun open(store: Vault, id: DocumentId, disk: String?, data: String?): StoredDocument? {
             if (id.vault != store.identity) return null
-            val loaded = Recovery.open(disk, data) ?: return null
+            val loaded = Recovery.open(id, disk, data) ?: return null
             if (loaded.damagedDraft) return null // preserve unreadable checkpoint
             val notice = when {
                 loaded.conflict -> OpenNotice.CONFLICT_COPY

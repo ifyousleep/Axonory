@@ -3,6 +3,7 @@ package com.ifyou.axonory.contract
 import com.ifyou.axonory.knowledge.FileRef
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.knowledge.Priority
+import com.ifyou.axonory.knowledge.Property
 import com.ifyou.axonory.knowledge.TaskStatus
 import com.ifyou.axonory.vault.Reason
 import com.ifyou.axonory.vault.Status
@@ -25,6 +26,14 @@ object StoreContract {
             same(Status.OK, status, step)
             return checkNotNull(note) { "$step: no note" }
         }
+
+        /** What the user gave. The time of the last change is the business of the store. */
+        fun KnowledgeNote.words() = properties - "updated"
+        fun KnowledgeNote.dates(since: KnowledgeNote, step: String) {
+            same(since.property("created"), property("created"), "$step: the day of creation")
+            check(property("updated") is Property.Scalar) { "$step: the time of the change" }
+        }
+
         // Follows the store by its updates alone. Every scan has to find the same.
         var followed: MutableMap<String, KnowledgeNote>? = null
         fun all(): Map<String, KnowledgeNote> {
@@ -66,7 +75,13 @@ object StoreContract {
 
         // New notes keep their words.
         val project = store.create(home, "Дом.md", NewNote.Project("Дом: 'ёж' # 1")).ok("a project")
-        same("project" to "Дом: 'ёж' # 1", project.type to project.project, "a project")
+        same(
+            mapOf("type" to "project", "project" to "Дом: 'ёж' # 1").mapValues {
+                Property.Scalar(it.value)
+            },
+            project.properties,
+            "a project",
+        )
         val card = store.create(task, "Чай.md", NewNote.Task("Чай \"мёд\"", "Дом: 'ёж' # 1", Priority.LOW)).ok("a task")
         same(
             listOf("task", "Чай \"мёд\"", project.project, TaskStatus.OPEN, Priority.LOW),
@@ -75,6 +90,10 @@ object StoreContract {
         )
         val text = store.create(thought, "Мысль.md", NewNote.Thought("---\nпервая\n\nвторая 🌿")).ok("a thought")
         checkNotNull(text.inboxPreview) { "a thought must be in the Inbox" }
+        for (note in listOf(card, text)) {
+            check(note.property("created") is Property.Scalar) { "a new note: the day of creation" }
+            same(note.property("created"), note.property("updated"), "a new note has not been changed yet")
+        }
         same(
             mapOf(home to project.version, task to card.version, thought to text.version),
             all().mapValues {
@@ -97,11 +116,13 @@ object StoreContract {
             listOf(done.version.noteId, done.path, done.status, done.title, done.priority, done.project),
             "a change",
         )
+        done.dates(card, "a change")
         check(done.version != card.version) { "a change must give a new version" }
         val bare = store.change(done, mapOf(NoteField.PRIORITY to null)).ok("a priority taken away")
-        same(done.properties - "priority", bare.properties, "a priority taken away")
+        same(done.words() - "priority", bare.words(), "a priority taken away")
         val ranked = store.change(bare, mapOf(NoteField.PRIORITY to Priority.LOW.token)).ok("a priority again")
-        same(done.properties, ranked.properties, "a priority again")
+        same(done.words(), ranked.words(), "a priority again")
+        ranked.dates(card, "a priority again")
         same(Status.CONFLICT, store.change(card, mapOf(NoteField.PRIORITY to Priority.HIGH.token)).status, "a change of an old version")
         same(Status.CONFLICT, store.delete(card.version).status, "a deletion of an old version")
         same(ranked.version, all().getValue(task).version, "a note after refused steps")
@@ -119,6 +140,7 @@ object StoreContract {
             listOf(filed.type, filed.title, filed.priority, filed.inboxPreview),
             "new properties",
         )
+        filed.dates(text, "new properties")
         restart("changes")
 
         // What was filed goes back as it was, once and only from the version that the filing has left.
@@ -136,7 +158,7 @@ object StoreContract {
         same(Status.FAILED, store.unfile(ranked.version, "Чай.md").status, "a return of a task that was no thought")
         restart("a return")
         val again = store.change(unfiled, choice).ok("a second filing")
-        same(filed.properties, again.properties, "a second filing")
+        same(filed.words(), again.words(), "a second filing")
 
         // Another path changes neither the note nor its id. The old version and a taken path are refused.
         val moved = store.move(again.version, "Мысль о доме.md").ok("a move")
@@ -176,7 +198,7 @@ object StoreContract {
         same(false, "priority" in unranked.properties, "an omitted priority")
         val back = store.restore(bin().single()).ok("a restoration")
         check(back.path != "Чай.md") { "a restored note must not take the path of another" }
-        same(listOf(task, "Чай: готов", TaskStatus.DONE), listOf(back.version.noteId, back.title, back.status), "a restoration")
+        same(task to ranked.properties, back.version.noteId to back.properties, "a restoration")
         same(emptyList<Version>(), bin(), "the trash after a restoration")
         same(setOf(home, task, thought, other), all().keys, "notes after a restoration")
 

@@ -217,7 +217,7 @@ import VaultCore
     editor.navigator.go(Route.folder(Exact("")), note("Почва.md"))
     rest(editor)
     precondition(editor.notes.page != nil)
-    precondition(try! Data(contentsOf: folder.appendingPathComponent("Почва.md")) == Data(files["Почва.md"]!.utf8))
+    precondition(words(folder.appendingPathComponent("Почва.md")) == files["Почва.md"])
 
     // The demo has links between its files, too.
     let demo = app.appendingPathComponent("Demo")

@@ -155,8 +155,11 @@ struct NoteView: View {
 
     /// The order of the file is not known here, so the familiar names go first.
     private var fields: [(key: String, value: String)] {
-        let known = ["type", "title", "project", "status", "priority", "tags"]
-        return (editor.writer.header?.properties ?? [:]).map { ($0.key, $0.value.words) }.sorted {
+        let known = ["type", "title", "project", "status", "priority", "tags", "created", "updated"]
+        let header = editor.writer.header
+        // Dates that are understood are shown in the words of this Mac. The file keeps its own.
+        let dates = ["created": header?.created?.text, "updated": header?.updated?.text]
+        return (header?.properties ?? [:]).map { ($0.key, (dates[$0.key] ?? nil) ?? $0.value.words) }.sorted {
             let a = known.firstIndex(of: $0.0) ?? known.count
             let b = known.firstIndex(of: $1.0) ?? known.count
             return a == b ? $0.0 < $1.0 : a < b

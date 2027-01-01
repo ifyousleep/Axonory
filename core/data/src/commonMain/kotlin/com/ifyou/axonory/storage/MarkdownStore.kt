@@ -1,6 +1,7 @@
 package com.ifyou.axonory.storage
 
 import com.ifyou.axonory.knowledge.KnowledgeNote
+import com.ifyou.axonory.knowledge.Property
 import com.ifyou.axonory.notes.VaultResult
 import com.ifyou.axonory.search.BodyMatches
 import com.ifyou.axonory.vault.Status
@@ -11,10 +12,9 @@ import com.ifyou.axonory.workflow.NoteStore
 import com.ifyou.axonory.workflow.Scan
 import com.ifyou.axonory.workflow.ThoughtDraft
 import com.ifyou.axonory.workflow.Written
+import kotlin.time.Instant
 
 /** Notes of a vault as Markdown files with a YAML header. */
-private val NOTE_FIELD_KEYS = NoteField.entries.map { it.key }.toSet()
-
 internal class MarkdownStore(
     override val identity: String,
     private val revisions: Revisions,
@@ -29,7 +29,7 @@ internal class MarkdownStore(
     override fun holds(version: Version) = revisions.holds(version)
 
     override fun create(noteId: String, path: String, content: NewNote): Written {
-        val text = markdown(content)
+        val text = datedMarkdown(null, markdown(content), revisions.now)
         if (parseHeader(text) == null) return Written(Status.FAILED)
         return revisions.create(noteId, path, text).written(text)
     }
@@ -75,26 +75,39 @@ internal class MarkdownStore(
     // Validate each scalar against the preceding patch, then publish the whole document once.
     override fun change(note: KnowledgeNote, fields: Map<NoteField, String?>): Written {
         var patched: String? = null
-        val ranks = fields[NoteField.PRIORITY] != null && NoteField.PRIORITY.key !in note.properties
+        val ranks = fields.keys.singleOrNull() == NoteField.PRIORITY && NoteField.PRIORITY.key !in note.properties
         val former = if (ranks) revisions.previous(note.version).text else null
-        val result = revisions.replace(note.version) { source -> patch(source, note, fields, former).also { patched = it } }
+        val result = revisions.replace(note.version) { source -> change(source, note, fields, former, revisions.now).also { patched = it } }
         return result.written(patched)
     }
 
-    override fun accepts(note: KnowledgeNote, fields: Map<NoteField, String?>) =
-        revisions.disk(note.version)?.text?.let { patch(it, note, fields) }.let { it != null && it.encodeToByteArray().size <= NOTE_LIMIT }
+    override fun accepts(note: KnowledgeNote, fields: Map<NoteField, String?>) = // Every time takes as much room as any other.
+        revisions.disk(note.version)?.text?.let { change(it, note, fields, null) { Instant.fromEpochSeconds(0) } }
+            .let { it != null && it.encodeToByteArray().size <= NOTE_LIMIT }
 
-    private fun patch(source: String, note: KnowledgeNote, fields: Map<NoteField, String?>, former: String? = null): String? {
-        val header = parseHeader(source)?.takeIf { it.values == note.properties } ?: return null
+    private fun change(
+        source: String,
+        note: KnowledgeNote,
+        fields: Map<NoteField, String?>,
+        former: String?,
+        now: () -> Instant,
+    ): String? {
+        if (parseHeader(source)?.values != note.properties) return null
+        val rank = fields[NoteField.PRIORITY]
+        if (former != null && rank != null) ranked(source, note, former, rank, now)?.let { return it }
+        return patch(source, fields)?.let { datedMarkdown(source, it, now) }
+    }
+
+    /** The same order every time, so that a change can be told from its result. */
+    private fun patch(source: String, fields: Map<NoteField, String?>): String? {
         var text = source
-        for ((field, target) in fields) {
-            val current = if (text == source) header else parseHeader(text) ?: return null
-            text = when {
-                target == null -> current.drop(text, field.key)
-
-                field == NoteField.PRIORITY && former != null -> ranked(text, note, former, target)
-                    ?: current.patch(text, field.key, target)
-
+        for (field in NoteField.entries) {
+            if (field !in fields) continue
+            val target = fields[field]
+            val current = parseHeader(text) ?: return null
+            text = when (target) {
+                null -> current.drop(text, field.key)
+                (current.values[field.key] as? Property.Scalar)?.value -> text
                 else -> current.patch(text, field.key, target)
             } ?: return null
         }
@@ -103,10 +116,12 @@ internal class MarkdownStore(
 
     /** When the last change did nothing but take the priority away, its line comes back in its place, with the comment.
      * Null when anything else has changed since. */
-    private fun ranked(text: String, note: KnowledgeNote, former: String, priority: String): String? {
-        val header = parseHeader(former)?.takeIf { it.drop(former, NoteField.PRIORITY.key) == text } ?: return null
+    private fun ranked(source: String, note: KnowledgeNote, former: String, priority: String, now: () -> Instant): String? {
+        val header = parseHeader(former) ?: return null
+        val dropped = header.drop(former, NoteField.PRIORITY.key)?.takeIf { datedAs(former, it, source) } ?: return null
         val same = describe(note.version, former).priority?.token == priority
-        return if (same) former else header.patch(former, NoteField.PRIORITY.key, priority)
+        val text = if (same) former else header.patch(former, NoteField.PRIORITY.key, priority) ?: return null
+        return datedMarkdown(dropped, text, now)
     }
 
     override fun move(version: Version, path: String) = revisions.rename(version, path).let { it.written(it.session?.registered) }
@@ -124,16 +139,16 @@ internal class MarkdownStore(
         var text: String? = null
         val result = revisions.takeBack(version, path) { now, previous ->
             text = previous
-            describe(version, previous).inboxPreview != null && sameBesidesFields(now, previous)
+            describe(version, previous).inboxPreview != null && filed(now, previous)
         }
         return result.written(text)
     }
 
-    private fun sameBesidesFields(now: String, previous: String): Boolean {
-        val after = parseHeader(now) ?: return false
-        val before = parseHeader(previous) ?: return false
-        val fields = NOTE_FIELD_KEYS
-        return after.values - fields == before.values - fields && now.substring(after.body) == previous.substring(before.body)
+    /** Whether filing the previous text with these properties, and nothing else, has made the present one. */
+    private fun filed(now: String, previous: String): Boolean {
+        val after = parseHeader(now)?.values ?: return false
+        val fields = NoteField.entries.associateWith { (after[it.key] as? Property.Scalar)?.value }.filterValues { it != null }
+        return patch(previous, fields)?.let { datedAs(previous, it, now) } == true
     }
 
     override fun delete(version: Version) = trash.delete(version).written()

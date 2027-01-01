@@ -19,12 +19,12 @@ import kotlin.test.assertNull
 
 /** A view is a note with a question. Its answer is worked out from the other notes and written nowhere. */
 class SavedViewTest {
-    private val disk = WorkingTest.Disk(visible = true).also { assertEquals(Status.OK, WorkingVault(it).initialize(null).status) }
-    private val vault = WorkingVault(disk)
+    private val disk = WorkingTest.Disk(visible = true).also { assertEquals(Status.OK, vaultOn(it).initialize(null).status) }
+    private val vault = vaultOn(disk)
     private val ws = Workspace(vault.store)
 
     private fun add(name: String, header: String) {
-        assertEquals(Status.OK, vault.create("$name.md", "---\n$header\n---\n").status, name)
+        assertEquals(Status.OK, vault.seed("$name.md", "---\n$header\n---\n").status, name)
     }
     private fun note(from: Workspace, name: String): KnowledgeNote = from.index!!.query().single { it.path == "$name.md" }
     private fun rows(view: SavedView, from: Workspace = ws) = ViewRows(from.index!!, view)
@@ -59,7 +59,7 @@ class SavedViewTest {
 
         // Another start and a change from outside need nothing but the files. The view keeps every sign of its own.
         val before = disk.files.filterKeys { it.startsWith("/") }
-        val next = Workspace(WorkingVault(disk).store).also { assertEquals(Status.OK, it.rebuild()) }
+        val next = Workspace(vaultOn(disk).store).also { assertEquals(Status.OK, it.rebuild()) }
         assertEquals(expected, rows(savedView(note(next, "вид"))!!, next).names())
         assertEquals(before, disk.files.filterKeys { it.startsWith("/") })
         disk.files["/е.md"] = disk.files.getValue("/е.md").replace("Лес", "Нет")

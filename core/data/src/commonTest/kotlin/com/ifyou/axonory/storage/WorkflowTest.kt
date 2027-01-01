@@ -28,7 +28,7 @@ import kotlin.test.assertTrue
 
 class WorkflowTest {
     private val disk = WorkingTest.Disk()
-    private val vault = WorkingVault(disk).also { assertEquals(Status.OK, it.initialize(Sample).status) }
+    private val vault = vaultOn(disk).also { assertEquals(Status.OK, it.initialize(Sample).status) }
     private val ws = Workspace(vault.store)
     private fun path(name: String) = Paths.document(vault.identity, name)!!
     private val name = "Ёж: 'лес' # 🌿"
@@ -38,12 +38,12 @@ class WorkflowTest {
     private val title = "Чай: 'мёд' # [\"я\"] 🍵"
     private val create = CreateTask(path("Лес/чай.md"), a, title, Priority.LOW)
     private fun board(project: String) = Backlog(ws.index!!, project)
-    private fun restart() = Workspace(WorkingVault(disk).store).also { assertEquals(Status.OK, it.rebuild()) }
+    private fun restart() = Workspace(vaultOn(disk).store).also { assertEquals(Status.OK, it.rebuild()) }
 
     @Test fun markdownKeepsTheContract() {
         val disk = WorkingTest.Disk()
-        assertEquals(Status.OK, WorkingVault(disk).initialize(null).status)
-        StoreContract.verify { WorkingVault(disk).store }
+        assertEquals(Status.OK, vaultOn(disk).initialize(null).status)
+        StoreContract.verify { vaultOn(disk).store }
     }
 
     @Test fun projectIsAddedAboveTheTextAsItWas() {
@@ -57,7 +57,7 @@ class WorkflowTest {
             "---\n---\nтекст",
         )
         texts.forEachIndexed { i, text ->
-            assertEquals(Status.OK, vault.create("$i.md", text).status)
+            assertEquals(Status.OK, vault.seed("$i.md", text).status)
             assertEquals(Status.OK, ws.rebuild())
             val note = ws.index!!.query().single { it.path == "$i.md" }
             assertEquals(i != 5, note.bare)
@@ -70,14 +70,14 @@ class WorkflowTest {
                 5, 6 -> text.replaceFirst("---\n", "---\n$line\n")
                 else -> "---\n$line\n---\n$text"
             }
-            assertContentEquals(expected.encodeToByteArray(), now.encodeToByteArray())
+            assertContentEquals(edited(expected).encodeToByteArray(), now.encodeToByteArray())
             assertEquals(note.lead to name, ws.index!!.get(saved.noteId)!!.let { it.lead to it.project })
             assertNotNull(ws.execute(AssignProject(saved, b)).saved)
-            assertEquals(expected.replace(yamlString(name), "'Дом'"), disk.files.getValue("${note.version.noteId}.md"))
+            assertEquals(edited(expected.replace(yamlString(name), "'Дом'")), disk.files.getValue("${note.version.noteId}.md"))
         }
         assertEquals(ws.index!!.query(), restart().index!!.query())
         // A header that cannot be read is never touched.
-        assertEquals(Status.OK, vault.create("x.md", "---\nкак есть\n---\nтекст").status)
+        assertEquals(Status.OK, vault.seed("x.md", "---\nкак есть\n---\nтекст").status)
         assertEquals(Status.OK, ws.rebuild())
         assertEquals(Status.FAILED, ws.execute(AssignProject(ws.index!!.query().single { it.path == "x.md" }.version, a)).status)
     }
@@ -137,7 +137,7 @@ class WorkflowTest {
             val line = token?.let { "priority: '$it' # keep\r\n" }.orEmpty()
             val raw = "\uFEFF---\r\ntype: task\r\nstatus: blocked\r\n${line}custom:\r\n  priority: low\r\n" +
                 "  project: old\r\ntags: [x, y]\r\n...\r\n# 🌿  \npriority: high"
-            val v = vault.create("test$i.md", raw).document!!.version!!
+            val v = vault.seed("test$i.md", raw).document!!.version!!
             ws.rebuild()
             if (token != null) assertEquals(words[i % 3], ws.index!!.get(v.noteId)!!.priority)
             val target = words[(i + 1) % 3]
@@ -145,9 +145,9 @@ class WorkflowTest {
             val final = ws.execute(AssignProject(saved, a)).saved!!
             val expected = (
                 if (token == null) {
-                    raw.replaceFirst("\r\n", "\r\npriority: ${target.token}\r\n")
+                    edited(raw.replaceFirst("\r\n", "\r\npriority: ${target.token}\r\n"))
                 } else {
-                    raw.replaceFirst("'$token'", "'${target.token}'")
+                    edited(raw.replaceFirst("'$token'", "'${target.token}'"))
                 }
                 )
                 .replaceFirst("\r\n", "\r\nproject: ${yamlString(name)}\r\n")
@@ -161,16 +161,16 @@ class WorkflowTest {
         }
         for ((i, raw) in raws.withIndex()) {
             fun text(note: Version) = disk.files["${note.noteId}.md"]
-            val v = vault.create("line$i.md", raw).document!!.version!!
+            val v = vault.seed("line$i.md", raw).document!!.version!!
             ws.rebuild()
             val bare = ws.execute(ChangePriority(v, null)).saved!!
             assertEquals(i != 2, text(bare)!!.contains("\r\n# до пятницы\r\n"))
             val back = ws.execute(ChangePriority(bare, Priority.HIGH)).saved!!
-            assertEquals(raw, text(back))
+            assertEquals(edited(raw), text(back))
             // Another one takes the same place, also after a restart.
             val again = ws.execute(ChangePriority(back, null)).saved!!
             val low = restart().execute(ChangePriority(again, Priority.LOW)).saved!!
-            assertEquals(raw.replace("P1", "P3").replace("high", "P3"), text(low))
+            assertEquals(edited(raw.replace("P1", "P3").replace("high", "P3")), text(low))
             ws.rebuild()
             // Once something else has changed, only the comment is certain.
             val gone = ws.execute(ChangePriority(low, null)).saved!!
@@ -183,18 +183,18 @@ class WorkflowTest {
 
     @Test fun emptyUnrelatedPropertiesDoNotBlockTaskCommands() {
         val raw = "---\ntype: task\nproject: Дом\nstatus: open\ndue:\ntags: # later\n---\n# x\n"
-        val v = vault.create("empty.md", raw).document!!.version!!
+        val v = vault.seed("empty.md", raw).document!!.version!!
         ws.rebuild()
         val done = ws.execute(ChangeStatus(v, TaskStatus.DONE)).event!!.saved
-        assertEquals(raw.replace("open", "done"), disk.files["${v.noteId}.md"])
+        assertEquals(edited(raw.replace("open", "done")), disk.files["${v.noteId}.md"])
         val high = ws.execute(ChangePriority(done, Priority.HIGH)).saved!!
         val moved = ws.execute(AssignProject(high, a)).saved!!
         assertEquals(
-            raw.replace("open", "done").replaceFirst("\n", "\npriority: P1\n")
+            edited(raw.replace("open", "done")).replaceFirst("\n", "\npriority: P1\n")
                 .replace("project: Дом", "project: ${yamlString(name)}"),
             disk.files["${moved.noteId}.md"],
         )
-        val empty = vault.create("priority.md", raw.replace("due:", "priority:")).document!!.version!!
+        val empty = vault.seed("priority.md", raw.replace("due:", "priority:")).document!!.version!!
         ws.rebuild()
         assertEquals(Status.FAILED, ws.execute(ChangePriority(empty, Priority.HIGH)).status)
     }
@@ -235,14 +235,14 @@ class WorkflowTest {
         val next = vault.rename(a, "new.md").document!!.version!!
         assertEquals(Status.CONFLICT, ws.execute(create.copy(destination = path("other.md"))).status)
         for ((i, field) in listOf("priority: [low]", "priority: unknown", "priority: low\nother: &x test").withIndex()) {
-            val bad = vault.create("bad$i.md", "---\ntype: task\nstatus: open\n$field\n---").document!!.version!!
+            val bad = vault.seed("bad$i.md", "---\ntype: task\nstatus: open\n$field\n---").document!!.version!!
             ws.rebuild()
             val snapshot = disk.files.toMap()
             assertNull(ws.execute(ChangePriority(bad, Priority.HIGH)).saved)
             assertNull(ws.execute(AssignProject(bad, v)).saved)
             assertEquals(snapshot, disk.files)
         }
-        vault.create("dup.md", "---\ntype: project\nproject: ${yamlString(name)}\n---")
+        vault.seed("dup.md", "---\ntype: project\nproject: ${yamlString(name)}\n---")
         assertNull(ws.execute(CreateTask(path("other.md"), next, title, Priority.HIGH)).saved)
     }
 
@@ -282,7 +282,7 @@ class WorkflowTest {
 
     @Test fun interruptedAssignment() {
         val text = "Тропа вдоль берега\n"
-        val v = vault.create("Тропа.md", text).document!!.version!!
+        val v = vault.seed("Тропа.md", text).document!!.version!!
         val file = "${v.noteId}.md"
         for (after in listOf(false, true)) {
             assertEquals(Status.OK, ws.rebuild())
@@ -299,7 +299,7 @@ class WorkflowTest {
 
     @Test fun anotherCaseOfTheKeyIsNotAssigned() {
         val text = "---\nProject: Сад\n---\nтекст"
-        val v = vault.create("Сад.md", text).document!!.version!!
+        val v = vault.seed("Сад.md", text).document!!.version!!
         assertEquals(Status.OK, ws.rebuild())
         val note = ws.index!!.get(v.noteId)!!
         assertTrue(note.plain && note.oddProject && !note.assignable)
@@ -311,13 +311,13 @@ class WorkflowTest {
         val target = ws.execute(CreateProject(path("новый.md"), "Кафе \"А\" #1")).saved!!
         val raw = "\uFEFF---\r\ntype: task\r\nstatus: open\r\nproject: \"old\"  # keep\r\n" +
             "custom:\r\n  project: old\r\n---\n# old  \n"
-        val v = vault.create("quoted.md", raw).document!!.version!!
+        val v = vault.seed("quoted.md", raw).document!!.version!!
         val saved = ws.execute(AssignProject(v, target)).saved!!
-        assertEquals(raw.replaceFirst("\"old\"", "\"Кафе \\\"А\\\" #1\""), disk.files["${v.noteId}.md"])
+        assertEquals(edited(raw.replaceFirst("\"old\"", "\"Кафе \\\"А\\\" #1\"")), disk.files["${v.noteId}.md"])
         assertEquals(Status.CONFLICT, ws.execute(AssignProject(v, b)).status)
         assertEquals(Status.FAILED, ws.execute(AssignProject(saved, target)).status)
         for ((i, field) in listOf("[old]", "''", "&old x", "old\r\nproject: dup").withIndex()) {
-            val bad = vault.create("invalid$i.md", raw.replaceFirst("\"old\"", field)).document!!.version!!
+            val bad = vault.seed("invalid$i.md", raw.replaceFirst("\"old\"", field)).document!!.version!!
             val snapshot = disk.files.toMap()
             assertNull(ws.execute(AssignProject(bad, b)).saved)
             assertEquals(snapshot, disk.files)

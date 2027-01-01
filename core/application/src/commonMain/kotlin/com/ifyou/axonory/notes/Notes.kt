@@ -40,6 +40,10 @@ interface Document {
     fun describe(): KnowledgeNote?
     fun checkpoint(value: String): Boolean
 
+    /** A text that was typed on while the save was running that has made this session. It continues the submitted text, so it gets
+     * the date that the save has written. Every other text means what it says, also with an older date. */
+    fun rebase(typed: String): String = typed
+
     /** An edit that may go to its file without a question: nobody else has changed the file, and the header does not lose its sense.
      * Plain files are never written unasked. */
     fun finished(value: String): Boolean = false

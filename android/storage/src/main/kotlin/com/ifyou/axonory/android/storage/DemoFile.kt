@@ -6,6 +6,8 @@ import com.ifyou.axonory.storage.Note
 import com.ifyou.axonory.storage.NoteFile
 import com.ifyou.axonory.storage.Recovery
 import com.ifyou.axonory.storage.SaveResult
+import com.ifyou.axonory.vault.DocumentId
+import com.ifyou.axonory.vault.Paths
 import java.io.File
 import java.nio.charset.CharacterCodingException
 import java.nio.file.Files
@@ -35,6 +37,9 @@ private fun seedDemoDirectory(context: Context, root: File) {
 }
 
 public class DemoFile(private val file: File, public val checkpoint: File = file.resolveSibling(file.name + ".draft")) : NoteFile {
+    /** Names the file in its checkpoint. */
+    public val id: DocumentId get() = checkNotNull(Paths.document("demo", file.name))
+
     public fun read(): String {
         check(Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS))
         return file.readBytes().decodeToString(throwOnInvalidSequence = true)
@@ -51,9 +56,9 @@ public class DemoFile(private val file: File, public val checkpoint: File = file
         val data = try {
             if (checkpoint.exists()) DemoFile(checkpoint).read() else null
         } catch (_: CharacterCodingException) {
-            "" // Invalid SB1 header, preserve the bytes unchanged.
+            "" // Not a checkpoint, preserve the bytes unchanged.
         }
-        val session = checkNotNull(Recovery.open(diskText(), data))
+        val session = checkNotNull(Recovery.open(id, diskText(), data))
         when {
             session.damagedDraft -> {
                 val backup = checkpoint.resolveSibling("${checkpoint.name}.${java.util.UUID.randomUUID()}.invalid")
