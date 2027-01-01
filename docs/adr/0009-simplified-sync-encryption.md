@@ -3,8 +3,8 @@
 Proposed on 2027-01-01 against `main` at `c6038c8`. This record is not
 accepted. It does not authorize implementation. Independent cryptographic
 review of this ADR and of the object format is required before any real
-user data is synced. Until that review passes, sync stays behind a
-development flag on test accounts only.
+user data is synced. Until that review passes, only test accounts are
+used and no real user data is synced.
 
 This decision supersedes, for the MVP, the device-revocation scheme of
 [SYNC_E2EE_PROPOSAL](../SYNC_E2EE_PROPOSAL.md) and of the isolated
@@ -249,11 +249,11 @@ Independent cryptographic review of this ADR and of the object format
 is required before any real user data is synced. Until that review
 passes:
 
-- sync stays behind a development flag;
 - only test accounts and synthetic or otherwise disposable vaults are
   used;
+- no real user data is synced;
 - Stage 1 may exercise Drive with unencrypted test objects, still on
-  test accounts and still behind the flag;
+  test accounts only;
 - Stage 2 may add the simplified encryption, still on test data only.
 
 A passed review of the earlier experiment does not satisfy this gate.

@@ -7,6 +7,7 @@ Thank you for your interest in contributing to Axonory!
 - JDK 21 (or Android Studio bundled JBR)
 - Android SDK Platform 37.1 (`ANDROID_HOME` or `sdk.dir` in `local.properties`)
 - macOS on Apple Silicon with full Xcode selected via `xcode-select` (required for `macosArm64` KMP targets and `macosApp`)
+- Optional Drive Stage 1 Client ID overrides in untracked `oauth.properties` (see [SYNC_DESIGN](docs/SYNC_DESIGN.md)). Never commit a client secret.
 
 ## Project Layout
 

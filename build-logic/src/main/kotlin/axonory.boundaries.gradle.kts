@@ -35,7 +35,15 @@ private val layers = mapOf(
     ),
     ":feature:editor" to setOf(":core:application"),
     ":feature:inbox" to setOf(":core:presentation"),
-    ":shared" to setOf(":core:domain", ":core:application", ":core:presentation", ":core:data", ":feature:editor", ":feature:inbox"),
+    ":shared" to setOf(
+        ":core:domain",
+        ":core:application",
+        ":core:presentation",
+        ":core:data",
+        ":core:drive",
+        ":feature:editor",
+        ":feature:inbox",
+    ),
     // For tests only. The Mac framework of the contract holds the whole core.
     ":core:contract" to setOf(":core:application", ":shared", "com.arkivanov.mvikotlin:mvikotlin"),
 )

@@ -3,6 +3,7 @@
 .idea/
 build/
 local.properties
+oauth.properties
 .DS_Store
 *.iml
 macosApp/build/

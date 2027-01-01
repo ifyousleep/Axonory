@@ -5,12 +5,36 @@ plugins {
     alias(libs.plugins.metro)
 }
 
+fun oauthProperty(file: java.io.File, key: String): String? {
+    if (!file.isFile) return null
+    return file.readLines()
+        .map { it.trim() }
+        .firstOrNull { it.startsWith("$key=") }
+        ?.substringAfter("=")
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() || it.isEmpty() }
+}
+
+val oauthFile = rootProject.file("oauth.properties")
+val androidClientOverride = providers.gradleProperty("axonory.drive.androidClientId").orNull
+val androidClientFromFile = oauthProperty(oauthFile, "android.clientId")
+val androidClientId = when {
+    androidClientOverride != null -> androidClientOverride.trim()
+
+    oauthFile.isFile && oauthFile.readLines().any { it.trim().startsWith("android.clientId=") } ->
+        androidClientFromFile.orEmpty()
+
+    else -> "763644984812-a6mrho8q7h0mbdr8gcpip3i2ab9e6ua4.apps.googleusercontent.com"
+}
+
 android {
     namespace = "com.ifyou.axonory"
+    buildFeatures.buildConfig = true
     defaultConfig {
         applicationId = "com.ifyou.axonory"
         versionCode = 1
         versionName = "0.1.0"
+        buildConfigField("String", "DRIVE_OAUTH_CLIENT_ID", "\"${androidClientId.replace("\"", "")}\"")
         if (providers.gradleProperty("bench").isPresent) {
             testInstrumentationRunner = "com.ifyou.axonory.Benchmark"
         }
@@ -74,4 +98,5 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.metrox.viewmodel.compose)
+    implementation(libs.play.services.auth)
 }

@@ -41,6 +41,20 @@ class DriveLiveHttpTest {
             assertTrue(generated.body.decodeToString().contains("ids"))
         }
     }
+
+    @Test fun roundTripsOneTestNoteWhenExplicitlyEnabled() {
+        if (!liveDriveEnabled()) return
+        val token = System.getenv("AXONORY_DRIVE_TOKEN").orEmpty()
+        val clientId = System.getenv("AXONORY_DRIVE_CLIENT_ID").orEmpty().ifBlank { DEFAULT_ANDROID_OAUTH_CLIENT_ID }
+        KtorDriveHttp().use { http ->
+            val auth = DriveTokenAuthorization(AXONORY_GOOGLE_PROJECT, clientId, DriveAccessTokenSource { token }, http)
+            val grant = auth.grant(false)
+            assertNotNull(grant)
+            val binding = com.ifyou.axonory.sync.SyncBinding(AXONORY_GOOGLE_PROJECT, grant.account, "stage1test", "plain")
+            val result = DriveNoteRoundTrip(binding, http, auth).run("axonory-live-round-trip".encodeToByteArray())
+            assertEquals(DriveRoundTripStatus.OK, result.status)
+        }
+    }
 }
 
 private fun liveDriveEnabled(): Boolean {

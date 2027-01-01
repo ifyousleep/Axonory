@@ -67,7 +67,7 @@ class MainActivity : ComponentActivity() {
                 }
                 CompositionLocalProvider(LocalEditorFontSize provides appearance.editorScale.spValue.sp) {
                     AxonoryTheme(darkTheme = darkTheme, dynamicColor = appearance.dynamicColor) {
-                        Surface { VaultScreen(viewModel.editor, viewModel.appearance) }
+                        Surface { VaultScreen(viewModel.editor, viewModel.appearance, viewModel.drive) }
                     }
                 }
             }

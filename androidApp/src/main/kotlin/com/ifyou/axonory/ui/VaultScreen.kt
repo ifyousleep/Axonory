@@ -53,6 +53,7 @@ import com.ifyou.axonory.R
 import com.ifyou.axonory.drafts.DraftIntent
 import com.ifyou.axonory.files.AppearancePreferences
 import com.ifyou.axonory.files.DOCUMENTS_TREE_URI
+import com.ifyou.axonory.files.DriveAuth
 import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.texts.discoveredFiles
 import com.ifyou.axonory.texts.displayTitle
@@ -295,7 +296,7 @@ private fun NoteOrPreview(editor: Editor, key: ScreenKey.NoteEditor, below: Plac
 }
 
 @Composable
-internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = null) {
+internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = null, drive: DriveAuth? = null) {
     val doc = editor.notes.document
     val canceledMessage = stringResource(R.string.selection_canceled)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) {
@@ -567,6 +568,7 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
                 lists,
                 actions,
                 appearance,
+                drive,
                 newVaultState,
                 copyingState,
                 placePicker,
@@ -611,7 +613,7 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
                         when (key.page) {
                             VaultPage.COPIES -> CopiesScreen(editor, actions, closePage, pageActive)
                             VaultPage.ABOUT -> AboutVaultScreen(editor, closePage, pageActive)
-                            VaultPage.SETTINGS -> SettingsScreen(editor, appearance, openPage, closePage, pageActive)
+                            VaultPage.SETTINGS -> SettingsScreen(editor, appearance, drive, openPage, closePage, pageActive)
                         }
                     }
                     entry<ScreenKey.Backup> { BackupScreen(editor.vaults, editor.drafted.size, editor.inbox::syncInput) }

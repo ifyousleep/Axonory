@@ -447,3 +447,13 @@
 "Attachment · %@" = "Attachment · %@";
 "Previous version · %@" = "Previous version · %@";
 "Note in trash · %@" = "Note in trash · %@";
+"Experimental Drive (test accounts only)" = "Experimental Drive (test accounts only)";
+"Unencrypted test objects only. Do not use a real vault or a non-test Google account." = "Unencrypted test objects only. Do not use a real vault or a non-test Google account.";
+"Drive sign-in is unavailable because no macOS Client ID is configured." = "Drive sign-in is unavailable because no macOS Client ID is configured.";
+"Sign in to Drive" = "Sign in to Drive";
+"Sign out of Drive" = "Sign out of Drive";
+"Upload and read a test note" = "Upload and read a test note";
+"The refresh token is only in memory. Sign in again after relaunch." = "The refresh token is only in memory. Sign in again after relaunch.";
+"The test note was uploaded and read back." = "The test note was uploaded and read back.";
+"Sign in again to continue." = "Sign in again to continue.";
+"The Drive test did not finish. Try again." = "The Drive test did not finish. Try again.";

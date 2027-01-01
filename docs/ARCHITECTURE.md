@@ -18,9 +18,9 @@ androidApp, macosApp ──► :shared ──► :core:data ──────�
 | `:feature:editor` | `EditorState` transitions, `EditorWrites` revision tracking and `TextChange`, which keeps the cursor when a save dates the source | `:core:application` |
 | `:feature:inbox` | `InboxStore`: capture state, intents, labels, receiver selection and triage validation. Reaches the window only through the `FeatureWindow` port | `:core:presentation` |
 | `:core:presentation` | The window and its unidirectional stores (`WindowStore`, `CardStore`, `FormStore`, `TrashStore`, `DraftStore`, `SearchStore`), `FeatureWindow` port, `ProjectShade` (`projectShade`, `projectInitial`), and read-only `Markdown` (`markdown`, `MarkdownBlock`, `MarkdownRun`), whose links come from `textLinks` of `:core:application`. MVIKotlin stays encapsulated inside this module | `:core:application` |
-| `:core:drive` | Experimental [Drive v3 transport](SYNC_DESIGN.md). Common adapter plus a Ktor HTTP executor (OkHttp on JVM/Android, Darwin on macOS). No edge from apps or `:shared` | `:core:application`, kotlinx-serialization-json, kotlinx-coroutines, Ktor client |
+| `:core:drive` | Experimental [Drive v3 transport](SYNC_DESIGN.md). Common adapter, Ktor HTTP executor (OkHttp on JVM/Android, Darwin on macOS), OAuth helpers and a Stage 1 round trip | `:core:application`, kotlinx-serialization-json, kotlinx-coroutines, Ktor client |
 | `:core:data` | `WorkingVault`, SBV registry, Markdown/YAML frontmatter parser and patcher, document dates, AXC1 draft recovery, import/export, sample vault generator | `:core:application`, `:core:domain` |
-| `:shared` | Aggregates core layers and features, exports `VaultCore.framework` for Swift, holds localized string mappings | core and feature modules |
+| `:shared` | Aggregates core layers and features, exports `VaultCore.framework` for Swift, holds localized string mappings and the Stage 1 Drive bridge | core and feature modules, `:core:drive` |
 | `:core:contract` | Test-only contracts (`StoreContract`, `WriterContract`, `FolderContract`, `MemoryStore`, `VaultBenchmark`) | `:core:application`, `:shared` |
 
 All Kotlin sources follow the standard directory structure `src/<sourceSet>/kotlin/com/ifyou/axonory/<package>/`.

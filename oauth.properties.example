@@ -1,0 +1,7 @@
+# Copy to oauth.properties (untracked) to override the development Client IDs.
+# Client IDs are public. Never put a client secret in this file or anywhere in the repo.
+# android.clientId=763644984812-a6mrho8q7h0mbdr8gcpip3i2ab9e6ua4.apps.googleusercontent.com
+# macos.clientId=763644984812-0m1ersqnq9tc4mdijmtl64viefsir9c5.apps.googleusercontent.com
+# An empty value disables sign-in on that platform.
+# android.clientId=
+# macos.clientId=

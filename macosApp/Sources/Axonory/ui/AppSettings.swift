@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AppSettings: View {
     @AppStorage("textSize") private var size = TextSize.normal
+    @State private var drive = DriveAuth()
 
     var body: some View {
         SwiftUI.Form {
@@ -18,10 +19,53 @@ struct AppSettings: View {
                 }
                 .buttonStyle(.bordered)
             }
+            DriveSettingsSection(drive: drive)
         }
         .formStyle(.grouped)
         .frame(width: 480)
         .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct DriveSettingsSection: View {
+    @Bindable var drive: DriveAuth
+
+    var body: some View {
+        Section("Experimental Drive (test accounts only)") {
+            Text("Unencrypted test objects only. Do not use a real vault or a non-test Google account.")
+                .foregroundStyle(.secondary)
+            if !drive.available {
+                Text("Drive sign-in is unavailable because no macOS Client ID is configured.")
+            } else {
+                HStack {
+                    Button("Sign in to Drive") { drive.signIn() }
+                        .disabled(drive.busy || drive.signedIn)
+                    Button("Sign out of Drive") { drive.signOut() }
+                        .disabled(drive.busy || !drive.signedIn)
+                    Button("Upload and read a test note") {
+                        Task { await drive.roundTrip() }
+                    }
+                    .disabled(drive.busy || !drive.signedIn)
+                }
+                if drive.persistence == .memory && drive.signedIn {
+                    Text("The refresh token is only in memory. Sign in again after relaunch.")
+                        .foregroundStyle(.secondary)
+                }
+                if !drive.status.isEmpty {
+                    Text(statusText(drive.status))
+                }
+            }
+        }
+    }
+
+    private func statusText(_ status: String) -> String {
+        switch status {
+        case "ok": "The test note was uploaded and read back."
+        case "authorization", "signed_out": "Sign in again to continue."
+        case "unavailable": "Drive sign-in is unavailable because no macOS Client ID is configured."
+        case "memory": "The refresh token is only in memory. Sign in again after relaunch."
+        default: "The Drive test did not finish. Try again."
+        }
     }
 }
 

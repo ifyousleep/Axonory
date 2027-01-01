@@ -46,7 +46,7 @@ Axonory is a second brain that keeps your notes, projects and tasks in plain Mar
 - **Plain Markdown files on disk:** Notes, tasks, and projects are stored as regular `.md` files with YAML frontmatter. Unknown YAML properties, comments, BOM, and line endings are preserved on save.
 - **One task = one Markdown card:** Project backlogs are computed views over task cards rather than duplicated lists.
 - **Native UI per platform:** Jetpack Compose + Material 3 on Android, SwiftUI + AppKit/TextKit on macOS — no Electron or WebView wrappers.
-- **Local-first and private:** Works completely offline without an account or cloud subscription. Optional encrypted sync is planned, with Google Drive first and a self-hosted provider second. Neither is connected to the apps yet; see [sync design](docs/SYNC_DESIGN.md) and [ADR 0009](docs/adr/0009-simplified-sync-encryption.md). The earlier [E2EE experiment](experiments/e2ee/REPORT.md) is historical.
+- **Local-first and private:** Works completely offline without an account or cloud subscription. Optional encrypted sync is planned, with Google Drive first and a self-hosted provider second. App settings can sign in to Drive on a test account and round-trip one unencrypted test note; vault sync is not connected. See [sync design](docs/SYNC_DESIGN.md) and [ADR 0009](docs/adr/0009-simplified-sync-encryption.md). The earlier [E2EE experiment](experiments/e2ee/REPORT.md) is historical.
 - **Safe editing and conflict handling:** Drafts are checkpointed before navigation or mutations, leaving the editor saves its text, external edits trigger explicit conflict resolution, and deletions go to a per-vault trash.
 
 ## What works today

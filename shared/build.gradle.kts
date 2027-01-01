@@ -2,6 +2,7 @@ plugins { id("axonory.kmp.library") }
 
 // The one entrance for both apps. It puts the layers together and adds no rules of its own.
 val layers = listOf(":core:domain", ":core:application", ":core:presentation", ":core:data", ":feature:editor", ":feature:inbox")
+val drive = ":core:drive"
 
 kotlin {
     macosArm64 {
@@ -12,7 +13,10 @@ kotlin {
             for (layer in layers) export(project.dependencies.project(layer))
         }
     }
-    sourceSets.commonMain.dependencies { for (layer in layers) api(project(layer)) }
+    sourceSets.commonMain.dependencies {
+        for (layer in layers) api(project(layer))
+        api(project(drive))
+    }
 }
 
 // The documented commands name this module only and must still run every test of the core.
