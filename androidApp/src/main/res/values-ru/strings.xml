@@ -498,6 +498,16 @@
     <string name="drive_round_trip">Записать и прочитать тестовую заметку</string>
     <string name="drive_round_trip_desc">Один круг в appDataFolder</string>
     <string name="drive_round_trip_ok">Тестовая заметка записана и прочитана.</string>
+    <string name="drive_leave">Оставить тестовую заметку для другого устройства</string>
+    <string name="drive_leave_desc">Записывает один синтетический объект ax1p и оставляет его в appDataFolder</string>
+    <string name="drive_read_other">Прочитать тестовую заметку с другого устройства</string>
+    <string name="drive_read_other_desc">Показывает самую новую синтетическую заметку с другой платформы</string>
+    <string name="drive_delete_all">Удалить все тестовые заметки</string>
+    <string name="drive_delete_all_desc">Удаляет каждый объект ax1p из appDataFolder</string>
+    <string name="drive_left">Оставлена синтетическая тестовая заметка: %1$s</string>
+    <string name="drive_read_ok">Прочитана тестовая заметка другого устройства: %1$s</string>
+    <string name="drive_deleted">Удалено синтетических тестовых заметок: %1$s.</string>
+    <string name="drive_none_other">Синтетическая тестовая заметка с другого устройства не найдена.</string>
     <string name="drive_need_sign_in">Войдите снова, чтобы продолжить.</string>
     <string name="drive_failed">Проверка Drive не завершилась. Попробуйте ещё раз.</string>
     <string name="files_new">Новый файл</string>

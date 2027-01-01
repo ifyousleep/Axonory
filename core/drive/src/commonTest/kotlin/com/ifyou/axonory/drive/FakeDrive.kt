@@ -117,7 +117,8 @@ internal class FakeDrive : DriveHttp {
             assertEquals("true", query["includeRemoved"])
             if (token?.startsWith("c/+=") != true) return reply("{}", 410)
         }
-        val exact = query["q"]?.substringAfter("name = '", "")?.dropLast(1).orEmpty()
+        val q = query["q"].orEmpty()
+        val exact = if ("name = '" in q) q.substringAfter("name = '").dropLast(1) else ""
         val candidates = when {
             changes -> files
             hideListing -> emptyList()

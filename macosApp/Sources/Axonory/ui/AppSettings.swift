@@ -52,6 +52,20 @@ private struct DriveSettingsSection: View {
                     }
                     .disabled(drive.busy || !drive.signedIn)
                 }
+                HStack {
+                    Button("Leave a test note for the other device") {
+                        Task { await drive.leaveTestNote() }
+                    }
+                    .disabled(drive.busy || !drive.signedIn)
+                    Button("Read test note from the other device") {
+                        Task { await drive.readOtherTestNote() }
+                    }
+                    .disabled(drive.busy || !drive.signedIn)
+                    Button("Delete all test notes") {
+                        Task { await drive.deleteTestNotes() }
+                    }
+                    .disabled(drive.busy || !drive.signedIn)
+                }
                 if drive.persistence == .memory && drive.signedIn {
                     Text("The refresh token is only in memory. Sign in again after relaunch.")
                         .foregroundStyle(.secondary)
@@ -71,7 +85,17 @@ private struct DriveSettingsSection: View {
         case "authorization", "signed_out": "Sign in again to continue."
         case "unavailable": "Drive sign-in is unavailable because no macOS Client ID is configured."
         case "memory": "The refresh token is only in memory. Sign in again after relaunch."
-        default: "The Drive test did not finish. Try again."
+        case "none": "No synthetic test note from the other device was found."
+        default:
+            if status.hasPrefix("left:") {
+                "Left a synthetic test note: \(status.dropFirst(5))"
+            } else if status.hasPrefix("read:") {
+                "Read the other device’s test note: \(status.dropFirst(5))"
+            } else if status.hasPrefix("deleted:") {
+                "Deleted \(status.dropFirst(8)) synthetic test notes."
+            } else {
+                "The Drive test did not finish. Try again."
+            }
         }
     }
 }

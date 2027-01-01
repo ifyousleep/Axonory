@@ -498,6 +498,16 @@
     <string name="drive_round_trip">Upload and read a test note</string>
     <string name="drive_round_trip_desc">One round trip in appDataFolder</string>
     <string name="drive_round_trip_ok">The test note was uploaded and read back.</string>
+    <string name="drive_leave">Leave a test note for the other device</string>
+    <string name="drive_leave_desc">Uploads one synthetic ax1p object and leaves it in appDataFolder</string>
+    <string name="drive_read_other">Read test note from the other device</string>
+    <string name="drive_read_other_desc">Shows the newest synthetic note from the other platform</string>
+    <string name="drive_delete_all">Delete all test notes</string>
+    <string name="drive_delete_all_desc">Removes every ax1p object from appDataFolder</string>
+    <string name="drive_left">Left a synthetic test note: %1$s</string>
+    <string name="drive_read_ok">Read the other device’s test note: %1$s</string>
+    <string name="drive_deleted">Deleted %1$s synthetic test notes.</string>
+    <string name="drive_none_other">No synthetic test note from the other device was found.</string>
     <string name="drive_need_sign_in">Sign in again to continue.</string>
     <string name="drive_failed">The Drive test did not finish. Try again.</string>
     <string name="files_new">New file</string>

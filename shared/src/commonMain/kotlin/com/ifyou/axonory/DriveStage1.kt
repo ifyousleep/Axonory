@@ -7,6 +7,9 @@ import com.ifyou.axonory.drive.DriveRedirectParse
 import com.ifyou.axonory.drive.DriveTokenParse
 import com.ifyou.axonory.drive.authorizationUrl
 import com.ifyou.axonory.drive.configuredClientId
+import com.ifyou.axonory.drive.driveStage1DeleteAll
+import com.ifyou.axonory.drive.driveStage1Leave
+import com.ifyou.axonory.drive.driveStage1ReadOther
 import com.ifyou.axonory.drive.driveStage1RoundTrip
 import com.ifyou.axonory.drive.generateOAuthState
 import com.ifyou.axonory.drive.generatePkce
@@ -73,6 +76,15 @@ object DriveStage1 {
 
     fun roundTrip(clientId: String, account: String, accessToken: String, note: String): String =
         driveStage1RoundTrip(clientId, account, accessToken, note)
+
+    fun leaveTestNote(clientId: String, account: String, accessToken: String, platform: String, timestamp: Long): String =
+        driveStage1Leave(clientId, account, accessToken, platform, timestamp)
+
+    fun readOtherTestNote(clientId: String, account: String, accessToken: String, platform: String): String =
+        driveStage1ReadOther(clientId, account, accessToken, platform)
+
+    fun deleteTestNotes(clientId: String, account: String, accessToken: String): String =
+        driveStage1DeleteAll(clientId, account, accessToken)
 
     fun exchangeToken(clientId: String, code: String, verifier: String, redirectUri: String): String =
         DriveOAuthClient().use { it.exchange(clientId, code, verifier, redirectUri) }

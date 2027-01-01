@@ -455,6 +455,10 @@
 "Revoke Google access" = "Отозвать доступ Google";
 "Sign out clears this Mac only. Revoke Google access removes the grant for this Google Cloud project." = "Выход очищает только этот Mac. Отзыв доступа Google снимает разрешение для этого проекта Google Cloud.";
 "Upload and read a test note" = "Записать и прочитать тестовую заметку";
+"Leave a test note for the other device" = "Оставить тестовую заметку для другого устройства";
+"Read test note from the other device" = "Прочитать тестовую заметку с другого устройства";
+"Delete all test notes" = "Удалить все тестовые заметки";
+"No synthetic test note from the other device was found." = "Синтетическая тестовая заметка с другого устройства не найдена.";
 "The refresh token is only in memory. Sign in again after relaunch." = "Токен обновления только в памяти. После перезапуска войдите снова.";
 "The test note was uploaded and read back." = "Тестовая заметка записана и прочитана.";
 "Sign in again to continue." = "Войдите снова, чтобы продолжить.";

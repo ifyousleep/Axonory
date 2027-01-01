@@ -137,17 +137,32 @@ internal class DriveAuth(context: Context, dispatcher: CoroutineDispatcher = Dis
         account = null
     }
 
-    suspend fun roundTrip(): String = withContext(worker) {
+    suspend fun roundTrip(): String = runSignedIn {
+        val note = "axonory-stage1-${System.currentTimeMillis()}"
+        http.roundTrip(clientId.orEmpty(), account.orEmpty(), tokens, note)
+    }
+
+    suspend fun leaveTestNote(): String = runSignedIn {
+        http.leave(clientId.orEmpty(), account.orEmpty(), tokens, "android", System.currentTimeMillis())
+    }
+
+    suspend fun readOtherTestNote(): String = runSignedIn {
+        http.readOther(clientId.orEmpty(), account.orEmpty(), tokens, "android")
+    }
+
+    suspend fun deleteTestNotes(): String = runSignedIn {
+        http.deleteAll(clientId.orEmpty(), account.orEmpty(), tokens)
+    }
+
+    private suspend fun runSignedIn(block: () -> String): String = withContext(worker) {
         mutex.withLock {
             mutable.value = mutable.value.copy(busy = true, status = "")
             try {
-                val currentAccount = account
-                if (currentAccount.isNullOrBlank()) {
+                if (account.isNullOrBlank()) {
                     mutable.value = mutable.value.copy(status = "signed_out")
                     return@withLock "signed_out"
                 }
-                val note = "axonory-stage1-${System.currentTimeMillis()}"
-                val status = http.roundTrip(clientId.orEmpty(), currentAccount, tokens, note)
+                val status = block()
                 mutable.value = mutable.value.copy(signedIn = account != null, status = status)
                 status
             } catch (_: Exception) {

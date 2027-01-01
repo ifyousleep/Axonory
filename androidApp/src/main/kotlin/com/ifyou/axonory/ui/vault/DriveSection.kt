@@ -44,7 +44,7 @@ internal fun DriveSection(drive: DriveAuth, enabled: Boolean) {
             Text(stringResource(R.string.drive_unavailable), style = MaterialTheme.typography.bodyMedium)
             return@Column
         }
-        BlockRow(0, 4, onClick = {
+        BlockRow(0, 7, onClick = {
             if (!enabled || state.busy || activity == null) return@BlockRow
             scope.launch {
                 val step = drive.signIn()
@@ -55,23 +55,41 @@ internal fun DriveSection(drive: DriveAuth, enabled: Boolean) {
         }, enabled = enabled && !state.busy && !state.signedIn) {
             RowText(stringResource(R.string.drive_sign_in), stringResource(R.string.drive_sign_in_desc))
         }
-        BlockRow(1, 4, onClick = {
+        BlockRow(1, 7, onClick = {
             if (!enabled || state.busy) return@BlockRow
             scope.launch { drive.signOut() }
         }, enabled = enabled && !state.busy && state.signedIn) {
             RowText(stringResource(R.string.drive_sign_out), stringResource(R.string.drive_sign_out_desc))
         }
-        BlockRow(2, 4, onClick = {
+        BlockRow(2, 7, onClick = {
             if (!enabled || state.busy) return@BlockRow
             scope.launch { drive.revokeAccess() }
         }, enabled = enabled && !state.busy && state.signedIn) {
             RowText(stringResource(R.string.drive_revoke), stringResource(R.string.drive_revoke_desc))
         }
-        BlockRow(3, 4, onClick = {
+        BlockRow(3, 7, onClick = {
             if (!enabled || state.busy || !state.signedIn) return@BlockRow
             scope.launch { drive.roundTrip() }
         }, enabled = enabled && !state.busy && state.signedIn) {
             RowText(stringResource(R.string.drive_round_trip), stringResource(R.string.drive_round_trip_desc))
+        }
+        BlockRow(4, 7, onClick = {
+            if (!enabled || state.busy || !state.signedIn) return@BlockRow
+            scope.launch { drive.leaveTestNote() }
+        }, enabled = enabled && !state.busy && state.signedIn) {
+            RowText(stringResource(R.string.drive_leave), stringResource(R.string.drive_leave_desc))
+        }
+        BlockRow(5, 7, onClick = {
+            if (!enabled || state.busy || !state.signedIn) return@BlockRow
+            scope.launch { drive.readOtherTestNote() }
+        }, enabled = enabled && !state.busy && state.signedIn) {
+            RowText(stringResource(R.string.drive_read_other), stringResource(R.string.drive_read_other_desc))
+        }
+        BlockRow(6, 7, onClick = {
+            if (!enabled || state.busy || !state.signedIn) return@BlockRow
+            scope.launch { drive.deleteTestNotes() }
+        }, enabled = enabled && !state.busy && state.signedIn) {
+            RowText(stringResource(R.string.drive_delete_all), stringResource(R.string.drive_delete_all_desc))
         }
         if (state.status.isNotEmpty()) {
             Text(driveStatusText(state.status), style = MaterialTheme.typography.bodyMedium)
@@ -82,6 +100,15 @@ internal fun DriveSection(drive: DriveAuth, enabled: Boolean) {
 @Composable
 private fun driveStatusText(status: String): String = when (status) {
     "ok" -> stringResource(R.string.drive_round_trip_ok)
+
     "authorization", "signed_out" -> stringResource(R.string.drive_need_sign_in)
-    else -> stringResource(R.string.drive_failed)
+
+    "none" -> stringResource(R.string.drive_none_other)
+
+    else -> when {
+        status.startsWith("left:") -> stringResource(R.string.drive_left, status.removePrefix("left:"))
+        status.startsWith("read:") -> stringResource(R.string.drive_read_ok, status.removePrefix("read:"))
+        status.startsWith("deleted:") -> stringResource(R.string.drive_deleted, status.removePrefix("deleted:"))
+        else -> stringResource(R.string.drive_failed)
+    }
 }

@@ -58,6 +58,36 @@ class DriveGrantAndRoundTripTest {
         assertEquals("alice", token)
     }
 
+    @Test fun leaveReadAndDeleteCrossDeviceTestNotes() {
+        val drive = FakeDrive()
+        val http = GrantHttp(drive)
+        val auth = DriveTokenAuthorization("project", "android-client", DriveAccessTokenSource { "alice" }, http)
+        val binding = SyncBinding("project", "perm-1", "stage1test", "plain")
+        val notes = DriveCrossDeviceNotes(binding, http, auth)
+        assertEquals(DriveRoundTripStatus.OK, notes.leave("android", 10).status)
+        assertEquals(DriveRoundTripStatus.OK, notes.leave("macos", 20).status)
+        assertEquals(DriveRoundTripStatus.OK, notes.leave("android", 30).status)
+        assertEquals(3, drive.files("alice").size)
+        val fromMac = notes.readFromOther("android")
+        assertEquals(DriveRoundTripStatus.OK, fromMac.status)
+        assertEquals("macos:20", fromMac.detail)
+        val fromAndroid = notes.readFromOther("macos")
+        assertEquals("android:30", fromAndroid.detail)
+        val deleted = notes.deleteAll()
+        assertEquals(DriveRoundTripStatus.OK, deleted.status)
+        assertEquals("3", deleted.detail)
+        assertEquals(emptyList(), drive.files("alice"))
+    }
+
+    @Test fun stage1PayloadRejectsTampering() {
+        val encoded = encodeStage1TestNote("android", 42)
+        val decoded = decodeStage1TestNote(encoded)
+        assertEquals("android", decoded?.platform)
+        assertEquals(42, decoded?.timestamp)
+        val tampered = encoded.decodeToString().replace("android", "macos").encodeToByteArray()
+        assertEquals(null, decodeStage1TestNote(tampered))
+    }
+
     @Test fun networkFailureDuringGrantDoesNotLookLikeARevokedRefresh() {
         val http = GrantHttp()
         http.offline = true

@@ -150,6 +150,57 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
         }
     }
 
+    func leaveTestNote() async {
+        await runCrossDevice { clientId, account, token in
+            DriveStage1.shared.leaveTestNote(
+                clientId: clientId,
+                account: account,
+                accessToken: token,
+                platform: "macos",
+                timestamp: Int64(Date().timeIntervalSince1970 * 1000)
+            )
+        }
+    }
+
+    func readOtherTestNote() async {
+        await runCrossDevice { clientId, account, token in
+            DriveStage1.shared.readOtherTestNote(clientId: clientId, account: account, accessToken: token, platform: "macos")
+        }
+    }
+
+    func deleteTestNotes() async {
+        await runCrossDevice { clientId, account, token in
+            DriveStage1.shared.deleteTestNotes(clientId: clientId, account: account, accessToken: token)
+        }
+    }
+
+    private func runCrossDevice(_ work: @escaping (String, String, String) -> String) async {
+        busy = true
+        status = ""
+        defer { busy = false }
+        guard let clientId, await currentAccessToken() != nil, let account, let token = accessToken else {
+            if status.isEmpty { status = refreshToken == nil ? "signed_out" : "failed" }
+            return
+        }
+        var result = await Task.detached { work(clientId, account, token) }.value
+        if result == "authorization" {
+            accessToken = nil
+            accessExpiresAt = nil
+            switch await refreshAccessToken() {
+            case .token:
+                let refreshed = accessToken ?? ""
+                result = await Task.detached { work(clientId, account, refreshed) }.value
+            case .invalidGrant:
+                status = "authorization"
+                return
+            case .network:
+                status = "failed"
+                return
+            }
+        }
+        status = result == "authorization" ? "failed" : result
+    }
+
     private func refreshFromStore() async {
         busy = true
         defer { busy = false }
