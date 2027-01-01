@@ -350,6 +350,7 @@ private fun readHeader(source: String): Header {
     // Without the closing line the first one is a rule above the text.
     if (body == start) return Header(fields, start, ranges)
     val lines = splitHeaderLines(source, start, body)
+    val dates = mutableMapOf<String, IntRange>()
     val keys = mutableSetOf<String>()
     var next = 0
     while (next < lines.size) {
@@ -363,9 +364,13 @@ private fun readHeader(source: String): Header {
         val from = next
         while (next < lines.size && lines[next].second.belongsToKey(written)) next++
         val below = lines.subList(from, next).map { it.second }
+        if (key == "created" || key == "updated") {
+            val last = (next - 1 downTo from).firstOrNull { !lines[it].second.silent() } ?: (from - 1)
+            dates[key] = base until lines[last].first + lines[last].second.length
+        }
         fields[key] = parsePropertyValue(written, line.drop(reader.pos), below, reader, base) { ranges[key] = it }
     }
-    return Header(fields, body, ranges)
+    return Header(fields, body, ranges, dates)
 }
 
 private fun String.belongsToKey(written: Boolean): Boolean {
