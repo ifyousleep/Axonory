@@ -59,12 +59,12 @@ wrapped-key object is immutable and carries a generation number and a
 unique object ID. Drive may hold more than one wrapped-key object for
 an incarnation while a secret change is in flight.
 
-Each device caches the unwrapped vault key in device-private storage.
-On macOS the Keychain item uses `kSecAttrSynchronizable = false` and a
-`*ThisDeviceOnly` accessibility class. Android Keystore holds keys, and
-exportable secret bytes live outside it. The Android cache construction
-is an open decision below. The unwrapped key never enters the vault,
-`SBV3`, `AXB1`, logs or crash reports.
+How a device holds the unwrapped vault key is an open decision below.
+The proposed macOS MVP default keeps the key in memory for the session
+and asks for the secret again; it does not depend on a signed build.
+Android Keystore holds keys, and exportable secret bytes live outside
+it. The Android cache construction is also still open. The unwrapped
+key never enters the vault, `SBV3`, `AXB1`, logs or crash reports.
 
 ### Changing the user secret
 
@@ -105,23 +105,29 @@ objects for the binding and incarnation:
 7. A lower generation that still opens is a leftover, not current.
    After `Gmax` is confirmed, leftovers are deleted.
 
-A device that already caches the vault key still inventories wrapped-key
+A device that already holds the vault key still inventories wrapped-key
 objects. If `Gmax` is higher than the generation it last confirmed, it
 asks for the current secret or freezes. It does not keep writing under
 a superseded wrap.
 
-### Disconnect and rotation
+### Losing or retiring a device
 
-Disconnecting a device revokes that device's Google access. It does not
-cryptographically exclude the device. A copy of the vault key that the
-device already cached remains usable for anyone who can still read that
-cache.
+The MVP cannot revoke one device. Google access revocation from the
+account is per OAuth client or app, so it hits every device of that
+platform at once. A device that already cached the vault key still
+holds that key after any grant is removed.
 
-Full revocation of a compromised or lost device is vault-key rotation:
-a new incarnation, a new vault key, and re-upload of the current state
-under the new key. Old ciphertext in the previous incarnation stays
-readable to anyone who still holds the old key, until the provider
-actually deletes those objects.
+The honest options are:
+
+- If the device is still in hand, sign out of sync on that device and
+  clear its local vault key.
+- If the device is lost, stolen, or otherwise untrusted, rotate the
+  vault key: a new incarnation, a new vault key, and re-upload of the
+  current state. Every remaining device then re-enters the secret.
+
+Old ciphertext in the previous incarnation stays readable to anyone
+who still holds the old key, until the provider actually deletes those
+objects.
 
 The transport still treats content as opaque bytes. Encryption,
 verification, binding of associated data and key wrapping sit above
@@ -169,7 +175,8 @@ upgrade of this ADR.
 | Dropped guarantee | Why the MVP drops it | What would bring it back |
 | --- | --- | --- |
 | Protection against a compromised authorized device | Every authorized device holds the same vault key. A compromised device can read and write every object of the current incarnation. The earlier scheme limited a thief after revocation; even that scheme could not take back copies already downloaded. | Per-device keys, a membership protocol, and a review of that protocol. Until then the honest statement is: authorize only devices you trust with the whole vault. |
-| Cryptographic revocation of a device without key rotation | Disconnecting a device only revokes Google access. The cached vault key still opens every object of the current incarnation. Rotation needs a new incarnation and a re-upload. | The earlier control chain, or another membership scheme that can exclude one device and rewrap a new epoch key to the remaining devices. |
+| Per-device revocation | Google access revocation is per OAuth client or app, so it disconnects every device of that platform at once. A revoked device still holds its cached vault key. The MVP can only clear the key on a device that is still in hand, or rotate the vault key for everyone. | Per-device Google grants, or a membership protocol that can exclude one device. Until then, a lost device is handled by a new incarnation. |
+| Cryptographic revocation of a device without key rotation | Even a successful access cut would leave the cached vault key able to open every object of the current incarnation. Excluding one device from future ciphertext needs a new key. | The earlier control chain, or another membership scheme that can exclude one device and rewrap a new epoch key to the remaining devices. |
 | Per-device authorship and attribution | A shared vault key proves only that someone who held the key wrote the object. It does not name the device. | Per-device signing keys and a rule for which signatures count. |
 | Freshness and rollback protection | Storage can withhold new objects or serve an old but still authentic state. Parent chains reveal gaps in a history the device already knows. They do not prove that the device sees the newest state, and they do not detect a whole-vault rollback on a fresh install. | Retained authenticated heads, a freshness protocol, or an independent channel. Even the earlier scheme could not stop withholding. |
 | Metadata hiding | Object sizes, counts, timing, and the grouping implied by file names remain visible to the provider. | Padding, dummy traffic, and a naming scheme that does not group objects. The current `ax1.<vault>.<incarnation>.<id>` names already leak grouping. |
@@ -207,11 +214,25 @@ must not invent answers in code.
    encrypted by a Keystore wrapping key in an app-private file, and
    use Tink or another reviewed library for object AEAD. Keystore
    does not hold the exportable vault key itself.
+6. **macOS cache of the vault key.** Three options:
+   - Data Protection Keychain, not synchronizable, `*ThisDeviceOnly`.
+     That accessibility class applies only to the Data Protection
+     Keychain, which needs a signed build with entitlements. The path
+     is unverified ([APPLE_SILICON.md](../../experiments/e2ee/APPLE_SILICON.md)),
+     and current release builds are ad-hoc signed. This option is
+     allowed only after Developer ID signing and the required
+     entitlements are verified.
+   - File-based login Keychain, not synchronized.
+   - No persistent cache: hold the vault key in memory for the
+     session and re-enter the secret.
+
+   **Proposed MVP default: the third option**, because it does not
+   depend on signing. Choosing the first or second option is a later
+   decision, after the signing gate for the Data Protection Keychain.
 
 Associated-data encoding and the exact wrapped-key object layout are
 also unspecified here. They belong to the object format that the
-review must see. The macOS Keychain attributes above are decided:
-not synchronizable, `*ThisDeviceOnly`.
+review must see.
 
 ## Hard gate
 
@@ -242,10 +263,11 @@ must be settled first.
 - Pairing, per-device signatures, paper-only revocation and re-pairing
   of remaining devices are out of the MVP. A second device joins by
   obtaining the user secret and unwrapping the vault key, after its
-  own Google authorization.
-- Losing the user secret and every device cache loses the encrypted
-  replica. Local Markdown remains. An independent backup remains
-  required.
+  own Google authorization. Per-device revocation is also out of the
+  MVP.
+- Losing the user secret and every in-memory or stored copy of the
+  vault key loses the encrypted replica. Local Markdown remains. An
+  independent backup remains required.
 - `AXB1` stays unencrypted on disk, as [ADR 0006](0006-vault-backup.md)
   already says. Stage 3 may upload an encrypted copy of a snapshot to
   Drive. That copy is not a backup: restore needs the secret, and
