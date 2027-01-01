@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.Stable
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -59,16 +60,26 @@ internal class AppearancePreferences(private val dataStore: DataStore<Preference
         }
         .stateIn(scope, SharingStarted.Eagerly, AppearanceSettings())
 
+    private fun update(change: (MutablePreferences) -> Unit) {
+        scope.launch {
+            try {
+                dataStore.edit { change(it) }
+            } catch (_: IOException) {
+                // Keep displaying the last persisted settings. A later edit can retry.
+            }
+        }
+    }
+
     fun setTheme(mode: ThemeMode) {
-        scope.launch { val _ = runCatching { dataStore.edit { it[KEY_THEME] = mode.name } } }
+        update { it[KEY_THEME] = mode.name }
     }
 
     fun setDynamicColor(enabled: Boolean) {
-        scope.launch { val _ = runCatching { dataStore.edit { it[KEY_DYNAMIC_COLOR] = enabled } } }
+        update { it[KEY_DYNAMIC_COLOR] = enabled }
     }
 
     fun setEditorScale(scale: EditorTextScale) {
-        scope.launch { val _ = runCatching { dataStore.edit { it[KEY_EDITOR_SCALE] = scale.name } } }
+        update { it[KEY_EDITOR_SCALE] = scale.name }
     }
 
     private companion object {

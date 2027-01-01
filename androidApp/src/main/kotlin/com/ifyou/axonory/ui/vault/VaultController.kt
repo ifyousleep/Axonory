@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextRange
 import com.ifyou.axonory.R
+import com.ifyou.axonory.files.ArchiveResult
 import com.ifyou.axonory.files.BackupJob
 import com.ifyou.axonory.files.FolderLink
 import com.ifyou.axonory.files.Source
@@ -51,7 +52,8 @@ internal class VaultController(
         private set
     private var job: BackupJob? = null
     private var closed = false
-    private val backup = StoreHolder(BackupStore()) { job?.destination(null) }
+    private var backup by mutableStateOf(newBackupStore())
+    private fun newBackupStore() = StoreHolder(BackupStore()) { job?.destination(null) }
     val progressing get() = backup.state.running
     val omissions get() = backup.state.omissions
 
@@ -122,25 +124,39 @@ internal class VaultController(
         val choice = option
         backup.send(BackupIntent.Start)
         if (id != null && id != session.own?.identity) return finish(R.string.backup_identity)
+        val store = backup
         val task = BackupJob(device, writer.dispatcher) { status ->
-            writer.show { if (!closed && job != null) backup.send(status) }
+            writer.show { if (!closed && backup === store && job != null) store.send(status) }
         }
         job = task
         writer.perform(session.strings.writeFailed, { Unit }, failed = { finish(R.string.backup_write_failed) }) {
             if (closed) return@perform
+            var result: ArchiveResult? = null
             writer.archive(device.archives.dispatcher) {
-                val result = task.run(uri, id, choice)
+                result = task.run(uri, id, choice)
+            }.invokeOnCompletion { cause ->
                 writer.show {
-                    result.known?.let {
-                        names = it.names
-                        links = it.links
-                    }
-                    detail = result.detail
-                    restored = result.id
-                    finish(result.message)
+                    if (!closed && job === task) completeBackup(if (cause == null) result else null)
                 }
             }
         }
+    }
+
+    private fun completeBackup(result: ArchiveResult?) {
+        if (result == null) {
+            // Dismiss on a running store means user refusal. Drop the cancelled session silently.
+            job = null
+            backup.close()
+            backup = newBackupStore()
+            return
+        }
+        result.known?.let {
+            names = it.names
+            links = it.links
+        }
+        detail = result.detail
+        restored = result.id
+        finish(result.message)
     }
 
     /** Private vaults by UUID. */
@@ -331,7 +347,8 @@ internal class VaultController(
     fun close() {
         closed = true
         backup.close()
-        job?.destination(null)
+        job?.cancel()
+        job = null
         writer.afterWrites(device.owner::close)
     }
 

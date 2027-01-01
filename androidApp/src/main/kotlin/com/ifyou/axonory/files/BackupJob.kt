@@ -8,6 +8,7 @@ import com.ifyou.axonory.presentation.BackupPhase
 import com.ifyou.axonory.storage.BackupIssue
 import com.ifyou.axonory.storage.FrozenBackup
 import com.ifyou.axonory.storage.RestoreAs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
@@ -34,6 +35,13 @@ internal class BackupJob(private val device: Vaults, private val worker: Corouti
     @Volatile private var stopped = false
 
     private fun running() = !stopped
+
+    fun cancel() {
+        stopped = true
+        decision.cancel()
+        folder.cancel()
+    }
+
     fun destination(tree: Uri?) {
         if (tree == null) {
             stopped = true
@@ -44,6 +52,8 @@ internal class BackupJob(private val device: Vaults, private val worker: Corouti
 
     suspend fun run(uri: Uri, id: String?, option: Boolean): ArchiveResult = try {
         if (id == null) restore(uri, option) else save(uri, id, option)
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: ArchiveFailure) {
         val message = when (e.problem.issue) {
             BackupIssue.CANCELLED -> R.string.selection_canceled
