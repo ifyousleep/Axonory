@@ -8,23 +8,31 @@ import com.ifyou.axonory.search.normalizeSearch
 import com.ifyou.axonory.search.tooShortForBodies
 import kotlin.coroutines.cancellation.CancellationException
 
-private const val SEARCH_FORMAT = "SBS2"
 private const val SEARCH_PORTION = 24
 private const val SEARCH_CACHE_FLUSH = 64
 private const val BODY_LRU_LIMIT = 128
 private const val BODY_PREFIX_UNITS = 64 * 1024
 
-internal class IndexedDoc(val slot: Int, val id: String, val hash: String, val tokens: Array<String>)
+/** [words] are numbers from [SearchWords], each of them once. */
+internal class IndexedDoc(val slot: Int, val id: String, val hash: String, val words: IntArray) {
+    val part = SearchPart.of(id)
+}
 
-/** Derived, recoverable inverted index of note bodies. Kept on this device only; a damaged, foreign, or older copy is ignored. */
+/** Derived, recoverable inverted index of note bodies. Kept on this device only, in files of their own for parts of the notes;
+ * a damaged, foreign, or older file is ignored and then written again. */
 internal class SearchCache(private val files: RowFiles) {
     private val docs = HashMap<String, IndexedDoc>()
     private val slots = ArrayList<IndexedDoc?>()
-    private val postings = HashMap<String, MutableList<Int>>()
-    private var sortedTerms: Array<String>? = null
+    private var words = SearchWords()
     private var deadSlots = 0
     private var recalled = false
+
+    /** Notes whose present words the device does not have yet. */
     private val fresh = HashSet<String>()
+
+    /** Parts whose file may still hold words of a removed note. They do not wait for other changes. */
+    private val overdue = HashSet<Int>()
+
     private class CachedBody(val hash: String, val text: String, val truncated: Boolean)
 
     private val bodyLru = LinkedHashMap<String, CachedBody>()
@@ -34,49 +42,36 @@ internal class SearchCache(private val files: RowFiles) {
         if (current != null && current.hash == hash) return
         val start = parseHeader(source)?.body ?: bodyStart(source)
         val body = source.substring(start)
-        val tokens = indexTokens(body).distinct().toTypedArray()
-        store(id, hash, tokens)
+        store(id, hash, indexTokens(body).distinct())
         fresh += id
         putBody(id, hash, body)
     }
 
-    private fun store(id: String, hash: String, tokens: Array<String>) {
+    private fun store(id: String, hash: String, tokens: List<String>) {
         val old = docs[id]
         if (old != null) {
             slots[old.slot] = null
             deadSlots++
         }
-        val slot = slots.size
-        val next = IndexedDoc(slot, id, hash, tokens)
-        slots += next
-        docs[id] = next
-        for (token in tokens) {
-            val list = postings[token]
-            if (list == null) {
-                postings[token] = mutableListOf(slot)
-                sortedTerms = null
-            } else {
-                list += slot
-            }
-        }
+        place(id, hash, IntArray(tokens.size) { words.number(tokens[it]) })
         if (deadSlots >= 64 && deadSlots > docs.size) compact()
     }
 
+    private fun place(id: String, hash: String, found: IntArray) {
+        val next = IndexedDoc(slots.size, id, hash, found)
+        slots += next
+        docs[id] = next
+        for (word in found) words.put(word, next.slot)
+    }
+
+    /** Drops free slots and the words that no note has any more. */
     private fun compact() {
         val alive = docs.values.toList()
+        val before = words
         slots.clear()
-        postings.clear()
+        words = SearchWords()
         deadSlots = 0
-        for (old in alive) {
-            val slot = slots.size
-            val next = IndexedDoc(slot, old.id, old.hash, old.tokens)
-            slots += next
-            docs[old.id] = next
-            for (token in old.tokens) {
-                postings.getOrPut(token) { mutableListOf() } += slot
-            }
-        }
-        sortedTerms = null
+        for (old in alive) place(old.id, old.hash, IntArray(old.words.size) { words.number(before.text(old.words[it])) })
     }
 
     private fun putBody(id: String, hash: String, body: String) {
@@ -104,37 +99,11 @@ internal class SearchCache(private val files: RowFiles) {
         return cached
     }
 
-    private fun terms(): Array<String> {
-        sortedTerms?.let { return it }
-        return postings.keys.toTypedArray().also {
-            it.sort()
-            sortedTerms = it
-        }
-    }
-
-    private fun lowerBound(arr: Array<String>, target: String): Int {
-        var lo = 0
-        var hi = arr.size
-        while (lo < hi) {
-            val mid = (lo + hi) ushr 1
-            if (arr[mid] < target) lo = mid + 1 else hi = mid
-        }
-        return lo
-    }
-
     private fun matchingSlots(term: String, active: Map<String, String>): HashSet<Int> {
-        val arr = terms()
-        var idx = lowerBound(arr, term)
         val out = HashSet<Int>()
-        while (idx < arr.size && arr[idx].startsWith(term)) {
-            val list = postings[arr[idx]]
-            if (list != null) {
-                for (slot in list) {
-                    val doc = slots[slot] ?: continue
-                    if (active[doc.id] == doc.hash) out += slot
-                }
-            }
-            idx++
+        words.visit(term) { slot ->
+            val doc = slots[slot]
+            if (doc != null && active[doc.id] == doc.hash) out += slot
         }
         return out
     }
@@ -179,7 +148,7 @@ internal class SearchCache(private val files: RowFiles) {
             val doc = docs[id] ?: continue
             val needed = missing.flatMap(::indexTokens).distinct()
             if (needed.isEmpty()) continue
-            if (doc.hash == expectedHash && needed.all { m -> doc.tokens.any { it.startsWith(m) } }) {
+            if (doc.hash == expectedHash && needed.all { m -> doc.words.any { words.text(it).startsWith(m) } }) {
                 matched += id
             }
         }
@@ -253,111 +222,59 @@ internal class SearchCache(private val files: RowFiles) {
         return true
     }
 
+    /** Everything that the files hold is known after [remind], so an unknown note leaves no words on the device. */
     fun evict(id: String) {
         remind()
-        val old = docs.remove(id)
-        if (old != null) {
-            slots[old.slot] = null
-            deadSlots++
-        }
-        bodyLru.remove(id)
-        fresh.remove(id)
-        val device = files.search ?: return
-        if (old != null || runCatching { device.recallSearch() }.getOrNull() != null) writeCache(device)
+        forget(id)
+        write(overdue)
     }
 
+    private fun forget(id: String): Boolean {
+        bodyLru.remove(id)
+        fresh.remove(id)
+        val old = docs.remove(id) ?: return false
+        slots[old.slot] = null
+        deadSlots++
+        overdue += old.part
+        return true
+    }
+
+    /** An edited note waits for a few others, because its whole part is written at once. */
     fun trim(index: Index) {
         remind()
         val active = index.entries.filter { it.kind == "md" }.mapTo(HashSet()) { it.id }
-        val toRemove = docs.keys.filter { it !in active }
-        var evicted = false
-        for (id in toRemove) {
-            val old = docs.remove(id)
-            if (old != null) {
-                slots[old.slot] = null
-                deadSlots++
-                evicted = true
-            }
-            bodyLru.remove(id)
-            fresh.remove(id)
-        }
+        val evicted = docs.keys.filter { it !in active }.count(::forget) > 0
         if (evicted && deadSlots >= 64 && deadSlots > docs.size) compact()
-        val device = files.search ?: return
-        if (evicted) {
-            writeCache(device)
-        } else if (fresh.size > minOf(SEARCH_CACHE_FLUSH, active.size / 50)) {
-            keep()
-        }
+        write(overdue)
+        if (fresh.size > minOf(SEARCH_CACHE_FLUSH, active.size / 50)) keep()
     }
 
     private fun remind() {
         val device = files.search ?: return
         if (recalled) return
         recalled = true
-        val raw = runCatching { device.recallSearch() }.getOrNull() ?: return
-        decode(files.identity, files::digest, raw)?.let { loaded ->
-            for ((id, pair) in loaded) {
-                if (id !in docs) store(id, pair.first, pair.second)
+        for (part in 0 until VaultFolder.SEARCH_PARTS) {
+            val loaded = runCatching {
+                val raw = device.recallSearch(part) ?: continue
+                checkNotNull(SearchPart.decode(files.identity, part, files::digest, raw))
+            }.onFailure { overdue += part }
+            for ((id, found) in loaded.getOrDefault(emptyMap())) {
+                if (id !in docs) store(id, found.first, found.second)
             }
         }
     }
 
-    private fun writeCache(device: SearchFiles) {
-        val data = encode(files.identity, files::digest, docs)
-        if (runCatching { device.rememberSearch(data) }.isSuccess) fresh.clear()
-    }
+    private fun keep() = write(overdue + fresh.map(SearchPart::of))
 
-    private fun keep() {
+    /** A part that could not be written stays due. Without it the next start is slower, nothing else. */
+    private fun write(parts: Set<Int>) {
+        if (parts.isEmpty()) return
         val device = files.search ?: return
-        if (fresh.isEmpty()) return
-        writeCache(device)
-    }
-
-    internal companion object {
-        fun encode(vault: String, digest: (String) -> String, docs: Map<String, IndexedDoc>): String {
-            val body = StringBuilder().apply {
-                fun text(value: String) {
-                    append(value.length).append(':').append(value)
-                }
-                fun number(value: Int) {
-                    append(value).append(':')
-                }
-                text(SEARCH_FORMAT)
-                text(vault)
-                for (doc in docs.values) {
-                    text(doc.id)
-                    text(doc.hash)
-                    number(doc.tokens.size)
-                    for (token in doc.tokens) text(token)
-                }
-            }.toString()
-            return digest(body) + "\n" + body
+        for (part in parts.toList()) {
+            val data = SearchPart.encode(files.identity, part, files::digest, docs.values.filter { it.part == part }, words)
+            if (runCatching { device.rememberSearch(part, data) }.isFailure) continue
+            overdue -= part
+            fresh.removeAll { SearchPart.of(it) == part }
         }
-
-        fun decode(vault: String, digest: (String) -> String, data: String): Map<String, Pair<String, Array<String>>>? = runCatching {
-            val nl = data.indexOf('\n')
-            require(nl > 0)
-            val body = data.substring(nl + 1)
-            require(data.substring(0, nl) == digest(body))
-            var pos = 0
-            fun number(): Int {
-                val end = body.indexOf(':', pos)
-                return body.substring(pos, end).toInt().also { pos = end + 1 }
-            }
-            fun text(): String {
-                val size = number()
-                return body.substring(pos, pos + size).also { pos += size }
-            }
-            require(text() == SEARCH_FORMAT && text() == vault)
-            buildMap {
-                while (pos < body.length) {
-                    val id = text()
-                    val hash = text()
-                    val count = number()
-                    val tokens = Array(count) { text() }
-                    put(id, hash to tokens)
-                }
-            }
-        }.getOrNull()
     }
 }

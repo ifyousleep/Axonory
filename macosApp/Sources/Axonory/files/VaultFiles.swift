@@ -209,11 +209,10 @@ enum VaultFiles {
             var links = FolderLink.all()
             links[loss.id] = nil
             FolderLink.store(links)
-            // It has the words of the notes and can be made again. Drafts exist nowhere else.
-            try? FileManager.default.removeItem(
-                at: folderDrafts().appendingPathComponent(loss.id).appendingPathComponent(VaultFolder.shared.COPY))
-            try? FileManager.default.removeItem(
-                at: folderDrafts().appendingPathComponent(loss.id).appendingPathComponent(VaultFolder.shared.SEARCH))
+            // They have the words of the notes and can be made again. Drafts exist nowhere else.
+            for name in VaultFolder.shared.derived {
+                try? FileManager.default.removeItem(at: folderDrafts().appendingPathComponent(loss.id).appendingPathComponent(name))
+            }
         }
         return try ids()
     }

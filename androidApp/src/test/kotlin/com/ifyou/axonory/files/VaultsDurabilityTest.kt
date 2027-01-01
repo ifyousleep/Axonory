@@ -474,8 +474,12 @@ class VaultsDurabilityTest {
         assertEquals(idA, editor.session.own?.identity)
         assertEquals("Keep me", readNoteFromActive("NoteA.md"))
 
+        // Every copy with words of the notes leaves the device, a draft stays.
+        val drafts = home.resolve("Folders/$idA")
+        for (name in VaultFolder.derived + "kept.draft") drafts.resolve(name).writeText("words")
         did { vaults.askRemoval(idA) }
         did { vaults.remove() }
+        assertEquals(listOf("kept.draft"), drafts.list()!!.toList())
         assertNull(editor.session.storage)
         assertFalse(idA in editor.vaults.links)
         assertFalse(treeA in folderAccess.persistedTrees)

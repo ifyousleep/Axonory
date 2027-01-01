@@ -245,8 +245,16 @@ final class PrivateFiles: NSObject, WorkingFiles, StampedFiles, SearchFiles, Lis
     func leftovers() throws -> [String] { try everything(shelf.fd) }
     func recall() -> String? { try? shelf.copy(VaultFolder.shared.COPY) }
     func remember(data: String) { try? shelf.keep(VaultFolder.shared.COPY, data) }
-    func recallSearch() -> String? { try? shelf.copy(VaultFolder.shared.SEARCH) }
-    func rememberSearch(data: String) { try? shelf.keep(VaultFolder.shared.SEARCH, data) }
+    /// Empty for a file that is there but cannot be read: it may hold words of removed notes and has to be written again.
+    func recallSearch(part: Int32) -> String? {
+        let name = VaultFolder.shared.search(part: part)
+        return (try? shelf.copy(name)) ?? (missingFiles(shelf.fd, [name]) { $0 }.isEmpty ? "" : nil)
+    }
+    /// Without the new text the old one must not stay either. The part can be made again.
+    func rememberSearch(part: Int32, data: String) {
+        let name = VaultFolder.shared.search(part: part)
+        do { try shelf.keep(name, data) } catch { unlinkat(shelf.fd, name, 0) }
+    }
 }
 
 /// Cooperating instances lock persistent files outside the vault. Unlinking would permit a second inode.

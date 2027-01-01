@@ -39,14 +39,16 @@ class Benchmark : Instrumentation() {
     private fun measure(): String {
         val size = options.getString("notes", "1000").toInt()
         val rounds = options.getString("rounds", "3").toInt()
+        val words = options.getString("words", "0").toInt()
         val name = "AxonoryBench-${System.currentTimeMillis()}" // the system remembers owners of removed files by path
         val remoteHome = "/sdcard/${Environment.DIRECTORY_DOCUMENTS}/$name"
         val drafts = targetContext.cacheDir.canonicalFile.resolve("bench")
-        val staging = targetContext.cacheDir.canonicalFile.resolve("bench-seed")
+        // The shell copies from here, and it cannot look into the private files of the app. It takes no quotes either.
+        val staging = checkNotNull(targetContext.externalCacheDir).resolve("bench-seed")
         drafts.deleteRecursively()
         staging.deleteRecursively()
         check(drafts.mkdirs() && staging.mkdirs())
-        shell("mkdir -p '$remoteHome'")
+        shell("mkdir -p $remoteHome")
         val resolver = targetContext.contentResolver
         val tree = "content://com.android.externalstorage.documents/tree/primary%3ADocuments%2F$name".toUri()
         askFor(tree)
@@ -59,26 +61,40 @@ class Benchmark : Instrumentation() {
         try {
             val folders = Folders.at(resolver, tree, drafts, ResourceAppStrings(targetContext))
             val root = staging.resolve("Большое")
-            val large = LargeVault(size)
-            check(root.resolve(".axonory").mkdirs())
-            for (folder in large.directories) check(root.resolve(folder).mkdirs())
-            for ((file, text) in large.files(UUID.randomUUID().toString(), ::sha)) {
-                val target = root.resolve(if (file.startsWith('/')) file.drop(1) else ".axonory/$file")
-                target.writeBytes(if (file.endsWith(".bin")) Base64.getDecoder().decode(text) else text.encodeToByteArray())
-            }
+            seed(root, size, words)
             // Copy through shell so Scoped Storage restrictions on targetSdk 37 are respected.
-            shell("cp -r '${root.absolutePath}' '$remoteHome/'")
+            shell("cp -r ${root.absolutePath} $remoteHome/")
             Thread.sleep(3500) // files that have just been written are always read again
-            val report = VaultBenchmark(rounds) { folders.open("primary:Documents/$name/Большое").vault }.run()
+            val report = VaultBenchmark(rounds, ::heap) { folders.open("primary:Documents/$name/Большое").vault }.run()
             val memory = Debug.MemoryInfo().also(Debug::getMemoryInfo)
             val peak = File("/proc/self/status").readLines().firstOrNull { it.startsWith("VmHWM") } ?: "unknown"
-            return "notes: $size, rounds: $rounds. Median and p95, ms\n$report\nPSS at the end: ${memory.totalPss / 1024} MiB, " +
+            return "notes: $size, own words: $words, rounds: $rounds. Median and p95, ms\n$report\n" +
+                "PSS at the end: ${memory.totalPss / 1024} MiB, " +
                 "peak: $peak"
         } finally {
             Folders.release(resolver, tree)
             drafts.deleteRecursively()
             staging.deleteRecursively()
         }
+    }
+
+    /** A function of its own, so that the texts do not take the memory of what is measured. */
+    private fun seed(root: File, size: Int, words: Int) {
+        val large = LargeVault(size, words)
+        check(root.resolve(".axonory").mkdirs())
+        for (folder in large.directories) check(root.resolve(folder).mkdirs())
+        for ((file, text) in large.files(UUID.randomUUID().toString(), ::sha)) {
+            val target = root.resolve(if (file.startsWith('/')) file.drop(1) else ".axonory/$file")
+            target.writeBytes(if (file.endsWith(".bin")) Base64.getDecoder().decode(text) else text.encodeToByteArray())
+        }
+    }
+
+    private fun heap(): Long {
+        repeat(3) {
+            Runtime.getRuntime().gc()
+            Thread.sleep(100)
+        }
+        return Runtime.getRuntime().run { totalMemory() - freeMemory() }
     }
 
     private fun shell(command: String) {
