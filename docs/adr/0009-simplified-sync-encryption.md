@@ -80,8 +80,9 @@ generation.
 **Changing the secret does not help after a secret leak.** Anyone who
 learned the old secret can still unwrap a leftover old object, and
 anyone who already unwrapped the vault key still holds that key.
-Repair after a leak is vault-key rotation: a new incarnation, a new
-vault key, and re-upload of the current state.
+Repair after a leak replaces both the vault key and the secret used
+to unwrap it. Rotating only the vault key while keeping a leaked
+secret is insufficient: the leaked secret still unwraps the new key.
 
 ### Selecting the current wrapped-key object
 
@@ -112,21 +113,27 @@ a superseded wrap.
 
 ### Losing or retiring a device
 
-The MVP cannot revoke one device. Google access revocation from the
-account is per OAuth client or app, so it hits every device of that
-platform at once. A device that already cached the vault key still
-holds that key after any grant is removed.
+The MVP cannot revoke one device. Google account-side revocation is
+per OAuth client, and it may remove access for every client of the
+same Google Cloud project at once. It is never per device. A device
+that already holds the vault key still holds that key after any grant
+is removed.
 
 The honest options are:
 
 - If the device is still in hand, sign out of sync on that device and
   clear its local vault key.
-- If the device is lost, stolen, or otherwise untrusted, rotate the
-  vault key: a new incarnation, a new vault key, and re-upload of the
-  current state. Every remaining device then re-enters the secret.
+- If the device is lost, stolen, or otherwise untrusted, rotate both
+  the vault key and the secret used to unwrap or recover it
+  (passphrase or recovery key): a new incarnation, a new vault key, a
+  new secret, and re-upload of the current state. Every remaining
+  device then re-enters the new secret. Rotating only the vault key
+  while keeping a leaked secret is insufficient.
 
-Old ciphertext in the previous incarnation stays readable to anyone
-who still holds the old key, until the provider actually deletes those
+Data already copied by a compromised device or an attacker cannot be
+revoked. Rotation protects only objects written after it. Old
+ciphertext in the previous incarnation stays readable to anyone who
+still holds the old key, until the provider actually deletes those
 objects.
 
 The transport still treats content as opaque bytes. Encryption,
@@ -175,8 +182,8 @@ upgrade of this ADR.
 | Dropped guarantee | Why the MVP drops it | What would bring it back |
 | --- | --- | --- |
 | Protection against a compromised authorized device | Every authorized device holds the same vault key. A compromised device can read and write every object of the current incarnation. The earlier scheme limited a thief after revocation; even that scheme could not take back copies already downloaded. | Per-device keys, a membership protocol, and a review of that protocol. Until then the honest statement is: authorize only devices you trust with the whole vault. |
-| Per-device revocation | Google access revocation is per OAuth client or app, so it disconnects every device of that platform at once. A revoked device still holds its cached vault key. The MVP can only clear the key on a device that is still in hand, or rotate the vault key for everyone. | Per-device Google grants, or a membership protocol that can exclude one device. Until then, a lost device is handled by a new incarnation. |
-| Cryptographic revocation of a device without key rotation | Even a successful access cut would leave the cached vault key able to open every object of the current incarnation. Excluding one device from future ciphertext needs a new key. | The earlier control chain, or another membership scheme that can exclude one device and rewrap a new epoch key to the remaining devices. |
+| Per-device revocation | Google access revocation is per OAuth client, and possibly every client of the project. It is never per device. A device that lost its grant still holds its vault key. The MVP can only clear the key on a device that is still in hand, or rotate the vault key and the wrapping secret for everyone. | Per-device Google grants, or a membership protocol that can exclude one device. Until then, a lost device is handled by a new incarnation. |
+| Cryptographic revocation of a device without key rotation | Even a successful access cut would leave the held vault key able to open every object of the current incarnation. Excluding one device from future ciphertext needs a new key and a new wrapping secret. Data already copied cannot be revoked. | The earlier control chain, or another membership scheme that can exclude one device and rewrap a new epoch key to the remaining devices. |
 | Per-device authorship and attribution | A shared vault key proves only that someone who held the key wrote the object. It does not name the device. | Per-device signing keys and a rule for which signatures count. |
 | Freshness and rollback protection | Storage can withhold new objects or serve an old but still authentic state. Parent chains reveal gaps in a history the device already knows. They do not prove that the device sees the newest state, and they do not detect a whole-vault rollback on a fresh install. | Retained authenticated heads, a freshness protocol, or an independent channel. Even the earlier scheme could not stop withholding. |
 | Metadata hiding | Object sizes, counts, timing, and the grouping implied by file names remain visible to the provider. | Padding, dummy traffic, and a naming scheme that does not group objects. The current `ax1.<vault>.<incarnation>.<id>` names already leak grouping. |
