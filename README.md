@@ -46,7 +46,7 @@ Axonory is a second brain that keeps your notes, projects and tasks in plain Mar
 - **Plain Markdown files on disk:** Notes, tasks, and projects are stored as regular `.md` files with YAML frontmatter. Unknown YAML properties, comments, BOM, and line endings are preserved on save.
 - **One task = one Markdown card:** Project backlogs are computed views over task cards rather than duplicated lists.
 - **Native UI per platform:** Jetpack Compose + Material 3 on Android, SwiftUI + AppKit/TextKit on macOS — no Electron or WebView wrappers.
-- **Local-first and private:** Works completely offline without an account or cloud subscription. Optional encrypted sync is planned, with Google Drive first and a self-hosted provider second. Neither is connected to the apps yet; see [sync design](docs/SYNC_DESIGN.md) and the [E2EE experiment](experiments/e2ee/REPORT.md).
+- **Local-first and private:** Works completely offline without an account or cloud subscription. Optional encrypted sync is planned, with Google Drive first and a self-hosted provider second. Neither is connected to the apps yet; see [sync design](docs/SYNC_DESIGN.md) and [ADR 0009](docs/adr/0009-simplified-sync-encryption.md). The earlier [E2EE experiment](experiments/e2ee/REPORT.md) is historical.
 - **Safe editing and conflict handling:** Drafts are checkpointed before navigation or mutations, leaving the editor saves its text, external edits trigger explicit conflict resolution, and deletions go to a per-vault trash.
 
 ## What works today
@@ -190,11 +190,11 @@ open macosApp/Package.swift
 
 ## Engineering and releases
 
-See the architecture decisions ([ADR 0001](docs/adr/0001-editor-and-boundaries.md), [ADR 0002](docs/adr/0002-platform-architecture-and-concurrency.md), [ADR 0003](docs/adr/0003-feature-contracts.md), [ADR 0004](docs/adr/0004-verification.md), [ADR 0005](docs/adr/0005-knowledge-contracts.md), [ADR 0006](docs/adr/0006-vault-backup.md), [ADR 0007](docs/adr/0007-vault-owner.md), [ADR 0008](docs/adr/0008-markdown-dates.md)), [design system](docs/design/design-system/README.md), [contributor workflow](CONTRIBUTING.md), and [changelog](CHANGELOG.md). Tagged builds run both platform checks before packaging and publish SHA-256 checksums. The APK is unsigned and requires signing before installation. The macOS archive is ad-hoc signed without notarization.
+See the architecture decisions ([ADR 0001](docs/adr/0001-editor-and-boundaries.md), [ADR 0002](docs/adr/0002-platform-architecture-and-concurrency.md), [ADR 0003](docs/adr/0003-feature-contracts.md), [ADR 0004](docs/adr/0004-verification.md), [ADR 0005](docs/adr/0005-knowledge-contracts.md), [ADR 0006](docs/adr/0006-vault-backup.md), [ADR 0007](docs/adr/0007-vault-owner.md), [ADR 0008](docs/adr/0008-markdown-dates.md), [ADR 0009](docs/adr/0009-simplified-sync-encryption.md)), [design system](docs/design/design-system/README.md), [contributor workflow](CONTRIBUTING.md), and [changelog](CHANGELOG.md). Tagged builds run both platform checks before packaging and publish SHA-256 checksums. The APK is unsigned and requires signing before installation. The macOS archive is ad-hoc signed without notarization.
 
 ## Roadmap
 
-- Optional end-to-end encrypted sync: Google Drive first, self-hosted Ktor + SQLite server second. The provider contract and resumable Drive transport are experimental; real OAuth, integration, recovery UX and independent cryptographic review remain open. See [sync design](docs/SYNC_DESIGN.md).
+- Optional encrypted sync: Google Drive first, self-hosted Ktor + SQLite server second. The provider contract and resumable Drive transport are experimental. [ADR 0009](docs/adr/0009-simplified-sync-encryption.md) proposes a simplified MVP encryption model; real OAuth, integration and independent cryptographic review remain open. See [sync design](docs/SYNC_DESIGN.md).
 - SKIE integration once Kotlin `2.5.0` compiler support is released.
 - Optional AI-assisted workflows and a future MCP interface. Neither an MCP server nor remote AI access is implemented.
 

@@ -1,5 +1,7 @@
 # E2EE experiment
 
+> **Status (2027-01-01):** historical. [ADR 0009](../../docs/adr/0009-simplified-sync-encryption.md) supersedes the device-revocation scheme of this experiment for the MVP. The text below is kept for reference and is not rewritten.
+
 An executable check of [SYNC_E2EE_PROPOSAL](../../docs/SYNC_E2EE_PROPOSAL.md), which stays **Proposed**. Nothing here is part of the app. The root build does not include this directory, no module depends on it, and its keys and notes are synthetic.
 
 - [REPORT.md](REPORT.md): the candidate, how the defects were fixed, what ran, what a phone and a Mac still have to show.
