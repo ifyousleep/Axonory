@@ -76,6 +76,8 @@ The undo is another plan with the versions after the rename. It is refused if so
 
 ## 4. Properties
 
+The date rules below are the proposed first-release contract in [ADR 0008](0008-markdown-dates.md). The implementation on main still reads these fields as ordinary properties.
+
 There is no schema. A property is what the file says: a scalar, a list, a mapping, or something that cannot be read. The five states are never mixed up.
 
 | State | Meaning | In a view |
@@ -88,7 +90,11 @@ There is no schema. A property is what the file says: a scalar, a list, a mappin
 
 A key without a value is not the same as no key: somebody has begun to write it. Commands refuse to guess, and the lists point it out for system properties. Whether an empty property of the user should count as missing in views is left to the first editor of properties.
 
-**System properties** are `type`, `title`, `project`, `status`, `priority` and `tags`. Keys are lower case and compared exactly. Two keys that differ only in case make the header invalid. Reserved for later, with their usual meaning: `aliases`, `due`, `scheduled`, `created`, `completed`. For notes of the type `view`: `filter`, `sort`, `group`. Every other key belongs to the user. The app never removes, renames, reorders or reformats it, and commands patch only the lines of the keys that they change.
+**System properties** are `type`, `title`, `project`, `status`, `priority`, `tags`, `created` and `updated`. Keys are lower case and compared exactly. Two keys that differ only in case make the header invalid. Reserved for later, with their usual meaning: `aliases`, `due`, `scheduled`, `completed`. For notes of the type `view`: `filter`, `sort`, `group`. Every other key belongs to the user. The app never removes, renames, reorders or reformats it, and commands patch only the lines of the keys that they change.
+
+**Document dates.** For notes and tasks, including Inbox thoughts, first publication sets both fields to the same UTC instant. Triage keeps the original creation time. A real user edit sets `updated` even if it was absent. Only creation can generate `created`. A missing creation time stays unknown. Technical link repair, moving a file, importing Obsidian Markdown, reading and restoring saved bytes preserve both fields. No marker or separate ownership state is needed.
+
+Generated values use `YYYY-MM-DDTHH:MM:SSZ`. Preserve imported days, local times and offsets on read. Only an absent key or a supported instant is eligible for automatic writing of `updated`. An existing empty key, day, local time, unsupported value or ambiguous header is never silently converted or replaced. Explicit source edits take precedence. [ADR 0008](0008-markdown-dates.md) defines the write and Undo rules.
 
 **Types** come from the value and are not declared. Quotes do not matter, so `'5'` and `5` are the same number to a view.
 
