@@ -7,6 +7,7 @@ import com.ifyou.axonory.search.SearchQuery
 import com.ifyou.axonory.storage.WorkingVault
 import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.vault.Status
+import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.views.Backlog
 import com.ifyou.axonory.views.BoardController
 import com.ifyou.axonory.views.BoardResult
@@ -18,6 +19,7 @@ import com.ifyou.axonory.workflow.ChangeStatus
 import com.ifyou.axonory.workflow.Classification
 import com.ifyou.axonory.workflow.CreateTask
 import com.ifyou.axonory.workflow.Delete
+import com.ifyou.axonory.workflow.Purge
 import com.ifyou.axonory.workflow.Restore
 import com.ifyou.axonory.workflow.Triage
 import com.ifyou.axonory.workflow.Workspace
@@ -25,8 +27,8 @@ import kotlin.time.DurationUnit
 import kotlin.time.TimeSource
 
 /** What a person waits for, timed on the files of a platform. Open gives the vault again as after a restart.
- * The vault is changed, so it must be an invented one, see LargeVault. */
-class VaultBenchmark(private val rounds: Int = 5, private val open: () -> WorkingVault) {
+ * The vault is changed, so it must be an invented one, see LargeVault. Heap tells the bytes in use after a collection. */
+class VaultBenchmark(private val rounds: Int = 5, private val heap: (() -> Long)? = null, private val open: () -> WorkingVault) {
     private val times = mutableMapOf<String, MutableList<Double>>()
 
     private fun <T> time(step: String, action: () -> T): T {
@@ -63,6 +65,26 @@ class VaultBenchmark(private val rounds: Int = 5, private val open: () -> Workin
         val done = time("rename with links") { work.execute(plan) }
         check(done.status == Status.OK && plan.links.size >= 3)
         check(time("take the rename back") { work.execute(checkNotNull(done.undo)) }.status == Status.OK)
+    }
+
+    private fun erase(board: BoardController, version: Version) {
+        check(board.remove(null, Delete(version)).done)
+        val deleted = checkNotNull(board.trash().items).first { it.version.noteId == version.noteId }
+        time("erase a task") { check(board.remove(null, Purge(deleted.version)).done) }
+    }
+
+    /** The lists come from another copy on the device, so the search index is read for the first search and not before. */
+    private fun searchAfterRestart(): String {
+        var size = ""
+        repeat(rounds) {
+            val board = BoardController(open().store)
+            board.glance(null).ok()
+            val before = heap?.invoke()
+            time("first search after a restart") { check(board.search(SearchQuery("лес река")).hits.isNotEmpty()) }
+            if (before != null) size = "\nsearch index in memory: ${(heap.invoke() - before) / 1_000_000} MB"
+            check(board.search(SearchQuery("лес")).hits.isNotEmpty())
+        }
+        return size
     }
 
     /** One line for each step: median and the 95th percentile, in milliseconds. With less than 20 rounds that is the slowest. */
@@ -120,12 +142,14 @@ class VaultBenchmark(private val rounds: Int = 5, private val open: () -> Workin
             time("restore a task") { check(board.remove(name, Restore(trashed.version)).done) }
             time("search by title") { check(board.search(SearchQuery("Новая")).hits.isNotEmpty()) }
             time("search by body") { check(board.search(SearchQuery("лес река")).hits.isNotEmpty()) }
+            erase(board, checkNotNull(vault.read("Новая ${thought.noteId}.md").document?.version))
             knowledge(vault, note.version.noteId, round)
         }
+        val index = searchAfterRestart()
         return times.entries.joinToString("\n") { (step, all) ->
             val sorted = all.sorted()
             fun Double.shown() = ((this * 10).toLong() / 10.0).toString().padStart(9)
             step.padEnd(28) + sorted[(sorted.size - 1) / 2].shown() + sorted[(sorted.size * 95 + 99) / 100 - 1].shown()
-        }
+        } + index
     }
 }

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Search takes about an eighth of the memory in large vaults: 36 MB instead of 273 MB for 10,000 notes of 300 words. Deleting a note no longer writes the whole search index again, and its words still leave the device at once. The index is made again on the first start after the update.
+
+- Android: when the system ended the app during a write, a file with words of a note could stay in the private storage of the app, even after the note was deleted or the vault disconnected. Such files now go when the vault is opened and when it is disconnected. Drafts stay.
+
 - macOS: when the app was killed during a write, a file with words of a note could stay in its private storage, even after the note was deleted or the vault disconnected. Such files now go when the vault is opened and when it is disconnected. Drafts stay.
 
 - macOS can create and restore Android-compatible AXB1 backups from the File menu and the sidebar. Drafts require an explicit choice. Restore creates a separate vault and defaults to a new vault ID.

@@ -679,6 +679,11 @@ import VaultCore
         // The open vault is removed.
         enter(other)
         open("Shed")
+        // Every copy with words of the notes leaves the Mac, a draft stays.
+        let local = try VaultFiles.folderDrafts().appendingPathComponent(second)
+        for name in VaultFolder.shared.derived + ["kept.draft"] {
+            try Data("words".utf8).write(to: local.appendingPathComponent(name))
+        }
         editor.vaults.askRemoval(second)
         settle()
         spin { !stage.sheets.isEmpty }
@@ -687,6 +692,8 @@ import VaultCore
         settle()
         expect(!editor.vaults.ids.contains(second) && editor.session.vault == nil, "The selected vault remains")
         expect(editor.session.place == nil && editor.writer.doc == nil, "Shed is still selected")
+        let kept = Set(try FileManager.default.contentsOfDirectory(atPath: local.path))
+        expect(kept.contains("kept.draft") && kept.isDisjoint(with: VaultFolder.shared.derived), "Words of the notes stay: \(kept)")
         enter(place)
         expect(editor.session.vault == vault, "The way back is lost")
         _ = selected(plan)
