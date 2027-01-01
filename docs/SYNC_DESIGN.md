@@ -25,7 +25,7 @@ Record ADR 0009. Mark the [E2EE proposal](SYNC_E2EE_PROPOSAL.md) and the [isolat
 No encryption. Behind a development flag. Goal: validate Drive assumptions, not ship a feature.
 
 - Real OAuth with `drive.appdata`. Android uses platform authorization. macOS uses the installed-app flow with PKCE in the system browser.
-- A real HTTP engine under `DriveTransport`. `KtorDriveHttp` now implements that executor with OkHttp on JVM/Android and Darwin on macOS. Contract tests cover the byte and time bounds, single query encoding, disabled redirects and retries, and Retry-After parsing. A manual Drive smoke test stays off unless `AXONORY_DRIVE_LIVE=1` and `AXONORY_DRIVE_TOKEN` are set, and it never runs on CI.
+- A real HTTP engine under `DriveTransport`. `KtorDriveHttp` now implements that executor with OkHttp on JVM/Android and Darwin on macOS. It streams each response, stops at the byte cap, and aborts an in-flight call when `SyncCancellation` is set. Darwin pins `timeoutIntervalForRequest` and `timeoutIntervalForResource` to the same bound as `HttpTimeout`, because that engine has no separate connect timeout. Contract tests cover the byte and time bounds, single query encoding, disabled redirects and retries, Retry-After parsing, chunked oversized bodies, and cancellation. A manual Drive smoke test stays off unless `AXONORY_DRIVE_LIVE=1` and `AXONORY_DRIVE_TOKEN` are set, and it never runs on CI.
 - Wiring through the single write owner of [ADR 0007](adr/0007-vault-owner.md).
 - One note round-tripping Android → macOS → Android on a test account.
 - A subset of the two-client acceptance matrix: simultaneous first creation, interrupted upload, re-authorization.

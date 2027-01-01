@@ -10,11 +10,13 @@ import io.ktor.server.request.receive
 import io.ktor.server.request.uri
 import io.ktor.server.response.header
 import io.ktor.server.response.respondBytes
+import io.ktor.server.response.respondBytesWriter
 import io.ktor.server.response.respondRedirect
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
+import io.ktor.utils.io.writeFully
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
@@ -32,6 +34,7 @@ class DriveHttpExecutorTest {
     private var targetHits = 0
     private var lastUri = ""
     private var lastAuth = ""
+    private var lastMethod = ""
     private var lastBody = ByteArray(0)
     private var lastType = ""
     private lateinit var http: KtorDriveHttp
@@ -42,12 +45,14 @@ class DriveHttpExecutorTest {
                 hits++
                 lastUri = call.request.uri
                 lastAuth = call.request.header(HttpHeaders.Authorization).orEmpty()
+                lastMethod = call.request.local.method.value
                 call.respondText("ok")
             }
             post("/echo") {
                 hits++
                 lastUri = call.request.uri
                 lastAuth = call.request.header(HttpHeaders.Authorization).orEmpty()
+                lastMethod = call.request.local.method.value
                 lastType = call.request.header(HttpHeaders.ContentType).orEmpty()
                 lastBody = call.receive()
                 call.respondBytes(lastBody, ContentType.Application.OctetStream, HttpStatusCode.Created)
@@ -80,6 +85,20 @@ class DriveHttpExecutorTest {
                 val size = call.request.queryParameters["n"]?.toInt() ?: 0
                 call.respondBytes(ByteArray(size) { 7 })
             }
+            get("/chunked") {
+                hits++
+                call.respondBytesWriter(ContentType.Application.OctetStream) {
+                    val chunk = ByteArray(32 * 1024) { 9 }
+                    try {
+                        repeat(50 * 1024 * 1024 / chunk.size) {
+                            writeFully(chunk)
+                            flush()
+                        }
+                    } catch (_: Exception) {
+                        // The client cancelled after the byte cap.
+                    }
+                }
+            }
         }
     }
 
@@ -88,6 +107,7 @@ class DriveHttpExecutorTest {
         targetHits = 0
         lastUri = ""
         lastAuth = ""
+        lastMethod = ""
         lastBody = ByteArray(0)
         lastType = ""
         server.start(wait = false)
@@ -110,6 +130,7 @@ class DriveHttpExecutorTest {
         assertEquals("ok", response?.body?.decodeToString())
         assertEquals("/echo?q=name%20%3D%20%27a%20b%27&pageToken=c%2F%2B%3D1", lastUri)
         assertEquals("Bearer grant-token", lastAuth)
+        assertEquals("GET", lastMethod)
 
         val redirected = get("/redirect")
         assertEquals(302, redirected?.status)
@@ -129,6 +150,7 @@ class DriveHttpExecutorTest {
         assertContentEquals(payload, lastBody)
         assertTrue(lastType.startsWith("multipart/related"))
         assertEquals("/echo?uploadType=multipart", lastUri)
+        assertEquals("POST", lastMethod)
 
         hits = 0
         val unavailable = get("/unavailable")
@@ -142,11 +164,6 @@ class DriveHttpExecutorTest {
         assertEquals(429, dated?.status)
         assertTrue((dated?.retryAfterMillis ?: 0) > 0)
 
-        val started = TimeSource.Monotonic.markNow()
-        assertNull(get("/slow"))
-        assertTrue(started.elapsedNow().inWholeMilliseconds < 1_800)
-        assertEquals(2, hits)
-
         val metadata = get("/bytes", mapOf("n" to (256 * 1024 + 8).toString()), maxBytes = 256 * 1024)
         assertNotNull(metadata)
         assertTrue(metadata.body.size > 256 * 1024)
@@ -155,5 +172,21 @@ class DriveHttpExecutorTest {
         assertNotNull(oversized)
         assertTrue(oversized.body.size > 5 * 1024 * 1024)
         assertTrue(oversized.body.size <= 5 * 1024 * 1024 + 1)
+    }
+
+    @Test fun requestTimeoutAbortsASlowResponse() {
+        val started = TimeSource.Monotonic.markNow()
+        assertNull(get("/slow"))
+        assertTrue(started.elapsedNow().inWholeMilliseconds < 1_800)
+        assertEquals(1, hits)
+    }
+
+    @Test fun chunkedResponseWithoutContentLengthStopsAtTheByteCap() {
+        val started = TimeSource.Monotonic.markNow()
+        val response = get("/chunked", maxBytes = 256 * 1024)
+        assertNotNull(response)
+        assertTrue(response.body.size > 256 * 1024)
+        assertTrue(response.body.size <= 256 * 1024 + 1)
+        assertTrue(started.elapsedNow().inWholeMilliseconds < 2_000)
     }
 }

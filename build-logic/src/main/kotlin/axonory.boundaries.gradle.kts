@@ -109,8 +109,8 @@ abstract class CheckBoundariesTask : DefaultTask() {
                 val twin = classes.put(name, module)?.let { "$name exists in $it and $module" }
                 commonProblems(module, rel, file.readText()) + listOfNotNull(twin)
             } else {
-                // Unicode normalization is the only domain platform code. Drive HTTP engines are platform adapters.
-                val allowed = module == ":core:drive" ||
+                // Unicode normalization is the only domain platform code. Drive may only host HTTP engine adapters.
+                val allowed = (module == ":core:drive" && file.name.startsWith("DriveHttpEngine.")) ||
                     (module == ":core:domain" && file.name.startsWith("Unicode."))
                 if (allowed) emptyList() else listOf("$module must not have platform code: ${file.name}")
             }
