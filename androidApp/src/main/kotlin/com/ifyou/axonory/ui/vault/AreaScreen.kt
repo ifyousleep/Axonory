@@ -5,8 +5,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -14,17 +18,22 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.BlockRow
+import com.ifyou.axonory.designsystem.IconPlate
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.attention
 import com.ifyou.axonory.designsystem.end
@@ -45,7 +54,7 @@ import com.ifyou.axonory.ui.common.BEHIND_FAB
 import com.ifyou.axonory.ui.common.EmptyState
 import com.ifyou.axonory.ui.common.Heading
 import com.ifyou.axonory.ui.common.MainButton
-import com.ifyou.axonory.ui.common.PageTitle
+import com.ifyou.axonory.ui.common.RowText
 import com.ifyou.axonory.ui.common.Tone
 import com.ifyou.axonory.ui.common.container
 import com.ifyou.axonory.ui.common.content
@@ -58,41 +67,35 @@ import com.ifyou.axonory.ui.notes.folderActions
 import com.ifyou.axonory.ui.notes.folderState
 import com.ifyou.axonory.ui.projects.projects
 import com.ifyou.axonory.ui.projects.rememberProjectGroups
-import com.ifyou.axonory.ui.titleRes
 import com.ifyou.axonory.views.Backlog
 import com.ifyou.axonory.window.Area
 import com.ifyou.axonory.window.Route
 
 /** The list of the chosen area: the Inbox, the projects or what there is about the vault. The demo has only its files. */
 @Composable
-internal fun AreaScreen(editor: Editor, area: Area, openPage: (VaultPage) -> Unit) {
+internal fun AreaScreen(editor: Editor, area: Area, openPage: (VaultPage) -> Unit, chooseVault: () -> Unit) {
     val enabled = !LocalVisualBusy.current
     val navigator = editor.navigator
     val session = editor.session
     if (area == Area.FILES) {
-        if (session.own != null) {
-            val actions = remember(editor, openPage) { HubActions({ navigator.browse("") }, navigator::openTrash, openPage) }
-            HubPage(enabled, actions)
+        val own = session.own
+        if (own != null) {
+            val choose by rememberUpdatedState(chooseVault)
+            val actions = remember(editor, openPage) {
+                HubActions({ choose() }, { navigator.browse("") }, navigator::openTrash, openPage)
+            }
+            HubPage(own.label, enabled, actions)
         } else {
             val state = folderState(editor).takeIf { session.storage is Demo && session.place?.route is Route.Folder }
             val actions = remember(editor) { folderActions(editor) }
-            Lasting(state) { shown, live ->
-                FolderPage(
-                    shown,
-                    enabled && live,
-                    actions,
-                    title = shown.path.substringAfterLast('/').ifEmpty {
-                        stringResource(R.string.area_files)
-                    },
-                )
-            }
+            Lasting(state) { shown, live -> FolderPage(shown, enabled && live, actions) }
         }
         return
     }
     val list = rememberLazyListState()
     val board = session.board
     if (board == null) {
-        AreaPage(area, null, list) {
+        AreaPage(null, list) {
             item(key = "/unread", contentType = "unread") {
                 val reading = session.reading
                 if (reading != null) {
@@ -147,7 +150,7 @@ internal fun InboxPage(
     val emptyLabel = stringResource(R.string.msg_empty_entry)
     val triageLabel = stringResource(R.string.inbox_triage_action)
     // An empty page says the same in its middle.
-    AreaPage(Area.INBOX, board.inbox.size.takeIf { it > 0 }?.let(::waitingCount), list) {
+    AreaPage(board.inbox.size.takeIf { it > 0 }?.let(::waitingCount), list) {
         if (board.blank) {
             item(key = "/first", contentType = "first") { FirstStep(location, enabled, actions.createProject, actions.capture) }
         } else if (board.inbox.isEmpty()) {
@@ -163,18 +166,17 @@ internal fun InboxPage(
 @Composable
 internal fun ProjectsPage(board: Backlog, enabled: Boolean, actions: AreaActions, list: LazyListState = rememberLazyListState()) {
     val groups = rememberProjectGroups(board)
-    AreaPage(Area.PROJECTS, openCount(board.openCount).takeIf { board.projects.isNotEmpty() }, list) {
+    AreaPage(openCount(board.openCount).takeIf { board.projects.isNotEmpty() }, list) {
         projects(board, groups, enabled, actions.openProject, actions.openLoose)
         problems(board, enabled, actions.openNote)
     }
 }
 
+/** The name of the page stands in the bar above. */
 @Composable
 private fun AreaPage(
-    area: Area,
     summary: String?,
     list: LazyListState,
-    title: String? = null,
     modifier: Modifier = Modifier.fillMaxSize(),
     content: LazyListScope.() -> Unit,
 ) = LazyColumn(
@@ -183,7 +185,19 @@ private fun AreaPage(
     contentPadding = PaddingValues(bottom = BEHIND_FAB),
     verticalArrangement = Arrangement.spacedBy(Space.joint),
 ) {
-    item(key = "/title", contentType = "title") { PageTitle(title ?: stringResource(area.titleRes), summary) }
+    // It is always there, so that a list at its top stays at the top when the summary comes or goes.
+    item(key = "/summary", contentType = "summary") {
+        if (summary != null) {
+            Text(
+                summary,
+                inset.padding(top = Space.xs, bottom = Space.m),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            Spacer(Modifier.height(Space.xs))
+        }
+    }
     content()
     end()
 }
@@ -192,11 +206,16 @@ private val HUB_MAX_WIDTH = 600.dp
 
 /** What the page of the vault leads to. */
 @Immutable
-internal class HubActions(val files: () -> Unit = {}, val trash: () -> Unit = {}, val open: (VaultPage) -> Unit = {})
+internal class HubActions(
+    val choose: () -> Unit = {},
+    val files: () -> Unit = {},
+    val trash: () -> Unit = {},
+    val open: (VaultPage) -> Unit = {},
+)
 
 /** Everything about the vault that is neither an entry nor a project. It reads nothing, so it is there even when the lists are not. */
 @Composable
-internal fun HubPage(enabled: Boolean, actions: HubActions, list: LazyListState = rememberLazyListState()) {
+internal fun HubPage(vault: String, enabled: Boolean, actions: HubActions, list: LazyListState = rememberLazyListState()) {
     val content = listOf(
         Choice(R.drawable.folder, stringResource(R.string.area_files), stringResource(R.string.vault_files_desc), actions.files),
         Choice(R.drawable.trash, stringResource(R.string.vault_trash), stringResource(R.string.vault_trash_desc), actions.trash),
@@ -206,19 +225,23 @@ internal fun HubPage(enabled: Boolean, actions: HubActions, list: LazyListState 
     val safetyHeading = stringResource(R.string.vault_safety_heading)
     val manageHeading = stringResource(R.string.vault_manage_heading)
     Box(Modifier.fillMaxSize(), Alignment.TopCenter) {
-        AreaPage(
-            Area.FILES,
-            null,
-            list,
-            stringResource(R.string.vault_page_title),
-            Modifier.widthIn(max = HUB_MAX_WIDTH).fillMaxWidth(),
-        ) {
+        AreaPage(null, list, Modifier.widthIn(max = HUB_MAX_WIDTH).fillMaxWidth()) {
+            item(key = "/vault", contentType = "vault") { OpenVault(vault, enabled, actions.choose) }
             choices("content", content, enabled)
             choices("safety", safety, enabled, safetyHeading)
             choices("manage", manage, enabled, manageHeading)
         }
     }
 }
+
+/** The open vault with its whole name. It leads to the menu with all of them. */
+@Composable
+private fun OpenVault(name: String, enabled: Boolean, choose: () -> Unit) =
+    BlockRow(0, 1, inset.padding(bottom = Space.m), choose, enabled) {
+        IconPlate(accent = true) { AppIcon(R.drawable.layers) }
+        RowText(name, stringResource(R.string.vault_switch_desc))
+        Icon(painterResource(R.drawable.expand), null, Modifier.size(20.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 
 /** The lists could not be read. The note that stopped them can be opened and corrected. */
 @Composable

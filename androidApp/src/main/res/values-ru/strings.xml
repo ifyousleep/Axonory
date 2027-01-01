@@ -448,6 +448,7 @@
     <string name="backup_collision">Конфликт имён. Существующий файл не заменён.</string>
     <string name="area_vault">Данные</string>
     <string name="vault_page_title">Хранилище</string>
+    <string name="vault_switch_desc">Открыто сейчас · сменить хранилище</string>
     <string name="vault_files_desc">Папки и файлы Markdown</string>
     <string name="vault_safety_heading">Сохранность</string>
     <string name="vault_manage_heading">Управление</string>
