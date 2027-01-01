@@ -392,17 +392,16 @@ internal class MarkdownReader(
         measure()
         val from = owner?.let { sourcePos(it.first) } ?: 0
         val to = owner?.let { sourcePos(it.last) + 1 } ?: 0
+        val web = spot?.takeIf { it.link.webUrl != null }?.let {
+            WebSpan(it.link, sourcePos(it.first), sourcePos(it.last) + 1, sourcePos(it.name.first), sourcePos(it.name.last) + 1)
+        }
         var at = starts.binarySearch(start).let { if (it >= 0) it else -it - 2 }
         while (at < lines.size && starts[at] < end) {
             val line = lines[at]
             val first = maxOf(start - starts[at], 0)
             val mark = mark(kind, line.at + first, line.at + minOf(end - starts[at], line.text.length))
             if (owner != null) mark?.of(from, to)
-            if (mark != null && spot?.link?.webUrl != null) {
-                mark.web = spot.link
-                mark.labelStart = maxOf(mark.start, sourcePos(spot.name.first))
-                mark.labelEnd = minOf(mark.end, sourcePos(spot.name.last) + 1)
-            }
+            if (web != null) mark?.bind(web)
             at++
         }
     }

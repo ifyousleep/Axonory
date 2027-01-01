@@ -113,6 +113,8 @@ import com.ifyou.axonory.ui.notes.Phase
 import com.ifyou.axonory.ui.vault.AREA_BAR_TAG
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.views.BoardController
+import com.ifyou.axonory.views.LinkState
+import com.ifyou.axonory.views.MarkdownLink
 import com.ifyou.axonory.window.Area
 import com.ifyou.axonory.window.Route
 import com.ifyou.axonory.window.WindowIntent
@@ -1290,6 +1292,34 @@ class ScreenTest {
         assertEquals(text.replaceFirst("P", "p"), editor.notes.textState.text.toString())
         touch(text.indexOf("bad") + 1)
         assertEquals(1, sent.size)
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun liveLinksStayActiveWhileTheWriterIsBusy() {
+        val sent = mutableListOf<Intent>()
+        editor.navigator.launchBrowser = { _, intent -> sent += intent }
+        val text = "Private words\n\n[Guide](https://пример.рф/путь?q=a|b)\n\n- [ ] task"
+        edit(text)
+        rule.runOnIdle { editor.session.send(WindowIntent.Reload) }
+        rule.waitForIdle()
+        assertTrue(editor.busy)
+        val field = rule.onNode(hasContentDescription("Note text") and !hasSetTextAction())
+        val layouts = mutableListOf<TextLayoutResult>()
+        field.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
+        val layout = layouts.single()
+        field.performTouchInput { click(layout.getBoundingBox(text.indexOf("Guide") + 2).center) }
+        assertEquals("https://пример.рф/путь?q=a%7Cb", sent.single().dataString)
+        field.performTouchInput { click(layout.getBoundingBox(text.indexOf("[ ]") + 1).center) }
+        assertEquals(text, editor.notes.textState.text.toString())
+        settle()
+    }
+
+    @Test fun invalidTargetsNeverReachTheBrowser() {
+        val link = MarkdownLink(null, null, "file:///tmp/x")
+        val result = openBrowser(RuntimeEnvironment.getApplication(), link) { _, _ -> error("unexpected intent") }
+        assertEquals(BrowserResult.INVALID, result)
+        assertEquals(LinkState.EXTERNAL, result.error)
     }
 
     @Test fun browserReceivesOnlyTheTappedDestination() {

@@ -282,7 +282,7 @@ internal object EnglishTextBundle : TextBundle {
         LinkState.MISSING -> "not found"
         LinkState.AMBIGUOUS -> "several files"
         LinkState.WEB -> "web link"
-        LinkState.EXTERNAL -> "outside the vault"
+        LinkState.EXTERNAL -> "unsupported link"
     }
 
     override fun linkObstacle(state: LinkState, name: String, paths: String) = when (state) {
@@ -550,7 +550,7 @@ internal object RussianTextBundle : TextBundle {
         LinkState.MISSING -> "не найдено"
         LinkState.AMBIGUOUS -> "несколько файлов"
         LinkState.WEB -> "веб-ссылка"
-        LinkState.EXTERNAL -> "вне хранилища"
+        LinkState.EXTERNAL -> "неподдерживаемая ссылка"
     }
 
     override fun linkObstacle(state: LinkState, name: String, paths: String) = when (state) {

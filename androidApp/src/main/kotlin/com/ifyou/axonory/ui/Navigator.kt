@@ -8,7 +8,6 @@ import com.ifyou.axonory.texts.obstacle
 import com.ifyou.axonory.ui.notes.NoteController
 import com.ifyou.axonory.vault.Item
 import com.ifyou.axonory.vault.Paths
-import com.ifyou.axonory.views.LinkState
 import com.ifyou.axonory.views.LinkWay
 import com.ifyou.axonory.views.MarkdownLink
 import com.ifyou.axonory.window.Altered
@@ -90,8 +89,8 @@ internal class Navigator(private val session: Session, private val notes: NoteCo
     fun follow(context: Context, link: MarkdownLink) {
         if (link.webUrl == null) {
             follow(link)
-        } else if (!openBrowser(context, link, launchBrowser)) {
-            session.writer.message = LinkWay(LinkState.WEB).obstacle("")
+        } else {
+            openBrowser(context, link, launchBrowser).error?.let { session.writer.message = LinkWay(it).obstacle("") }
         }
     }
 

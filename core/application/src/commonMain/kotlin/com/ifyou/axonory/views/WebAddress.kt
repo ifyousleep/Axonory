@@ -16,7 +16,14 @@ internal fun webAddress(raw: String): String? {
     if (!validHost(host)) return null
     val suffix = authority.removePrefix(host)
     if (suffix.isNotEmpty() && !validPort(suffix)) return null
-    return "$scheme://$rest"
+    return "$scheme://$authority" + encodeTail(rest.substring(authority.length))
+}
+
+// Escape raw ASCII delimiters once, without re-encoding existing % escapes, Unicode or query separators.
+private fun encodeTail(tail: String) = buildString {
+    for (char in tail) {
+        if (char in "|^{}\"`<>") append('%').append(char.code.toString(16).uppercase()) else append(char)
+    }
 }
 
 private fun validPort(suffix: String): Boolean {

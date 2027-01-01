@@ -5,24 +5,20 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.net.toUri
 import com.ifyou.axonory.views.MarkdownLink
-import java.net.URI
-import java.net.URISyntaxException
 
 /** Resolve a general browser, even for domains claimed by a native app. Only the outer intent carries the destination. */
-internal fun openBrowser(context: Context, link: MarkdownLink, launch: (Context, Intent) -> Unit): Boolean {
-    val address = link.webUrl ?: return false
+internal fun openBrowser(context: Context, link: MarkdownLink, launch: (Context, Intent) -> Unit): BrowserResult {
+    val uri = link.webUrl?.toUri() ?: return BrowserResult.INVALID
+    if (uri.scheme != "http" && uri.scheme != "https") return BrowserResult.INVALID
+    if (!uri.isHierarchical || uri.host.isNullOrEmpty() || uri.userInfo != null) return BrowserResult.INVALID
     return try {
-        val uri = URI(address).toASCIIString().toUri()
-        if (uri.host.isNullOrEmpty() || !uri.isHierarchical) return false
         val intent = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
         intent.selector = Intent(Intent.ACTION_VIEW, "${uri.scheme}://".toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
         launch(context, intent)
-        true
-    } catch (_: URISyntaxException) {
-        false
+        BrowserResult.OPENED
     } catch (_: ActivityNotFoundException) {
-        false
+        BrowserResult.NO_HANDLER
     } catch (_: SecurityException) {
-        false
+        BrowserResult.NO_HANDLER
     }
 }

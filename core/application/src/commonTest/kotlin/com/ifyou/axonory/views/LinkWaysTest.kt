@@ -49,6 +49,10 @@ class LinkWaysTest {
     }
 
     @Test fun onlyAbsoluteWebAddressesLeaveTheApp() {
+        assertEquals("https://a/?q=a%7Cb", webAddress("https://a/?q=a|b"))
+        assertEquals("https://a/%5E%7B%7D%22%60?q=%7C#x", webAddress("https://a/^{}\"`?q=%7C#x"))
+        assertEquals("https://пример.рф/путь", webAddress("https://пример.рф/путь"))
+        assertEquals(LinkState.WEB, way("[сайт](https://пример.рф/?q=a|b)").state)
         val rest = "github.com/owner/repo?q=a%20b#часть"
         assertEquals("https://$rest", webAddress("HtTpS://$rest"))
         for (url in listOf("http://localhost:8080/a", "https://[::1]:443/", "https://example.org.")) {

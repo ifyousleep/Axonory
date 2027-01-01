@@ -24,6 +24,9 @@ enum class MarkdownMarkKind {
     SIGN,
 }
 
+/** The whole link controls expansion. Only its label can be activated, one line at a time. */
+internal class WebSpan(val link: MarkdownLink, val start: Int, val end: Int, val labelStart: Int, val labelEnd: Int)
+
 /** A part of the source from [start] until [end], together with its signs. [level] belongs to a heading and [done] to a check. */
 data class MarkdownMark(val kind: MarkdownMarkKind, val start: Int, val end: Int, val level: Int = 0, val done: Boolean = false) {
     /**
@@ -46,13 +49,18 @@ data class MarkdownMark(val kind: MarkdownMarkKind, val start: Int, val end: Int
         this.to = to
     }
 
-    /** Only the visible label of a collapsed link responds to a click. */
-    var web: MarkdownLink? = null
-        internal set
-    var labelStart: Int = NOWHERE
-        internal set
-    var labelEnd: Int = NOWHERE
-        internal set
+    private var span: WebSpan? = null
+
+    /** A line containing only brackets or the destination has no clickable range. */
+    internal fun bind(link: WebSpan) {
+        if (start < link.labelEnd && link.labelStart < end) span = link
+    }
+
+    val web: MarkdownLink? get() = span?.link
+    val labelStart: Int get() = span?.let { maxOf(start, it.labelStart) } ?: NOWHERE
+    val labelEnd: Int get() = span?.let { minOf(end, it.labelEnd) } ?: NOWHERE
+    val webStart: Int get() = span?.start ?: NOWHERE
+    val webEnd: Int get() = span?.end ?: NOWHERE
 
     private companion object {
         const val NOWHERE = -1

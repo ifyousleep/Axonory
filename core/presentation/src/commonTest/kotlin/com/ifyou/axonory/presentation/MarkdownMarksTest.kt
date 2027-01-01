@@ -31,6 +31,23 @@ class MarkdownMarksTest {
         assertEquals(links.map { it.web }, markdown(text).flatMap { it.runs }.filter { it.text == "Guide" }.map { it.link })
     }
 
+    @Test fun multilineWebLabelsOnlyCoverVisibleLettersOnTheirLine() {
+        val url = "https://example.org/docs#part"
+        for (newline in listOf("\n", "\r\n")) {
+            for (label in listOf("one🌲\ntwo", "\none🌲\ntwo", "one🌲\ntwo\n", "\none🌲\ntwo\n")) {
+                val text = "Before [$label]($url) after".replace("\n", newline)
+                val links = markdownMarks(text).filter { it.web != null }
+                for (mark in links) {
+                    assertTrue(mark.start <= mark.labelStart && mark.labelStart < mark.labelEnd && mark.labelEnd <= mark.end, text)
+                    assertEquals(url, mark.web?.webUrl)
+                    assertEquals(text.indexOf('['), mark.webStart)
+                    assertEquals(text.indexOf(')') + 1, mark.webEnd)
+                }
+                assertEquals(listOf("one🌲", "two"), links.map { text.substring(it.labelStart, it.labelEnd) })
+            }
+        }
+    }
+
     @Test fun blocksShowTheirSigns() {
         assertEquals(listOf(HEADING to "## Кедр ##", SIGN to "## ", SIGN to " ##"), marks("## Кедр ##"))
         assertEquals(listOf(2, 0, 0), markdownMarks("## Кедр ##").map { it.level })

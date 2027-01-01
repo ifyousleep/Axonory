@@ -176,10 +176,10 @@ internal fun NoteTextArea(
                                 { layout.value },
                                 { transformation.looks(textFieldState.text.toString(), textFieldState.selection).parts },
                                 fontSize,
-                                enabled = writable && !source,
+                                canTick = writable && !source,
                                 webAt = { offset ->
-                                    val selection = textFieldState.selection.takeIf { focused.value }
-                                    if (current() && !find.open) {
+                                    val selection = textFieldState.selection.takeIf { focused.value || !it.collapsed }
+                                    if (current() && !source && textFieldState.composition == null) {
                                         highlighter.webAt(textFieldState.text.toString(), offset, selection)
                                     } else {
                                         null

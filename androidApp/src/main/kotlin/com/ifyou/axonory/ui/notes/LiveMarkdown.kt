@@ -54,7 +54,7 @@ internal fun Modifier.live(
     layout: () -> TextLayoutResult?,
     parts: () -> List<LivePart>,
     size: TextUnit,
-    enabled: Boolean,
+    canTick: Boolean,
     webAt: (Int) -> MarkdownLink?,
     follow: (MarkdownLink) -> Unit,
     tick: (Int) -> Unit,
@@ -66,27 +66,27 @@ internal fun Modifier.live(
     val currentWeb by rememberUpdatedState(webAt)
     val currentFollow by rememberUpdatedState(follow)
     val currentTick by rememberUpdatedState(tick)
-    val active by rememberUpdatedState(enabled)
+    val ticking by rememberUpdatedState(canTick)
     return drawBehind {
         val text = layout() ?: return@drawBehind
         for (part in parts()) if (part.end <= text.layoutInput.text.length) draw(part, text, size.toPx(), colors, check)
     }.pointerInput(Unit) {
         awaitEachGesture {
             val down = awaitFirstDown()
-            val text = currentLayout()
-            if (!active || text == null) return@awaitEachGesture
+            val text = currentLayout() ?: return@awaitEachGesture
             val part = currentParts().find {
                 val isCheck = it.kind == LiveKind.OPEN || it.kind == LiveKind.DONE
                 isCheck && it.end <= text.layoutInput.text.length && text.around(it, REACH.toPx()).contains(down.position)
             }
             if (part != null) {
-                if (awaitLiveTap(down, text.around(part, REACH.toPx()))) currentTick(part.start)
+                if (!ticking) return@awaitEachGesture
+                if (awaitLiveTap(down, text.around(part, REACH.toPx())) && ticking) currentTick(part.start)
             } else {
                 val at = text.letterAt(down.position) ?: return@awaitEachGesture
                 val link = currentWeb(at) ?: return@awaitEachGesture
                 val box = text.getBoundingBox(at).inflate(viewConfiguration.touchSlop)
                 if (!awaitLiveTap(down, box)) return@awaitEachGesture
-                if (active && currentWeb(at) == link && currentLayout() === text) currentFollow(link)
+                if (currentWeb(at) == link && currentLayout() === text) currentFollow(link)
             }
         }
     }

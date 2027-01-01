@@ -177,7 +177,7 @@ internal class MarkdownHighlighter(
     fun webAt(raw: String, offset: Int, selection: TextRange?): MarkdownLink? {
         val reading = known?.takeIf { it.text == raw } ?: return null
         return reading.links.firstOrNull {
-            offset in it.labelStart until it.labelEnd && (selection == null || selection.max < it.start || selection.min > it.end)
+            offset in it.labelStart until it.labelEnd && (selection == null || selection.max < it.webStart || selection.min > it.webEnd)
         }?.web
     }
 

@@ -36,7 +36,7 @@ final class Navigator {
     /// Ask for the browser independently of any app registered for this particular site.
     var launchBrowser: (URL, @escaping @MainActor @Sendable () -> Void) -> Void = { url, failed in
         let workspace = NSWorkspace.shared
-        guard let generic = URL(string: "\(url.scheme!)://example.invalid"),
+        guard let scheme = url.scheme, let generic = URL(string: "\(scheme)://example.invalid"),
             let browser = workspace.urlForApplication(toOpen: generic)
         else { return failed() }
         workspace.open([url], withApplicationAt: browser, configuration: NSWorkspace.OpenConfiguration()) { _, error in
@@ -49,7 +49,8 @@ final class Navigator {
             self?.writer.message = LinkWay(state: .web, note: nil, paths: []).obstacle(name: "")
         }
         guard let url = URL(string: address), url.scheme == "https" || url.scheme == "http", url.host?.isEmpty == false else {
-            return failed()
+            writer.message = LinkWay(state: .external, note: nil, paths: []).obstacle(name: "")
+            return
         }
         launchBrowser(url, failed)
     }

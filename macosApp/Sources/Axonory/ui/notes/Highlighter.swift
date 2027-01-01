@@ -118,8 +118,11 @@ enum Highlighter {
                 kind: mark.kind, start: Int(mark.start), end: Int(mark.end), level: Int(mark.level), done: mark.done,
                 owner: mark.hides && !source ? Int(mark.from)...Int(mark.to) : nil)
             found.signs.append(sign)
-            if !source, let address = mark.web?.webUrl {
-                found.links.append((Int(mark.labelStart)..<Int(mark.labelEnd), sign.start...sign.end, address))
+            if !source, let address = mark.web?.webUrl,
+                mark.webStart >= 0, mark.webStart <= mark.start, mark.start <= mark.labelStart,
+                mark.labelStart < mark.labelEnd, mark.labelEnd <= mark.end, mark.end <= mark.webEnd, mark.webEnd <= letters.length
+            {
+                found.links.append((Int(mark.labelStart)..<Int(mark.labelEnd), Int(mark.webStart)...Int(mark.webEnd), address))
             }
             guard !source, sign.kind == .check, sign.done else { continue }
             let line = letters.range(of: "\n", range: NSRange(location: sign.end, length: letters.length - sign.end)).location
@@ -297,12 +300,12 @@ final class Painter: NSObject, @preconcurrency NSTextStorageDelegate {
 
     var plain: [NSAttributedString.Key: Any] { paint.plain }
 
-    func web(at index: Int) -> String? {
+    func web(at index: Int, selection: NSRange) -> String? {
         guard edited == nil, !source else { return nil }
         return known.links.first { link in
             guard link.label.contains(index) else { return false }
-            guard let touched else { return true }
-            return !link.whole.overlaps(touched.location...touched.upperBound)
+            guard let range = selection.length > 0 ? selection : touched else { return true }
+            return !link.whole.overlaps(range.location...range.upperBound)
         }?.address
     }
 
