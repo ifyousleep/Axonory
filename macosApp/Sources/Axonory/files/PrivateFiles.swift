@@ -54,6 +54,12 @@ struct Shelf {
     /// Files of the user keep their permissions, tags and other attributes when they are replaced.
     var keeps = false
 
+    private static func stageName() -> String { "." + UUID().uuidString }
+    /// Exactly a name from above. Swift writes a UUID in capitals, the identities in the vault are in small letters.
+    static func staged(_ name: String) -> Bool {
+        name.hasPrefix(".") && UUID(uuidString: String(name.dropFirst())).map { "." + $0.uuidString == name } == true
+    }
+
     func get(_ name: String, binary: Bool = false) throws -> String? {
         guard Paths.shared.validName(name: name) else { throw denied }
         let raw = openat(fd, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
@@ -84,7 +90,7 @@ struct Shelf {
         }
         if let value {
             guard let data = binary ? Data(base64Encoded: value) : Data(value.utf8), data.count <= limit else { throw denied }
-            let temp = "." + UUID().uuidString
+            let temp = Shelf.stageName()
             let raw = openat(stage, temp, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, keeps ? 0o644 : 0o600)
             guard raw >= 0 else { return .access }
             defer { unlinkat(stage, temp, 0) }
@@ -124,7 +130,7 @@ extension Shelf {
     }
 
     func keep(_ name: String, _ text: String) throws {
-        let temp = "." + UUID().uuidString
+        let temp = Shelf.stageName()
         let raw = openat(stage, temp, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
         guard raw >= 0 else { throw denied }
         defer { unlinkat(stage, temp, 0) }
@@ -243,6 +249,17 @@ final class PrivateFiles: NSObject, WorkingFiles, StampedFiles, SearchFiles, Lis
         try FileManager.default.contentsOfDirectory(atPath: root.path).filter { $0.hasSuffix(".draft") }
     }
     func leftovers() throws -> [String] { try everything(shelf.fd) }
+
+    /// A process that is killed during a write leaves its stage here with the words of a note. Nothing reads it again.
+    /// Only for the owner of the vault and on its queue, because the stage of a running write looks the same.
+    func sweep() {
+        for name in (try? everything(shelf.stage)) ?? [] where Shelf.staged(name) {
+            var info = stat()
+            guard fstatat(shelf.stage, name, &info, AT_SYMLINK_NOFOLLOW) == 0, info.st_mode & S_IFMT == S_IFREG else { continue }
+            unlinkat(shelf.stage, name, 0)
+        }
+    }
+
     func recall() -> String? { try? shelf.copy(VaultFolder.shared.COPY) }
     func remember(data: String) { try? shelf.keep(VaultFolder.shared.COPY, data) }
     func recallSearch() -> String? { try? shelf.copy(VaultFolder.shared.SEARCH) }
