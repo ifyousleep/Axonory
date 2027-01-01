@@ -78,9 +78,9 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
         }
         busy = true
         status = ""
-        let verifier = DriveStage1.shared.newPkceVerifier()
+        let verifier = DriveStage1.shared.createPkceVerifier()
         let challenge = DriveStage1.shared.pkceChallenge(verifier: verifier)
-        let state = DriveStage1.shared.newState()
+        let state = DriveStage1.shared.createOAuthState()
         let redirect = DriveStage1.shared.macosRedirect(clientId: clientId)
         guard let scheme = redirect.split(separator: ":").first.map(String.init),
             let url = URL(
