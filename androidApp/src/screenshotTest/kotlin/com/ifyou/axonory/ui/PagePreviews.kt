@@ -1,5 +1,6 @@
 package com.ifyou.axonory.ui
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -15,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -223,6 +225,28 @@ fun AboutVaultPreview() = PreviewPage {
     val garden = KnownVault(id, "Garden", "Documents/Garden", linked = true)
     val other = KnownVault("b", "Sample vault", "Inside the app", linked = false)
     AboutVaultPage(AboutState(garden, garden.place, listOf(other)), enabled = true, {}, {})
+}
+
+private const val SMALL = "spec:width=360dp,height=800dp,dpi=160"
+private const val WIDE = "spec:width=900dp,height=900dp,dpi=160"
+
+@PreviewTest
+@Preview(name = "Ru", device = SMALL, locale = "ru")
+@Preview(name = "En", device = SMALL, locale = "en")
+@Preview(name = "RuDark", device = SMALL, locale = "ru", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "EnLargeDark", device = SMALL, locale = "en", fontScale = 2f, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "RuLarge", device = SMALL, locale = "ru", fontScale = 2f)
+@Preview(name = "EnDark", device = SMALL, locale = "en", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "RuLargeDark", device = SMALL, locale = "ru", fontScale = 2f, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "EnLarge", device = SMALL, locale = "en", fontScale = 2f)
+@Preview(name = "Wide", device = WIDE, locale = "ru")
+@Composable
+fun LongAboutVaultPreview() = PreviewPage {
+    val id = "0d5c7f6e-2b1a-4c3d-9e8f-7a6b5c4d3e2f"
+    val path = "Внутренняя память/Audiobooks/ПроектыДлинноеИмяБезПробелов/2027/Axonory-$id"
+    val vault = KnownVault(id, "Архив проектов и рабочих материалов за 2027 год", path, linked = true)
+    val message = stringResource(R.string.vault_disconnected, path)
+    AboutVaultPage(AboutState(vault, path, message = message), enabled = true, {}, {})
 }
 
 @PreviewTest
