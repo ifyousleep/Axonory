@@ -85,10 +85,16 @@ private let destination = home.appendingPathComponent("Archives")
         controller.start(destination)
         spin { controller.state.phase == .review }
         precondition(controller.state.missing == ["notes/Сад/Полив.md"])
-        if cancel { controller.dismiss() } else { controller.confirmIncomplete() }
-        spin { controller.state.phase == .finished }
-        precondition(try! archives().count == (cancel ? 2 : 3))
-        controller.dismiss()
+        if cancel {
+            controller.dismiss()
+            precondition(controller.state.phase == .closed)
+            precondition(try! archives().count == 2)
+        } else {
+            controller.confirmIncomplete()
+            spin { controller.state.phase == .finished }
+            precondition(try! archives().count == 3)
+            controller.dismiss()
+        }
     }
     let partial = try archives().first { $0.lastPathComponent.hasPrefix("Axonory-incomplete-") }!
     let verified = try Archive(Flag()).load(partial)
