@@ -22,7 +22,7 @@ The audit covers `Registry`, `Ledger`, `Settlement`, `RowFiles`, `WorkingVault`,
 | Drafts of notes, the unsent thought | `<id>.draft`, `thought.draft`, always private to the device | The only copy of a text that is not saved | Yes, unless the user leaves them out (section 5) |
 | A discard that has not finished | `<id>.spare.draft` | Read as the draft | As that draft |
 | An intent in the log | `log` | A step that has not ended | Never. The step is settled first |
-| Descriptions and the full-text index | `notes.cache`, `search.cache` | Derived, device only | No. They are made again |
+| Descriptions and the full-text index | `notes.cache`, `search.cache*` | Derived, device only | No. They are made again |
 | Unfinished stages, `log.next` | Beside the target | Left over | No |
 | Files that the registry does not know | A folder | Belong to other programs | No (section 7) |
 | The name of a private vault, links to folders, bookmarks and permissions, appearance | DataStore, `UserDefaults` | Private to the device | No |
@@ -38,7 +38,7 @@ Two properties of `SBV3` matter for a backup:
 
 - Window state and demo sidecars from development builds have no migration. Listing a demo never moves adjacent files. Plain-file imports can recover a private checkpoint written by the current editor for the same source and path. A damaged or conflicting checkpoint blocks the import.
 - `SBV3` is the first published format. `SBV1` and `SBV2` were never released and get no migration.
-- The formats of the registry (`SBV`), of a backup (`AXB`), of drafts (`SB1`, `SB2`, `SBT1`) and of the caches (`SBS2` and others) have versions of their own. A cache with another version is thrown away. All others are refused and stay untouched.
+- The formats of the registry (`SBV`), of a backup (`AXB`), of drafts (`SB1`, `SB2`, `SBT1`) and of the caches (`SBS3` and others) have versions of their own. A cache with another version is thrown away. All others are refused and stay untouched.
 - A reader accepts the versions that it knows and never guesses. Any change that an older app would misread, an additional column included, needs a new version.
 - A later app reads every version that was ever released. It writes the new version only after the whole vault has been read and a backup of it exists, and it does so through the owner of the writes. A step back to an older app is a restoration of that backup.
 - `AXB1` holds an `SBV3` registry. A backup with another registry is refused with `UNKNOWN_VERSION` until a reader for it exists, also when the version of the backup itself is known.

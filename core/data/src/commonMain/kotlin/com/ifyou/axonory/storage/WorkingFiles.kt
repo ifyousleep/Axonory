@@ -56,10 +56,14 @@ interface StampedFiles {
     fun remember(data: String)
 }
 
-/** Derived full-text search index kept on this device only. May be lost or ignored at any time. */
+/** Derived full-text search index kept on this device only. May be lost or ignored at any time.
+ * Each part is a file of its own, see [VaultFolder.search]. */
 interface SearchFiles {
-    fun recallSearch(): String?
-    fun rememberSearch(data: String)
+    fun recallSearch(part: Int): String?
+
+    /** True only when the new text is in place. After any other answer, or a failure, the old one may still hold words of
+     * removed notes, so the part is written again. */
+    fun rememberSearch(part: Int, data: String): Boolean
 }
 
 /** Storage that finds out whether files are there without reading them. */
@@ -115,8 +119,14 @@ object VaultFolder {
     /** The file with StampedFiles.remember, beside the drafts on the device. */
     const val COPY = "notes.cache"
 
-    /** Derived full-text search index, stored beside the note drafts on the device. */
-    const val SEARCH = "search.cache"
+    /** Number of files with the search index. To erase a note, one of them is written again. Another number needs another format. */
+    const val SEARCH_PARTS = 32
+
+    /** A part of the derived full-text search index, stored beside the note drafts on the device. */
+    fun search(part: Int): String = if (part == 0) "search.cache" else "search.cache.$part"
+
+    /** Files beside the drafts that can be made again. They have words of the notes, so they go when a vault is forgotten. */
+    val derived: List<String> = List(SEARCH_PARTS, ::search) + COPY
 
     /** Unsent capture text for this vault, stored beside the note drafts on the device. */
     const val THOUGHT_DRAFT = "thought.draft"

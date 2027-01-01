@@ -15,7 +15,7 @@ Base `e7df558`. The table groups related readers, writers and tests into eight r
 | Keep | Private source drafts | Mac `LocalVault.persist` and `privateDraft` use the same shelf. The Swift file contract imports an unsaved edit without changing the source. WorkingTest checks conflict refusal. |
 | Keep | Obsidian and external names | ADR 0005, Knowledge priorities (words and P1–P3), ProjectList groups without descriptions, and Names read existing Markdown/YAML. Creation rules remain stricter. |
 | Keep | Vault and backup formats | SBV3, AXB1 ORIGINAL/FORK, revisions, attachments, aliases and trash retain their validation and refusal tests. |
-| Keep | Drafts and caches | SB1, SB2 and SBT1 represent ordinary, source and thought drafts. Unknown drafts fail closed. SBK5 and SBS2 caches can be rebuilt. |
+| Keep | Drafts and caches | SB1, SB2 and SBT1 represent ordinary, source and thought drafts. Unknown drafts fail closed. SBK5 and SBS3 caches can be rebuilt. |
 | Keep | Access and platform behavior | SAF grants and Android 9 rename, OS checks, Mac confinement, byte-exact names and Swift interop support current platforms. |
 | Keep | Write and crash safety | Single writer, atomic staging, journal settlement and PendingRestore marker rejection protect current writes. |
 | Keep | Provider contracts | Device and Pairing call SyncTransport.read through Hostile in the isolated E2EE experiment. SyncPublisher shares allocation and publication with resumable providers. SyncProvider models decoded revisions in tests. |

@@ -51,8 +51,7 @@ func folder(_ path: String) -> Route { .folder(Exact(path)) }
     let root = app.appendingPathComponent("Working/" + vault)
     return try disk.contentsOfDirectory(at: root, includingPropertiesForKeys: nil).first {
         !VaultFolder.shared.registry(name: $0.lastPathComponent)
-            && $0.lastPathComponent != VaultFolder.shared.COPY
-            && $0.lastPathComponent != VaultFolder.shared.SEARCH
+            && !VaultFolder.shared.derived.contains($0.lastPathComponent)
             && (try? String(contentsOf: $0, encoding: .utf8))?.contains(text) == true
     }!
 }

@@ -13,6 +13,7 @@ import com.ifyou.axonory.storage.BackupIssue
 import com.ifyou.axonory.storage.ExportTarget
 import com.ifyou.axonory.storage.ImportSource
 import com.ifyou.axonory.storage.RestoreAs
+import com.ifyou.axonory.storage.VaultFolder
 import com.ifyou.axonory.storage.WorkingFiles
 import com.ifyou.axonory.storage.WorkingVault
 import com.ifyou.axonory.vault.Item
@@ -168,7 +169,7 @@ class PrivateFilesTest {
         assertEquals("два", vault.restore(control.trash().items!!.single().version).checked().document!!.body)
         vault.delete(vault.read("a.md").document!!.version!!).checked()
         vault.purge(control.trash().items!!.single().version).checked()
-        assertEquals(listOf("index", "log"), root.list()!!.sorted() - "notes.cache" - "search.cache")
+        assertEquals(listOf("index", "log"), root.list()!!.sorted() - VaultFolder.derived.toSet())
         for (name in listOf("index", "log")) assertThrows(IllegalArgumentException::class.java) { PrivateFiles(root).put(name, "", null) }
     }
 
@@ -204,12 +205,42 @@ class PrivateFilesTest {
         refused { disk.fetch("a.md") }
         refused { disk.remember("x") }
         refused { disk.recall() }
-        refused { disk.rememberSearch("x") }
-        refused { disk.recallSearch() }
+        refused { disk.rememberSearch(0, "x") }
+        refused { disk.recallSearch(0) }
         refused { disk.drafts() }
+        refused { disk.sweep() }
         assertEquals(emptyMap<String, String>(), disk.stamps(listOf("a.md")))
         assertEquals(listOf("a.md"), outside.list()!!.toList())
         assertEquals("текст", outside.resolve("a.md").readText())
+    }
+
+    @Test fun onlyStagesOfInterruptedWritesAreSwept() {
+        val root = folder.newFolder(UUID.randomUUID().toString()).canonicalFile
+        val disk = PrivateFiles(root)
+        WorkingVault(disk).initialize(null).checked()
+        assertEquals(Status.OK, disk.put("stage.draft", null, "черновик"))
+        disk.remember("words")
+        root.resolve("foreign.tmp").writeText("mine")
+        val kept = root.list()!!.toSet()
+        // The same name that an interrupted write leaves.
+        repeat(2) { File.createTempFile("stage", ".tmp", root).writeText("слова") }
+        assertEquals(kept.size + 2, disk.leftovers().size)
+        disk.sweep()
+        assertEquals(kept, root.list()!!.toSet())
+        assertEquals("черновик", disk.fetch("stage.draft").text)
+    }
+
+    /** A write stages only regular files, so anything else under such a name is not ours. */
+    @Test fun aFolderOrALinkNamedLikeAStageIsNotSwept() {
+        val root = folder.newFolder(UUID.randomUUID().toString()).canonicalFile
+        val target = folder.newFile("target").also { it.writeText("mine") }
+        assertTrue(root.resolve("stage1.tmp").mkdir())
+        Files.createSymbolicLink(root.toPath().resolve("stage2.tmp"), target.toPath())
+        Files.createSymbolicLink(root.toPath().resolve("stage3.tmp"), folder.root.toPath().resolve("nowhere"))
+        root.resolve("stage4.tmp").writeText("слова")
+        PrivateFiles(root).sweep()
+        assertEquals(listOf("stage1.tmp", "stage2.tmp", "stage3.tmp"), root.list()!!.sorted())
+        assertEquals("mine", target.readText())
     }
 
     @Test fun aFileIsMissingOnlyWhenItIsGone() {
