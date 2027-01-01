@@ -125,8 +125,6 @@ private fun driveStatusText(status: String): String = when (status) {
 
     "revoked" -> stringResource(R.string.drive_revoked)
 
-    "already_revoked" -> stringResource(R.string.drive_already_revoked)
-
     "revoke_unconfirmed" -> stringResource(R.string.drive_revoke_unconfirmed)
 
     "authorization", "signed_out" -> stringResource(R.string.drive_need_sign_in)

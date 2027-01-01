@@ -14,7 +14,7 @@ enum DriveRefreshOutcome: Equatable {
 /// Local session after a revoke attempt. Success is reported only when the transport confirms it.
 enum DriveRevokeSession {
     static func apply(_ outcome: String) -> (status: String, signedIn: Bool, canRetry: Bool) {
-        if outcome == "revoked" || outcome == "already_revoked" {
+        if outcome == "revoked" {
             return (outcome, false, false)
         }
         return ("revoke_unconfirmed", false, true)
@@ -78,9 +78,10 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
         }
         busy = true
         status = ""
-        let verifier = DriveStage1.shared.createPkceVerifier()
+        // Kotlin/Native exports names that start with "new" as theNew* in Swift.
+        let verifier = DriveStage1.shared.theNewPkceVerifier()
         let challenge = DriveStage1.shared.pkceChallenge(verifier: verifier)
-        let state = DriveStage1.shared.createOAuthState()
+        let state = DriveStage1.shared.theNewState()
         let redirect = DriveStage1.shared.macosRedirect(clientId: clientId)
         guard let scheme = redirect.split(separator: ":").first.map(String.init),
             let url = URL(

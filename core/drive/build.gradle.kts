@@ -10,6 +10,11 @@ kotlin {
     sourceSets.jvmMain.dependencies {
         implementation(libs.ktor.client.okhttp)
     }
+    macosArm64 {
+        binaries.all {
+            linkerOpts("-framework", "Security")
+        }
+    }
     sourceSets.macosArm64Main.dependencies {
         implementation(libs.ktor.client.darwin)
     }

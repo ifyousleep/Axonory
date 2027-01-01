@@ -30,11 +30,11 @@ object DriveStage1 {
 
     fun macosRedirect(clientId: String): String = macosRedirectUri(clientId).orEmpty()
 
-    fun createPkceVerifier(): String = generatePkce().verifier
+    fun newPkceVerifier(): String = generatePkce().verifier
 
     fun pkceChallenge(verifier: String): String = pkceChallengeS256(verifier)
 
-    fun createOAuthState(): String = generateOAuthState()
+    fun newState(): String = generateOAuthState()
 
     fun authUrl(clientId: String, redirectUri: String, challenge: String, state: String): String =
         authorizationUrl(clientId, redirectUri, challenge, state)

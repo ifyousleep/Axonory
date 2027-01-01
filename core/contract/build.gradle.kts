@@ -4,9 +4,13 @@ plugins { id("axonory.kmp.library") }
 kotlin {
     macosArm64 {
         // Tests of the Mac adapters link this framework in place of the real one. It has the same API and the contract.
+        binaries.all {
+            linkerOpts("-framework", "Security")
+        }
         binaries.framework {
             baseName = "VaultCore"
             isStatic = true
+            linkerOpts("-framework", "Security")
             for (module in listOf(
                 ":core:domain",
                 ":core:application",

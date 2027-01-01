@@ -22,12 +22,12 @@ class DriveRevokeHttpTest {
         assertFalse(session.canRetry)
     }
 
-    @Test fun invalidTokenIsTreatedAsAlreadyRevoked() {
+    @Test fun invalidTokenIsNotProofOfRevocationAndKeepsRetry() {
         val session = revokeAgainst(HttpStatusCode.BadRequest, """{"error":"invalid_token"}""")
-        assertEquals(DriveRevokeResult.ALREADY_REVOKED, session.result)
-        assertEquals("already_revoked", session.status)
+        assertEquals(DriveRevokeResult.FAILED, session.result)
+        assertEquals("revoke_unconfirmed", session.status)
         assertFalse(session.signedIn)
-        assertFalse(session.canRetry)
+        assertTrue(session.canRetry)
     }
 
     @Test fun serverErrorDoesNotClaimSuccessAndKeepsRetry() {

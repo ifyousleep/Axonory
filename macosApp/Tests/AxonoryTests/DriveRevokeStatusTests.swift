@@ -9,11 +9,11 @@ import Testing
     #expect(!session.canRetry)
 }
 
-@Test func alreadyRevokedIsSuccessWithNote() {
-    let session = DriveRevokeSession.apply("already_revoked")
-    #expect(session.status == "already_revoked")
+@Test func onlyRevokedCountsAsConfirmed() {
+    let session = DriveRevokeSession.apply("revoke_unconfirmed")
+    #expect(session.status != "revoked")
     #expect(!session.signedIn)
-    #expect(!session.canRetry)
+    #expect(session.canRetry)
 }
 
 @Test func unconfirmedRevokeClearsLocallyAndOffersRetry() {

@@ -98,7 +98,6 @@ private struct DriveSettingsSection: View {
         switch status {
         case "ok": "The test note was uploaded and read back."
         case "revoked": "Access revoked."
-        case "already_revoked": "Access was already revoked."
         case "revoke_unconfirmed":
             "Revocation was not confirmed. The local session was cleared, but the Google grant may still be active. "
                 + "Retry when the network is available."

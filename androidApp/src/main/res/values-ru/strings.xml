@@ -500,7 +500,6 @@
     <string name="drive_revoke_confirm">Это отзывает доступ Axonory к Google для этого аккаунта. Затрагиваются все устройства и клиенты этого проекта Google Cloud. Локальный сеанс на этом устройстве очищается в любом случае.</string>
     <string name="drive_revoke_cancel">Отмена</string>
     <string name="drive_revoked">Доступ отозван.</string>
-    <string name="drive_already_revoked">Доступ уже был отозван.</string>
     <string name="drive_revoke_unconfirmed">Отзыв не подтверждён. Локальный сеанс очищен, но доступ Google может оставаться активным. Повторите, когда сеть будет доступна.</string>
     <string name="drive_round_trip">Записать и прочитать тестовую заметку</string>
     <string name="drive_round_trip_desc">Один круг в appDataFolder</string>

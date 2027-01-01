@@ -6,11 +6,15 @@ val drive = ":core:drive"
 
 kotlin {
     macosArm64 {
+        binaries.all {
+            linkerOpts("-framework", "Security")
+        }
         binaries.framework {
             baseName = "VaultCore"
             isStatic = true
             // Without the export Swift would see DomainVersion instead of Version.
             for (layer in layers) export(project.dependencies.project(layer))
+            linkerOpts("-framework", "Security")
         }
     }
     sourceSets.commonMain.dependencies {
