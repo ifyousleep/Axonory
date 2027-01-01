@@ -25,7 +25,14 @@ private val layers = mapOf(
     // MVIKotlin runs the stores and stays inside this module. The window knows no feature by name.
     ":core:presentation" to setOf(":core:application", "com.arkivanov.mvikotlin:mvikotlin", "com.arkivanov.mvikotlin:mvikotlin-main"),
     ":core:data" to setOf(":core:application"),
-    ":core:drive" to setOf(":core:application", "org.jetbrains.kotlinx:kotlinx-serialization-json"),
+    ":core:drive" to setOf(
+        ":core:application",
+        "org.jetbrains.kotlinx:kotlinx-serialization-json",
+        "org.jetbrains.kotlinx:kotlinx-coroutines-core",
+        "io.ktor:ktor-client-core",
+        "io.ktor:ktor-client-okhttp",
+        "io.ktor:ktor-client-darwin",
+    ),
     ":feature:editor" to setOf(":core:application"),
     ":feature:inbox" to setOf(":core:presentation"),
     ":shared" to setOf(":core:domain", ":core:application", ":core:presentation", ":core:data", ":feature:editor", ":feature:inbox"),
@@ -102,8 +109,9 @@ abstract class CheckBoundariesTask : DefaultTask() {
                 val twin = classes.put(name, module)?.let { "$name exists in $it and $module" }
                 commonProblems(module, rel, file.readText()) + listOfNotNull(twin)
             } else {
-                // Unicode normalization is the only thing the rules need from a platform.
-                val allowed = module == ":core:domain" && file.name.startsWith("Unicode.")
+                // Unicode normalization is the only domain platform code. Drive HTTP engines are platform adapters.
+                val allowed = module == ":core:drive" ||
+                    (module == ":core:domain" && file.name.startsWith("Unicode."))
                 if (allowed) emptyList() else listOf("$module must not have platform code: ${file.name}")
             }
         }
