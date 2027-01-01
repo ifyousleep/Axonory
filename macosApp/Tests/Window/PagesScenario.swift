@@ -3,6 +3,13 @@ import VaultCore
 
 /// Notes are read as pages: links lead on, the editor opens at the same place, and no file is changed.
 @MainActor func pagesScenario() throws {
+    let launch = editor.navigator.launchBrowser
+    defer { editor.navigator.launchBrowser = launch }
+    var sent = [URL]()
+    editor.navigator.launchBrowser = { url, failed in
+        sent.append(url)
+        failed()
+    }
     let folder = home.appendingPathComponent("pages")
     let steps = (1...120).map { "## Шаг \($0)\n\nСажаем **кедр** номер \($0) 🌲 и поливаем.\n" }.joined(separator: "\n")
     let files = [
@@ -77,6 +84,14 @@ import VaultCore
         click(name)
         precondition(editor.session.place == forest && !editor.writer.message.isEmpty && editor.session.depth == 0)
     }
+
+    precondition(sent.map(\.absoluteString) == ["https://example.invalid"] && editor.writer.message.contains("browser"))
+
+    let idn = MarkdownKt.markdown(source: "[Guide](https://пример.рф/?q=a|b)").first!.runs.first!.link!
+    editor.navigator.follow(idn)
+    precondition(sent.count == 2 && sent.last?.host == "xn--e1afmkfd.xn--p1ai" && sent.last?.query == "q=a%7Cb")
+    editor.navigator.browseWeb("file:///tmp/x")
+    precondition(sent.count == 2 && editor.writer.message.contains("unsupported"))
 
     // The editor opens at the line that was read, and the page returns to the line that was edited.
     let far = (view.string as NSString).range(of: "Шаг 60")

@@ -39,6 +39,7 @@ struct PlainText: NSViewRepresentable {
     var accepts: () -> Bool = { true }
     /// Asked before an undo, which does not ask as a key does.
     var reverts: () -> Bool = { true }
+    var browse: ((String) -> Void)?
     let escape: () -> Void
 
     /// Lines of a note stay readable in a wide window. A click next to them still reaches the text.
@@ -85,7 +86,45 @@ struct PlainText: NSViewRepresentable {
             return gone
         }
 
+        private var pressedLink: (address: String, down: NSEvent)?
+
+        private func web(_ event: NSEvent) -> String? {
+            guard !hasMarkedText(), let coordinator = delegate as? Coordinator, coordinator.parent.browse != nil,
+                coordinator.parent.page?.source == false,
+                let layoutManager, let textContainer, layoutManager.numberOfGlyphs > 0
+            else { return nil }
+            let point = convert(event.locationInWindow, from: nil)
+            let place = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
+            let glyph = layoutManager.glyphIndex(for: place, in: textContainer)
+            guard glyph < layoutManager.numberOfGlyphs,
+                layoutManager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: textContainer).contains(place)
+            else { return nil }
+            return coordinator.painter.web(at: layoutManager.characterIndexForGlyph(at: glyph), selection: selectedRange())
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            guard let press = pressedLink else { return super.mouseDragged(with: event) }
+            pressedLink = nil
+            // NSTextView tracks selection from mouseDown. Give it the original press and the first drag.
+            NSApp.postEvent(event, atStart: true)
+            super.mouseDown(with: press.down)
+        }
+
+        override func mouseUp(with event: NSEvent) {
+            guard let press = pressedLink else { return super.mouseUp(with: event) }
+            pressedLink = nil
+            if web(event) == press.address { (delegate as? Coordinator)?.parent.browse?(press.address) }
+        }
+
         override func mouseDown(with event: NSEvent) {
+            pressedLink = nil
+            guard event.clickCount == 1, event.modifierFlags.intersection([.shift, .command, .option, .control]).isEmpty else {
+                return super.mouseDown(with: event)
+            }
+            if let address = web(event) {
+                pressedLink = (address, event)
+                return
+            }
             if isEditable, let ticked, let check = check(at: convert(event.locationInWindow, from: nil)) { return ticked(check) }
             super.mouseDown(with: event)
         }

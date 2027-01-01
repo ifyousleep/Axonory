@@ -1,10 +1,14 @@
 package com.ifyou.axonory.ui
 
+import android.content.Context
+import android.content.Intent
 import androidx.compose.runtime.Stable
 import com.ifyou.axonory.knowledge.KnowledgeNote
+import com.ifyou.axonory.texts.obstacle
 import com.ifyou.axonory.ui.notes.NoteController
 import com.ifyou.axonory.vault.Item
 import com.ifyou.axonory.vault.Paths
+import com.ifyou.axonory.views.LinkWay
 import com.ifyou.axonory.views.MarkdownLink
 import com.ifyou.axonory.window.Altered
 import com.ifyou.axonory.window.Area
@@ -77,8 +81,18 @@ internal class Navigator(private val session: Session, private val notes: NoteCo
         openFile()
     }
 
-    /** Where a link in the text of the open card or page leads. */
+    var launchBrowser: (Context, Intent) -> Unit = { context, intent -> context.startActivity(intent) }
+
+    /** Internal links and blocked targets stay in the window. */
     fun follow(link: MarkdownLink) = session.send(WindowIntent.Follow(link))
+
+    fun follow(context: Context, link: MarkdownLink) {
+        if (link.webUrl == null) {
+            follow(link)
+        } else {
+            openBrowser(context, link, launchBrowser).error?.let { session.writer.message = LinkWay(it).obstacle("") }
+        }
+    }
 
     /** The card or page shows the part that a link has asked for. */
     fun landed() = session.send(WindowIntent.Landed)

@@ -113,6 +113,8 @@ import com.ifyou.axonory.ui.notes.Phase
 import com.ifyou.axonory.ui.vault.AREA_BAR_TAG
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.views.BoardController
+import com.ifyou.axonory.views.LinkState
+import com.ifyou.axonory.views.MarkdownLink
 import com.ifyou.axonory.window.Area
 import com.ifyou.axonory.window.Route
 import com.ifyou.axonory.window.WindowIntent
@@ -1268,10 +1270,82 @@ class ScreenTest {
         assertEquals("Plant *cedar*", editor.notes.draft.text)
     }
 
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun tappingALiveLinkKeepsTheDraftAndCaret() {
+        val sent = mutableListOf<String?>()
+        editor.navigator.launchBrowser = { _, intent -> sent += intent.dataString }
+        val url = "https://github.com/example/docs?q=1#test"
+        val text = "Private words\n\n[Guide]($url) and [bad](intent://x)"
+        edit(text)
+        rule.runOnIdle {
+            editor.notes.textState.edit {
+                replace(0, 1, "p")
+                selection = TextRange(3)
+            }
+        }
+        rule.waitForIdle()
+        assertTrue(sent.isEmpty())
+        touch(text.indexOf("Guide") + 2)
+        assertEquals(url, sent.single())
+        assertEquals(TextRange(3), editor.notes.textState.selection)
+        assertEquals(text.replaceFirst("P", "p"), editor.notes.textState.text.toString())
+        touch(text.indexOf("bad") + 1)
+        assertEquals(1, sent.size)
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun liveLinksStayActiveWhileTheWriterIsBusy() {
+        val sent = mutableListOf<Intent>()
+        editor.navigator.launchBrowser = { _, intent -> sent += intent }
+        val text = "Private words\n\n[Guide](https://пример.рф/путь?q=a|b)\n\n- [ ] task"
+        edit(text)
+        rule.runOnIdle { editor.session.send(WindowIntent.Reload) }
+        rule.waitForIdle()
+        assertTrue(editor.busy)
+        val field = rule.onNode(hasContentDescription("Note text") and !hasSetTextAction())
+        val layouts = mutableListOf<TextLayoutResult>()
+        field.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
+        val layout = layouts.single()
+        field.performTouchInput { click(layout.getBoundingBox(text.indexOf("Guide") + 2).center) }
+        assertEquals("https://пример.рф/путь?q=a%7Cb", sent.single().dataString)
+        field.performTouchInput { click(layout.getBoundingBox(text.indexOf("[ ]") + 1).center) }
+        assertEquals(text, editor.notes.textState.text.toString())
+        settle()
+    }
+
+    @Test fun invalidTargetsNeverReachTheBrowser() {
+        val link = MarkdownLink(null, null, "file:///tmp/x")
+        val result = openBrowser(RuntimeEnvironment.getApplication(), link) { _, _ -> error("unexpected intent") }
+        assertEquals(BrowserResult.INVALID, result)
+        assertEquals(LinkState.EXTERNAL, result.error)
+    }
+
+    @Test fun browserReceivesOnlyTheTappedDestination() {
+        val sent = mutableListOf<android.content.Intent>()
+        editor.navigator.launchBrowser = { _, intent -> sent += intent }
+        openPlan()
+        val place = editor.session.place
+        assertTrue(sent.isEmpty())
+        follow("сайт")
+        val intent = sent.single()
+        assertTrue(intent.hasCategory(android.content.Intent.CATEGORY_BROWSABLE))
+        assertEquals("https://", intent.selector?.dataString)
+        assertEquals(android.content.Intent.ACTION_VIEW, intent.action)
+        assertEquals("https://example.invalid/кедр", android.net.Uri.decode(intent.dataString))
+        assertTrue(intent.extras == null && intent.clipData == null && intent.flags == 0)
+        assertEquals(place, editor.session.place)
+        editor.navigator.launchBrowser = { _, _ -> throw android.content.ActivityNotFoundException() }
+        follow("сайт")
+        assertEquals(place, editor.session.place)
+        assertTrue(editor.message.contains("browser"))
+    }
+
     @Test fun unclearLinksAreMarkedAndExplained() {
         scale = 2f
         openPlan()
-        for (sign in listOf("Удалённая (not found)", "README (several files)", "схема.png (attachment)", "сайт (outside the vault)")) {
+        for (sign in listOf("Удалённая (not found)", "README (several files)", "схема.png (attachment)", "сайт (web link)")) {
             rule.onNodeWithText(sign, substring = true).assertExists()
         }
         val place = editor.session.place

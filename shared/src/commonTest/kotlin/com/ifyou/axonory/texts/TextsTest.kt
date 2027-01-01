@@ -22,6 +22,7 @@ import com.ifyou.axonory.views.Backlog
 import com.ifyou.axonory.views.BoardReply
 import com.ifyou.axonory.views.BoardResult
 import com.ifyou.axonory.views.Extent
+import com.ifyou.axonory.views.LinkState
 import com.ifyou.axonory.views.Removed
 import com.ifyou.axonory.workflow.Moved
 import com.ifyou.axonory.workflow.RemovalOutcome
@@ -32,6 +33,11 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class TextsTest {
+    @Test fun unsupportedLinksAreNotVaultErrors() {
+        assertEquals("unsupported link", EnglishTextBundle.linkSign(LinkState.EXTERNAL))
+        assertEquals("неподдерживаемая ссылка", RussianTextBundle.linkSign(LinkState.EXTERNAL))
+    }
+
     @Test fun reportNamesTheFirstEntries() {
         assertEquals("", VaultResult(Status.OK).report)
         val skipped = (1..6).map { Problem("$it.md", Reason.FILE_UNREADABLE) }

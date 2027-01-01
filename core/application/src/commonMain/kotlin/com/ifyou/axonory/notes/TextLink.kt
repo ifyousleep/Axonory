@@ -27,6 +27,7 @@ class TextLink(
     /** What the reader sees of the link. */
     val name: IntRange,
     val whole: IntRange,
+    val externalTarget: String? = null,
 )
 
 /** Every link of the text, in the order of the targets. Code, comments and escaped brackets are only text.
@@ -119,6 +120,7 @@ private fun markdownSpan(source: String, start: Int, middle: Int, literal: Liter
         first until first + target.length,
         name.takeUnless { it.isEmpty() } ?: (first until end),
         (if (embed) open - 1 else open)..last,
+        said.takeIf { foreign && !embed },
     )
 }
 
@@ -136,7 +138,8 @@ private fun String.skipBlanks(from: Int): Int {
 
 /** Whether a blank line, an item or a heading keeps a name from going on over this line break. */
 private fun String.endsBlock(start: Int, at: Int): Boolean {
-    if (at > start && this[at - 1] in "\r\n") return true
+    val lineEnd = if (at > start && this[at - 1] == '\r') at - 1 else at
+    if (lineEnd > start && this[lineEnd - 1] in "\r\n") return true
     // Only the line: on Android every match copies all of the text that it is given.
     val end = indexOf('\n', at + 1).let { if (it < 0) length else it }
     return another.matchesAt(substring(at + 1, end), 0)

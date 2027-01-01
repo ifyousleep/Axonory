@@ -360,7 +360,7 @@ internal class MarkdownReader(
             val link = links[next++]
             val places = with(link) { listOf(whole.first, name.first, name.last, whole.last) }.mapNotNull(::within)
             if (places.size < PLACES) continue
-            spots[places[0]] = Spot(places[0], places[1]..places[2], places[3], MarkdownLink(link.link, link.heading))
+            spots[places[0]] = Spot(places[0], places[1]..places[2], places[3], MarkdownLink(link.link, link.heading, link.externalTarget))
         }
         return spots
     }
@@ -388,16 +388,20 @@ internal class MarkdownReader(
     }
 
     /** Marks a part of the text of the block in every line of the source that it touches. A sign belongs to [owner]. */
-    private fun markInside(kind: MarkdownMarkKind, start: Int, end: Int, owner: IntRange?) {
+    private fun markInside(kind: MarkdownMarkKind, start: Int, end: Int, owner: IntRange?, spot: Spot?) {
         measure()
         val from = owner?.let { sourcePos(it.first) } ?: 0
         val to = owner?.let { sourcePos(it.last) + 1 } ?: 0
+        val web = spot?.takeIf { it.link.webUrl != null }?.let {
+            WebSpan(it.link, sourcePos(it.first), sourcePos(it.last) + 1, sourcePos(it.name.first), sourcePos(it.name.last) + 1)
+        }
         var at = starts.binarySearch(start).let { if (it >= 0) it else -it - 2 }
         while (at < lines.size && starts[at] < end) {
             val line = lines[at]
             val first = maxOf(start - starts[at], 0)
             val mark = mark(kind, line.at + first, line.at + minOf(end - starts[at], line.text.length))
             if (owner != null) mark?.of(from, to)
+            if (web != null) mark?.bind(web)
             at++
         }
     }
@@ -516,7 +520,7 @@ private class InlineScan(val text: String) {
 /** What is known about a block besides its text: the links by their places in it, and who wants to hear of the places of the signs. */
 private class Inside(
     val links: Map<Int, Spot>,
-    private val mark: ((kind: MarkdownMarkKind, start: Int, end: Int, owner: IntRange?) -> Unit)?,
+    private val mark: ((kind: MarkdownMarkKind, start: Int, end: Int, owner: IntRange?, spot: Spot?) -> Unit)?,
     private val span: ((kind: MarkdownMarkKind, start: Int, end: Int, innerStart: Int, innerEnd: Int) -> Unit)?,
     val emit: ((rawStart: Int, length: Int) -> Unit)?,
 ) {
@@ -528,13 +532,13 @@ private class Inside(
         val mark = mark ?: return
         // Signs around nothing but spaces are all that there is to see.
         val owner = (start until end).takeIf { found.inner.isNotBlank() }
-        mark(found.kind, start, end, null)
-        mark(MarkdownMarkKind.SIGN, start, innerStart, owner)
-        mark(MarkdownMarkKind.SIGN, innerEnd, end, owner)
+        mark(found.kind, start, end, null, if (found.link == null) null else links[start])
+        mark(MarkdownMarkKind.SIGN, start, innerStart, owner, null)
+        mark(MarkdownMarkKind.SIGN, innerEnd, end, owner, null)
     }
 
     fun escape(at: Int) {
-        mark?.invoke(MarkdownMarkKind.SIGN, at, at + 1, at..at + 1)
+        mark?.invoke(MarkdownMarkKind.SIGN, at, at + 1, at..at + 1, null)
     }
 }
 

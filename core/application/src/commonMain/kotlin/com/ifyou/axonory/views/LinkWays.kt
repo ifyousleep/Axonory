@@ -10,7 +10,9 @@ import com.ifyou.axonory.notes.textLinks
 
 /** Where a link of a text leads, as the text says it. Without a note it stays in the same text.
  * Without a heading, too, it leaves the app. */
-data class MarkdownLink(val note: NoteLink?, val heading: String?)
+data class MarkdownLink(val note: NoteLink?, val heading: String?, private val externalTarget: String? = null) {
+    val webUrl = externalTarget?.takeIf { note == null && heading == null }?.let(::webAddress)
+}
 
 /** What becomes of a link when somebody follows it. */
 enum class LinkState {
@@ -27,7 +29,9 @@ enum class LinkState {
     /** A heading of the same text. */
     SECTION,
 
-    /** Out of the vault. The app opens nothing there. */
+    WEB,
+
+    /** Unsupported or invalid destination. */
     EXTERNAL,
 }
 
@@ -41,6 +45,7 @@ class LinkWay(
 )
 
 private val section = LinkWay(LinkState.SECTION)
+private val web = LinkWay(LinkState.WEB)
 private val external = LinkWay(LinkState.EXTERNAL)
 private val missing = LinkWay(LinkState.MISSING)
 
@@ -51,6 +56,7 @@ class LinkWays(private val known: Map<NoteLink, LinkWay>) {
     fun way(link: MarkdownLink): LinkWay = when {
         link.note != null -> known[link.note] ?: missing
         link.heading != null -> section
+        link.webUrl != null -> web
         else -> external
     }
 }

@@ -40,6 +40,7 @@ import com.ifyou.axonory.designsystem.aboveBar
 import com.ifyou.axonory.designsystem.attention
 import com.ifyou.axonory.designsystem.end
 import com.ifyou.axonory.designsystem.proseKeyboard
+import com.ifyou.axonory.views.MarkdownLink
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
@@ -53,6 +54,7 @@ internal fun NoteTextArea(
     modifier: Modifier,
     bottomInset: Boolean,
     find: FindState = FindState(),
+    follow: (MarkdownLink) -> Unit,
 ) {
     val session = note.session
     val textFieldState = note.text
@@ -174,7 +176,16 @@ internal fun NoteTextArea(
                                 { layout.value },
                                 { transformation.looks(textFieldState.text.toString(), textFieldState.selection).parts },
                                 fontSize,
-                                enabled = writable && !source,
+                                canTick = writable && !source,
+                                webAt = { offset ->
+                                    val selection = textFieldState.selection.takeIf { focused.value || !it.collapsed }
+                                    if (current() && !source && textFieldState.composition == null) {
+                                        highlighter.webAt(textFieldState.text.toString(), offset, selection)
+                                    } else {
+                                        null
+                                    }
+                                },
+                                follow = follow,
                             ) { place -> notes.edit(session, ticked(notes.draft, place)) },
                         ) {
                             if (textFieldState.text.isEmpty()) {

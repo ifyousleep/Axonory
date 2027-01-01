@@ -5,6 +5,7 @@ import VaultCore
 @MainActor func markupScenario() throws {
     var text = ""
     var marks: Mark?
+    var sent = [String]()
     var size = 15.0
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 400), styleMask: [], backing: .buffered, defer: true)
     defer { window.orderOut(nil) }
@@ -12,8 +13,8 @@ import VaultCore
     @MainActor func shown(_ source: Bool) -> PlainText {
         PlainText(
             text: Binding(get: { text }, set: { text = $0 }), label: "Текст",
-            page: Page(size: size, source: source, mark: marks) { marks = $0 }
-        ) {}
+            page: Page(size: size, source: source, mark: marks) { marks = $0 }, browse: { sent.append($0) }, escape: {}
+        )
     }
     @MainActor func open(_ value: String, source: Bool = false) -> NSTextView {
         (text, marks) = (value, nil)
@@ -337,6 +338,57 @@ import VaultCore
     agree(view, "long, elsewhere")
     put("кедр", view)
     precondition(live("**кедр", view) == nil)
+    // Brackets on separate lines are not labels. All offsets are UTF-16, even across CRLF and emoji.
+    let multi = "Before [\r\none🌲\r\ntwo\r\n](https://example.org/docs) after"
+    for input in [multi, multi.replacingOccurrences(of: "\r\n", with: "\n")] {
+        let labels = Highlighter.read(input, source: false).links
+        precondition(labels.map { (input as NSString).substring(with: NSRange($0.label)) } == ["one🌲", "two"])
+        precondition(labels.allSatisfy { $0.address == "https://example.org/docs" && $0.whole == labels.first?.whole })
+    }
+
+    // A real press and release on a collapsed label leaves the unsaved buffer and selection alone.
+    let url = "https://github.com/example/docs?q=1#test"
+    view = open("private words\n\n[Guide](\(url)) and [bad](file:///tmp/x)")
+    view.insertText("new ", replacementRange: NSRange(location: 0, length: 0))
+    put("private", view)
+    RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+    let draft = view.string
+    let webSelection = view.selectedRange()
+    let point = middle("Guide", view)
+    let up = NSEvent.mouseEvent(
+        with: .leftMouseUp, location: view.convert(point, to: nil), modifierFlags: [], timestamp: 0,
+        windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 0)!
+    click(point, view)
+    precondition(sent.isEmpty)
+    view.mouseUp(with: up)
+    precondition(sent == [url] && view.string == draft && view.selectedRange() == webSelection)
+
+    view.isEditable = false
+    click(point, view)
+    view.mouseUp(with: up)
+    precondition(sent == [url, url] && view.string == draft && view.selectedRange() == webSelection)
+
+    // A drag that starts on the label selects text instead of following the link.
+    let drag = NSEvent.mouseEvent(
+        with: .leftMouseDragged, location: view.convert(middle("and", view), to: nil), modifierFlags: [], timestamp: 0,
+        windowNumber: window.windowNumber, context: nil, eventNumber: 3, clickCount: 1, pressure: 1)!
+    let release = NSEvent.mouseEvent(
+        with: .leftMouseUp, location: drag.locationInWindow, modifierFlags: [], timestamp: 0,
+        windowNumber: window.windowNumber, context: nil, eventNumber: 4, clickCount: 1, pressure: 0)!
+    click(point, view)
+    NSApp.postEvent(release, atStart: true)
+    view.mouseDragged(with: drag)
+    precondition(sent.count == 2 && view.selectedRange().length > 0 && view.string == draft)
+    put("private", view)
+
+    // Modified clicks belong to NSTextView, which consumes mouseUp while extending the selection.
+    let shift = NSEvent.mouseEvent(
+        with: .leftMouseDown, location: view.convert(point, to: nil), modifierFlags: [.shift], timestamp: 0,
+        windowNumber: window.windowNumber, context: nil, eventNumber: 2, clickCount: 1, pressure: 1)!
+    NSApp.postEvent(up, atStart: true)
+    view.mouseDown(with: shift)
+    precondition(sent.count == 2 && view.selectedRange().length > 0 && view.string == draft)
+
     // Longer than any page: plain.
     view = open(String(repeating: part, count: 300_000 / part.utf16.count + 1))
     precondition(!bold("кедр", view) && font("Шаг", view).pointSize == 20)

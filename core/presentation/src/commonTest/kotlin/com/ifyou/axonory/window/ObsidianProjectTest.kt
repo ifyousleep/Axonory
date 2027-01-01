@@ -83,7 +83,7 @@ class ObsidianProjectTest {
             "Корни" to LinkState.NOTE, "состав" to LinkState.NOTE, "Решения" to LinkState.NOTE, "../../architecture" to LinkState.NOTE,
             "Projects/Кедр/architecture.md" to LinkState.NOTE, "Полив" to LinkState.NOTE, "без свойств" to LinkState.NOTE,
             "мысль" to LinkState.NOTE, "Удалённая" to LinkState.MISSING, "README" to LinkState.AMBIGUOUS,
-            "схема.png" to LinkState.ATTACHMENT, "сайт" to LinkState.EXTERNAL, "#Приёмка" to LinkState.SECTION,
+            "схема.png" to LinkState.ATTACHMENT, "сайт" to LinkState.WEB, "#Приёмка" to LinkState.SECTION,
             "task-soil#Нет такого" to LinkState.NOTE, "task-soil#^абзац" to LinkState.NOTE, "конца" to LinkState.NOTE,
         )
         assertEquals(expected, states)
@@ -161,7 +161,7 @@ class ObsidianProjectTest {
             "Удалённая" to LinkState.MISSING,
             "README" to LinkState.AMBIGUOUS,
             "схема.png" to LinkState.ATTACHMENT,
-            "сайт" to LinkState.EXTERNAL,
+            "сайт" to LinkState.WEB,
         )) {
             window.follow(name)
             assertEquals(plan, window.place)

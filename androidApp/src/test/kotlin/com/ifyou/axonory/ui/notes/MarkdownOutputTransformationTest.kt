@@ -26,6 +26,20 @@ class MarkdownOutputTransformationTest {
         frontmatter = Color(0xFF4E5668),
     )
 
+    @Test fun multilineLinkHasTwoLabelsAndOneSelectionRange() {
+        val url = "https://example.org/docs"
+        val text = "Before [\none🌲\ntwo\n]($url)"
+        val highlighter = MarkdownHighlighter(palette)
+        highlighter.looksFor(text, emptyList())
+        val first = text.indexOf("one")
+        val second = text.indexOf("two")
+        assertEquals(url, highlighter.webAt(text, first, null)?.webUrl)
+        assertEquals(url, highlighter.webAt(text, second, null)?.webUrl)
+        assertEquals(null, highlighter.webAt(text, second, TextRange(first)))
+        assertEquals(null, highlighter.webAt(text, text.indexOf('['), null))
+        assertEquals(null, highlighter.webAt(text, text.indexOf(url), null))
+    }
+
     /** Everything is selected, so all signs are there. */
     private fun MarkdownHighlighter.spans(text: String) = looksFor(text, listOf(TextRange(0, text.length))).spans
 

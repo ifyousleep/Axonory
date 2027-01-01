@@ -281,13 +281,15 @@ internal object EnglishTextBundle : TextBundle {
         LinkState.ATTACHMENT -> "attachment"
         LinkState.MISSING -> "not found"
         LinkState.AMBIGUOUS -> "several files"
-        LinkState.EXTERNAL -> "outside the vault"
+        LinkState.WEB -> "web link"
+        LinkState.EXTERNAL -> "unsupported link"
     }
 
     override fun linkObstacle(state: LinkState, name: String, paths: String) = when (state) {
         LinkState.ATTACHMENT -> "$paths is an attachment. Axonory cannot show it yet."
         LinkState.AMBIGUOUS -> "Several files fit the link \"$name\": $paths. Write the path in the link to choose one."
-        LinkState.EXTERNAL -> "The link leads out of the vault. Axonory opens notes of the vault only."
+        LinkState.WEB -> "Could not open the link. Check your default browser."
+        LinkState.EXTERNAL -> "Invalid or unsupported link. Only HTTP and HTTPS web links are allowed."
         LinkState.MISSING, LinkState.NOTE, LinkState.SECTION -> "No file in the vault fits the link \"$name\"."
     }
 
@@ -547,13 +549,15 @@ internal object RussianTextBundle : TextBundle {
         LinkState.ATTACHMENT -> "вложение"
         LinkState.MISSING -> "не найдено"
         LinkState.AMBIGUOUS -> "несколько файлов"
-        LinkState.EXTERNAL -> "вне хранилища"
+        LinkState.WEB -> "веб-ссылка"
+        LinkState.EXTERNAL -> "неподдерживаемая ссылка"
     }
 
     override fun linkObstacle(state: LinkState, name: String, paths: String) = when (state) {
         LinkState.ATTACHMENT -> "$paths — вложение. Axonory пока не умеет его показывать."
         LinkState.AMBIGUOUS -> "Ссылке «$name» подходит несколько файлов: $paths. Укажите в ссылке путь, чтобы выбрать один."
-        LinkState.EXTERNAL -> "Ссылка ведёт за пределы хранилища. Axonory открывает только его записи."
+        LinkState.WEB -> "Не удалось открыть ссылку. Проверьте браузер по умолчанию."
+        LinkState.EXTERNAL -> "Недопустимая ссылка. Из внешних ссылок поддерживаются только HTTP и HTTPS."
         LinkState.MISSING, LinkState.NOTE, LinkState.SECTION -> "Для ссылки «$name» в хранилище нет файла."
     }
 
