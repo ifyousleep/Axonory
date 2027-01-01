@@ -10,10 +10,12 @@ import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.InMemoryVaultPreferences
 import com.ifyou.axonory.ui.Threads
 import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -31,6 +33,8 @@ class BackupJobTest {
     private val threads = Threads()
     private lateinit var device: Vaults
     private lateinit var editor: Editor
+    private val folderArchive = Uri.parse("content://folder/backup.zip")
+    private var closed = false
     private val vaults get() = editor.vaults
 
     @Before fun setUp() {
@@ -41,7 +45,11 @@ class BackupJobTest {
         val writer = BackupWriter(::sha)
         val bytes = writer.zip(listOf(writer.manifest(kept, missing = missing)) + kept)
         val archives = object : Archives(home, { error("no provider") }, threads.workerDispatcher) {
-            override fun open(uri: Uri) = if (uri == Uri.EMPTY) bytes.inputStream() else throw IOException("read failed")
+            override fun open(uri: Uri) = when (uri) {
+                Uri.EMPTY -> bytes.inputStream()
+                folderArchive -> writer.write(BackupSample(true, sum = ::sha).files()).inputStream()
+                else -> throw IOException("read failed")
+            }
         }
         device = Vaults(
             InMemoryVaultPreferences(),
@@ -56,6 +64,8 @@ class BackupJobTest {
     }
 
     @After fun close() {
+        if (closed) return
+        closed = true
         editor.close()
         threads.settle()
     }
@@ -93,6 +103,25 @@ class BackupJobTest {
         threads.settle()
         assertEquals(R.string.selection_canceled, vaults.dialog)
         assertFalse(vaults.progressing)
+        assertTrue(vaults.ids.isEmpty())
+    }
+
+    @Test fun closingWhileChoosingTheParentCancelsRestoreWithoutADialogOrResult() {
+        vaults.configure(create = false)
+        vaults.picked(folderArchive)
+        threads.settle()
+        assertEquals(R.string.backup_parent, vaults.dialog)
+        assertTrue(vaults.progressing)
+        val worker = threads.workerScope.coroutineContext.job.children.single()
+        assertTrue(worker.isActive)
+
+        close()
+
+        assertTrue(worker.isCompleted && worker.isCancelled)
+        assertFalse(editor.busy)
+        assertFalse(vaults.progressing)
+        assertEquals(0, vaults.dialog)
+        assertNull(vaults.restored)
         assertTrue(vaults.ids.isEmpty())
     }
 

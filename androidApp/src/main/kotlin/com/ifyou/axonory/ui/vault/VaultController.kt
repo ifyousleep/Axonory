@@ -34,6 +34,7 @@ import com.ifyou.axonory.window.Found
 import com.ifyou.axonory.window.Place
 import com.ifyou.axonory.window.Route
 import com.ifyou.axonory.window.WindowIntent
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 
 /** The choice of a vault and the place that a new process returns to. */
 @Stable
@@ -51,10 +52,10 @@ internal class VaultController(
     var openError by mutableStateOf("")
         private set
     private var job: BackupJob? = null
-    private var closed = false
+    private var closed by mutableStateOf(false)
     private var backup by mutableStateOf(newBackupStore())
     private fun newBackupStore() = StoreHolder(BackupStore()) { job?.destination(null) }
-    val progressing get() = backup.state.running
+    val progressing get() = !closed && backup.state.running
     val omissions get() = backup.state.omissions
 
     fun confirmIncomplete() {
@@ -68,18 +69,22 @@ internal class VaultController(
     /** The vault that has just come out of a copy. */
     var restored by mutableStateOf<String?>(null)
         private set
-    val dialog get() = when (backup.state.phase) {
-        BackupPhase.CLOSED -> 0
-        BackupPhase.CREATE -> R.string.backup_create
-        BackupPhase.RESTORE -> R.string.backup_restore
-        BackupPhase.READING -> R.string.backup_reading
-        BackupPhase.PACKING -> R.string.backup_packing
-        BackupPhase.PUBLISHING -> R.string.backup_publishing
-        BackupPhase.REVIEW -> if (creating) R.string.backup_review else R.string.backup_review_restore
-        BackupPhase.CHECKING -> R.string.backup_checking
-        BackupPhase.PARENT -> R.string.backup_parent
-        BackupPhase.RESTORING -> R.string.backup_restoring
-        BackupPhase.FINISHED -> result
+    val dialog get() = if (closed) {
+        0
+    } else {
+        when (backup.state.phase) {
+            BackupPhase.CLOSED -> 0
+            BackupPhase.CREATE -> R.string.backup_create
+            BackupPhase.RESTORE -> R.string.backup_restore
+            BackupPhase.READING -> R.string.backup_reading
+            BackupPhase.PACKING -> R.string.backup_packing
+            BackupPhase.PUBLISHING -> R.string.backup_publishing
+            BackupPhase.REVIEW -> if (creating) R.string.backup_review else R.string.backup_review_restore
+            BackupPhase.CHECKING -> R.string.backup_checking
+            BackupPhase.PARENT -> R.string.backup_parent
+            BackupPhase.RESTORING -> R.string.backup_restoring
+            BackupPhase.FINISHED -> result
+        }
     }
     var option: Boolean
         get() = if (backup.state.source == null) backup.state.fork else backup.state.drafts
@@ -131,20 +136,18 @@ internal class VaultController(
         job = task
         writer.perform(session.strings.writeFailed, { Unit }, failed = { finish(R.string.backup_write_failed) }) {
             if (closed) return@perform
-            var result: ArchiveResult? = null
-            writer.archive(device.archives.dispatcher) {
-                result = task.run(uri, id, choice)
-            }.invokeOnCompletion { cause ->
-                writer.show {
-                    if (!closed && job === task) completeBackup(if (cause == null) result else null)
-                }
+            val archive = writer.archive(device.archives.dispatcher) { task.run(uri, id, choice) }
+            archive.invokeOnCompletion { cause ->
+                @OptIn(ExperimentalCoroutinesApi::class)
+                val result = if (cause == null) archive.getCompleted() else null
+                writer.show { if (!closed && job === task) completeBackup(result) }
             }
         }
     }
 
     private fun completeBackup(result: ArchiveResult?) {
         if (result == null) {
-            // Dismiss on a running store means user refusal. Drop the cancelled session silently.
+            // Coroutine cancellation has no dialog. Explicit refusal returns selection_canceled.
             job = null
             backup.close()
             backup = newBackupStore()

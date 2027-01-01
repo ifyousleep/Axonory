@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -64,8 +65,10 @@ internal class AppearancePreferences(private val dataStore: DataStore<Preference
         scope.launch {
             try {
                 dataStore.edit { change(it) }
-            } catch (_: IOException) {
-                // Keep displaying the last persisted settings. A later edit can retry.
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Appearance edits are best effort. Keep displaying the last persisted settings.
             }
         }
     }
