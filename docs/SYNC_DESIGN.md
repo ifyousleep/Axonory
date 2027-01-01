@@ -2,7 +2,7 @@
 
 Markdown and YAML remain authoritative. Opening, editing and saving a vault require no account or network. Sync is optional replication, never backup. Google Drive is the first planned transport for people with a Google account. A self-hosted Ktor server is the second option. WebDAV, Dropbox and OneDrive would each need to pass the same contract before consideration.
 
-The [comparison model](../core/application/src/commonMain/kotlin/com/ifyou/axonory/sync/Reconciliation.kt) and [binary transport port](../core/application/src/commonMain/kotlin/com/ifyou/axonory/sync/SyncTransport.kt) live in commonMain. The earlier [SyncProvider simulations](../core/application/src/commonTest/kotlin/com/ifyou/axonory/sync/SyncProvider.kt) share the binding and checkpoint types but still model decoded revisions in tests only. The experimental [Drive adapter](../core/drive) has no application wiring, real HTTP engine, credentials, encryption, merge or background work.
+The [comparison model](../core/application/src/commonMain/kotlin/com/ifyou/axonory/sync/Reconciliation.kt) and [binary transport port](../core/application/src/commonMain/kotlin/com/ifyou/axonory/sync/SyncTransport.kt) live in commonMain. The earlier [SyncProvider simulations](../core/application/src/commonTest/kotlin/com/ifyou/axonory/sync/SyncProvider.kt) share the binding and checkpoint types but still model decoded revisions in tests only. The experimental [Drive adapter](../core/drive) has a bounded HTTP executor for JVM/Android and macOS. It still has no application wiring, credentials, encryption, merge or background work.
 
 **Release gates.** #14 (one write owner) and #15 (consistent live backup and recovery on Android and macOS) have passed acceptance; PR 58 adds explicitly incomplete AXB1 archives with separate restore consent. These are prerequisites, not evidence that sync works. Do not connect a live vault before the remaining checks below. Follow [ADR 0006](adr/0006-vault-backup.md) and [ADR 0007](adr/0007-vault-owner.md). Incomplete AXB1 requires a reader that understands omission entries.
 
@@ -25,7 +25,7 @@ Record ADR 0009. Mark the [E2EE proposal](SYNC_E2EE_PROPOSAL.md) and the [isolat
 No encryption. Behind a development flag. Goal: validate Drive assumptions, not ship a feature.
 
 - Real OAuth with `drive.appdata`. Android uses platform authorization. macOS uses the installed-app flow with PKCE in the system browser.
-- A real HTTP engine under `DriveTransport`.
+- A real HTTP engine under `DriveTransport`. `KtorDriveHttp` now implements that executor with OkHttp on JVM/Android and Darwin on macOS. It streams each response, stops at the byte cap, and aborts an in-flight call when `SyncCancellation` is set. Darwin pins `timeoutIntervalForRequest` and `timeoutIntervalForResource` to the same bound as `HttpTimeout`, because that engine has no separate connect timeout. Contract tests cover the byte and time bounds, single query encoding, disabled redirects and retries, Retry-After parsing, chunked oversized bodies, and cancellation. A manual Drive smoke test stays off unless `AXONORY_DRIVE_LIVE=1` and `AXONORY_DRIVE_TOKEN` are set, and it never runs on CI.
 - Wiring through the single write owner of [ADR 0007](adr/0007-vault-owner.md).
 - One note round-tripping Android → macOS → Android on a test account.
 - A subset of the two-client acceptance matrix: simultaneous first creation, interrupted upload, re-authorization.
@@ -72,7 +72,7 @@ Stage 1 of the re-plan may publish unencrypted test bytes under the `ax1p.` pref
 
 The following Drive work is already implemented against synthetic services. It is the transport that Stages 1–5 reuse. It is not a user-facing sync feature.
 
-Run `./gradlew :core:application:jvmTest :core:drive:jvmTest checkBoundaries`. The Drive common tests use an in-memory HTTP service, synthetic grants and arbitrary bytes. Neither app depends on this module.
+Run `./gradlew :core:application:jvmTest :core:drive:jvmTest checkBoundaries`. The Drive adapter tests still use an in-memory HTTP service, synthetic grants and arbitrary bytes. Separate executor tests talk to a local mock server. Neither app depends on this module.
 
 - Construct one serialized worker session per binding. For Drive, provider identifies the Google project. Supply a verified stable account ID, random opaque vault and incarnation aliases and random publication IDs (1–128 ASCII letters, digits, underscores or hyphens). The current adapter names objects `ax1.<vault>.<incarnation>.<id>`. That name leaks grouping and equality. Stage 1 plaintext test objects must use `ax1p.` instead, so they never mix with later encrypted objects. Never use local paths, account names, plaintext hashes or real note IDs. Matching a name or comparing bytes cannot authenticate a revision.
 - Inject a grant source, HTTP executor and worker delay. The executor must bound response bytes and time, encode raw query values once, disable redirects and implicit retries, and translate Retry-After to milliseconds. The source must check the actual grant and project on every request including one refresh on 401. Reads retry twice with jitter. A delay over 30 s returns control to the caller. Stop on quota or access denial. Never log grants or wire data.
@@ -94,10 +94,10 @@ Run `./gradlew :core:application:jvmTest :core:drive:jvmTest checkBoundaries`. T
 ### Remaining work before a user-facing release
 
 1. Agree [ADR 0009](adr/0009-simplified-sync-encryption.md). Then obtain an independent cryptographic review of that ADR and of the object format. Until the review passes, no real user data is synced.
-2. Complete Stage 1 on a test account: real OAuth, a real HTTP engine, write-owner wiring, one note round trip, and the named subset of the two-client matrix.
+2. Complete Stage 1 on a test account: real OAuth, write-owner wiring, one note round trip, and the named subset of the two-client matrix. The HTTP executor is in the tree; OAuth and app wiring are not.
 3. Design a disk-backed `DriveScanStaging`, durable pending uploads, receipts, conflict retention and atomic checkpoints with crash recovery under the existing single write owner. The application still has no production sync engine, separate sync status screen or wrapped-key workflow.
 4. Add resumable chunked transfer for individual objects above 5 MiB, account-wide quota scheduling, periodic inventory and explicit conflict resolution. Validate the two-client acceptance matrix below before any opt-in integration.
-5. No real Google OAuth, network access, encryption or live vault wiring exists yet. Current tests use synthetic `FakeDrive` and `FakeDurableStaging` only (and Linux cannot execute `./scripts/check.sh mac` native Apple Silicon checks).
+5. No real Google OAuth, encryption or live vault wiring exists yet. Adapter tests still use synthetic `FakeDrive` and `FakeDurableStaging`. The optional Drive HTTP smoke test is manual and disabled by default (and Linux cannot execute `./scripts/check.sh mac` native Apple Silicon checks).
 
 ## Pull, apply, acknowledge
 

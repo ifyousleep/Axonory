@@ -4,5 +4,18 @@ kotlin {
     sourceSets.commonMain.dependencies {
         api(project(":core:application"))
         implementation(libs.kotlinx.serialization.json)
+        implementation(libs.kotlinx.coroutines.core)
+        implementation(libs.ktor.client.core)
+    }
+    sourceSets.jvmMain.dependencies {
+        implementation(libs.ktor.client.okhttp)
+    }
+    sourceSets.macosArm64Main.dependencies {
+        implementation(libs.ktor.client.darwin)
+    }
+    sourceSets.commonTest.dependencies {
+        implementation(libs.ktor.server.core)
+        implementation(libs.ktor.server.cio)
+        implementation(libs.kotlinx.coroutines.core)
     }
 }

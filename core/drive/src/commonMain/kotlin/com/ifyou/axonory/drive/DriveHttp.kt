@@ -31,6 +31,13 @@ fun interface DriveHttp {
      * disable redirects and automatic retries. Null means I/O failure, including a lost reply.
      */
     fun execute(request: DriveRequest, bearer: String, maxBytes: Int): DriveResponse?
+
+    /**
+     * Same as [execute] with cooperative cancellation. The default ignores [cancellation].
+     * Callers must invoke this from an IO worker, never from the UI thread.
+     */
+    fun execute(request: DriveRequest, bearer: String, maxBytes: Int, cancellation: SyncCancellation): DriveResponse? =
+        execute(request, bearer, maxBytes)
 }
 
 internal fun fail(reason: SyncFailure): Nothing = throw TransportException(reason)
@@ -89,7 +96,7 @@ internal class DriveSession(
         var token = bearer(false)
         while (true) {
             checkCancelled(cancellation)
-            val response = http.execute(request, token, maxBytes)
+            val response = http.execute(request, token, maxBytes, cancellation)
             if (!create) checkCancelled(cancellation)
             if (response != null && response.body.size > maxBytes) fail(SyncFailure.LIMIT)
             val status = response?.status

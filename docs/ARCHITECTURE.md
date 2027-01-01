@@ -18,7 +18,7 @@ androidApp, macosApp ──► :shared ──► :core:data ──────�
 | `:feature:editor` | `EditorState` transitions, `EditorWrites` revision tracking and `TextChange`, which keeps the cursor when a save dates the source | `:core:application` |
 | `:feature:inbox` | `InboxStore`: capture state, intents, labels, receiver selection and triage validation. Reaches the window only through the `FeatureWindow` port | `:core:presentation` |
 | `:core:presentation` | The window and its unidirectional stores (`WindowStore`, `CardStore`, `FormStore`, `TrashStore`, `DraftStore`, `SearchStore`), `FeatureWindow` port, `ProjectShade` (`projectShade`, `projectInitial`), and read-only `Markdown` (`markdown`, `MarkdownBlock`, `MarkdownRun`), whose links come from `textLinks` of `:core:application`. MVIKotlin stays encapsulated inside this module | `:core:application` |
-| `:core:drive` | Experimental [Drive v3 transport](SYNC_DESIGN.md) in common Kotlin. No edge from apps or `:shared` | `:core:application`, kotlinx-serialization-json |
+| `:core:drive` | Experimental [Drive v3 transport](SYNC_DESIGN.md). Common adapter plus a Ktor HTTP executor (OkHttp on JVM/Android, Darwin on macOS). No edge from apps or `:shared` | `:core:application`, kotlinx-serialization-json, kotlinx-coroutines, Ktor client |
 | `:core:data` | `WorkingVault`, SBV registry, Markdown/YAML frontmatter parser and patcher, document dates, AXC1 draft recovery, import/export, sample vault generator | `:core:application`, `:core:domain` |
 | `:shared` | Aggregates core layers and features, exports `VaultCore.framework` for Swift, holds localized string mappings | core and feature modules |
 | `:core:contract` | Test-only contracts (`StoreContract`, `WriterContract`, `FolderContract`, `MemoryStore`, `VaultBenchmark`) | `:core:application`, `:shared` |
@@ -116,7 +116,7 @@ The Gradle `checkBoundaries` task (Configuration-Cache-safe `CheckBoundariesTask
 
 1. Exact allowed module dependencies across `:core:*`, `:feature:*` and `:shared`.
 2. `:androidApp` may depend on `:shared`, `:android:designsystem` (Compose theme and insets) and `:android:storage` (private and demo file adapters).
-3. Zero platform imports in core modules (except Unicode normalization in `:core:domain`).
+3. Zero platform imports in core common code (except Unicode normalization in `:core:domain`). `:core:drive` may hold only `DriveHttpEngine.*` OkHttp and Darwin adapters.
 4. No duplicate Kotlin class/file names across modules within the same package.
 5. No user-facing string literals, in any language, in `:core:domain`, `:core:application`, `:core:presentation` or `:feature:*`.
 6. Platform disk APIs (`FileManager`, `ContentResolver`, `java.io`, `WorkingVault`, etc.) stay inside `**/files/**` in both apps.
