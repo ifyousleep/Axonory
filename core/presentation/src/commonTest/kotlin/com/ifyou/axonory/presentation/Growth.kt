@@ -48,6 +48,20 @@ private fun formatRatio(whole: Long, brief: Long): String {
     return "${tenths / 10}.${tenths % 10}x"
 }
 
+internal enum class GrowthVerdict { CONTINUE, PASS, FAIL }
+
+/** At the deadline the completed pairs must decide the result, even if fewer than LEAST rounds fit.
+ * The same strict ratio applies regardless of the available time. */
+internal fun growthVerdict(round: Int, brief: Long, whole: Long, expired: Boolean): GrowthVerdict {
+    val withinLimit = whole < brief * LIMIT
+    val finished = expired || round >= MOST
+    return when {
+        withinLimit && (round >= LEAST || finished) -> GrowthVerdict.PASS
+        finished -> GrowthVerdict.FAIL
+        else -> GrowthVerdict.CONTINUE
+    }
+}
+
 /**
  * Fails when [work] grows much faster than its text, which is [pattern] over and over, up to [size] letters.
  * Equal total work is compared on the same machine using thread CPU time so runner contention does not distort
@@ -88,8 +102,11 @@ internal fun assertLinear(pattern: String, size: Int, work: (String) -> Any?) {
             whole = minOf(whole, measureCpuNanos(runLong))
             brief = minOf(brief, measureCpuNanos(runShort))
         }
-        if (round >= LEAST && whole < brief * LIMIT) return
-        if (begun.elapsedNow() > PATIENCE) break
+        when (growthVerdict(round, brief, whole, begun.elapsedNow() > PATIENCE)) {
+            GrowthVerdict.PASS -> return
+            GrowthVerdict.FAIL -> break
+            GrowthVerdict.CONTINUE -> Unit
+        }
     }
     fail(
         "Pattern '$pattern' took ${formatMillis(brief)} for ${TIMES}x${short.length} letters " +
