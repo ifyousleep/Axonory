@@ -3,9 +3,32 @@ package com.ifyou.axonory.storage
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.knowledge.Property
 import com.ifyou.axonory.knowledge.TaskStatus
+import kotlin.time.Instant
 
 /** Offsets refer to the unmodified UTF-16 source, including BOM and CRLF. */
-internal class Header(val values: Map<String, Property>, val body: Int, private val ranges: Map<String, IntRange>) {
+internal class Header(
+    val values: Map<String, Property>,
+    val body: Int,
+    private val ranges: Map<String, IntRange>,
+    private val dates: Map<String, IntRange> = emptyMap(),
+) {
+    fun dateSource(source: String) = dates.mapValues { source.substring(it.value) }
+
+    fun canStamp(key: String) = if (key in values) {
+        key == "updated" && key in ranges && documentDate(values[key]) is DocumentDate.Moment
+    } else {
+        values.keys.none { it.equals(key, ignoreCase = true) }
+    }
+
+    fun stamp(source: String, key: String, instant: Instant): String? {
+        require(key == "created" || key == "updated")
+        if (!canStamp(key)) return null
+        val raw = Instant.fromEpochSeconds(instant.epochSeconds).toString()
+        require(raw.length == 20)
+        if (body <= 1) return headed(source, body, key, raw)
+        return checkedPatch(source, key, raw, quote = key !in values)
+    }
+
     private fun validScalarValue(key: String, value: String): Boolean = when (key) {
         "priority" -> Priority.entries.any { it.token == value }
         "type" -> value == "task"
@@ -38,6 +61,10 @@ internal class Header(val values: Map<String, Property>, val body: Int, private 
         if (body == start) return if (key == "project" && value.isNotBlank()) headed(source, start, key, value) else null
         if (!validScalarValue(key, value)) return null
         val quote = key == "project" || key == "title"
+        return checkedPatch(source, key, value, quote)
+    }
+
+    private fun checkedPatch(source: String, key: String, value: String, quote: Boolean): String? {
         val changed = renderPatch(source, key, value, quote) ?: return null
         return changed.takeIf { parseHeader(it)?.values == values + (key to Property.Scalar(value)) }
     }
