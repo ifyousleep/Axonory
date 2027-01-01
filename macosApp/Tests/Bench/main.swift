@@ -1,10 +1,11 @@
 import Foundation
 import VaultCore
 
-// Measures the core on real files of this Mac: Bench <notes> <rounds>. Works in a folder of its own that is removed afterwards.
+// Measures the core on real files of this Mac: Bench <notes> <rounds> <own words>. Works in a folder of its own that is removed afterwards.
 let arguments = CommandLine.arguments.dropFirst().compactMap { Int32($0) }
 let size = arguments.first ?? 1000
 let rounds = arguments.dropFirst().first ?? 3
+let words = arguments.dropFirst(2).first ?? 0
 func realTemporaryDirectory() -> URL {
     let raw = FileManager.default.temporaryDirectory.path
     guard let resolved = realpath(raw, nil) else { return URL(fileURLWithPath: raw, isDirectory: true) }
@@ -20,7 +21,7 @@ try FileManager.default.createDirectory(at: drafts, withIntermediateDirectories:
 
 func run() throws {
     let vault = try FolderFiles.create(at: target, drafts: drafts).0
-    let large = LargeVault(size: size)
+    let large = LargeVault(size: size, words: words)
     for folder in large.directories {
         try FileManager.default.createDirectory(at: target.appendingPathComponent(folder), withIntermediateDirectories: true)
     }
@@ -32,12 +33,12 @@ func run() throws {
         if name == "index" { print("registry: \(data.count / 1024) KiB") }
         try data.write(to: url)
     }
-    print("notes: \(size), files: \(bytes / 1024) KiB, rounds: \(rounds). Median and p95, ms")
+    print("notes: \(size), own words: \(words), files: \(bytes / 1024) KiB, rounds: \(rounds). Median and p95, ms")
     Thread.sleep(forTimeInterval: 3)  // files that have just been written are always read again
     var before = rusage()
     getrusage(RUSAGE_SELF, &before)
     let start = Date()
-    print(VaultBenchmark(rounds: rounds) { try! FolderFiles.open(target, drafts: drafts).0 }.run())
+    print(VaultBenchmark(rounds: rounds, heap: nil) { try! FolderFiles.open(target, drafts: drafts).0 }.run())
     var after = rusage()
     getrusage(RUSAGE_SELF, &after)
     func cpu(_ u: rusage) -> Int { Int(u.ru_utime.tv_sec + u.ru_stime.tv_sec) }

@@ -72,9 +72,11 @@ public class PrivateFiles(private val root: File) :
     public override fun recall(): String? = copy.takeIf { it.isFile }?.readText()
     public override fun remember(data: String): Unit = writeAtomically(copy, data)
 
-    private val searchCopy get() = home.resolve(VaultFolder.SEARCH)
-    public override fun recallSearch(): String? = searchCopy.takeIf { it.isFile }?.readText()
-    public override fun rememberSearch(data: String): Unit = writeAtomically(searchCopy, data)
+    public override fun recallSearch(part: Int): String? = home.resolve(VaultFolder.search(part)).takeIf { it.isFile }?.readText()
+    public override fun rememberSearch(part: Int, data: String): Boolean {
+        writeAtomically(home.resolve(VaultFolder.search(part)), data)
+        return true
+    }
 
     private fun writeAtomically(target: File, data: String) {
         val next = File.createTempFile("stage", ".tmp", home)

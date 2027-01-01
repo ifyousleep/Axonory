@@ -120,7 +120,8 @@ object BackupContract {
         for ((identity, how) in listOf(sample.identity to RestoreAs.ORIGINAL, fork to RestoreAs.FORK)) {
             same(null, backup.restore(files(identity), how)?.toString(), "$how")
             check((files(identity) as? StampedFiles)?.recall() == null) { "$how has brought a cache" }
-            check((files(identity) as? SearchFiles)?.recallSearch() == null) { "$how has brought a search index" }
+            val search = files(identity) as? SearchFiles
+            check((0 until VaultFolder.SEARCH_PARTS).all { search?.recallSearch(it) == null }) { "$how has brought a search index" }
             same(BackupIssue.NOT_EMPTY, backup.restore(files(identity), how)?.issue, "$how for the second time")
             verifyFiles(sample, visible, files(identity))
             verifyVault(sample, WorkingVault(files(identity)), identity)

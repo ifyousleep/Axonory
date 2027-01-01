@@ -11,8 +11,10 @@ import kotlin.io.encoding.Base64
 import kotlin.random.Random
 
 /** Notes of an invented vault. The same size always gives the same files, so measurements can be repeated.
- * Projects have nested folders, titles repeat, some names are long, a tenth of the notes lies in one flat folder. */
-class LargeVault(val size: Int) : ImportSource {
+ * Projects have nested folders, titles repeat, some names are long, a tenth of the notes lies in one flat folder.
+ * Its texts share a few dozen words. For the search index every note but those of projects can get [words] different ones
+ * from a vocabulary of 40,000. */
+class LargeVault(val size: Int, words: Int = 0) : ImportSource {
     private val files = mutableMapOf<String, String>()
     private val folders = mutableMapOf<String, MutableList<Item>>("" to mutableListOf())
     val projects = List((size / 100).coerceIn(3, 200)) { "Проект ${it.toString().padStart(3, '0')}" }
@@ -29,18 +31,21 @@ class LargeVault(val size: Int) : ImportSource {
 
     init {
         val random = Random(size)
-        fun words(count: Int) = List(count) { WORDS.random(random) }.joinToString(" ")
-        for (name in projects) add("$name/$name.md", "---\ntype: project\nproject: '$name'\n---\n# $name\n\n${words(40)}\n")
+        fun some(count: Int) = List(count) { WORDS.random(random) }.joinToString(" ")
+        for (name in projects) add("$name/$name.md", "---\ntype: project\nproject: '$name'\n---\n# $name\n\n${some(40)}\n")
         for (i in projects.size until size) {
             val project = projects.random(random)
-            val title = words(3).replaceFirstChar(Char::uppercase)
+            val title = some(3).replaceFirstChar(Char::uppercase)
             // A few long texts, many short ones.
             val length = if (i % 100 == 0) 6000 else random.nextInt(20, 300)
             val body = buildString {
                 repeat(length / 20 + 1) {
-                    append(words(20))
+                    append(some(20))
                     append(if (it % 4 == 0) " [[${WORDS.random(random)}-${random.nextInt(size)}|ссылка]]\n" else "\n")
                 }
+                val own = LinkedHashSet<Int>()
+                while (own.size < words) own += random.nextInt(VOCABULARY)
+                for (word in own) append("слов").append(word).append(' ')
             }
             val month = "$project/2026/${random.nextInt(9, 13).toString().padStart(2, '0')}"
             when (i % 20) {
@@ -106,6 +111,7 @@ class LargeVault(val size: Int) : ImportSource {
     }
 
     private companion object {
+        const val VOCABULARY = 40_000
         val WORDS = (
             "сад лес река яблоко кедр клён полив семена погода дорога письмо книга встреча отчёт план список идея " +
                 "черновик ответ вопрос город поезд билет музыка фото рецепт кофе чай утро вечер зима весна лето осень заметка " +

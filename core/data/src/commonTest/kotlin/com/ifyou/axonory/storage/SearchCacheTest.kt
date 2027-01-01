@@ -22,7 +22,11 @@ class SearchCacheTest {
         override val visible = true
         val files = mutableMapOf<String, String>()
         var cache: String? = null
-        var searchCache: String? = null
+        val parts = mutableMapOf<Int, String>()
+        val searchCache get() = parts.values.joinToString("\n")
+        val written = mutableListOf<Int>()
+        var full = false
+        var stuck = false
         var fetches = 0
         var onRead: () -> Unit = {}
 
@@ -49,9 +53,13 @@ class SearchCacheTest {
             cache = data
         }
 
-        override fun recallSearch() = searchCache
-        override fun rememberSearch(data: String) {
-            searchCache = data
+        override fun recallSearch(part: Int) = parts[part]
+        override fun rememberSearch(part: Int, data: String): Boolean {
+            check(!full)
+            if (stuck) return false
+            written += part
+            parts[part] = data
+            return true
         }
     }
 
@@ -183,13 +191,16 @@ class SearchCacheTest {
         assertTrue(vault.store.indexBodies())
 
         // Corrupt cache must be ignored gracefully and rebuilt without errors.
-        val good = disk.searchCache
-        assertNotNull(good)
-        assertNull(SearchCache.decode(disk.identity, disk::digest, "corrupted"))
-        assertNull(SearchCache.decode("other-vault", disk::digest, good))
-        assertNull(SearchCache.decode(disk.identity, disk::digest, good.replaceFirst("SBS2", "SBS1")))
+        val (part, good) = disk.parts.entries.single()
+        fun decode(vault: String, part: Int, data: String) = SearchPart.decode(vault, part, disk::digest, data)
+        assertEquals(setOf("купить", "саженцы", "кедра"), decode(disk.identity, part, good)?.values?.single()?.second?.toSet())
+        assertNull(decode(disk.identity, part, "corrupted"))
+        assertNull(decode("other-vault", part, good))
+        assertNull(decode(disk.identity, part + 1, good))
+        val old = good.substringAfter('\n').replaceFirst("SBS3", "SBS2")
+        assertNull(decode(disk.identity, part, disk.digest(old) + "\n" + old))
 
-        disk.searchCache = "broken\nSBS2"
+        disk.parts[part] = "broken\nSBS3"
         val restarted = WorkingVault(disk)
         val board = BoardController(restarted.store)
         assertTrue(board.show(null, null).confirmed)
@@ -228,7 +239,7 @@ class SearchCacheTest {
         assertEquals(Status.OK, restarted.delete(version).status)
         val trashed = board.trash().items!!.single { it.version.noteId == version.noteId }
         assertEquals(Status.OK, restarted.purge(trashed.version).status)
-        assertFalse(disk.searchCache.orEmpty().contains("слово-42"))
+        assertFalse(disk.searchCache.contains("слово-42"))
         assertTrue(board.search(SearchQuery("слово-42")).hits.isEmpty())
     }
 
@@ -330,7 +341,7 @@ class SearchCacheTest {
         val coldDisk = DeviceFiles()
         coldDisk.files.putAll(disk.files)
         coldDisk.cache = disk.cache
-        coldDisk.searchCache = disk.searchCache
+        coldDisk.parts.putAll(disk.parts)
         val coldVault = WorkingVault(coldDisk)
         assertTrue(coldVault.store.matchBodies(listOf("общий"), emptyMap()).matchedIds.isNotEmpty())
         assertTrue(coldVault.store.bodySnippets(listOf(first.hits.single().version.noteId), listOf("общий"), "").isEmpty())
@@ -360,13 +371,13 @@ class SearchCacheTest {
         assertEquals(listOf("report.md"), board.search(SearchQuery("2026-04-01")).hits.map { it.path })
         assertEquals(listOf("report.md"), board.search(SearchQuery("слово-42")).hits.map { it.path })
         assertEquals(listOf("report.md"), board.search(SearchQuery("чай и кофе")).hits.map { it.path })
-        assertTrue(disk.searchCache.orEmpty().contains("секретныйтокен"))
+        assertTrue(disk.searchCache.contains("секретныйтокен"))
 
         val version = board.search(SearchQuery("секретныйтокен")).hits.single().version
         assertEquals(Status.OK, vault.delete(version).status)
         val trashed = board.trash().items!!.single { it.version.noteId == version.noteId }
         assertEquals(Status.OK, vault.purge(trashed.version).status)
-        assertFalse(disk.searchCache.orEmpty().contains("секретныйтокен"))
+        assertFalse(disk.searchCache.contains("секретныйтокен"))
         assertTrue(board.search(SearchQuery("секретныйтокен")).hits.isEmpty())
     }
 
@@ -389,12 +400,103 @@ class SearchCacheTest {
         assertTrue(board.show(null, null).confirmed)
 
         // Persisted cache must still contain keep.md's token after another restart.
-        assertTrue(disk.searchCache.orEmpty().contains("уникальныйякорь"))
+        assertTrue(disk.searchCache.contains("уникальныйякорь"))
         val reopened = WorkingVault(disk)
         val reopenedBoard = BoardController(reopened.store)
         assertTrue(reopenedBoard.show(null, null).confirmed)
         assertEquals(listOf("keep.md"), reopenedBoard.search(SearchQuery("уникальныйякорь")).hits.map { it.path })
         assertEquals(listOf("edit.md"), reopenedBoard.search(SearchQuery("новыймаркер")).hits.map { it.path })
+    }
+
+    /** A cache over [count] notes, each with a word of its own, that has just been written and read again. */
+    private fun reopened(disk: DeviceFiles, count: Int): Pair<SearchCache, List<Entry>> {
+        val rows = List(count) { i ->
+            val text = "общее слово$i."
+            disk.files["/$i.md"] = text
+            Entry("note-$i", "1", "md", disk.digest(text), "", "$i.md")
+        }
+        assertTrue(SearchCache(RowFiles(disk)).indexMissing(rows, null))
+        disk.written.clear()
+        return SearchCache(RowFiles(disk)) to rows
+    }
+
+    @Test fun deletionWritesOnlyThePartOfTheNoteAndLeavesNoneOfItsWords() {
+        val disk = DeviceFiles()
+        val (cache, rows) = reopened(disk, 200)
+        val gone = rows[42]
+        assertTrue("слово42" in disk.searchCache)
+
+        cache.trim(Index(rows - gone))
+        assertEquals(listOf(SearchPart.of(gone.id)), disk.written)
+        assertFalse("слово42" in disk.searchCache)
+        // The trash is emptied later. Nothing is left to erase then.
+        cache.evict(gone.id)
+        assertEquals(1, disk.written.size)
+        cache.evict(rows[7].id)
+        assertEquals(listOf(gone, rows[7]).map { SearchPart.of(it.id) }, disk.written)
+        assertFalse("слово7." in disk.searchCache || "6:слово7" in disk.searchCache)
+
+        val left = rows - gone - rows[7]
+        val again = SearchCache(RowFiles(disk)).match(left, listOf("общее"), emptyMap())
+        assertTrue(again.complete)
+        assertEquals(left.mapTo(HashSet()) { it.id }, again.matchedIds)
+    }
+
+    @Test fun deletionIsTriedAgainAfterAFailedWrite() {
+        val disk = DeviceFiles()
+        val (cache, rows) = reopened(disk, 100)
+        disk.full = true
+        cache.trim(Index(rows.drop(1)))
+        assertTrue("6:слово0" in disk.searchCache)
+        disk.full = false
+        cache.trim(Index(rows.drop(1)))
+        assertFalse("6:слово0" in disk.searchCache)
+        assertEquals(listOf(SearchPart.of(rows[0].id)), disk.written)
+    }
+
+    /** The device can neither write the new part nor remove the old one, and says so without an exception. */
+    @Test fun deletionIsTriedAgainUntilTheDeviceConfirmsIt() {
+        val disk = DeviceFiles()
+        val (cache, rows) = reopened(disk, 100)
+        val (first, second) = rows
+        disk.stuck = true
+        cache.evict(first.id)
+        cache.trim(Index(rows - first))
+        assertTrue("6:слово0" in disk.searchCache)
+        assertEquals(emptyList(), disk.written)
+        disk.stuck = false
+        // Any later deletion finishes the one before it.
+        cache.evict(second.id)
+        assertFalse("6:слово0" in disk.searchCache || "6:слово1" in disk.searchCache)
+        assertEquals(setOf(SearchPart.of(first.id), SearchPart.of(second.id)), disk.written.toSet())
+        disk.written.clear()
+        cache.trim(Index(rows - first - second))
+        assertEquals(emptyList(), disk.written)
+    }
+
+    @Test fun unreadablePartIsWrittenAgainWithoutTheOthers() {
+        val disk = DeviceFiles()
+        val (cache, rows) = reopened(disk, 200)
+        // Left by an older version: one file with the words of all notes, those removed since then included.
+        disk.parts[0] = "old\n4:SBS2 давноудалённое"
+        val lost = rows.count { SearchPart.of(it.id) == 0 }
+        assertEquals(rows.size - lost, cache.match(rows, listOf("общее"), emptyMap()).indexed)
+        cache.trim(Index(rows))
+        assertEquals(listOf(0), disk.written)
+        assertFalse("давноудалённое" in disk.searchCache)
+        assertTrue(cache.indexMissing(rows, null))
+        assertEquals(listOf(0, 0), disk.written)
+        assertTrue(SearchCache(RowFiles(disk)).match(rows, listOf("общее"), emptyMap()).complete)
+    }
+
+    /** The files stay on the device, so another version of the app must look for a note in the same one. */
+    @Test fun partOfANoteNeverChangesAndNotesAreSpreadEvenly() {
+        assertEquals(PINNED, PINNED.mapValues { (id, _) -> SearchPart.of(id) })
+        val sizes = (0 until 10_000).groupingBy {
+            SearchPart.of("${it.toString().padStart(8, '0')}-0000-4000-8000-000000000000")
+        }.eachCount()
+        assertEquals(VaultFolder.SEARCH_PARTS, sizes.size)
+        assertTrue(sizes.values.max() < 2 * 10_000 / VaultFolder.SEARCH_PARTS, "$sizes")
     }
 
     @Test fun singleCharacterWordsNarrowBodyMatches() {
@@ -418,5 +520,14 @@ class SearchCacheTest {
         assertTrue(paths("первая 2").isEmpty())
         // The first typed letter alone does not list every body.
         assertTrue(paths("2").isEmpty())
+    }
+
+    private companion object {
+        val PINNED = mapOf(
+            "" to 25,
+            "note-0" to 14,
+            "11111111-1111-4111-8111-111111111111" to 0,
+            "f47ac10b-58cc-4372-a567-0e02b2c3d479" to 5,
+        )
     }
 }

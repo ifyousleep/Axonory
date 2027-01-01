@@ -123,9 +123,34 @@ Real folders have not been measured with this change. Run `androidApp/bench.sh` 
 | `warmTitle` (title match) | 20.9 ms |
 | `warmBodyCommon` (common full-text body term) | 83.4 ms |
 | `keystrokeFetches` (disk reads per warm keystroke) | 0 |
-| `cacheBytes` (`search.cache`, format `SBS2`) | 3.97 MB (`3,968,216` bytes) |
+| `cacheChars` (all parts of `search.cache`, format `SBS3`) | 3,970,191 characters |
 
-Metadata queries run against a cached `SearchSnapshot` per `KnowledgeIndex` reference on `BoardController` using an ASCII normalization fast-path, single-pass evaluation, and `Scanner.shown` reuse. Body matches resolve through the incremental, recoverable `SBS2` inverted index stored in device-local private storage (`search.cache`).
+Metadata queries run against a cached `SearchSnapshot` per `KnowledgeIndex` reference on `BoardController` using an ASCII normalization fast-path, single-pass evaluation, and `Scanner.shown` reuse. Body matches resolve through the incremental, recoverable `SBS3` inverted index stored in device-local private storage (`search.cache*`).
+
+### Index of notes of a usual length
+
+The texts of `LargeVault` share a few dozen words, so the table above says little about the memory of the index. `SearchMemoryTest` uses 10,000 synthetic notes with 300 different words each, from a vocabulary of 40,000 (JVM, Apple Silicon, SHA-256, files in memory). Before: one file and a string for every word of every note (`95cd867`). After: words known by number and 32 files.
+
+| 10,000 notes of 300 words | Before | After |
+| --- | ---: | ---: |
+| Index in memory after loading | 273 MB | 36 MB |
+| Writing the index | `OutOfMemoryError` with a 512 MB heap | passes with a 256 MB heap |
+| Written again to erase one note | 34.1 M characters | 1.09 M characters |
+| Time to erase one note, without the disk | 182 ms | 5.6 ms |
+| Loading the index | 583 ms | 527 ms |
+
+The test fails when the index takes more than 100 MB or when erasing a note writes more than a sixteenth of it.
+
+The same texts in a vault behind Android SAF, `Pixel_9_Pro` emulator with a heap limit of 192 MB for an app, `WORDS=300 androidApp/bench.sh emulator-5554 3 300 10000` (median / p95, ms). A physical phone has not been measured, and there is no run of the old index to compare with.
+
+| Step | 300 notes | 10,000 notes |
+| --- | ---: | ---: |
+| `erase a task` | 159.1 / 170.2 | 343.7 / 355.7 |
+| `search by body` | 173.1 / 178.6 | 209.1 / 250.1 |
+| `first search after a restart` | 232.9 / 233.5 | 2364.4 / 2399.0 |
+| Index in memory | 6 MB | 44 MB |
+| PSS at the end | 64 MiB | 205 MiB |
+| Peak RSS (`VmHWM`) | 239,036 kB | 379,600 kB |
 
 ## macOS Live Preview Editor
 
