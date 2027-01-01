@@ -58,6 +58,8 @@ private fun WindowState.next(seen: Seen): WindowState = when (seen) {
 
     Seen.Returned -> copy(origin = null)
 
+    is Seen.Added -> copy(origin = seen.row, revealed = seen.row)
+
     is Seen.Landed -> copy(landing = seen.landing)
 
     is Seen.Paged -> copy(page = seen.page)

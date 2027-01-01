@@ -1,23 +1,19 @@
 package com.ifyou.axonory.storage
 
+import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.vault.Status
+import com.ifyou.axonory.vault.nfc
 
 /** Meets the intent that an interrupted step has left in the registry. */
 internal class Settlement(private val files: RowFiles, private val validate: (List<Entry>) -> Unit) {
     /** What an interrupted step has come to. The caller writes it down. */
     fun settle(index: Index, next: Entry): Index {
         // Create and update span two publications. Never replay a write over unknown bytes.
-        require(next.kind != "dir" && next.kind != "bin")
+        require(next.kind != "bin")
         validate(index.replace(next).entries)
+        if (next.kind == "dir") return if (made(index, next)) index.replace(next) else Index(index.entries)
         if (next.kind == GONE) return settlePurge(index, next)
-        if (next.backup == "-") {
-            if (files.visible && index.entries.any { it.id == next.id }) return settleMove(index, next)
-            ensure(index.entries.none { it.id == next.id })
-            val data = files.get(files.name(next))
-            ensure(files.visible || data == null || files.digest(data) == next.hash)
-            // The path was free before the intent, so in a visible folder other bytes are a later edit of this note.
-            return if (data == null) index else index.replace(files.renewed(next, data))
-        }
+        if (next.backup == "-") return settleNew(index, next)
         val old = index.entries.single { it.id == next.id }
         if (files.visible && (next.path != old.path || next.kind != old.kind)) return settleMove(index, next)
         require(next.path == old.path && next.kind == old.kind && (next.backup == "0" || next.backup == "1"))
@@ -31,6 +27,30 @@ internal class Settlement(private val files: RowFiles, private val validate: (Li
 
             else -> throw Rejected(Status.CONFLICT)
         }
+    }
+
+    private fun settleNew(index: Index, next: Entry): Index {
+        if (files.visible && index.entries.any { it.id == next.id }) return settleMove(index, next)
+        ensure(index.entries.none { it.id == next.id })
+        val data = files.get(files.name(next))
+        ensure(files.visible || data == null || files.digest(data) == next.hash)
+        // The path was free before the intent, so in a visible folder other bytes are a later edit of this note.
+        return if (data == null) index else index.replace(files.renewed(next, data))
+    }
+
+    /** Whether an interrupted step has given the folder its name. The mark was in it before the intent, so a directory without the mark
+     * belongs to somebody else. The parents are looked for from the top: one that is gone is an answer, one that cannot be looked at
+     * is not, and then the intent waits like that of a note. */
+    private fun made(index: Index, next: Entry): Boolean {
+        ensure(files.visible && index.entries.none { it.id == next.id })
+        val survey = files.survey ?: return false
+        var folder = ""
+        for (name in next.path.split('/')) {
+            val found = survey.children(folder).filter { nameKey(it.name) == nameKey(name) }
+            if (found.singleOrNull()?.takeIf { it.directory && !it.unsupported && nfc(it.name) == nfc(name) } == null) return false
+            folder = Paths.child(folder, name)
+        }
+        return survey.children(folder).any { it.name == VaultFolder.mark(next) }
     }
 
     private fun holds(row: Entry, slot: String) =

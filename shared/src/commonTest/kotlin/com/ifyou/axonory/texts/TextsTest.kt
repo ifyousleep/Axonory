@@ -148,6 +148,19 @@ class TextsTest {
         )
     }
 
+    @Test fun aFlatListTellsTheFolderAsTheProjectSeesIt() {
+        fun at(path: String, title: String) = KnowledgeNote(
+            Version(checkNotNull(Paths.document("v", path)), path, "1"),
+            mapOf("title" to Property.Scalar(title)),
+            false,
+            emptyList(),
+        )
+        val notes = listOf(at("Лес/а.md", "а"), at("Лес/Дизайн/Цвета/б.md", "б"), at("Лесопилка/в.md", "в"), at("г.md", "г"))
+        assertEquals(listOf(null, "Дизайн / Цвета", "Лесопилка", "Root"), projectRows(notes, "Лес").map { it.detail })
+        // One folder for all of them tells nothing, but a name that the title does not tell stays.
+        assertEquals(listOf(null, "б.md"), projectRows(listOf(at("Лес/а.md", "а"), at("Лес/б.md", "План")), null).map { it.detail })
+    }
+
     @Test fun undoTellsWhatHasBecomeOfTheEntry() {
         val board = Backlog(knowledgeIndex(emptyList()), null, emptyList())
         fun message(again: Boolean, refusal: Problem? = null, lists: Backlog? = board) =
@@ -216,6 +229,7 @@ class TextsTest {
             assertEquals("переименовано", Problem("a.md", Reason.RENAMED, null).text.substringAfter(" · "))
             for (flaw in com.ifyou.axonory.knowledge.TitleFlaw.entries) assertTrue(flaw.text.isNotBlank())
             for (flaw in com.ifyou.axonory.forms.PathFlaw.entries) assertTrue(flaw.text.isNotBlank())
+            for (flaw in com.ifyou.axonory.forms.FolderFlaw.entries) assertTrue(flaw.text.isNotBlank())
             for (reason in Reason.entries) assertTrue(Problem("a.md", reason, "b.md").text.isNotBlank())
             for (reply in SaveReply.entries) assertTrue(AxonoryTexts.current.saveReply(reply).isNotBlank())
             for (notice in OpenNotice.entries) assertTrue(notice.text.isNotBlank())
@@ -240,6 +254,7 @@ class TextsTest {
         assertEquals("Root", folderTitle(""))
         for (flaw in com.ifyou.axonory.knowledge.TitleFlaw.entries) assertTrue(flaw.text.isNotBlank())
         for (flaw in com.ifyou.axonory.forms.PathFlaw.entries) assertTrue(flaw.text.isNotBlank())
+        for (flaw in com.ifyou.axonory.forms.FolderFlaw.entries) assertTrue(flaw.text.isNotBlank())
         assertTrue(readingText(1, 10, false).isNotBlank())
         assertTrue(readingText(1, 10, true).isNotBlank())
         assertTrue(assignedText("Garden", bare = true).isNotBlank())

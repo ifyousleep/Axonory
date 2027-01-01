@@ -119,7 +119,7 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for module responsibilities, 
 | `feature/inbox` | `InboxStore`: capture, review, project selection and filing validation |
 | `core/presentation` | Shared MVIKotlin screen stores (`WindowStore`, `CardStore`, `FormStore`, `TrashStore`, `DraftStore`, `SearchStore`) and the window port for features |
 | `core/data` | `WorkingVault`, SBV registry, Markdown/YAML frontmatter parser, draft recovery, import/export |
-| `core/contract` | Shared test contracts (`StoreContract`, `WriterContract`, `MemoryStore`, benchmarks) |
+| `core/contract` | Shared test contracts (`StoreContract`, `WriterContract`, `FolderContract`, `MemoryStore`, benchmarks) |
 | `shared` | Aggregator module exporting `VaultCore.framework` for macOS and localized `TextBundle` (`EN` / `RU`) |
 | `android/designsystem` | Compose theme, typography, shapes, tokens, and insets (`com.ifyou.axonory.designsystem`, `explicitApi()`) |
 | `android/storage` | Private and demo file adapters (`com.ifyou.axonory.android.storage`, `explicitApi()`) |

@@ -8,7 +8,9 @@ import kotlinx.serialization.Serializable
 internal sealed interface ScreenKey : NavKey {
     @Serializable data object Home : ScreenKey
 
-    @Serializable data class Project(val projectName: String?, val searchSession: Int = 0) : ScreenKey
+    /** Folder is one that is open among the notes of the project. Each has a page of its own, so that the way back uncovers the one below. */
+    @Serializable
+    data class Project(val projectName: String?, val searchSession: Int = 0, val folder: String? = null) : ScreenKey
 
     /** Links may lead to a card again that is already below, so the depth of the way tells the two apart. */
     @Serializable

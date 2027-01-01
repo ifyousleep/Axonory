@@ -134,6 +134,7 @@ internal class MarkdownStore(
     }
 
     override fun attachments() = catalog.attachments()
+    override fun folders() = scanner.folders ?: catalog.folders()
 
     override fun unfile(version: Version, path: String): Written {
         var text: String? = null

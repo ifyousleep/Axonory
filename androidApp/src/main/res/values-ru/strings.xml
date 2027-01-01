@@ -216,6 +216,8 @@
     <string name="projects_tag_all">Все</string>
     <string name="projects_description_heading">Описание</string>
     <string name="projects_notes_heading">Заметки</string>
+    <string name="projects_folders_heading">Папки</string>
+    <string name="projects_folder_empty">В этой папке пока нет заметок проекта.</string>
     <string name="projects_no_notes">Здесь пока нет заметок.</string>
     <string name="projects_no_notes_add"> Создайте первую кнопкой «Заметка».</string>
     <string name="projects_loose_empty">Все заметки разложены по проектам.</string>
@@ -345,6 +347,7 @@
     <string name="attempt_read_lists">Не удалось прочитать списки. Повторите.</string>
     <string name="attempt_assign">Смена проекта не подтверждена. Проверьте файл перед повтором.</string>
     <string name="attempt_create">Создание не подтверждено. Проверьте список файлов перед повтором.</string>
+    <string name="attempt_create_folder">Создание папки не подтверждено. Проверьте список папок перед повтором.</string>
     <string name="attempt_rename">Переименование не подтверждено. Проверьте список файлов перед повтором.</string>
 
     <string name="form_not_created">Создание не подтверждено. Проверьте имя, папку и список файлов перед повтором.</string>
@@ -485,4 +488,8 @@
     <string name="app_settings_try_heading">Попробовать</string>
     <string name="files_new">Новый файл</string>
     <string name="files_create">Создать файл</string>
+    <string name="folder_new">Новая папка</string>
+    <string name="folder_create">Создать папку</string>
+    <string name="folder_parent_label">Расположение</string>
+    <string name="folder_full_path">Полный путь: %1$s</string>
 </resources>

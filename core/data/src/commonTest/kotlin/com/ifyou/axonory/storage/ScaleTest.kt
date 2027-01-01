@@ -79,7 +79,7 @@ class ScaleTest {
         unread("showing again", 0) { board.show(name, null) }
         unread("a glance", 0) { board.glance(name) }
         unread("a folder", 0) { assertTrue(vault.list("Архив").items.size > 50) }
-        val path = first.filed(null).last().notes.last().path
+        val path = first.filed(null).last().path
         unread("saving", 6) { vault.read(path).document!!.let { assertTrue(it.save(it.body + "x").success) } }
         unread("a capture", 4) { assertTrue(board.show(name, board.capture("мысль")).confirmed) }
         val task = board.glance(name).board!!.openTasks.first().change
@@ -101,7 +101,7 @@ class ScaleTest {
         val first = board.show(null, null).board!!
         val name = first.project!!
         fun same(step: String) {
-            fun Backlog.all() = (openTasks + doneTasks).map { it.note } to filed(null).flatMap { it.notes } + loose + projectNotes
+            fun Backlog.all() = (openTasks + doneTasks).map { it.note } to filed(null) + loose + projectNotes
             assertEquals(board.show(name, null).board!!.all(), board.glance(name).board!!.all(), step)
         }
         fun check(step: String) {
@@ -111,7 +111,7 @@ class ScaleTest {
             assertEquals(found.size, glance.taskCount + glance.noteCount + glance.projectNotes.size, step)
             same(step)
         }
-        val note = vault.read(first.filed(null).last().notes.last().path).document!!.save("---\nнет").document
+        val note = vault.read(first.filed(null).last().path).document!!.save("---\nнет").document
         check("saved text")
         val moved = vault.rename(note.version!!, "Другое место.md").document!!
         check("moved")
@@ -199,7 +199,7 @@ class ScaleTest {
         assertEquals(size + 1, first.taskCount + first.noteCount + first.projectNotes.size)
         assertNull(next.check(name) { _, _ -> true })
 
-        val path = first.filed(null).last().notes.last().path
+        val path = first.filed(null).last().path
         files.edit("/$path", "---\ntype: note\ntitle: Снаружи\n---\n")
         assertEquals("Снаружи", next.check(name) { _, _ -> true }!!.board!!.loose.single { it.path == path }.title)
         assertNull(next.check(name) { _, _ -> true })
@@ -223,7 +223,7 @@ class ScaleTest {
     /** A file that needs the user must not cost every start a look at all the others. */
     @Test fun oneOddFileDoesNotDelayTheFirstLists() {
         val first = board.show(null, null).board!!
-        val (gone, drafted) = first.filed(null).last().notes.takeLast(2).map { it.path }
+        val (gone, drafted) = first.filed(null).takeLast(2).map { it.path }
         assertTrue(vault.read(drafted).document!!.checkpoint("черновик"))
         files.edit("/$drafted", "---\ntype: note\ntitle: Снаружи\n---\n")
         files.edit("/$gone", null)

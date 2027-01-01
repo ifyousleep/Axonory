@@ -3,7 +3,7 @@ import VaultCore
 
 typealias FormHeld = StoreHolder<any FormIntent, FormState, any FormLabel>
 
-/// The sheet for a new task, project or note and for moving the open one.
+/// The sheet for a new task, project, note or folder and for moving the open one.
 @MainActor
 @Observable final class FormController {
     private let session: Session
@@ -52,6 +52,10 @@ typealias FormHeld = StoreHolder<any FormIntent, FormState, any FormLabel>
     private func tell(_ label: any FormLabel) {
         switch label {
         case is FormLabelCreated: writer.announce(localized("Created"))
+        case let founded as FormLabelFounded:
+            // The open list may not show it, so the words tell where it is.
+            writer.succeed(TextsKt.folderCreatedText(path: founded.path))
+            writer.announce(writer.message)
         case let moving as FormLabelMoving: notes.marks[Exact(moving.to)] = notes.marks[Exact(moving.from)]
         case is FormLabelWritten: writer.succeed(localized("Done"))
         case is FormLabelUnread: writer.message = localized("Done. Could not refresh list; reload the vault.")
@@ -120,8 +124,11 @@ typealias FormHeld = StoreHolder<any FormIntent, FormState, any FormLabel>
             case nil: nil
             default: localized("Create a project with a description first")
             }
-        return (flaws.title?.text, project, flaws.file?.text)
+        return (flaws.title?.text ?? flaws.folder?.text, project, flaws.file?.text)
     }
+
+    /// What else happens to a new folder that the user may not expect.
+    func hints(_ form: Form) -> [String] { TextsKt.folderHints(form: form.core, filling: filling(form)) }
 
     func ready(_ form: Form) -> Bool { filling(form).ready }
 

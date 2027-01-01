@@ -58,8 +58,10 @@ struct Sidebar: View {
 
     /// Both lists of a project belong to its row.
     private var row: Route? {
-        if case .notes(let name) = editor.session.place?.route { return .project(name) }
-        return editor.session.place?.route
+        switch editor.session.place?.route {
+        case .notes(let name), .shelf(let name, _, _): .project(name)
+        case let route: route
+        }
     }
 
     @ViewBuilder private var projects: some View {

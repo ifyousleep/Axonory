@@ -25,6 +25,23 @@ class PlaceTest {
         assertEquals(emptyList(), way(inbox))
     }
 
+    @Test fun projectFoldersReturnToTheRowThatHasOpenedThem() {
+        fun at(path: String?, top: String = "Лес/План") = Place(Route.Notes("Сад", path?.let { ProjectFolder(it, top) }), from = inbox)
+        val deep = at("Лес/План/Звук/Птицы")
+        assertEquals(
+            listOf(deep, at("Лес/План/Звук"), at("Лес/План"), at(null), inbox),
+            way(deep.copy(pick = Pick.Card("a"), source = true, from = deep)),
+        )
+        assertEquals(at(null), at("Лес/Планы").back(true))
+        assertEquals("Лес/План", at("Лес/План").inside)
+        assertEquals(listOf("Лес/План", "Лес/План/Звук"), at("Лес/План/Звук").projectFolders)
+        assertEquals(emptyList(), at(null).projectFolders)
+        assertEquals(at("Лес/План/Звук").copy(from = null), at("Лес/План").entering("Сад", "Лес/План/Звук"))
+        // Neither another row of the project nor another project goes on from the open folder.
+        assertEquals(at("Лес/Планы", "Лес/Планы").copy(from = null), at("Лес/План").entering("Сад", "Лес/Планы"))
+        assertEquals(ProjectFolder("Лес/План/Звук"), (at("Лес/План").entering("Дом", "Лес/План/Звук").route as Route.Notes).folder)
+    }
+
     @Test fun filesReturnToProjectsOnlyAfterTheEditorAndAllFolders() {
         val folder = Place(Route.Folder("Лес/Кедр"), from = projects)
         val file = folder.copy(pick = Pick.Note("Лес/Кедр/а.md"))

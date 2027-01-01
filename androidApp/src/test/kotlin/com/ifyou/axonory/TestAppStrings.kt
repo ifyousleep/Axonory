@@ -31,6 +31,7 @@ internal object TestAppStrings : AppStringResolver {
     override val attemptReadLists = "Could not read lists. Retry."
     override val attemptAssign = "Project change not confirmed. Check the file before retrying."
     override val attemptCreate = "Creation not confirmed. Check the file list before retrying."
+    override val attemptCreateFolder = "Folder creation not confirmed. Check the folder list before retrying."
     override val attemptRename = "Rename not confirmed. Check the file list before retrying."
 
     override val formNotCreated = "Creation not confirmed. Check the name, folder, and file list before retrying."

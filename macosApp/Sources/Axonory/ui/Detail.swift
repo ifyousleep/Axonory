@@ -126,7 +126,7 @@ struct Detail: View {
                 ContentUnavailableView("Select an entry", systemImage: "tray")
             case .project where (editor.session.backlog?.rows.count ?? 0) > 0:
                 ContentUnavailableView("Select a task", systemImage: "checkmark.circle")
-            case .notes, .loose: ContentUnavailableView("Select a note", systemImage: "doc.text")
+            case .notes, .shelf, .loose: ContentUnavailableView("Select a note", systemImage: "doc.text")
             case .trash where editor.session.trash?.isEmpty == false:
                 ContentUnavailableView("Select an entry", systemImage: "trash")
             case .folder where editor.session.files.contains(where: { !$0.directory }):

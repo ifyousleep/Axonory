@@ -15,6 +15,7 @@ import com.ifyou.axonory.window.Relocated
 import com.ifyou.axonory.window.Route
 import com.ifyou.axonory.window.WindowIntent
 import com.ifyou.axonory.window.area
+import com.ifyou.axonory.window.entering
 
 /** What the screens ask the window for. */
 @Stable
@@ -53,6 +54,9 @@ internal class Navigator(private val session: Session, private val notes: NoteCo
 
     /** Which of its two lists the project shows. */
     fun prefer(name: String, notes: Boolean) = go(Place(if (notes) Route.Notes(name) else Route.Project(name)))
+
+    /** One folder among the notes of the project. */
+    fun openFolder(project: String, path: String) = session.place?.let { go(it.entering(project, path)) } ?: Unit
     fun openTask(project: String, id: String) = go(Place(Route.Project(project), Pick.Card(id)))
     fun openLoose() = go(Place(Route.Loose))
 

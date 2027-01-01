@@ -6,6 +6,7 @@ import com.ifyou.axonory.search.BodyMatches
 import com.ifyou.axonory.vault.Problem
 import com.ifyou.axonory.vault.Reason
 import com.ifyou.axonory.vault.Status
+import kotlin.concurrent.Volatile
 
 /** Committed notes for the scenarios: all of them, or only what has changed since the last time. */
 internal class Scanner(private val files: RowFiles, private val ledger: Ledger, private val readings: Readings) {
@@ -15,9 +16,14 @@ internal class Scanner(private val files: RowFiles, private val ledger: Ledger, 
     }
     private var shown: Shown? = null
 
+    /** Paths of the folders, remembered so that the lists need no other look at the registry. */
+    @Volatile var folders: List<String>? = null
+        private set
+    private fun registry() = ledger.current().also { index -> folders = index.entries.filter { it.kind == "dir" }.map { it.path } }
+
     /** Committed Markdown only. Never open or consume editor checkpoints during a scan. */
     fun scan(watch: ((Int, Int) -> Boolean)? = null, visit: (KnowledgeNote) -> Unit): VaultResult = attempt {
-        val index = ledger.current()
+        val index = registry()
         val read = readings.survey(index.entries.filter { it.kind == "md" }, watch = watch)
         shown = null
         if (files.visible) return@attempt scanFolder(index, read, visit)
@@ -73,7 +79,7 @@ internal class Scanner(private val files: RowFiles, private val ledger: Ledger, 
 
     /** The notes that the registry vouches for, from the copy on the device. Only the few that it lacks are read. */
     fun recall(visit: (KnowledgeNote) -> Unit): Boolean = runCatching {
-        val index = ledger.current()
+        val index = registry()
         val rows = index.entries.filter { it.kind == "md" }
         if (!readings.familiar(rows)) return false
         val read = readings.survey(rows, own = true)
@@ -127,7 +133,7 @@ internal class Scanner(private val files: RowFiles, private val ledger: Ledger, 
     /** The registry tells what has changed since then, so nothing else is looked at. */
     fun update(visit: (KnowledgeNote) -> Unit, gone: (String) -> Unit): VaultResult = attempt {
         val last = shown ?: throw Rejected(Status.CONFLICT)
-        val index = ledger.current()
+        val index = registry()
         val rows = index.entries.filter { it.kind == "md" }
         val changed = rows.filter { last.rows[it.id] != it }
         val left = last.rows.keys - rows.mapTo(HashSet()) { it.id }

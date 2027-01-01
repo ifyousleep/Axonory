@@ -112,6 +112,10 @@ interface NoteStore {
      * Null when the registry cannot be read. */
     @HiddenFromObjC fun attachments(): List<FileRef>?
 
+    /** Paths of all folders but the root, also of those without notes, as the last scan, recall or update has met them.
+     * Null when they cannot be told. */
+    @HiddenFromObjC fun folders(): List<String>? = emptyList()
+
     /** The thought as it was before the last change filed it. Only the properties that commands may change can differ.
      * The path is where the note is going to move next. A taken one is a conflict before anything is written. */
     @RunsCommands @HiddenFromObjC

@@ -104,7 +104,7 @@ class VaultBenchmark(private val rounds: Int = 5, private val heap: (() -> Long)
             time("root folder") { check(vault.list("").items.isNotEmpty()) }
             time("large folder") { check(vault.list("Архив").items.isNotEmpty()) }
 
-            val note = first.filed(null).last().notes.last()
+            val note = first.filed(null).last()
             val doc = time("open a note") { checkNotNull(vault.read(note.path).document) }
             time("write a draft") { check(doc.checkpoint(doc.body + "\nчерновик $round")) }
             time("save a note") { check(doc.save(doc.body + "\nправка $round").success) }

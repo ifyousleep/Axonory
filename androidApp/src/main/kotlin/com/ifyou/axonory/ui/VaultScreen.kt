@@ -87,6 +87,7 @@ import com.ifyou.axonory.window.Pick
 import com.ifyou.axonory.window.Place
 import com.ifyou.axonory.window.Route
 import com.ifyou.axonory.window.folders
+import com.ifyou.axonory.window.projectFolders
 import com.ifyou.axonory.window.trail
 
 internal fun buildBackStack(
@@ -105,6 +106,8 @@ internal fun buildBackStack(
     tools: List<ScreenKey.Tool> = emptyList(),
     /** The open folder below everything else, and those above it. */
     folders: List<ScreenKey.Files> = emptyList(),
+    /** The folders that are open among the notes of the project, the outer one first. */
+    projectFolders: List<String> = emptyList(),
 ): List<ScreenKey> = buildList {
     add(ScreenKey.Home)
     if (active == ScreenKey.Home) return@buildList
@@ -113,11 +116,14 @@ internal fun buildBackStack(
     if (origin != null) {
         addReturnLayer(origin, active)
         addOriginOverlayLayers(projectOpen, projectName, active, taskCard, openNote)
-    } else if (active !is ScreenKey.Project) {
+        if (active is ScreenKey.Project && active.folder != null) addProjectLayers(active.projectName, 0, projectFolders, active)
+    } else if (active is ScreenKey.Project) {
+        if (active.folder != null) addProjectLayers(active.projectName, active.searchSession, projectFolders, active)
+    } else {
         if (sourceFile != null) {
             add(sourceFile)
         } else if (projectOpen) {
-            add(ScreenKey.Project(projectName))
+            addProjectLayers(projectName, 0, projectFolders, active)
         }
         addAll(trail)
         if (taskCard != null && active !is ScreenKey.TaskCard) add(taskCard)
@@ -143,15 +149,18 @@ internal fun buildSearchResultStack(
     trail: List<ScreenKey> = emptyList(),
     reviewEntryId: String? = null,
     openNote: ScreenKey.NoteEditor? = null,
+    projectFolders: List<String> = emptyList(),
 ): List<ScreenKey> = buildList {
     addAll(originStack.filterNot { it is ScreenKey.Tool || it is ScreenKey.Search })
     add(searchKey)
     if (active == searchKey) return@buildList
-    if (active !is ScreenKey.Project) {
+    if (active is ScreenKey.Project) {
+        if (openedProject && active.folder != null) addProjectLayers(projectName, searchKey.sessionId, projectFolders, active)
+    } else {
         if (sourceFile != null) {
             add(sourceFile)
         } else if (openedProject) {
-            add(ScreenKey.Project(projectName, searchKey.sessionId))
+            addProjectLayers(projectName, searchKey.sessionId, projectFolders, active)
         }
         addAll(trail)
         if (taskCard != null && active !is ScreenKey.TaskCard) add(taskCard)
@@ -163,6 +172,14 @@ internal fun buildSearchResultStack(
         add(openNote)
     }
     add(active)
+}
+
+/** The page of the project and those of its open folders. */
+private fun MutableList<ScreenKey>.addProjectLayers(project: String?, search: Int, folders: List<String>, active: ScreenKey) {
+    for (folder in listOf(null) + folders) {
+        val key = ScreenKey.Project(project, search, folder)
+        if (key != active && key !in this) add(key)
+    }
 }
 
 private fun ScreenKey.canReturnToOrigin() = this != ScreenKey.Home && this !is ScreenKey.Files
@@ -193,8 +210,7 @@ private fun MutableList<ScreenKey>.addReturnLayer(returnFrom: Place, active: Scr
         returnFrom.route is Route.Folder -> Unit
 
         originProject != null -> {
-            val projectKey = ScreenKey.Project(originProject)
-            if (projectKey != active) add(projectKey)
+            addProjectLayers(originProject, 0, returnFrom.projectFolders, active)
             if (originCard != null && !returnFrom.opensText) {
                 val cardKey = ScreenKey.TaskCard(originProject, originCard)
                 if (cardKey != active) add(cardKey)
@@ -216,6 +232,7 @@ private fun FormKind.keyName() = when (this) {
     FormKind.Task -> "task"
     FormKind.Project -> "project"
     FormKind.Note -> "note"
+    FormKind.Folder -> "folder"
     is FormKind.Move -> "move"
 }
 
@@ -406,6 +423,7 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
             val noteOpen = doc != null
             val projectOpen = root?.project != null || root?.route == Route.Loose
             val projectName = root?.project
+            val projectFolders = remember(root) { root?.projectFolders.orEmpty() }
             val name = newVaultState.value
             val hub = router.effectiveHub(vault, place, hasStorage, working, searchBehind)
             val shownPages = router.effectivePages(vault, place, hasStorage, working, noteOpen, searchBehind)
@@ -418,17 +436,30 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
             val openNote = doc?.takeUnless { taskCard != null && place.source }?.let { ScreenKey.NoteEditor(it.id.path, opened) }
             val active: ScreenKey = when {
                 name != null -> ScreenKey.NewVault
+
                 editor.vaults.dialog != 0 -> ScreenKey.Backup
+
                 searchOpen -> searchKey
+
                 thought != null -> ScreenKey.Capture
+
                 form != null -> ScreenKey.Form(form.kind.keyName())
+
                 tools.isNotEmpty() -> tools.last()
+
                 place?.route == Route.Trash -> ScreenKey.Trash
+
                 openNote != null -> openNote
+
                 entry != null -> ScreenKey.Review(entry, keySession)
+
                 taskCard != null -> taskCard
-                place?.project != null || place?.route == Route.Loose -> ScreenKey.Project(place.project, keySession)
+
+                place?.project != null || place?.route == Route.Loose ->
+                    ScreenKey.Project(place.project, keySession, projectFolders.lastOrNull())
+
                 place?.route is Route.Folder && working -> folders.last()
+
                 else -> ScreenKey.Home
             }
             // Place.back returns directly to the file when its task card was opened from Files.
@@ -443,7 +474,7 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
             }
             val usesOriginBack = origin != null && sourceFile == null && place?.route !is Route.Folder
             val searchOrigin = if (searchBehind && !searchOpen) router.searchOrigin(searchSession) else emptyList()
-            val layers = listOf(taskCard, active, sourceFile, cards, openNote, tools, folders, searchOrigin)
+            val layers = listOf(taskCard, active, sourceFile, cards, openNote, tools, folders, searchOrigin, projectFolders)
             val rawBackStack = remember(
                 projectOpen,
                 projectName,
@@ -468,6 +499,7 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
                         cards,
                         reviewEntryId = entry,
                         openNote = openNote,
+                        projectFolders = projectFolders,
                     )
                 } else {
                     buildBackStack(
@@ -483,6 +515,7 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
                         usesOriginBack = usesOriginBack,
                         tools = tools,
                         folders = folders,
+                        projectFolders = projectFolders,
                     )
                 }
             }
@@ -557,7 +590,7 @@ internal fun VaultScreen(editor: Editor, appearance: AppearancePreferences? = nu
                         FilesScreen(editor, key.path)
                     }
                     entry<ScreenKey.Project>(metadata = TwoPaneScene.listPane(PaneList.PROJECT)) { key ->
-                        ProjectScreen(editor, lists, key.projectName)
+                        ProjectScreen(editor, lists, key.projectName, key.folder)
                     }
                     entry<ScreenKey.TaskCard>(metadata = TwoPaneScene.detailPane(PaneList.PROJECT)) { key ->
                         TaskCardScreen(editor, key, beside = projectPanesState.value)

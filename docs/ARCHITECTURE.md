@@ -21,7 +21,7 @@ androidApp, macosApp ──► :shared ──► :core:data ──────�
 | `:core:drive` | Experimental [Drive v3 transport](SYNC_DESIGN.md) in common Kotlin. No edge from apps or `:shared` | `:core:application`, kotlinx-serialization-json |
 | `:core:data` | `WorkingVault`, SBV registry, Markdown/YAML frontmatter parser and patcher, document dates, AXC1 draft recovery, import/export, sample vault generator | `:core:application`, `:core:domain` |
 | `:shared` | Aggregates core layers and features, exports `VaultCore.framework` for Swift, holds localized string mappings | core and feature modules |
-| `:core:contract` | Test-only contracts (`StoreContract`, `WriterContract`, `MemoryStore`, `VaultBenchmark`) | `:core:application`, `:shared` |
+| `:core:contract` | Test-only contracts (`StoreContract`, `WriterContract`, `FolderContract`, `MemoryStore`, `VaultBenchmark`) | `:core:application`, `:shared` |
 
 All Kotlin sources follow the standard directory structure `src/<sourceSet>/kotlin/com/ifyou/axonory/<package>/`.
 
@@ -30,7 +30,8 @@ All Kotlin sources follow the standard directory structure `src/<sourceSet>/kotl
 ### `NoteStore` and `Notes`
 
 - `NoteStore` operates on committed notes using typed content and properties (`create`, `change`, `move`, `relink`, `delete`, `restore`, `purge`, `scan`, `trash`). YAML formatting remains encapsulated in `:core:data`.
-- `Notes` serves folder listing, reading, raw source reading, creation, and renaming for the editor and file browser.
+- `Notes` serves folder listing, reading, raw source reading, creation, and renaming for the editor and file browser. `Notes.createFolder` makes one empty folder, and its missing parents only when asked to.
+- `ProjectFolders` (behind `Backlog.folderRows`, `filedIn` and `folderRoot`) tells which folders a project shows. Only the `project` property makes a note a part of a project, see [ADR 0005](adr/0005-knowledge-contracts.md#folders-of-a-project).
 - `Document` is an interface with separate implementations for managed working vaults (`WorkingDocument`) and demo files (`StoredDocument`).
 - Operations return typed outcomes (`BoardReply`, `SaveReply`, `RemovalOutcome`, `Reason`) rather than relying on message text to determine success.
 
@@ -50,6 +51,7 @@ Inside `:core:data`, `WorkingVault` coordinates focused internal components shar
 - `Trash` — soft-delete, restore, and permanent purge.
 - `Transfer` — vault initialization, import, and export.
 - `Backup` — checks a backup (`AXB1`) and restores it into new files that no vault is opened on. `StagingFiles` shows that they are empty. Both platforms use BackupStore and VaultSession.snapshot on the existing Writer, then FrozenBackup.pack on a background worker. Missing registered payloads trigger an explicit omission review; only accepted incomplete archives are packaged. Restore asks for separate consent, verifies the manifest and registry, preserves absent payloads, and publishes the registry last. Android Vaults and macOS VaultFiles reserve the destination through restoreChecked and publication. On macOS, Archive owns unlinked scratch files and FolderFiles keeps scoped access for the lifetime of the adapter.
+- `Folders` — makes empty folders. Every name is checked before the first one appears. In a visible vault the intent, the directory and the registry row follow the protocol of `Ledger`; in a private vault a folder is only a row.
 - `Readings` & `Scanner` & `Catalog` — cached metadata, incremental/full scans, folder listings.
 - `SearchCache` — incremental, recoverable device-local full-text inverted index backed by `SearchFiles`, with bounded body LRU cache and compaction. `SearchWords` keeps every word once and refers to it by number. `SearchPart` is the format of one of the 32 files (`search.cache`, `search.cache.1` … `search.cache.31`, format `SBS3`, length-prefixed with SHA-256 verification). `VaultFolder.derived` names everything that goes when a vault is forgotten.
 
@@ -122,6 +124,7 @@ The Gradle `checkBoundaries` task (Configuration-Cache-safe `CheckBoundariesTask
 ## Contract Tests
 
 - `StoreContract` runs identical scenarios across the in-memory store, SBV registry tests, and real Android/macOS file adapters.
+- `FolderContract` makes, refuses and interrupts new folders on the real Android and macOS adapters, in private vaults and in folders of the user. `androidApp/folders.sh` runs it on the document provider of an emulator.
 - `BackupContract` restores an invented vault on any adapter and compares all of it. `BackupWriter` writes backups for tests only.
 - `WriterContract` verifies both platform `Writer` queues paired with `WindowStore` across named edge cases and randomized sequences (typing, saving, external edits, conflicts, disk errors, restarts).
 

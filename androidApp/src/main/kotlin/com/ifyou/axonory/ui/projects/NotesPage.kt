@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -37,9 +38,9 @@ import com.ifyou.axonory.designsystem.end
 import com.ifyou.axonory.designsystem.springing
 import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.texts.NoteRow
-import com.ifyou.axonory.texts.folderTitle
 import com.ifyou.axonory.texts.looseRows
 import com.ifyou.axonory.texts.noteRows
+import com.ifyou.axonory.texts.projectRows
 import com.ifyou.axonory.ui.ReturnFocus
 import com.ifyou.axonory.ui.Returning
 import com.ifyou.axonory.ui.common.AppIcon
@@ -67,22 +68,28 @@ internal fun NotesPage(
 ) {
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
     val tag = chosen.takeIf { it in board.tags }
-    val groups = remember(board, tag) { board.filed(tag).map { it.folder to noteRows(it.notes) } }
+    val rows = remember(board, tag) { projectRows(board.filed(tag), board.folderRoot) }
+    val folders = remember(board) { board.folderRows(null) }
     val about = remember(board) { noteRows(board.projectNotes.filter { it.project == project }) }
     val described = tag == null && about.isNotEmpty()
-    val headed = groups.size > 1 || described
+    // A tag asks for notes wherever they lie, so the folders would only stand in the way.
+    val sorted = tag == null && (folders.isNotEmpty() || board.destination != null)
+    val create = if (board.destination == null) null else ({ actions.propose(FormKind.Folder, "") })
     val list = rememberLazyListState()
     TitleWatch(list, onTitleHidden)
     val focus = remember { FocusRequester() }
-    fun returned(row: NoteRow) = if (row.note.version.noteId == back.origin) Modifier.focusRequester(focus) else Modifier
-    ReturnFocus(back, list, focus, { it }) { id ->
+    fun returned(id: String) = if (id == back.origin) Modifier.focusRequester(focus) else Modifier
+    ReturnFocus(back, list, focus, { id -> if (folders.any { it.path == id }) folderKey(id) else id }) { id ->
         val order = buildList<String?> {
             repeat(2 + listOf(board.destination == null, board.tags.isNotEmpty(), described).count { it }) { add(null) }
             if (described) about.forEach { add(it.note.version.noteId) }
-            for ((_, rows) in groups) {
-                if (headed) add(null)
-                rows.forEach { add(it.note.version.noteId) }
+            if (sorted) {
+                add(null)
+                folders.forEach { add(it.path) }
+                if (create != null) add(null)
             }
+            if (described || sorted) add(null)
+            rows.forEach { add(it.note.version.noteId) }
         }
         order.indexOf(id).takeIf { it >= 0 }
     }
@@ -128,32 +135,20 @@ internal fun NotesPage(
                         about.size,
                         enabled,
                         actions.openNote,
-                        springing().then(returned(row)),
+                        springing().then(returned(row.note.version.noteId)),
                         R.drawable.projects,
                         draft = row.note.version.noteId in drafts,
                     )
                 }
             }
-            for ((folder, rows) in groups) {
-                if (headed) {
-                    item(key = "/folder/$folder", contentType = "heading") {
-                        val groupTitle = if (groups.size > 1) folderTitle(folder) else stringResource(R.string.projects_notes_heading)
-                        Heading("$groupTitle · ${rows.size}", springing())
-                    }
-                }
-                itemsIndexed(rows, key = { _, row -> row.note.version.noteId }, contentType = { _, _ -> "note" }) { index, row ->
-                    NoteLine(
-                        row,
-                        index,
-                        rows.size,
-                        enabled,
-                        actions.openNote,
-                        springing().then(returned(row)),
-                        draft = row.note.version.noteId in drafts,
-                    )
+            if (sorted) projectFolders(folders, enabled, create, { actions.openFolder(project, it) }) { returned(it) }
+            if ((described || sorted) && rows.isNotEmpty()) {
+                item(key = "/notes", contentType = "heading") {
+                    Heading("${stringResource(R.string.projects_notes_heading)} · ${rows.size}", springing())
                 }
             }
-            if (groups.isEmpty()) {
+            notes(rows, enabled, drafts, actions.openNote) { returned(it) }
+            if (rows.isEmpty()) {
                 item(key = "/empty", contentType = "empty") {
                     EmptyState(
                         R.drawable.file,
@@ -226,6 +221,18 @@ internal fun LoosePage(
         }
         end()
     }
+}
+
+/** Notes of a project, all of them or those of one folder. */
+internal fun LazyListScope.notes(
+    rows: List<NoteRow>,
+    enabled: Boolean,
+    drafts: Set<String>,
+    open: (String) -> Unit,
+    modifier: (id: String) -> Modifier,
+) = itemsIndexed(rows, key = { _, row -> row.note.version.noteId }, contentType = { _, _ -> "note" }) { index, row ->
+    val id = row.note.version.noteId
+    NoteLine(row, index, rows.size, enabled, open, springing().then(modifier(id)), draft = id in drafts)
 }
 
 @Composable

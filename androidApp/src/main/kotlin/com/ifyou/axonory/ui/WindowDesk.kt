@@ -84,6 +84,7 @@ internal class WindowDesk(private val writer: Writer) : Desk {
             Attempt.CHANGE -> s.unconfirmed
             Attempt.ASSIGN -> s.attemptAssign
             Attempt.CREATE -> s.attemptCreate
+            Attempt.CREATE_FOLDER -> s.attemptCreateFolder
             Attempt.RENAME -> s.attemptRename
             Attempt.CAPTURE -> s.entryNotConfirmed
             Attempt.ENTER -> entering

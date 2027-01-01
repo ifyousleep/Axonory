@@ -121,6 +121,12 @@ interface Notes {
     /** Paths of all folders but the root, ordered by their own names. Reads no notes, so it suits a tree.
      * Null when the registry cannot be read. */
     fun folders(): List<String>?
+
+    /** Makes one empty folder, with parents also those above it that are missing. Nothing is overwritten or taken over:
+     * a name that is in use, also by a file that the vault does not know, is a conflict. A missing parent is one, too,
+     * unless it may be made. All of this is checked before the first write, so such a refusal leaves nothing behind.
+     * When the storage fails on the way, the parents made so far stay as folders of the vault. */
+    fun createFolder(path: String, parents: Boolean = false): VaultResult
     fun read(path: String): VaultResult
 
     /** Edit the header together with the text. */

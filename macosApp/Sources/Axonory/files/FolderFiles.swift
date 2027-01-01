@@ -65,7 +65,9 @@ struct FolderLink: Codable, Equatable {
 
 /// Notes under their own names in a folder of the user, the registry and previous versions in .axonory beside them.
 /// Drafts are private to this Mac: they are written with every pause in typing and are not confirmed text.
-final class FolderFiles: NSObject, WorkingFiles, FolderSurvey, StampedFiles, SearchFiles, ListedFiles, BatchFiles, StagingFiles {
+final class FolderFiles: NSObject, WorkingFiles, FolderSurvey, StampedFiles, SearchFiles, ListedFiles, BatchFiles, StagingFiles,
+    StagedFolders
+{
     let identity: String
     let visible = true
     private let root: Int32
@@ -329,5 +331,18 @@ final class FolderFiles: NSObject, WorkingFiles, FolderSurvey, StampedFiles, Sea
             guard mkdirat(shelf.fd, name, 0o755) != 0 else { return .ok }
             return errno == EEXIST ? .conflict : .access
         }
+    }
+
+    func publish(stage: String, path: String) throws -> Status {
+        guard Paths.shared.parent(path: stage) == Paths.shared.parent(path: path) else { throw denied }
+        return try note("/" + path) { shelf, name, _ in
+            let old = (stage as NSString).lastPathComponent
+            guard renameatx_np(shelf.fd, old, shelf.fd, name, UInt32(RENAME_EXCL)) != 0 else { return .ok }
+            return errno == EEXIST ? .conflict : .access
+        }
+    }
+
+    func rmdir(path: String) throws -> Status {
+        try note("/" + path) { shelf, name, _ in unlinkat(shelf.fd, name, AT_REMOVEDIR) == 0 ? .ok : .access }
     }
 }

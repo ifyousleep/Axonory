@@ -1,6 +1,9 @@
 package com.ifyou.axonory.texts
 
 import com.ifyou.axonory.editor.SaveFailure
+import com.ifyou.axonory.forms.Filling
+import com.ifyou.axonory.forms.FolderFlaw
+import com.ifyou.axonory.forms.Form
 import com.ifyou.axonory.forms.PathFlaw
 import com.ifyou.axonory.knowledge.FileNames
 import com.ifyou.axonory.knowledge.KnowledgeNote
@@ -72,7 +75,7 @@ fun fileRows(items: List<Item>): List<FileRow> {
 /** A note among notes of the same project, or among those without one. */
 class NoteRow(val note: KnowledgeNote, val title: String, val detail: String?)
 
-/** The group tells the folder, so the detail is only a name of a file that the title does not tell. */
+/** The page tells the folder, so the detail is only a name of a file that the title does not tell. */
 fun noteRows(notes: List<KnowledgeNote>): List<NoteRow> {
     val twins = notes.groupingBy { it.displayTitle }.eachCount()
     return notes.map { note ->
@@ -85,6 +88,20 @@ fun noteRows(notes: List<KnowledgeNote>): List<NoteRow> {
 fun looseRows(notes: List<KnowledgeNote>) = noteRows(notes).map { row ->
     val place = if (row.detail == null) folderTitle(row.note.version.address.folder) else row.note.path
     NoteRow(row.note, row.title, if (row.note.oddProject) "$place · ${AxonoryTexts.current.unrecognizedProject}" else place)
+}
+
+/** The notes of a project in one list. The detail tells the folder as the project sees it: nothing for its own one. */
+fun projectRows(notes: List<KnowledgeNote>, root: String?): List<NoteRow> {
+    val home = root ?: notes.map { it.version.address.folder }.distinct().singleOrNull()
+    return noteRows(notes).map { row ->
+        val folder = row.note.version.address.folder
+        val place = when {
+            folder == home -> null
+            !home.isNullOrEmpty() && folder.startsWith("$home/") -> folderTitle(folder.substring(home.length + 1))
+            else -> folderTitle(folder)
+        }
+        NoteRow(row.note, row.title, listOfNotNull(place, row.detail).joinToString(" · ").ifEmpty { null })
+    }
 }
 
 fun folderTitle(folder: String) = if (folder.isEmpty()) AxonoryTexts.current.root else folder.replace("/", " / ")
@@ -247,6 +264,15 @@ val Backlog.destinationHint: String? get() {
 val TitleFlaw.text get() = AxonoryTexts.current.titleFlaw(this)
 
 val PathFlaw.text get() = AxonoryTexts.current.pathFlaw(this)
+
+val FolderFlaw.text get() = AxonoryTexts.current.folderFlaw(this)
+
+/** What else happens to a new folder that the user may not expect. */
+fun folderHints(form: Form, filling: Filling): List<String> = listOfNotNull(
+    filling.parents.takeIf { it.isNotEmpty() }?.let { AxonoryTexts.current.folderParents(it) },
+    form.project?.takeIf { filling.apart }?.let { AxonoryTexts.current.folderApart(it) },
+)
+fun folderCreatedText(path: String) = AxonoryTexts.current.folderCreated(path)
 
 fun searchPartialHint(indexed: Int, total: Int) = AxonoryTexts.current.searchPartialHint(indexed, total)
 fun searchStale(path: String) = AxonoryTexts.current.searchStale(path)

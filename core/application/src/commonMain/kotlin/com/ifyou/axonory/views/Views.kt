@@ -60,9 +60,6 @@ class InboxRow(note: KnowledgeNote) {
     val keepsPriority = note.priority != null
 }
 
-/** Notes of a project that lie in one folder, by what they call themselves. */
-class NoteGroup(val folder: String, val notes: List<KnowledgeNote>)
-
 /** Tasks that are still to be done, and notes. */
 class Extent(val open: Int, val notes: Int)
 
@@ -190,8 +187,19 @@ internal class Overview private constructor(
     }
 }
 
-class Backlog internal constructor(private val all: Overview, selected: String?, val unread: List<Problem>) {
-    constructor(index: KnowledgeIndex, selected: String?, unread: List<Problem> = emptyList()) : this(Overview(index), selected, unread)
+class Backlog internal constructor(
+    private val all: Overview,
+    selected: String?,
+    val unread: List<Problem>,
+    /** Paths of all folders of the vault but the root. */
+    val folders: List<String>,
+) {
+    constructor(
+        index: KnowledgeIndex,
+        selected: String?,
+        unread: List<Problem> = emptyList(),
+        folders: List<String> = emptyList(),
+    ) : this(Overview(index), selected, unread, folders)
 
     private val index get() = all.index
 
@@ -273,9 +281,24 @@ class Backlog internal constructor(private val all: Overview, selected: String?,
     val filedCount = filed.size
     val tags = filed.flatMap { it.tags }.distinct().sorted()
 
-    /** Notes of the selected project by folder, the root comes last. With a tag only the notes that have it. */
-    fun filed(tag: String?) = filed.filter { tag == null || tag in it.tags }.groupBy { it.version.address.folder }
-        .map { NoteGroup(it.key, it.value) }.sortedWith(compareBy({ it.folder.isEmpty() }, { it.folder.lowercase() }, { it.folder }))
+    /** All notes of the selected project in every folder, by what they call themselves. With a tag only the notes that have it. */
+    fun filed(tag: String?) = filed.filter { tag == null || tag in it.tags }
+
+    /** The notes of the selected project that lie in this very folder. */
+    fun filedIn(folder: String) = filed.filter { it.version.address.folder == folder }
+    private val projectFolders by lazy {
+        ProjectFolders(folders, projectNotes, destination?.let { index.get(it.noteId) }, filed)
+    }
+
+    /** Where a new folder of the selected project is proposed. Null while the project takes no notes. It may not exist yet. */
+    val folderRoot get() = projectFolders.root
+
+    /** The folders of the selected project, or those of them that lie in this one. */
+    fun folderRows(folder: String?) = projectFolders.rows(folder)
+    fun hasFolder(path: String) = projectFolders.has(path)
+
+    /** Whether the selected project would show a new folder with this path while it is empty. */
+    fun reaches(path: String) = projectFolders.reaches(path)
     fun extent(project: String) = Extent(all.openCount[project] ?: 0, all.plain[project]?.size ?: 0)
 }
 
@@ -357,7 +380,7 @@ class BoardController(private val store: NoteStore) {
 
             else -> Overview(index)
         }.also { overview = it }
-        return Backlog(all, project, workspace.skipped)
+        return Backlog(all, project, workspace.skipped, workspace.folders())
     }
 
     private val pathfinder = Pathfinder { store.attachments().orEmpty() }
@@ -471,11 +494,15 @@ class BoardController(private val store: NoteStore) {
     fun check(project: String?, watch: (done: Int, total: Int) -> Boolean): BoardResult? {
         val before = if (workspace.unread()) null else workspace.index
         val skipped = workspace.skipped
+        val folders = workspace.folders()
         val status = workspace.rebuild(watch)
         val index = workspace.index
         return when {
             workspace.stopped -> BoardResult(null, BoardReply.PENDING, status)
-            status == Status.OK && before != null && checkNotNull(index).same(before) && workspace.skipped == skipped -> null
+
+            status == Status.OK && before != null && checkNotNull(index).same(before) && workspace.skipped == skipped &&
+                workspace.folders() == folders -> null
+
             else -> read(project, status)
         }
     }

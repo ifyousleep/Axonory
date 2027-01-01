@@ -214,6 +214,7 @@ class SearchStoreTest {
                 items = if (folder.isEmpty()) demoFiles.keys.map { com.ifyou.axonory.vault.Item(it, false) } else emptyList(),
             )
             override fun folders(): List<String> = emptyList()
+            override fun createFolder(path: String, parents: Boolean) = error(path)
             override fun read(path: String): com.ifyou.axonory.notes.VaultResult {
                 val text = demoFiles[path] ?: return com.ifyou.axonory.notes.VaultResult(Status.FAILED)
                 val id = checkNotNull(com.ifyou.axonory.vault.Paths.document(identity, path))

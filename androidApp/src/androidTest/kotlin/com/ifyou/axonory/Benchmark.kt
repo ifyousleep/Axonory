@@ -4,22 +4,28 @@ import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Debug
 import android.os.Environment
 import android.provider.DocumentsContract
 import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
-import androidx.core.net.toUri
+import com.ifyou.axonory.android.storage.PrivateFiles
+import com.ifyou.axonory.contract.FolderContract
 import com.ifyou.axonory.contract.LargeVault
 import com.ifyou.axonory.contract.VaultBenchmark
+import com.ifyou.axonory.files.FolderFiles
+import com.ifyou.axonory.files.FolderStore
 import com.ifyou.axonory.files.Folders
+import com.ifyou.axonory.files.Saf
 import java.io.File
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.UUID
 
-/** Measures the core behind the document provider, see bench.sh. Needs no test library.
+/** Measures the core behind the document provider, see bench.sh, or checks on it what a new folder means, see folders.sh.
+ * Needs no test library.
  * The folder is made here, chosen in the system picker and removed by the script. */
 class Benchmark : Instrumentation() {
     private lateinit var options: Bundle
@@ -31,7 +37,7 @@ class Benchmark : Instrumentation() {
 
     override fun onStart() {
         val result = Bundle()
-        val done = runCatching { measure() }
+        val done = runCatching { if (options.getString("check") == "folders") checkFolders() else measure() }
         result.putString("stream", done.getOrElse { Log.getStackTraceString(it) } + "\n")
         finish(if (done.isSuccess) Activity.RESULT_OK else Activity.RESULT_CANCELED, result)
     }
@@ -40,24 +46,16 @@ class Benchmark : Instrumentation() {
         val size = options.getString("notes", "1000").toInt()
         val rounds = options.getString("rounds", "3").toInt()
         val words = options.getString("words", "0").toInt()
-        val name = "AxonoryBench-${System.currentTimeMillis()}" // the system remembers owners of removed files by path
-        val remoteHome = "/sdcard/${Environment.DIRECTORY_DOCUMENTS}/$name"
+        val name = newName()
+        val remoteHome = remote(name)
         val drafts = targetContext.cacheDir.canonicalFile.resolve("bench")
         // The shell copies from here, and it cannot look into the private files of the app. It takes no quotes either.
         val staging = checkNotNull(targetContext.externalCacheDir).resolve("bench-seed")
         drafts.deleteRecursively()
         staging.deleteRecursively()
         check(drafts.mkdirs() && staging.mkdirs())
-        shell("mkdir -p $remoteHome")
         val resolver = targetContext.contentResolver
-        val tree = "content://com.android.externalstorage.documents/tree/primary%3ADocuments%2F$name".toUri()
-        askFor(tree)
-        for (attempt in 1..100) {
-            if (runCatching { Folders.keep(resolver, tree) }.isSuccess) break
-            check(attempt < 100) { "no access to $tree" }
-            press()
-            Thread.sleep(200)
-        }
+        val tree = granted(name)
         try {
             val folders = Folders.at(resolver, tree, drafts, ResourceAppStrings(targetContext))
             val root = staging.resolve("Большое")
@@ -65,7 +63,7 @@ class Benchmark : Instrumentation() {
             // Copy through shell so Scoped Storage restrictions on targetSdk 37 are respected.
             shell("cp -r ${root.absolutePath} $remoteHome/")
             Thread.sleep(3500) // files that have just been written are always read again
-            val report = VaultBenchmark(rounds, ::heap) { folders.open("primary:Documents/$name/Большое").vault }.run()
+            val report = VaultBenchmark(rounds, ::heap) { folders.open("primary:${place(name)}/Большое").vault }.run()
             val memory = Debug.MemoryInfo().also(Debug::getMemoryInfo)
             val peak = File("/proc/self/status").readLines().firstOrNull { it.startsWith("VmHWM") } ?: "unknown"
             return "notes: $size, own words: $words, rounds: $rounds. Median and p95, ms\n$report\n" +
@@ -75,6 +73,60 @@ class Benchmark : Instrumentation() {
             Folders.release(resolver, tree)
             drafts.deleteRecursively()
             staging.deleteRecursively()
+        }
+    }
+
+    private fun newName() = "AxonoryBench-${System.currentTimeMillis()}" // the system remembers owners of removed files by path
+
+    /** The picker of Android 9 and older gives Documents another address, which the app does not take. */
+    private fun place(name: String) = if (Build.VERSION.SDK_INT <
+        Build.VERSION_CODES.Q
+    ) {
+        name
+    } else {
+        "${Environment.DIRECTORY_DOCUMENTS}/$name"
+    }
+    private fun remote(name: String) = "/sdcard/${place(name)}"
+
+    /** Makes the folder and lets the user of the picker give access to it. */
+    private fun granted(name: String): Uri {
+        shell("mkdir -p ${remote(name)}")
+        val tree = DocumentsContract.buildTreeDocumentUri("com.android.externalstorage.documents", "primary:${place(name)}")
+        askFor(tree)
+        for (attempt in 1..100) {
+            if (runCatching { Folders.keep(targetContext.contentResolver, tree) }.isSuccess) break
+            check(attempt < 100) { "no access to $tree" }
+            press()
+            Thread.sleep(200)
+        }
+        return tree
+    }
+
+    /** The contract of the unit tests, on the real provider. The stranger is the shell. */
+    private fun checkFolders(): String {
+        val name = newName()
+        val drafts = targetContext.cacheDir.canonicalFile.resolve("folders")
+        drafts.deleteRecursively()
+        check(drafts.mkdirs())
+        val resolver = targetContext.contentResolver
+        val tree = granted(name)
+        try {
+            shell("mkdir ${remote(name)}/.axonory")
+            val id = UUID.randomUUID().toString()
+            FolderContract.verify({
+                FolderFiles(
+                    FolderStore(Saf(resolver, tree), "primary:${place(name)}", ::sha),
+                    PrivateFiles(
+                        drafts.resolve(id).also {
+                            it.mkdirs()
+                        },
+                    ),
+                )
+            }) { shell("mkdir ${remote(name)}/$it") }
+            return "Folder contract OK on Android ${Build.VERSION.SDK_INT}"
+        } finally {
+            Folders.release(resolver, tree)
+            drafts.deleteRecursively()
         }
     }
 
@@ -123,5 +175,6 @@ class Benchmark : Instrumentation() {
             ?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
     }
 
-    private fun sha(text: String) = MessageDigest.getInstance("SHA-256").digest(text.encodeToByteArray()).toHexString()
+    private fun sha(text: String) = sha(text.encodeToByteArray())
+    private fun sha(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).toHexString()
 }

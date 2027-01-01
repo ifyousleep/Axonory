@@ -229,9 +229,10 @@ class ScenarioTest {
 
         val board = Backlog(ws.index!!, "Дом")
         assertEquals(listOf("Архив", "Дом"), board.projects)
-        fun Backlog.filing(tag: String?) = filed(tag).map { group -> group.folder to group.notes.map { it.version.noteId } }
-        assertEquals(listOf("Кухня" to listOf("b", "a"), "" to listOf(saved.noteId)), board.filing(null))
-        assertEquals(listOf("Кухня" to listOf("a")), board.filing("печь"))
+        assertEquals(setOf("a", "b", saved.noteId), board.filed(null).map { it.version.noteId }.toSet())
+        assertEquals(board.filed(null).map { it.heading!!.lowercase() }.sorted(), board.filed(null).map { it.heading!!.lowercase() })
+        assertEquals(listOf("a"), board.filed("печь").map { it.version.noteId })
+        assertEquals(listOf("b", "a"), board.filedIn("Кухня").map { it.version.noteId })
         assertEquals(listOf("еда", "печь"), board.tags)
         assertEquals(1 to 3, board.extent("Дом").let { it.open to it.notes })
         assertEquals(0 to 1, board.extent("Архив").let { it.open to it.notes })
@@ -240,7 +241,7 @@ class ScenarioTest {
         assertEquals(Obstacle.NO_DESCRIPTION, Backlog(ws.index!!, "Архив").obstacle)
         val shown = board.projects.flatMap { name ->
             Backlog(ws.index!!, name).let { b ->
-                b.filed(null).flatMap { it.notes }.map { it.version.noteId } + (b.openTasks + b.doneTasks).map { it.change.expected.noteId }
+                b.filed(null).map { it.version.noteId } + (b.openTasks + b.doneTasks).map { it.change.expected.noteId }
             }
         } +
             board.loose.map { it.version.noteId } + board.inbox.map { it.expected.noteId } + board.projectNotes.map { it.version.noteId }

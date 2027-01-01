@@ -21,6 +21,7 @@ import com.ifyou.axonory.presentation.markdown
 import com.ifyou.axonory.sample.Sample
 import com.ifyou.axonory.storage.WorkingVault
 import com.ifyou.axonory.trash.TrashIntent
+import com.ifyou.axonory.ui.common.Tone
 import com.ifyou.axonory.ui.notes.NoteStatus
 import com.ifyou.axonory.ui.notes.Phase
 import com.ifyou.axonory.vault.Status
@@ -852,7 +853,7 @@ class EditorTest {
         did { notes.save() }
         return requireNotNull(editor.notes.document?.version).also { did { navigator.back() } }
     }
-    private fun filed() = editor.session.board!!.filed(null).flatMap { it.notes }.map { it.path }
+    private fun filed() = editor.session.board!!.filed(null).map { it.path }
 
     @Test fun noteOfAProjectOpensForWritingAndReturnsToItsList() {
         project("Река")
@@ -883,6 +884,48 @@ class EditorTest {
         did { navigator.back() }
         assertNull(editor.session.project)
         assertEquals(Area.PROJECTS, editor.session.area)
+    }
+
+    @Test fun foldersOfAProjectTakeNewNotesAndSurviveARestart() {
+        project("Река")
+        did { navigator.prefer("Река", notes = true) }
+        fun folders() = editor.session.board!!.folderRows(null).map { it.path to it.notes }
+        for (name in listOf("Дизайн", "Архитектура")) {
+            did { forms.propose(FormKind.Folder) }
+            // The description lies in the root, so the project gets a folder of its own there. The form tells it beforehand.
+            assertEquals("Река", editor.forms.form!!.folder)
+            fill { it.copy(title = name) }
+            assertEquals(if (name == "Дизайн") listOf("Река") else emptyList(), editor.forms.filling(editor.forms.form!!).parents)
+            did { forms.submit() }
+            assertNull(editor.forms.form)
+            assertEquals("Folder created: Река/$name", editor.message)
+            assertEquals(Tone.GOOD, editor.tone)
+        }
+        assertEquals(listOf("Река/Архитектура" to 0, "Река/Дизайн" to 0), folders())
+
+        did { navigator.openFolder("Река", "Река/Дизайн") }
+        did { forms.propose(FormKind.Note, title = "Цвета") }
+        did { forms.submit() }
+        assertEquals("Река/Дизайн/Цвета.md", editor.notes.document?.id?.path)
+        restart()
+        assertEquals("Река/Дизайн/Цвета.md", editor.notes.document?.id?.path)
+        did { navigator.back() }
+        assertEquals("Река/Дизайн", editor.session.place?.inside)
+        did { navigator.back() }
+        assertEquals(Route.Notes("Река"), editor.session.place?.route)
+        assertEquals("Река/Дизайн", editor.returning.origin)
+        assertEquals(listOf("Река/Архитектура" to 0, "Река/Дизайн" to 1), folders())
+        assertEquals(listOf("Река/Дизайн/Цвета.md"), filed())
+
+        // The same folder is an ordinary one among the files.
+        did { navigator.browse("Река") }
+        assertEquals(listOf("Архитектура", "Дизайн"), names())
+        did { forms.propose(FormKind.Folder, title = "дизайн") }
+        assertFalse(editor.forms.filling(editor.forms.form!!).ready)
+        fill { it.copy(title = "Идеи") }
+        did { forms.submit() }
+        assertEquals(listOf("Архитектура", "Дизайн", "Идеи"), names())
+        assertEquals("Идеи", editor.returning.revealed)
     }
 
     @Test fun looseNoteGetsAProjectAndKeepsItsPlace() {

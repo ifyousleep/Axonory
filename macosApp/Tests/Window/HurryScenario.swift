@@ -262,7 +262,7 @@ import VaultCore
     /// A real text view of the window takes the letters, as from the keyboard.
     func key(_ text: String) { for sign in text { field().insertText(String(sign), replacementRange: anywhere) } }
     func paper(_ title: String) -> KnowledgeNote {
-        let known = editor.session.lists.notes(nil).flatMap(\.rows).map(\.note)
+        let known = editor.session.lists.notes(nil).map(\.note)
         let found = known.first { $0.path.hasSuffix(title + ".md") }
         precondition(found != nil, "\(known.map(\.path))")
         return found!
@@ -696,10 +696,10 @@ import VaultCore
             expect(editor.session.place?.route == .notes(Exact("Roof")), "The project changed")
             expect(editor.session.place?.pick == .card(id) && editor.writer.doc?.version?.noteId == id, "Another note is open")
             let list = stage.firstResponder as? NSTableView
-            // The description and one section heading precede this project's notes.
-            let rows = editor.session.lists.notes(nil).flatMap(\.rows)
+            // The description and the headings of the folders and the notes precede this project's notes.
+            let rows = editor.session.lists.notes(nil)
             let index = rows.firstIndex { $0.note.version.noteId == id }
-            expect(list?.numberOfRows == rows.count + 2 && list?.selectedRow == index.map { $0 + 2 }, "Wrong list focus or selection")
+            expect(list?.numberOfRows == rows.count + 3 && list?.selectedRow == index.map { $0 + 3 }, "Wrong list focus or selection")
             return list
         }
 

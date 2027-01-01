@@ -231,6 +231,11 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
     }
 
     private fun origin(here: Place?, next: Place, open: Document?): String? {
+        if (next.route is Route.Notes) {
+            // From a folder to the list that has its row.
+            val left = (here?.route as? Route.Notes)?.takeIf { it.name == next.route.name && it != next.route }?.folder
+            return open?.version?.noteId ?: left?.path
+        }
         if (next.route !is Route.Folder) return open?.version?.noteId
         val folder = (here?.route as? Route.Folder)?.path
         return open?.id?.name ?: folder?.takeIf { it.isNotEmpty() && Paths.parent(it) == next.route.path }?.substringAfterLast('/')
@@ -257,21 +262,17 @@ internal class WindowSteps(val desk: Desk) : Steps<WindowIntent, WindowState, Se
     private fun open(path: String) {
         if (path == desk.document?.id?.path) return
         val place = state.place
-        val id = if (place?.project != null || place?.route == Route.Loose) {
-            state.board?.let { board ->
-                board.rows(if (place.opensText) place.route else Route.Notes(checkNotNull(place.project)), null).find {
-                    board.note(it)?.path ==
-                        path
-                }
-            }
-        } else {
-            null
-        }
+        val project = place?.project
+        val all = if (project != null) Route.Notes(project) else Route.Loose.takeIf { place?.route == it }
+        val id = all?.let { state.board?.rows(it, null) }?.find { state.board?.note(it)?.path == path }
         go(
             when {
-                id == null || place == null -> Place(Route.Folder(Paths.parent(path)), Pick.Note(path))
-                place.opensText -> Place(place.route, Pick.Card(id))
-                else -> Place(Route.Notes(checkNotNull(place.project)), Pick.Card(id))
+                id == null -> Place(Route.Folder(Paths.parent(path)), Pick.Note(path))
+
+                // The open folder stays when it has the note.
+                place?.route is Route.Notes && place.inside == Paths.parent(path) -> Place(place.route, Pick.Card(id))
+
+                else -> Place(all, Pick.Card(id))
             },
         )
     }

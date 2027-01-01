@@ -355,7 +355,8 @@ class BackupTest {
         for ((target, how) in listOf(Files(visible, files.identity) to RestoreAs.ORIGINAL, Files(visible) to RestoreAs.FORK)) {
             assertNull(backup.restore(target, how))
             assertEquals(files.kept(), target.kept())
-            assertEquals(if (visible) setOf("Лес") else emptySet(), target.folders)
+            assertEquals(if (visible) setOf("Лес", "Лес/Дизайн") else emptySet(), target.folders)
+            assertEquals(setOf("Лес", "Лес/Дизайн"), vaultOn(target).folders()!!.toSet())
             assertEquals("черновик", vaultOn(target).read("Лес/c.md").document!!.initial)
         }
         assertEquals(files.contents(), backup.contents.run { listOf(notes, drafts, trashed, attachments) })
@@ -798,7 +799,8 @@ private class Files(override val visible: Boolean, override val identity: String
     WorkingFiles,
     FolderSurvey,
     StampedFiles,
-    StagingFiles {
+    StagingFiles,
+    StagedFolders {
     val texts = mutableMapOf<String, String>()
     val folders = mutableSetOf<String>()
     var before: () -> Status = { Status.OK }
@@ -814,6 +816,15 @@ private class Files(override val visible: Boolean, override val identity: String
         if (path in folders) return Status.CONFLICT
         return before().also { if (it == Status.OK) folders += path }
     }
+    override fun publish(stage: String, path: String) = mkdir(path).also {
+        if (it == Status.OK) {
+            folders -= stage
+            val inside = folders.filter { folder -> folder.startsWith("$stage/") }.toSet()
+            folders -= inside
+            folders += inside.map { folder -> path + folder.removePrefix(stage) }
+        }
+    }
+    override fun rmdir(path: String) = if (folders.remove(path)) Status.OK else Status.ACCESS
     override fun put(name: String, expected: String?, value: String?): Status {
         if (texts[name] != expected) return Status.CONFLICT
         val status = before()
@@ -849,6 +860,7 @@ private fun used(visible: Boolean): Files {
         override fun load(path: String, binary: Boolean) = if (binary) "AP8Q" else "\uFEFF---\r\nx: [1] # ?\r\n---\r\n$path\r\n"
     }
     assertEquals(Status.OK, vault.initialize(import).status)
+    assertEquals(Status.OK, vault.createFolder("Лес/Дизайн").status)
     repeat(3) { step -> vault.read("a.md").document!!.let { assertTrue(it.save(it.body + step).success) } }
     assertTrue(vault.read("Лес/c.md").document!!.checkpoint("черновик"))
     val gone = vault.seed("gone.md", "erased").document!!.version!!

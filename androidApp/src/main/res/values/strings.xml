@@ -216,6 +216,8 @@
     <string name="projects_tag_all">All</string>
     <string name="projects_description_heading">Description</string>
     <string name="projects_notes_heading">Notes</string>
+    <string name="projects_folders_heading">Folders</string>
+    <string name="projects_folder_empty">No notes of this project in this folder yet.</string>
     <string name="projects_no_notes">No notes here yet.</string>
     <string name="projects_no_notes_add"> Create one using “Note”.</string>
     <string name="projects_loose_empty">All notes belong to a project.</string>
@@ -345,6 +347,7 @@
     <string name="attempt_read_lists">Could not read lists. Retry.</string>
     <string name="attempt_assign">Project change not confirmed. Check the file before retrying.</string>
     <string name="attempt_create">Creation not confirmed. Check the file list before retrying.</string>
+    <string name="attempt_create_folder">Folder creation not confirmed. Check the folder list before retrying.</string>
     <string name="attempt_rename">Rename not confirmed. Check the file list before retrying.</string>
 
     <string name="form_not_created">Creation not confirmed. Check the name, folder, and file list before retrying.</string>
@@ -485,4 +488,8 @@
     <string name="app_settings_try_heading">Try it out</string>
     <string name="files_new">New file</string>
     <string name="files_create">Create file</string>
+    <string name="folder_new">New folder</string>
+    <string name="folder_create">Create folder</string>
+    <string name="folder_parent_label">Location</string>
+    <string name="folder_full_path">Full path: %1$s</string>
 </resources>

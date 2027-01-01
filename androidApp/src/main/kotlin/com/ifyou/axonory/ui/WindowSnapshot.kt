@@ -3,6 +3,7 @@ package com.ifyou.axonory.ui
 import android.os.Bundle
 import com.ifyou.axonory.window.Pick
 import com.ifyou.axonory.window.Place
+import com.ifyou.axonory.window.ProjectFolder
 import com.ifyou.axonory.window.Route
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -34,7 +35,7 @@ private sealed interface RouteDto {
 
     @Serializable
     @SerialName("notes")
-    data class Notes(val name: String) : RouteDto
+    data class Notes(val name: String, val folder: String? = null, val top: String? = null) : RouteDto
 
     @Serializable
     @SerialName("loose")
@@ -120,7 +121,7 @@ private fun Place.toDto(): PlaceDto = PlaceDto(
         Route.Trash -> RouteDto.Trash
         Route.Projects -> RouteDto.Projects
         is Route.Project -> RouteDto.Project(r.name)
-        is Route.Notes -> RouteDto.Notes(r.name)
+        is Route.Notes -> RouteDto.Notes(r.name, r.folder?.path, r.folder?.top)
         Route.Loose -> RouteDto.Loose
         is Route.Folder -> RouteDto.Folder(r.path)
     },
@@ -141,7 +142,7 @@ private fun PlaceDto.toPlace(): Place {
         RouteDto.Trash -> Route.Trash
         RouteDto.Projects -> Route.Projects
         is RouteDto.Project -> Route.Project(r.name)
-        is RouteDto.Notes -> Route.Notes(r.name)
+        is RouteDto.Notes -> Route.Notes(r.name, r.folder?.let { ProjectFolder(it, r.top ?: it) })
         RouteDto.Loose -> Route.Loose
         is RouteDto.Folder -> Route.Folder(r.path)
     }

@@ -27,6 +27,7 @@ class WorkingVault internal constructor(files: WorkingFiles, now: () -> Instant)
     internal val revisions = Revisions(own, ledger, readings, now)
     private val trash = Trash(own, ledger, readings, revisions)
     private val catalog = Catalog(own, ledger, readings)
+    private val folders = Folders(own, ledger)
     private val transfer = Transfer(own, ledger)
     private val discovery = (files as? FolderSurvey)?.takeIf { files.visible }?.let { Discovery(own, ledger, it) }
 
@@ -51,6 +52,7 @@ class WorkingVault internal constructor(files: WorkingFiles, now: () -> Instant)
     override fun list(folder: String): VaultResult = catalog.list(folder)
     override fun listAll(folders: List<String>): Map<String, VaultResult> = catalog.listAll(folders)
     override fun folders(): List<String>? = catalog.folders()
+    override fun createFolder(path: String, parents: Boolean): VaultResult = folders.create(path, parents)
 
     /** Null when the registry cannot be read. */
     fun contents(): Contents? = catalog.contents()

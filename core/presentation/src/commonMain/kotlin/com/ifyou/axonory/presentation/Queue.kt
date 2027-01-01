@@ -16,6 +16,7 @@ enum class Attempt {
     CHANGE,
     ASSIGN,
     CREATE,
+    CREATE_FOLDER,
     RENAME,
     CAPTURE,
     ENTER,

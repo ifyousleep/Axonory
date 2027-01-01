@@ -6,6 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.text.input.TextFieldValue
 import com.ifyou.axonory.forms.Filling
 import com.ifyou.axonory.forms.Form
+import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.Lasting
@@ -16,7 +17,7 @@ import com.ifyou.axonory.ui.projects.receivers
 internal fun FormScreen(editor: Editor) {
     val forms = editor.forms
     val visualBusy = LocalVisualBusy.current
-    Lasting(forms.form?.let { FormState(it, forms.path, forms.filling(it), forms.refused) }) { state, live ->
+    Lasting(forms.form?.let { FormState(it, forms.path, forms.filling(it), forms.refused, forms.parents) }) { state, live ->
         val form = state.form
         val actions = remember(editor, form.id) {
             FormActions(
@@ -28,7 +29,9 @@ internal fun FormScreen(editor: Editor) {
         }
         val busy = visualBusy || !live
         val writable = live && !editor.busy
-        if (form.plain) {
+        if (form.kind == FormKind.Folder) {
+            NewFolderPage(state, busy, actions, writable = writable)
+        } else if (form.plain) {
             PathPage(state, !busy, { forms.type(form, it) }, actions, writable = writable)
         } else {
             val board = editor.session.board
@@ -39,7 +42,14 @@ internal fun FormScreen(editor: Editor) {
 
 /** A form as it stands: what is filled in, what is wrong with it and why it was refused. */
 @Immutable
-internal class FormState(val form: Form, val path: TextFieldValue, val filling: Filling, val refused: String?)
+internal class FormState(
+    val form: Form,
+    val path: TextFieldValue,
+    val filling: Filling,
+    val refused: String?,
+    /** Where a new folder may go. */
+    val parents: List<String> = emptyList(),
+)
 
 /** What a form asks for. */
 @Immutable

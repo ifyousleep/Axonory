@@ -16,6 +16,7 @@ import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.end
 import com.ifyou.axonory.files.Demo
+import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.texts.fileRows
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.Lasting
@@ -50,6 +51,7 @@ internal fun folderActions(editor: Editor) = FolderActions(
     editor.navigator::open,
     editor.vaults::openExample,
     create = { if (!editor.busy) editor.forms.createNote() },
+    createFolder = { if (!editor.busy) editor.forms.propose(FormKind.Folder) },
 )
 
 /** A folder of the user's vault. The gesture back shows the one above before the window is there, so its rows come with the place. */
@@ -76,6 +78,7 @@ internal fun FilesScreen(editor: Editor, path: String) {
                 open = { if (active) actions.open(it) },
                 sample = { if (active) actions.sample() },
                 create = { if (active) actions.create() },
+                createFolder = { if (active) actions.createFolder() },
             )
         }
         FilesPage(
@@ -117,6 +120,9 @@ internal fun FilesPage(
             BarButton(R.drawable.search, stringResource(R.string.search_vault_cd), enabled) { if (live) search() }
             BarButton(R.drawable.new_file, stringResource(R.string.files_new), enabled && state.listed) {
                 if (live) actions.create()
+            }
+            BarButton(R.drawable.new_folder, stringResource(R.string.folder_new), enabled && state.listed) {
+                if (live) actions.createFolder()
             }
         },
         back = { if (live) back() },

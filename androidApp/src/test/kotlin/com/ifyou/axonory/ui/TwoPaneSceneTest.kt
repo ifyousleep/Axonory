@@ -3,6 +3,7 @@ package com.ifyou.axonory.ui
 import androidx.navigation3.runtime.NavEntry
 import com.ifyou.axonory.window.Pick
 import com.ifyou.axonory.window.Place
+import com.ifyou.axonory.window.ProjectFolder
 import com.ifyou.axonory.window.Route
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -88,6 +89,30 @@ class TwoPaneSceneTest {
                 active = ScreenKey.NoteEditor("Forest/Note.md", 2),
                 taskCard = null,
             ),
+        )
+    }
+
+    /** Every open folder of a project is a page of its own, under its notes and forms too. */
+    @Test fun foldersOfAProjectLieOnItsList() {
+        val outer = ScreenKey.Project("Forest", folder = "Forest/Design")
+        val inner = ScreenKey.Project("Forest", folder = "Forest/Design/Colors")
+        val base = listOf(ScreenKey.Home, ScreenKey.Project("Forest"), outer, inner)
+        val note = ScreenKey.NoteEditor("Forest/Design/Colors/Moss.md", 2)
+        val form = ScreenKey.Form("folder")
+        val open = listOf("Forest/Design", "Forest/Design/Colors")
+        assertEquals(base, buildBackStack(true, "Forest", inner, projectFolders = open))
+        assertEquals(base + note, buildBackStack(true, "Forest", note, openNote = note, projectFolders = open))
+        assertEquals(base + form, buildBackStack(true, "Forest", form, projectFolders = open))
+        assertEquals(base.dropLast(1), buildBackStack(true, "Forest", outer, projectFolders = open.take(1)))
+        // The trash was opened above the folder and returns to it.
+        val from = Place(Route.Notes("Forest", ProjectFolder("Forest/Design/Colors", "Forest/Design")))
+        assertEquals(base + ScreenKey.Trash, buildBackStack(false, null, ScreenKey.Trash, returnFrom = from))
+
+        val search = ScreenKey.Search(4)
+        fun found(folder: String?) = ScreenKey.Project("Forest", 4, folder)
+        assertEquals(
+            listOf(ScreenKey.Home, search, found(null)) + open.map(::found),
+            buildSearchResultStack(listOf(ScreenKey.Home), search, true, "Forest", found(open.last()), projectFolders = open),
         )
     }
 

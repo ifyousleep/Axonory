@@ -15,6 +15,7 @@ import com.ifyou.axonory.forms.FormLabel
 import com.ifyou.axonory.forms.FormStore
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.texts.UNTITLED
+import com.ifyou.axonory.texts.folderCreatedText
 import com.ifyou.axonory.texts.message
 import com.ifyou.axonory.texts.text
 import com.ifyou.axonory.ui.Session
@@ -54,7 +55,7 @@ internal class FormController(private val session: Session, projects: ProjectCon
     val refused: String? get() {
         val refusal = held.state.refused ?: return null
         val form = form ?: return null
-        if (form.plain && form.target != refusedPath) return null
+        if ((form.plain || form.kind == FormKind.Folder) && form.target != refusedPath) return null
         refusal.made?.let { return session.strings.formAlreadyCreated(it.path) }
         refusal.file?.problem?.let { return session.strings.formChangePath(it.text) }
         val lists = refusal.lists ?: return refusal.words.ifEmpty { session.strings.formNotCreated }
@@ -94,6 +95,8 @@ internal class FormController(private val session: Session, projects: ProjectCon
         edit(form) { it.copy(custom = value.text) }
     }
 
+    /** Where a new folder may go: the root, every known folder, and the proposed one that is not made yet. */
+    val parents get() = (held.state.folders.paths + listOfNotNull("", form?.folder)).distinct().sortedBy { it.lowercase() }
     fun filling(form: Form) = Filling(session.state, form)
     fun submit() {
         form?.let { held.send(FormIntent.Submit(it)) }
@@ -110,6 +113,9 @@ internal class FormController(private val session: Session, projects: ProjectCon
         when (label) {
             // A draft that cannot be written is resolved in the editor.
             FormLabel.Refused -> if (writer.status.leaving) close() else refusedPath = form?.target
+
+            // The open list may not show it, so the words tell where it is.
+            is FormLabel.Founded -> writer.report(folderCreatedText(label.path))
 
             FormLabel.Unread -> writer.message = session.strings.doneUnread
 

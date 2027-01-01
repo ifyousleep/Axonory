@@ -15,13 +15,30 @@ sealed interface Route {
     data object Projects : Route
     data class Project(val name: String) : Route
 
-    /** The notes of a project next to its tasks. */
-    data class Notes(val name: String) : Route
+    /** The notes of a project next to its tasks, all of them or those of one folder. */
+    data class Notes(val name: String, val folder: ProjectFolder? = null) : Route
 
     /** The notes that name no project. */
     data object Loose : Route
     data class Folder(val path: String) : Route
 }
+
+/** A folder that is open among the notes of a project. Top is the row of the project that has led here, the folder itself or one above. */
+data class ProjectFolder(val path: String, val top: String = path) {
+    /** One folder up, null for the list of the project. */
+    val up get() = Paths.parent(path).takeIf { it == top || it.startsWith("$top/") }?.let { copy(path = it) }
+}
+
+/** A folder among the notes of the project. From a folder that holds it the way back leads through that one. */
+fun Place.entering(project: String, folder: String): Place {
+    val open = (route as? Route.Notes)?.takeIf { it.name == project }?.folder
+    val top = open?.top?.takeIf { folder == it || folder.startsWith("$it/") } ?: folder
+    return Place(Route.Notes(project, ProjectFolder(folder, top)))
+}
+
+/** The folders that are open among the notes of a project, the outer one first. */
+val Place.projectFolders: List<String>
+    get() = generateSequence((route as? Route.Notes)?.folder) { it.up }.map { it.path }.toList().reversed()
 
 val Route.area get() = when (this) {
     Route.Inbox, Route.Problems, Route.Trash -> Area.INBOX
@@ -55,12 +72,22 @@ data class Place(
     }
     val card get() = (pick as? Pick.Card)?.id
 
-    /** Rows of notes open their text at once, they have no card. */
+    /** The folder whose notes are listed, in a project or among the files. */
+    val inside get() = when (route) {
+        is Route.Notes -> route.folder?.path
+        is Route.Folder -> route.path
+        else -> null
+    }
+
+    /** Rows of notes open their text at once, they have no card. A folder among them may be chosen, and has none to open. */
     val opensText get() = route is Route.Notes || route == Route.Loose
-    val whole get() = if (opensText) copy(source = pick != null) else this
+    val whole get() = if (opensText) copy(source = pick != null && pick !is Pick.Folder) else this
+
+    /** The place while the text of its row cannot be shown. */
+    internal val textless get() = if (opensText && pick !is Pick.Folder) list else this
 
     /** The row is the text of a file and not a card. */
-    internal val showsNote get() = if (route is Route.Folder) pick is Pick.Note else opensText && pick != null
+    internal val showsNote get() = if (route is Route.Folder) pick is Pick.Note else opensText && pick != null && pick !is Pick.Folder
 
     /** The card or page whose link has led here. Every one of them may have been opened from another one. */
     val linked: Place?
@@ -72,6 +99,7 @@ data class Place(
     /** One step back. Null leaves the app. The demo has no Inbox. */
     fun back(working: Boolean): Place? = when {
         source && !opensText -> copy(source = false)
+        route is Route.Notes && route.folder != null && pick == null -> copy(route = route.copy(folder = route.folder.up))
         linked != null -> linked
         route is Route.Folder && pick != null -> list
         route is Route.Folder && route.path.isNotEmpty() -> copy(route = Route.Folder(Paths.parent(route.path)))
