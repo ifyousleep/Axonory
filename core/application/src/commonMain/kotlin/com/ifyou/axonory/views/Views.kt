@@ -372,7 +372,12 @@ class BoardController(private val store: NoteStore) {
     private var searchSnapshot: SearchSnapshot? = null
 
     /** Searches the current index and derived body index without triggering a full vault scan. */
-    fun search(query: SearchQuery, recentIds: List<String> = emptyList(), currentProject: String? = null): SearchAnswer {
+    fun search(
+        query: SearchQuery,
+        recentIds: List<String> = emptyList(),
+        currentProject: String? = null,
+        isCurrent: () -> Boolean = { true },
+    ): SearchAnswer {
         if (workspace.unread() || workspace.refresh() != Status.OK) {
             return SearchAnswer(emptyList(), 0, partial = true, indexed = 0, count = 0)
         }
@@ -387,21 +392,21 @@ class BoardController(private val store: NoteStore) {
             recentIds = recentIds,
             currentProject = currentProject,
         )
+        fun containsPhrase(snippet: String) = phrase in normalizeSearch(snippet)
+
         val bodyIds = preliminary.hits.asSequence()
-            .filter { it.source == MatchSource.BODY && it.snippet == null }
+            .filter { it.source == MatchSource.BODY && it.snippet?.let(::containsPhrase) != true }
             .map { it.version.noteId }
             .take(25)
             .toList()
         if (bodyIds.isEmpty()) return preliminary
-        val snippets = store.bodySnippets(bodyIds, terms, phrase)
+        val snippets = store.bodySnippets(bodyIds, terms, phrase, isCurrent)
         if (snippets.isEmpty()) return preliminary
         return preliminary.copy(
             hits = preliminary.hits.map { hit ->
-                if (hit.source == MatchSource.BODY && hit.snippet == null) {
-                    snippets[hit.version.noteId]?.let { hit.copy(snippet = it) } ?: hit
-                } else {
-                    hit
-                }
+                val snippet = snippets[hit.version.noteId] ?: return@map hit
+                // Keep a useful lead unless the body supplies the exact phrase.
+                if (hit.snippet == null || containsPhrase(snippet)) hit.copy(snippet = snippet) else hit
             },
         )
     }

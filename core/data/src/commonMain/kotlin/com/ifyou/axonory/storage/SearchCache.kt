@@ -4,13 +4,15 @@ import com.ifyou.axonory.notes.bodyStart
 import com.ifyou.axonory.search.BodyMatches
 import com.ifyou.axonory.search.extractSnippet
 import com.ifyou.axonory.search.indexTokens
+import com.ifyou.axonory.search.normalizeSearch
 import com.ifyou.axonory.search.tooShortForBodies
+import kotlin.coroutines.cancellation.CancellationException
 
 private const val SEARCH_FORMAT = "SBS2"
 private const val SEARCH_PORTION = 24
 private const val SEARCH_CACHE_FLUSH = 64
 private const val BODY_LRU_LIMIT = 128
-private const val BODY_SNIPPET_BYTES = 64 * 1024
+private const val BODY_PREFIX_UNITS = 64 * 1024
 
 internal class IndexedDoc(val slot: Int, val id: String, val hash: String, val tokens: Array<String>)
 
@@ -23,16 +25,19 @@ internal class SearchCache(private val files: RowFiles) {
     private var deadSlots = 0
     private var recalled = false
     private val fresh = HashSet<String>()
-    private val bodyLru = LinkedHashMap<String, Pair<String, String>>()
+    private class CachedBody(val hash: String, val text: String, val truncated: Boolean)
+
+    private val bodyLru = LinkedHashMap<String, CachedBody>()
 
     fun record(id: String, hash: String, source: String) {
         val current = docs[id]
         if (current != null && current.hash == hash) return
         val start = parseHeader(source)?.body ?: bodyStart(source)
-        val tokens = indexTokens(source.substring(start)).distinct().toTypedArray()
+        val body = source.substring(start)
+        val tokens = indexTokens(body).distinct().toTypedArray()
         store(id, hash, tokens)
         fresh += id
-        putBody(id, hash, source.substring(start))
+        putBody(id, hash, body)
     }
 
     private fun store(id: String, hash: String, tokens: Array<String>) {
@@ -75,28 +80,28 @@ internal class SearchCache(private val files: RowFiles) {
     }
 
     private fun putBody(id: String, hash: String, body: String) {
-        val capped = if (body.length > BODY_SNIPPET_BYTES) {
-            val end = if (body[BODY_SNIPPET_BYTES].isLowSurrogate()) BODY_SNIPPET_BYTES - 1 else BODY_SNIPPET_BYTES
+        val capped = if (body.length > BODY_PREFIX_UNITS) {
+            val end = if (body[BODY_PREFIX_UNITS].isLowSurrogate()) BODY_PREFIX_UNITS - 1 else BODY_PREFIX_UNITS
             body.substring(0, end)
         } else {
             body
         }
         bodyLru.remove(id)
-        bodyLru[id] = hash to capped
+        bodyLru[id] = CachedBody(hash, capped, capped.length < body.length)
         while (bodyLru.size > BODY_LRU_LIMIT) {
             bodyLru.remove(bodyLru.keys.first())
         }
     }
 
-    private fun getBody(id: String, hash: String): String? {
+    private fun getBody(id: String, hash: String): CachedBody? {
         val cached = bodyLru[id] ?: return null
-        if (cached.first != hash) {
+        if (cached.hash != hash) {
             bodyLru.remove(id)
             return null
         }
         bodyLru.remove(id)
         bodyLru[id] = cached
-        return cached.second
+        return cached
     }
 
     private fun terms(): Array<String> {
@@ -180,34 +185,44 @@ internal class SearchCache(private val files: RowFiles) {
         }
     }
 
-    fun snippets(rows: List<Entry>, noteIds: List<String>, terms: List<String>, phrase: String): Map<String, String> {
+    fun snippets(
+        rows: List<Entry>,
+        noteIds: List<String>,
+        terms: List<String>,
+        phrase: String,
+        isCurrent: () -> Boolean = { true },
+    ): Map<String, String> {
         if (noteIds.isEmpty()) return emptyMap()
         val byId = rows.associateBy { it.id }
         val result = LinkedHashMap<String, String>()
-        val needFetch = mutableListOf<Entry>()
-        for (id in noteIds) {
+        for (id in noteIds.distinct()) {
+            if (files.retired || !isCurrent()) return emptyMap()
             val row = byId[id] ?: continue
-            val cached = getBody(id, row.hash)
-            if (cached != null) {
-                extractSnippet(cached, terms, phrase)?.let { result[id] = it }
-            } else {
-                needFetch += row
-            }
+            snippet(row, terms, phrase, isCurrent)?.let { result[id] = it }
         }
-        if (needFetch.isNotEmpty()) {
-            val batch = files.batch?.fetchAll(needFetch.map(files::name))
-            for (row in needFetch) {
-                val text = runCatching {
-                    (if (batch == null) files.fetch(files.name(row)) else batch[files.name(row)])?.text
-                }.getOrNull() ?: continue
-                if (files.digest(text) != row.hash) continue
-                val start = parseHeader(text)?.body ?: bodyStart(text)
-                val body = text.substring(start)
-                putBody(row.id, row.hash, body)
-                extractSnippet(body, terms, phrase)?.let { result[row.id] = it }
-            }
+        return if (files.retired || !isCurrent()) emptyMap() else result
+    }
+
+    private fun snippet(row: Entry, terms: List<String>, phrase: String, isCurrent: () -> Boolean): String? {
+        val cached = getBody(row.id, row.hash)
+        if (cached != null) {
+            val hit = extractSnippet(cached.text, terms, phrase)
+            // A partial term in the prefix must not outrank a later exact phrase.
+            if (!cached.truncated || (hit != null && normalizeSearch(phrase) in normalizeSearch(hit))) return hit
         }
-        return result
+
+        // Read only this displayed result. Never retain a batch of full Markdown bodies.
+        val text = try {
+            files.fetch(files.name(row)).text
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        if (files.retired || !isCurrent() || files.digest(text) != row.hash) return null
+        val body = text.substring(parseHeader(text)?.body ?: bodyStart(text))
+        if (cached == null) putBody(row.id, row.hash, body)
+        return extractSnippet(body, terms, phrase)
     }
 
     fun indexMissing(rows: List<Entry>, watch: ((Int, Int) -> Boolean)?): Boolean {

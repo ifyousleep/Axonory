@@ -141,6 +141,32 @@ class SearchStoreTest {
         watch.stop()
     }
 
+    @Test fun delayedLongNoteSnippetCannotReplaceANewerAnswerOrCrossVaults() {
+        val window = TestWindow(false)
+        window.note("Log.md", "---\ntype: note\ntitle: Log\n---\n" + "padding ".repeat(8200) + "\nHidden beacon")
+        window.enter()
+        val search = SearchStore(window.store)
+        assertEquals("Hidden beacon", window.found(search, "beacon").snippet)
+        val pending = mutableListOf<() -> Unit>()
+        window.desk.beside = pending
+        search.accept(SearchIntent.Type("hidden"))
+        window.desk.beside = null
+        search.accept(SearchIntent.Type("absent"))
+        assertTrue(pending.isNotEmpty())
+        pending.forEach { it() }
+        assertTrue(search.state.fresh)
+        assertTrue(search.state.hits.isEmpty())
+
+        pending.clear()
+        window.desk.beside = pending
+        search.accept(SearchIntent.Type("beacon"))
+        window.desk.beside = null
+        assertTrue(pending.isNotEmpty())
+        window.enter(shelf = Shelf(Disk()).also { it.vault.initialize(Forest) })
+        pending.forEach { it() }
+        assertEquals(SearchState(), search.state)
+    }
+
     @Test fun resetsOnVaultSwitchAndHandlesRapidTyping() {
         val (window, search) = setup(columns = true)
         search.accept(SearchIntent.Open)

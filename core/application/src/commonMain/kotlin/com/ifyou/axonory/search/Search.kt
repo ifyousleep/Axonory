@@ -129,19 +129,18 @@ public fun extractSnippet(text: String, terms: List<String>, phrase: String = ""
     var bestScore = if (terms.isEmpty() && normPhrase.isEmpty()) -1 else 0
     var bestPos = 0
 
+    // For a single word, whitespace compaction cannot create a match. Avoid running
+    // a regex and copying every unrelated line on the way to a distant hit.
+    val word = terms.singleOrNull()?.takeIf { it == normPhrase && !WHITESPACE_REGEX.containsMatchIn(it) }
     for (raw in text.lineSequence()) {
+        if (word != null && word !in normalizeSearch(raw)) continue
         val compact = raw.replace(WHITESPACE_REGEX, " ").trim()
         if (compact.isEmpty()) continue
         val norm = normalizeSearch(compact)
         val phraseAt = if (normPhrase.isNotEmpty()) norm.indexOf(normPhrase) else -1
         if (phraseAt >= 0) {
-            val score = 1000 + terms.size
-            if (score > bestScore) {
-                bestScore = score
-                bestLine = compact
-                bestPos = phraseAt
-            }
-            continue
+            // The first exact phrase wins every tie, even in a very long note.
+            return formatSnippetWindow(compact, phraseAt, maxLength)
         }
         var count = 0
         var firstAt = Int.MAX_VALUE

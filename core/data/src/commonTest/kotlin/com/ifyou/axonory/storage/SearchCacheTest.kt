@@ -1,10 +1,13 @@
 package com.ifyou.axonory.storage
 
 import com.ifyou.axonory.search.SearchQuery
+import com.ifyou.axonory.search.SearchSort
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.views.BoardController
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -21,11 +24,15 @@ class SearchCacheTest {
         var cache: String? = null
         var searchCache: String? = null
         var fetches = 0
+        var onRead: () -> Unit = {}
 
         override fun mkdir(path: String) = Status.OK
         override fun digest(text: String) = text.hashCode().toUInt().toString(16) + ":" + text.length
         override fun fetch(name: String): FileValue {
-            if (name.startsWith("/")) fetches++
+            if (name.startsWith("/")) {
+                fetches++
+                onRead()
+            }
             return FileValue(files[name])
         }
 
@@ -46,6 +53,125 @@ class SearchCacheTest {
         override fun rememberSearch(data: String) {
             searchCache = data
         }
+    }
+
+    @Test fun findsSnippetBeyondWarmPrefix() {
+        val disk = DeviceFiles()
+        val vault = WorkingVault(disk)
+        assertEquals(Status.OK, vault.initialize(null).status)
+        val text = "---\ntype: note\ntitle: Дневник\n---\n" + "строка.\n".repeat(9000) + "На краю маяк 🌊"
+        assertEquals(Status.OK, vault.create("long.md", text).status)
+        val board = BoardController(vault.store)
+        assertTrue(board.show(null, null).confirmed)
+        assertTrue(board.indexSearch { _, _ -> true })
+        val hit = board.search(SearchQuery("МАЯК")).hits.single()
+        assertEquals("long.md", hit.path)
+        assertEquals("На краю маяк 🌊", hit.snippet)
+    }
+
+    @Test fun exactTailPhraseReplacesPartialLeadInGlobalSearch() {
+        val disk = DeviceFiles()
+        val vault = WorkingVault(disk)
+        assertEquals(Status.OK, vault.initialize(null).status)
+        val text = "polar nearby\n" + "padding\n".repeat(9000) + "A polar star appears"
+        assertEquals(Status.OK, vault.create("sky.md", text).status)
+        val board = BoardController(vault.store)
+        assertTrue(board.show(null, null).confirmed)
+        assertTrue(board.indexSearch { _, _ -> true })
+
+        val before = disk.fetches
+        val hit = board.search(SearchQuery("polar star")).hits.single()
+        assertEquals("A polar star appears", hit.snippet)
+        assertEquals(before + 1, disk.fetches)
+    }
+
+    @Test fun exactLeadDoesNotConsumeTheBudgetForPartialLeadsOrChangeRanking() {
+        val vault = WorkingVault(DeviceFiles())
+        assertEquals(Status.OK, vault.initialize(null).status)
+        val header = "---\ntype: note\ntitle: Sky\n---\n"
+        assertEquals(Status.OK, vault.create("a.md", header + "Polar Star above").status)
+        repeat(26) { i ->
+            assertEquals(Status.OK, vault.create("b$i.md", header + "polar nearby\nA polar star appears").status)
+        }
+        val board = BoardController(vault.store)
+        assertTrue(board.show(null, null).confirmed)
+        assertTrue(board.indexSearch { _, _ -> true })
+        val query = SearchQuery("polar star", sort = SearchSort.PATH)
+        val preliminary = board.search(query) { false }
+        val answer = board.search(query)
+
+        assertEquals("Polar Star above", answer.hits.first().snippet)
+        assertEquals(25, answer.hits.count { it.snippet == "A polar star appears" })
+        assertEquals("polar nearby", answer.hits.last().snippet)
+        assertEquals(preliminary.hits.map { it.copy(snippet = null) }, answer.hits.map { it.copy(snippet = null) })
+    }
+
+    @Test fun coldAndWarmPreferTheFirstExactPhraseAcrossTheUnicodeBoundary() {
+        val disk = DeviceFiles()
+        val files = RowFiles(disk)
+        val start = "полярная рядом\n"
+        val body = start.padEnd(65_535) + "🌊\n🌲 Полярная звезда!\nдругая полярная звезда"
+        val source = "---\ntitle: Полярная звезда\n---\n$body"
+        val row = Entry("id", "1", "md", disk.digest(source), "", "long.md")
+        disk.files["/long.md"] = source
+        val cache = SearchCache(files)
+        fun find(phrase: String) = cache.snippets(listOf(row), listOf(row.id), phrase.split(' '), phrase)[row.id]
+
+        repeat(2) {
+            assertEquals("🌲 Полярная звезда!", find("полярная звезда"))
+            assertEquals("полярная рядом", find("рядом"))
+        }
+        assertEquals(2, disk.fetches)
+    }
+
+    @Test fun rejectsChangedAndMissingTailsUntilTheIndexCatchesUp() {
+        val disk = DeviceFiles()
+        val vault = WorkingVault(disk)
+        assertEquals(Status.OK, vault.initialize(null).status)
+        val prefix = "first\n" + "padding ".repeat(8200) + "\n"
+        assertEquals(Status.OK, vault.create("log.md", prefix + "old beacon").status)
+        val board = BoardController(vault.store)
+        assertTrue(board.show(null, null).confirmed)
+        assertTrue(board.indexSearch { _, _ -> true })
+        val query = SearchQuery("beacon")
+        val id = board.search(query).hits.single().version.noteId
+        fun snippet() = vault.store.bodySnippets(listOf(id), listOf("beacon"), "beacon")[id]
+
+        disk.files["/log.md"] = prefix + "new beacon"
+        assertNull(snippet())
+        assertTrue(board.show(null, null).confirmed)
+        val updated = board.search(query).hits.single()
+        assertEquals("new beacon", updated.snippet)
+        val saved = disk.files.remove("/log.md")
+        assertNull(snippet())
+        disk.files["/log.md"] = assertNotNull(saved)
+        assertEquals(Status.OK, vault.delete(updated.version).status)
+        assertTrue(board.search(query).hits.isEmpty())
+    }
+
+    @Test fun cancellationAndVaultRetirementStopFurtherReads() {
+        val disk = DeviceFiles()
+        val files = RowFiles(disk)
+        val cache = SearchCache(files)
+        val source = "padding ".repeat(8200) + "\nbeacon"
+        val rows = listOf("a", "b").map { id ->
+            disk.files["/$id.md"] = source
+            cache.record(id, disk.digest(source), source)
+            Entry(id, "1", "md", disk.digest(source), "", "$id.md")
+        }
+        fun snippets() = cache.snippets(rows, rows.map { it.id }, listOf("beacon"), "beacon")
+
+        disk.onRead = { throw CancellationException() }
+        assertFailsWith<CancellationException> { snippets() }
+        assertEquals(1, disk.fetches)
+        var current = true
+        disk.onRead = { current = false }
+        assertTrue(cache.snippets(rows, rows.map { it.id }, listOf("beacon"), "beacon") { current }.isEmpty())
+        assertEquals(2, disk.fetches)
+        disk.onRead = { files.retired = true }
+        assertTrue(snippets().isEmpty())
+        assertTrue(snippets().isEmpty())
+        assertEquals(3, disk.fetches)
     }
 
     @Test fun persistsAndRecoversAcrossRestartAndIgnoresCorruptCache() {

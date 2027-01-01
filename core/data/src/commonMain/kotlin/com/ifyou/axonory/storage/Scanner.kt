@@ -108,10 +108,10 @@ internal class Scanner(private val files: RowFiles, private val ledger: Ledger, 
         return readings.search.match(rows, terms, partial)
     }
 
-    fun bodySnippets(noteIds: List<String>, terms: List<String>, phrase: String): Map<String, String> {
+    fun bodySnippets(noteIds: List<String>, terms: List<String>, phrase: String, isCurrent: () -> Boolean): Map<String, String> {
         val rows = shown?.rows?.values?.toList()
             ?: runCatching { ledger.current().entries.filter { it.kind == "md" } }.getOrNull() ?: return emptyMap()
-        return readings.search.snippets(rows, noteIds, terms, phrase)
+        return readings.search.snippets(rows, noteIds, terms, phrase, isCurrent)
     }
 
     fun indexBodies(watch: ((Int, Int) -> Boolean)?): Boolean {
