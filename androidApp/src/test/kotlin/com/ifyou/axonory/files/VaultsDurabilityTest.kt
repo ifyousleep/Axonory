@@ -27,6 +27,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -38,6 +39,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.util.UUID
 
 /** Minimal File-backed Docs for synthetic folder durability tests. */
 private class SyntheticDocs(private val base: File, private val checkAccess: () -> Unit) : Docs {
@@ -480,6 +482,71 @@ class VaultsDurabilityTest {
         assertFalse(idA in editor.vaults.links)
         assertFalse(treeA in folderAccess.persistedTrees)
         assertEquals("Keep me", noteAFile.readText())
+    }
+
+    /** What a process leaves when it ends during a write. */
+    private fun interrupted(root: File) = File.createTempFile("stage", ".tmp", root).also { it.writeText("words") }
+
+    @Test fun stagesOfInterruptedWritesGoWhenAFolderIsOpenedAndForgotten() {
+        val (tree, id) = folderAccess.createVault("Docs", "Garden", "note.md", "text")
+        val drafts = home.resolve("Folders/$id").also { assertTrue(it.mkdirs()) }
+        val draft = drafts.resolve("${UUID.randomUUID()}.draft").also { it.writeText("kept") }
+
+        // Found in the folder, then opened as a known vault.
+        val found = interrupted(drafts)
+        did { vaults.openIn(tree) }
+        assertEquals(id, editor.session.own?.identity)
+        assertFalse(found.exists())
+        val known = interrupted(drafts)
+        startSession()
+        assertEquals(id, editor.session.own?.identity)
+        assertFalse(known.exists())
+        assertEquals("kept", draft.readText())
+
+        val last = interrupted(drafts)
+        did { vaults.askRemoval(id) }
+        did { vaults.remove() }
+        assertNull(editor.session.storage)
+        assertFalse(last.exists())
+        assertEquals("kept", draft.readText())
+        assertEquals("text", diskRoot.resolve("Docs/Garden/note.md").readText())
+    }
+
+    @Test fun stagesOfInterruptedWritesGoWhenAPrivateVaultIsOpened() {
+        did { vaults.openExample() }
+        val id = requireNotNull(editor.session.own).identity
+        val root = home.resolve("Working/$id")
+        val draft = root.resolve("${UUID.randomUUID()}.draft").also { it.writeText("kept") }
+        val stage = interrupted(root)
+        startSession()
+        assertEquals(id, editor.session.own?.identity)
+        assertFalse(stage.exists())
+        assertEquals("kept", draft.readText())
+    }
+
+    @Test fun aWindowThatMayNotHaveTheVaultLeavesItsStagesAlone() {
+        val (tree, folderId) = folderAccess.createVault("Docs", "Garden", "note.md", "text")
+        did { vaults.openExample() }
+        val privateId = requireNotNull(editor.session.own).identity
+        val other = device.forWriter()
+
+        // The first window holds the vault, so this may be the stage of its running write.
+        fun refused(root: File, attempt: () -> Unit) {
+            val stage = interrupted(root)
+            assertThrows(Refusal::class.java) { attempt() }
+            assertEquals("words", stage.readText())
+        }
+        try {
+            refused(home.resolve("Working/$privateId")) { other.open(privateId) }
+            did { vaults.openIn(tree) }
+            val drafts = home.resolve("Folders/$folderId")
+            val link = checkNotNull(editor.vaults.links[folderId])
+            refused(drafts) { other.open(folderId) }
+            refused(drafts) { other.openIn(tree) }
+            refused(drafts) { other.remove(folderId, link) }
+        } finally {
+            other.owner.close()
+        }
     }
 
     @Test fun initialDataStoreReadErrorDoesNotSilentlyOpenFirstLaunch() {

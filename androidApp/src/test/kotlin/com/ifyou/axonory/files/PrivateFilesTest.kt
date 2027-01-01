@@ -207,9 +207,26 @@ class PrivateFilesTest {
         refused { disk.rememberSearch("x") }
         refused { disk.recallSearch() }
         refused { disk.drafts() }
+        refused { disk.sweep() }
         assertEquals(emptyMap<String, String>(), disk.stamps(listOf("a.md")))
         assertEquals(listOf("a.md"), outside.list()!!.toList())
         assertEquals("текст", outside.resolve("a.md").readText())
+    }
+
+    @Test fun onlyStagesOfInterruptedWritesAreSwept() {
+        val root = folder.newFolder(UUID.randomUUID().toString()).canonicalFile
+        val disk = PrivateFiles(root)
+        WorkingVault(disk).initialize(null).checked()
+        assertEquals(Status.OK, disk.put("stage.draft", null, "черновик"))
+        disk.remember("words")
+        root.resolve("foreign.tmp").writeText("mine")
+        val kept = root.list()!!.toSet()
+        // The same name that an interrupted write leaves.
+        repeat(2) { File.createTempFile("stage", ".tmp", root).writeText("слова") }
+        assertEquals(kept.size + 2, disk.leftovers().size)
+        disk.sweep()
+        assertEquals(kept, root.list()!!.toSet())
+        assertEquals("черновик", disk.fetch("stage.draft").text)
     }
 
     @Test fun aFileIsMissingOnlyWhenItIsGone() {

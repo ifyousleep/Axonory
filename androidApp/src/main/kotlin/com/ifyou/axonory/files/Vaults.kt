@@ -113,7 +113,8 @@ internal class Vaults(
 
     private fun privateVault(root: File): WorkingVault {
         reserve(root.name, root.canonicalPath)
-        return WorkingVault(PrivateFiles(root)).also(owner::bind)
+        val files = PrivateFiles(root).also { it.sweep() }
+        return WorkingVault(files).also(owner::bind)
     }
 
     private val roots get() = home.canonicalFile.resolve("Working")
@@ -216,6 +217,12 @@ internal class Vaults(
         stage.delete()
     }
 
+    /** Only after the vault is reserved: until then another window may be writing there. */
+    private fun sweepDrafts(id: String) {
+        val drafts = folderDrafts.resolve(id)
+        if (drafts.isDirectory) PrivateFiles(drafts).sweep()
+    }
+
     private fun write(change: MutableMap<String, Any?>.() -> Unit) = prefs.update(change)
 
     private fun privateName(id: String) = VaultNames.label(prefs.getString("origin.$id"))
@@ -259,6 +266,7 @@ internal class Vaults(
         return if (link != null) {
             val opened = openFolder(id, link)
             reserve(id, opened.link.physical())
+            sweepDrafts(id)
             owner.bind(opened.vault)
             opened.browser()
         } else {
@@ -338,8 +346,12 @@ internal class Vaults(
         folderAccess.keep(tree)
         try {
             val opened = action(folderAccess.open(tree, folderDrafts))
-            if (!creating) reserve(opened.vault.identity, opened.link.physical())
-            if (!creating) publishDrafts(opened.vault.identity, opened.link)
+            if (!creating) {
+                reserve(opened.vault.identity, opened.link.physical())
+                // Restored drafts are published only into an empty folder.
+                sweepDrafts(opened.vault.identity)
+                publishDrafts(opened.vault.identity, opened.link)
+            }
             owner.bind(opened.vault)
             val browser = opened.browser()
             // Validate readability before updating persisted links or releasing the previous folder grant.
@@ -416,6 +428,7 @@ internal class Vaults(
         } else {
             folderDrafts.resolve(id).resolve(VaultFolder.COPY).delete()
             folderDrafts.resolve(id).resolve(VaultFolder.SEARCH).delete()
+            sweepDrafts(id)
             release(link)
         }
         known()

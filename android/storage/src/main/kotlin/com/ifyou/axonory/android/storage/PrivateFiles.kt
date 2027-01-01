@@ -76,8 +76,18 @@ public class PrivateFiles(private val root: File) :
     public override fun recallSearch(): String? = searchCopy.takeIf { it.isFile }?.readText()
     public override fun rememberSearch(data: String): Unit = writeAtomically(searchCopy, data)
 
+    private fun stage() = File.createTempFile(STAGE, STAGED, home)
+
+    /** A process that ends during a write leaves its stage here with the words of a note. Nothing reads it again.
+     * Only for the owner of the vault and between its writes, because a stage of a running write looks the same. */
+    public fun sweep() {
+        for (file in home.listFiles().orEmpty()) {
+            if (file.name.startsWith(STAGE) && file.name.endsWith(STAGED)) file.delete()
+        }
+    }
+
     private fun writeAtomically(target: File, data: String) {
-        val next = File.createTempFile("stage", ".tmp", home)
+        val next = stage()
         try {
             next.writeText(data)
             Files.move(next.toPath(), target.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
@@ -121,7 +131,7 @@ public class PrivateFiles(private val root: File) :
                     4194304
                 },
             )
-            val temp = File.createTempFile("stage", ".tmp", home)
+            val temp = stage()
             try {
                 temp.outputStream().use {
                     it.write(bytes)
@@ -143,5 +153,10 @@ public class PrivateFiles(private val root: File) :
             }
         }
         return if (get(name) == value) Status.OK else Status.FAILED
+    }
+
+    private companion object {
+        const val STAGE = "stage"
+        const val STAGED = ".tmp"
     }
 }
