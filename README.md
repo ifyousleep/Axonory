@@ -46,14 +46,14 @@ Axonory is a second brain that keeps your notes, projects and tasks in plain Mar
 - **Plain Markdown files on disk:** Notes, tasks, and projects are stored as regular `.md` files with YAML frontmatter. Unknown YAML properties, comments, BOM, and line endings are preserved on save.
 - **One task = one Markdown card:** Project backlogs are computed views over task cards rather than duplicated lists.
 - **Native UI per platform:** Jetpack Compose + Material 3 on Android, SwiftUI + AppKit/TextKit on macOS — no Electron or WebView wrappers.
-- **Local-first and private:** Works completely offline without an account or cloud subscription. End-to-end encrypted self-hosted sync is designed in [`docs/SYNC_DESIGN.md`](docs/SYNC_DESIGN.md).
+- **Local-first and private:** Works completely offline without an account or cloud subscription. Optional encrypted sync is planned, with Google Drive first and a self-hosted provider second. Neither is connected to the apps yet; see [sync design](docs/SYNC_DESIGN.md) and the [E2EE experiment](experiments/e2ee/REPORT.md).
 - **Safe editing and conflict handling:** Drafts are checkpointed before navigation or mutations, leaving the editor saves its text, external edits trigger explicit conflict resolution, and deletions go to a per-vault trash.
 
 ## What works today
 
 - Capture a thought in Inbox, then file it as a task or note in an existing or newly created project. Undo a filing without overwriting newer edits.
 - View tasks by project, filter the backlog by status and priority (including P0 and no priority), and collapse the done group. Both platforms share the filter and grouping rules.
-- Search the current vault by title, path, properties, tags and body, with type/project/open-only filters and relevance/title/path sorting. The index is local and rebuildable. On macOS open the quick switcher with ⌘K; Android has vault search and find-in-note. Search does not include other vaults or connect to a server.
+- Search the current vault by title, path, properties, tags and body, with type/project/open-only filters and relevance/title/path sorting. The index is local and rebuildable; its shared SBS3 cache is split into 32 parts and keeps a compact word dictionary. On macOS open the quick switcher with ⌘K; Android has vault search and find-in-note. Search does not include other vaults or connect to a server.
 - Work on a task in one place: its status, priority and project stay above its description, which is read and edited in the card. The whole Markdown file and its path are in the menu.
 - Read notes as formatted pages and follow links from notes or task descriptions. Switch between reading and native Markdown editing at the same place in the text (⌘E on macOS, Ctrl+E or the editor controls on Android). Both editors are a Live Preview: Markdown looks as on the page while you type, its signs appear only at the cursor, and a click or tap ticks a task. The file keeps every character you wrote. Bold, italic and checklist commands follow the same rules on both platforms. Very large or densely marked-up notes may use plain editing.
 - Keep drafts and preserve native cursor, selection, and undo. Android adapts to wider windows with a list beside its detail pane.
@@ -65,12 +65,14 @@ On the first launch, **Create local vault** creates a folder for saved Markdown 
 
 Saved notes in a user-selected folder outlive the app. In-app samples and imported copies are app-local; use **Save copy to folder** to keep them independently. Drafts are app-local, and export to an empty folder does not include them. Keep a separate backup before relying on the app for important data.
 
-Before installing a development build over another, verify an AXB1 backup and check your drafts and vault selection in the current formats. Development builds may discard incompatible window state. See the [pre-release compatibility audit](docs/PRERELEASE_AUDIT.md).
+Before installing a development build over another, settle pending writes, save or export unsent text in the producing build, verify a complete AXB1 backup and check your vault selection in the current formats. Keep that build if a draft format changes; do not assume an archive containing older private drafts is recoverable by a later development build. Development builds may discard incompatible window state. See the [pre-release compatibility audit](docs/PRERELEASE_AUDIT.md).
 
 The AXB1 ZIP is **unencrypted**. It includes registered files, revisions, trash and previous versions. Register other Markdown files first. Each note, attachment and previous version must fit in 4 MiB.
 
 - On Android, use **Vault → Copies and transfer → Create backup** and choose a folder on primary storage. Drafts and the unsent thought are included by default. Restore from the same page or the welcome screen.
 - On macOS, use **File → [Create Backup…](docs/images/macos-backup.png)** or the vault menu in the sidebar. Select the checkbox to include private drafts and the unsent thought. Choose a folder for a new ZIP. Use **File → [Restore Backup…](docs/images/macos-restore.png)** even if no vault is open. Choose the ZIP and, for a folder vault, the parent of the new folder. Private vaults return to Application Support. Your current vault stays selected.
+
+If a registered note, attachment, previous version or trash payload is missing, backup creation stops for an explicit choice. You can repair the vault or explicitly save an incomplete ZIP, named `Axonory-incomplete-…zip`, with a readable omission report. Restoration requires separate consent; the missing payloads remain absent, surviving notes and eligible drafts are retained. Corrupt or unreadable data is not silently omitted. A complete AXB1 archive is unchanged; builds before PR 58 cannot read the incomplete variant and may report it as damaged.
 
 A fork gets a new vault ID. Clear the fork option only to recover a missing original whose ID and drafts are free. Folder backups need a parent for a new child folder. Open the restored vault from the vault list. See [recovery after interruption](docs/adr/0006-vault-backup.md#7-backups-of-an-open-vault).
 
@@ -187,11 +189,12 @@ open macosApp/Package.swift
 
 ## Engineering and releases
 
-See the architecture decisions ([ADR 0001](docs/adr/0001-editor-and-boundaries.md), [ADR 0002](docs/adr/0002-platform-architecture-and-concurrency.md), [ADR 0003](docs/adr/0003-feature-contracts.md), [ADR 0004](docs/adr/0004-verification.md), [ADR 0005](docs/adr/0005-knowledge-contracts.md), [ADR 0006](docs/adr/0006-vault-backup.md)), [design system](docs/design/design-system/README.md), [contributor workflow](CONTRIBUTING.md), and [changelog](CHANGELOG.md). Tagged builds run both platform checks before packaging and publish SHA-256 checksums. The APK is unsigned and requires signing before installation. The macOS archive is ad-hoc signed without notarization.
+See the architecture decisions ([ADR 0001](docs/adr/0001-editor-and-boundaries.md), [ADR 0002](docs/adr/0002-platform-architecture-and-concurrency.md), [ADR 0003](docs/adr/0003-feature-contracts.md), [ADR 0004](docs/adr/0004-verification.md), [ADR 0005](docs/adr/0005-knowledge-contracts.md), [ADR 0006](docs/adr/0006-vault-backup.md), [ADR 0007](docs/adr/0007-vault-owner.md), [ADR 0008](docs/adr/0008-markdown-dates.md)), [design system](docs/design/design-system/README.md), [contributor workflow](CONTRIBUTING.md), and [changelog](CHANGELOG.md). Tagged builds run both platform checks before packaging and publish SHA-256 checksums. The APK is unsigned and requires signing before installation. The macOS archive is ad-hoc signed without notarization.
 
 ## Roadmap
 
-- End-to-end encrypted self-hosted sync (planned Ktor + SQLite server, Docker Compose; see [`docs/SYNC_DESIGN.md`](docs/SYNC_DESIGN.md)).
+- Optional end-to-end encrypted sync: Google Drive first, self-hosted Ktor + SQLite server second. The provider contract and resumable Drive transport are experimental; real OAuth, integration, recovery UX and independent cryptographic review remain open. See [sync design](docs/SYNC_DESIGN.md).
+- Markdown creation and modification dates: ADR 0008 and the isolated AXC1 codec are groundwork; application save/recovery integration and display are not in this version of main.
 - SKIE integration once Kotlin `2.5.0` compiler support is released.
 - Optional AI-assisted workflows and a future MCP interface. Neither an MCP server nor remote AI access is implemented.
 

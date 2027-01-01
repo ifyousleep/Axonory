@@ -133,15 +133,15 @@ The texts of `LargeVault` share a few dozen words, so the table above says littl
 
 | 10,000 notes of 300 words | Before | After |
 | --- | ---: | ---: |
-| Index in memory after loading | 273 MB | 36 MB |
+| Incremental retained index heap after loading | 273 MB | 36 MB |
 | Writing the index | `OutOfMemoryError` with a 512 MB heap | passes with a 256 MB heap |
 | Written again to erase one note | 34.1 M characters | 1.09 M characters |
-| Time to erase one note, without the disk | 182 ms | 5.6 ms |
+| Time for permanent index eviction, without the disk | 182 ms | 5.6 ms |
 | Loading the index | 583 ms | 527 ms |
 
 The test fails when the index takes more than 100 MB or when erasing a note writes more than a sixteenth of it.
 
-The same texts in a vault behind Android SAF, `Pixel_9_Pro` emulator with a heap limit of 192 MB for an app, `WORDS=300 androidApp/bench.sh emulator-5554 3 300 10000` (median / p95, ms). A physical phone has not been measured, and there is no run of the old index to compare with.
+The same texts in a vault behind Android SAF, `Pixel_9_Pro` emulator with a heap limit of 192 MB for an app, `WORDS=300 androidApp/bench.sh emulator-5554 3 300 10000` (median / p95, ms). A physical phone has not been measured, and there is no run of the old index to compare with. The erase measurement is permanent removal (Purge), not moving a note to Trash. The index memory is not total application PSS; the figures below are separate. No end-to-end speedup for the editor or other unrelated screens is established.
 
 | Step | 300 notes | 10,000 notes |
 | --- | ---: | ---: |

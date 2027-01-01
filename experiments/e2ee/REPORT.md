@@ -2,6 +2,8 @@
 
 2026-12-30, second round, against `main` at `4602113`. The [proposal](../../docs/SYNC_E2EE_PROPOSAL.md) stays **Proposed** and its text is unchanged. This report decides nothing. The comparison of libraries and suites is in the [first round](https://github.com/ifyousleep/Axonory/blob/f463b03/experiments/e2ee/REPORT.md).
 
+> **Later evidence:** [APPLE_SILICON.md](APPLE_SILICON.md) records the real CryptoKit/Tink interoperability and temporary file-keychain checks on 2026-12-31. The signed Data Protection Keychain path remains unverified. See the [proposal status update](../../docs/SYNC_E2EE_PROPOSAL.md) for the product choice about revocation and the separate Mac key-storage investigation. This report's Linux-only measurements are historical; actual Android Keystore, Drive, production Mac key protection and independent cryptographic review remain release gates.
+
 ## 1. Result
 
 - **HPKE, Ed25519 and HKDF-SHA256 are enough.** Tink and Swift Crypto have all three ready, read each other's data and pass the published vectors. No construction outside HPKE encrypts anything. Algorithms and bytes are fixed in [FORMAT.md](FORMAT.md).

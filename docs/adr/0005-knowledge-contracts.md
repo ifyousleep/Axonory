@@ -46,7 +46,7 @@ The ID is not written into the file. A copied file would bring a second note wit
 
 ### Following a link
 
-Links can be followed in the description of a task card and on a formatted note page. In the editor they stay source text. Reading and source highlighting share the same Markdown reader, and source/display offset maps keep the reading position when the user switches modes. Reading does not write the file; draft text is used when present. Live Preview is deferred.
+Links can be followed in the description of a task card and on a formatted note page. In the editor they stay source text. Reading and source highlighting share the same Markdown reader, and source/display offset maps keep the reading position when the user switches modes. Reading does not write the file; draft text is used when present. Both native editors now provide Live Preview, preserving Markdown source and mapping selection and cursor offsets; very large or densely marked-up notes may use plain editing.
 
 - `textLinks` finds the links for the index and for the page alike, and `LinkIndex` is the only one that resolves them. The ways are worked out together with the text of the card, on the worker. A tap reads nothing and writes nothing.
 - **One note** opens where its list has it: a task as a card, a note as a page or in the editor, an entry in triage. A note that no list has opens in its folder. The demo has no lists, so its links are resolved by the paths of its files.
