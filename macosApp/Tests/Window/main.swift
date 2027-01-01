@@ -12,6 +12,7 @@ if let mode = CommandLine.arguments.dropFirst().first {
         try archiveAfterRestart(CommandLine.arguments[2])
         exit(0)
     }
+    if mode == "stage" { try writeWithoutEnd(CommandLine.arguments[2]) }
     let editor = start()
     if mode == "occupied" {
         precondition(editor.session.store == nil)
@@ -84,6 +85,7 @@ let scenarios: [(name: String, run: @MainActor () throws -> Void)] = [
     ("Search", searchScenario),
     ("Smooth", smoothScenario),
     ("Hurry", hurryScenario),
+    ("Stages", stagesScenario),
     ("Backup", backupScenario),
 ]
 for scenario in scenarios {

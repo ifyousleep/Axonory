@@ -104,6 +104,7 @@ enum VaultFiles {
                         (known.path as NSString).abbreviatingWithTildeInPath))
             }
             try owner.reserve(vault.identity, folder)
+            sweepDrafts(vault.identity)
             owner.bind(vault: vault)
             return attach(vault, folder, "")
         case .restore:
@@ -124,6 +125,7 @@ enum VaultFiles {
                 throw Refusal(text: localized("A different vault is now at %@. Reopen the intended folder.", link.shown))
             }
             try owner.reserve(vault.identity, folder)
+            sweepDrafts(vault.identity)
             owner.bind(vault: vault)
             return attach(vault, folder, "")
         }
@@ -140,7 +142,9 @@ enum VaultFiles {
             sourceName = nil
         default:
             try owner.reserve(key, root)
-            let vault = try WorkingVault(files: PrivateFiles(root))
+            let files = try PrivateFiles(root)
+            files.sweep()
+            let vault = WorkingVault(files: files)
             owner.bind(vault: vault)
             return Connection(key: key, browser: WorkingBrowser(vault, privateRoot: root), report: "")
         }
@@ -157,6 +161,13 @@ enum VaultFiles {
             try? fs.removeItem(at: root)
             throw error
         }
+    }
+
+    /// Only after the vault is reserved: until then another window may be writing there.
+    /// The service folder in the folder of the user is left alone. Other programs and other Macs write there too,
+    /// and the lock of this Mac says nothing about them.
+    private static func sweepDrafts(_ id: String) {
+        try? PrivateFiles(folderDrafts().appendingPathComponent(id)).sweep()
     }
 
     static func rememberOrigin(_ id: String, folder: String?, in defaults: UserDefaults = .standard) {
@@ -202,10 +213,12 @@ enum VaultFiles {
     }
 
     /// A vault in a folder is only forgotten. Its files are never touched, its drafts wait on this Mac.
+    /// Runs inside exclusive.
     static func remove(_ loss: VaultLoss) throws -> [String] {
         if loss.link == nil {
             try erase(loss.id)
         } else {
+            sweepDrafts(loss.id)
             var links = FolderLink.all()
             links[loss.id] = nil
             FolderLink.store(links)

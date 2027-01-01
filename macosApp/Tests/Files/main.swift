@@ -549,6 +549,29 @@ func backupContract() throws {
     precondition(try! folder.leftovers().sorted() == [".hidden", "deep", "foreign.txt", "link"])
     print("Backup contract OK")
 }
+/// Only a file with exactly the name of a stage goes. Writes that were really cut off are in the window tests.
+func sweptStages() throws {
+    let fs = FileManager.default
+    let dir = root.appendingPathComponent(UUID().uuidString.lowercased())
+    try fs.createDirectory(at: dir, withIntermediateDirectories: false)
+    let files = try PrivateFiles(dir)
+    let id = UUID().uuidString
+    let kept = [
+        id.lowercased() + ".draft", "." + id + ".draft", "thought.draft", "." + id.lowercased(), id, "." + id + ".partial",
+        "." + id.dropLast(), "..\(id)", ".hidden", VaultFolder.shared.INDEX, VaultFolder.shared.COPY,
+    ]
+    for name in kept { try Data("kept".utf8).write(to: dir.appendingPathComponent(name)) }
+    let (folder, link) = ("." + UUID().uuidString, "." + UUID().uuidString)
+    try fs.createDirectory(at: dir.appendingPathComponent(folder), withIntermediateDirectories: false)
+    try fs.createSymbolicLink(at: dir.appendingPathComponent(link), withDestinationURL: dir.appendingPathComponent("thought.draft"))
+    for _ in 0..<3 { try Data("words".utf8).write(to: dir.appendingPathComponent("." + UUID().uuidString)) }
+    precondition(try! files.leftovers().count == kept.count + 5, "A stale stage is still something that is there")
+    files.sweep()
+    precondition(try! files.leftovers().sorted() == (kept + [folder, link]).sorted())
+    precondition(kept.allSatisfy { (try? Data(contentsOf: dir.appendingPathComponent($0))) == Data("kept".utf8) })
+    print("Stages OK")
+}
+try sweptStages()
 try folderVault()
 try discoverMarkdown()
 try storeContract()
