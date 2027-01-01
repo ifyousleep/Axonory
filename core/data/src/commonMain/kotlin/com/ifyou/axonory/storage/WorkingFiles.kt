@@ -29,9 +29,9 @@ interface WorkingFiles {
     fun put(name: String, expected: String?, value: String?): Status
 }
 
-/** Folders of a visible vault that appear under their names only when they are known to be ours. */
+/** New folders of a visible vault get their names with something of ours already in them. */
 interface StagedFolders {
-    /** Gives an empty directory its name. Never overwrites: a name that is taken is a conflict, and then the directory keeps the old one. */
+    /** Gives a directory its name together with what is in it. Never overwrites: a name that is taken is a conflict. */
     @Throws(Exception::class)
     fun publish(stage: String, path: String): Status
 
@@ -129,7 +129,10 @@ object VaultFolder {
     fun previous(name: String) = !name.startsWith('/') && (name.endsWith(".0") || name.endsWith(".1"))
 
     /** A new folder before it gets its name, next to its place. Only the step with this row makes one. */
-    internal fun stage(row: Entry) = Paths.child(Paths.parent(row.path), ".${row.id}$SERVICE")
+    internal fun stage(row: Entry) = Paths.child(Paths.parent(row.path), mark(row))
+
+    /** An empty directory in the new folder, until the registry knows it. A folder with this mark was made by the step with this row. */
+    internal fun mark(row: Entry) = ".${row.id}$SERVICE"
 
     /** Enough for about 80 000 notes. Files of notes have a limit of their own. */
     const val REGISTRY_LIMIT = 16 * 1024 * 1024

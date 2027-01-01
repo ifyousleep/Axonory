@@ -38,22 +38,19 @@ internal class Settlement(private val files: RowFiles, private val validate: (Li
         return if (data == null) index else index.replace(files.renewed(next, data))
     }
 
-    /** Whether an interrupted step has given the folder its name. Its stage was there before the intent, so while that is still there,
-     * a directory at the path belongs to somebody else. The parents are looked for from the top: one that is gone is an answer,
-     * one that cannot be looked at is not, and then the intent waits like that of a note. */
+    /** Whether an interrupted step has given the folder its name. The mark was in it before the intent, so a directory without the mark
+     * belongs to somebody else. The parents are looked for from the top: one that is gone is an answer, one that cannot be looked at
+     * is not, and then the intent waits like that of a note. */
     private fun made(index: Index, next: Entry): Boolean {
         ensure(files.visible && index.entries.none { it.id == next.id })
         val survey = files.survey ?: return false
-        val stage = VaultFolder.stage(next).substringAfterLast('/')
         var folder = ""
         for (name in next.path.split('/')) {
-            val all = survey.children(folder)
-            if (all.any { it.name == stage }) return false
-            val found = all.filter { nameKey(it.name) == nameKey(name) }
+            val found = survey.children(folder).filter { nameKey(it.name) == nameKey(name) }
             if (found.singleOrNull()?.takeIf { it.directory && !it.unsupported && nfc(it.name) == nfc(name) } == null) return false
             folder = Paths.child(folder, name)
         }
-        return true
+        return survey.children(folder).any { it.name == VaultFolder.mark(next) }
     }
 
     private fun holds(row: Entry, slot: String) =

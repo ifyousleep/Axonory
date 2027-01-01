@@ -504,9 +504,12 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
         if (docs.children(parent).any { it.name.equals(leaf, true) }) return Status.CONFLICT
         val moved = docs.rename("$parent/${leaf(stage)}", leaf)
         if (moved.name == leaf) return Status.OK
-        // Under its old name it tells the next reading that the folder was not made. The name is taken, even if that fails.
+        // Under its old name the vault removes it. The name is taken, even if nothing of this succeeds.
         if (runCatching { docs.rename(moved.key, leaf(stage)) }.isFailure) {
-            val _ = runCatching { discard(moved.key) }
+            val _ = runCatching {
+                // The mark of the vault has the same name as the stage, so this directory is ours.
+                if (discard("${moved.key}/${leaf(stage)}")) discard(moved.key)
+            }
         }
         return Status.CONFLICT
     }

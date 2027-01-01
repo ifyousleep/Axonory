@@ -67,4 +67,25 @@ class NewFoldersTest {
         docs.before = { if (it == "delete") error("no access") }
         assertEquals(Status.CONFLICT, files.mkdir("Дизайн"))
     }
+
+    /** Somebody takes the name during the rename, and from then on the provider refuses everything until the vault is opened again. */
+    @Test fun aStrangerIsNotTakenOverWhenTheProviderStopsInTheMiddle() {
+        val id = UUID.randomUUID().toString()
+        val drafts = temporary.newFolder("stoppedDrafts").canonicalFile
+        val vault = WorkingVault(files("Сад", id, drafts))
+        assertEquals(Status.OK, vault.initialize(null).status)
+        var renamed = false
+        docs.before = {
+            if (renamed) error("no access")
+            if (it == "rename") {
+                assertTrue(base.resolve("Сад/Дизайн").mkdir())
+                renamed = true
+            }
+        }
+        assertEquals(Status.CONFLICT, vault.createFolder("Дизайн", false).status)
+        docs.before = {}
+        repeat(2) { assertEquals(emptyList<String>(), WorkingVault(files("Сад", id, drafts)).folders()) }
+        assertEquals(Status.CONFLICT, WorkingVault(files("Сад", id, drafts)).createFolder("Дизайн", false).status)
+        assertEquals(emptyList<String>(), base.resolve("Сад/Дизайн").list()!!.toList())
+    }
 }

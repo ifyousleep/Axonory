@@ -52,10 +52,12 @@ object FolderContract {
             check(path in known()) { "$name after the second attempt: ${known()}" }
         }
         // Somebody is faster, and the registry cannot be written for a while: until the next step, or until the vault is opened again.
-        for (failures in listOf(0, 1, 2, Int.MAX_VALUE)) {
-            val path = "Проект/Занята$failures"
+        // The provider may even give the directory another name and leave it there.
+        val races = listOf(false, true).flatMap { lost -> listOf(0, 1, 2, Int.MAX_VALUE).map { lost to it } }
+        for ((lost, failures) in races) {
+            val path = "Проект/Занята$failures$lost"
             val before = known()
-            val files = Outrun(open(), failures) { stranger(path) }
+            val files = Outrun(open(), failures, lost) { stranger(path) }
             val vault = WorkingVault(files)
             val result = vault.createFolder(path)
             check(result.status == Status.CONFLICT && result.problem?.reason == Reason.FILE_EXISTS) { "$path: ${result.status}" }
@@ -65,7 +67,9 @@ object FolderContract {
         }
         // Nothing of ours is left, and everything of the stranger is.
         val names = (open() as FolderSurvey).children("Проект").map { it.name }
-        val foreign = listOf("Чужая") + listOf(0, 1, 2, Int.MAX_VALUE).map { "Занята$it" }
+        val foreign = listOf("Чужая") + races.flatMap { (lost, failures) ->
+            "Занята$failures$lost".let { if (lost) listOf(it, it + OTHER) else listOf(it) }
+        }
         check(
             names.toSet() == (
                 known().filter {
@@ -105,12 +109,15 @@ object FolderContract {
     }
 
     /** Somebody takes the name right before the last step, and then the writes of the vault fail so many times. */
-    private class Outrun(files: WorkingFiles, private val failures: Int, private val stranger: () -> Unit) : Wrapped(files) {
+    private class Outrun(files: WorkingFiles, private val failures: Int, private val lost: Boolean, private val stranger: () -> Unit) :
+        Wrapped(files) {
         private var left = 0
         override fun publish(stage: String, path: String): Status {
             stranger()
             left = failures
-            return staged.publish(stage, path)
+            if (!lost) return staged.publish(stage, path)
+            check(staged.publish(stage, path + OTHER) == Status.OK)
+            return Status.CONFLICT
         }
         override fun put(name: String, expected: String?, value: String?): Status {
             if (left == 0) return files.put(name, expected, value)
@@ -118,4 +125,6 @@ object FolderContract {
             return Status.ACCESS
         }
     }
+
+    private const val OTHER = "-1"
 }

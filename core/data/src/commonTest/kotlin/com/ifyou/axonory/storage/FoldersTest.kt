@@ -34,11 +34,13 @@ class FoldersTest {
             answer(path)?.let { return it }
             check(stage in made)
             if (path in made) return Status.CONFLICT
-            made -= stage
-            made += path
+            move(stage, path)
             return Status.OK
         }
-        override fun rmdir(path: String) = if (made.remove(path)) Status.OK else Status.ACCESS
+        fun move(from: String, to: String) {
+            for (i in made.indices) if (made[i] == from || made[i].startsWith("$from/")) made[i] = to + made[i].removePrefix(from)
+        }
+        override fun rmdir(path: String) = if (made.none { it.startsWith("$path/") } && made.remove(path)) Status.OK else Status.ACCESS
         override fun fetch(name: String): FileValue {
             check(name.drop(1) !in made)
             return disk.fetch(name)
@@ -162,7 +164,7 @@ class FoldersTest {
             vault.createFolder("Лес", false)
             // The process ends right before or right after the directory appears.
             files.answer = { path ->
-                if (reached) files.made[files.made.lastIndex] = path
+                if (reached) files.move(files.made.first { it.endsWith(VaultFolder.SERVICE) }, path)
                 files.disk.fail = { true }
                 files.closed = "Лес"
                 Status.ACCESS

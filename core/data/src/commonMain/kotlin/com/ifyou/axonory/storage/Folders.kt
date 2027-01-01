@@ -38,8 +38,8 @@ internal class Folders(private val files: RowFiles, private val ledger: Ledger) 
         return missing
     }
 
-    /** The directory is made under a name of its own before the intent. So whenever the intent is met later, that name tells whether
-     * the folder has got its place: while the stage is there, a directory at the path is somebody else's. */
+    /** The directory is made under a name of its own, and a mark is put into it before the intent. The mark goes with the directory
+     * wherever the storage takes it. So whenever the intent is met later, only a folder with the mark is ours. */
     private fun add(index: Index, path: String): Index {
         val row = Entry(uuid(), uuid(), "dir", files.digest(""), "-", path)
         val next = index.replace(row)
@@ -47,21 +47,24 @@ internal class Folders(private val files: RowFiles, private val ledger: Ledger) 
         if (!files.visible) return next.also(ledger::commit)
         val staged = files.staged ?: throw Rejected(Status.ACCESS)
         val stage = VaultFolder.stage(row)
-        files.mkdir(stage).let { ensure(it == Status.OK, if (it == Status.CONFLICT) Status.ACCESS else it) }
         val status = try {
+            for (directory in listOf(stage, Paths.child(stage, VaultFolder.mark(row)))) {
+                files.mkdir(directory).let { ensure(it == Status.OK, if (it == Status.CONFLICT) Status.ACCESS else it) }
+            }
             ledger.commit(Index(index.entries, row))
             staged.publish(stage, path).also { if (it == Status.OK) ledger.commit(next) }
         } catch (e: Exception) {
             // The folder may have its name although a step has failed. Then the registry already knows it, or finds it now.
-            val now = runCatching { ledger.current() }.getOrNull() ?: throw e
-            if (now.entries.any { it.id == row.id }) return now
-            ledger.unstage(row)
-            throw e
+            val now = runCatching { ledger.current() }.getOrNull()
+            ledger.clean(row)
+            return now?.takeIf { it.entries.any { entry -> entry.id == row.id } } ?: throw e
         }
+        // If the intent cannot be taken back now, the next reading does it, because the mark is not there.
+        if (status != Status.OK) {
+            val _ = runCatching { ledger.commit(index) }
+        }
+        ledger.clean(row)
         if (status == Status.OK) return next
-        // If the intent cannot be taken back now, the next reading still sees the stage and does it.
-        val _ = runCatching { ledger.commit(index) }
-        ledger.unstage(row)
         throw Rejected(status, Problem(path, Reason.FILE_EXISTS).takeIf { status == Status.CONFLICT })
     }
 }
