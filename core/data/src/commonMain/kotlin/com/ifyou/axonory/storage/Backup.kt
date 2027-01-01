@@ -225,9 +225,9 @@ class Backup private constructor(private val archive: BackupArchive) {
      * another note or of another time in, and the user would meet it as a conflict. The other sound case is a save that stopped
      * before its draft was removed: then the draft makes the registered text. */
     private fun belongs(draft: String, row: Entry): Boolean {
-        val session = Recovery.open(null, draft) ?: return false
-        fun registered(text: String) = sha256(text.encodeToByteArray()) == row.hash
-        return registered(session.note.registered) || registered(session.note.render(session.draft))
+        val record = CheckpointCodec.decode(draft) ?: return false
+        fun hash(text: String) = sha256(text.encodeToByteArray())
+        return record.waits(row, hash(record.base)) || (record.committed(row) && record.prepared?.let { hash(it.markdown) } == row.hash)
     }
 
     /** Fills new files that no vault has been opened on. Null when the vault is complete.

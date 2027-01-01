@@ -69,6 +69,7 @@ import com.ifyou.axonory.designsystem.mainAction
 import com.ifyou.axonory.designsystem.outdented
 import com.ifyou.axonory.designsystem.overlay
 import com.ifyou.axonory.designsystem.path
+import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.presentation.ProjectShade
 import com.ifyou.axonory.presentation.projectInitial
@@ -386,14 +387,17 @@ internal fun CardMenu(
     reveal: () -> Unit,
     removable: Boolean = true,
     edit: (() -> Unit)? = null,
-    /** Where the file is, for those who look for it. */
-    path: String? = null,
+    /** When it was written and where its file is, for those who look for it. */
+    note: KnowledgeNote? = null,
     delete: () -> Unit,
 ) = MoreMenu(stringResource(R.string.action_actions), enabled) {
     if (edit != null) entry(R.drawable.write, stringResource(R.string.action_open_file), action = edit)
     entry(R.drawable.folder, stringResource(R.string.action_reveal_in_files), action = reveal)
     entry(R.drawable.trash, label, removable, delete)
-    if (path != null) PathLine(path)
+    if (note != null) {
+        DateLines(note)
+        PathLine(note.path)
+    }
 }
 
 /** The rows of an open menu. Each has a sign, and a choice closes the menu. */

@@ -6,6 +6,7 @@ import com.ifyou.axonory.presentation.Attempt
 import com.ifyou.axonory.presentation.Then
 import com.ifyou.axonory.storage.FileValue
 import com.ifyou.axonory.storage.ImportSource
+import com.ifyou.axonory.storage.Note
 import com.ifyou.axonory.storage.WorkingFiles
 import com.ifyou.axonory.storage.WorkingVault
 import com.ifyou.axonory.vault.Item
@@ -244,10 +245,34 @@ object WriterContract {
             same("правка ещё", file(), "the next save")
             same(null, draft(), "the draft of a saved text")
         },
+        "a save dates the note" to {
+            same("альфа", whole(), "a note of another program")
+            bench.type("правка")
+            bench.save()
+            rest()
+            check(DATED.matches(whole().orEmpty())) { "the date of the edit: ${whole()}" }
+            same(listOf("правка", "правка"), listOf(desk.text(), desk.document?.body), "the editor does not show it")
+        },
+        "a save that stops is repeated with its time" to {
+            bench.type("правка")
+            files.refuses = { it == name(NOTE) }
+            bench.save()
+            rest()
+            same("альфа", whole(), "the file")
+            val kept = checkNotNull(files.names.entries.single { it.key.endsWith(".draft") }.value)
+            files.refuses = { false }
+            bench.save()
+            rest()
+            same("правка", file(), "the file of the next try")
+            check(whole().orEmpty() in kept) { "the very text of the first try: ${whole()} is not in $kept" }
+            same(null, draft(), "the draft of a saved text")
+        },
         "a save that is written but not confirmed" to {
             bench.type("правка")
             rest()
-            files.refuses = { it.endsWith(".draft") }
+            // The draft takes the dated text before the save and cannot go after it.
+            val note = name(NOTE)
+            files.refuses = { it.endsWith(".draft") && files.names[note] != "альфа" }
             bench.save()
             rest()
             same("правка", file(), "the file")
@@ -470,7 +495,7 @@ object WriterContract {
             val before = files
             enter(Files("00000000-0000-4000-8000-00000000000b", visible = true))
             rest()
-            same(listOf("моё", null), listOf(before.names[name(NOTE)], draft(files = before)), "file and draft in the last vault")
+            same(listOf("моё", null), listOf(file(files = before), draft(files = before)), "file and draft in the last vault")
             same(null, draft(), "a draft in the new vault")
             check(window.state.vault?.key == files.identity) { "the new vault is open" }
         },
@@ -587,6 +612,7 @@ object WriterContract {
         }
     }
 
+    private val DATED = Regex("---\nupdated: '[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z'\n---\nправка")
     private const val NOTE = "a.md"
     private const val OTHER = "b.md"
 
@@ -684,8 +710,9 @@ object WriterContract {
             files.names[name(path)] = text
         }
 
-        /** The committed file, whatever the app knows about it. */
-        fun file(path: String = NOTE) = files.names[name(path)]
+        /** The committed file, whatever the app knows about it. The line with the time of its last edit is not a text of anybody. */
+        fun file(path: String = NOTE, files: Files = this.files) = whole(path, files)?.let { Note(it).body }
+        fun whole(path: String = NOTE, files: Files = this.files) = files.names[name(path)]
         fun draft(path: String = NOTE, files: Files = this.files) =
             checkNotNull(files.copy().read(path).document).takeIf { it.hasDraft }?.initial
 

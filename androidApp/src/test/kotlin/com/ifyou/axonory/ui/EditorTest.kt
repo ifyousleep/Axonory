@@ -13,6 +13,7 @@ import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.forms.Form
 import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.inbox.Review
+import com.ifyou.axonory.knowledge.DatePrecision
 import com.ifyou.axonory.knowledge.KnowledgeNote
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.knowledge.projects
@@ -336,6 +337,24 @@ class EditorTest {
         did { notes.read(false) }
         did { notes.read(true) }
         assertNull(editor.notes.page)
+    }
+
+    @Test fun aSaveDatesTheSourceAndKeepsTheCursorAtItsWords() {
+        openPlan()
+        did { notes.toggleSource() }
+        val text = editor.notes.draft.text + "\nЕщё строка"
+        type(text, text.length - 3)
+        did { notes.save() }
+        val saved = editor.notes.draft
+        assertTrue("updated: '" in saved.text && "updated: '" !in text)
+        assertEquals("ока", saved.text.substring(saved.selection.start))
+        assertEquals(Phase.SAVED, editor.notes.status.phase)
+        // The next one only replaces the time.
+        type(saved.text + "!", saved.selection.start)
+        did { notes.save() }
+        assertEquals(saved.selection, editor.notes.draft.selection)
+        assertEquals(DatePrecision.MOMENT, editor.notes.note?.updated?.precision)
+        assertNull(editor.notes.note?.created)
     }
 
     @Test fun linksReturnToThePlaceInEveryNote() {
@@ -847,12 +866,16 @@ class EditorTest {
         did { navigator.openLoose() }
         assertEquals(listOf(note), editor.session.board!!.loose.map { it.version })
         did { projects.askProject(note) }
-        assertTrue(editor.projects.asking!!.note.bare)
+        // The vault has dated the note, so the header is already there.
+        assertFalse(editor.projects.asking!!.note.bare)
         did { projects.assign(note.noteId, "Река") }
         assertEquals(Route.Loose, editor.session.place?.route)
         assertTrue(editor.session.board!!.loose.isEmpty())
         assertEquals("Moved to project \"Река\"", editor.message)
-        assertEquals("---\nproject: 'Река'\n---\nТропа вдоль берега", file(note.noteId).readText())
+        val (header, text) = file(note.noteId).readText().removePrefix("---\n").split("\n---\n")
+        assertEquals("Тропа вдоль берега", text)
+        assertTrue(header, "project: 'Река'" in header.lines())
+        assertEquals(setOf("project", "created", "updated"), header.lines().map { it.substringBefore(':') }.toSet())
 
         // From the open note, with the caret where it was and the way back to the list it came from.
         did { navigator.openProject("Река") }
@@ -865,7 +888,10 @@ class EditorTest {
         assertEquals(TextRange(5), editor.notes.draft.selection)
         type("Тропа вдоль озера")
         did { notes.save() }
-        assertEquals("---\nproject: 'Озеро'\n---\nТропа вдоль озера", file(note.noteId).readText())
+        assertEquals(
+            "---\nproject: 'Озеро'\n---\nТропа вдоль озера",
+            file(note.noteId).readText().replace(Regex("(created|updated): .*\n"), ""),
+        )
         did { navigator.back() }
         assertEquals("Река", editor.session.project)
         assertTrue(filed().isEmpty())

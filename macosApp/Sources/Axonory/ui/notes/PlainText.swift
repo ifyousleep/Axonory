@@ -244,6 +244,20 @@ struct PlainText: NSViewRepresentable {
             return true
         }
 
+        fileprivate func redate(_ view: NSTextView, as saved: String) {
+            guard !view.hasMarkedText() else { return }
+            let change = TextChange(from: shown, to: saved)
+            let range = view.selectedRange()
+            view.breakUndoCoalescing()
+            view.textStorage?.replaceCharacters(in: NSRange(location: Int(change.start), length: Int(change.removed)), with: change.added)
+            shown = saved
+            if parent.page != nil { painter.follow(view, shown) }
+            let start = Int(change.moved(place: Int32(range.location)))
+            view.setSelectedRange(NSRange(location: start, length: Int(change.moved(place: Int32(range.upperBound))) - start))
+            // Earlier edits know their places only as long as nothing before them has moved.
+            if change.added.utf16.count != Int(change.removed) { undo.removeAllActions() }
+        }
+
         func restore(_ view: NSTextView) {
             defer { settling = false }
             guard let mark = parent.page?.mark else { return }
@@ -341,6 +355,12 @@ struct PlainText: NSViewRepresentable {
         for view in candidates.compactMap({ $0 }) where seen.insert(ObjectIdentifier(view)).inserted && view.hasMarkedText() {
             view.unmarkText()
         }
+    }
+
+    /// A save has dated the source of the open note. Only the date changes on the screen, the cursor and the undo history stay.
+    static func redate(_ text: String, as saved: String) {
+        guard !same(text, saved), let note, let coordinator = note.delegate as? Coordinator, same(coordinator.shown, text) else { return }
+        coordinator.redate(note, as: saved)
     }
 
     /// The system search bar above the text of the note.

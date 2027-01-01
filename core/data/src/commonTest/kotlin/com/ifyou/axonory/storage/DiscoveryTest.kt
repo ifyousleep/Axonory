@@ -28,7 +28,7 @@ class DiscoveryTest {
             return disk.fetch(name)
         }
     }
-    private val vault = WorkingVault(source).also {
+    private val vault = vaultOn(source).also {
         it.initialize(object : ImportSource {
             override fun childrenAt(folder: String) = if (folder.isEmpty()) listOf(Item("known", true)) else emptyList()
             override fun load(path: String, binary: Boolean) = error(path)
@@ -36,7 +36,7 @@ class DiscoveryTest {
     }
 
     @Test fun explicitDecisionRechecksBytesAndDoesNotGuessMoves() {
-        val old = vault.create("old.md", "same").document!!.version!!
+        val old = vault.seed("old.md", "same").document!!.version!!
         files["/known/moved.MD"] = files.remove("/old.md")!!
         files["/edit.md"] = "first"
         files["/lost.md"] = "first"
@@ -48,7 +48,7 @@ class DiscoveryTest {
         files.remove("/lost.md")
         files["/late.md"] = "same"
         assertEquals(2, offer.accept().skipped.size)
-        val again = WorkingVault(source)
+        val again = vaultOn(source)
         val moved = again.read("known/moved.MD").document!!.version!!
         assertNotEquals(old.noteId, moved.noteId)
         assertEquals("second", files["/edit.md"])
@@ -102,7 +102,7 @@ class DiscoveryTest {
         val offered = vault.discover { true }!!
         assertEquals(1, offered.count)
         assertEquals(listOf("/mine.md"), read)
-        val other = WorkingVault(source)
+        val other = vaultOn(source)
         assertEquals(Status.OK, other.discover { true }!!.accept().status)
         val before = files.toMap()
         assertEquals(Status.OK, offered.accept().status)
@@ -131,7 +131,7 @@ class DiscoveryTest {
         disk.fail = { true }
         assertEquals(Status.ACCESS, offer.accept().status)
         disk.fail = { false }
-        assertEquals(Status.OK, WorkingVault(source).discover { true }!!.accept().status)
+        assertEquals(Status.OK, vaultOn(source).discover { true }!!.accept().status)
         assertNull(vault.discover { true })
         val shown = board.glance("Garden").board!!
         assertEquals("project.md", shown.projectNotes.single().path)

@@ -485,7 +485,7 @@ class VaultsDurabilityTest {
         assertNull(editor.session.storage)
         assertFalse(idA in editor.vaults.links)
         assertFalse(treeA in folderAccess.persistedTrees)
-        assertEquals("Keep me", noteAFile.readText())
+        assertEquals("Keep me", noteAFile.words())
     }
 
     /** What a process leaves when it ends during a write. */
@@ -513,7 +513,7 @@ class VaultsDurabilityTest {
         assertNull(editor.session.storage)
         assertFalse(last.exists())
         assertEquals("kept", draft.readText())
-        assertEquals("text", diskRoot.resolve("Docs/Garden/note.md").readText())
+        assertEquals("text", diskRoot.resolve("Docs/Garden/note.md").words())
     }
 
     @Test fun stagesOfInterruptedWritesGoWhenAPrivateVaultIsOpened() {
@@ -581,7 +581,7 @@ class VaultsDurabilityTest {
         assertEquals(TestAppStrings.folderNoAccess(linkA.displayPath(TestAppStrings.internalStoragePrefix)), editor.message)
         assertTrue(idA in editor.vaults.links)
         assertTrue(home.resolve("Working").listFiles().orEmpty().isEmpty())
-        assertEquals("Content A", noteAFile.readText())
+        assertEquals("Content A", noteAFile.words())
 
         // Re-selecting the folder restores access cleanly with no duplicate links or empty copy.
         did { vaults.openIn(treeA) }

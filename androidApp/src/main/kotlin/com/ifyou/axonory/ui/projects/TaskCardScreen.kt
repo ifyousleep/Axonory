@@ -222,7 +222,7 @@ private fun ReadTask(
                         enabled,
                         { navigator.reveal(task.note.path) },
                         removable = details?.obstacle == null,
-                        path = task.note.path,
+                        note = task.note,
                     ) { if (!editor.busy) editor.trash.send(TrashIntent.Ask(task.note.version)) }
                 }
             },

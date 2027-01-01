@@ -76,7 +76,7 @@ The undo is another plan with the versions after the rename. It is refused if so
 
 ## 4. Properties
 
-The date rules below are the proposed first-release contract in [ADR 0008](0008-markdown-dates.md). The implementation on main still reads these fields as ordinary properties.
+The date rules below come from [ADR 0008](0008-markdown-dates.md).
 
 There is no schema. A property is what the file says: a scalar, a list, a mapping, or something that cannot be read. The five states are never mixed up.
 

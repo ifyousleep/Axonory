@@ -56,6 +56,14 @@ func folder(_ path: String) -> Route { .folder(Exact(path)) }
     }!
 }
 
+/// What the user has written in a file. The vault dates a note on its own, in the header.
+func words(_ file: URL) -> String { Note(original: String(decoding: try! Data(contentsOf: file), as: UTF8.self)).body }
+/// A file without the dates of the vault. All its other bytes are as they were.
+func undated(_ text: String) -> String {
+    let date = "(?m)^(created|updated): '[0-9TZ:.-]+'\\r?\\n"
+    return text.replacingOccurrences(of: date, with: "", options: .regularExpression)
+}
+
 // What one scenario leaves to the next.
 @MainActor var editor: Editor!
 /// The imported vault and the demo that was added after it.

@@ -12,7 +12,9 @@ import VaultCore
         .replacingOccurrences(of: "\n", with: "\r\n")
     _ = try vault.create(path: "Лес.md", text: "---\ntype: project\nproject: Лес\n---\n").checked()
     let task = try vault.create(path: "Кедр.md", text: file).checked().document!.version!.noteId
-    @MainActor func bytes() -> String { String(decoding: try! Data(contentsOf: folder.appendingPathComponent("Кедр.md")), as: UTF8.self) }
+    @MainActor func bytes() -> String {
+        undated(String(decoding: try! Data(contentsOf: folder.appendingPathComponent("Кедр.md")), as: UTF8.self))
+    }
     editor.navigator.reload()
     rest(editor)
     editor.navigator.go(.project(Exact("Лес")), .card(task))
@@ -141,7 +143,31 @@ import VaultCore
     rest(editor)
     text = shown(page: false)
     spin { stage.firstResponder === text }
-    precondition(text.string == changed.replacingOccurrences(of: "\r\n", with: "\n"))
+    precondition(undated(text.string) == changed.replacingOccurrences(of: "\r\n", with: "\n"))
+
+    // A save dates the source on the screen. The cursor stays with its words, and the way back stays, too.
+    let source = text.string
+    let past = source.replacingOccurrences(of: "updated: '[^']+'", with: "updated: '2026-01-01T00:00:00Z'", options: .regularExpression)
+    try Data(past.replacingOccurrences(of: "\n", with: "\r\n").utf8).write(to: folder.appendingPathComponent("Кедр.md"))
+    editor.navigator.reload()
+    rest(editor)
+    text = shown(page: false)
+    spin { text.string == past }
+    let word = (text.string as NSString).range(of: "Шаг 60")
+    text.setSelectedRange(NSRange(location: NSMaxRange(word), length: 0))
+    text.insertText("!", replacementRange: NSRange(location: NSNotFound, length: 0))
+    editor.notes.save()
+    rest(editor)
+    settle()
+    precondition(PlainText.note === text && !text.string.contains("2026-01-01T") && text.string == editor.writer.draft)
+    precondition(text.selectedRange() == NSRange(location: NSMaxRange(word) + 1, length: 0) && editor.writer.clean)
+    precondition(text.undoManager?.canUndo == true, "The date has taken the history away")
+    text.undoManager!.undo()
+    rest(editor)
+    precondition(undated(text.string) == undated(past) && !text.string.contains("2026-01-01T"))
+    editor.notes.save()
+    rest(editor)
+    precondition(editor.writer.header?.updated?.precision == .moment && editor.writer.header?.created?.text.isEmpty == false)
     editor.notes.toggleSource()
     rest(editor)
     text = shown(page: false)

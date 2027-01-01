@@ -6,6 +6,18 @@
 // - Show declarations: true
 
 // Library unique name: <Axonory.core:domain>
+final enum class com.ifyou.axonory.knowledge/DatePrecision : kotlin/Enum<com.ifyou.axonory.knowledge/DatePrecision> { // com.ifyou.axonory.knowledge/DatePrecision|null[0]
+    enum entry DAY // com.ifyou.axonory.knowledge/DatePrecision.DAY|null[0]
+    enum entry LOCAL // com.ifyou.axonory.knowledge/DatePrecision.LOCAL|null[0]
+    enum entry MOMENT // com.ifyou.axonory.knowledge/DatePrecision.MOMENT|null[0]
+
+    final val entries // com.ifyou.axonory.knowledge/DatePrecision.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<com.ifyou.axonory.knowledge/DatePrecision> // com.ifyou.axonory.knowledge/DatePrecision.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): com.ifyou.axonory.knowledge/DatePrecision // com.ifyou.axonory.knowledge/DatePrecision.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<com.ifyou.axonory.knowledge/DatePrecision> // com.ifyou.axonory.knowledge/DatePrecision.values|values#static(){}[0]
+}
+
 final enum class com.ifyou.axonory.knowledge/Issue : kotlin/Enum<com.ifyou.axonory.knowledge/Issue> { // com.ifyou.axonory.knowledge/Issue|null[0]
     enum entry HEADER // com.ifyou.axonory.knowledge/Issue.HEADER|null[0]
     enum entry PRIORITY // com.ifyou.axonory.knowledge/Issue.PRIORITY|null[0]
@@ -175,6 +187,8 @@ final class com.ifyou.axonory.knowledge/KnowledgeNote { // com.ifyou.axonory.kno
         final fun <get-assignable>(): kotlin/Boolean // com.ifyou.axonory.knowledge/KnowledgeNote.assignable.<get-assignable>|<get-assignable>(){}[0]
     final val bare // com.ifyou.axonory.knowledge/KnowledgeNote.bare|{}bare[0]
         final fun <get-bare>(): kotlin/Boolean // com.ifyou.axonory.knowledge/KnowledgeNote.bare.<get-bare>|<get-bare>(){}[0]
+    final val created // com.ifyou.axonory.knowledge/KnowledgeNote.created|{}created[0]
+        final fun <get-created>(): com.ifyou.axonory.knowledge/NoteDate? // com.ifyou.axonory.knowledge/KnowledgeNote.created.<get-created>|<get-created>(){}[0]
     final val heading // com.ifyou.axonory.knowledge/KnowledgeNote.heading|{}heading[0]
         final fun <get-heading>(): kotlin/String? // com.ifyou.axonory.knowledge/KnowledgeNote.heading.<get-heading>|<get-heading>(){}[0]
     final val inboxPreview // com.ifyou.axonory.knowledge/KnowledgeNote.inboxPreview|{}inboxPreview[0]
@@ -215,6 +229,8 @@ final class com.ifyou.axonory.knowledge/KnowledgeNote { // com.ifyou.axonory.kno
         final fun <get-title>(): kotlin/String? // com.ifyou.axonory.knowledge/KnowledgeNote.title.<get-title>|<get-title>(){}[0]
     final val type // com.ifyou.axonory.knowledge/KnowledgeNote.type|{}type[0]
         final fun <get-type>(): kotlin/String? // com.ifyou.axonory.knowledge/KnowledgeNote.type.<get-type>|<get-type>(){}[0]
+    final val updated // com.ifyou.axonory.knowledge/KnowledgeNote.updated|{}updated[0]
+        final fun <get-updated>(): com.ifyou.axonory.knowledge/NoteDate? // com.ifyou.axonory.knowledge/KnowledgeNote.updated.<get-updated>|<get-updated>(){}[0]
     final val version // com.ifyou.axonory.knowledge/KnowledgeNote.version|{}version[0]
         final fun <get-version>(): com.ifyou.axonory.vault/Version // com.ifyou.axonory.knowledge/KnowledgeNote.version.<get-version>|<get-version>(){}[0]
 
@@ -255,6 +271,22 @@ final class com.ifyou.axonory.knowledge/LinkResult { // com.ifyou.axonory.knowle
     final fun equals(kotlin/Any?): kotlin/Boolean // com.ifyou.axonory.knowledge/LinkResult.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // com.ifyou.axonory.knowledge/LinkResult.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ifyou.axonory.knowledge/LinkResult.toString|toString(){}[0]
+}
+
+final class com.ifyou.axonory.knowledge/NoteDate { // com.ifyou.axonory.knowledge/NoteDate|null[0]
+    constructor <init>(kotlin/Long, com.ifyou.axonory.knowledge/DatePrecision) // com.ifyou.axonory.knowledge/NoteDate.<init>|<init>(kotlin.Long;com.ifyou.axonory.knowledge.DatePrecision){}[0]
+
+    final val millis // com.ifyou.axonory.knowledge/NoteDate.millis|{}millis[0]
+        final fun <get-millis>(): kotlin/Long // com.ifyou.axonory.knowledge/NoteDate.millis.<get-millis>|<get-millis>(){}[0]
+    final val precision // com.ifyou.axonory.knowledge/NoteDate.precision|{}precision[0]
+        final fun <get-precision>(): com.ifyou.axonory.knowledge/DatePrecision // com.ifyou.axonory.knowledge/NoteDate.precision.<get-precision>|<get-precision>(){}[0]
+
+    final fun component1(): kotlin/Long // com.ifyou.axonory.knowledge/NoteDate.component1|component1(){}[0]
+    final fun component2(): com.ifyou.axonory.knowledge/DatePrecision // com.ifyou.axonory.knowledge/NoteDate.component2|component2(){}[0]
+    final fun copy(kotlin/Long = ..., com.ifyou.axonory.knowledge/DatePrecision = ...): com.ifyou.axonory.knowledge/NoteDate // com.ifyou.axonory.knowledge/NoteDate.copy|copy(kotlin.Long;com.ifyou.axonory.knowledge.DatePrecision){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // com.ifyou.axonory.knowledge/NoteDate.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // com.ifyou.axonory.knowledge/NoteDate.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // com.ifyou.axonory.knowledge/NoteDate.toString|toString(){}[0]
 }
 
 final class com.ifyou.axonory.knowledge/NoteLink { // com.ifyou.axonory.knowledge/NoteLink|null[0]
@@ -487,6 +519,7 @@ final fun com.ifyou.axonory.knowledge/decodedTarget(kotlin/String): kotlin/Strin
 final fun com.ifyou.axonory.knowledge/knowledgeIndex(kotlin.collections/List<com.ifyou.axonory.knowledge/KnowledgeNote>): com.ifyou.axonory.knowledge/KnowledgeIndex // com.ifyou.axonory.knowledge/knowledgeIndex|knowledgeIndex(kotlin.collections.List<com.ifyou.axonory.knowledge.KnowledgeNote>){}[0]
 final fun com.ifyou.axonory.knowledge/labelFlaw(kotlin/String, kotlin/Boolean = ...): com.ifyou.axonory.knowledge/TitleFlaw? // com.ifyou.axonory.knowledge/labelFlaw|labelFlaw(kotlin.String;kotlin.Boolean){}[0]
 final fun com.ifyou.axonory.knowledge/leadLine(kotlin/String): kotlin/String? // com.ifyou.axonory.knowledge/leadLine|leadLine(kotlin.String){}[0]
+final fun com.ifyou.axonory.knowledge/noteDate(com.ifyou.axonory.knowledge/Property?): com.ifyou.axonory.knowledge/NoteDate? // com.ifyou.axonory.knowledge/noteDate|noteDate(com.ifyou.axonory.knowledge.Property?){}[0]
 final fun com.ifyou.axonory.knowledge/priorityOf(kotlin/String): com.ifyou.axonory.knowledge/Priority? // com.ifyou.axonory.knowledge/priorityOf|priorityOf(kotlin.String){}[0]
 final fun com.ifyou.axonory.knowledge/projectKey(kotlin/String): com.ifyou.axonory.knowledge/ProjectKey // com.ifyou.axonory.knowledge/projectKey|projectKey(kotlin.String){}[0]
 final fun com.ifyou.axonory.knowledge/validLabel(kotlin/String): kotlin/Boolean // com.ifyou.axonory.knowledge/validLabel|validLabel(kotlin.String){}[0]

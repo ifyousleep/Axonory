@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.notes.Document
+import com.ifyou.axonory.ui.common.DateLines
 import com.ifyou.axonory.ui.common.MoreMenu
 import com.ifyou.axonory.ui.common.PathLine
 
@@ -49,6 +50,7 @@ internal fun NoteMenu(
             entry(R.drawable.folder, stringResource(R.string.action_reveal_in_files), enabled) { actions.reveal(doc.id.path) }
         }
         entry(R.drawable.trash, stringResource(R.string.editor_delete_ellipsis), clean) { doc.version?.let(actions.delete) }
+        DateLines(notes.note)
         if (card) PathLine(doc.id.path)
         if (!clean) {
             Text(

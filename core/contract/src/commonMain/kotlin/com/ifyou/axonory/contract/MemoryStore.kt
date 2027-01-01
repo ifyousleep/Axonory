@@ -19,6 +19,7 @@ import com.ifyou.axonory.workflow.NoteStore
 import com.ifyou.axonory.workflow.Scan
 import com.ifyou.axonory.workflow.ThoughtDraft
 import com.ifyou.axonory.workflow.Written
+import kotlin.time.Instant
 
 /** Notes in memory, without files and without Markdown. */
 class MemoryStore : NoteStore {
@@ -35,6 +36,9 @@ class MemoryStore : NoteStore {
     private var clock = 0L
 
     private fun version(id: String, path: String) = Version(checkNotNull(Paths.document(identity, path)), id, (++clock).toString())
+
+    /** Every step takes a second, and the next version number is the time of its step. */
+    private fun time() = Instant.fromEpochSeconds(NOON + clock).toString()
     private fun samePath(one: String, other: String) = nfc(one).lowercase() == nfc(other).lowercase()
     private fun taken(path: String) = notes.values.any { samePath(it.path, path) }
     private fun put(id: String, path: String, fields: Map<String, String>, preview: String?, lead: String? = preview?.let(::leadLine)) =
@@ -75,13 +79,14 @@ class MemoryStore : NoteStore {
     override fun create(noteId: String, path: String, content: NewNote): Written {
         refuse(path)?.let { return Written(it) }
         if (noteId in notes || noteId in bin || taken(path)) return Written(Status.CONFLICT)
+        val dates = time().let { mapOf("created" to it, "updated" to it) }
         return when (content) {
             is NewNote.Project -> put(noteId, path, mapOf("type" to "project", "project" to content.name), null)
 
             is NewNote.Task -> put(
                 noteId,
                 path,
-                buildMap {
+                dates + buildMap {
                     put("type", "task")
                     put("title", content.title)
                     put("project", content.project)
@@ -94,7 +99,7 @@ class MemoryStore : NoteStore {
             is NewNote.Filed -> put(
                 noteId,
                 path,
-                mapOf(
+                dates + mapOf(
                     "type" to "note",
                     "title" to content.title,
                     "project" to content.project,
@@ -103,7 +108,7 @@ class MemoryStore : NoteStore {
                 content.title,
             )
 
-            is NewNote.Thought -> put(noteId, path, mapOf("type" to "note", "status" to "inbox"), content.text)
+            is NewNote.Thought -> put(noteId, path, dates + mapOf("type" to "note", "status" to "inbox"), content.text)
         }
     }
 
@@ -112,6 +117,7 @@ class MemoryStore : NoteStore {
         val old = notes[note.version.noteId]?.takeIf { it.version == note.version } ?: return Written(Status.CONFLICT)
         val values = old.properties.mapValues { (it.value as Property.Scalar).value }.toMutableMap()
         for ((field, value) in fields) if (value == null) values -= field.key else values[field.key] = value
+        if (values["type"] != "project") values["updated"] = time()
         previous[old.version.noteId] = old
         return put(note.version.noteId, note.path, values, old.inboxPreview, old.lead)
     }
@@ -248,6 +254,8 @@ class MemoryStore : NoteStore {
     }
 
     companion object {
+        private const val NOON = 1_798_804_800L
+
         /** What refuse gets instead of a path when the trash is read. */
         const val BIN = "trash"
     }

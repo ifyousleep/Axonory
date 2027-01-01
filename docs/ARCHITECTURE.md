@@ -15,11 +15,11 @@ androidApp, macosApp ──► :shared ──► :core:data ──────�
 | --- | --- | --- |
 | `:core:domain` | `DocumentId`, `Version`, `Paths`, `Status`, `Problem`, `KnowledgeNote`, `KnowledgeIndex`, `LinkIndex`, `TaskStatus`, `Priority`, title and filename rules, Unicode NFC normalization | — |
 | `:core:application` | Commands, `Workspace`, `BoardController` (including `search`, `indexSearch`, `verify`), `Backlog`, `BacklogFilter`, `BacklogRows`, `SearchSnapshot`, `SavedView`, `CardRules`, ports `SyncPublisher`, `SyncTransport`, `ResumableSyncTransport`, `NoteStore`, `Notes`, `Document`, `@RunsCommands` guard | `:core:domain` |
-| `:feature:editor` | `EditorState` transitions and `EditorWrites` revision tracking | `:core:application` |
+| `:feature:editor` | `EditorState` transitions, `EditorWrites` revision tracking and `TextChange`, which keeps the cursor when a save dates the source | `:core:application` |
 | `:feature:inbox` | `InboxStore`: capture state, intents, labels, receiver selection and triage validation. Reaches the window only through the `FeatureWindow` port | `:core:presentation` |
 | `:core:presentation` | The window and its unidirectional stores (`WindowStore`, `CardStore`, `FormStore`, `TrashStore`, `DraftStore`, `SearchStore`), `FeatureWindow` port, `ProjectShade` (`projectShade`, `projectInitial`), and read-only `Markdown` (`markdown`, `MarkdownBlock`, `MarkdownRun`), whose links come from `textLinks` of `:core:application`. MVIKotlin stays encapsulated inside this module | `:core:application` |
 | `:core:drive` | Experimental [Drive v3 transport](SYNC_DESIGN.md) in common Kotlin. No edge from apps or `:shared` | `:core:application`, kotlinx-serialization-json |
-| `:core:data` | `WorkingVault`, SBV registry, Markdown/YAML frontmatter parser and patcher, SB1/SB2 draft recovery, import/export, sample vault generator | `:core:application`, `:core:domain` |
+| `:core:data` | `WorkingVault`, SBV registry, Markdown/YAML frontmatter parser and patcher, document dates, AXC1 draft recovery, import/export, sample vault generator | `:core:application`, `:core:domain` |
 | `:shared` | Aggregates core layers and features, exports `VaultCore.framework` for Swift, holds localized string mappings | core and feature modules |
 | `:core:contract` | Test-only contracts (`StoreContract`, `WriterContract`, `MemoryStore`, `VaultBenchmark`) | `:core:application`, `:shared` |
 
@@ -144,9 +144,11 @@ The macOS SwiftPM package follows standard `Sources/Axonory` and `Tests/AxonoryT
 | `Keeping` | Preserving user-entered text, drafts, and unknown YAML fields, comments, BOM, and line endings across saves, errors, and conflicts. |
 | `Ledger` | Write-ahead registry coordinator in `:core:data` enforcing row rules and the intent → file publish → commit protocol. |
 | `Settlement` | Recovery step run by `Ledger` on vault reopen to finish or roll back any interrupted write-ahead operation. |
-| `SBV / SB1 / SB2 / SBS3 / AXB` | On-disk format headers: `AXB1` identifies a backup; `SBV3` identifies the vault registry/log format; `SB1`/`SB2` identify draft checkpoint headers (rendered text vs. raw source with byte lengths); `SBS3` identifies a part of the device-local length-prefixed SHA-256 full-text search index (`search.cache*`). |
+| `SBV / AXC / SBT / SBS3 / AXB` | On-disk format headers: `AXB1` identifies a backup; `SBV3` identifies the vault registry/log format; `AXC1` identifies an unsaved document: its note, base, editor input and, during a save, the finished text with its revision; `SBT1` identifies the unsent thought; `SBS3` identifies a part of the device-local length-prefixed SHA-256 full-text search index (`search.cache*`). |
 
 See [ADR 0005](adr/0005-knowledge-contracts.md) for identity, links, properties, derived indexes, saved views and attachments.
+
+See [ADR 0008](adr/0008-markdown-dates.md) for `created` and `updated` and for how a dated save is repeated after an interruption.
 
 See [ADR 0006](adr/0006-vault-backup.md) for what a vault consists of, the compatibility of its format, and backups.
 

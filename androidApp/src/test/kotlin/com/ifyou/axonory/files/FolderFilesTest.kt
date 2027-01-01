@@ -196,7 +196,7 @@ class FolderFilesTest {
         assertEquals("Документы/Заметки", opened.link.key)
         assertEquals("Заметки", opened.link.name)
         val doc = opened.vault.create("Мысль.md", "один").document!!.save("два").document
-        assertEquals("два", base.resolve("Документы/Заметки/Мысль.md").readText())
+        assertEquals("два", base.resolve("Документы/Заметки/Мысль.md").words())
         assertTrue(doc.checkpoint("черновик"))
         assertFalse(tree().values.any { "черновик" in it })
         val again = folders("Документы/Заметки").open()
@@ -204,9 +204,9 @@ class FolderFilesTest {
         val note = again.vault.read("Мысль.md").document!!
         assertEquals(doc.version, note.version)
         assertEquals("два", note.initial)
-        assertEquals("один", again.vault.previous(note.version!!).text)
+        assertEquals("один", again.vault.previous(note.version!!).text?.words())
         assertTrue(note.save("три").success)
-        assertEquals("три", base.resolve("Документы/Заметки/Мысль.md").readText())
+        assertEquals("три", base.resolve("Документы/Заметки/Мысль.md").words())
     }
 
     /** A listing tells whether an attachment is there, also for one that was written a moment ago and has no stamp yet. */
@@ -302,7 +302,7 @@ class FolderFilesTest {
                     val note = again.read(name).document!!
                     assertFalse("step $stop", note.conflict)
                     assertTrue(note.body, note.body in listOf("старый", "новый текст"))
-                    assertEquals(note.body, base.resolve("Документы/Заметки/$name").readText())
+                    assertEquals(note.body, base.resolve("Документы/Заметки/$name").words())
                     assertTrue(note.save(note.body + "!").success)
                 }
                 val shown = base.resolve("Документы/Заметки").listFiles()!!.map { it.name }.filter { !it.startsWith(".") }
@@ -349,8 +349,8 @@ class FolderFilesTest {
             val note = again.read("a.md").document!!
             assertFalse("step $stop", note.conflict)
             assertTrue(note.body, note.body == "новый" || (!done && note.body == "xстарый"))
-            assertEquals(note.body, base.resolve("Документы/Заметки/a.md").readText())
-            assertTrue("step $stop", again.previous(note.version!!).text in listOf("xстарый", "xпрежний"))
+            assertEquals(note.body, base.resolve("Документы/Заметки/a.md").words())
+            assertTrue("step $stop", again.previous(note.version!!).text?.words() in listOf("xстарый", "xпрежний"))
             var next = note
             repeat(3) { next = next.save("$it").also { saved -> assertTrue("step $stop", saved.success) }.document }
             val service = base.resolve("Документы/Заметки/.axonory")
@@ -439,7 +439,7 @@ class FolderFilesTest {
             doc = doc.save("v2").document
             var hit = false
             docs.before = { op ->
-                if (!hit && op == crashPhase && base.resolve("Документы/Заметки/a.md").readText() == "v3") {
+                if (!hit && op == crashPhase && base.resolve("Документы/Заметки/a.md").words() == "v3") {
                     hit = true
                     docs.budget = 0
                 }
@@ -452,7 +452,7 @@ class FolderFilesTest {
             val note = reopened.read("a.md").document!!
             assertFalse("phase $crashPhase", note.conflict)
             assertEquals("phase $crashPhase", "v3", note.body)
-            assertEquals("phase $crashPhase", "v2", reopened.previous(note.version!!).text)
+            assertEquals("phase $crashPhase", "v2", reopened.previous(note.version!!).text?.words())
             assertEquals("phase $crashPhase", "", base.resolve("Документы/Заметки/.axonory/log.next").readText())
         }
     }
@@ -500,12 +500,12 @@ class FolderFilesTest {
         docs.before = { op -> if (op == "rename") corruptOnce = true }
         assertFalse(doc.save("v1").success)
         docs.before = {}
-        assertEquals("v1", file.readText())
+        assertEquals("v1", file.words())
         val reopened = folders("Документы/Заметки").open().vault
         val note = reopened.read("a.md").document!!
         assertFalse(note.conflict)
         assertEquals("v1", note.body)
-        assertEquals("v0", reopened.previous(note.version!!).text)
+        assertEquals("v0", reopened.previous(note.version!!).text?.words())
     }
 
     @Test fun rollbackOfCollidingCreateDoesNotReuseIntentSpare() {
@@ -559,7 +559,7 @@ class FolderFilesTest {
                 assertTrue("step $stop $live", live.size + items.size == 1 || (purge && live.isEmpty() && items.isEmpty()))
                 val home = base.resolve("Документы/Заметки")
                 assertEquals("step $stop", live, home.list()!!.filter { !it.startsWith(".") })
-                live.forEach { assertEquals("текст", home.resolve(it).readText()) }
+                live.forEach { assertEquals("текст", home.resolve(it).words()) }
                 if (items.isEmpty()) {
                     assertFalse(home.resolve(".axonory").list()!!.any { it.endsWith(".trash") })
                 } else {

@@ -10,10 +10,10 @@ import kotlin.test.assertTrue
 /** The registry is two files: all rows, and what has changed since they were written. */
 class RegistryTest {
     private val disk = WorkingTest.Disk(visible = true)
-    private val vault = WorkingVault(disk).also { assertEquals(Status.OK, it.initialize(null).status) }
+    private val vault = vaultOn(disk).also { assertEquals(Status.OK, it.initialize(null).status) }
     private fun number(name: String) = disk.files.getValue(name).lines()[1].split('\t')[3].toInt()
     private fun WorkingVault.paths() = buildSet { assertEquals(Status.OK, scan { add(it.path) }.status) }
-    private fun fill(count: Int) = repeat(count) { assertEquals(Status.OK, vault.create("$it.md", "$it").status) }
+    private fun fill(count: Int) = repeat(count) { assertEquals(Status.OK, vault.seed("$it.md", "$it").status) }
 
     @Test fun aStepWritesOnlyTheLogUntilItHasGrown() {
         val index = disk.files["index"]
@@ -23,9 +23,9 @@ class RegistryTest {
         fill1("200.md")
         assertEquals(2 to 2, number("index") to number("log"))
         assertEquals(3, disk.files.getValue("log").lines().size)
-        assertEquals(201, WorkingVault(disk).paths().size)
+        assertEquals(201, vaultOn(disk).paths().size)
     }
-    private fun fill1(path: String) = assertEquals(Status.OK, vault.create(path, path).status)
+    private fun fill1(path: String) = assertEquals(Status.OK, vault.seed(path, path).status)
 
     /** Stop before each of the writes of a step that also renews the index. */
     @Test fun stopWhileTheIndexIsRenewedLosesNothing() {
@@ -35,15 +35,15 @@ class RegistryTest {
             val copy = WorkingTest.Disk(visible = true, identity = disk.identity).also { it.files.putAll(before) }
             var writes = 0
             copy.fail = { writes++ >= stop }
-            val status = WorkingVault(copy).create("last.md", "last").status
+            val status = vaultOn(copy).seed("last.md", "last").status
             // Intent, text and confirmation. The two after them are the new index and its empty log.
             assertEquals(if (stop >= 3) Status.OK else Status.ACCESS, status, "step $stop")
             copy.fail = { false }
-            val again = WorkingVault(copy)
+            val again = vaultOn(copy)
             assertEquals(if (stop >= 2) 201 else 200, again.paths().size, "step $stop")
             // An index without its log must not swallow the next steps.
-            assertEquals(Status.OK, again.create("next.md", "next").status)
-            assertTrue("next.md" in WorkingVault(copy).paths(), "step $stop")
+            assertEquals(Status.OK, again.seed("next.md", "next").status)
+            assertTrue("next.md" in vaultOn(copy).paths(), "step $stop")
         }
     }
 
@@ -55,7 +55,7 @@ class RegistryTest {
             fill1("last $stop.md")
             disk.fail = { false }
             fill1("next $stop.md")
-            assertEquals(vault.paths(), WorkingVault(disk).paths())
+            assertEquals(vault.paths(), vaultOn(disk).paths())
             assertTrue("last $stop.md" in vault.paths())
         }
     }
@@ -69,7 +69,7 @@ class RegistryTest {
                 it.files.change()
             }
             val before = copy.files.toMap()
-            assertEquals(Status.FAILED, WorkingVault(copy).list("").status, step)
+            assertEquals(Status.FAILED, vaultOn(copy).list("").status, step)
             assertEquals(before, copy.files, step)
         }
         refused("no log") { remove("log") }
@@ -89,9 +89,9 @@ class RegistryTest {
         disk.files.remove("/0.md")
         val doc = vault.read("0.md").document!!
         assertTrue(doc.missing && doc.acceptDisk().removed)
-        assertFalse("0.md" in WorkingVault(disk).list("").items.map { it.name })
+        assertFalse("0.md" in vaultOn(disk).list("").items.map { it.name })
         fill1("0.md")
-        assertTrue("0.md" in WorkingVault(disk).paths())
+        assertTrue("0.md" in vaultOn(disk).paths())
     }
 
     @Test fun repeatedInPlaceUpdatesDoNotRetainParentSnapshots() {

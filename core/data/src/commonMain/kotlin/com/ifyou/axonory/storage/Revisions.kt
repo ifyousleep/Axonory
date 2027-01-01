@@ -10,6 +10,7 @@ import com.ifyou.axonory.vault.Reason
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.workflow.ThoughtDraft
+import kotlin.time.Instant
 
 /** A text of a note in bytes. */
 internal const val NOTE_LIMIT = 4 * 1024 * 1024
@@ -32,12 +33,18 @@ internal fun decodeThoughtDraft(raw: String): ThoughtDraft? {
 }
 
 /** Texts of notes. A new one is published only over the revision that it was made from. */
-internal class Revisions(private val files: RowFiles, private val ledger: Ledger, private val readings: Readings) {
+internal class Revisions(
+    private val files: RowFiles,
+    private val ledger: Ledger,
+    private val readings: Readings,
+    /** Asked once for every save of the user. */
+    val now: () -> Instant,
+) {
     fun read(path: String) = open(path, false)
 
-    private fun resolveNotice(disk: String?, changed: Boolean, conflict: Boolean, recovered: Boolean): OpenNotice? = when {
+    private fun resolveNotice(disk: String?, conflict: Boolean, recovered: Boolean): OpenNotice? = when {
         disk == null -> OpenNotice.FILE_MISSING
-        changed || conflict -> OpenNotice.FILE_CHANGED
+        conflict -> OpenNotice.FILE_CHANGED
         recovered -> OpenNotice.DRAFT_RESTORED
         else -> null
     }
@@ -45,29 +52,45 @@ internal class Revisions(private val files: RowFiles, private val ledger: Ledger
     fun open(path: String, source: Boolean): VaultResult = attempt {
         val index = ledger.current()
         var row = index.entries.single { it.path == path && it.kind == "md" }
-        val data = files.get(row.draft)
+        // A damaged draft, or one of another note, stays where it is and keeps its note closed.
+        val draft = files.get(row.draft)?.let(Draft::read)?.also { require(it.record.binds(row)) }
         val disk = files.get(files.name(row))
         // In a folder of the user an edit from outside is normal. Without a draft there is nothing to choose from.
-        val externalWithoutDraft = files.visible && disk != null && data == null
+        val externalWithoutDraft = files.visible && disk != null && draft == null
         if (externalWithoutDraft && files.digest(disk) != row.hash) {
             // A folder that cannot be written stays readable, the difference is then shown as a conflict.
             val next = files.renewed(row, disk)
             if (runCatching { ledger.commit(index.replace(next)) }.isSuccess) row = next
         }
         val changed = disk == null || files.digest(disk) != row.hash
-        val session = if (changed && data == null) {
-            Note(disk.orEmpty(), source).let { EditingSession(it, it.body, true) }
-        } else {
-            requireNotNull(Recovery.open(if (changed) null else disk, data, source))
+        VaultResult(Status.OK, session(row, disk, draft, changed, source))
+    }
+
+    private fun session(row: Entry, disk: String?, draft: Draft?, changed: Boolean, source: Boolean): WorkingDocument {
+        val version = row.version(files.identity)
+        val record = draft?.record
+        val done = !changed && record?.committed(row) == true && record.prepared?.markdown == disk
+        if (draft != null && done) return settled(row, draft)
+        // The same text under another revision proves nothing, somebody may have changed it and changed it back.
+        val conflict = changed || (record != null && !(record.revision == row.revision && record.base == disk))
+        val notice = resolveNotice(disk, conflict, record != null)
+        if (record == null) return WorkingDocument(this, version, Note(disk.orEmpty(), source), notice, conflict, disk == null)
+        if (conflict || record.editor.buffer != record.note.body) {
+            return WorkingDocument(this, version, draft, notice, conflict, disk == null)
         }
-        require(!session.damagedDraft)
-        var binding = Binding(this, row.version(files.identity), data)
-        val notice = resolveNotice(disk, changed, session.conflict, session.recovered)
-        val staleCleanDraft = !changed && !session.conflict && !session.recovered
-        if (staleCleanDraft && data != null) {
-            binding = binding.checkpoint(null) ?: throw Rejected(Status.FAILED)
-        }
-        VaultResult(Status.OK, WorkingDocument(binding, session.note, session.draft, notice, changed || session.conflict, disk == null))
+        release(version, draft)
+        return WorkingDocument(this, version, Note(disk.orEmpty(), source))
+    }
+
+    /** The text of the draft is in the file, so only the draft is left to remove. */
+    private fun settled(row: Entry, draft: Draft): WorkingDocument {
+        val version = row.version(files.identity)
+        release(version, draft)
+        return WorkingDocument(this, version, draft.record.saved())
+    }
+
+    private fun release(version: Version, draft: Draft) {
+        if (!checkpoint(version, draft, null)) throw Rejected(Status.FAILED)
     }
 
     fun create(id: String, path: String, text: String): VaultResult = attempt {
@@ -92,7 +115,7 @@ internal class Revisions(private val files: RowFiles, private val ledger: Ledger
         }
         ensure(status == Status.OK, status)
         ledger.commit(next)
-        confirmed(row, text, false)
+        confirmed(row, text)
     }
 
     /** The note that can get the path now. */
@@ -134,23 +157,23 @@ internal class Revisions(private val files: RowFiles, private val ledger: Ledger
         files.fetch(files.name(ledger.current().find(version)))
     }.getOrNull()
 
-    fun checkpoint(version: Version, expected: String?, value: String?): Boolean = runCatching {
+    fun checkpoint(version: Version, expected: Draft?, value: Draft?): Boolean = runCatching {
         files.ensureOwn(version)
-        if (expected == value) {
+        if (expected === value) {
             // Leaving an already checkpointed editor requires no write, even after recovery advanced its revision.
-            ensure(files.get("${version.noteId}.draft") == expected)
+            ensure(files.get("${version.noteId}.draft") == expected?.data)
         } else {
             val row = ledger.current().find(version)
-            files.write(row.draft, expected, value)
+            files.write(row.draft, expected?.data, value?.data)
         }
     }.isSuccess
 
     /** The draft goes once same has found the file as it was. False when the draft stays. */
-    fun giveUp(version: Version, draft: String, same: () -> Boolean): Boolean = runCatching {
+    fun giveUp(version: Version, draft: Draft, same: () -> Boolean): Boolean = runCatching {
         files.ensureOwn(version)
         val row = ledger.current().find(version)
-        ensure(files.get(row.draft) == draft)
-        files.giveUp(row.draft, draft, same)
+        ensure(files.get(row.draft) == draft.data)
+        files.giveUp(row.draft, draft.data, same)
     }.getOrDefault(false)
 
     private fun hasNote(id: String): Boolean = runCatching { ledger.current().entries.any { it.id == id } }.getOrDefault(false)
@@ -180,35 +203,38 @@ internal class Revisions(private val files: RowFiles, private val ledger: Ledger
         true
     }.getOrDefault(false)
 
-    fun update(version: Version, base: Note, text: String, draft: String): VaultResult = attempt {
+    /** Publishes the prepared save of the draft. Repeated after an interruption, it goes on from where the vault is. */
+    fun update(version: Version, draft: Draft): VaultResult = attempt {
         files.ensureOwn(version)
         val index = ledger.current()
-        finished(index, version, text, draft)?.let { return@attempt confirmed(it, text, base.reopened(text).source) }
+        val save = checkNotNull(draft.record.prepared)
+        val done = finished(index, version, draft)
+        if (done != null) return@attempt confirmed(done, draft)
         val row = index.find(version)
-        ensure(files.get(row.draft) == draft)
+        ensure(files.get(row.draft) == draft.data)
         val before = files.content(row)
-        ensure(base.matches(before))
-        publish(index, row, before, text, base.reopened(text).source)
+        ensure(draft.record.base == before)
+        confirmed(publish(index, row, before, save.markdown, save.operation), draft)
     }
 
-    // The same draft and text under a newer revision mean that recovery completed this session's save.
-    private fun finished(index: Index, version: Version, text: String, draft: String): Entry? =
-        index.entries.singleOrNull { it.id == version.noteId && it.kind == "md" && it.path == version.address.path }
-            ?.takeIf { it.revision != version.revision && files.get(it.draft) == draft && files.content(it) == text }
+    /** The row after recovery has completed this very save. */
+    private fun finished(index: Index, version: Version, draft: Draft): Entry? =
+        index.entries.singleOrNull { it.id == version.noteId && it.kind == "md" && it.path == version.address.path }?.takeIf {
+            draft.record.committed(it) && files.get(it.draft) == draft.data && files.content(it) == draft.record.prepared?.markdown
+        }
 
-    fun published(version: Version, base: Note, text: String, draft: String): VaultResult = attempt {
+    fun published(version: Version, draft: Draft): VaultResult = attempt {
         files.ensureOwn(version)
-        val row = finished(ledger.current(), version, text, draft) ?: throw Rejected(Status.CONFLICT)
-        confirmed(row, text, base.reopened(text).source)
+        confirmed(finished(ledger.current(), version, draft) ?: throw Rejected(Status.CONFLICT), draft)
     }
 
     /** Resolve a conflict in favour of the disk. The entry of a deleted file is dropped, its backup slots stay.
      * When only the draft could not be removed, a repeated choice finds the rest done and goes on with the draft. */
-    fun adopt(version: Version, draft: String?): VaultResult = attempt {
+    fun adopt(version: Version, draft: Draft?): VaultResult = attempt {
         files.ensureOwn(version)
         val index = ledger.current()
         val file = "${version.noteId}.draft"
-        ensure(files.get(file) == draft)
+        ensure(files.get(file) == draft?.data)
         val row = index.entries.singleOrNull { it.id == version.noteId }
         val disk = row?.let { files.get(files.name(it)) }
         val done = draft != null && (
@@ -228,7 +254,7 @@ internal class Revisions(private val files: RowFiles, private val ledger: Ledger
                 )
             }
         }
-        if (draft != null) files.write(file, draft, null)
+        if (draft != null) files.write(file, draft.data, null)
         if (disk == null) VaultResult(Status.OK) else read(version.address.path)
     }
 
@@ -260,7 +286,8 @@ internal class Revisions(private val files: RowFiles, private val ledger: Ledger
         ensure(files.get(row.draft) == null)
         val before = files.content(row)
         val after = transform(before) ?: return@attempt VaultResult(Status.FAILED)
-        publish(index, row, before, after, source = false, checkDraft = false)
+        // Nothing to write, so the previous version stays what it is.
+        confirmed(if (after == before) row else publish(index, row, before, after), after)
     }
 
     /** Publishes the text that the last change has replaced, if fits accepts it. The revision vouches that nothing came later. */
@@ -273,34 +300,29 @@ internal class Revisions(private val files: RowFiles, private val ledger: Ledger
         val now = files.content(row)
         val previous = if (row.backup == "-") null else files.get("${row.id}.${row.backup}")
         if (previous == null || !fits(now, previous)) return@attempt VaultResult(Status.FAILED)
-        publish(index, row, now, previous, source = false, checkDraft = false)
+        confirmed(publish(index, row, now, previous), previous)
     }
 
-    private fun publish(index: Index, row: Entry, before: String, text: String, source: Boolean, checkDraft: Boolean = true): VaultResult {
+    private fun publish(index: Index, row: Entry, before: String, text: String, revision: String = uuid()): Entry {
         require(text.encodeToByteArray(throwOnInvalidSequence = true).size <= NOTE_LIMIT)
         val slot = if (row.backup == "0") "1" else "0"
         val backup = "${row.id}.$slot"
         files.writeSlot(backup, before)
-        val next = row.copy(revision = uuid(), hash = files.digest(text), backup = slot)
+        val next = row.copy(revision = revision, hash = files.digest(text), backup = slot)
         ledger.commit(Index(index.entries, next).also { it.validated = index.validated })
         files.write(files.name(row), before, text)
         val committed = index.replace(next).also { it.validated = index.validated }
         ledger.commit(committed)
-        return confirmed(next, text, source, checkDraft = checkDraft)
+        return next
     }
 
-    private fun confirmed(row: Entry, text: String, source: Boolean, checkDraft: Boolean = true): VaultResult {
+    private fun confirmed(row: Entry, text: String): VaultResult {
         readings.remember(row, text)
-        val data = if (checkDraft) files.get(row.draft) else null
-        val session = requireNotNull(Recovery.open(text, data, source))
-        require(!session.damagedDraft)
-        var binding = Binding(this, row.version(files.identity), data)
-        val notice = resolveNotice(text, changed = false, conflict = session.conflict, recovered = session.recovered)
-        ensure(notice == null && !session.conflict)
-        val staleCleanDraft = !session.conflict && !session.recovered
-        if (staleCleanDraft && data != null) {
-            binding = binding.checkpoint(null) ?: throw Rejected(Status.FAILED)
-        }
-        return VaultResult(Status.OK, WorkingDocument(binding, session.note, session.draft, notice, session.conflict, false))
+        return VaultResult(Status.OK, WorkingDocument(this, row.version(files.identity), Note(text)))
+    }
+
+    private fun confirmed(row: Entry, draft: Draft): VaultResult {
+        readings.remember(row, checkNotNull(draft.record.prepared).markdown)
+        return VaultResult(Status.OK, settled(row, draft))
     }
 }

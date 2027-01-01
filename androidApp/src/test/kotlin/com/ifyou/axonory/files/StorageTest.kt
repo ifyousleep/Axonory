@@ -19,7 +19,7 @@ class StorageTest {
         val drafts = folder.newFolder("drafts")
         val demo = Demo(root, drafts)
         root.resolve("old.md").writeText("old")
-        assertTrue(demo.persist(demo.open("old.md").id, Note("old").checkpoint("local")))
+        demo.open("old.md").id.let { assertTrue(demo.persist(it, Note("old").checkpoint(it, "local"))) }
         assertTrue(root.resolve("old.md").delete())
         val unrelated = root.resolve("other.md.draft").apply { writeText("untouched") }
         assertTrue(demo.list("").single().hasDraft)

@@ -23,7 +23,7 @@ import VaultCore
         editor = start()
         precondition(editor.writer.draft == "написано до сбоя", editor.writer.draft)
         precondition(
-            ["написано до сбоя", "до сохранения \(delay)"].contains(String(decoding: try! Data(contentsOf: beta), as: UTF8.self)))
+            ["написано до сбоя", "до сохранения \(delay)"].contains(words(beta)))
     }
 
     // A crash during a save without running the UI callback keeps the latest draft typed before or after disk write.
@@ -32,7 +32,7 @@ import VaultCore
     precondition(
         editor.writer.doc?.body == "сохранено до сбоя" && editor.writer.draft == "черновик до callback C"
             && editor.writer.keeping == .restored && editor.writer.doc?.conflict == false, editor.writer.draft)
-    let savedBefore = String(decoding: try Data(contentsOf: beta), as: UTF8.self)
+    let savedBefore = words(beta)
     precondition(savedBefore == "сохранено до сбоя", savedBefore)
 
     try crash("save-draft-after", after: 0)
@@ -40,7 +40,7 @@ import VaultCore
     precondition(
         editor.writer.doc?.body == "сохранено до сбоя 2" && editor.writer.draft == "после записи C"
             && editor.writer.keeping == .restored && editor.writer.doc?.conflict == false, editor.writer.draft)
-    let savedAfter = String(decoding: try Data(contentsOf: beta), as: UTF8.self)
+    let savedAfter = words(beta)
     precondition(savedAfter == "сохранено до сбоя 2", savedAfter)
 
     // The main thread can still accept an edit while the vault queue is blocked.

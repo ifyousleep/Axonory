@@ -58,12 +58,12 @@ class ScaleTest {
     private val size = 600
     private val disk = WorkingTest.Disk(visible = true).also { it.files.putAll(LargeVault(size).files(it.identity, it::digest)) }
     private val files = Stamped(disk)
-    private val vault = WorkingVault(files)
+    private val vault = vaultOn(files)
     private val board = BoardController(vault.store)
 
     /** Everything that a scan finds. Without stamps every file is read. */
     private fun notes(from: WorkingFiles) = buildMap {
-        val scan = WorkingVault(from).store.scan { put(it.version.noteId, it) }
+        val scan = vaultOn(from).store.scan { put(it.version.noteId, it) }
         assertEquals(Status.OK, scan.status)
         put("skipped", scan.skipped.map { it.toString() })
     }
@@ -94,7 +94,7 @@ class ScaleTest {
             assertEquals("Снаружи", board.show(name, null).board!!.loose.single { it.path == path }.title)
         }
         // After a restart the copy on the device replaces the reading.
-        unread("a restart", 10) { assertTrue(BoardController(WorkingVault(files).store).show(null, null).confirmed) }
+        unread("a restart", 10) { assertTrue(BoardController(vaultOn(files).store).show(null, null).confirmed) }
     }
 
     @Test fun aGlanceKnowsEverythingTheAppHasDone() {
@@ -115,7 +115,7 @@ class ScaleTest {
         check("saved text")
         val moved = vault.rename(note.version!!, "Другое место.md").document!!
         check("moved")
-        vault.create("Новая.md", "---\ntype: note\nproject: '$name'\n---\n")
+        vault.seed("Новая.md", "---\ntype: note\nproject: '$name'\n---\n")
         check("created")
         assertEquals(Status.OK, vault.delete(moved.version!!).status)
         check("deleted")
@@ -180,7 +180,7 @@ class ScaleTest {
         val thought = board.show(null, board.capture("мысль"))
         assertTrue(thought.confirmed && thought.captured && thought.board == null)
 
-        val next = BoardController(WorkingVault(files).store)
+        val next = BoardController(vaultOn(files).store)
         assertTrue(next.glance(null).pending)
         val (result, count) = files.reads { next.check(null) { _, _ -> true }!! }
         assertEquals("мысль", result.board!!.inbox.last { it.text == "мысль" }.text)
@@ -192,7 +192,7 @@ class ScaleTest {
         val name = board.show(null, null).board!!.project!!
         val thought = board.capture("после чтения")
         assertTrue(board.show(name, thought).confirmed)
-        val next = BoardController(WorkingVault(files).store)
+        val next = BoardController(vaultOn(files).store)
         val (first, count) = files.reads { next.glance(name).board!! }
         assertTrue(count <= 1, "$count")
         assertNotNull(first.note(thought.noteId))
@@ -214,7 +214,7 @@ class ScaleTest {
     @Test fun changesOfTheAppReachTheCopyWithoutACheck() {
         val first = board.show(null, null).board!!
         repeat(140) { assertTrue(board.show(null, board.capture("мысль $it")).confirmed) }
-        val next = BoardController(WorkingVault(files).store)
+        val next = BoardController(vaultOn(files).store)
         val (shown, count) = files.reads { next.glance(null).board!! }
         assertTrue(count <= 64, "$count")
         assertEquals(first.inbox.size + 140, shown.inbox.size)
@@ -238,7 +238,7 @@ class ScaleTest {
                 files.copy = null
                 notes(files)
             }
-            val next = BoardController(WorkingVault(files).store)
+            val next = BoardController(vaultOn(files).store)
             val (shown, count) = files.reads { next.glance(null) }
             assertTrue(shown.confirmed && count <= 2, "${shown.reply} $count")
             val later = next.check(null) { _, _ -> true }
@@ -249,7 +249,7 @@ class ScaleTest {
         }
         // Without the draft the edit gets a revision of its own, which takes a scan.
         disk.files.keys.removeAll { it.endsWith(".draft") }
-        assertTrue(BoardController(WorkingVault(files).store).glance(null).pending)
+        assertTrue(BoardController(vaultOn(files).store).glance(null).pending)
     }
 
     @Test fun refusedThoughtDoesNotReadTheWholeVault() {
@@ -281,8 +281,8 @@ class ScaleTest {
             }
             override fun load(path: String, binary: Boolean) = ""
         }
-        assertEquals(Status.OK, WorkingVault(large).initialize(source).status)
+        assertEquals(Status.OK, vaultOn(large).initialize(source).status)
         assertTrue(large.files.getValue("index").encodeToByteArray().size > 4 * 1024 * 1024)
-        assertEquals(Status.OK, WorkingVault(large).create(folder.joinToString("/") + "/ещё.md", "").status)
+        assertEquals(Status.OK, vaultOn(large).seed(folder.joinToString("/") + "/ещё.md", "").status)
     }
 }

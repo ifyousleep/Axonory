@@ -31,7 +31,7 @@ import VaultCore
     rest(editor)
     let names = try disk.contentsOfDirectory(atPath: mine.path)
     precondition(Set(["Сад-.md", "Сад- — Когда полив-.md", "Заметка.md"]).isSubset(of: names) && names.count == 5)
-    precondition(try! String(contentsOf: mine.appendingPathComponent("Заметка.md"), encoding: .utf8) == "[[Сад-]] и текст")
+    precondition(words(mine.appendingPathComponent("Заметка.md")) == "[[Сад-]] и текст")
     let ids = editor.session.files.count
     precondition(ids == 4)
 

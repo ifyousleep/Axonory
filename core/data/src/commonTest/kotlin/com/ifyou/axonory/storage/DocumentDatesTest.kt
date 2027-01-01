@@ -1,40 +1,25 @@
 package com.ifyou.axonory.storage
 
-import com.ifyou.axonory.knowledge.Property
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import kotlin.time.Instant
 
 class DocumentDatesTest {
     private val stamp = "2027-01-01T10:15:00Z"
     private val instant = Instant.parse(stamp)
-    private fun read(raw: String) = documentDate(Property.Scalar(raw))
     private fun unexpected(): Instant = error("Clock read")
-
-    @Test fun daysAndLocalTimesHaveNoZone() {
-        assertEquals(DocumentDate.Day("2024-02-29"), read("2024-02-29"))
-        assertEquals(DocumentDate.Local("2024-02-29T11:10"), read("2024-02-29T11:10"))
-        assertEquals(DocumentDate.Moment(instant), read("2027-01-01T13:15+03:00"))
-        assertEquals(read(stamp), read("2026-12-31T23:15:00-11:00"))
-        for (invalid in listOf("2026-02-29", "2027-01-01T24:00", "2027-01-01T10:15:60Z", "2027-01-01T10:15+18:01")) {
-            assertNull(read(invalid), invalid)
-        }
-    }
 
     @Test fun creationAndEachActualEditSampleOnceEvenInTheSameSecondOrAfterRollback() {
         val readings = listOf("2027-01-01T10:15:00.999Z", stamp, "2026-12-31T23:00:00Z").iterator()
         fun now() = Instant.parse(readings.next())
         val plain = "\uFEFFa\r\nb"
-        val first = datedMarkdown(null, plain, SaveIntent.AUTHOR, ::now)
+        val first = datedMarkdown(null, plain, ::now)
         assertEquals("\uFEFF---\r\ncreated: '$stamp'\r\nupdated: '$stamp'\r\n---\r\na\r\nb", first)
-        assertEquals(first, datedMarkdown(first, first, SaveIntent.EDIT, ::unexpected))
-        assertEquals(plain, datedMarkdown(null, plain, SaveIntent.PRESERVE, ::unexpected))
-        assertEquals(plain, datedMarkdown(first, plain, SaveIntent.PRESERVE, ::unexpected))
-        assertEquals(first + " ", datedMarkdown(first, first + " ", SaveIntent.EDIT, ::now))
+        assertEquals(first, datedMarkdown(first, first, ::unexpected))
+        assertEquals(first + " ", datedMarkdown(first, first + " ", ::now))
         assertEquals(
             first.replace("updated: '$stamp'", "updated: '2026-12-31T23:00:00Z'"),
-            datedMarkdown(first + " ", first, SaveIntent.EDIT, ::now),
+            datedMarkdown(first + " ", first, ::now),
         )
     }
 
@@ -47,11 +32,11 @@ class DocumentDatesTest {
     }
 
     @Test fun importedDocumentNeverAcquiresCreationTime() {
-        assertEquals("---\nupdated: '$stamp'\n---\nb", datedMarkdown("a", "b", SaveIntent.EDIT) { instant })
+        assertEquals("---\nupdated: '$stamp'\n---\nb", datedMarkdown("a", "b") { instant })
         val raw = "---\ncreated: [unknown]\nx: {keep: yes}\n..."
         assertEquals(
             raw.replace("---", "---\nupdated: '$stamp'"),
-            datedMarkdown(raw.replace("yes", "no"), raw, SaveIntent.EDIT) {
+            datedMarkdown(raw.replace("yes", "no"), raw) {
                 instant
             },
         )
@@ -62,7 +47,7 @@ class DocumentDatesTest {
             val value = "2026-12-01T13:15+03:00"
             val raw = "\uFEFF---\r\nx: [1, 'a']\r\ncreated: 2026-12-01\r\n'updated':  $q$value$q  # x\r\nstatus: open\r\n---\r\n🌲"
             val candidate = requireNotNull(parseHeader(raw)?.patch(raw, "status", "done"))
-            assertEquals(candidate.replace(value, stamp), datedMarkdown(raw, candidate, SaveIntent.EDIT) { instant })
+            assertEquals(candidate.replace(value, stamp), datedMarkdown(raw, candidate) { instant })
         }
     }
 
@@ -80,7 +65,7 @@ class DocumentDatesTest {
             "---\nupdated: a\nupdated: b\n---",
         )
         for (raw in headers) {
-            assertEquals(raw + "\nb", datedMarkdown(raw + "\na", raw + "\nb", SaveIntent.EDIT, ::unexpected))
+            assertEquals(raw + "\nb", datedMarkdown(raw + "\na", raw + "\nb", ::unexpected))
         }
     }
 
@@ -93,7 +78,7 @@ class DocumentDatesTest {
             raw.replace("updated: $stamp\n", ""),
             raw.replace(stamp, "$stamp # keep"),
         )) {
-            assertEquals(candidate, datedMarkdown(raw, candidate, SaveIntent.EDIT, ::unexpected))
+            assertEquals(candidate, datedMarkdown(raw, candidate, ::unexpected))
         }
     }
 }

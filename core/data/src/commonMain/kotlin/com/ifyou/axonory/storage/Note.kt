@@ -1,6 +1,7 @@
 package com.ifyou.axonory.storage
 
 import com.ifyou.axonory.notes.bodyStart
+import com.ifyou.axonory.vault.DocumentId
 
 enum class SaveResult { SAVED, CONFLICT, FAILED, COPY_ONLY }
 
@@ -37,12 +38,14 @@ class Note(private var original: String, val source: Boolean) {
         0
     }
 
-    /** A header typed into a note without one stays visible after the save. */
-    internal fun reopened(text: String): Note = Note(text, source || (!header && Note(text).header))
+    /** A header typed into a note without one stays visible after the save. One that only the save has added stays hidden,
+     * so the typed text is asked and not the saved one. */
+    internal fun reopened(text: String, typed: String = text): Note = Note(text, source || (!header && Note(typed).header))
 
     fun matches(disk: String): Boolean = original == disk
 
-    fun checkpoint(draft: String): String = "${if (source) "SB2" else "SB1"} ${original.length} ${draft.length}\n$original$draft"
+    /** Unsaved text of a plain file. It can be opened for this file only. */
+    fun checkpoint(id: DocumentId, draft: String): String = draft(id, draft).data
 
     fun render(draft: String): String {
         // A header-only file may end directly after its closing delimiter.
@@ -70,34 +73,17 @@ class EditingSession(val note: Note, val draft: String, val conflict: Boolean, v
     val recovered: Boolean get() = draft != note.body
 }
 
-private val CHECKPOINT_KINDS = setOf("SB1", "SB2")
+/** Plain files have neither a registry nor dates of ours, so their saved text follows from the draft alone. */
 object Recovery {
-    fun open(disk: String?, checkpoint: String?): EditingSession? = open(disk, checkpoint, false)
-
-    /** An unsaved draft keeps the mode it was typed in. Otherwise the requested mode applies. */
-    internal fun open(disk: String?, checkpoint: String?, source: Boolean): EditingSession? {
-        if (checkpoint == null) {
-            val note = Note(disk ?: return null, source)
-            return EditingSession(note, note.body, false)
-        }
-        val session = decode(disk, checkpoint, source)
-        if (session != null || disk == null) return session
-        val note = Note(disk, source)
-        return EditingSession(note, note.body, false, damagedDraft = true)
-    }
-
-    private fun decode(disk: String?, checkpoint: String, source: Boolean): EditingSession? {
-        val fields = checkpoint.substringBefore('\n').split(' ')
-        if (fields.size != 3 || fields.first() !in CHECKPOINT_KINDS) return null
-        val size = fields[1].toIntOrNull() ?: return null
-        val draftSize = fields[2].toIntOrNull() ?: return null
-        val content = checkpoint.substringAfter('\n', "")
-        if ('\n' !in checkpoint || size !in 0..content.length || content.length - size != draftSize) return null
-        if (size in 1 until content.length && content[size].isLowSurrogate()) return null
-        val base = Note(content.take(size), fields.first() == "SB2")
-        val draft = content.drop(size)
+    /** Null when there is nothing to show. A damaged draft leaves the file readable. */
+    fun open(id: DocumentId, disk: String?, checkpoint: String?): EditingSession? {
+        fun saved(text: String, damaged: Boolean = false) = Note(text).let { EditingSession(it, it.body, false, damaged) }
+        if (checkpoint == null) return disk?.let(::saved)
+        val record = CheckpointCodec.decode(checkpoint)?.takeIf { it.binding == CheckpointBinding.Plain(id.vault, id.path) }
+            ?: return disk?.let { saved(it, damaged = true) }
+        val note = record.note
         // The app may have stopped after replacing Markdown but before deleting the checkpoint.
-        if (disk != null && disk == base.render(draft)) return open(disk, null, source)
-        return EditingSession(base, draft, disk == null || !base.matches(disk))
+        if (disk != null && disk == note.render(record.editor.buffer)) return saved(disk)
+        return EditingSession(note, record.editor.buffer, disk != record.base)
     }
 }

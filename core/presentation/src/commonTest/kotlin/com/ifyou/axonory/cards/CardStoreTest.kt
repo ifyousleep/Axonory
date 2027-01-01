@@ -262,29 +262,32 @@ class CardStoreTest {
         assertTrue("чужая правка" in text && "status: open" in text)
     }
 
+    /** Each edit has a time of its own, which does not come back. */
+    private fun undated(id: String) = window.disk.files.getValue("$id.md").replace(Regex("updated: .*\n"), "")
+
     @Test fun closedRowGetsItsFormerStatusBack() {
         val (id) = list("Окна")
         send(CardIntent.Status(note(id), TaskStatus.BLOCKED))
-        val before = window.disk.files.getValue("$id.md")
+        val before = undated(id)
         send(CardIntent.Status(note(id), TaskStatus.DONE))
         assertEquals(TaskStatus.BLOCKED, window.state.altered?.before?.status)
         cards.accept(CardIntent.Undo)
         assertEquals(one(PendingCard(id, status = TaskStatus.BLOCKED)), cards.state.pending)
         window.desk.settle()
-        assertEquals(before, window.disk.files.getValue("$id.md"))
+        assertEquals(before, undated(id))
         assertNull(window.state.altered) // an undo is not undone
     }
 
     @Test fun priorityIsTakenAwayAndComesBack() {
         val (id) = list("Окна")
-        val bare = window.disk.files.getValue("$id.md")
+        val bare = undated(id)
         send(CardIntent.Urgency(note(id), null)) // there is none
         assertNull(window.state.altered)
         send(CardIntent.Urgency(note(id), Priority.HIGH))
         cards.accept(CardIntent.Urgency(note(id), null))
         assertEquals(one(PendingCard(id, priority = Level(null))), cards.state.pending)
         window.desk.settle()
-        assertEquals(bare, window.disk.files.getValue("$id.md"))
+        assertEquals(bare, undated(id))
         send(CardIntent.Undo)
         assertEquals(Priority.HIGH, note(id).priority)
         send(CardIntent.Undo)

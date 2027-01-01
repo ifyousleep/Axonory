@@ -84,6 +84,10 @@ public data class KnowledgeNote(
     public val project: String? = scalar("project")
     public val status: TaskStatus? = scalar("status")?.let { raw -> TaskStatus.entries.find { it.token == raw } }
     public val priority: Priority? = scalar("priority")?.let(::priorityOf)
+
+    /** When the note was written and last edited, as far as it says so itself. Null when it does not or nobody can tell what it says. */
+    public val created: NoteDate? get() = noteDate(property("created"))
+    public val updated: NoteDate? get() = noteDate(property("updated"))
     public val taskSnapshot: TaskSnapshot? get() = taskSnapshotOf(this)
     public val projectTask: ProjectTask? get() = projectTaskOf(this)
 

@@ -10,12 +10,12 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import com.ifyou.axonory.AppStringResolver
 import com.ifyou.axonory.editor.EditorWrites
+import com.ifyou.axonory.editor.TextChange
 import com.ifyou.axonory.files.Refusal
 import com.ifyou.axonory.notes.Document
 import com.ifyou.axonory.notes.Outcome
 import com.ifyou.axonory.texts.text
 import com.ifyou.axonory.ui.notes.NoteStatus
-import com.ifyou.axonory.ui.notes.withText
 import com.ifyou.axonory.window.Unread
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -317,13 +317,15 @@ internal class Writer(
             status = status.finished(outcome, latest)
             if (outcome.success) {
                 document = outcome.document
-                if (latest && current != outcome.document.initial) {
-                    val adjusted = TextFieldValue(value, draftState.selection).withText(outcome.document.initial)
+                val saved = outcome.document.initial
+                if (latest && current != saved) {
+                    val change = TextChange(current, saved)
                     draftState.edit {
-                        replace(0, length, adjusted.text)
-                        selection = adjusted.selection
+                        val (start, end) = selection.let { change.moved(it.start) to change.moved(it.end) }
+                        replace(change.start, change.start + change.removed, change.added)
+                        selection = TextRange(start, end)
                     }
-                    submitted = Submission(adjusted.text)
+                    submitted = Submission(saved)
                 }
             }
             done(outcome, result)

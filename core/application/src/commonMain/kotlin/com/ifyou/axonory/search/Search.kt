@@ -174,7 +174,15 @@ private fun formatSnippetWindow(chosen: String, bestPos: Int, maxLength: Int): S
     return prefix + safeSlice(chosen, start, end).trim() + suffix
 }
 
-private class IndexedProp(val rawKey: String, val rawValue: String, val keyNorm: String, val valueNorm: String)
+private class IndexedProp(val rawKey: String, val rawValue: String, val keyNorm: String, val valueNorm: String) {
+    val date = rawKey == "created" || rawKey == "updated"
+}
+
+/** Almost every note has dates, so a number or a letter in them says nothing. A month or a day written out does. */
+private fun namesDay(term: String, value: String) = term.length >= MONTH_LENGTH && value.startsWith(term)
+
+/** As in 2027-01. */
+private const val MONTH_LENGTH = 7
 
 private class PreparedNote(val note: KnowledgeNote) {
     val id: String = note.version.noteId
@@ -244,7 +252,7 @@ private fun matchProperty(item: PreparedNote, term: String): Pair<MatchSource, S
         }
     }
     for (prop in item.propsNorm) {
-        if (prop.keyNorm == term || prop.valueNorm == term || term in prop.valueNorm) {
+        if (if (prop.date) namesDay(term, prop.valueNorm) else prop.keyNorm == term || term in prop.valueNorm) {
             return MatchSource.PROPERTY to "${prop.rawKey}: ${prop.rawValue}"
         }
     }

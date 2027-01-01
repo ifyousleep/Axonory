@@ -1,35 +1,13 @@
 package com.ifyou.axonory.storage
 
+import com.ifyou.axonory.knowledge.DatePrecision
 import com.ifyou.axonory.knowledge.Property
+import com.ifyou.axonory.knowledge.noteDate
 import kotlin.time.Instant
 
-internal enum class SaveIntent { AUTHOR, EDIT, PRESERVE }
-
-internal sealed interface DocumentDate {
-    data class Day(val value: String) : DocumentDate
-    data class Local(val value: String) : DocumentDate
-    data class Moment(val value: Instant) : DocumentDate
-}
-
-private val iso =
-    Regex("""([0-9]{4}-[0-9]{2}-[0-9]{2})(?:T([01][0-9]|2[0-3]):([0-5][0-9])(?::([0-5][0-9]))?(Z|[+-][0-9]{2}:[0-5][0-9])?)?""")
-
-/** Use the common ISO calendar validator. Only a value with an explicit zone yields an instant. */
-internal fun documentDate(property: Property?): DocumentDate? {
-    val raw = (property as? Property.Scalar)?.value ?: return null
-    val (day, hour, minute, second, zone) = iso.matchEntire(raw)?.destructured ?: return null
-    val time = if (hour.isEmpty()) "00:00:00" else "$hour:$minute:${second.ifEmpty { "00" }}"
-    val parsed = try {
-        Instant.parse("${day}T$time${zone.ifEmpty { "Z" }}")
-    } catch (_: IllegalArgumentException) {
-        return null
-    }
-    return when {
-        hour.isEmpty() -> DocumentDate.Day(day)
-        zone.isEmpty() -> DocumentDate.Local(raw)
-        else -> DocumentDate.Moment(parsed)
-    }
-}
+/** A moment of time that the property names. */
+internal fun momentOf(property: Property?) =
+    noteDate(property)?.takeIf { it.precision == DatePrecision.MOMENT }?.let { Instant.fromEpochMilliseconds(it.millis) }
 
 private fun String.safeHeader(): Header? {
     val header = parseHeader(this) ?: return null
@@ -45,23 +23,49 @@ private fun String.safeHeader(): Header? {
 
 /** Compare the adapter's input before rendering can normalize line endings. */
 internal fun Note.datedEdit(buffer: String, now: () -> Instant): String =
-    if (buffer == body) registered else datedMarkdown(registered, render(buffer), SaveIntent.EDIT, now)
+    if (buffer == body) registered else datedMarkdown(registered, render(buffer), now)
 
-/** Pass the ordinary candidate before automatic changes. Replay and preflight supply a fixed instant. */
-internal fun datedMarkdown(base: String?, candidate: String, intent: SaveIntent, now: () -> Instant): String {
-    if (intent == SaveIntent.PRESERVE || candidate == base) return candidate
-    require((base == null) == (intent == SaveIntent.AUTHOR))
-    val header = candidate.safeHeader() ?: return candidate
-    if (base != null) {
-        val original = base.safeHeader() ?: return candidate
-        if (original.body > 1 && header.body <= 1) return candidate
-        if (original.dateSource(base) != header.dateSource(candidate)) return candidate
-    } else if (!header.canStamp("created") || "updated" in header.values) {
-        return candidate
+/** Whether the user has left both dates and the header itself alone. Null when one of the texts is not ours to date. */
+private fun undatedEdit(base: String, candidate: String): Header? {
+    val header = candidate.safeHeader() ?: return null
+    val original = base.safeHeader() ?: return null
+    return header.takeIf {
+        (original.body <= 1 || header.body > 1) && original.dateSource(base) == header.dateSource(candidate)
     }
+}
+
+/** What a save of the user publishes. A null base means a new note. Pass the ordinary candidate before automatic changes.
+ * Replay and preflight supply a fixed instant. Whatever only carries a text from place to place does not come here. */
+internal fun datedMarkdown(base: String?, candidate: String, now: () -> Instant): String {
+    if (candidate == base) return candidate
+    val header = (if (base == null) candidate.safeHeader() else undatedEdit(base, candidate)) ?: return candidate
+    if (base == null && (!header.canStamp("created") || "updated" in header.values)) return candidate
     if (!header.canStamp("updated")) return candidate
     val stamp = now()
     val updated = header.stamp(candidate, "updated", stamp) ?: return candidate
     if (base != null) return updated
     return parseHeader(updated)?.stamp(updated, "created", stamp) ?: candidate
+}
+
+private fun updatedIn(text: String) = momentOf(parseHeader(text)?.values?.get("updated"))
+
+/** Whether saving the candidate over the base has given exactly this text, at the time that the text itself names. */
+internal fun datedAs(base: String, candidate: String, saved: String): Boolean {
+    val at = updatedIn(saved)
+    return saved == if (at == null) candidate else datedMarkdown(base, candidate) { at }
+}
+
+/** What a source says about its dates, letter for letter. */
+internal data class DateLines(val header: Boolean, val dates: Map<String, String>)
+
+internal fun dateLines(source: String) = source.safeHeader()?.let { DateLines(it.body > 1, it.dateSource(source)) }
+
+/** The source that was typed on while this note was being saved still shows an older date, one of the stale ones.
+ * It gets the date of the save, unless the user has changed the dates or taken the header away meanwhile. */
+internal fun Note.carried(value: String, stale: Set<DateLines>): String {
+    if (stale.isEmpty()) return value
+    val header = value.safeHeader() ?: return value
+    val dates = header.dateSource(value)
+    if (stale.none { it.dates == dates && (!it.header || header.body > 1) }) return value
+    return updatedIn(body)?.let { header.stamp(value, "updated", it) } ?: value
 }

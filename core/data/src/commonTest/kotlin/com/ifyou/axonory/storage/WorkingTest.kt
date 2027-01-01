@@ -2,6 +2,7 @@ package com.ifyou.axonory.storage
 
 import com.ifyou.axonory.notes.SaveReply
 import com.ifyou.axonory.vault.Item
+import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.vault.Status
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -32,11 +33,11 @@ class WorkingTest {
     }
 
     private val disk = Disk()
-    private val vault = WorkingVault(disk)
-    private val prefix = "\uFEFF---\r\nunknown: [я, 🌱] # keep  \r\n---\r\n[[Сад]]  \r\n"
+    private val vault = vaultOn(disk)
+    private val prefix = "\uFEFF---\r\nupdated: $NOON\r\nunknown: [я, 🌱] # keep  \r\n---\r\n[[Сад]]  \r\n"
     private val doc = run {
         assertEquals(Status.OK, vault.initialize(null).status)
-        vault.create("a.md", prefix).document!!
+        vault.seed("a.md", prefix).document!!
     }
     private val id = doc.version!!.noteId
 
@@ -55,27 +56,27 @@ class WorkingTest {
         assertEquals(Status.CONFLICT, vault.rename(doc.version!!, "b.md").status)
         val moved = vault.rename(current.version!!, "b.md").document!!
         assertEquals(id, moved.version!!.noteId)
-        assertNotEquals(id, vault.create("a.md", "other").document!!.version!!.noteId)
+        assertNotEquals(id, vault.seed("a.md", "other").document!!.version!!.noteId)
         assertEquals(Status.CONFLICT, vault.rename(moved.version!!, "A.md").status)
         assertEquals(Status.FAILED, vault.rename(moved.version!!, "../x.md").status)
-        val other = WorkingVault(Disk())
+        val other = vaultOn(Disk())
         other.initialize(null)
         assertEquals(Status.CONFLICT, other.rename(moved.version!!, "c.md").status)
     }
 
     @Test fun listShowsWhatNotesCallThemselves() = listOf(false, true).forEach { visible ->
         val disk = Disk(visible)
-        val vault = WorkingVault(disk)
+        val vault = vaultOn(disk)
         vault.initialize(object : ImportSource {
             override fun childrenAt(folder: String) = if (folder == "") listOf(Item("Лес", true)) else emptyList()
             override fun load(path: String, binary: Boolean) = ""
         })
         val id = "Inbox-0f8fad5b-d9cb-469f-a165-70867728950e.md"
-        vault.create("я.md", "---\ntitle: 'Арка'\n---\nтекст")
-        vault.create("б.md", "")
-        vault.create(id, "\n")
-        vault.create("в.md", "---\nx: |\n---\nбез свойств")
-        val lost = vault.create("г.md", "Вода").document!!.version!!
+        vault.seed("я.md", "---\ntitle: 'Арка'\n---\nтекст")
+        vault.seed("б.md", "")
+        vault.seed(id, "\n")
+        vault.seed("в.md", "---\nx: |\n---\nбез свойств")
+        val lost = vault.seed("г.md", "Вода").document!!.version!!
         disk.files.remove(if (visible) "/г.md" else "${lost.noteId}.md")
         assertEquals(
             listOf("Лес" to null, "я.md" to "Арка", "б.md" to "б", "в.md" to "без свойств", "г.md" to "г", id to null),
@@ -89,7 +90,7 @@ class WorkingTest {
         assertEquals(Status.ACCESS, doc.save("retry").status)
         assertEquals(prefix, disk.files["$id.md"])
         disk.fail = { false }
-        val retry = WorkingVault(disk).read("a.md").document!!
+        val retry = vaultOn(disk).read("a.md").document!!
         assertEquals("retry", retry.initial)
         assertEquals(doc.version, retry.version)
         assertTrue(retry.save("retry").success)
@@ -101,7 +102,7 @@ class WorkingTest {
         assertNotNull(disk.files["$id.draft"])
         disk.fail = { false }
         repeat(2) {
-            val restored = WorkingVault(disk).read("a.md").document!!
+            val restored = vaultOn(disk).read("a.md").document!!
             assertEquals(doc.body + "!", restored.initial)
             assertNotEquals(doc.version, restored.version)
             assertEquals(prefix, disk.files["$id.0"])
@@ -134,11 +135,11 @@ class WorkingTest {
 
     @Test fun createRecoversOneId() {
         disk.fail = { it == "log" && disk.files.keys.count { key -> key.endsWith(".md") } == 2 }
-        assertFalse(vault.create("b.md", "data").status == Status.OK)
+        assertFalse(vault.seed("b.md", "data").status == Status.OK)
         disk.fail = { false }
-        val reopened = WorkingVault(disk)
+        val reopened = vaultOn(disk)
         assertEquals("data", reopened.read("b.md").document!!.body)
-        assertEquals(Status.CONFLICT, reopened.create("b.md", "data").status)
+        assertEquals(Status.CONFLICT, reopened.seed("b.md", "data").status)
         assertEquals(2, disk.files.keys.count { it.endsWith(".md") })
     }
 
@@ -157,20 +158,22 @@ class WorkingTest {
         val source = object : ImportSource {
             override fun childrenAt(folder: String) = listOf(Item("same.md", false))
             override fun load(path: String, binary: Boolean) = original
-            override fun privateDraft(path: String) = FileValue(Note(prefix).checkpoint("pending"))
+            override val identity = "local"
+            override fun privateDraft(path: String) =
+                FileValue(Note(prefix).checkpoint(checkNotNull(Paths.document(identity, path)), "pending"))
         }
-        val copy = WorkingVault(Disk())
+        val copy = vaultOn(Disk())
         assertEquals(Status.OK, copy.initialize(source).status)
         assertEquals("pending", copy.read("same.md").document!!.initial)
         original = "external"
         val other = Disk()
-        assertEquals(Status.CONFLICT, WorkingVault(other).initialize(source).status)
+        assertEquals(Status.CONFLICT, vaultOn(other).initialize(source).status)
         assertNull(other.files["index"])
     }
 
     @Test fun exportSkipsOnlyTheDamagedNote() {
-        vault.create("b.md", "B")
-        vault.create("c.md", "C")
+        vault.seed("b.md", "B")
+        vault.seed("c.md", "C")
         disk.files["$id.md"] = "external"
         val written = mutableListOf<String>()
         val target = object : ExportTarget {
@@ -193,7 +196,7 @@ class WorkingTest {
     @Test fun discardedDraftLeavesTheSavedRevision() {
         assertTrue(doc.checkpoint("mine"))
         assertEquals(setOf(id), vault.store.drafts())
-        val open = WorkingVault(disk).read("a.md").document!!
+        val open = vaultOn(disk).read("a.md").document!!
         val saved = open.discard()
         assertEquals(SaveReply.DISCARDED, saved.reply)
         assertTrue(saved.success)
@@ -229,9 +232,9 @@ class WorkingTest {
     @Test fun editWhileTheDraftIsDiscardedKeepsBothTexts() = listOf(false, true).forEach { visible ->
         for (external in listOf("external", null)) {
             val disk = Disk(visible)
-            val vault = WorkingVault(disk)
+            val vault = vaultOn(disk)
             assertEquals(Status.OK, vault.initialize(null).status)
-            val doc = vault.create("a.md", prefix).document!!
+            val doc = vault.seed("a.md", prefix).document!!
             val draft = "${doc.version!!.noteId}.draft"
             val file = if (visible) "/a.md" else "${doc.version!!.noteId}.md"
             assertTrue(doc.checkpoint("mine"))
@@ -257,9 +260,9 @@ class WorkingTest {
     /** The same edit, and then the disk takes no more writes: the draft cannot be put back, but it has not gone either. */
     @Test fun refusedRestoreKeepsTheDiscardedDraft() = listOf(false, true).forEach { visible ->
         val disk = Disk(visible)
-        val vault = WorkingVault(disk)
+        val vault = vaultOn(disk)
         assertEquals(Status.OK, vault.initialize(null).status)
-        val doc = vault.create("a.md", prefix).document!!
+        val doc = vault.seed("a.md", prefix).document!!
         val id = doc.version!!.noteId
         val file = if (visible) "/a.md" else "$id.md"
         assertTrue(doc.checkpoint("mine"))
@@ -275,15 +278,15 @@ class WorkingTest {
         disk.intrude = { _, _ -> }
         disk.fail = { false }
         assertNull(disk.files["$id.draft"])
-        val again = WorkingVault(disk).read("a.md").document!!
+        val again = vaultOn(disk).read("a.md").document!!
         assertTrue(again.conflict)
         assertEquals("mine", again.initial)
         assertEquals("external", disk.files[file])
-        assertEquals(setOf(id), WorkingVault(disk).store.drafts())
+        assertEquals(setOf(id), vaultOn(disk).store.drafts())
         // The text goes on as any draft, and nothing of it is left once it is settled.
         assertTrue(again.checkpoint("mine too"))
-        assertEquals("mine too", WorkingVault(disk).read("a.md").document!!.initial)
-        assertTrue(WorkingVault(disk).read("a.md").document!!.acceptDisk().success)
+        assertEquals("mine too", vaultOn(disk).read("a.md").document!!.initial)
+        assertTrue(vaultOn(disk).read("a.md").document!!.acceptDisk().success)
         assertTrue(disk.files.keys.none { it.endsWith(".draft") })
     }
 
@@ -292,9 +295,9 @@ class WorkingTest {
         for (external in listOf(false, true)) {
             for (steps in 0..6) {
                 val disk = Disk(visible = true)
-                val vault = WorkingVault(disk)
+                val vault = vaultOn(disk)
                 assertEquals(Status.OK, vault.initialize(null).status)
-                val doc = vault.create("a.md", prefix).document!!
+                val doc = vault.seed("a.md", prefix).document!!
                 assertTrue(doc.checkpoint("mine"))
                 var left = steps
                 disk.fail = { left-- <= 0 }
@@ -302,7 +305,7 @@ class WorkingTest {
                 val outcome = doc.discard()
                 disk.fail = { false }
                 disk.intrude = { _, _ -> }
-                val again = WorkingVault(disk).read("a.md").document!!
+                val again = vaultOn(disk).read("a.md").document!!
                 val name = "external $external, steps $steps: ${outcome.reply}"
                 assertEquals(!external && steps >= 3, outcome.success, name)
                 assertEquals(if (outcome.success) doc.body else "mine", again.initial, name)
@@ -316,10 +319,10 @@ class WorkingTest {
     @Test fun leftoverOfADiscardIsNotRestored() {
         assertTrue(doc.checkpoint("mine"))
         disk.files["$id.spare.draft"] = disk.files.getValue("$id.draft")
-        val open = WorkingVault(disk).read("a.md").document!!
+        val open = vaultOn(disk).read("a.md").document!!
         assertTrue(open.checkpoint("newer"))
         assertTrue(open.save("newer").success)
-        val again = WorkingVault(disk).read("a.md").document!!
+        val again = vaultOn(disk).read("a.md").document!!
         assertEquals("newer", again.initial)
         assertFalse(again.hasDraft)
         assertTrue(disk.files.keys.none { it.endsWith(".draft") })
@@ -329,9 +332,9 @@ class WorkingTest {
     @Test fun editWhileTheTextIsSavedKeepsBothTexts() {
         for (step in listOf(".0", "log", "/a.md")) {
             val disk = Disk(visible = true)
-            val vault = WorkingVault(disk)
+            val vault = vaultOn(disk)
             assertEquals(Status.OK, vault.initialize(null).status)
-            val doc = vault.create("a.md", prefix).document!!
+            val doc = vault.seed("a.md", prefix).document!!
             assertTrue(doc.checkpoint("mine"))
             var met = false
             disk.intrude = { name, _ ->
@@ -420,7 +423,7 @@ class WorkingTest {
         val result = vault.read("a.md").document!!.acceptDisk()
         assertTrue(result.success && result.removed)
         assertTrue(vault.list("").items.isEmpty())
-        assertEquals(Status.OK, vault.create("a.md", "new").status)
+        assertEquals(Status.OK, vault.seed("a.md", "new").status)
     }
 
     @Test fun typingContinuesAfterUnconfirmedSave() {
@@ -431,7 +434,7 @@ class WorkingTest {
         disk.fail = { false }
         assertTrue(doc.checkpoint(edit + "?"))
         assertEquals(edit, doc.body)
-        val restored = WorkingVault(disk).read("a.md").document!!
+        val restored = vaultOn(disk).read("a.md").document!!
         assertFalse(restored.conflict)
         assertEquals(edit + "?", restored.initial)
         val saved = doc.save(edit + "?")
@@ -512,8 +515,8 @@ class WorkingTest {
     }
 
     @Test fun rejectedPathsNameTheReason() {
-        assertEquals("a.md", vault.create("A.md", "").problem?.path)
-        assertEquals("Нет", vault.create("Нет/b.md", "").problem?.path)
+        assertEquals("a.md", vault.seed("A.md", "").problem?.path)
+        assertEquals("Нет", vault.seed("Нет/b.md", "").problem?.path)
         assertEquals("Нет", vault.rename(doc.version!!, "Нет/a.md").problem?.path)
         assertEquals(doc.version, vault.read("a.md").document!!.version)
     }
@@ -529,13 +532,13 @@ class WorkingTest {
     }
 
     @Test fun headerStaysEditable() {
-        val typed = vault.create("task.md", "").document!!.save("---\nstatus: opne\n---\nText").document
+        val typed = vault.seed("task.md", "").document!!.save("---\nstatus: opne\n---\nText").document
         assertTrue(typed.source)
-        assertEquals("---\nstatus: opne\n---\nText", typed.initial)
+        assertEquals(edited("---\nstatus: opne\n---\nText"), typed.initial)
         assertTrue(typed.save(typed.body.replace("opne", "open")).success)
         assertEquals("Text", vault.read("task.md").document!!.body)
         val source = vault.readSource("task.md").document!!
-        assertEquals("---\nstatus: open\n---\nText", source.body)
+        assertEquals(edited("---\nstatus: open\n---\nText"), source.body)
         assertTrue(source.checkpoint(source.body + "!"))
         assertTrue(vault.read("task.md").document!!.source)
         val whole = vault.readSource("a.md").document!!
@@ -544,8 +547,8 @@ class WorkingTest {
     }
 
     @Test fun visuallyEqualNamesAreRejected() {
-        assertEquals(Status.OK, vault.create("Мой ёж.md".decomposed(), "").status)
-        assertEquals(Status.CONFLICT, vault.create("Мой ёж.md", "").status)
+        assertEquals(Status.OK, vault.seed("Мой ёж.md".decomposed(), "").status)
+        assertEquals(Status.CONFLICT, vault.seed("Мой ёж.md", "").status)
         assertEquals(Status.CONFLICT, vault.rename(doc.version!!, "МОЙ ЁЖ.md").status)
         val twin = vault.read("Мой ёж.md".decomposed()).document!!
         assertEquals(Status.OK, vault.rename(twin.version!!, "Мой ёж.md").status)
@@ -556,7 +559,7 @@ class WorkingTest {
             override fun childrenAt(folder: String) = items.toList()
             override fun load(path: String, binary: Boolean) = load(path)
         }
-        val copy = WorkingVault(Disk())
+        val copy = vaultOn(Disk())
         val result = copy.initialize(
             source(
                 Item("a.md", false),
@@ -568,7 +571,7 @@ class WorkingTest {
         assertEquals(listOf("big.png", "link"), result.skipped.map { it.path })
         assertEquals("A", copy.read("a.md").document!!.body)
         for (name in listOf("bad.md", "ж".repeat(61) + ".md", "a\\b.md")) {
-            val failed = WorkingVault(Disk()).initialize(source(Item(name, false)) { error("bad") })
+            val failed = vaultOn(Disk()).initialize(source(Item(name, false)) { error("bad") })
             assertEquals(Status.FAILED, failed.status)
             assertEquals(name, failed.problem?.path)
         }

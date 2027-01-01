@@ -107,6 +107,8 @@
     <string name="editor_read_note">Read note</string>
     <string name="editor_rename_or_move">Rename or move</string>
     <string name="editor_project_ellipsis">Project…</string>
+    <string name="note_created">Created: %1$s</string>
+    <string name="note_updated">Updated: %1$s</string>
     <string name="editor_delete_ellipsis">Delete…</string>
     <string name="editor_clean_required_hint">Properties, project, name, move, and delete are available once changes are saved or discarded.</string>
     <string name="editor_placeholder">Start writing</string>

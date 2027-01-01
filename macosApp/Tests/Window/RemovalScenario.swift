@@ -45,7 +45,7 @@ import VaultCore
     editor.trash.send(TrashIntentRestore(item: editor.session.trash![0]))
     rest(editor)
     precondition(editor.session.trash?.isEmpty == true && editor.session.place == Place(route: .trash), editor.writer.message)
-    precondition(try! String(contentsOf: bed.appendingPathComponent("Заметка.md"), encoding: .utf8) == "нужный текст")
+    precondition(words(bed.appendingPathComponent("Заметка.md")) == "нужный текст")
 
     // A task leaves its neighbour selected.
     editor.navigator.go(.project(Exact("Сад")))

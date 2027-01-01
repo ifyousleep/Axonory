@@ -28,14 +28,14 @@ import kotlin.test.assertTrue
 
 class InboxTest {
     private val disk = WorkingTest.Disk()
-    private val vault = WorkingVault(disk).also { assertEquals(Status.OK, it.initialize(null).status) }
+    private val vault = vaultOn(disk).also { assertEquals(Status.OK, it.initialize(null).status) }
     private val ws = Workspace(vault.store)
     private val project = ws.execute(CreateProject(Paths.document(vault.identity, "p.md")!!, "O'Neil")).saved!!
     private val body = "  🌿\r\n[[Лес#часть|я]]  \n---\nstatus: inbox"
     private val capture = Capture(vault.identity, body)
     private val file = "${capture.noteId}.md"
-    private val source = "---\ntype: note\nstatus: inbox\n---\n$body"
-    private fun restart() = Workspace(WorkingVault(disk).store).also { assertEquals(Status.OK, it.rebuild()) }
+    private val source = authored("---\ntype: note\nstatus: inbox\n---\n$body")
+    private fun restart() = Workspace(vaultOn(disk).store).also { assertEquals(Status.OK, it.rebuild()) }
     private fun Workspace.board() = Backlog(index!!, "O'Neil")
     private fun task(version: Version) = Triage(version, project, Classification.TASK, "Чай: '🍵'", Priority.HIGH)
 
@@ -68,10 +68,10 @@ class InboxTest {
     @Test fun patchOnlyTopLevelScalars() {
         val raw = "\uFEFF---\r\ntype: 'note' # keep\r\nstatus: \"inbox\"\r\nproject: old\r\n" +
             "custom:\r\n  status: inbox\r\n  title: 🐾\r\ntitle: 'old'  # untouched\n...\r\n$body"
-        val v = vault.create("other.md", raw).document!!.version!!
+        val v = vault.seed("other.md", raw).document!!.version!!
         val before = disk.files.toMap()
         val saved = ws.execute(task(v)).saved!!
-        val expected = raw.replaceFirst("\r\n", "\r\npriority: P1\r\n").replace("'note'", "'task'")
+        val expected = raw.replaceFirst("\r\n", "\r\nupdated: '$NOON'\r\npriority: P1\r\n").replace("'note'", "'task'")
             .replace("\"inbox\"", "\"open\"").replace("project: old", "project: 'O''Neil'")
             .replace("'old'", "'Чай: ''🍵'''")
         assertEquals(expected, disk.files["${v.noteId}.md"])
@@ -83,7 +83,7 @@ class InboxTest {
         for (value in listOf("", " \r\n", "\uD800")) assertNull(ws.execute(capture.copy(text = value)).saved)
         assertNull(ws.execute(capture.copy(vaultId = "other")).saved)
         assertNull(ws.execute(capture.copy(noteId = "../x")).saved)
-        vault.create("inbox-$file", "other")
+        vault.seed("inbox-$file", "other")
         val before = disk.files.toMap()
         assertEquals(Status.CONFLICT, ws.execute(capture).status)
         assertEquals(before, disk.files)
@@ -100,7 +100,7 @@ class InboxTest {
             "Title: keep",
             "custom:",
         ).withIndex()) {
-            val v = vault.create("$i.md", source.replaceFirst("type:", "$field\ntype:")).document!!.version!!
+            val v = vault.seed("$i.md", source.replaceFirst("type:", "$field\ntype:")).document!!.version!!
             val before = disk.files.toMap()
             assertNull(ws.execute(task(v)).saved)
             // Nor does the note get the new name without the new properties.
@@ -179,7 +179,7 @@ class InboxTest {
 
     @Test fun filedNoteIsRenamedInBothKindsOfVault() = listOf(false, true).forEach { visible ->
         val disk = WorkingTest.Disk(visible)
-        val vault = WorkingVault(disk).also { it.initialize(null) }
+        val vault = vaultOn(disk).also { it.initialize(null) }
         val ui = BoardController(vault.store)
         val home = ui.show("Дом", CreateProject(Paths.document(vault.identity, "Дом.md")!!, "Дом")).board!!.destination!!
         fun file(command: Triage) = ui.show("Дом", command)
@@ -196,7 +196,7 @@ class InboxTest {
             val note = file(Triage(id, home, Classification.NOTE, "Ёлка", path = name)).board!!.note(id.noteId)!!
             assertEquals(listOf(name, "Ёлка", "Дом"), listOf(note.path, note.heading, note.project))
             assertTrue(vault.read(name).document!!.body == "# Ёлка\n\n$i")
-            assertEquals("---\ntype: note\nstatus: inbox\n---\n# Ёлка\n\n$i", vault.previous(note.version).text)
+            assertEquals(authored("---\ntype: note\nstatus: inbox\n---\n# Ёлка\n\n$i"), vault.previous(note.version).text)
         }
         if (visible) assertEquals(setOf("/Дом.md", "/Ёлка.md", "/Ёлка 2.md"), disk.files.keys.filter { it.startsWith("/") }.toSet())
         assertEquals(listOf("Дом", "Ёлка", "Ёлка"), vault.list("").items.map { it.heading })
@@ -206,32 +206,32 @@ class InboxTest {
      * and so does a name that would not do for a new note. */
     @Test fun undoRestoresEveryByte() = listOf(false, true).forEach { visible ->
         val disk = WorkingTest.Disk(visible)
-        val vault = WorkingVault(disk).also { it.initialize(null) }
+        val vault = vaultOn(disk).also { it.initialize(null) }
         val ws = Workspace(vault.store)
         val home = ws.execute(CreateProject(Paths.document(vault.identity, "Дом.md")!!, "Дом")).saved!!
         val header =
             listOf("---", "type: 'note' # keep", """status: "inbox"""", "custom:", "  title: 🐾", "title: 'old'  # untouched", "...")
         val raw = "\uFEFF" + (header + body).joinToString("\r\n")
         for (kind in Classification.entries) {
-            val old = vault.create("мысль .md", raw).document!!.version!!
+            val old = vault.seed("мысль .md", raw).document!!.version!!
             val file = if (visible) "/мысль .md" else "${old.noteId}.md"
             val priority = Priority.HIGH.takeIf { kind == Classification.TASK }
             val filed = ws.execute(Triage(old, home, kind, "Чай", priority, "Чай.md")).saved!!
             assertEquals("Чай.md", filed.address.path)
             // Neither a new session nor a restart is needed to know what was there, only the files.
-            val next = Workspace(WorkingVault(disk).store)
+            val next = Workspace(vaultOn(disk).store)
             val back = next.execute(UndoTriage(filed, "мысль .md")).saved!!
             assertEquals(old.address to old.noteId, back.address to back.noteId)
             assertEquals(raw, disk.files[file])
             if (visible) assertFalse("/Чай.md" in disk.files)
-            assertEquals(Status.OK, WorkingVault(disk).read("мысль .md").status)
+            assertEquals(Status.OK, vaultOn(disk).read("мысль .md").status)
             assertEquals(Status.OK, ws.execute(Delete(back)).status)
         }
     }
 
     @Test fun undoIsRefusedWithoutALoss() {
         val disk = WorkingTest.Disk(true)
-        val vault = WorkingVault(disk).also { it.initialize(null) }
+        val vault = vaultOn(disk).also { it.initialize(null) }
         val ui = BoardController(vault.store)
         val home = ui.show(null, CreateProject(Paths.document(vault.identity, "Дом.md")!!, "Дом")).board!!.destination!!
         val old = ui.show("Дом", ui.capture(body)).board!!.inbox.single().expected
@@ -261,7 +261,7 @@ class InboxTest {
     @Test fun interruptedUndoIsSettled() = listOf(false, true).forEach { visible ->
         for (step in 1..12) {
             val disk = WorkingTest.Disk(visible)
-            val vault = WorkingVault(disk).also { it.initialize(null) }
+            val vault = vaultOn(disk).also { it.initialize(null) }
             val ws = Workspace(vault.store)
             val home = ws.execute(CreateProject(Paths.document(vault.identity, "Дом.md")!!, "Дом")).saved!!
             val old = ws.execute(Capture(vault.identity, body)).saved!!
@@ -270,7 +270,7 @@ class InboxTest {
             disk.fail = { ++writes >= step }
             val _ = ws.execute(UndoTriage(filed, old.address.path))
             disk.fail = { false }
-            val next = Workspace(WorkingVault(disk).store).also { assertEquals(Status.OK, it.rebuild()) }
+            val next = Workspace(vaultOn(disk).store).also { assertEquals(Status.OK, it.rebuild()) }
             val note = next.index!!.get(old.noteId)!!
             assertEquals(note.inboxPreview == null, note.type == "task", "$visible $step")
             assertTrue(note.path in listOf("Чай.md", old.address.path))
@@ -293,7 +293,7 @@ class InboxTest {
         assertEquals(project, ws.board().destination)
         assertNull(ws.board().obstacle)
         fun describe(path: String, name: String) =
-            vault.create(path, "---\ntype: project\nproject: ${yamlString(name)}\n---\n").document!!.version!!
+            vault.seed(path, "---\ntype: project\nproject: ${yamlString(name)}\n---\n").document!!.version!!
         val invalid = listOf("Дом/Сад", " Дом", "x".repeat(1025)).mapIndexed { i, name -> name to describe("bad$i.md", name) }
         val twins = listOf("Озеро", "озеро").mapIndexed { i, name -> name to describe("twin$i.md", name) }
         ws.rebuild()

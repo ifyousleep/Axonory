@@ -88,6 +88,7 @@ internal class NoteController(private val session: Session) {
 
     /** The saved note behind the text. Null when it cannot be described. */
     private var known by mutableStateOf<KnowledgeNote?>(null)
+    val note get() = known
     val title get() = known?.displayTitle ?: fileTitle(document?.id?.name.orEmpty())
 
     /** The open file is a task that has a card. A row of a project or of the Inbox is one already. */

@@ -3,11 +3,10 @@
 ## Unreleased
 
 - Search takes about an eighth of the memory in large vaults: 36 MB instead of 273 MB for 10,000 notes of 300 words. Deleting a note no longer writes the whole search index again, and its words still leave the device at once. The index is made again on the first start after the update.
-
 - Android: when the system ended the app during a write, a file with words of a note could stay in the private storage of the app, even after the note was deleted or the vault disconnected. Such files now go when the vault is opened and when it is disconnected. Drafts stay.
-
 - macOS: when the app was killed during a write, a file with words of a note could stay in its private storage, even after the note was deleted or the vault disconnected. Such files now go when the vault is opened and when it is disconnected. Drafts stay.
-
+- Notes and tasks know when they were written and last edited, on both platforms. A new note, task or thought gets `created` and `updated` in its header, and every real edit renews `updated`. Opening, moving, renaming, the trash, import, export and backups change neither. A file of Obsidian stays as it is until it is edited, then it gets only `updated`; a day, a local time or a value of your own in these properties is never replaced. The dates stand in the menu of a note or a task on Android, and in the menu of a card and the properties of a note on macOS.
+- Unsaved text is kept in a new private format, `AXC1`. Development builds before this one wrote another, which is refused and left untouched. Save or export unsent text with the old build before replacing it.
 - macOS can create and restore Android-compatible AXB1 backups from the File menu and the sidebar. Drafts require an explicit choice. Restore creates a separate vault and defaults to a new vault ID.
 
 - Android: the third tab is the whole vault. It leads to the files, the trash, copies and transfer, the page of the vault and the settings of the app, which were spread over the vault menu and the settings sheet. Folders and the trash are ordinary pages, and the back gesture shows the folder above with its rows. A new Markdown file is made by the button in the bar of its folder, and the main button of the tab writes a thought.

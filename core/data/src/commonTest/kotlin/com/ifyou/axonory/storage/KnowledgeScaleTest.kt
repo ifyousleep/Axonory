@@ -19,7 +19,7 @@ class KnowledgeScaleTest {
     @Test fun aRenameTouchesOnlyTheNotesThatItChanges() {
         val disk = WorkingTest.Disk(visible = true).also { it.files.putAll(LargeVault(size).files(it.identity, it::digest)) }
         val files = ScaleTest.Stamped(disk)
-        val vault = WorkingVault(files)
+        val vault = vaultOn(files)
         val ws = Workspace(vault.store)
         assertEquals(Status.OK, ws.rebuild())
         val note = ws.index!!.query().last { it.type == "task" }
@@ -27,7 +27,7 @@ class KnowledgeScaleTest {
         for (path in sources) {
             assertEquals(
                 Status.OK,
-                vault.create(path, "[[${note.path}|она]] [и так](/${note.path.replace(" ", "%20")})").status,
+                vault.seed(path, "[[${note.path}|она]] [и так](/${note.path.replace(" ", "%20")})").status,
             )
         }
         assertEquals(Status.OK, ws.rebuild())
@@ -60,7 +60,7 @@ class KnowledgeScaleTest {
         assertEquals(0, unread)
         assertEquals(sources.sorted(), known.first)
         files.copy = null
-        val fresh = Workspace(WorkingVault(files).store).also { assertEquals(Status.OK, it.rebuild()) }
+        val fresh = Workspace(vaultOn(files).store).also { assertEquals(Status.OK, it.rebuild()) }
         assertEquals(known, answers(fresh))
 
         assertEquals(Status.OK, fresh.execute(assertNotNull(done.undo)).status)

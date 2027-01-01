@@ -7,7 +7,9 @@ import VaultCore
     let shelf = home.appendingPathComponent("Полка")
     editor.vaults.select(.create(shelf, copy: false))
     rest(editor)
-    func lines(_ path: String) -> String { try! String(contentsOf: shelf.appendingPathComponent(path), encoding: .utf8) }
+    func lines(_ path: String) -> String {
+        undated(try! String(contentsOf: shelf.appendingPathComponent(path), encoding: .utf8))
+    }
     @MainActor func key(_ path: String) -> String {
         let board = editor.session.board!
         let notes = board.loose + board.filed(tag: nil).flatMap(\.notes)
@@ -35,7 +37,7 @@ import VaultCore
     precondition(
         editor.session.board!.filedCount == 0 && editor.session.home(river) == .notes(river) && editor.session.home(lake) == .project(lake))
 
-    // A file of another program has no project until the user gives it one. Only the header is added.
+    // A plain note has no project until the user gives it one. Its header has only the dates of the vault so far.
     let imported = (editor.session.store as! WorkingBrowser).vault
     _ = try imported.create(path: "Тропа.md", text: "Тропа вдоль берега\n").checked()
     _ = try imported.create(path: "Хлеб.md", text: "Мука и вода\n").checked()
@@ -46,12 +48,12 @@ import VaultCore
     let bread = key("Хлеб.md")
     editor.navigator.go(.loose, .card(trail))
     rest(editor)
-    precondition(editor.writer.draft == "Тропа вдоль берега\n" && editor.projects.assignable(trail)?.bare == true)
+    precondition(editor.writer.draft == "Тропа вдоль берега\n" && editor.projects.assignable(trail)?.bare == false)
     type("Тропа вдоль леса\n", editor)
     precondition(!editor.session.settledNote && editor.projects.locks(editor.projects.assignable(trail)!))
     editor.projects.assign(trail, to: river)
     rest(editor)
-    precondition(lines("Тропа.md") == "Тропа вдоль берега\n" && editor.writer.draft == "Тропа вдоль леса\n")
+    precondition(words(shelf.appendingPathComponent("Тропа.md")) == "Тропа вдоль берега\n" && editor.writer.draft == "Тропа вдоль леса\n")
     editor.notes.save()
     rest(editor)
     editor.projects.assign(trail, to: river)

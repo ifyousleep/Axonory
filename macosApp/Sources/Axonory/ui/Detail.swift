@@ -78,7 +78,7 @@ struct Detail: View {
                                 Divider()
                                 Button("Discard Changes…") { editor.notes.discarding = true }.disabled(editor.writer.clean || doc.conflict)
                                 Button("Delete…") { editor.askDeletion(of: doc.version) }.disabled(!editor.session.settledNote)
-                                if editor.projects.card != nil { PathItem(path: doc.id.path) }
+                                if editor.projects.card != nil { FileFacts(note: editor.writer.header, path: doc.id.path) }
                             }.menuIndicator(.hidden).disabled(editor.held)
                         }
                     }
@@ -87,7 +87,7 @@ struct Detail: View {
                         Menu("Actions", systemImage: "ellipsis") {
                             Button("Show in Files") { editor.navigator.reveal(note.version.noteId) }
                             Button("Delete…") { editor.askDeletion(of: note.version) }.disabled(editor.projects.locks(note))
-                            PathItem(path: note.path)
+                            FileFacts(note: note, path: note.path)
                         }.menuIndicator(.hidden).disabled(editor.held)
                     }
                 }
@@ -134,15 +134,5 @@ struct Detail: View {
             default: Color.clear
             }
         }
-    }
-}
-
-/// Where the file of a card lies. The card itself does not show it.
-private struct PathItem: View {
-    let path: String
-
-    var body: some View {
-        Divider()
-        Text(verbatim: path)
     }
 }

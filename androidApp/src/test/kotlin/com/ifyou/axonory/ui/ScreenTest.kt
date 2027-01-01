@@ -107,6 +107,7 @@ import com.ifyou.axonory.files.open
 import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.knowledge.TaskStatus
 import com.ifyou.axonory.storage.WorkingVault
+import com.ifyou.axonory.ui.common.shown
 import com.ifyou.axonory.ui.notes.MarkdownHighlighter
 import com.ifyou.axonory.ui.notes.Phase
 import com.ifyou.axonory.ui.vault.AREA_BAR_TAG
@@ -132,6 +133,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -2541,6 +2543,22 @@ class ScreenTest {
         rule.waitForIdle()
         rule.onNodeWithText(task.path).assertIsDisplayed()
         rule.onNodeWithText("Show in Files").assertIsDisplayed()
+        // The file names no dates yet, so the menu does not either.
+        rule.onNodeWithText("Updated: ", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Created: ", substring = true).assertDoesNotExist()
+    }
+
+    @Test fun menuOfACardTellsItsDates() {
+        openProject()
+        tap("Plant cedar")
+        val task = editor.session.board!!.openTasks.first { it.note.title == "Plant cedar" }.note
+        rule.runOnIdle { editor.projects.set(task, TaskStatus.ACTIVE) }
+        settle()
+        button("Actions").performClick()
+        rule.waitForIdle()
+        val updated = editor.session.board!!.note(task.version.noteId)!!.updated!!
+        rule.onNodeWithText("Updated: " + updated.shown(Locale.US)).assertIsDisplayed()
+        rule.onNodeWithText("Created: ", substring = true).assertDoesNotExist()
     }
 
     private fun field() = rule.onNode(hasContentDescription("Note text") and hasSetTextAction())
@@ -2571,7 +2589,8 @@ class ScreenTest {
         settle()
         assertNull(editor.notes.document)
         rule.onNodeWithText("Dig deep.").assertIsDisplayed()
-        assertEquals(before.substringBefore("# Plant cedar") + "# Plant cedar\nDig **deep**.", fileOf("Plant cedar"))
+        val after = fileOf("Plant cedar")
+        assertEquals(before.substringBefore("# Plant cedar") + "# Plant cedar\nDig **deep**.", after.replace(Regex("updated: .*\r?\n"), ""))
         rule.onNodeWithText("Close task").assertIsDisplayed()
     }
 

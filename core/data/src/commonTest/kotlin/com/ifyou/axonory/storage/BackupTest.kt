@@ -16,6 +16,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
 class IncompleteBackupTest {
@@ -28,7 +29,7 @@ class IncompleteBackupTest {
         val row = Ledger(files).current().entries.single { it.path == "a.md" }
         assertNotNull(source.texts.remove(files.name(row)))
         val before = source.texts.toMap()
-        val step = WorkingVault(source).snapshot(true, Buffer()).finish()
+        val step = vaultOn(source).snapshot(true, Buffer()).finish()
         assertNull(step.snapshot)
         assertEquals(BackupIssue.MISSING, step.problem?.issue)
         assertEquals("notes/a.md", step.problem?.path)
@@ -52,7 +53,7 @@ class IncompleteBackupTest {
         val target = Files(visible)
         backup.confirmIncomplete()
         assertNull(backup.restore(target, RestoreAs.FORK))
-        val step = WorkingVault(target).snapshot(true, Buffer()).finish()
+        val step = vaultOn(target).snapshot(true, Buffer()).finish()
         assertEquals(expected.toSet(), step.omissions.toSet())
         assertEquals(step.missing, step.omissions.map { it.archiveName })
         assertEquals(step.omissions, step.confirmIncomplete().pack(Buffer()) { true }.sound().omissions)
@@ -69,7 +70,7 @@ class IncompleteBackupTest {
         for (row in listOf(note, picture, trash)) assertNotNull(source.texts.remove(files.name(row)))
         assertNotNull(source.texts.remove("${old.id}.${old.backup}"))
         val before = source.texts.toMap()
-        val step = WorkingVault(source).snapshot(true, Buffer()).finish()
+        val step = vaultOn(source).snapshot(true, Buffer()).finish()
         assertNull(step.snapshot)
         val missing = setOf(BackupNames.content(note), BackupNames.content(picture), BackupNames.content(trash), BackupNames.previous(old))
         assertEquals(missing, step.missing.toSet())
@@ -95,7 +96,7 @@ class IncompleteBackupTest {
             }
             assertNull(checked.restore(target, how))
             assertEquals(source.kept(), target.kept())
-            assertEquals("черновик", WorkingVault(target).read(note.path).document!!.initial)
+            assertEquals("черновик", vaultOn(target).read(note.path).document!!.initial)
             repeat(writes) { stop ->
                 val failed = Files(visible, target.identity)
                 var left = stop
@@ -113,7 +114,7 @@ class IncompleteBackupTest {
         val path = "/Лес/c.md"
         val bytes = source.texts.remove(path)!!
         source.texts["/a.md"] = "external"
-        val cursor = WorkingVault(source).snapshot(true, Buffer())
+        val cursor = vaultOn(source).snapshot(true, Buffer())
         var reads = 0
         source.onRead = {
             if (it == path && ++reads == 2) source.texts[path] = bytes
@@ -148,7 +149,7 @@ class IncompleteBackupTest {
         val other = rows.single { it.path == "Лес/c.md" }
         source.texts.remove(own.name(other))
         source.denied = own.name(note)
-        fun capture() = WorkingVault(source).snapshot(true, Buffer()).finish()
+        fun capture() = vaultOn(source).snapshot(true, Buffer()).finish()
         val unreadable = capture()
         assertTrue(unreadable.missing.isEmpty())
         assertEquals(BackupIssue.UNREADABLE, unreadable.problem?.issue)
@@ -157,7 +158,7 @@ class IncompleteBackupTest {
         source.texts[other.draft] = "damaged"
         assertEquals(BackupIssue.INCONSISTENT, capture().confirmIncomplete().pack(Buffer()) { true }.problem?.issue)
         source.texts[other.draft] = draft
-        val cursor = WorkingVault(source).snapshot(true, Buffer())
+        val cursor = vaultOn(source).snapshot(true, Buffer())
         cursor.advance()
         source.texts.remove(other.draft)
         val vanished = cursor.finish()
@@ -172,9 +173,9 @@ class BackupTest {
 
     @Test fun draftArrivingAfterBothPassesProtectsTheOpenRevisionEvenWhenDraftsAreExcluded() {
         val files = Files(true)
-        val vault = WorkingVault(files)
+        val vault = vaultOn(files)
         assertEquals(Status.OK, vault.initialize(null).status)
-        val open = vault.create("a.md", "A").document!!
+        val open = vault.seed("a.md", "A").document!!
         val registered = Ledger(RowFiles(files)).current().entries.single()
         files.texts["/a.md"] = "B"
         val capture = vault.snapshot(false, Buffer())
@@ -208,7 +209,7 @@ class BackupTest {
         assertNull(backup.preflight(target.identity, false, false, backup.requiredBytes))
         assertNull(backup.restore(target, RestoreAs.FORK))
         assertEquals(source.kept() - "rows", target.kept() - "rows")
-        assertEquals("changed outside", WorkingVault(target).read("a.md").document!!.initial)
+        assertEquals("changed outside", vaultOn(target).read("a.md").document!!.initial)
     }
 
     @Test fun cancellationBeforeEveryPieceLeavesNoRegistry() {
@@ -238,7 +239,7 @@ class BackupTest {
         })
         try {
             assertTrue(session.prepare(identity, identity))
-            session.bind(WorkingVault(this))
+            session.bind(vaultOn(this))
             session.accept()
             val step = assertNotNull(session.snapshot(identity, drafts, Buffer())).finish()
             return assertNotNull(step.snapshot, step.problem.toString())
@@ -281,7 +282,7 @@ class BackupTest {
 
     @Test fun changesBetweenPassesAreBoundedAndNameTheFile() {
         val source = used(true)
-        val vault = WorkingVault(source)
+        val vault = vaultOn(source)
         val cursor = vault.snapshot(true, Buffer())
         repeat(200) { n ->
             source.texts["/a.md"] = "edit $n"
@@ -298,15 +299,15 @@ class BackupTest {
 
     @Test fun retiredVaultMissingFileAndForeignDraftCannotBeSilentlyCopied() {
         val source = used(true)
-        val vault = WorkingVault(source)
+        val vault = vaultOn(source)
         val cursor = vault.snapshot(true, Buffer())
         cursor.advance()
         vault.retire()
         assertEquals(BackupIssue.WRONG_IDENTITY, cursor.advance().problem?.issue)
         source.texts["unknown.draft"] = "unrelated"
-        assertEquals(BackupIssue.UNEXPECTED, WorkingVault(source).snapshot(true, Buffer()).finish().problem?.issue)
+        assertEquals(BackupIssue.UNEXPECTED, vaultOn(source).snapshot(true, Buffer()).finish().problem?.issue)
         source.texts.remove("/a.md")
-        assertEquals("notes/a.md", WorkingVault(source).snapshot(false, Buffer()).finish().problem?.path)
+        assertEquals("notes/a.md", vaultOn(source).snapshot(false, Buffer()).finish().problem?.path)
     }
 
     private fun check(files: List<Packed>, drafts: Boolean = true) = Backup.check(MemorySource(writer.write(files, drafts)))
@@ -355,11 +356,11 @@ class BackupTest {
             assertNull(backup.restore(target, how))
             assertEquals(files.kept(), target.kept())
             assertEquals(if (visible) setOf("Лес") else emptySet(), target.folders)
-            assertEquals("черновик", WorkingVault(target).read("Лес/c.md").document!!.initial)
+            assertEquals("черновик", vaultOn(target).read("Лес/c.md").document!!.initial)
         }
         assertEquals(files.contents(), backup.contents.run { listOf(notes, drafts, trashed, attachments) })
     }
-    private fun Files.contents() = WorkingVault(this).contents()!!.run { listOf(notes, drafts, trashed, attachments) }
+    private fun Files.contents() = vaultOn(this).contents()!!.run { listOf(notes, drafts, trashed, attachments) }
 
     @Test fun draftsCanBeLeftOut() {
         val files = used(false)
@@ -379,7 +380,7 @@ class BackupTest {
         files.texts["/Лес/b.png"] = "AAAA"
         val target = Files(true)
         assertNull(check(packed(files)).sound().restore(target, RestoreAs.FORK))
-        val open = WorkingVault(target).read("Лес/c.md").document!!
+        val open = vaultOn(target).read("Лес/c.md").document!!
         assertTrue(open.conflict)
         assertEquals("черновик", open.initial)
         assertEquals("outside" to "AAAA", target.texts["/Лес/c.md"] to target.texts["/Лес/b.png"])
@@ -610,25 +611,63 @@ class BackupTest {
 
     /** A draft goes with its note only if it was made from the registered text or has become that text. */
     @Test fun aDraftBelongsToItsNote() = both.forEach { visible ->
-        val plan = "drafts/00000002-0000-4000-8000-000000000000.draft"
-        val now = BackupSample(visible, sum = ::sha256).planText
+        val invented = BackupSample(visible, sum = ::sha256)
+        val (id, now) = invented.plan to invented.planText
+        val plan = "drafts/$id.draft"
         fun with(text: String) = sample(visible).map { if (it.name == plan) Packed(plan, text.encodeToByteArray()) else it }
-        // The draft of another note under this name, and one that was made from an older text.
-        refused(BackupIssue.INCONSISTENT, plan, with(Note("чужое").checkpoint("чужой черновик")))
-        refused(BackupIssue.INCONSISTENT, plan, with(Note("$now ").checkpoint("x")))
-        // Stopped after the text was published and before its draft was removed.
-        val old = Note("---\ntype: note\n# a comment\n---\nбыло")
-        val saved = with(old.checkpoint(Note(now).body))
-        val target = Files(visible)
-        assertNull(check(saved).sound().restore(target, RestoreAs.FORK))
-        val open = WorkingVault(target).read("Сад/Полив.md").document!!
-        assertEquals(Triple(false, false, null), Triple(open.conflict, open.hasDraft, open.notice))
+        val record = assertNotNull(CheckpointCodec.decode(invented.draft()))
+        fun with(draft: DocumentCheckpoint) = with(CheckpointCodec.encode(draft))
+        fun bound(id: String = invented.plan, path: String = "Сад/Полив.md", revision: String = invented.revision(id)) =
+            record.copy(binding = CheckpointBinding.Managed(id, path, revision))
+        val newer = "0" + id.drop(1)
+
+        for (draft in listOf(
+            // The same text, but of another note, of a note at another place and of another revision.
+            bound(id = invented.home),
+            bound(path = "Полив.md"),
+            bound(revision = newer),
+            record.copy(binding = CheckpointBinding.Plain(invented.identity, "Сад/Полив.md")),
+            // An older text, and a save that is not the one in the registry.
+            record.copy(base = "$now "),
+            bound(revision = newer).copy(base = "было", prepared = PreparedSave(uuid(), now)),
+            bound(revision = newer).copy(base = "было", prepared = PreparedSave(invented.revision(id), "$now ")),
+        )) {
+            refused(BackupIssue.INCONSISTENT, plan, with(draft))
+        }
+        // The format before the first release is not read any more, so an archive with such a draft is refused as a whole.
+        refused(BackupIssue.INCONSISTENT, plan, with("SB1 ${now.length} 1\n${now}x"))
+        assertNull(check(sample(visible).filter { it.name != plan }).sound().restore(Files(visible), RestoreAs.FORK))
+
+        fun restored(draft: DocumentCheckpoint, how: RestoreAs): WorkingDocument {
+            val target = if (how == RestoreAs.ORIGINAL) Files(visible, invented.identity) else Files(visible)
+            assertNull(check(with(draft)).sound().restore(target, how))
+            return vaultOn(target).read("Сад/Полив.md").session!!
+        }
+        for (how in RestoreAs.entries) {
+            // Stopped before the text was published: the whole save goes on later, with the time that it was given then.
+            val text = now + invented.planDraft.removePrefix(Note(now).body)
+            val dated = datedMarkdown(now, text) { Instant.parse("2026-12-31T10:15:00Z") }
+            val waiting = restored(record.copy(prepared = PreparedSave(newer, dated)), how)
+            assertEquals(invented.planDraft to now, waiting.initial to waiting.registered)
+            val done = waiting.save(waiting.initial).document as WorkingDocument
+            assertEquals(newer to dated, done.version.revision to done.registered)
+            // Stopped after that and before its draft was removed.
+            val old = "---\ntype: note\n# a comment\n---\nбыло"
+            val over = bound(revision = newer).copy(
+                base = old,
+                editor = EditorInput(EditorMode.BODY, Note(now).body),
+                prepared = PreparedSave(invented.revision(id), now),
+            )
+            val open = restored(over, how)
+            assertEquals(Triple(false, false, null), Triple(open.conflict, open.hasDraft, open.notice))
+            assertEquals(now to invented.revision(id), open.registered to open.version.revision)
+        }
     }
 
     /** The file was edited outside while the note was open. Its row has moved on, and nothing but the draft knows the text before. */
     @Test fun aConflictWithoutItsFormerTextHasToBeSettledFirst() {
         val files = used(true)
-        val vault = WorkingVault(files)
+        val vault = vaultOn(files)
         val open = vault.read("a.md").document!!
         files.texts["/a.md"] = "outside"
         vault.read("a.md")
@@ -659,7 +698,7 @@ class BackupTest {
                 assertEquals(BackupIssue.NOT_WRITTEN, backup.restore(target, RestoreAs.FORK)?.issue, "step $stop")
                 target.before = { Status.OK }
                 assertNull(target.texts[VaultFolder.INDEX])
-                assertEquals(Status.FAILED, WorkingVault(target).list("").status, "step $stop")
+                assertEquals(Status.FAILED, vaultOn(target).list("").status, "step $stop")
                 assertEquals(stop, target.texts.size + target.folders.size)
                 if (stop > 0) assertEquals(BackupIssue.NOT_EMPTY, backup.restore(target, RestoreAs.FORK)?.issue, "step $stop")
             }
@@ -800,7 +839,7 @@ private fun BackupCheck.sound() = assertNotNull(backup, "$problem")
 /** A vault that has been worked in: folders, an attachment, edits, a draft, the trash and an erased note. */
 private fun used(visible: Boolean): Files {
     val files = Files(visible)
-    val vault = WorkingVault(files)
+    val vault = vaultOn(files)
     val import = object : ImportSource {
         override fun childrenAt(folder: String) = when (folder) {
             "" -> listOf(Item("Лес", true), Item("a.md", false))
@@ -812,10 +851,10 @@ private fun used(visible: Boolean): Files {
     assertEquals(Status.OK, vault.initialize(import).status)
     repeat(3) { step -> vault.read("a.md").document!!.let { assertTrue(it.save(it.body + step).success) } }
     assertTrue(vault.read("Лес/c.md").document!!.checkpoint("черновик"))
-    val gone = vault.create("gone.md", "erased").document!!.version!!
+    val gone = vault.seed("gone.md", "erased").document!!.version!!
     vault.delete(gone)
     vault.trash { version, _, _ -> assertEquals(Status.OK, vault.purge(version).status) }
-    assertEquals(Status.OK, vault.delete(vault.create("old.md", "one").document!!.save("two").document.version!!).status)
+    assertEquals(Status.OK, vault.delete(vault.seed("old.md", "one").document!!.save("two").document.version!!).status)
     assertTrue(vault.store.keepThoughtDraft(ThoughtDraft("мысль")))
     return files
 }

@@ -4,7 +4,6 @@ import com.ifyou.axonory.knowledge.LinkIndex
 import com.ifyou.axonory.notes.OpenNotice
 import com.ifyou.axonory.storage.Backup
 import com.ifyou.axonory.storage.BackupIssue
-import com.ifyou.axonory.storage.Note
 import com.ifyou.axonory.storage.RestoreAs
 import com.ifyou.axonory.storage.SearchFiles
 import com.ifyou.axonory.storage.StampedFiles
@@ -59,6 +58,14 @@ class BackupSample(
         return BackupWriter(sum).sealed((listOf(title) + rows).joinToString("\n"))
     }
 
+    /** Typed on in the plan, whose text has not changed since. */
+    fun draft(): String {
+        val fields = listOf(plan, "Сад/Полив.md", revision(plan), planText, planDraft)
+        val sizes = fields.joinToString(" ") { it.encodeToByteArray().size.toString() }
+        val text = "AXC1 managed BODY $sizes - -\n" + fields.joinToString("")
+        return text + sum(text.encodeToByteArray())
+    }
+
     fun files() = listOf(
         "registry" to registry(),
         "notes/Дом.md" to homeText,
@@ -66,7 +73,7 @@ class BackupSample(
         "service/$home.0" to homeBefore,
         "service/$deleted.trash" to deletedText,
         "service/$deleted.1" to "ещё старее",
-        "drafts/$plan.draft" to Note(planText).checkpoint(planDraft),
+        "drafts/$plan.draft" to draft(),
         "drafts/thought.draft" to "SBT1 - ${thought.length}\n$thought",
     ).map { (name, text) -> Packed(name, text.encodeToByteArray()) } + Packed("notes/Сад/Фото/план.png", pictureBytes)
 }

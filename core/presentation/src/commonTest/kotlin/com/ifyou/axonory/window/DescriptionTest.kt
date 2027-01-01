@@ -45,6 +45,7 @@ class DescriptionTest {
     private val card get() = Pick.Card(task.noteId)
     private val file get() = window.disk.files.getValue(task.noteId + ".md")
     private val draft get() = window.disk.files[task.noteId + ".draft"]
+    private val unsaved get() = window.vault.read("Полив.md").document!!.initial.substringAfter("\n\n")
     private var text
         get() = window.desk.draft
         set(value) {
@@ -271,14 +272,14 @@ class DescriptionTest {
         send(CardIntent.Status(seen, TaskStatus.DONE))
         assertIs<CardLabel.Unsaved>(labels.last())
         assertEquals(before, file)
-        assertTrue(draft!!.endsWith("моё"))
+        assertEquals("моё", unsaved)
         assertEquals("моё", text)
         window.send(WindowIntent.Reload)
         assertTrue(window.desk.document!!.conflict)
         assertEquals(Place(garden, card, source = true), window.place)
         send(CardIntent.Status(seen, TaskStatus.DONE))
         assertEquals(before, file)
-        assertTrue(draft!!.endsWith("моё"))
+        assertEquals("моё", unsaved)
     }
 
     @Test fun propertyWaitsForATextThatCannotBeWritten() = both {
@@ -289,7 +290,7 @@ class DescriptionTest {
         send(CardIntent.Status(window.state.task!!, TaskStatus.DONE))
         assertIs<CardLabel.Unsaved>(labels.last())
         assertEquals(before, file)
-        assertTrue(draft!!.endsWith("моё"))
+        assertEquals("моё", unsaved)
         window.disk.refuses = { false }
         send(CardIntent.Status(window.state.task!!, TaskStatus.DONE))
         assertEquals(TaskStatus.DONE, window.state.task?.status)
@@ -372,6 +373,7 @@ class DescriptionTest {
     }
 
     private companion object {
-        const val HEADER = "---\ntype: task\ntitle: Полив\nproject: Сад\nstatus: open\nсвоё: [а, б] # не трогать\n---\n"
+        // The user keeps this date, so no save adds another one and every byte can be compared.
+        const val HEADER = "---\ntype: task\nupdated: вчера\ntitle: Полив\nproject: Сад\nstatus: open\nсвоё: [а, б] # не трогать\n---\n"
     }
 }

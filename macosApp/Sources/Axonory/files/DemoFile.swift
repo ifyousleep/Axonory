@@ -34,6 +34,9 @@ final class DemoFile: NSObject, NoteFile {
         self.checkpoint = checkpoint ?? url.appendingPathExtension("draft")
     }
 
+    /// Names the file in its checkpoint.
+    var id: DocumentId { Paths.shared.document(vault: "demo", path: url.lastPathComponent)! }
+
     func read() throws -> String {
         guard try manager.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType == .typeRegular else {
             throw CocoaError(.fileReadNoPermission)
@@ -56,7 +59,7 @@ final class DemoFile: NSObject, NoteFile {
     func open() throws -> EditingSession {
         let data: String?
         do { data = hasDraft ? try DemoFile(checkpoint).read() : nil } catch CocoaError.fileReadCorruptFile { data = "" }
-        guard let session = Recovery.shared.open(disk: try diskText(), checkpoint: data) else {
+        guard let session = Recovery.shared.open(id: id, disk: try diskText(), checkpoint: data) else {
             throw CocoaError(.fileReadCorruptFile)
         }
         if session.damagedDraft {

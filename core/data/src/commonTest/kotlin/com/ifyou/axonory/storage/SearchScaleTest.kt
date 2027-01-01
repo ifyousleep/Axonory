@@ -76,10 +76,10 @@ class SearchScaleTest {
     @Test fun searchesTenThousandSyntheticNotesWithoutRescanningOnEachKeystroke() {
         val disk = MemoryVaultFiles("22222222-2222-4222-8222-222222222222")
         disk.files.putAll(LargeVault(10_000).files(disk.identity, disk::digest))
-        val vault = WorkingVault(disk)
+        val vault = vaultOn(disk)
         assertEquals(
             Status.OK,
-            vault.create(
+            vault.seed(
                 "Проект 000/Уникальная.md",
                 "---\ntype: task\ntitle: Общий заголовок\nproject: Проект 000\nstatus: open\npriority: P1\n---\n" +
                     "Уникальныймаркер полярнаязвезда\n",
@@ -87,7 +87,7 @@ class SearchScaleTest {
         )
         assertEquals(
             Status.OK,
-            vault.create(
+            vault.seed(
                 "Проект 001/Дубликат.md",
                 "---\ntype: task\ntitle: Общий заголовок\nproject: Проект 001\nstatus: open\n---\nсад лес река\n",
             ).status,

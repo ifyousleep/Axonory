@@ -26,7 +26,7 @@ class VaultSessionTest {
 
     private fun VaultSession.open(files: WorkingTest.Disk = disk, path: String = root): WorkingVault {
         assertTrue(prepare(files.identity, path))
-        val vault = WorkingVault(files)
+        val vault = vaultOn(files)
         bind(vault)
         if (files.files.isEmpty()) assertEquals(Status.OK, vault.initialize(null).status)
         accept()
@@ -37,9 +37,9 @@ class VaultSessionTest {
         val first = VaultSession(locks)
         val second = VaultSession(locks)
         val vault = first.open()
-        val a = vault.create("a.md", "old").document!!
+        val a = vault.seed("a.md", "old").document!!
         val concurrent = vault.read("a.md").document!!
-        val b = vault.create("b.md", "two").document!!
+        val b = vault.seed("b.md", "two").document!!
         val other = WorkingTest.Disk()
         var interrupted = false
         disk.intrude = { name, _ ->
@@ -49,7 +49,7 @@ class VaultSessionTest {
                 assertFalse(second.prepare(disk.identity, "$root/copy"))
                 assertFalse(second.prepare(other.identity, root))
                 val independent = second.open(other, "$root/other")
-                assertTrue(independent.create("a.md", "independent").document!!.save("saved").success)
+                assertTrue(independent.seed("a.md", "independent").document!!.save("saved").success)
                 assertEquals("saved", independent.read("a.md").document!!.initial)
             }
         }
@@ -58,11 +58,11 @@ class VaultSessionTest {
         assertEquals(Status.CONFLICT, vault.rename(a.version!!, "c.md").status)
         assertFalse(concurrent.save("stale").success)
         assertEquals("stale", vault.read("a.md").document!!.initial)
-        assertEquals("new", disk.files["/a.md"])
+        assertEquals(edited("new"), disk.files["/a.md"])
         val otherSave = b.save("second")
         assertTrue(otherSave.success)
         assertEquals(saved.document.version, vault.read("a.md").document!!.version)
-        assertEquals("second", disk.files["/b.md"])
+        assertEquals(edited("second"), disk.files["/b.md"])
         val version = otherSave.document.version!!
         assertEquals(Status.OK, vault.delete(version).status)
         val before = disk.files.toMap()
@@ -77,7 +77,7 @@ class VaultSessionTest {
         val first = VaultSession(locks)
         val second = VaultSession(locks)
         val vault = first.open()
-        val doc = vault.create("a.md", "old").document!!
+        val doc = vault.seed("a.md", "old").document!!
         assertTrue(doc.checkpoint("mine"))
         val next = WorkingTest.Disk()
         assertTrue(first.prepare(next.identity, "$root/new"))
@@ -104,9 +104,9 @@ class VaultSessionTest {
 
     @Test fun stopAfterPublicationSettlesOnceOnHandoff() {
         val first = VaultSession(locks)
-        val doc = first.open().create("a.md", "before").document!!
+        val doc = first.open().seed("a.md", "before").document!!
         val id = doc.version!!.noteId
-        disk.fail = { it == "log" && disk.files["/a.md"] == "after" }
+        disk.fail = { it == "log" && disk.files["/a.md"] == edited("after") }
         assertFalse(doc.save("after").success)
         assertNotNull(disk.files["$id.draft"])
         first.close()

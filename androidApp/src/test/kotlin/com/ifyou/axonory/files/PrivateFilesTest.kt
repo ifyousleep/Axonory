@@ -106,7 +106,8 @@ class PrivateFilesTest {
     @Test fun importEditExportAndConflict() {
         val root = folder.newFolder(UUID.randomUUID().toString()).canonicalFile
         val vault = WorkingVault(PrivateFiles(root))
-        val bytes = "\uFEFF---\r\next: 🌱\r\n---\r\n[[Сад]]  \r\n"
+        // The day of another program stays as it is, so the bytes can be compared.
+        val bytes = "\uFEFF---\r\next: 🌱\r\nupdated: 2026-12-31\r\n---\r\n[[Сад]]  \r\n"
         val source = object : ImportSource {
             override fun childrenAt(folder: String) = if (folder == "") {
                 listOf(Item("sub", true), Item("x", false))
@@ -271,7 +272,7 @@ class PrivateFilesTest {
         }
         val doc = WorkingVault(interrupted).read("test.md").document!!
         assertFalse(doc.save("new").success)
-        assertEquals("new", root.resolve("$id.md").readText())
+        assertEquals("new", root.resolve("$id.md").words())
         assertTrue(root.resolve("$id.draft").exists())
         val restarted = WorkingVault(PrivateFiles(root))
         val recovered = restarted.read("test.md").document!!
@@ -279,7 +280,7 @@ class PrivateFilesTest {
         assertEquals(id, recovered.version!!.noteId)
         assertNotEquals(old.version!!.revision, recovered.version!!.revision)
         assertFalse(root.resolve("$id.draft").exists())
-        assertEquals("base", restarted.previous(recovered.version!!).text)
+        assertEquals("base", restarted.previous(recovered.version!!).text?.words())
     }
 
     @Test fun invalidUtf8ThoughtDraftDoesNotWedgeStore() {

@@ -103,3 +103,16 @@ final class com.ifyou.axonory.editor/SaveFailure { // com.ifyou.axonory.editor/S
     final fun hashCode(): kotlin/Int // com.ifyou.axonory.editor/SaveFailure.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // com.ifyou.axonory.editor/SaveFailure.toString|toString(){}[0]
 }
+
+final class com.ifyou.axonory.editor/TextChange { // com.ifyou.axonory.editor/TextChange|null[0]
+    constructor <init>(kotlin/String, kotlin/String) // com.ifyou.axonory.editor/TextChange.<init>|<init>(kotlin.String;kotlin.String){}[0]
+
+    final val added // com.ifyou.axonory.editor/TextChange.added|{}added[0]
+        final fun <get-added>(): kotlin/String // com.ifyou.axonory.editor/TextChange.added.<get-added>|<get-added>(){}[0]
+    final val removed // com.ifyou.axonory.editor/TextChange.removed|{}removed[0]
+        final fun <get-removed>(): kotlin/Int // com.ifyou.axonory.editor/TextChange.removed.<get-removed>|<get-removed>(){}[0]
+    final val start // com.ifyou.axonory.editor/TextChange.start|{}start[0]
+        final fun <get-start>(): kotlin/Int // com.ifyou.axonory.editor/TextChange.start.<get-start>|<get-start>(){}[0]
+
+    final fun moved(kotlin/Int): kotlin/Int // com.ifyou.axonory.editor/TextChange.moved|moved(kotlin.Int){}[0]
+}

@@ -21,8 +21,8 @@ import kotlin.test.assertTrue
 
 class TrashTest {
     private val both = listOf(false, true)
-    private fun vault(disk: WorkingTest.Disk) = WorkingVault(disk).also { assertEquals(Status.OK, it.initialize(null).status) }
-    private fun WorkingVault.add(path: String, text: String) = create(path, text).document!!.version!!
+    private fun vault(disk: WorkingTest.Disk) = vaultOn(disk).also { assertEquals(Status.OK, it.initialize(null).status) }
+    private fun WorkingVault.add(path: String, text: String) = seed(path, text).document!!.version!!
     private fun WorkingVault.items() = Workspace(this.store).trash().items!!
     private fun WorkingVault.texts() = buildMap {
         assertEquals(
@@ -37,13 +37,13 @@ class TrashTest {
     @Test fun deletedNoteComesBackWithIdentityAndHistory() = both.forEach { visible ->
         val disk = WorkingTest.Disk(visible)
         val vault = vault(disk)
-        val old = vault.create("a.md", "one").document!!.save("two").document.version!!
+        val old = vault.seed("a.md", "one").document!!.save("two").document.version!!
         assertEquals(Status.OK, vault.delete(old).status)
         assertTrue(vault.list("").items.isEmpty() && vault.texts().isEmpty())
         assertNull(disk.files["/a.md"])
         assertEquals(Status.FAILED, vault.read("a.md").status)
         // The app may be installed again in between.
-        val again = WorkingVault(disk)
+        val again = vaultOn(disk)
         val item = again.items().single()
         assertEquals("two", item.heading)
         assertTrue(item.removed > 1_700_000_000_000 && !item.damaged)
@@ -74,7 +74,7 @@ class TrashTest {
     @Test fun unsavedTextAndOutsideEditsStopADeletion() = both.forEach { visible ->
         val disk = WorkingTest.Disk(visible)
         val vault = vault(disk)
-        val doc = vault.create("a.md", "text").document!!
+        val doc = vault.seed("a.md", "text").document!!
         assertTrue(doc.checkpoint("mine"))
         val refused = vault.delete(doc.version!!)
         assertEquals(Status.CONFLICT, refused.status)
@@ -109,19 +109,19 @@ class TrashTest {
     @Test fun purgeLeavesOnlyAMark() = both.forEach { visible ->
         val disk = WorkingTest.Disk(visible)
         val vault = vault(disk)
-        val old = vault.create("Тайна.md", "one").document!!.save("two").document.version!!
+        val old = vault.seed("Тайна.md", "one").document!!.save("two").document.version!!
         assertEquals(Status.CONFLICT, vault.purge(old).status)
         vault.delete(old)
         val item = vault.items().single().version
         repeat(2) { assertEquals(Status.OK, vault.purge(item).status) }
         assertEquals(setOf("index", "log"), disk.files.keys)
         assertFalse(disk.files.values.any { "Тайна" in it })
-        val again = WorkingVault(disk)
+        val again = vaultOn(disk)
         assertTrue(again.items().isEmpty())
         assertEquals(Status.CONFLICT, again.restore(item).status)
         // A late retry of the command that made the note must not bring it back.
         assertEquals(Status.CONFLICT, again.createCommitted(old.noteId, "Тайна.md", "one").status)
-        assertEquals(Status.OK, again.create("Тайна.md", "new").status)
+        assertEquals(Status.OK, again.seed("Тайна.md", "new").status)
     }
 
     /** Stop before every single write, then open the vault again. Exactly one copy of the text is left. */
@@ -138,15 +138,15 @@ class TrashTest {
                 if (writes <= stop) return stop.also { assertEquals(Status.OK, status) }
                 assertNotEquals(Status.OK, status, "step $stop")
                 disk.fail = { false }
-                val again = WorkingVault(disk)
+                val again = vaultOn(disk)
                 val live = again.texts().values
                 val items = again.items()
                 assertTrue(items.none { it.damaged }, "step $stop")
                 assertEquals(if (gone && items.isEmpty()) 0 else 1, live.size + items.size, "step $stop")
                 val left = disk.files.filterKeys { it !in setOf("index", "log") && !it.endsWith(".0") }
                 assertEquals(live.size + items.size, left.size, "step $stop")
-                assertTrue(left.values.all { it == "two" })
-                assertEquals(Status.OK, again.create("later.md", "").status, "step $stop")
+                assertTrue(left.values.all { it == edited("two") })
+                assertEquals(Status.OK, again.seed("later.md", "").status, "step $stop")
                 items.singleOrNull()?.let { again.restore(it.version) }
                 if (live.size + items.size == 1) {
                     // The history may be gone by now, saving goes on.
@@ -156,7 +156,7 @@ class TrashTest {
                 stop++
             }
         }
-        fun WorkingVault.note() = create("a.md", "one").document!!.save("two").document.version!!
+        fun WorkingVault.note() = seed("a.md", "one").document!!.save("two").document.version!!
         fun WorkingVault.trashed() = note().let {
             delete(it)
             items().single().version
@@ -175,7 +175,7 @@ class TrashTest {
         assertNotEquals(Status.OK, vault.delete(version).status)
         disk.fail = { false }
         disk.files["/a.md"] = "outside"
-        val again = WorkingVault(disk)
+        val again = vaultOn(disk)
         assertEquals("outside", again.texts()["a.md"])
         assertTrue(again.items().isEmpty())
         assertEquals(Status.OK, again.delete(again.read("a.md").document!!.version!!).status)
@@ -203,7 +203,7 @@ class TrashTest {
         assertTrue(item.damaged)
         assertEquals(Status.CONFLICT, vault.restore(item.version).status)
         vault.add("b.md", "live")
-        val copy = WorkingVault(WorkingTest.Disk(true))
+        val copy = vaultOn(WorkingTest.Disk(true))
         val made = copy.initializeFrom(vault)
         assertEquals(listOf("a.md"), made.skipped.map { it.path })
         assertEquals(setOf("b.md"), copy.texts().keys)
@@ -219,7 +219,7 @@ class TrashTest {
         old.purge(old.items().first { it.path == "b.md" }.version)
         val item = old.items().single().version
         val target = WorkingTest.Disk(true)
-        val next = WorkingVault(target)
+        val next = vaultOn(target)
         assertEquals(Status.OK, next.initializeFrom(old).status)
         for (action in listOf(next::delete, next::restore, next::purge)) assertEquals(Status.CONFLICT, action(item).status)
         assertEquals("text", next.restore(next.items().single().version).document!!.body)
@@ -318,12 +318,12 @@ class TrashTest {
                 cached = data
             }
         }
-        val managed = WorkingVault(stampedDisk).also { assertEquals(Status.OK, it.initialize(null).status) }
-        val secret = managed.create("SecretPlan.md", "---\ntype: note\nstatus: inbox\n---\nTop secret body").document!!.version!!
+        val managed = vaultOn(stampedDisk).also { assertEquals(Status.OK, it.initialize(null).status) }
+        val secret = managed.seed("SecretPlan.md", "---\ntype: note\nstatus: inbox\n---\nTop secret body").document!!.version!!
         val ws = Workspace(managed.store)
         assertEquals(Status.OK, ws.rebuild())
         // Force a cache flush by triggering a scan on another note
-        val kept = managed.create("Kept.md", "visible").document!!.version!!
+        val kept = managed.seed("Kept.md", "visible").document!!.version!!
         assertEquals(Status.OK, ws.rebuild())
         // Simulate persisted cache containing both notes before purge
         val rows = listOf(secret, kept)
@@ -336,7 +336,7 @@ class TrashTest {
         assertTrue(beforePurge.contains("SecretPlan"))
         assertTrue(beforePurge.contains("Top secret body"))
 
-        val fresh = WorkingVault(stampedDisk)
+        val fresh = vaultOn(stampedDisk)
         assertEquals(Status.OK, fresh.delete(secret).status)
         val trashed = Workspace(fresh.store).trash().items!!.single().version
         assertEquals(Status.OK, fresh.purge(trashed).status)

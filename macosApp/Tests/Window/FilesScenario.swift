@@ -7,11 +7,12 @@ import VaultCore
     editor.navigator.go(folder("Дом"), note("Дом/Полить.md"))
     rest(editor)
     precondition(
-        editor.writer.header?.properties.count == 6 && editor.writer.header?.priority == .low && editor.writer.doc?.source == false)
+        editor.writer.header?.properties.count == 7 && editor.writer.header?.priority == .low && editor.writer.doc?.source == false)
     editor.notes.toggleSource()
     rest(editor)
     precondition(
-        editor.writer.doc?.source == true && editor.writer.draft.hasPrefix("---\n# комментарий") && editor.session.wanted == .detail)
+        editor.writer.doc?.source == true && undated(editor.writer.draft).hasPrefix("---\n# комментарий")
+            && editor.session.wanted == .detail)
     editor.notes.toggleSource()
     rest(editor)
     precondition(editor.writer.doc?.source == false)
@@ -47,7 +48,7 @@ import VaultCore
     editor.navigator.flip()
     rest(editor)
     precondition(editor.session.place?.source == true && editor.session.place?.pick == .card(viewed) && editor.writer.clean)
-    precondition(try! text("Дом/Вид.md") == "---\ntype: task\nproject: Двор\nstatus: open\n---\nтекст задачи и правка")
+    precondition(undated(try! text("Дом/Вид.md")) == "---\ntype: task\nproject: Двор\nstatus: open\n---\nтекст задачи и правка")
     editor.notes.toggleSource()
     rest(editor)
     editor.projects.set(editor.projects.task!, status: .active)
@@ -140,7 +141,7 @@ import VaultCore
         editor.notes.settle(keepMine: true, session: editor.notes.opened)
         rest(editor)
         precondition(
-            try! text(editor.writer.doc!.id.path) == whole && editor.session.failure == nil
+            undated(try! text(editor.writer.doc!.id.path)) == whole && editor.session.failure == nil
                 && !editor.session.files.contains { $0.name == name })
     }
 
@@ -174,7 +175,7 @@ import VaultCore
     editor.notes.save()
     rest(editor)
     precondition(editor.writer.unsaved == nil && editor.writer.clean, "\(editor.writer.unsaved ?? "-")")
-    precondition(String(decoding: try! Data(contentsOf: beta2), as: UTF8.self) == was + " и ещё раз")
+    precondition(words(beta2) == was + " и ещё раз")
     type(was, editor)
     try disk.setAttributes([.immutable: true], ofItemAtPath: beta2.path)
     editor.notes.save()

@@ -107,6 +107,8 @@
     <string name="editor_read_note">Читать заметку</string>
     <string name="editor_rename_or_move">Переименовать или перенести</string>
     <string name="editor_project_ellipsis">Проект…</string>
+    <string name="note_created">Создано: %1$s</string>
+    <string name="note_updated">Изменено: %1$s</string>
     <string name="editor_delete_ellipsis">Удалить…</string>
     <string name="editor_clean_required_hint">Свойства, проект, имя, перенос и удаление доступны, когда правка сохранена или отменена.</string>
     <string name="editor_placeholder">Начните писать</string>

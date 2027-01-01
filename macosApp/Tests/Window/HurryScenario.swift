@@ -464,6 +464,25 @@ import VaultCore
         expect(!said.isEmpty, "Nobody is told where the letters are")
         editor.notes.discard()
         settle()
+
+        // The note that is left is saved on the way, and its header gets a date.
+        editor.notes.toggleSource()
+        settle()
+        spin { PlainText.note?.string == editor.writer.draft && PlainText.note?.isEditable == true }
+        field().setSelectedRange(NSRange(location: field().string.utf16.count, length: 0))
+        key(" saved")
+        settle()
+        editor.navigator.go(.notes(Exact("Roof")), .card(plan.version.noteId))
+        precondition(editor.busy)
+        key(" tail")
+        settle()
+        spin { editor.writer.doc?.version?.noteId == plan.version.noteId }
+        settle()
+        expect(body("Costs").hasSuffix(" saved") && body("Costs").contains("updated: "), "The note that was left is not saved")
+        go(.notes(Exact("Roof")), .card(costs.version.noteId))
+        expect(editor.writer.draft.hasSuffix(" saved tail"), "The letters are lost: \(editor.writer.draft.debugDescription)")
+        editor.notes.discard()
+        settle()
     }
 
     try part("Discarding") {

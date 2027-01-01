@@ -80,3 +80,11 @@ public final class com/ifyou/axonory/editor/SaveFailure {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/ifyou/axonory/editor/TextChange {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun getAdded ()Ljava/lang/String;
+	public final fun getRemoved ()I
+	public final fun getStart ()I
+	public final fun moved (I)I
+}
+

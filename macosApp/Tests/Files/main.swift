@@ -9,12 +9,17 @@ func realTemporaryDirectory() -> URL {
     return URL(fileURLWithPath: String(cString: resolved), isDirectory: true)
 }
 
+/// What the user has written. A save dates the note in its header.
+func words(_ text: String?) -> String { Note(original: text ?? "").body }
+func words(_ file: URL) throws -> String { words(String(decoding: try Data(contentsOf: file), as: UTF8.self)) }
+
 let root = realTemporaryDirectory().appendingPathComponent(UUID().uuidString)
 try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
 defer { try? FileManager.default.removeItem(at: root) }
 let url = root.appendingPathComponent("Note.md")
 let file = DemoFile(url)
-let prefix = "\u{feff}---\r\next: [a, b]\r\n---\r\n"
+// The day of another program stays as it is, so the bytes can be compared.
+let prefix = "\u{feff}---\r\next: [a, b]\r\nupdated: 2026-12-31\r\n---\r\n"
 try Data((prefix + "Мир").utf8).write(to: url)
 let original = try file.read()
 precondition(Data(original.utf8) == Data((prefix + "Мир").utf8))
@@ -37,7 +42,7 @@ let remaining = try FileManager.default.contentsOfDirectory(atPath: root.path)
 precondition(remaining.isEmpty)
 print("DemoFile OK")
 
-try file.persist(note.checkpoint(draft: "Черновик 🌱"))
+try file.persist(note.checkpoint(id: file.id, draft: "Черновик 🌱"))
 let restored = try DemoFile(url).open()
 precondition(restored.conflict && restored.recovered)
 let copy = try file.conflictCopy(restored.note.render(draft: restored.draft))
@@ -49,7 +54,7 @@ precondition(!file.hasDraft)
 print("Recovery OK")
 
 try Data([0xff]).write(to: url)
-try file.persist(note.checkpoint(draft: "Правка"))
+try file.persist(note.checkpoint(id: file.id, draft: "Правка"))
 let damagedOriginal = try file.open()
 precondition(damagedOriginal.conflict && damagedOriginal.draft == "Правка")
 try Data("Saved".utf8).write(to: url)
@@ -60,11 +65,11 @@ let backup = try FileManager.default.contentsOfDirectory(at: root, includingProp
     .first { $0.pathExtension == "invalid" }!
 let bytes = try Data(contentsOf: backup)
 precondition(bytes == Data([0xff]))
-try file.persist(note.checkpoint(draft: "Saved"))
+try file.persist(note.checkpoint(id: file.id, draft: "Saved"))
 // The original note carries a header, so this is a real conflict.
 let different = try file.open()
 precondition(different.conflict && file.hasDraft)
-try file.persist(Note(original: "old").checkpoint(draft: "Saved"))
+try file.persist(Note(original: "old").checkpoint(id: file.id, draft: "Saved"))
 let clean = try file.open()
 precondition(!clean.recovered && !file.hasDraft)
 try FileManager.default.createDirectory(at: file.checkpoint, withIntermediateDirectories: false)
@@ -260,14 +265,14 @@ func restartAfterPublication() throws {
     let doc = interrupted.read(path: "test.md").document!
     precondition(!doc.save(value: "new").success)
     let id = doc.version!.noteId
-    let bytes = try Data(contentsOf: dir.appendingPathComponent(id + ".md"))
+    let bytes = try words(dir.appendingPathComponent(id + ".md"))
     let draft = try disk.fetch(name: id + ".draft")
-    precondition(bytes == Data("new".utf8) && draft.text != nil)
+    precondition(bytes == "new" && draft.text != nil)
     let restarted = try WorkingVault(files: PrivateFiles(dir))
     let recovered = restarted.read(path: "test.md").document!
     let clean = try disk.fetch(name: id + ".draft")
     precondition(recovered.version!.noteId == id && recovered.version!.revision != old.version!.revision)
-    precondition(recovered.body == "new" && clean.text == nil && restarted.previous(version: recovered.version!).text == "base")
+    precondition(recovered.body == "new" && clean.text == nil && words(restarted.previous(version: recovered.version!).text) == "base")
     print("Interrupted publication OK")
 }
 try restartAfterPublication()
@@ -372,7 +377,7 @@ func folderVault() throws {
     try fs.setAttributes([.posixPermissions: 0o640], ofItemAtPath: file.path)
     precondition(setxattr(file.path, "user.tag", "x", 1, 0, 0) == 0)
     let saved = first.save(value: "два").document
-    precondition(try! String(contentsOf: file, encoding: .utf8) == "два")
+    precondition(try! words(file) == "два")
     // The file keeps what its owner has set on it.
     precondition(try! fs.attributesOfItem(atPath: file.path)[.posixPermissions] as! Int == 0o640)
     precondition(getxattr(file.path, "user.tag", nil, 0, 0, 0) == 1)
@@ -385,7 +390,7 @@ func folderVault() throws {
     let (again, _) = try FolderFiles.open(home, drafts: fresh())
     let note = again.read(path: "Мой ёж.md").document!
     precondition(again.identity == vault.identity && note.version == saved.version && note.initial == "два")
-    precondition(again.previous(version: note.version!).text == "один")
+    precondition(words(again.previous(version: note.version!).text) == "один")
     precondition(try! tree() == before)
 
     // An edit from outside is taken over, but never against a draft.
@@ -409,7 +414,7 @@ func folderVault() throws {
     let rose = again.create(path: "Роза.md", text: "роза").document!
     precondition(again.delete(version: rose.version!).status == .ok)
     precondition(!fs.fileExists(atPath: home.appendingPathComponent("Роза.md").path))
-    precondition(try! tree().contains { $0.key.hasSuffix(".trash") && $0.value == Data("роза".utf8) })
+    precondition(try! tree().contains { $0.key.hasSuffix(".trash") && words(String(decoding: $0.value, as: UTF8.self)) == "роза" })
     let binned = Stranger(store: again.store)
     precondition(again.restore(version: binned.trash()[0].version).document!.body == "роза")
     precondition(again.delete(version: again.read(path: "Роза.md").document!.version!).status == .ok)
