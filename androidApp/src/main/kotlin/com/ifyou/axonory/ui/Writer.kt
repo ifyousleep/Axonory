@@ -22,6 +22,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -130,7 +131,7 @@ internal class Writer(
     }
 
     /** A barrier for ownership changes. Survives cancellation of the window. */
-    fun archive(io: CoroutineDispatcher, work: suspend () -> Unit) = workerScope.launch(io) { work() }
+    fun <T> archive(io: CoroutineDispatcher, work: suspend () -> T) = workerScope.async(io) { work() }
 
     val dispatcher get() = workerDispatcher
 
