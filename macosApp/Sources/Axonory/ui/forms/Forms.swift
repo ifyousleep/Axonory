@@ -4,7 +4,7 @@ import VaultCore
 /// The shared form with names that Swift does not mix up.
 struct Form: Identifiable {
     enum Kind {
-        case task, project, note
+        case task, project, note, folder
         case move(Version)
     }
     private var form: VaultCore.Form
@@ -47,11 +47,13 @@ struct Form: Identifiable {
         case let move as FormKindMove: .move(move.version)
         case is FormKindTask: .task
         case is FormKindProject: .project
+        case is FormKindFolder: .folder
         default: .note
         }
     }
     var task: Bool { form.kind is FormKindTask }
     var isProject: Bool { form.kind is FormKindProject }
+    var isFolder: Bool { form.kind is FormKindFolder }
     var isMove: Bool { form.kind is FormKindMove }
     /// The note that goes to the new project right after its creation.
     var assign: String? { form.assign }
@@ -67,6 +69,7 @@ extension Form.Kind {
         case .task: FormKindTask.shared
         case .project: FormKindProject.shared
         case .note: FormKindNote.shared
+        case .folder: FormKindFolder.shared
         case .move(let version): FormKindMove(version: version)
         }
     }

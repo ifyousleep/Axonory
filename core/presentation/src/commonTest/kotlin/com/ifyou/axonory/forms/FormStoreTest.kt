@@ -4,8 +4,10 @@ import com.ifyou.axonory.cards.CardStore
 import com.ifyou.axonory.contract.TestWindow
 import com.ifyou.axonory.knowledge.Priority
 import com.ifyou.axonory.knowledge.TitleFlaw
+import com.ifyou.axonory.vault.Reason
 import com.ifyou.axonory.window.Pick
 import com.ifyou.axonory.window.Place
+import com.ifyou.axonory.window.ProjectFolder
 import com.ifyou.axonory.window.Route
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -230,6 +232,138 @@ class FormStoreTest {
         assertNull(forms.state.form)
         assertEquals("старое.md", window.desk.document?.id?.path)
         assertTrue(window.desk.document!!.conflict)
+    }
+
+    @Test fun foldersOfAProjectComeWithItsOwnPlace() {
+        for (columns in listOf(true, false)) {
+            open(columns)
+            window.go(Route.Notes("Сад"))
+            val here = window.place
+            propose(FormKind.Folder)
+            assertEquals("Сад" to "Сад", form.project to form.folder)
+            assertFalse(ready)
+            edit { copy(title = " Дизайн ") }
+            assertEquals("Сад/Дизайн", form.target)
+            assertEquals(listOf("Сад"), Filling(window.state, form).parents)
+            assertFalse(Filling(window.state, form).apart)
+            submit()
+            assertNull(forms.state.form)
+            assertEquals("Сад/Дизайн", assertIs<FormLabel.Founded>(labels.last()).path)
+            assertEquals(here, window.place)
+            assertEquals("Сад/Дизайн", window.state.origin)
+            // Several folders in a row. The second one is made in the folder that is there now.
+            propose(FormKind.Folder, "Архитектура")
+            assertTrue(Filling(window.state, form).parents.isEmpty())
+            submit()
+            assertEquals(listOf("Архитектура" to 0, "Дизайн" to 0), window.board.folderRows(null).map { it.title to it.notes })
+            assertEquals(setOf("Лес", "Сад", "Сад/Дизайн", "Сад/Архитектура"), window.vault.folders()!!.toSet())
+            if (columns) assertEquals(listOf("Сад/Архитектура", "Сад/Дизайн"), window.state.branches.children["Сад"])
+            // The other project does not show them.
+            window.go(Route.Notes("Дом"))
+            assertTrue(window.board.folderRows(null).isEmpty())
+        }
+    }
+
+    @Test fun aNoteOfAnOpenFolderStaysInIt() {
+        for (columns in listOf(true, false)) {
+            open(columns)
+            window.vault.createFolder("Сад/Дизайн", true)
+            val route = Route.Notes("Сад", ProjectFolder("Сад/Дизайн"))
+            window.go(route)
+            assertEquals(Place(route), window.place?.copy(from = null))
+            propose(FormKind.Note, "Цвета")
+            assertEquals("Сад" to "Сад/Дизайн/Цвета.md", form.project to form.target)
+            val id = form.id
+            submit()
+            assertEquals(Place(route, Pick.Card(id), source = true), window.place?.copy(from = null))
+            assertEquals("Сад/Дизайн/Цвета.md", window.desk.document?.id?.path)
+            window.back()
+            if (!columns) assertEquals(Place(route), window.place?.copy(from = null))
+            assertEquals(listOf("Цвета"), window.board.filedIn("Сад/Дизайн").map { it.title })
+            assertEquals(1, window.board.folderRows(null).single().notes)
+            // Another folder is another list.
+            propose(FormKind.Note, "Звуки")
+            edit { if (path) copy(custom = "Лес/Звуки.md") else copy(folder = "Лес") }
+            submit()
+            assertEquals(Route.Notes("Сад"), window.place?.route)
+            assertEquals(listOf("Дизайн" to 1, "Лес" to 1), window.board.folderRows(null).map { it.title to it.notes })
+        }
+    }
+
+    @Test fun aFolderRowIsChosenWithoutAText() {
+        open()
+        window.vault.createFolder("Сад/Дизайн", true)
+        val row = Pick.Folder("Сад/Дизайн")
+        window.go(Route.Notes("Сад"), row)
+        assertEquals(Place(Route.Notes("Сад"), row), window.place)
+        assertNull(window.desk.document)
+        window.go(Route.Notes("Сад"), Pick.Folder("Сад/Нет"))
+        assertEquals(Place(Route.Notes("Сад")), window.place)
+    }
+
+    @Test fun folderNamesAreCheckedBeforeTheyAreSent() {
+        open { note("Лес/План.md", "") }
+        window.go(Route.Folder("Лес"))
+        propose(FormKind.Folder)
+        assertEquals(null to "Лес", form.project to form.folder)
+        fun flaw(name: String) = edit { copy(title = name) }.let { Filling(window.state, form).flaws.folder }
+        assertNull(flaw("Новая"))
+        assertEquals(FolderFlaw.SEPARATOR, flaw("а/б"))
+        assertEquals(FolderFlaw.NOT_PORTABLE, flaw("а:б"))
+        assertEquals(FolderFlaw.NOT_PORTABLE, flaw("..."))
+        assertEquals(FolderFlaw.LONG_NAME, flaw("я".repeat(200)))
+        assertEquals(FolderFlaw.TAKEN, flaw("план.MD"))
+        edit { copy(folder = "") }
+        assertEquals(FolderFlaw.TAKEN, flaw("лес"))
+        assertFalse(ready)
+        submit()
+        assertEquals(listOf("Лес"), window.vault.folders())
+        edit { copy(title = "Новая", folder = "Лес") }
+        submit()
+        assertEquals(listOf("Новая", "План.md"), window.state.files.items!!.map { it.name })
+        assertEquals("Новая" to "Новая", window.state.origin to window.state.revealed)
+    }
+
+    @Test fun aFolderApartFromTheProjectIsToldBefore() {
+        open()
+        window.go(Route.Notes("Сад"))
+        propose(FormKind.Folder, "Дизайн")
+        edit { copy(folder = "Лес") }
+        assertTrue(Filling(window.state, form).apart && ready)
+        submit()
+        assertTrue(window.board.folderRows(null).isEmpty())
+        assertNull(window.state.origin)
+        assertTrue("Лес/Дизайн" in window.board.folders)
+    }
+
+    @Test fun aNewFolderLeavesTheOpenTextAlone() {
+        open { note("а.md", "---\nproject: Сад\n---\nтекст") }
+        val id = window.vault.read("а.md").document!!.version!!.noteId
+        window.go(Route.Notes("Сад"), Pick.Card(id))
+        window.desk.draft = "не сохранено"
+        val place = window.place
+        propose(FormKind.Folder, "Дизайн")
+        submit()
+        assertEquals(place, window.place)
+        assertEquals("не сохранено", window.desk.draft)
+        assertEquals(1, window.board.folderRows(null).size)
+    }
+
+    @Test fun aRefusedFolderKeepsItsForm() {
+        open()
+        window.go(Route.Notes("Сад"))
+        propose(FormKind.Folder, "Дизайн")
+        window.disk.full = true
+        submit()
+        assertEquals("Дизайн", form.title)
+        assertNotNull(forms.state.refused?.file)
+        window.disk.full = false
+        // Somebody else was faster.
+        window.vault.createFolder("Сад/Дизайн", true)
+        submit()
+        assertEquals(Reason.PATH_TAKEN, forms.state.refused?.file?.problem?.reason)
+        assertEquals(FolderFlaw.TAKEN, Filling(window.state, form).flaws.folder)
+        assertEquals(1, window.board.folderRows(null).size)
     }
 
     @Test fun closedFormDoesNotComeBack() {

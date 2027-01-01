@@ -26,6 +26,7 @@ internal class RowFiles(private val files: WorkingFiles) : WorkingFiles by files
     val stamped get() = if (retired) null else files as? StampedFiles
     val search get() = if (retired) null else files as? SearchFiles
     val batch = files as? BatchFiles
+    val survey = files as? FolderSurvey
     private val uncheckedSlots = files as? UncheckedSlots
     private val listed = files as? ListedFiles
 

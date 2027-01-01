@@ -19,7 +19,7 @@ struct Shell: View {
         case .inbox: localized("Inbox")
         case .problems: localized("Needs Fixing")
         case .trash: localized("Trash")
-        case .project(let name), .notes(let name): name.text
+        case .project(let name), .notes(let name), .shelf(let name, _, _): name.text
         case .loose: localized("No Project")
         case .folder(let folder): folder.text.isEmpty ? localized("Root") : folder.text.components(separatedBy: "/").last!
         case nil: "Axonory"
@@ -37,6 +37,7 @@ struct Shell: View {
             // The whole project: the heading of the list counts what the filter leaves.
             return TextsKt.openCount(n: Int32(editor.session.listed?.openTasks.count ?? 0))
         case .notes: return localized("Notes: %d", editor.session.listed?.filedCount ?? 0)
+        case .shelf(_, let folder, _): return TextsKt.folderTitle(folder: folder.text)
         case .loose: return localized("Notes: %d", editor.session.lists.loose.count)
         case .folder: return localized("Notes: %d", editor.session.files.filter { !$0.directory }.count)
         case nil: return ""

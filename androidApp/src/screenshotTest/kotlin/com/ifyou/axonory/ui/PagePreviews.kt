@@ -56,6 +56,7 @@ import com.ifyou.axonory.ui.common.inset
 import com.ifyou.axonory.ui.drafts.UnsavedNotice
 import com.ifyou.axonory.ui.forms.CreationPage
 import com.ifyou.axonory.ui.forms.FormActions
+import com.ifyou.axonory.ui.forms.NewFolderPage
 import com.ifyou.axonory.ui.forms.PathPage
 import com.ifyou.axonory.ui.inbox.CaptureActions
 import com.ifyou.axonory.ui.inbox.CapturePage
@@ -77,6 +78,7 @@ import com.ifyou.axonory.ui.projects.BacklogPage
 import com.ifyou.axonory.ui.projects.LoosePage
 import com.ifyou.axonory.ui.projects.NotesPage
 import com.ifyou.axonory.ui.projects.ProjectActions
+import com.ifyou.axonory.ui.projects.ProjectFolderPage
 import com.ifyou.axonory.ui.projects.TaskActions
 import com.ifyou.axonory.ui.projects.TaskCard
 import com.ifyou.axonory.ui.projects.TaskProperties
@@ -328,6 +330,26 @@ fun ProjectNotesPreview() = PreviewPage { NotesPage(Samples.forest, "Forest", en
 @PreviewTest
 @ThemePreviews
 @Composable
+fun ProjectFolderPreview() = PreviewPage {
+    Column {
+        ScreenTopBar("", enabled = true, back = {})
+        ProjectFolderPage(Samples.forest, "Forest", "Forest/Notes", enabled = true, Returning(), ProjectActions())
+    }
+}
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun EmptyProjectFolderPreview() = PreviewPage {
+    Column {
+        ScreenTopBar("", enabled = true, back = {})
+        ProjectFolderPage(Samples.forest, "Forest", "Forest/Design", enabled = true, Returning(), ProjectActions())
+    }
+}
+
+@PreviewTest
+@ThemePreviews
+@Composable
 fun LooseNotesPreview() = PreviewPage { LoosePage(Samples.loose, enabled = true, Returning(), ProjectActions()) }
 
 @PreviewTest
@@ -478,6 +500,18 @@ fun NewTaskPreview() = PreviewPage {
 @ThemePreviews
 @Composable
 fun NewFilePreview() = PreviewPage { PathPage(Samples.form(FormKind.Note, "Soil"), enabled = true, type = {}, FormActions()) }
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun NewFolderPreview() = PreviewPage { NewFolderPage(Samples.folderForm("Architecture", "Forest"), busy = false, FormActions()) }
+
+@PreviewTest
+@ThemePreviews
+@Composable
+fun NewFolderApartPreview() = PreviewPage {
+    NewFolderPage(Samples.folderForm("Architecture", "Ideas/Later"), busy = false, FormActions())
+}
 
 @PreviewTest
 @ThemePreviews

@@ -210,7 +210,7 @@ internal class Reader(
         if (id == null || board == null ||
             place.route == Route.Trash
         ) {
-            return if (place.opensText) screen.copy(place = place.list) else screen
+            return screen.copy(place = screen.place.textless)
         }
         val note = board.note(id) ?: return screen // the list tells that it is gone
         val fitting = fitting(place, note)
@@ -278,5 +278,5 @@ internal class Reader(
         else -> null
     }
 
-    private fun tree() = Tree(checkNotNull(notes.folders()).groupBy { Paths.parent(it) })
+    fun tree() = Tree(checkNotNull(notes.folders()).groupBy { Paths.parent(it) })
 }

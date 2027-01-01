@@ -34,6 +34,11 @@
 "New Task…" = "Новая задача…";
 "New Note" = "Новая заметка";
 "New Note…" = "Новая заметка…";
+"New Folder" = "Новая папка";
+"New Folder…" = "Новая папка…";
+"Folders" = "Папки";
+"Full path: %@" = "Полный путь: %@";
+"Enclosing Folder (⌘↑)" = "На уровень выше (⌘↑)";
 "New Project" = "Новый проект";
 "New Project…" = "Новый проект…";
 "Name and Folder" = "Имя и папка";
@@ -320,7 +325,7 @@
 "Clear" = "Очистить";
 "Close Without Saving…" = "Закрыть без сохранения…";
 "Copy Text" = "Скопировать текст";
-"Create a task, project, or note" = "Создать задачу, проект или заметку";
+"Create a task, project, note, or folder" = "Создать задачу, проект, заметку или папку";
 "Drag a note onto a project or choose one from its menu. The file stays in place." = "Перетащите заметку на проект или выберите его в меню. Файл останется на месте.";
 "Files stay in Trash until you delete them permanently." = "Файлы остаются в корзине, пока вы не удалите их навсегда.";
 "Full file including frontmatter properties" = "Весь файл вместе со свойствами frontmatter";
@@ -328,7 +333,6 @@
 "New tasks and notes can only be added to a project with a description" = "Новые задачи и заметки можно добавлять только в проект с описанием";
 "No projects with descriptions. Create a project to triage this entry." = "Нет проектов с описанием. Создайте проект, чтобы разобрать эту запись.";
 "Note Project" = "Проект заметки";
-"Notes · 0" = "Заметки · 0";
 "Only the note file is renamed; its text stays the same. Links in other files are not updated automatically." = "Переименовывается только файл заметки; текст не меняется. Ссылки в других файлах не обновляются автоматически.";
 "Properties" = "Свойства";
 "Properties Not Recognized" = "Свойства не распознаны";

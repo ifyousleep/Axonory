@@ -1,5 +1,6 @@
 package com.ifyou.axonory.texts
 
+import com.ifyou.axonory.forms.FolderFlaw
 import com.ifyou.axonory.forms.PathFlaw
 import com.ifyou.axonory.knowledge.Issue
 import com.ifyou.axonory.knowledge.TitleFlaw
@@ -88,6 +89,10 @@ internal interface TextBundle {
     fun obstacleOtherSpelling(path: String): String
     fun titleFlaw(flaw: TitleFlaw): String
     fun pathFlaw(flaw: PathFlaw): String
+    fun folderFlaw(flaw: FolderFlaw): String
+    fun folderParents(paths: List<String>): String
+    fun folderApart(project: String): String
+    fun folderCreated(path: String): String
     fun searchPartialHint(indexed: Int, total: Int): String
     fun searchStale(path: String): String
     fun searchResultCount(shown: Int, total: Int): String
@@ -316,6 +321,21 @@ internal object EnglishTextBundle : TextBundle {
         PathFlaw.ONLY_CASE -> "Cannot change only letter case in this folder. Choose a different name."
         PathFlaw.TAKEN -> "This path is already taken. Change the filename."
     }
+
+    override fun folderFlaw(flaw: FolderFlaw) = when (flaw) {
+        FolderFlaw.SEPARATOR -> "Folder name cannot contain / or \\"
+        FolderFlaw.LONG_NAME -> "Folder name is too long"
+        FolderFlaw.NOT_PORTABLE -> "Some systems refuse this name. Avoid dots and spaces at the edges, names like CON, and \" * : < > ? |"
+        FolderFlaw.TAKEN -> "This name is already taken here. Choose a different name."
+    }
+
+    override fun folderParents(paths: List<String>) =
+        (if (paths.size == 1) "Also creates this folder" else "Also creates these folders") + ": ${paths.joinToString()}"
+
+    override fun folderApart(project: String) =
+        "This place is outside the folder of project “$project”. Until the folder holds its notes, only Files shows it."
+
+    override fun folderCreated(path: String) = "Folder created: $path"
 
     override fun searchPartialHint(indexed: Int, total: Int) =
         "Indexing note text in background ($indexed of $total). Titles and properties are ready."
@@ -566,6 +586,21 @@ internal object RussianTextBundle : TextBundle {
         PathFlaw.ONLY_CASE -> "Нельзя менять только регистр в этой папке. Выберите другое имя."
         PathFlaw.TAKEN -> "Путь уже занят. Измените имя файла."
     }
+
+    override fun folderFlaw(flaw: FolderFlaw) = when (flaw) {
+        FolderFlaw.SEPARATOR -> "Имя папки не должно содержать / или \\"
+        FolderFlaw.LONG_NAME -> "Имя папки слишком длинное"
+        FolderFlaw.NOT_PORTABLE -> "Не все системы примут это имя. Уберите точки и пробелы по краям, имена вроде CON и \" * : < > ? |"
+        FolderFlaw.TAKEN -> "Это имя здесь уже занято. Выберите другое."
+    }
+
+    override fun folderParents(paths: List<String>) =
+        (if (paths.size == 1) "Вместе с ней будет создана папка" else "Вместе с ней будут созданы папки") + ": ${paths.joinToString()}"
+
+    override fun folderApart(project: String) =
+        "Это место вне папки проекта «$project». Пока в новой папке нет его заметок, она видна только в «Файлах»."
+
+    override fun folderCreated(path: String) = "Папка создана: $path"
 
     override fun searchPartialHint(indexed: Int, total: Int) =
         "Текст заметок индексируется в фоне ($indexed из $total). Названия и свойства уже доступны."

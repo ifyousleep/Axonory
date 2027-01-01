@@ -32,11 +32,22 @@ final class Lists {
         Dictionary(grouping: ((board?.openTasks ?? []) + (board?.doneTasks ?? [])).map { Exact($0.note.displayTitle) }, by: { $0 })
             .filter { $1.count > 1 }.keys)
 
-    private var groups = [String?: [(folder: String, rows: [NoteRow])]]()
-    func notes(_ tag: String?) -> [(folder: String, rows: [NoteRow])] {
-        if let known = groups[tag] { return known }
-        let made = (board?.filed(tag: tag) ?? []).map { ($0.folder, TextsKt.noteRows(notes: $0.notes)) }
-        groups[tag] = made
+    private var tagged = [String?: [NoteRow]]()
+    /// All notes of the project in one list.
+    func notes(_ tag: String?) -> [NoteRow] {
+        if let known = tagged[tag] { return known }
+        let made = TextsKt.projectRows(notes: board?.filed(tag: tag) ?? [], root: board?.folderRoot)
+        tagged[tag] = made
+        return made
+    }
+
+    private var shelves = [Exact?: (folders: [FolderRow], notes: [NoteRow])]()
+    /// What lies in a folder of the project. The project itself has only folders here.
+    func shelf(_ folder: Exact?) -> (folders: [FolderRow], notes: [NoteRow]) {
+        if let known = shelves[folder] { return known }
+        let notes = folder.flatMap { board?.filedIn(folder: $0.text) } ?? []
+        let made = (board?.folderRows(folder: folder?.text) ?? [], TextsKt.noteRows(notes: notes))
+        shelves[folder] = made
         return made
     }
 }

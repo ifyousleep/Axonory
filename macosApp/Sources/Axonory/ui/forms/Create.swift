@@ -1,7 +1,7 @@
 import SwiftUI
 import VaultCore
 
-/// One sheet for a new task, project or note and for moving a note.
+/// One sheet for a new task, project, note or folder and for moving a note.
 struct CreateSheet: View {
     let editor: Editor
     let shown: Form
@@ -19,6 +19,7 @@ struct CreateSheet: View {
         case .task: localized("New Task")
         case .project: localized("New Project")
         case .note: localized("New Note")
+        case .folder: localized("New Folder")
         case .move: localized("Name and Folder")
         }
     }
@@ -47,11 +48,15 @@ struct CreateSheet: View {
                 VStack(spacing: 0) {
                     TextRow(
                         title: localized("Name"), text: field(\.title),
-                        prompt: form.isProject || form.project != nil || form.task ? localized("Required") : localized("From filename"),
+                        prompt: form.isProject || form.isFolder || form.project != nil || form.task
+                            ? localized("Required") : localized("From filename"),
                         submit: submit
                     ).focused($typing)
                     if let problem = problems.title { Complaint(text: problem) }
-                    if !form.isProject {
+                    if form.isFolder {
+                        Divider()
+                        folder
+                    } else if !form.isProject {
                         Divider()
                         if !editor.projects.receivers.isEmpty || form.project != nil { project }
                         if let problem = problems.project { Complaint(text: problem).padding(.top, form.project == nil ? 8 : 0) }
@@ -62,7 +67,16 @@ struct CreateSheet: View {
                     }
                 }.grouped()
             }
-            if form.isProject {
+            if form.isFolder {
+                // The whole path is always in sight, and so is everything that will be made together with it.
+                if !form.path.isEmpty {
+                    Text(verbatim: localized("Full path: %@", form.path)).role(.caption).foregroundStyle(.secondary)
+                        .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                }
+                ForEach(editor.forms.hints(form), id: \.self) {
+                    Text(verbatim: $0).role(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            } else if form.isProject {
                 DisclosureGroup("Advanced", isExpanded: $advanced) { location }
                     .onChange(of: conflict, initial: true) {
                         if conflict { advanced = true }

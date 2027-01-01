@@ -210,6 +210,15 @@ When a visible vault opens or the app returns to the foreground, the window asks
 
 **Add** runs on the window writer. It checks the registry, listings and offered bytes again. Only unchanged, still unclaimed paths get fresh IDs and revisions in one registry commit. The files are never written. A retry skips committed paths. An external move leaves the missing row in place and the new path needs confirmation as a separate note, even with identical bytes. External programs can still change a file after its last read. The usual revision checks apply.
 
+## Folders of a project
+
+A project stays a logical group: only the `project` property makes a note a part of it. Folders sort its notes and never add one, so moving a note to a folder changes no project, and no folder is made or moved on its own.
+
+- **Place.** New folders are proposed next to the only valid description of the project. If the description lies in the root of the vault, or descriptions of several projects share its folder, a folder with the portable name of the project is proposed there instead. It is made together with the first folder in it, and the form says so beforehand. The user may choose any other folder of the vault.
+- **What is shown.** The notes of a project are one complete list. Above it stand the folders right below the place of the project, also empty ones, and those elsewhere that hold its notes, by their whole path. An empty folder names no project, so one that lies apart is seen in Files only until it gets a note; the form tells that too. Empty folders at the place of another project inside this one belong to that project. The backlog has no folders.
+- **Command.** `Notes.createFolder(path, parents)` runs on the window writer. It checks the portable names, the depth, the parent and collisions of NFC and lower case against the registry, and a name on the disk that the registry does not know. Then a visible vault writes the intent, makes the directory and commits the `dir` row. A refusal before the intent writes nothing. A directory that appears meanwhile belongs to somebody else and is a conflict. After a stop `Settlement` looks for the directory from the root: it registers one that is there and drops the intent of one that is not. If a parent cannot be looked at, the intent waits.
+- **Limits.** Parents made before a later one fails stay, as registered empty folders. Builds before this one refuse a registry with a pending `dir` intent. Renaming, moving and deleting folders need a design of their own.
+
 ## Deferred
 
 - The forms still use the plain rename. A window for the plan, its list of notes and the undo needs a design and an intent in `FormStore`.

@@ -36,12 +36,13 @@ import com.ifyou.axonory.vault.Version
 import com.ifyou.axonory.views.Backlog
 import com.ifyou.axonory.window.Altered
 import com.ifyou.axonory.window.Route
+import com.ifyou.axonory.window.projectFolders
 
 @Immutable
 private data class ProjectViewState(val board: Backlog, val showNotes: Boolean)
 
 @Composable
-internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder, project: String?) {
+internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder, project: String?, folder: String? = null) {
     val place = editor.session.place
     val board = editor.session.board
     val navigator = editor.navigator
@@ -54,6 +55,7 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder, project: 
             prefer = navigator::prefer,
             openTask = navigator::openTask,
             openNote = navigator::open,
+            openFolder = navigator::openFolder,
             propose = { kind, title -> if (!editor.busy) editor.forms.propose(kind, title) },
             askProject = { version -> if (!editor.busy) editor.projects.askProject(version) },
             status = editor.projects::set,
@@ -69,10 +71,14 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder, project: 
         project != null && project in editor.session.atNotes
     }
     val current = board?.takeIf { project == null || it.project == project }?.let { ProjectViewState(it, showNotes) }
-    val isActive = if (project == null) place?.route == Route.Loose else place?.project == project
+    val isActive = when (project) {
+        null -> place?.route == Route.Loose
+        else -> place?.project == project && place.projectFolders.lastOrNull() == folder
+    }
     var titleHidden by remember(lists, project) { mutableStateOf(false) }
     val paired = LocalListPane.current
-    val pinned = (project ?: stringResource(R.string.projects_loose_title)).takeIf { titleHidden && current != null }
+    val title = folder?.substringAfterLast('/') ?: project ?: stringResource(R.string.projects_loose_title)
+    val pinned = title.takeIf { titleHidden && current != null }
     val hasShown = remember(project) { BooleanArray(1) }
     if (current != null) hasShown[0] = true
     Column(Modifier.fillMaxSize()) {
@@ -83,7 +89,10 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder, project: 
             heading = pinned != null,
             actions = {
                 BarButton(R.drawable.search, stringResource(R.string.search_vault_cd), enabled, onClick = editor.search::open)
-                val description = project?.let { board?.description(it) }
+                if (project != null && folder != null && current?.board?.destination != null) {
+                    BarButton(R.drawable.new_folder, stringResource(R.string.folder_new), enabled) { actions.propose(FormKind.Folder, "") }
+                }
+                val description = project?.takeIf { folder == null }?.let { board?.description(it) }
                 if (description != null) {
                     CardMenu(
                         stringResource(R.string.projects_delete_project),
@@ -102,6 +111,8 @@ internal fun ProjectScreen(editor: Editor, lists: SaveableStateHolder, project: 
                 val interactive = enabled && live
                 if (project == null) {
                     lists.SaveableStateProvider("loose") { LoosePage(state.board, interactive, back, actions, drafts) { titleHidden = it } }
+                } else if (folder != null) {
+                    ProjectFolderPage(state.board, project, folder, interactive, back, actions, drafts) { titleHidden = it }
                 } else {
                     val motion = MaterialTheme.motionScheme
                     AnimatedContent(
@@ -144,6 +155,7 @@ internal class ProjectActions(
     val prefer: (project: String, notes: Boolean) -> Unit = { _, _ -> },
     val openTask: (project: String, id: String) -> Unit = { _, _ -> },
     val openNote: (path: String) -> Unit = {},
+    val openFolder: (project: String, path: String) -> Unit = { _, _ -> },
     val propose: (kind: FormKind, title: String) -> Unit = { _, _ -> },
     val askProject: (Version) -> Unit = {},
     val status: (KnowledgeNote, TaskStatus) -> Unit = { _, _ -> },

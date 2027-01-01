@@ -36,6 +36,7 @@ internal interface AppStringResolver {
     val attemptReadLists: String
     val attemptAssign: String
     val attemptCreate: String
+    val attemptCreateFolder: String
     val attemptRename: String
 
     // Forms, notes, vaults
@@ -110,6 +111,7 @@ internal class ResourceAppStrings(private val context: Context) : AppStringResol
     override val attemptReadLists get() = context.getString(R.string.attempt_read_lists)
     override val attemptAssign get() = context.getString(R.string.attempt_assign)
     override val attemptCreate get() = context.getString(R.string.attempt_create)
+    override val attemptCreateFolder get() = context.getString(R.string.attempt_create_folder)
     override val attemptRename get() = context.getString(R.string.attempt_rename)
 
     override val formNotCreated get() = context.getString(R.string.form_not_created)

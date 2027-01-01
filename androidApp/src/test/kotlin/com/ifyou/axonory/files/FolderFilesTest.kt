@@ -7,6 +7,7 @@ import com.ifyou.axonory.android.storage.PrivateFiles
 import com.ifyou.axonory.contract.BackupContract
 import com.ifyou.axonory.contract.BackupSample
 import com.ifyou.axonory.contract.BackupWriter
+import com.ifyou.axonory.contract.FolderContract
 import com.ifyou.axonory.contract.MemorySource
 import com.ifyou.axonory.contract.StoreContract
 import com.ifyou.axonory.storage.Backup
@@ -143,6 +144,14 @@ class FolderFilesTest {
     private fun files(name: String, id: String, drafts: File): FolderFiles {
         base.resolve("$name/.axonory").mkdirs()
         return FolderFiles(FolderStore(docs, name, ::sha), PrivateFiles(drafts.resolve(id).also { it.mkdirs() }))
+    }
+
+    @Test fun newFoldersKeepTheContract() {
+        val drafts = temporary.newFolder("folderDrafts").canonicalFile
+        FolderContract.verify({
+            files("Папки", "0f8fad5b-d9cb-469f-a165-70867728950e", drafts)
+        }) { assertTrue(base.resolve("Папки/$it").mkdir()) }
+        assertTrue(base.resolve("Папки/Проект/Дизайн/Цвета.md").isFile && base.resolve("Папки/Проект/Чужая").isDirectory)
     }
 
     @Test fun aBackupIsRestoredIntoAFolder() {

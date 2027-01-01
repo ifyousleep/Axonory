@@ -34,6 +34,11 @@
 "New Task…" = "New Task…";
 "New Note" = "New Note";
 "New Note…" = "New Note…";
+"New Folder" = "New Folder";
+"New Folder…" = "New Folder…";
+"Folders" = "Folders";
+"Full path: %@" = "Full path: %@";
+"Enclosing Folder (⌘↑)" = "Enclosing Folder (⌘↑)";
 "New Project" = "New Project";
 "New Project…" = "New Project…";
 "Name and Folder" = "Name and Folder";
@@ -320,7 +325,7 @@
 "Clear" = "Clear";
 "Close Without Saving…" = "Close Without Saving…";
 "Copy Text" = "Copy Text";
-"Create a task, project, or note" = "Create a task, project, or note";
+"Create a task, project, note, or folder" = "Create a task, project, note, or folder";
 "Drag a note onto a project or choose one from its menu. The file stays in place." = "Drag a note onto a project or choose one from its menu. The file stays in place.";
 "Files stay in Trash until you delete them permanently." = "Files stay in Trash until you delete them permanently.";
 "Full file including frontmatter properties" = "Full file including frontmatter properties";
@@ -328,7 +333,6 @@
 "New tasks and notes can only be added to a project with a description" = "New tasks and notes can only be added to a project with a description";
 "No projects with descriptions. Create a project to triage this entry." = "No projects with descriptions. Create a project to triage this entry.";
 "Note Project" = "Note Project";
-"Notes · 0" = "Notes · 0";
 "Only the note file is renamed; its text stays the same. Links in other files are not updated automatically." = "Only the note file is renamed; its text stays the same. Links in other files are not updated automatically.";
 "Properties" = "Properties";
 "Properties Not Recognized" = "Properties Not Recognized";

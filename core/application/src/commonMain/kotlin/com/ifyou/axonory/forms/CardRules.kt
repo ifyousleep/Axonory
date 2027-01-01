@@ -14,6 +14,9 @@ import kotlin.native.HiddenFromObjC
 
 enum class PathFlaw { NO_NAME, LONG_NAME, NOT_A_PATH, BAD_NAME, TRAILING_SPACE, NOT_PORTABLE, TAKEN, SEPARATOR, ONLY_CASE }
 
+/** Why a new folder cannot get its name. */
+enum class FolderFlaw { SEPARATOR, LONG_NAME, NOT_PORTABLE, TAKEN }
+
 private val COMBINING_MARKS = setOf(
     CharCategory.NON_SPACING_MARK,
     CharCategory.ENCLOSING_MARK,
@@ -125,6 +128,19 @@ object CardRules {
             if (!validLabel(stem)) return PathFlaw.BAD_NAME
         }
         return collisionPathFlaw(path, name, portable, board, moving)
+    }
+
+    /** The rules are the same in every vault. A name that only a file unknown to the vault has is found by the vault itself. */
+    fun folderFlaw(name: String, parent: String, board: Backlog?): FolderFlaw? {
+        val path = Paths.child(parent, name)
+        return when {
+            name.isEmpty() -> null
+            name.any { it in "/\\" } -> FolderFlaw.SEPARATOR
+            !Paths.validFolder(name) && Paths.validName(name) -> FolderFlaw.LONG_NAME
+            !FolderNames.valid(name) -> FolderFlaw.NOT_PORTABLE
+            board != null && (board.containsPath(path) || board.folders.any { same(it, path) }) -> FolderFlaw.TAKEN
+            else -> null
+        }
     }
 
     private fun structuralPathFlaw(vault: String, path: String, name: String): PathFlaw? = when {

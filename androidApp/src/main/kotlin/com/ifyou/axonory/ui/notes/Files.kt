@@ -69,6 +69,7 @@ internal class FolderActions(
     val open: (Item) -> Unit = {},
     val sample: () -> Unit = {},
     val create: () -> Unit = {},
+    val createFolder: () -> Unit = {},
 )
 
 /** A folder may be called like a part of the page, so its row has a key that no part has. */

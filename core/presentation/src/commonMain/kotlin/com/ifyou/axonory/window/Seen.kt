@@ -52,6 +52,9 @@ internal sealed interface Seen {
 
     data object Returned : Seen
 
+    /** A new row of the open list. */
+    class Added(val row: String) : Seen
+
     class Landed(val landing: Landing?) : Seen
 
     /** Null: the open text is edited, or there is none. */

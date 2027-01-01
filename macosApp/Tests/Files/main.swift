@@ -524,6 +524,27 @@ func storeContract() throws {
     precondition(beforeUser.allSatisfy { !$0.hasSuffix(".draft") } && beforeService.allSatisfy { !$0.hasSuffix(".draft") })
     print("Store contract OK")
 }
+func folderContract() throws {
+    let id = UUID().uuidString.lowercased()
+    func made(_ path: String) -> URL {
+        let url = root.appendingPathComponent("folders/" + path)
+        try! FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+    try FolderContract.shared.verify {
+        try! PrivateFiles(made("private/" + id))
+    } stranger: { _ in
+        fatalError()
+    }
+    _ = made("visible/.axonory")
+    try FolderContract.shared.verify {
+        try! FolderFiles.files(made("visible"), id, made("drafts"))
+    } stranger: {
+        _ = made("visible/" + $0)
+    }
+    precondition(FileManager.default.fileExists(atPath: made("visible").appendingPathComponent("Проект/Дизайн/Цвета.md").path))
+    print("Folder contract OK")
+}
 /// A vault from a backup on the files of this platform, and nothing but empty places for it.
 func backupContract() throws {
     let base = root.appendingPathComponent("backup")
@@ -580,6 +601,7 @@ try sweptStages()
 try folderVault()
 try discoverMarkdown()
 try storeContract()
+try folderContract()
 try backupContract()
 
 // Where the window returns after a restart.

@@ -56,7 +56,7 @@ extension Editor {
     var deletable: Version? {
         guard session.working, !held else { return nil }
         switch session.place?.route {
-        case .folder, .notes, .loose: return session.settledNote ? writer.doc?.version : nil
+        case .folder, .notes, .shelf, .loose: return session.settledNote ? writer.doc?.version : nil
         case .inbox, .project:
             guard !writer.locked, case .card(let id) = session.place?.pick, let note = session.board?.note(id: id),
                 !projects.locks(note)

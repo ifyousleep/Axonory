@@ -12,7 +12,7 @@ import VaultCore
     }
     @MainActor func key(_ path: String) -> String {
         let board = editor.session.board!
-        let notes = board.loose + board.filed(tag: nil).flatMap(\.notes)
+        let notes = board.loose + board.filed(tag: nil)
         return notes.first { $0.path == path }!.version.noteId
     }
     let lake = Exact("Озеро")
@@ -38,7 +38,7 @@ import VaultCore
         editor.session.board!.filedCount == 0 && editor.session.home(river) == .notes(river) && editor.session.home(lake) == .project(lake))
 
     // A plain note has no project until the user gives it one. Its header has only the dates of the vault so far.
-    let imported = (editor.session.store as! WorkingBrowser).vault
+    var imported = (editor.session.store as! WorkingBrowser).vault
     _ = try imported.create(path: "Тропа.md", text: "Тропа вдоль берега\n").checked()
     _ = try imported.create(path: "Хлеб.md", text: "Мука и вода\n").checked()
     editor.navigator.go(.loose)
@@ -99,7 +99,7 @@ import VaultCore
     _ = try imported.create(path: "Ягоды.md", text: "---\nproject: Озеро\ntags: [лес]\n---\nбрусника\n").checked()
     editor.navigator.go(.notes(lake), .card(bridge))
     rest(editor)
-    precondition(editor.session.board!.tags == ["лес"] && editor.session.board!.filed(tag: "лес").flatMap(\.notes).count == 1)
+    precondition(editor.session.board!.tags == ["лес"] && editor.session.board!.filed(tag: "лес").count == 1)
     editor.navigator.filter("лес")
     editor.navigator.go(.notes(lake), .card(key("Ягоды.md")))
     rest(editor)
@@ -119,6 +119,48 @@ import VaultCore
     editor.navigator.filter("лес")
     fill(.note) { $0.title = "Щука" }
     precondition(editor.session.tag == nil && editor.session.place?.pick == .card(key("Щука.md")))
+
+    // Folders are made from the notes of the project. The form tells what comes with the first one.
+    let shelfRoute = Route.shelf(lake, folder: Exact("Озеро/Дизайн"), top: Exact("Озеро/Дизайн"))
+    editor.forms.propose(.folder)
+    rest(editor)
+    precondition(editor.forms.form!.folder == lake && !editor.forms.ready(editor.forms.form!))
+    editor.forms.form!.title = "Дизайн"
+    precondition(editor.forms.form!.path == "Озеро/Дизайн" && editor.forms.hints(editor.forms.form!).count == 1)
+    let before = editor.session.place
+    editor.forms.submit(editor.forms.form!)
+    rest(editor)
+    precondition(editor.forms.form == nil && editor.session.place == before && editor.writer.succeeded)
+    fill(.folder) { $0.title = "Архитектура" }
+    var inside: ObjCBool = false
+    precondition(
+        FileManager.default.fileExists(atPath: shelf.appendingPathComponent("Озеро/Дизайн").path, isDirectory: &inside) && inside.boolValue)
+    precondition(editor.session.lists.shelf(nil).folders.map(\.title) == ["Архитектура", "Дизайн"])
+    precondition(editor.session.lists.shelf(nil).folders.allSatisfy { $0.notes == 0 })
+    // A row is only chosen at first. Then the folder opens, and a new note lands in it.
+    editor.navigator.go(.notes(lake), .folder(Exact("Озеро/Дизайн")))
+    rest(editor)
+    precondition(editor.session.place == Place(route: .notes(lake), pick: .folder(Exact("Озеро/Дизайн"))) && editor.writer.doc == nil)
+    editor.navigator.open(folder: Exact("Озеро/Дизайн"))
+    rest(editor)
+    precondition(editor.session.place == Place(route: shelfRoute))
+    fill(.note) { $0.title = "Цвета" }
+    precondition(editor.session.place?.route == shelfRoute && editor.writer.doc?.id.path == "Озеро/Дизайн/Цвета.md")
+    precondition(lines("Озеро/Дизайн/Цвета.md").contains("project: 'Озеро'"))
+    editor = start()
+    imported = (editor.session.store as! WorkingBrowser).vault
+    precondition(editor.session.place?.route == shelfRoute && editor.writer.doc?.id.path == "Озеро/Дизайн/Цвета.md")
+    precondition(editor.session.lists.shelf(Exact("Озеро/Дизайн")).notes.map(\.title) == ["Цвета"])
+    editor.navigator.leaveFolder()
+    rest(editor)
+    precondition(editor.session.place == Place(route: .notes(lake), pick: .folder(Exact("Озеро/Дизайн"))))
+    precondition(editor.session.lists.notes(nil).contains { $0.title == "Цвета" && $0.detail == "Дизайн" })
+    // The other project knows nothing of them.
+    editor.navigator.go(.notes(river))
+    rest(editor)
+    precondition(editor.session.lists.shelf(nil).folders.isEmpty)
+    editor.navigator.go(.notes(lake))
+    rest(editor)
 
     // Only a note or a task goes to another project by a drop. Nothing is blamed for the rest.
     let about = editor.projects.description(lake)!.noteId

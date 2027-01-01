@@ -355,7 +355,8 @@ class BackupTest {
         for ((target, how) in listOf(Files(visible, files.identity) to RestoreAs.ORIGINAL, Files(visible) to RestoreAs.FORK)) {
             assertNull(backup.restore(target, how))
             assertEquals(files.kept(), target.kept())
-            assertEquals(if (visible) setOf("Лес") else emptySet(), target.folders)
+            assertEquals(if (visible) setOf("Лес", "Лес/Дизайн") else emptySet(), target.folders)
+            assertEquals(setOf("Лес", "Лес/Дизайн"), vaultOn(target).folders()!!.toSet())
             assertEquals("черновик", vaultOn(target).read("Лес/c.md").document!!.initial)
         }
         assertEquals(files.contents(), backup.contents.run { listOf(notes, drafts, trashed, attachments) })
@@ -849,6 +850,7 @@ private fun used(visible: Boolean): Files {
         override fun load(path: String, binary: Boolean) = if (binary) "AP8Q" else "\uFEFF---\r\nx: [1] # ?\r\n---\r\n$path\r\n"
     }
     assertEquals(Status.OK, vault.initialize(import).status)
+    assertEquals(Status.OK, vault.createFolder("Лес/Дизайн").status)
     repeat(3) { step -> vault.read("a.md").document!!.let { assertTrue(it.save(it.body + step).success) } }
     assertTrue(vault.read("Лес/c.md").document!!.checkpoint("черновик"))
     val gone = vault.seed("gone.md", "erased").document!!.version!!

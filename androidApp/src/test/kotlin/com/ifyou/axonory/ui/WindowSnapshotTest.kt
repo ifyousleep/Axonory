@@ -3,6 +3,7 @@ package com.ifyou.axonory.ui
 import android.os.Bundle
 import com.ifyou.axonory.window.Pick
 import com.ifyou.axonory.window.Place
+import com.ifyou.axonory.window.ProjectFolder
 import com.ifyou.axonory.window.Route
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -27,6 +28,7 @@ class WindowSnapshotTest {
             ),
             file, Place(Route.Folder(""), Pick.Note("Б.md"), from = file.copy(page = true)), Place(Route.Trash, from = file),
             Place(Route.Folder("Лес"), from = Place(Route.Projects)),
+            Place(Route.Notes("Сад", ProjectFolder("Лес/План/Звук", "Лес/План")), Pick.Card("a"), source = true),
         )) {
             val saved = WindowSnapshot("vault", place, "Лес", setOf("Сад"), true, 1, 2, 3)
             assertEquals(saved, WindowSnapshot.from(saved.bundle()))

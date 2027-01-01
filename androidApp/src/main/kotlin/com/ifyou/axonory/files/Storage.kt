@@ -41,6 +41,7 @@ private class PlainNotes(private val files: Storage) : Notes {
     private val refused get() = VaultResult(Status.FAILED)
     override fun list(folder: String) = result { VaultResult(Status.OK, items = files.list(folder)) }
     override fun folders() = emptyList<String>()
+    override fun createFolder(path: String, parents: Boolean) = refused
     override fun read(path: String) = result { VaultResult(Status.OK, files.open(path)) }
     override fun readSource(path: String) = refused
     override fun create(path: String, text: String) = refused

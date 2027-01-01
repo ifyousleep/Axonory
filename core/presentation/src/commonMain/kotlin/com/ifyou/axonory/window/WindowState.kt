@@ -204,14 +204,29 @@ internal fun Backlog.rows(route: Route, tag: String?): List<String> = when (rout
 
     Route.Loose -> loose.map { it.version.noteId }
 
-    is Route.Notes -> (if (tag != null && tag in tags) filed(tag).flatMap { it.notes } else about + filed(null).flatMap { it.notes })
-        .map { it.version.noteId }
+    is Route.Notes -> when {
+        route.folder != null -> filedIn(route.folder.path)
+        tag != null && tag in tags -> filed(tag)
+        else -> about + filed(null)
+    }.map { it.version.noteId }
 
     else -> (openTasks + doneTasks).map { it.note.version.noteId }
 }
 
 internal fun WindowState.rows(route: Route): List<String> =
     if (route == Route.Trash) trash?.items.orEmpty().map { it.version.noteId } else board?.rows(route, tag).orEmpty()
+
+/** The folder that the place names may have left the project, and the open note may have left the folder.
+ * Both are looked for in the whole project. */
+private fun Backlog.near(place: Place): Place {
+    val route = place.route as? Route.Notes
+    if (route == null || project != route.name) return place
+    if (place.pick is Pick.Folder && !hasFolder(place.pick.path)) return place.list
+    val folder = route.folder ?: return place
+    val all = Route.Notes(route.name)
+    val left = place.card?.let { it !in rows(route, null) && it in rows(all, null) } == true
+    return if (left || !hasFolder(folder.path)) place.copy(route = all) else place
+}
 
 /** A project or card may be gone after a command or an edit from outside. */
 internal fun WindowState.settled(place: Place): Place {
@@ -223,6 +238,8 @@ internal fun WindowState.settled(place: Place): Place {
         else -> false
     }
     if (gone) return Place(if (columns || route == Route.Problems) Route.Inbox else Route.Projects)
+    val near = board.near(place)
+    if (near != place) return settled(near)
     val id = place.card ?: return place
     // The tag hides rows, it does not make them gone.
     val here = if (route == Route.Trash) rows(route) else board.rows(route, null)

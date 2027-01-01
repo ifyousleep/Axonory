@@ -13,6 +13,11 @@ struct Exact: Hashable, Codable {
     }
 }
 
+extension Exact {
+    /// The last part of a path.
+    var name: String { text.components(separatedBy: "/").last! }
+}
+
 /// What the sidebar selects. The middle column lists its contents.
 enum Route: Hashable, Codable {
     case inbox, problems, trash
@@ -20,6 +25,8 @@ enum Route: Hashable, Codable {
     case folder(Exact)
     /// The notes of a project next to its tasks, and the notes that name no project.
     case notes(Exact)
+    /// One folder among the notes of a project. Top is its row in the project that has led here.
+    case shelf(Exact, folder: Exact, top: Exact)
     case loose
 }
 
@@ -41,13 +48,18 @@ struct Place: Equatable, Codable {
 
     var project: String? {
         switch route {
-        case .project(let name), .notes(let name): name.text
+        case .project(let name), .notes(let name), .shelf(let name, _, _): name.text
         default: nil
         }
     }
 
     /// Rows of notes open their text at once, they have no card.
-    var opensText: Bool { if case .notes = route { true } else { route == .loose } }
+    var opensText: Bool {
+        switch route {
+        case .notes, .shelf, .loose: true
+        default: false
+        }
+    }
 
     static func load(_ vault: String, from defaults: UserDefaults) -> Place? {
         defaults.data(forKey: "place." + vault).flatMap { try? JSONDecoder().decode(Place.self, from: $0) }

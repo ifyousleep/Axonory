@@ -34,6 +34,8 @@ import com.ifyou.axonory.window.WindowLabel
 import com.ifyou.axonory.window.WindowState
 import com.ifyou.axonory.window.WindowSteps
 import com.ifyou.axonory.window.WindowStore
+import com.ifyou.axonory.window.above
+import com.ifyou.axonory.window.held
 import com.ifyou.axonory.workflow.CreateNote
 import com.ifyou.axonory.workflow.CreateProject
 import com.ifyou.axonory.workflow.CreateTask
@@ -44,10 +46,13 @@ sealed interface FormKind {
     data object Task : FormKind
     data object Project : FormKind
     data object Note : FormKind
+
+    /** An empty folder. Its name is the title, and its project only tells from where the form was opened. */
+    data object Folder : FormKind
     data class Move(val version: Version) : FormKind
 }
 
-/** One form for a new task, project or note and for moving a note.
+/** One form for a new task, project, note or folder and for moving a note.
  * It keeps its vault, version and key: the window may show something else by now, and a retry must not make a twin. */
 data class Form(
     val kind: FormKind,
@@ -68,7 +73,12 @@ data class Form(
 ) {
     val label get() = CardRules.label(title)
     val name get() = custom ?: CardRules.suggestedName(title, project.takeIf { kind == FormKind.Task })
-    val target get() = if (path) name.trim() else CardRules.fileName(name).let { if (it.isEmpty()) "" else Paths.child(folder, it) }
+        .let { if (path && it.isNotEmpty()) Paths.child(folder, it) else it }
+    val target get() = when {
+        kind == FormKind.Folder -> if (label.isEmpty()) "" else Paths.child(folder, label)
+        path -> name.trim()
+        else -> CardRules.fileName(name).let { if (it.isEmpty()) "" else Paths.child(folder, it) }
+    }
 
     /** A file without properties. Everything else is a card, whose name has stricter rules. */
     val plain get() = kind is FormKind.Move || (kind == FormKind.Note && project == null)
@@ -78,7 +88,7 @@ data class Form(
 enum class ProjectFlaw { CLOSED, NONE }
 
 /** What stops the form, next to the field it is about. */
-class Flaws(val title: TitleFlaw?, val project: ProjectFlaw?, val file: PathFlaw?)
+class Flaws(val title: TitleFlaw?, val project: ProjectFlaw?, val file: PathFlaw?, val folder: FolderFlaw? = null)
 
 /** Why nothing was confirmed. Words are those of a step that has failed. */
 class Refusal(val made: KnowledgeNote?, val lists: BoardResult?, val file: VaultResult?, val project: ProjectFlaw?, val words: String)
@@ -110,6 +120,9 @@ sealed interface FormIntent {
 sealed interface FormLabel {
     data object Created : FormLabel
 
+    /** The new folder is there. */
+    class Founded(val path: String) : FormLabel
+
     /** Right before the window shows the file at its new path. */
     class Moving(val from: String, val to: String) : FormLabel
     data object Written : FormLabel
@@ -133,6 +146,7 @@ class Filling(private val window: WindowState, private val form: Form) {
     val flaws: Flaws get() {
         if (made != null) return Flaws(null, null, null) // the file is there, nothing to correct
         val board = window.board
+        if (form.kind == FormKind.Folder) return Flaws(null, null, null, CardRules.folderFlaw(form.label, form.folder, board))
         val card = form.kind == FormKind.Task || form.kind == FormKind.Note
         val project = when {
             !card || board == null -> null
@@ -145,6 +159,16 @@ class Filling(private val window: WindowState, private val form: Form) {
             file,
         )
     }
+
+    /** The folders above a new one that will be made together with it. The user sees them before. */
+    val parents: List<String> get() {
+        val known = window.board?.folders?.toSet() ?: return emptyList()
+        return if (form.kind != FormKind.Folder || form.folder.isEmpty()) emptyList() else (above(form.folder) + form.folder) - known
+    }
+
+    /** The new folder is going to lie outside the project that asks for it, so until it has a note only the files show it. */
+    val apart: Boolean get() = form.kind == FormKind.Folder && form.project != null && form.target.isNotEmpty() &&
+        window.board?.let { it.project == form.project && !it.reaches(form.target) } == true
 
     private val file: PathFlaw? get() {
         // The folder has its own field here, so a separator can only be a mistake.
@@ -165,13 +189,13 @@ class Filling(private val window: WindowState, private val form: Form) {
 
     val ready: Boolean get() {
         val flaws = flaws
-        val hasFlaw = made != null || flaws.title != null || flaws.project != null || flaws.file != null
+        val hasFlaw = made != null || flaws.title != null || flaws.project != null || flaws.file != null || flaws.folder != null
         if (hasFlaw || form.target.isEmpty()) return false
         return when (form.kind) {
             FormKind.Task -> form.label.isNotEmpty() && form.project != null &&
                 window.receiving(form.project) != null
 
-            FormKind.Project -> form.label.isNotEmpty()
+            FormKind.Project, FormKind.Folder -> form.label.isNotEmpty()
 
             FormKind.Note -> form.project == null || (form.label.isNotEmpty() && window.receiving(form.project) != null)
 
@@ -227,9 +251,7 @@ private class FormSteps(
         val now = window.now
         val vault = window.services?.vault ?: return
         if (desk.busy || !now.working) return
-        val known = now.receivers
-        val here = now.place?.project
-        val likely = (if (kind == FormKind.Task) here ?: recent() else here)?.takeIf { it in known }
+        val project = likely(kind, now)
         var form = Form(
             kind,
             vault.key,
@@ -238,15 +260,8 @@ private class FormSteps(
             entry = entry,
             path = !now.columns,
             custom = custom,
-            // A note may stay without a project, so nothing is guessed for it.
-            project = if (kind != FormKind.Task &&
-                kind != FormKind.Note
-            ) {
-                null
-            } else {
-                likely ?: known.singleOrNull().takeIf { kind == FormKind.Task }
-            },
-            folder = if (now.columns) (now.place?.route as? Route.Folder)?.path.orEmpty() else "",
+            project = project,
+            folder = around(kind, project, now).orEmpty(),
         )
         if (kind is FormKind.Move) {
             val version = kind.version
@@ -263,17 +278,31 @@ private class FormSteps(
             desk.message = ""
         }
         dispatch(Filled.Shown(form))
-        if (now.columns) {
+        if (now.columns || kind == FormKind.Folder) {
             desk.aside(
                 safely({ vault.notes.folders().orEmpty() }) {
-                    if (window.services?.vault ===
-                        vault
-                    ) {
-                        dispatch(Filled.Read(Folders(it)))
-                    }
+                    if (window.services?.vault === vault) dispatch(Filled.Read(Folders(it)))
                 },
             )
         }
+    }
+
+    /** A note may stay without a project, so nothing is guessed for it. */
+    private fun likely(kind: FormKind, now: WindowState): String? {
+        val here = now.place?.project?.takeIf { it in now.receivers }
+        return when (kind) {
+            FormKind.Task -> if (now.place?.project != null) here else recent()?.takeIf { it in now.receivers }
+            FormKind.Note, FormKind.Folder -> here
+            FormKind.Project, is FormKind.Move -> null
+        } ?: now.receivers.singleOrNull().takeIf { kind == FormKind.Task }
+    }
+
+    /** The open folder, or the one where the project keeps its own. */
+    private fun around(kind: FormKind, project: String?, now: WindowState): String? = when {
+        kind == FormKind.Folder -> now.place?.inside ?: now.listed?.folderRoot?.takeIf { project != null }
+        now.place?.route is Route.Notes -> now.place.inside.takeIf { kind == FormKind.Note && project != null }
+        now.columns -> now.place?.inside
+        else -> null
     }
 
     private fun move() {
@@ -299,6 +328,7 @@ private class FormSteps(
         val place = now.place ?: return
         val canSubmit = !desk.busy && now.working && form.vault == now.vault?.key
         if (!canSubmit || !Filling(now, form).ready) return
+        if (form.kind == FormKind.Folder) return found(form, now)
         val destination = Paths.document(form.vault, form.target) ?: return
         dispatch(Filled.Refused(null))
         window.quiet()
@@ -325,10 +355,48 @@ private class FormSteps(
             FormKind.Note -> if (project == null) {
                 write(form, null)
             } else {
-                finish(form, CreateNote(destination, project.second, form.label, form.id), Place(Route.Notes(project.first), card))
+                // The open folder stays when the note goes there.
+                val folder = (place.route as? Route.Notes)?.takeIf { it.name == project.first }?.folder
+                    ?.takeIf { it.path == Paths.parent(form.target) }
+                val next = Place(Route.Notes(project.first, folder), card)
+                finish(form, CreateNote(destination, project.second, form.label, form.id), next)
             }
 
+            FormKind.Folder -> Unit
+
             is FormKind.Move -> write(form, form.kind.version)
+        }
+    }
+
+    /** The window stays where it is, also with an open note, so that several folders can be made in a row. */
+    private fun found(form: Form, now: WindowState) {
+        val services = window.services ?: return
+        val reader = window.reader() ?: return
+        val place = now.place ?: return
+        val parents = Filling(now, form).parents.isNotEmpty()
+        dispatch(Filled.Refused(null))
+        window.quiet()
+        val lists = place.copy(source = false, pick = place.pick.takeUnless { it is Pick.Note || place.opensText })
+        desk.run(Attempt.CREATE_FOLDER, {
+            val result = services.vault.notes.createFolder(form.target, parents)
+            result to runCatching { reader.read(lists, Look.GLANCE).copy(branches = reader.tree().takeIf { now.columns }) }.getOrNull()
+        }, failed = { if (window.services === services) refuse() }) { (result, screen) ->
+            if (window.services !== services) return@run
+            // A refusal may come from a folder that the lists did not know yet.
+            if (screen != null) {
+                window.see(Seen.Took(screen))
+                window.now.place?.let { window.see(Seen.Placed(window.now.held(it, desk.document != null))) }
+            }
+            if (result.status != Status.OK) return@run refuse(file = result)
+            dispatch(Filled.Shown(null))
+            val row = when (val route = window.now.place?.route) {
+                is Route.Folder -> form.label.takeIf { route.path == form.folder }
+                is Route.Notes -> window.now.listed?.folderRows(route.folder?.path)?.find { it.path == form.target }?.path
+                else -> null
+            }
+            row?.let { window.see(Seen.Added(it)) }
+            window.focus(Column.LIST)
+            publish(if (screen == null) FormLabel.Unread else FormLabel.Founded(form.target))
         }
     }
 

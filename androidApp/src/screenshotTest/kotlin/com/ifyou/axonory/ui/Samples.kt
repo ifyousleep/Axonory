@@ -59,7 +59,8 @@ internal object Samples {
         note("Inbox/2.md", "type" to "note").copy(inboxPreview = "Compare the prices of saplings"),
     )
     val projects = listOf("Forest", "Garden")
-    val forest = Backlog(knowledgeIndex(notes), "Forest")
+    private val folders = listOf("Forest", "Forest/Design", "Forest/Notes", "Forest/Notes/Maps", "Garden", "Ideas", "Inbox")
+    val forest = Backlog(knowledgeIndex(notes), "Forest", folders = folders)
     val loose = Backlog(knowledgeIndex(notes), null)
     val empty = Backlog(knowledgeIndex(emptyList()), null)
     val text = """
@@ -104,6 +105,11 @@ internal object Samples {
     fun form(kind: FormKind, title: String, project: String? = null): FormState {
         val form = Form(kind, "preview", id = "new", title = title, project = project, priority = Priority.MEDIUM)
         return FormState(form, TextFieldValue(form.name), Filling(WindowState(board = forest), form), refused = null)
+    }
+
+    fun folderForm(title: String, folder: String): FormState {
+        val form = Form(FormKind.Folder, "preview", id = "new", title = title, project = "Forest", folder = folder)
+        return FormState(form, TextFieldValue(), Filling(WindowState(board = forest), form), refused = null, listOf("") + folders)
     }
 
     private fun address(path: String) = requireNotNull(Paths.document("preview", path))

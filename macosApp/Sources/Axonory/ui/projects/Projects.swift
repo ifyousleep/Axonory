@@ -292,6 +292,18 @@ struct ProjectTabs: View {
             }
             .disabled(editor.held).padding(.horizontal, Space.l).padding(.vertical, Space.s)
         }
+        if case .shelf(_, let folder, let top) = editor.session.place?.route {
+            let up = ProjectFolder(path: folder.text, top: top.text).up
+            HStack(spacing: Space.s) {
+                Button(action: editor.navigator.leaveFolder) {
+                    Label(up.map { Exact($0.path).name } ?? localized("Notes"), systemImage: "chevron.left").lineLimit(1)
+                }
+                .buttonStyle(.borderless).help("Enclosing Folder (⌘↑)").accessibilityHint("Enclosing Folder (⌘↑)").disabled(editor.held)
+                Text(verbatim: folder.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle).layoutPriority(1)
+                    .accessibilityAddTraits(.isHeader).help(Text(verbatim: folder.text))
+                Spacer(minLength: 0)
+            }.padding(.horizontal, Space.l).padding(.bottom, Space.s)
+        }
         if case .notes = editor.session.place?.route, let tags = editor.session.listed?.tags, !tags.isEmpty {
             HStack {
                 Menu {

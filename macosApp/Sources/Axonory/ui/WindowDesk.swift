@@ -30,6 +30,7 @@ private final class PlainNotes: VaultCore.Notes {
     }
     func list(folder: String) -> VaultResult { result(nil, try? browser.list(folder)) }
     func folders() -> [String]? { try? browser.folders() }
+    func createFolder(path: String, parents: Bool) -> VaultResult { result() }
     func read(path: String) -> VaultResult { result(try? browser.open(path)) }
     func readSource(path: String) -> VaultResult { result() }
     func create(path: String, text: String) -> VaultResult { result() }
@@ -147,7 +148,9 @@ extension Route {
         case is RouteProblems: self = .problems
         case is RouteTrash: self = .trash
         case let project as RouteProject: self = .project(Exact(project.name))
-        case let notes as RouteNotes: self = .notes(Exact(notes.name))
+        case let notes as RouteNotes:
+            let name = Exact(notes.name)
+            self = notes.folder.map { .shelf(name, folder: Exact($0.path), top: Exact($0.top)) } ?? .notes(name)
         case is RouteLoose: self = .loose
         case let folder as RouteFolder: self = .folder(Exact(folder.path))
         default: self = .inbox
@@ -160,7 +163,8 @@ extension Route {
         case .problems: RouteProblems.shared
         case .trash: RouteTrash.shared
         case .project(let name): RouteProject(name: name.text)
-        case .notes(let name): RouteNotes(name: name.text)
+        case .notes(let name): RouteNotes(name: name.text, folder: nil)
+        case .shelf(let name, let folder, let top): RouteNotes(name: name.text, folder: ProjectFolder(path: folder.text, top: top.text))
         case .loose: RouteLoose.shared
         case .folder(let path): RouteFolder(path: path.text)
         }

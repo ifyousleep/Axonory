@@ -17,6 +17,22 @@ final class Navigator {
 
     func go(_ next: Place, focus: Column?) { session.send(WindowIntentGo(place: next.core, focus: focus)) }
 
+    /// Among the notes of a project its folder opens there, and anywhere else among the files.
+    func open(folder: Exact) {
+        if let place = session.state.place, let project = place.project {
+            go(Place(place.entering(project: project, folder: folder.text)), focus: .list)
+        } else {
+            go(.folder(folder), focus: .list)
+        }
+    }
+
+    /// From a folder of a project to the list with its row.
+    func leaveFolder() {
+        guard case .shelf(let project, let folder, let top) = session.place?.route else { return }
+        let up = ProjectFolder(path: folder.text, top: top.text).up
+        go(up.map { .shelf(project, folder: Exact($0.path), top: Exact($0.top)) } ?? .notes(project), .folder(folder), focus: .list)
+    }
+
     /// Where a link in the text of the open card or page leads.
     func follow(_ link: MarkdownLink) {
         let place = session.place

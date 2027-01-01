@@ -6,6 +6,7 @@ import com.ifyou.axonory.android.storage.PrivateFiles
 import com.ifyou.axonory.contract.BackupContract
 import com.ifyou.axonory.contract.BackupSample
 import com.ifyou.axonory.contract.BackupWriter
+import com.ifyou.axonory.contract.FolderContract
 import com.ifyou.axonory.contract.MemorySource
 import com.ifyou.axonory.contract.StoreContract
 import com.ifyou.axonory.storage.Backup
@@ -43,6 +44,11 @@ class PrivateFilesTest {
         val root = folder.newFolder(UUID.randomUUID().toString()).canonicalFile
         WorkingVault(PrivateFiles(root)).initialize(null).checked()
         StoreContract.verify { WorkingVault(PrivateFiles(root)).store }
+    }
+
+    @Test fun newFoldersKeepTheContract() {
+        val root = folder.newFolder("0f8fad5b-d9cb-469f-a165-70867728950e").canonicalFile
+        FolderContract.verify({ PrivateFiles(root) }) { error(it) }
     }
 
     @Test fun aBackupIsRestoredIntoPrivateFiles() {

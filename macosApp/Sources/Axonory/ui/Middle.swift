@@ -5,6 +5,10 @@ extension Item {
     fileprivate var key: Exact { Exact(name) }
 }
 
+extension FolderRow {
+    fileprivate var key: Exact { Exact(path) }
+}
+
 /// The contents of the sidebar choice.
 struct Middle: View {
     let editor: Editor
@@ -59,6 +63,11 @@ struct Middle: View {
                         .accessibilityLabel("List")
                         .focused(column, equals: .list)
                         .onKeyPress(.return) { enter() }
+                        .onKeyPress(keys: [.upArrow]) { press in
+                            guard press.modifiers.contains(.command), case .shelf = editor.session.place?.route else { return .ignored }
+                            editor.writer.afterwards { editor.navigator.leaveFolder() }
+                            return .handled
+                        }
                         .onDeleteCommand { if !editor.asking { editor.askDeletion() } }
                         .onKeyPress(keys: [.tab, "\u{19}"]) { press in  // Shift turns Tab into the second one
                             if press.modifiers == .shift {
@@ -129,7 +138,7 @@ struct Middle: View {
                 if editor.session.working {
                     Menu("Create", systemImage: "plus") {
                         Creation(editor: editor)
-                    }.help("Create a task, project, or note").disabled(editor.held)
+                    }.help("Create a task, project, note, or folder").disabled(editor.held)
                     // A tray, because a pencil next to a plus reads as another way to create a note.
                     Button("New Thought", systemImage: "tray.and.arrow.down") { editor.inbox.composing = true }.help(
                         "Capture a thought to Inbox")
@@ -140,8 +149,10 @@ struct Middle: View {
 
     /// Rows of files and of notes in a project are one line high.
     private var low: Bool {
-        if case .notes = editor.session.place?.route { return true }
-        return editor.session.showsFiles
+        switch editor.session.place?.route {
+        case .notes, .shelf: true
+        default: editor.session.showsFiles
+        }
     }
 
     /// An empty vault offers the first step instead of an empty list.
@@ -191,7 +202,7 @@ struct Middle: View {
             return .handled
         }
         switch picked ?? editor.session.place?.pick {
-        case .folder(let path): editor.navigator.go(.folder(path), focus: .list)
+        case .folder(let path): editor.navigator.open(folder: path)
         default:
             guard reachable else { return .ignored }
             column.wrappedValue = .detail
@@ -248,6 +259,8 @@ struct Middle: View {
             }
         case .notes:
             if let board = editor.session.listed { notes(board, drafts, vault) }
+        case .shelf(_, let folder, _):
+            if let board = editor.session.listed { shelf(folder, board, drafts, vault) }
         case .loose:
             Section {
                 ForEach(editor.session.lists.loose, id: \.note.version.noteId) { line($0, drafts, vault) }
@@ -298,22 +311,48 @@ struct Middle: View {
             .tag(Pick.card(id))
     }
 
-    /// The description first, then the notes by folder. A single folder needs no name.
+    /// The description and the folders first, then all notes in one list. A tag asks for notes wherever they lie.
     @ViewBuilder private func notes(_ board: Backlog, _ drafts: Set<String>, _ vault: String) -> some View {
         let tag = editor.session.tag.flatMap { board.tags.contains($0) ? $0 : nil }
-        let groups = editor.session.lists.notes(tag)
+        let notes = editor.session.lists.notes(tag)
         if tag == nil {
             ForEach(Session.about(board), id: \.version.noteId) {
                 line(NoteRow(note: $0, title: localized("Project Description"), detail: $0.path), drafts, vault, "doc")
             }
+            let folders = editor.session.lists.shelf(nil).folders
+            if !folders.isEmpty || board.destination != nil { shelves(folders, board) }
         }
-        ForEach(groups, id: \.folder) { group in
-            Section("\(groups.count == 1 ? localized("Notes") : TextsKt.folderTitle(folder: group.folder)) · \(group.rows.count)") {
-                ForEach(group.rows, id: \.note.version.noteId) { line($0, drafts, vault) }
+        filed(notes, board, drafts, vault)
+    }
+
+    /// One folder among the notes of a project. Everything in it that belongs to other projects stays out.
+    @ViewBuilder private func shelf(_ folder: Exact, _ board: Backlog, _ drafts: Set<String>, _ vault: String) -> some View {
+        let (folders, notes) = editor.session.lists.shelf(folder)
+        shelves(folders, board)
+        filed(notes, board, drafts, vault)
+    }
+
+    private func shelves(_ rows: [FolderRow], _ board: Backlog) -> some View {
+        Section {
+            ForEach(rows, id: \.key) { row in
+                FileLine(title: row.title, detail: TextsKt.notesCount(n: row.notes), symbol: "folder", folder: true, draft: false)
+                    .tag(Pick.folder(row.key))
+            }
+        } header: {
+            HStack {
+                Text("Folders")
+                Spacer(minLength: 4)
+                Button("New Folder…", systemImage: "folder.badge.plus") { editor.forms.propose(.folder) }
+                    .labelStyle(.iconOnly).buttonStyle(.borderless).help("New Folder…")
+                    .disabled(editor.held || board.destination == nil)
             }
         }
-        if groups.isEmpty {
-            Section("Notes · 0") {
+    }
+
+    private func filed(_ notes: [NoteRow], _ board: Backlog, _ drafts: Set<String>, _ vault: String) -> some View {
+        Section("\(localized("Notes")) · \(notes.count)") {
+            ForEach(notes, id: \.note.version.noteId) { line($0, drafts, vault) }
+            if notes.isEmpty {
                 Button("New Note…") { editor.forms.propose(.note) }.buttonStyle(.link)
                     .disabled(editor.held || board.destination == nil)
             }
@@ -485,5 +524,6 @@ struct Creation: View {
         Button("New Note…") { editor.forms.propose(.note) }
             .keyboardShortcut(shortcuts ? KeyboardShortcut("n", modifiers: [.command, .option]) : nil)
         Button("New Project…") { editor.forms.propose(.project) }.disabled(editor.session.board == nil)
+        Button("New Folder…") { editor.forms.propose(.folder) }
     }
 }

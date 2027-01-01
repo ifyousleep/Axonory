@@ -2171,6 +2171,35 @@ class ScreenTest {
         rule.onNodeWithText("Garden").assertIsDisplayed()
     }
 
+    /** From the notes of a project to an empty folder in it, to its first note and all the way back. */
+    @Test fun aFolderIsMadeAndFilledFromTheNotesOfAProject() {
+        openProject()
+        rule.onNodeWithText("Notes · ", substring = true).performClick()
+        settle()
+        tap("New folder")
+        rule.onNodeWithText("Create folder").assertIsNotEnabled()
+        rule.onNodeWithText("Name").performTextInput("Design")
+        rule.onNodeWithText("Full path: Forest/Design").assertIsDisplayed()
+        tap("Create folder")
+        assertNull(editor.forms.form)
+        rule.onNodeWithText("Folder created: Forest/Design").assertIsDisplayed()
+        rule.onNode(hasText("Design") and hasText("no notes") and hasClickAction()).performScrollTo().performClick()
+        settle()
+        assertEquals("Forest/Design", editor.session.place?.inside)
+        rule.onNodeWithText("No notes of this project in this folder yet.").assertIsDisplayed()
+        tap("Note")
+        rule.onNodeWithText("Title").performTextInput("Colors")
+        tap("Create note")
+        assertEquals("Forest/Design/Colors.md", editor.notes.document?.id?.path)
+        cancelThenGoBack()
+        rule.onNode(hasText("Colors") and hasClickAction()).assertIsDisplayed()
+        cancelThenGoBack()
+        assertEquals(Route.Notes("Forest"), editor.session.place?.route)
+        rule.onNode(hasText("Design") and hasText("1 note") and hasClickAction()).assertIsDisplayed()
+        goBack()
+        assertEquals(Route.Projects, editor.session.place?.route)
+    }
+
     /** The gesture is held, let go, and leads nowhere. */
     private fun assertRootUnderTheGesture() {
         val above = rule.onNode(hasText("Garden") and hasContentDescription("Folder"))

@@ -52,6 +52,9 @@ class Workspace(private val store: NoteStore) {
         return result.status
     }
 
+    /** As of the last reading. */
+    fun folders(): List<String> = store.folders().orEmpty()
+
     private val currentIndex get() = checkNotNull(index)
     private var begun = false
 
