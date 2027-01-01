@@ -392,8 +392,10 @@ class BoardController(private val store: NoteStore) {
             recentIds = recentIds,
             currentProject = currentProject,
         )
+        fun containsPhrase(snippet: String) = phrase in normalizeSearch(snippet)
+
         val bodyIds = preliminary.hits.asSequence()
-            .filter { it.source == MatchSource.BODY && it.snippet == null }
+            .filter { it.source == MatchSource.BODY && it.snippet?.let(::containsPhrase) != true }
             .map { it.version.noteId }
             .take(25)
             .toList()
@@ -402,11 +404,9 @@ class BoardController(private val store: NoteStore) {
         if (snippets.isEmpty()) return preliminary
         return preliminary.copy(
             hits = preliminary.hits.map { hit ->
-                if (hit.source == MatchSource.BODY && hit.snippet == null) {
-                    snippets[hit.version.noteId]?.let { hit.copy(snippet = it) } ?: hit
-                } else {
-                    hit
-                }
+                val snippet = snippets[hit.version.noteId] ?: return@map hit
+                // Keep a useful lead unless the body supplies the exact phrase.
+                if (hit.snippet == null || containsPhrase(snippet)) hit.copy(snippet = snippet) else hit
             },
         )
     }

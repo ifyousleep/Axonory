@@ -1,6 +1,7 @@
 package com.ifyou.axonory.storage
 
 import com.ifyou.axonory.search.SearchQuery
+import com.ifyou.axonory.search.SearchSort
 import com.ifyou.axonory.vault.Status
 import com.ifyou.axonory.views.BoardController
 import kotlin.coroutines.cancellation.CancellationException
@@ -66,6 +67,43 @@ class SearchCacheTest {
         val hit = board.search(SearchQuery("МАЯК")).hits.single()
         assertEquals("long.md", hit.path)
         assertEquals("На краю маяк 🌊", hit.snippet)
+    }
+
+    @Test fun exactTailPhraseReplacesPartialLeadInGlobalSearch() {
+        val disk = DeviceFiles()
+        val vault = WorkingVault(disk)
+        assertEquals(Status.OK, vault.initialize(null).status)
+        val text = "polar nearby\n" + "padding\n".repeat(9000) + "A polar star appears"
+        assertEquals(Status.OK, vault.create("sky.md", text).status)
+        val board = BoardController(vault.store)
+        assertTrue(board.show(null, null).confirmed)
+        assertTrue(board.indexSearch { _, _ -> true })
+
+        val before = disk.fetches
+        val hit = board.search(SearchQuery("polar star")).hits.single()
+        assertEquals("A polar star appears", hit.snippet)
+        assertEquals(before + 1, disk.fetches)
+    }
+
+    @Test fun exactLeadDoesNotConsumeTheBudgetForPartialLeadsOrChangeRanking() {
+        val vault = WorkingVault(DeviceFiles())
+        assertEquals(Status.OK, vault.initialize(null).status)
+        val header = "---\ntype: note\ntitle: Sky\n---\n"
+        assertEquals(Status.OK, vault.create("a.md", header + "Polar Star above").status)
+        repeat(26) { i ->
+            assertEquals(Status.OK, vault.create("b$i.md", header + "polar nearby\nA polar star appears").status)
+        }
+        val board = BoardController(vault.store)
+        assertTrue(board.show(null, null).confirmed)
+        assertTrue(board.indexSearch { _, _ -> true })
+        val query = SearchQuery("polar star", sort = SearchSort.PATH)
+        val preliminary = board.search(query) { false }
+        val answer = board.search(query)
+
+        assertEquals("Polar Star above", answer.hits.first().snippet)
+        assertEquals(25, answer.hits.count { it.snippet == "A polar star appears" })
+        assertEquals("polar nearby", answer.hits.last().snippet)
+        assertEquals(preliminary.hits.map { it.copy(snippet = null) }, answer.hits.map { it.copy(snippet = null) })
     }
 
     @Test fun coldAndWarmPreferTheFirstExactPhraseAcrossTheUnicodeBoundary() {
