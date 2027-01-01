@@ -88,7 +88,9 @@ private struct DriveSettingsSection: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This revokes Axonory’s Google access for this account. It affects every device and client of this Google Cloud project. The local session on this Mac will be cleared either way.")
+            Text(
+                "This revokes Axonory’s Google access for this account. It affects every device and client of this Google Cloud project. The local session on this Mac will be cleared either way."
+            )
         }
     }
 
@@ -98,7 +100,8 @@ private struct DriveSettingsSection: View {
         case "revoked": "Access revoked."
         case "already_revoked": "Access was already revoked."
         case "revoke_unconfirmed":
-            "Revocation was not confirmed. The local session was cleared, but the Google grant may still be active. Retry when the network is available."
+            "Revocation was not confirmed. The local session was cleared, but the Google grant may still be active. "
+                + "Retry when the network is available."
         case "authorization", "signed_out": "Sign in again to continue."
         case "unavailable": "Drive sign-in is unavailable because no macOS Client ID is configured."
         case "memory": "The refresh token is only in memory. Sign in again after relaunch."

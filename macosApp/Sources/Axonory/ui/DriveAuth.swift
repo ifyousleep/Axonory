@@ -83,7 +83,9 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
         let state = DriveStage1.shared.newState()
         let redirect = DriveStage1.shared.macosRedirect(clientId: clientId)
         guard let scheme = redirect.split(separator: ":").first.map(String.init),
-              let url = URL(string: DriveStage1.shared.authUrl(clientId: clientId, redirectUri: redirect, challenge: challenge, state: state))
+            let url = URL(
+                string: DriveStage1.shared.authUrl(
+                    clientId: clientId, redirectUri: redirect, challenge: challenge, state: state))
         else {
             busy = false
             status = "failed"
@@ -343,6 +345,6 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
 
 }
 
-private extension String {
-    var nilIfEmpty: String? { isEmpty ? nil : self }
+extension String {
+    fileprivate var nilIfEmpty: String? { isEmpty ? nil : self }
 }
