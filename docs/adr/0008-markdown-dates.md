@@ -1,16 +1,14 @@
-# ADR 0008 — Creation and edit times in Markdown
+# ADR 0008 — Markdown dates and recoverable saves
 
-Proposed on 2027-01-01 against main at `254abe1` (#55). No runtime change.
+Proposed for the first release on 2027-01-01. The audit refers to main at
+`254abe1`. This document and [ADR 0005 §4](0005-knowledge-contracts.md)
+describe the target contract. No production behavior changes in this PR.
 
-## Decision
+## What a date means
 
-A date describes the **saved document**. Capture starts its life, even if it
-becomes a task months later. A revision identifies a particular storage state.
-Restoring yesterday's text can therefore produce a new revision with yesterday's
-dates. Neither date proves freshness, identity or causality.
-
-New notes and tasks, including Inbox thoughts, get two top-level YAML scalars.
-For example, after capture at 09:00 and triage at 10:15 the same ID could hold
+`created` and `updated` are ordinary system properties of notes and tasks.
+A saved Inbox thought already is a note. Capture at 09:00 followed by
+triage at 10:15 can leave the same document ID with this header.
 
 ```yaml
 ---
@@ -19,191 +17,263 @@ title: 'Call the printer'
 project: 'Book'
 status: open
 created: '2027-01-01T09:00:00Z'
-updated: '2027-01-01T10:15:00Z' # axonory:auto
+updated: '2027-01-01T10:15:00Z'
 ---
 ```
 
-- `created` records first publication. Axonory never generates it again for
-  this document. `updated` records the local edit that produced the saved
-  content, initially the same instant. Neither means completion or a due date.
-- Sample an injected KMP wall clock once when preparing a real write on the
-  worker. Truncate to seconds, write UTC, four-digit year, zero-padded fields
-  and literal `T` and `Z`. No fractions, device locale or local zone. Two edits
-  can share a second and a clock can go backwards. Keep the actual reading.
-  Never increment a timestamp to force order.
-- Follow [ADR 0005 §4](0005-knowledge-contracts.md) for exact keys and scalar
-  types. Read valid calendar days as days, local times as local times and
-  instants with Z or numeric offset as instants, quoted or plain. Validate
-  calendar and clock ranges. Compare instants after offset conversion. Never
-  attach a zone to a day or local time. Preserve raw values including
-  unsupported precision, lists, invalid values and absence. No date sorting,
-  filters or general YAML type migration in this change.
-- ADR 0005 reserves `created` but leaves `updated` to users. Recognizing an
-  ISO value alone would silently take over existing keys. **Only** an exact
-  trailing YAML comment `# axonory:auto` on a patchable top-level `updated`
-  instant opts that field into automatic writes. Recognize the comment after
-  the scalar with the YAML reader, never inside quotes or nested mappings.
-  On generated files use single quotes. Preserve existing scalar quoting.
-  A user can remove the comment to stop updates. A tool that strips comments
-  also stops tracking. This trade-off avoids a registry flag that would be
-  lost on import and avoids adding a third property.
-- **No migration.** An undated file remains undated even on edit. A lone
-  `created` stays alone. A marked `updated` can advance without a `created`.
-  Never copy one field into the other or infer either from file metadata,
-  paths, a revision, backup time, discovery time or the first open. No header
-  is added to existing plain Markdown for dates. Project descriptors,
-  views, attachments and demo fixtures are outside automatic dating.
+- `created` records the first authored save. `updated` records the user edit
+  that produced the saved content. Both carry the preparation time of the
+  operation that actually committed. A failed operation changes neither
+  field on disk. A draft can contain a proposed time.
+- Use one injected KMP clock on the worker. Sample once per new operation
+  that needs a timestamp. Truncate to seconds and write UTC as
+  `YYYY-MM-DDTHH:MM:SSZ`. The two values on creation are identical.
+  Keep real readings even within one second or after clock rollback.
+  A date proves neither identity, revision order, completion nor causality.
+- Read top-level exact keys using ADR 0005. Recognize valid calendar days,
+  local times and instants with Z or numeric offset, plain or quoted.
+  Validate calendar, time and offset ranges. Compare instants after offset
+  conversion. Never assign a zone to a day or local time.
+- Preserve the original YAML on ingestion. On an eligible edit insert a
+  missing `updated` or replace a supported instant, including an imported
+  offset instant. Keep the quote style and trailing comment. Leave an
+  existing day, local time, empty value, unsupported precision, arbitrary
+  text, list or mapping intact. A key classified as empty by a view still
+  occupies its place. Do not silently erase Obsidian data. A nonstandard
+  `created` never authorizes repair or prevents a safe `updated` patch.
+- No migration or backfill. Never infer creation from modification, mtime,
+  a path, a version, discovery, import or restore. Editing an undated
+  Obsidian file at 11:00 can add just `updated: '2027-01-01T11:00:00Z'`.
+  It may remain without `created` forever. Project descriptors, views,
+  attachments and demo fixtures are outside automatic dating.
 
 ## Operations
 
-| Event | Result |
+| Event | Date rule |
 | --- | --- |
-| New blank or titled note, filed note, task, first successful Inbox capture | Both fields from one sample. An unsent thought, its checkpoint and a failed attempt establish no creation time. Recover an already committed capture by its existing ID. |
-| Inbox → note or task | Keep ID and original creation value or absence. Stamp the single field change covering type, title, status, project and priority. The optional move happens first. If only the move succeeds the thought retains both dates. |
-| Save body or Markdown source, change title, project, priority or status (including done and reopen) | Stamp once if the undated transformation actually changes content. A whitespace change in saved Markdown counts. A multi-field command gets one stamp. |
-| Source edit of either date or the opt-in comment | The user's exact edit wins, including removal, even with a body edit in that save. Resume automatic updates on the next eligible edit. Never repair malformed YAML. |
-| Rename or move only, list, scan, cache rebuild, preview, draft, discard, unchanged save or same status | No automatic date change. No extra publication. A path change can still change Version. |
-| Rewrite links during rename, including its inverse | Each actually rewritten document is edited once. A partial plan dates only published rewrites. A path-only step adds nothing. |
-| Import, vault copy, discovery, export, external edit or accept disk | Keep supplied Markdown, including stale, missing or future dates. A visible folder can renew the registry row without rewriting the file. Preserve existing conflict handling for private files, missing files and drafts. |
-| Save a conflict copy | Preserve the rendered rescue text exactly, even under a new ID. This is recovery of user data. Leave the original to the existing settlement flow. |
-| Trash, restore from trash, recover a published write, restore a snapshot or AXB1 archive (original or copy) | Preserve the selected bytes and dates. A restored unsaved draft is still a draft. Saving a new edit later follows the edit rule. Purge creates no Markdown. |
-| Editor Undo before saving | Only the eventual difference from the saved base counts. Returning to the base writes nothing. |
-| Card Undo of status or priority | Today this issues an inverse command against the resulting Version. Treat it as another edit, including its own update time. Reject stale Undo. |
-| Undo Inbox triage | Today this restores a previous snapshot. Restore its exact bytes, including the old update time or absence, then try the old path. A failed move back leaves the restored thought at the newer path. |
+| New blank or titled note, filed note, task or first Inbox capture | Set both once. Checkpointing an unsent thought writes no Markdown. Keep the capture ID across retries. |
+| Inbox → note or task | Keep ID and creation value or absence. Set updated once with the type, title, status, project and priority patch. The optional move comes first. If only the move succeeds both dates stay as they were. |
+| User edits body, task description, a link by hand, title, tags, project, priority or status including done and reopen | Set updated once on a real difference. A multi-field command is one change. A deliberate whitespace edit counts. |
+| Whole-source save | Apply the same rule unless the user explicitly edited or removed either date or removed the header. In that case preserve the submitted edit exactly for this save. Never regenerate created. A later real edit may add a missing updated. |
+| Same value, unchanged save, editor Undo back to base, typing, checkpoint, discard, preview, scan, cache rebuild | No automatic dates, clock read or Markdown publication. |
+| Rename, move, technical relink or inverse relink | Preserve both dates even in the document whose links change. An interrupted plan retains the normal revisions of completed steps. |
+| Obsidian import, vault copy, discovery, export, external edit, accept disk | Preserve supplied bytes, including missing or future dates. A visible folder may renew its row. Keep existing private-file, missing-file and draft conflict rules. |
+| Save conflict copy | Preserve the rendered rescue text under a new ID. Keep the original until settlement. This is data recovery. |
+| Trash, restore, replay, previous snapshot, AXB1 original or fork | Restore selected bytes verbatim. Later user edits follow the normal rule. Purge creates no Markdown. |
+| Card Undo | The inverse status or priority command is another user edit against the resulting Version. Keep created and set updated to the inverse operation's time. |
+| Undo triage | Restore the previous slot byte for byte, including missing fields. Attempt the old path second. If that move fails the thought is back in Inbox under its newer name. |
 
-Thus in the example, immediate Inbox Undo returns to 09:00 for both fields.
-Instead, marking the task done at 11:00 and undoing that action at 11:02 leaves
-it open with the original 09:00 creation time and an 11:02 update time.
+For the example above, immediate Undo triage returns both fields to 09:00.
+Instead, marking the task done at 11:00 and undoing that action at 11:02
+leaves it open with creation at 09:00 and update at 11:02.
 
-## Smallest implementation across both apps
+## Responsibilities and write order
 
-1. **Common Kotlin.** Keep raw `KnowledgeNote.properties` as the read model.
-   Add a pure date reader and write policy, with a clock supplied at the
-   `WorkingVault` boundary. Use explicit intent (author, edit, preserve) from
-   application commands. No path heuristics. Neither Swift nor Compose
-   formats persisted dates. Keep derived reads out of serialized caches.
-   If stored descriptions change, bump `NoteCache` as required by `describe`.
-2. **Authoring.** In `core:data`, extend `MarkdownStore.markdown` for
-   `NewNote.Thought`, `Filed` and `Task`. Route the separate `FormStore`
-   blank/heading path through an explicit authoring operation. Keep its
-   visible body unchanged and check lost confirmation against the prepared
-   result and ID. Keep raw `Notes.create(path, text)`, `Revisions.createCopy`,
-   `Transfer` and archive installation byte-preserving. Do not stamp every
-   call to `Revisions.create`.
-3. **Edit.** Compute the ordinary candidate first. Compare with the checked
-   base before reading the clock. In `MarkdownStore.change`, `relink` and
-   `WorkingDocument.save` apply the same final transformation. Work from
-   freshly parsed candidate ranges after all other patches. For source edits
-   compare the date lines against the base before taking ownership. Skip
-   automation on ambiguity, duplicate/case collisions, unsupported values
-   or invalid headers. Keep existing refusals for unsafe structured edits
-   and allow raw source repair. Extend `Header` with a narrow instant patch,
-   reparse and verify only the intended value changed. Preserve BOM, CRLF,
-   comments, unknown keys, order and body bytes. Preflight `accepts` with
-   a fixed-width placeholder before triage moves. Check final UTF-8 bytes
-   against the 4 MiB limit before publication. Fail safely and retain the
-   draft on overflow.
-4. **Publication.** Feed one final string to the existing checked write.
-   `Revisions.replace/update` must still check vault, Version, disk and
-   draft ownership. `publish` saves the exact previous text in the alternating
-   slot, records one intent, writes against the base and commits one new
-   revision with the digest of the final bytes. Return that same text to
-   `written/describe`, the editor and indexes. A second metadata write
-   would displace the Undo slot and invalidate the command's Version.
-   Keep the registry and [vault ownership](0007-vault-owner.md) unchanged.
-5. **Undo guards.** Today `MarkdownStore.sameBesidesFields` would reject a
-   stamped triage. Permit only the exact automatic scalar substitution
-   between two eligible lines in addition to the allowed workflow fields.
-   Reconstruct that substitution from the two snapshots and recheck all
-   other properties and body. Never ignore arbitrary differences in
-   `updated`. Keep `takeBack` checks for draft, Version and destination.
-   Likewise `ranked` currently compares the old text minus priority byte
-   for byte. Account for just that substitution before matching, so restoring
-   a priority recovers its position and comment without rolling back the date.
+1. **Application.** Pass explicit intent (author, user edit, preserve) from
+   the command. Route both `MarkdownStore` new notes and `FormStore` blank
+   or heading creation through authoring. Keep raw create, `Transfer`,
+   `createCopy`, `relink` and snapshot restoration byte-preserving.
+   A link typed by the user and a link repaired by a rename plan have
+   different intents even when the resulting text matches.
+2. **Common Kotlin.** Keep raw `KnowledgeNote.properties`. Derive date
+   readings without adding cache fields. Use a pure policy with an explicit
+   instant and no platform formatting. In `core:data` first validate the
+   request and compute its ordinary candidate against the checked base.
+   Detect unchanged editor input before rendering or normalizing newlines.
+   Skip identical structured values before patching. Compare the candidate
+   with the base before automatic dates. A no-op cannot rotate a slot.
+3. **YAML.** Extend `Header` with a narrow instant patch. Reparse after
+   ordinary changes and verify that only the intended value changed.
+   Preserve BOM, line endings, body, comments, unknown keys and order.
+   For plain Markdown add a minimal header after the BOM using the file's
+   newline convention. Keep the body editor in body mode even on this first
+   insertion. Never wrap a suspected broken header in another header.
+   Skip automation for ambiguous delimiters, duplicate or case-colliding
+   keys, unreadable YAML or an unsafe patch. Keep structured refusals and
+   allow raw repair. Detect explicit date edits from the original and
+   submitted source spans before any generated change.
+4. **Storage.** Preflight `MarkdownStore.accepts` including the full cost of
+   insertion using a fixed-width placeholder before a triage move. Validate
+   final UTF-8 bytes against the 4 MiB note limit before publication.
+   Prepare exactly once. Feed the final bytes into the existing checked
+   create or replacement. For an update, `Revisions.publish` saves the exact
+   base in the alternate slot, logs the target row, conditionally replaces
+   Markdown and commits the row. Use the prepared revision UUID and digest
+   of the final bytes. Return the confirmed text to `written/describe`,
+   the editor and indexes. A second metadata write would evict the Undo
+   slot. Keep SBV3 and [exclusive vault ownership](0007-vault-owner.md).
+5. **Undo checks.** Keep Version, free-path and no-draft guards. For
+   `sameBesidesFields`, reproduce the permitted triage patch from the
+   previous snapshot and the filed values, including the deterministic
+   insertion or replacement using the stored instant. Require exact output
+   equality before `takeBack`. For `ranked`, replay removal of the old
+   priority with the observed update time and compare the entire result
+   before restoring the original line and comment. Then date the inverse
+   normally. Neither check reads the clock or drops arbitrary date keys.
+   Test missing, protected and same-second values as well as altered
+   comments, bodies, creation values and unrelated properties.
 
-### Writer and interrupted saves
+## One durable record for editing and prepared saves
 
-The main risk is an edit that succeeds on disk and looks like a conflict on
-restart. Today `Recovery.decode` recognizes `disk == base.render(draft)`.
-`WorkingDocument.advance` renders the unconfirmed value again, and
-`Revisions.finished/published` require exact text and checkpoint equality.
-A late stamp inside `publish` alone would break all three.
+Today `Recovery.decode` recognizes a completed write by rendering the draft,
+`WorkingDocument.advance` renders its unconfirmed input again and
+`Backup.belongs` hashes that rendering. After automatic dating these can
+all disagree with the bytes already on disk. Store the result itself.
 
-Use a prepared save containing the submitted buffer, original mode, exact base,
-final Markdown and checkpoint. Keep ordinary typing checkpoints unchanged.
-For a stamped save, persist a source checkpoint (`SB2`) against the original
-source with the final source as its editable value, excluding the hidden BOM
-and respecting `Note` newline conversion. Require an exact render round trip
-before writing. Replace the old checkpoint conditionally, then supply those
-same checkpoint bytes to `update`. Never publish if staging fails. Keep the
-prepared result for `advance` and retries of an uncertain write. Resolve the
-old attempt before sampling again. Never compare by stripping dates.
+Use one current, versioned UTF-8 record for a document. An editing checkpoint
+and a prepared save share the same codec. The following is its logical layout.
 
-This reuses the current draft format with a visible cost. A crash before
-publication can reopen a body edit in source mode with a proposed timestamp.
-It is still unsaved. On restart against the unchanged base, treat the recovered
-source as an explicit draft, preserving its proposed value on resubmission.
-After publication, exact render equality clears the stale checkpoint.
-If a candidate cannot round-trip, retain the original draft and report failure.
-Verify this path before rollout. If preserving editor mode across this crash
-is required, design a versioned prepared checkpoint and archive compatibility
-separately.
+| Field | Invariant |
+| --- | --- |
+| Format, phase, intent | One magic/version. Phase is editing or prepared. Intent is explicit. |
+| Binding | Managed document ID and path, expected revision UUID (absent for create). For plain source files use source identity and path instead. The owning private namespace supplies vault scope. Check it on every access. |
+| Input | Exact original Markdown bytes (absent for create), editor mode (body, source, or no editor for commands), exact submitted editor buffer when present. Empty and absent differ. |
+| Prepared result | Only in prepared phase. Operation UUID allocated once and exact final Markdown bytes including BOM, delimiters, quoting and line endings. Use this UUID as the managed target revision. |
 
-Keep the single Writer queue and existing vault and editor guards. On success
-adopt the confirmed document. In source mode reflect the patch in the buffer
-and map selection through its range only if the submitted generation is
-current. If typing continued, carry the patch forward only when the original
-date line is still intact and unambiguous. Preserve newer edits otherwise.
-Checkpoint the newer buffer against the confirmed base. Never mark it clean
-from an earlier callback. Keep all disk work off the UI thread.
+Use fixed field order, explicit presence and decimal UTF-8 byte lengths in
+a bounded ASCII header followed by raw UTF-8 slices. End with a fixed-width
+SHA-256 checksum over the header and slices to detect accidental corruption
+of a pending result even before its digest reaches the ledger. Verify on
+read. No escaping or Base64.
+Reject invalid combinations, unknown versions, oversized or overflowing
+lengths, malformed UTF-8, truncation and trailing bytes before use. Bound
+the whole record to 16 MiB including framing. Base and target each fit
+4 MiB. Check the actual buffer and total independently. An oversized
+unsaved buffer may still fit an editing checkpoint. If preparation fails,
+retain the last draft and dirty buffer and surface the error.
 
-### Backups and future sync
+Editing checkpoints contain no generated time. The submitted buffer uses
+the existing document adapter's editable text, including any restored task
+heading, in its actual mode. Never put final Markdown in the body buffer.
+Keep the unsent thought as a separate domain draft until capture. Its stable
+ID connects it to a prepared creation. Use the same prepared layout for
+commands and creation, with absent editor input. Preserve the thought until
+creation is confirmed.
 
-[ADR 0006](0006-vault-backup.md) includes the referenced previous slot,
-trash, settled registry and optionally drafts. `Backup.belongs` accepts a
-draft only when its base or rendered result hashes to the row. The prepared
-checkpoint must satisfy that check on either side of publication. Keep the
-same SBV and AXB1 layouts, exact hashes, rejection of unrelated drafts and
-existing interop fixture. Snapshotting may reconcile external bytes under
-the existing guards. It never advances YAML time.
+### Writer, retry and recovery
 
-[Sync](../SYNC_DESIGN.md) carries the exact blob, including dates. Pull,
-retry and replay never stamp. A draft still blocks transfer. Use agreed
-history, parents, immutable heads and content digests for comparison.
-Even a date-only divergence remains a byte difference. Never select a winner
-by clock, file time or arrival. Preserve both sides on conflict. Choosing an
-existing side preserves its bytes. An explicitly authored merge is a new edit.
-Keep agreed creation data, require an explicit choice on conflicting creation
-values, and leave unknown creation unknown. No sync protocol change here.
+- On the single Writer queue, resolve any existing preparation **before**
+  `checkpoint(value)`, unchanged checks, new clock reads or allocating IDs.
+  Serialize the transition from the exact expected checkpoint (or absence)
+  to prepared with a conditional durable write. A failed transition stops
+  publication. Never overwrite an unrelated draft. Use the existing private
+  draft and spare handling. Reserve the new note ID before create and
+  enumerate pending creations at startup even when no row exists yet.
+- Settle the ledger intent first on restart. Recheck owner, ID, path,
+  revision, checkpoint and actual bytes. Use this same decision in
+  `WorkingDocument.save/advance`, `Revisions.update/finished/published`,
+  create acknowledgement and `Recovery.open`. Never rerender a prepared
+  result or infer success from a matching visible body alone.
 
-## Acceptance tests for the implementation
+| Settled state with the same preparation | Action |
+| --- | --- |
+| Expected row and exact base on disk, or reserved creation with no row and free path | Reopen editor input in its recorded mode or offer the pending command for retry. On retry publish the stored target once. A restart alone never commits unsaved text. |
+| Target revision, matching row digest and exact target on disk | Already committed. Adopt the actual document, acknowledge and conditionally clear just this preparation. No publication, slot rotation or new clock read. |
+| Any other combination, including same bytes under a different revision, occupied creation path, external replacement or missing expected file | Preserve both sides and report conflict or unresolved storage failure. Never replay over unknown bytes. A damaged record remains available for rescue. |
 
-- **Common parser and policy** — fixed clock, offset equivalence, leap day,
-  impossible date, day-only and local input, absent and partial pairs,
-  unmarked ISO values, quoted comment lookalike, nested keys, duplicates,
-  BOM, CRLF and no trailing newline. Compare full bytes. Count clock calls
-  for no-op, creation, same-second edits and clock rollback.
-- **StoreContract and workflow** — exercise both creation paths, capture
-  retry with the same ID, both triage outcomes, failure after move, exact
-  unfile, occupied old path, stale Undo, card inverse with priority comment,
-  link rewrite and partial failure. Assert ID, Version, hash, previous slot,
-  index versus fresh scan and final size at the limit and one byte over.
-- **WriterContract on Android and macOS** — body, task description and
-  whole-source saves, manual date removal, typing during save, switch vault,
-  external replacement with and without draft, failed checkpoint, lost
-  confirmation and restart after each intent, file, registry and cleanup
-  step. Advance fake time between attempts. Expect one publication, a
-  recoverable draft or a real conflict, never a second stamp or lost input.
-- **ArchiveInteropTest, BackupContract and Mac window tests** — keep the old
-  ZIP byte-identical. Add a dated fixture alongside undated Markdown, trash,
-  previous slot and prepared drafts before and after publication. Round-trip
-  both restore modes with and without drafts across platforms. Reject a
-  mismatched draft. Verify import, export and recovery use no clock.
-- **Future sync comparison** — skewed and identical clocks, divergent heads,
-  date-only differences, pull twice and an explicit merge. Verify no echo
-  revision and no automatic winner.
+For an editing checkpoint without a target, open the exact buffer in its
+recorded mode against its base. A changed base enters conflict. Equality
+of an ordinary draft rendering with external bytes cannot prove publication.
+For a path-only editor compare exact source identity, path and bytes against
+base and target without assuming a ledger. Reuse the prepared target on
+retry. Keep discard and conflict-copy protections for the last private copy.
 
-Ship the policy and byte-level tests first, then integrate authoring, commands
-and Writer together behind the same contract. Do not enable stamping until
-recovery and cross-platform backup tests pass. UI for dates, bulk backfill,
-history and sync implementation are separate work.
+For example, prepare at 10:15, lose confirmation and retry at 14:30 or
+08:00. If settlement kept the old row, publish the 10:15 bytes on retry.
+If it committed the target, return that same revision. A different request
+must first settle the earlier outcome. If still unpublished, explicitly
+supersede it by conditionally saving the newer input against the intact base.
+Only the new operation gets a new time. A transient failure to remove a
+confirmed checkpoint retries cleanup alone. After cleanup a delayed callback
+can acknowledge the known target Version. A fresh request must pass the
+normal expected-Version or creation-ID checks. Never resubmit a stale command
+as a new operation.
+
+Reopen both pending and confirmed editor saves in the recorded editor mode.
+For a confirmed body save, hide any newly generated header. For source,
+show the actual saved source and map selection through the patch. If typing
+continued during the write, never replace newer input with the callback.
+Carry forward only an unambiguous untouched generated span, preserve any
+manual edit and checkpoint the newer buffer against the confirmed document
+before retiring its predecessor. If reconciliation is ambiguous retain both
+versions for resolution. Keep the Writer generation and vault guards on
+Android and macOS. No UI thread performs storage work.
+
+## AXB1, import and the first release
+
+Keep the [ADR 0006](0006-vault-backup.md) AXB1 envelope, manifest, limits,
+checksums, referenced previous slot, trash and optional private drafts.
+Change the draft payload and its membership check together. This proposal
+replaces the pre-release document draft rules in ADR 0006 §§2 and 5 and
+the corresponding [audit entry](../PRERELEASE_AUDIT.md) when implemented.
+
+- `VaultSnapshot` checkpoints the editor, settles the ledger and checks
+  stability across both passes. Pending commands and rowless creations
+  must be resolved or explicitly cancelled before snapshotting. Name the
+  blocker and retain the input. Never silently omit a pending operation or
+  invent a registered row. Excluding drafts grants no authority to adopt
+  external bytes under a live draft.
+- For an included document draft, `Backup.belongs` validates the codec,
+  archive scope, note ID and path. Require either **expected revision and
+  hash of exact base** or, only for prepared, **target revision and hash
+  of exact final bytes** against the settled row. Keep the existing visible
+  folder exception for external disk divergence with a bound draft. Restore
+  that divergence as a conflict. Reject foreign, stale or malformed drafts,
+  including identical text belonging to another ID. Never use a fresh render,
+  the clock or a date-stripped comparison. A syntactically valid archive
+  alone never authorizes replay.
+- Restore ORIGINAL and FORK without stamping. The fork gets a new vault
+  namespace. Note IDs, paths, revisions, Markdown and draft payloads remain
+  intact. Revalidate under that owner before opening. With drafts excluded
+  restore only the registered state. Verify before writing, as today.
+- No released internal document draft format exists. Replace the old
+  codecs together across KMP, both apps, recovery, transfer, fixtures and
+  archive readers. Regenerate the shared ZIP fixture with the current codec
+  and require both writers to reproduce it exactly. Do not retain parallel
+  decoders or require the intermediate fixture to pass. Unsupported data
+  must fail closed and remain untouched. Never treat it as an empty vault,
+  a disposable cache or permission to delete a draft.
+- Before replacing a development build with real data, use the producing
+  build to settle pending saves, save or export unsent text and conflict
+  copies, and verify an independent readable Markdown copy and a restore
+  with the target build. Preserve the original vault, private drafts and
+  archives until verified. A backup containing an obsolete private payload
+  alone is insufficient. Block an unsafe transition and offer recovery
+  with the producing build. This is a rollout check, not a runtime migration.
+- Keep Obsidian Markdown, aliases, existing priority spellings, unknown
+  YAML, attachments and external names independent of private formats.
+  Preserve the active Mac `LocalVault.privateDraft` import path. Validate
+  the source document and private checkpoint before rebinding to the new
+  row. For a path-only source use its actual source identity and exact base
+  instead of inventing a registry revision. Import a verified unsaved buffer
+  as an editing checkpoint in the same mode, resolve published results first
+  and refuse mismatches without touching the source. Never execute a source
+  vault's pending write in a destination vault.
+
+## Future sync
+
+[Sync](../SYNC_DESIGN.md) carries exact committed blobs, including dates.
+Keep private drafts and prepared records local. Block transfer while an
+edit or unresolved save is pending. Pull, retry and replay preserve bytes.
+Use agreed history, parents, immutable heads and digests for comparison.
+Even a date-only divergence remains a byte difference. Never select by clock,
+mtime or arrival. Keep both sides on conflict. Choosing an existing side
+preserves its dates. An explicitly authored merge is a new edit. Keep
+agreed creation data, resolve conflicting creation values explicitly and
+leave unknown creation unknown.
+
+## Acceptance checks before enabling writes
+
+| Suite | Cases and assertions |
+| --- | --- |
+| Common policy and YAML | Fixed and reversing clocks, same-second edits, days, offsets, invalid dates, lists, empty keys, mixed case, BOM, CRLF, missing final newline and malformed headers. Compare whole files. Undated import stays identical until an edit adds only updated. Verify manual date deletion and protected Obsidian values. |
+| StoreContract and workflow | Both creation paths, capture retry, triage with and without move, move-only failure, exact unfile, occupied old path, stale Undo and priority comment restoration. Test insertion and replacement. Manual link edit advances updated. Technical relink, partial plan and inverse preserve both dates. Compare ID, Version, slot, digest and fresh scan. |
+| WriterContract on both apps | Body, task description and source with a first header, concurrent typing, vault switch, external replacement and checkpoint refusal. Interrupt after preparation, slot, intent, file write, registry commit and cleanup. Retry in-process and after restart with an advancing, reversing or throwing clock. Assert exact prepared bytes, original mode, one target revision, no second rotation and no lost buffer. Repeat for create and command saves. |
+| Recovery and codec | Empty versus absent, emoji byte lengths, malformed framing, unknown versions, spare draft, lost acknowledgement, same content under another revision, missing file and cancellation. Check 4 MiB note and 16 MiB record boundaries and one byte over. Failure must preserve recoverable data. |
+| ArchiveInteropTest, BackupContract and Mac window tests | Round-trip both directions, ORIGINAL and FORK, drafts included and excluded. Cover editing, prepared before and after commit, external conflict, trash, previous slot, pending creation and unsent thought. Reject swapped IDs, wrong hashes, truncated records and stale revisions. Verify private source import and untouched Obsidian fixtures. |
+| Future sync comparison | Skewed clocks, date-only divergence, repeated pull, competing heads and explicit merge. No echo revision or automatic winner. |
+
+Start with the pure policy and record codec. Integrate the guarded write,
+recovery, both Writers and archive validation together before enabling any
+automatic dates. Date UI, general sorting, bulk migration and sync transport
+are outside this proposal.
