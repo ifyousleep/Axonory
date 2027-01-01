@@ -3,6 +3,10 @@ import VaultCore
 
 /// A project that has been kept in Obsidian: its cards lead to each other and back, and no file is changed.
 @MainActor func linksScenario() throws {
+    let launch = editor.navigator.launchBrowser
+    defer { editor.navigator.launchBrowser = launch }
+    var sent = [URL]()
+    editor.navigator.launchBrowser = { url, _ in sent.append(url) }
     let folder = home.appendingPathComponent("obsidian")
     // Give this native fixture a heading well inside its long card, not against either scroll boundary.
     var files = ObsidianProject.shared.files
@@ -160,8 +164,13 @@ import VaultCore
     rest(editor)
     precondition(editor.session.place == plan && editor.writer.doc == nil && editor.writer.message.isEmpty)
 
+    precondition(sent.isEmpty)
+    follow("сайт")
+    precondition(sent.map { $0.absoluteString.removingPercentEncoding } == ["https://example.invalid/кедр"])
+    precondition(editor.session.place == plan && editor.session.depth == 0 && editor.writer.message.isEmpty)
+
     // What is not clear stays closed and says why.
-    for (name, state) in [("Удалённая", LinkState.missing), ("README", .ambiguous), ("сайт", .external)] {
+    for (name, state) in [("Удалённая", LinkState.missing), ("README", .ambiguous)] {
         follow(name)
         let way = editor.session.details!.way(link: link(name))
         precondition(way.state == state && way.sign != nil && editor.session.place == plan && !editor.writer.message.isEmpty)

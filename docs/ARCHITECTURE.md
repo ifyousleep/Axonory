@@ -37,7 +37,9 @@ All Kotlin sources follow the standard directory structure `src/<sourceSet>/kotl
 
 ### Links and views
 
-`LinkIndex` and `ViewRows` are worked out from one immutable `KnowledgeIndex` on request and stored nowhere. `Workspace.plan(version, path)` shows which links a rename would change, and `Workspace.execute(plan)` writes exactly these or refuses. Its result has the plan that takes everything back. The windows use `LinkIndex` to follow the links of a task card or a page (`WindowIntent.Follow`, `LinkWays`). They do not plan renames yet: the rename in the forms moves only the note itself.
+`LinkIndex` and `ViewRows` are worked out from one immutable `KnowledgeIndex` on request and stored nowhere. `Workspace.plan(version, path)` shows which links a rename would change, and `Workspace.execute(plan)` writes exactly these or refuses. Its result has the plan that takes everything back. The windows use `LinkIndex` to follow the links of a task card or a page (`WindowIntent.Follow`, `LinkWays`). For external Markdown links, `MarkdownLink.webUrl` in `:core:application` identifies absolute HTTP(S) targets. The shared reader carries the destination separately from the visible label in page runs and Live Preview marks. Only a native click handler can send it to the browser. Android uses a browsable `ACTION_VIEW` intent with a browser selector. macOS uses `NSWorkspace` with the default browser. Neither path queues a writer command, replaces the editor buffer or pushes a place onto the navigation stack.
+
+The windows do not plan renames yet: the rename in the forms moves only the note itself.
 
 ### `WorkingVault` Internals
 

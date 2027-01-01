@@ -21,6 +21,16 @@ import kotlin.test.assertTrue
 class MarkdownMarksTest {
     private fun marks(text: String) = markdownMarks(text).map { it.kind to text.substring(it.start, it.end) }
 
+    @Test fun liveLinksKeepOnlyTheirOwnDestinations() {
+        val url = "https://github.com/org/docs?q=test%20value#one"
+        val text = "Private 🌲 [Guide](<$url> \"Title\") [Guide](http://example.org) " +
+            "[bad](javascript:alert(1)) [local](../file.md) [[Note]] `[code](https://a.b)`"
+        val links = markdownMarks(text).filter { it.web != null }
+        assertEquals(listOf(url, "http://example.org"), links.map { it.web?.webUrl })
+        assertEquals(listOf("Guide", "Guide"), links.map { text.substring(it.labelStart, it.labelEnd) })
+        assertEquals(links.map { it.web }, markdown(text).flatMap { it.runs }.filter { it.text == "Guide" }.map { it.link })
+    }
+
     @Test fun blocksShowTheirSigns() {
         assertEquals(listOf(HEADING to "## Кедр ##", SIGN to "## ", SIGN to " ##"), marks("## Кедр ##"))
         assertEquals(listOf(2, 0, 0), markdownMarks("## Кедр ##").map { it.level })

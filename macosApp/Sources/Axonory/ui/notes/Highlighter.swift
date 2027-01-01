@@ -80,6 +80,7 @@ struct Markup: Sendable {
     /// A whole file keeps plain Markdown without bars, grounds or dimmed completed lines.
     var source = false
     var signs = [Sign]()
+    var links = [(label: Range<Int>, whole: ClosedRange<Int>, address: String)]()
     /// The ends of the lines of tasks that are done, by the ends of their brackets.
     var tails = [Int: Int]()
 
@@ -117,6 +118,9 @@ enum Highlighter {
                 kind: mark.kind, start: Int(mark.start), end: Int(mark.end), level: Int(mark.level), done: mark.done,
                 owner: mark.hides && !source ? Int(mark.from)...Int(mark.to) : nil)
             found.signs.append(sign)
+            if !source, let address = mark.web?.webUrl {
+                found.links.append((Int(mark.labelStart)..<Int(mark.labelEnd), sign.start...sign.end, address))
+            }
             guard !source, sign.kind == .check, sign.done else { continue }
             let line = letters.range(of: "\n", range: NSRange(location: sign.end, length: letters.length - sign.end)).location
             found.tails[sign.end] = line == NSNotFound ? letters.length : line
@@ -292,6 +296,15 @@ final class Painter: NSObject, @preconcurrency NSTextStorageDelegate {
     private var reading = false
 
     var plain: [NSAttributedString.Key: Any] { paint.plain }
+
+    func web(at index: Int) -> String? {
+        guard edited == nil, !source else { return nil }
+        return known.links.first { link in
+            guard link.label.contains(index) else { return false }
+            guard let touched else { return true }
+            return !link.whole.overlaps(touched.location...touched.upperBound)
+        }?.address
+    }
 
     /// The place of the keyboard in the text. Without it all signs are out of the way, unless searching.
     static func touched(_ view: NSTextView) -> NSRange? {

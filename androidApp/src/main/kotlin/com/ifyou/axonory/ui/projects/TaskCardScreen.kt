@@ -41,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
@@ -121,13 +122,14 @@ internal fun TaskCardScreen(editor: Editor, key: ScreenKey.TaskCard, beside: Boo
     val known = remember(noteId) { arrayOfNulls<ProjectTask>(1) }
     if (task != null) known[0] = task
     val last = remember(noteId) { LastEdit() }
-    val actions = remember(editor) {
+    val context = LocalContext.current
+    val actions = remember(context, editor) {
         TaskActions(
             editor.projects::set,
             editor.projects::set,
             editor.projects::assign,
             editor.navigator::edit,
-            editor.navigator::follow,
+            { editor.navigator.follow(context, it) },
             editor.navigator::landed,
         )
     }
@@ -152,7 +154,7 @@ private fun EditedTask(editor: Editor, noteId: String, task: ProjectTask?, title
     val navigator = editor.navigator
     val pending = editor.projects.pending[noteId]
     val enabled = !LocalVisualBusy.current
-    val noteActions = remember(editor) {
+    val noteActions = remember(editor, actions) {
         NoteActions(
             back = navigator::back,
             move = editor.forms::move,
@@ -160,6 +162,7 @@ private fun EditedTask(editor: Editor, noteId: String, task: ProjectTask?, title
             delete = { editor.trash.send(TrashIntent.Ask(it)) },
             discard = navigator::discard,
             tell = editor::showMessage,
+            follow = actions.follow,
         )
     }
     // The page stays where it is, only its text turns from the editor to reading.

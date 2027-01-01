@@ -17,6 +17,7 @@ import com.ifyou.axonory.notes.bodyStart
 import com.ifyou.axonory.presentation.MarkdownMark
 import com.ifyou.axonory.presentation.MarkdownMarkKind
 import com.ifyou.axonory.presentation.markdownMarks
+import com.ifyou.axonory.views.MarkdownLink
 import com.ifyou.axonory.window.PAGE_LIMIT
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -97,7 +98,7 @@ private data class Aside(val style: SpanStyle, val end: Int, val from: Int, val 
 private data class Piece(val style: SpanStyle?, val start: Int, val end: Int, val aside: Aside? = null)
 
 /** What was found for a text, wherever the cursor is. Pieces stand in the order of their starts, the outer ones first. */
-private class Reading(val text: String, val pieces: List<Piece>, val grounds: List<LivePart>) {
+private class Reading(val text: String, val pieces: List<Piece>, val grounds: List<LivePart>, val links: List<MarkdownMark> = emptyList()) {
     private var last: Pair<List<Int>, MarkdownLooks>? = null
 
     /** The same looks as before unless other signs come back. */
@@ -173,6 +174,13 @@ internal class MarkdownHighlighter(
         return next.looks(places)
     }
 
+    fun webAt(raw: String, offset: Int, selection: TextRange?): MarkdownLink? {
+        val reading = known?.takeIf { it.text == raw } ?: return null
+        return reading.links.firstOrNull {
+            offset in it.labelStart until it.labelEnd && (selection == null || selection.max < it.start || selection.min > it.end)
+        }?.web
+    }
+
     suspend fun follow(raw: String) {
         if (raw.length <= QUICK || known?.text == raw) return
         val next = withContext(reader) { read(raw) }
@@ -199,6 +207,7 @@ internal class MarkdownHighlighter(
     private fun pieces(raw: String): Reading {
         val pieces = mutableListOf<Piece>()
         val grounds = mutableListOf<LivePart>()
+        val links = mutableListOf<MarkdownMark>()
         val body = if (source) bodyStart(raw) else 0
         if (body > 1) pieces += Piece(header, 0, body)
         var code = 0
@@ -213,10 +222,11 @@ internal class MarkdownHighlighter(
             val aside = if (mark.hides && !source) aside(mark, fence) else null
             if (look != null || aside != null) pieces += Piece(look, mark.start, mark.end, aside)
             if (source) continue
+            if (mark.web != null) links += mark
             ground(mark, fence)?.let { grounds += it }
             if (mark.kind == MarkdownMarkKind.CHECK && mark.done) quiet(raw, mark.end)?.let { pieces += it }
         }
-        return Reading(raw, pieces, grounds)
+        return Reading(raw, pieces, grounds, links)
     }
 
     private fun ground(mark: MarkdownMark, fence: Boolean) = when {

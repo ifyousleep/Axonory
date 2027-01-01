@@ -70,7 +70,7 @@ class MarkdownTest {
                 MarkdownRun(" and "),
                 MarkdownRun("Plan", link = wiki("Plan")),
                 MarkdownRun(", "),
-                MarkdownRun("site", strong = true, link = MarkdownLink(null, null)),
+                MarkdownRun("site", strong = true, link = MarkdownLink(null, null, "https://a.b")),
             ),
             runs("[[Лес/Пробы|Пробы]] and [[Plan]], [**site**](https://a.b)"),
         )
@@ -162,7 +162,7 @@ class MarkdownTest {
             runs("[a](foo[b](bar \"Title\")"),
         )
         assertEquals(
-            listOf(MarkdownRun("Docs", link = MarkdownLink(null, null))),
+            listOf(MarkdownRun("Docs", link = MarkdownLink(null, null, "https://en.wikipedia.org/wiki/Rust_(lang)"))),
             runs("[Docs](https://en.wikipedia.org/wiki/Rust_(lang) \"Title\")"),
         )
         assertEquals(

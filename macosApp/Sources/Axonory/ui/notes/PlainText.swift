@@ -39,6 +39,7 @@ struct PlainText: NSViewRepresentable {
     var accepts: () -> Bool = { true }
     /// Asked before an undo, which does not ask as a key does.
     var reverts: () -> Bool = { true }
+    var browse: ((String) -> Void)?
     let escape: () -> Void
 
     /// Lines of a note stay readable in a wide window. A click next to them still reaches the text.
@@ -85,7 +86,35 @@ struct PlainText: NSViewRepresentable {
             return gone
         }
 
+        private var pressedLink: String?
+
+        private func web(_ event: NSEvent) -> String? {
+            guard isEditable, !hasMarkedText(), let coordinator = delegate as? Coordinator, coordinator.parent.accepts(),
+                let layoutManager, let textContainer, layoutManager.numberOfGlyphs > 0
+            else { return nil }
+            let point = convert(event.locationInWindow, from: nil)
+            let place = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
+            let glyph = layoutManager.glyphIndex(for: place, in: textContainer)
+            guard glyph < layoutManager.numberOfGlyphs,
+                layoutManager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: textContainer).contains(place)
+            else { return nil }
+            return coordinator.painter.web(at: layoutManager.characterIndexForGlyph(at: glyph))
+        }
+
+        override func mouseDragged(with event: NSEvent) {
+            pressedLink = nil
+            super.mouseDragged(with: event)
+        }
+
+        override func mouseUp(with event: NSEvent) {
+            guard let address = pressedLink else { return super.mouseUp(with: event) }
+            pressedLink = nil
+            if web(event) == address { (delegate as? Coordinator)?.parent.browse?(address) }
+        }
+
         override func mouseDown(with event: NSEvent) {
+            pressedLink = web(event)
+            if pressedLink != nil { return }
             if isEditable, let ticked, let check = check(at: convert(event.locationInWindow, from: nil)) { return ticked(check) }
             super.mouseDown(with: event)
         }

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Android and macOS now open HTTP and HTTPS Markdown links in the system browser when you tap or click their labels in notes and task descriptions. In Live Preview, links stay editable when the cursor is inside them.
+
 - The retained search-index heap on the JVM dropped from 273 MB to 36 MB for 10,000 synthetic notes of 300 words. Permanent removal normally rewrites just the affected part of the derived SBS3 index; unsuccessful writes remain due for retry. This is not a guarantee of immediate erasure of every copy of a note. The index is rebuilt on first use after the update.
 
 - Android: when the system ended the app during a write, a file with words of a note could stay in the private storage of the app, even after the note was deleted or the vault disconnected. The app attempts to remove stale regular stage files under the vault owner on the next open or disconnect. A previously disconnected folder is revisited only when it is connected again. Drafts stay.

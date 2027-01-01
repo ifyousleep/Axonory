@@ -1,6 +1,7 @@
 package com.ifyou.axonory.presentation
 
 import com.ifyou.axonory.notes.textLinks
+import com.ifyou.axonory.views.MarkdownLink
 
 /** What a part of the source is. */
 enum class MarkdownMarkKind {
@@ -44,6 +45,14 @@ data class MarkdownMark(val kind: MarkdownMarkKind, val start: Int, val end: Int
         this.from = from
         this.to = to
     }
+
+    /** Only the visible label of a collapsed link responds to a click. */
+    var web: MarkdownLink? = null
+        internal set
+    var labelStart: Int = NOWHERE
+        internal set
+    var labelEnd: Int = NOWHERE
+        internal set
 
     private companion object {
         const val NOWHERE = -1

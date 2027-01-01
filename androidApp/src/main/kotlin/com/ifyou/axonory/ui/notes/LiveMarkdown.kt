@@ -28,6 +28,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
+import com.ifyou.axonory.views.MarkdownLink
 import com.ifyou.axonory.designsystem.Space
 
 /** The colours of a page, for what the editor draws. */
@@ -54,12 +55,16 @@ internal fun Modifier.live(
     parts: () -> List<LivePart>,
     size: TextUnit,
     enabled: Boolean,
+    webAt: (Int) -> MarkdownLink?,
+    follow: (MarkdownLink) -> Unit,
     tick: (Int) -> Unit,
 ): Modifier {
     val colors = with(MaterialTheme.colorScheme) { LiveColors(onSurfaceVariant, outline, outlineVariant, surfaceContainerHigh) }
     val check = painterResource(R.drawable.check)
     val currentLayout by rememberUpdatedState(layout)
     val currentParts by rememberUpdatedState(parts)
+    val currentWeb by rememberUpdatedState(webAt)
+    val currentFollow by rememberUpdatedState(follow)
     val currentTick by rememberUpdatedState(tick)
     val active by rememberUpdatedState(enabled)
     return drawBehind {
@@ -73,22 +78,36 @@ internal fun Modifier.live(
             val part = currentParts().find {
                 val isCheck = it.kind == LiveKind.OPEN || it.kind == LiveKind.DONE
                 isCheck && it.end <= text.layoutInput.text.length && text.around(it, REACH.toPx()).contains(down.position)
-            } ?: return@awaitEachGesture
-            if (awaitCheckTap(down, text.around(part, REACH.toPx()))) currentTick(part.start)
+            }
+            if (part != null) {
+                if (awaitLiveTap(down, text.around(part, REACH.toPx()))) currentTick(part.start)
+            } else {
+                val at = text.letterAt(down.position) ?: return@awaitEachGesture
+                val link = currentWeb(at) ?: return@awaitEachGesture
+                val box = text.getBoundingBox(at).inflate(viewConfiguration.touchSlop)
+                if (!awaitLiveTap(down, box)) return@awaitEachGesture
+                if (active && currentWeb(at) == link && currentLayout() === text) currentFollow(link)
+            }
         }
     }
+}
+
+/** getOffsetForPosition rounds to the nearest caret, even far beyond a line. */
+private fun TextLayoutResult.letterAt(point: Offset): Int? {
+    val caret = getOffsetForPosition(point)
+    return (caret - 1..caret).firstOrNull { it in layoutInput.text.indices && getBoundingBox(it).contains(point) }
 }
 
 /**
  * Waits for release without consuming down, so parent scrolling can take over on a drag.
  * Returns true only for a short tap that ends inside [box].
  */
-private suspend fun AwaitPointerEventScope.awaitCheckTap(down: PointerInputChange, box: Rect): Boolean {
+private suspend fun AwaitPointerEventScope.awaitLiveTap(down: PointerInputChange, box: Rect): Boolean {
     val slop = viewConfiguration.touchSlop
     while (true) {
         val event = awaitPointerEvent(PointerEventPass.Main)
         val change = event.changes.firstOrNull { it.id == down.id } ?: return false
-        if (change.isConsumed) return false
+        if (change.isConsumed || change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis) return false
         val inside = box.contains(change.position) && (change.position - down.position).getDistance() <= slop
         if (!change.pressed) {
             if (inside) change.consume()

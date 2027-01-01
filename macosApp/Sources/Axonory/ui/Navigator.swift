@@ -33,8 +33,30 @@ final class Navigator {
         go(up.map { .shelf(project, folder: Exact($0.path), top: Exact($0.top)) } ?? .notes(project), .folder(folder), focus: .list)
     }
 
+    /// Ask for the browser independently of any app registered for this particular site.
+    var launchBrowser: (URL, @escaping @MainActor @Sendable () -> Void) -> Void = { url, failed in
+        let workspace = NSWorkspace.shared
+        guard let generic = URL(string: "\(url.scheme!)://example.invalid"),
+            let browser = workspace.urlForApplication(toOpen: generic)
+        else { return failed() }
+        workspace.open([url], withApplicationAt: browser, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+            if error != nil { Task { @MainActor in failed() } }
+        }
+    }
+
+    func browseWeb(_ address: String) {
+        let failed: @MainActor @Sendable () -> Void = { [weak self] in
+            self?.writer.message = LinkWay(state: .web, note: nil, paths: []).obstacle(name: "")
+        }
+        guard let url = URL(string: address), url.scheme == "https" || url.scheme == "http", url.host?.isEmpty == false else {
+            return failed()
+        }
+        launchBrowser(url, failed)
+    }
+
     /// Where a link in the text of the open card or page leads.
     func follow(_ link: MarkdownLink) {
+        if let address = link.webUrl { return browseWeb(address) }
         let place = session.place
         writer.command(
             "follow", link.description(), fits: { [session] in session.place == place },

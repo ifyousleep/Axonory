@@ -116,7 +116,7 @@ struct NoteView: View {
             editable: editor.writer.open,
             page: place(session, path, doc.source ? size - 2 : size, source: doc.source), session: session, kept: editor.notes.kept,
             accepts: { editor.writer.open && !editor.writer.leaving && session == editor.notes.opened },
-            reverts: { !editor.writer.leaving }
+            reverts: { !editor.writer.leaving }, browse: editor.navigator.browseWeb
         ) {
             editor.navigator.focus(.list)
         }

@@ -35,6 +35,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.LocalEditorFontSize
+import com.ifyou.axonory.views.MarkdownLink
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.aboveBar
 import com.ifyou.axonory.designsystem.attention
@@ -53,6 +54,7 @@ internal fun NoteTextArea(
     modifier: Modifier,
     bottomInset: Boolean,
     find: FindState = FindState(),
+    follow: (MarkdownLink) -> Unit,
 ) {
     val session = note.session
     val textFieldState = note.text
@@ -175,6 +177,11 @@ internal fun NoteTextArea(
                                 { transformation.looks(textFieldState.text.toString(), textFieldState.selection).parts },
                                 fontSize,
                                 enabled = writable && !source,
+                                webAt = { offset ->
+                                    val selection = textFieldState.selection.takeIf { focused.value }
+                                    if (current() && !find.open) highlighter.webAt(textFieldState.text.toString(), offset, selection) else null
+                                },
+                                follow = follow,
                             ) { place -> notes.edit(session, ticked(notes.draft, place)) },
                         ) {
                             if (textFieldState.text.isEmpty()) {

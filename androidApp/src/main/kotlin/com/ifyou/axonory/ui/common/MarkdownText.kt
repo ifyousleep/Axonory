@@ -289,6 +289,7 @@ private val signs = mapOf(
     LinkState.MISSING to R.drawable.warning,
     LinkState.AMBIGUOUS to R.drawable.layers,
     LinkState.ATTACHMENT to R.drawable.file,
+    LinkState.WEB to R.drawable.outside,
     LinkState.EXTERNAL to R.drawable.outside,
 ).entries.associate { (state, icon) ->
     state.name to InlineTextContent(Placeholder(1.15.em, 1.em, PlaceholderVerticalAlign.TextCenter)) {

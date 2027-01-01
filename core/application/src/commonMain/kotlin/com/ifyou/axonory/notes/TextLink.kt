@@ -27,6 +27,7 @@ class TextLink(
     /** What the reader sees of the link. */
     val name: IntRange,
     val whole: IntRange,
+    val externalTarget: String? = null,
 )
 
 /** Every link of the text, in the order of the targets. Code, comments and escaped brackets are only text.
@@ -119,6 +120,7 @@ private fun markdownSpan(source: String, start: Int, middle: Int, literal: Liter
         first until first + target.length,
         name.takeUnless { it.isEmpty() } ?: (first until end),
         (if (embed) open - 1 else open)..last,
+        said.takeIf { foreign && !embed },
     )
 }
 

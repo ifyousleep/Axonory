@@ -5,6 +5,7 @@ import VaultCore
 @MainActor func markupScenario() throws {
     var text = ""
     var marks: Mark?
+    var sent = [String]()
     var size = 15.0
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 400), styleMask: [], backing: .buffered, defer: true)
     defer { window.orderOut(nil) }
@@ -12,8 +13,8 @@ import VaultCore
     @MainActor func shown(_ source: Bool) -> PlainText {
         PlainText(
             text: Binding(get: { text }, set: { text = $0 }), label: "Текст",
-            page: Page(size: size, source: source, mark: marks) { marks = $0 }
-        ) {}
+            page: Page(size: size, source: source, mark: marks) { marks = $0 }, browse: { sent.append($0) }, escape: {}
+        )
     }
     @MainActor func open(_ value: String, source: Bool = false) -> NSTextView {
         (text, marks) = (value, nil)
@@ -337,6 +338,23 @@ import VaultCore
     agree(view, "long, elsewhere")
     put("кедр", view)
     precondition(live("**кедр", view) == nil)
+    // A real press and release on a collapsed label leaves the unsaved buffer and selection alone.
+    let url = "https://github.com/example/docs?q=1#test"
+    view = open("private words\n\n[Guide](\(url)) and [bad](file:///tmp/x)")
+    view.insertText("new ", replacementRange: NSRange(location: 0, length: 0))
+    put("private", view)
+    RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+    let draft = view.string
+    let webSelection = view.selectedRange()
+    let point = middle("Guide", view)
+    let up = NSEvent.mouseEvent(
+        with: .leftMouseUp, location: view.convert(point, to: nil), modifierFlags: [], timestamp: 0,
+        windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 0)!
+    click(point, view)
+    precondition(sent.isEmpty)
+    view.mouseUp(with: up)
+    precondition(sent == [url] && view.string == draft && view.selectedRange() == webSelection)
+
     // Longer than any page: plain.
     view = open(String(repeating: part, count: 300_000 / part.utf16.count + 1))
     precondition(!bold("кедр", view) && font("Шаг", view).pointSize == 20)

@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -102,7 +103,8 @@ import kotlinx.coroutines.launch
 internal fun NoteScreen(editor: Editor, key: ScreenKey.NoteEditor, beside: Boolean) {
     val working = editor.session.own != null
     val inFolder = editor.session.place?.route is Route.Folder
-    val actions = remember(editor, working, inFolder) {
+    val context = LocalContext.current
+    val actions = remember(context, editor, working, inFolder) {
         NoteActions(
             back = editor.navigator::back,
             openCard = editor.navigator::openCard,
@@ -112,7 +114,7 @@ internal fun NoteScreen(editor: Editor, key: ScreenKey.NoteEditor, beside: Boole
             delete = { editor.trash.send(TrashIntent.Ask(it)) },
             discard = editor.navigator::discard,
             tell = editor::showMessage,
-            follow = editor.navigator::follow,
+            follow = { editor.navigator.follow(context, it) },
             landed = editor.navigator::landed,
         )
     }
@@ -456,7 +458,10 @@ internal fun NoteEditor(
             if (page != null) {
                 OpenPage(notes, note, page, links, list, find, actions.landed, Modifier.weight(1f))
             } else {
-                NoteTextArea(notes, note, writable, Modifier.weight(1f), bottomInset = compact || trouble != null || !writable, find = find)
+                NoteTextArea(
+                    notes, note, writable, Modifier.weight(1f), bottomInset = compact || trouble != null || !writable,
+                    find = find, follow = actions.follow,
+                )
                 if (!compact && trouble == null && writable) {
                     MarkdownToolbar(
                         onAction = { action ->

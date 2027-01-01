@@ -24,7 +24,7 @@ class LinkWaysTest {
 
     /** What becomes of the only link of the text. */
     private fun way(text: String) = textLinks(text).single().let {
-        paths.ways(notes, text, "Лес/План.md").way(MarkdownLink(it.link, it.heading))
+        paths.ways(notes, text, "Лес/План.md").way(MarkdownLink(it.link, it.heading, it.externalTarget))
     }
 
     @Test fun everyLinkHasItsWay() {
@@ -36,7 +36,10 @@ class LinkWaysTest {
             "[я](../../Сад.md)" to LinkState.MISSING,
             "[[Лук]]" to LinkState.AMBIGUOUS,
             "[[#Сосны]]" to LinkState.SECTION,
-            "[я](https://a.b)" to LinkState.EXTERNAL,
+            "[я](https://a.b)" to LinkState.WEB,
+            "[я](//a.b)" to LinkState.EXTERNAL,
+            "[я](file:///tmp/x)" to LinkState.EXTERNAL,
+            "[я](%2e%2e/%2e%2e/Сад.md)" to LinkState.MISSING,
         )) {
             assertEquals(state, way(text).state, text)
         }
@@ -45,10 +48,26 @@ class LinkWaysTest {
         assertEquals(listOf("Дом/Лук.md", "Лес/Лук.md"), way("[[Лук]]").paths)
     }
 
+    @Test fun onlyAbsoluteWebAddressesLeaveTheApp() {
+        val rest = "github.com/owner/repo?q=a%20b#часть"
+        assertEquals("https://$rest", webAddress("HtTpS://$rest"))
+        for (url in listOf("http://localhost:8080/a", "https://[::1]:443/", "https://example.org.")) {
+            assertEquals(url, webAddress(url))
+        }
+        for (url in listOf(
+            "https:", "https:///x", "http://?q", "https://#x", "https://a b", "https://a\\b", "https://a/%xx",
+            "https://a:0", "https://a:65536", "https://a:bad", "https://a:", "https://a@b", "https://%61", "https://a..b",
+            "https://a/\u0000", "https://[bad]", "https://[::1", "https://-a", "https://a-", "https://a_b",
+            "//host", "../x", "https%3A//host", "file:///x", "content://x", "intent://x", "javascript:alert(1)", "data:text/plain,x",
+        )) assertEquals(null, webAddress(url), url)
+        assertEquals(LinkState.EXTERNAL, way("![image](https://host/path)").state)
+        assertEquals(LinkState.MISSING, way("[[https://host/path]]").state)
+    }
+
     @Test fun filesAloneAreEnough() {
         val all = listOf("Лес/План.md", "Лес/Сад.md", "Лес/Лук.md", "Дом/Лук.md")
         fun plain(text: String) = textLinks(text).single().let {
-            plainWays(text, "Лес/План.md") { all }.way(MarkdownLink(it.link, it.heading))
+            plainWays(text, "Лес/План.md") { all }.way(MarkdownLink(it.link, it.heading, it.externalTarget))
         }
         val garden = plain("[[Сад#Сосны|сад]]")
         assertEquals(LinkState.NOTE to listOf("Лес/Сад.md"), garden.state to garden.paths)

@@ -1268,10 +1268,54 @@ class ScreenTest {
         assertEquals("Plant *cedar*", editor.notes.draft.text)
     }
 
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun tappingALiveLinkKeepsTheDraftAndCaret() {
+        val sent = mutableListOf<String?>()
+        editor.navigator.launchBrowser = { _, intent -> sent += intent.dataString }
+        val url = "https://github.com/example/docs?q=1#test"
+        val text = "Private words\n\n[Guide]($url) and [bad](intent://x)"
+        edit(text)
+        rule.runOnIdle {
+            editor.notes.textState.edit {
+                replace(0, 1, "p")
+                selection = TextRange(3)
+            }
+        }
+        rule.waitForIdle()
+        assertTrue(sent.isEmpty())
+        touch(text.indexOf("Guide") + 2)
+        assertEquals(url, sent.single())
+        assertEquals(TextRange(3), editor.notes.textState.selection)
+        assertEquals(text.replaceFirst("P", "p"), editor.notes.textState.text.toString())
+        touch(text.indexOf("bad") + 1)
+        assertEquals(1, sent.size)
+    }
+
+    @Test fun browserReceivesOnlyTheTappedDestination() {
+        val sent = mutableListOf<android.content.Intent>()
+        editor.navigator.launchBrowser = { _, intent -> sent += intent }
+        openPlan()
+        val place = editor.session.place
+        assertTrue(sent.isEmpty())
+        follow("сайт")
+        val intent = sent.single()
+        assertTrue(intent.hasCategory(android.content.Intent.CATEGORY_BROWSABLE))
+        assertEquals("https://", intent.selector?.dataString)
+        assertEquals(android.content.Intent.ACTION_VIEW, intent.action)
+        assertEquals("https://example.invalid/кедр", android.net.Uri.decode(intent.dataString))
+        assertTrue(intent.extras == null && intent.clipData == null && intent.flags == 0)
+        assertEquals(place, editor.session.place)
+        editor.navigator.launchBrowser = { _, _ -> throw android.content.ActivityNotFoundException() }
+        follow("сайт")
+        assertEquals(place, editor.session.place)
+        assertTrue(editor.message.contains("browser"))
+    }
+
     @Test fun unclearLinksAreMarkedAndExplained() {
         scale = 2f
         openPlan()
-        for (sign in listOf("Удалённая (not found)", "README (several files)", "схема.png (attachment)", "сайт (outside the vault)")) {
+        for (sign in listOf("Удалённая (not found)", "README (several files)", "схема.png (attachment)", "сайт (web link)")) {
             rule.onNodeWithText(sign, substring = true).assertExists()
         }
         val place = editor.session.place
