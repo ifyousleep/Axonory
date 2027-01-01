@@ -4,7 +4,11 @@ Markdown and YAML remain authoritative. Opening, editing and saving a vault requ
 
 The [comparison model](../core/application/src/commonMain/kotlin/com/ifyou/axonory/sync/Reconciliation.kt) and [binary transport port](../core/application/src/commonMain/kotlin/com/ifyou/axonory/sync/SyncTransport.kt) live in commonMain. The stage 0 [SyncProvider simulations](../core/application/src/commonTest/kotlin/com/ifyou/axonory/sync/SyncProvider.kt) share the binding and checkpoint types but still model decoded revisions in tests only. The experimental [Drive adapter](../core/drive) has no application wiring, real HTTP engine, credentials, encryption, merge or background work.
 
-**Release gates.** Do not connect a live vault until #14 (one write owner) and #15 stage 2 (consistent live backup and recovery). Follow [ADR 0006](adr/0006-vault-backup.md). SBV3 and AXB1 stay unchanged. Any future persistent agreement, pending publication or conflict state needs a separate compatibility decision, a verified backup and a migration through that owner. No second registry. A restored ORIGINAL starts with full reconciliation, a FORK gets a distinct binding.
+**Release gates.** #14 (one write owner) and #15 (consistent live backup and recovery on Android and macOS) have passed acceptance; PR 58 adds explicitly incomplete AXB1 archives with separate restore consent. These are prerequisites, not evidence that sync works. Do not connect a live vault before the remaining checks below. Follow [ADR 0006](adr/0006-vault-backup.md) and [ADR 0007](adr/0007-vault-owner.md). Incomplete AXB1 requires a reader that understands omission entries.
+
+**Local saves and recovery.** Both apps now write Markdown dates and use AXC1 for document drafts and prepared saves ([ADR 0008](adr/0008-markdown-dates.md)). The SBV3 registry and AXB1 container are unchanged. The reader rejects an entire archive containing any SB1 or SB2 draft, even if complete. Archives without those drafts are unaffected by this transition. Consent to restore an incomplete archive covers only verified omissions.
+
+**Future sync state.** Any future persistent agreement, pending publication or conflict state needs a separate compatibility decision, a verified backup and a migration through that owner. No second registry. A restored ORIGINAL starts with full reconciliation, a FORK gets a distinct binding.
 
 ## Transport boundary
 
@@ -39,8 +43,8 @@ Run `./gradlew :core:application:jvmTest :core:drive:jvmTest checkBoundaries`. T
 
 ### Remaining work before release
 
-1. Decide and independently review E2EE, pairing, recovery and authenticated bindings. Add interoperability and tamper tests before sending real content.
-2. Finish #15 stage 2 (consistent live backup and recovery alongside #14's single write owner), then design a disk-backed `DriveScanStaging`, durable pending uploads, receipts, conflict retention and atomic checkpoints with crash recovery under that owner.
+1. Review the [E2EE candidate](../experiments/e2ee/REPORT.md), pairing, recovery and authenticated bindings independently before adopting an ADR or sending real content. The candidate passed the [Apple Silicon CryptoKit check](../experiments/e2ee/APPLE_SILICON.md), but Android Keystore on a device, Mac production key protection without a paid developer membership, and real provider behavior remain unverified.
+2. Design a disk-backed `DriveScanStaging`, durable pending uploads, receipts, conflict retention and atomic checkpoints with crash recovery under the existing single write owner. The application still has no production sync engine, separate sync status screen or device-management workflow.
 3. Add resumable chunked transfer for individual objects above 5 MiB, real platform grants/HTTP engines, account-wide quota scheduling, periodic inventory and explicit conflict resolution. Validate the two-client acceptance matrix below before any opt-in integration.
 4. No real Google OAuth, network access, encryption or live vault wiring exists yet. Current tests use synthetic `FakeDrive` and `FakeDurableStaging` only (and Linux cannot execute `./scripts/check.sh mac` native Apple Silicon checks).
 

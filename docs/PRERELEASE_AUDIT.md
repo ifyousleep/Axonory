@@ -2,6 +2,8 @@
 
 Base `e7df558`. The table groups related readers, writers and tests into eight removals and eight retained contracts. [ADR 0006](adr/0006-vault-backup.md) governs published formats. No cleanup job visits user directories.
 
+**Later status (2027-01-01):** PR 58 adds explicitly incomplete AXB1 archives without changing complete archives; older development readers may reject the new omission entries. PR 59 replaces derived search caches with rebuildable SBS3 shards. PR 60 and PR 61 attempt to sweep only app-private stale stage files on supported vault open/disconnect, under reservation. Both apps now write Markdown dates and use AXC1 for document drafts and prepared saves. Before upgrading, use the producing build to settle or export every pending or conflicting edit and verify recovery. The new reader rejects any archive containing an SB1 or SB2 draft, even with a complete manifest. See [ADR 0008](adr/0008-markdown-dates.md).
+
 | Decision | Area | Evidence and regression coverage |
 | --- | --- | --- |
 | Remove | Android hub snapshot translation | `WindowSnapshot.toDto` writes shared routes. The hub belongs to `VaultRouter`. Unknown nested routes discard the whole snapshot. `WindowSnapshotTest` round-trips the current chain, selection and edits. |

@@ -49,7 +49,7 @@ Inside `:core:data`, `WorkingVault` coordinates focused internal components shar
 - `Revisions` — open, create, save, rename, draft checkpoints, conflict detection.
 - `Trash` — soft-delete, restore, and permanent purge.
 - `Transfer` — vault initialization, import, and export.
-- `Backup` — checks a backup (`AXB1`) and restores it into new files that no vault is opened on. `StagingFiles` shows that they are empty. Both platforms use BackupStore and VaultSession.snapshot on the existing Writer, then FrozenBackup.pack on a background worker. Android Vaults and macOS VaultFiles reserve the destination through restoreChecked and publication. On macOS, Archive owns unlinked scratch files and FolderFiles keeps scoped access for the lifetime of the adapter.
+- `Backup` — checks a backup (`AXB1`) and restores it into new files that no vault is opened on. `StagingFiles` shows that they are empty. Both platforms use BackupStore and VaultSession.snapshot on the existing Writer, then FrozenBackup.pack on a background worker. Missing registered payloads trigger an explicit omission review; only accepted incomplete archives are packaged. Restore asks for separate consent, verifies the manifest and registry, preserves absent payloads, and publishes the registry last. Android Vaults and macOS VaultFiles reserve the destination through restoreChecked and publication. On macOS, Archive owns unlinked scratch files and FolderFiles keeps scoped access for the lifetime of the adapter.
 - `Readings` & `Scanner` & `Catalog` — cached metadata, incremental/full scans, folder listings.
 - `SearchCache` — incremental, recoverable device-local full-text inverted index backed by `SearchFiles`, with bounded body LRU cache and compaction. `SearchWords` keeps every word once and refers to it by number. `SearchPart` is the format of one of the 32 files (`search.cache`, `search.cache.1` … `search.cache.31`, format `SBS3`, length-prefixed with SHA-256 verification). `VaultFolder.derived` names everything that goes when a vault is forgotten.
 
@@ -150,6 +150,8 @@ See [ADR 0005](adr/0005-knowledge-contracts.md) for identity, links, properties,
 
 See [ADR 0008](adr/0008-markdown-dates.md) for `created` and `updated` and for how a dated save is repeated after an interruption.
 
-See [ADR 0006](adr/0006-vault-backup.md) for what a vault consists of, the compatibility of its format, and backups.
+See [ADR 0006](adr/0006-vault-backup.md) for what a vault consists of, the compatibility of its format, and backups, and [ADR 0007](adr/0007-vault-owner.md) for vault ownership.
+
+On both platforms, opening or disconnecting a vault under its reservation now attempts to remove stale regular files left by interrupted writes in app-private storage; draft files stay. macOS does not sweep a linked folder's own `.axonory` staging area or demo draft staging, where the local vault lock cannot establish exclusive ownership. A detached vault is not proactively scanned; cleanup is not secure erasure.
 
 See [ADR 0003](adr/0003-feature-contracts.md) for the feature map, ownership and portability constraints.
