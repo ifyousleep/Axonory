@@ -11,10 +11,7 @@ class DriveOAuthClient(
 
     fun refresh(clientId: String, refreshToken: String): String = post(tokenEndpoint, tokenRefreshForm(clientId, refreshToken))
 
-    fun revoke(token: String): Boolean {
-        val response = http.postForm(revokeEndpoint, tokenRevokeForm(token)) ?: return false
-        return response.status in 200..299
-    }
+    fun revoke(token: String): DriveRevokeResult = classifyRevokeResponse(http.postForm(revokeEndpoint, tokenRevokeForm(token)))
 
     private fun post(url: String, form: String): String = http.postForm(url, form)?.body?.decodeToString().orEmpty()
 

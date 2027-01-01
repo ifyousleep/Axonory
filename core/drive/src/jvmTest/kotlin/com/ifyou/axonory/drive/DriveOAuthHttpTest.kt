@@ -76,7 +76,7 @@ class DriveOAuthHttpTest {
                 http = KtorOAuthHttp(timeoutMillis = 2_000),
                 revokeEndpoint = "http://127.0.0.1:$port/revoke",
             ).use { client ->
-                assertEquals(true, client.revoke("refresh-secret"))
+                assertEquals(DriveRevokeResult.REVOKED, client.revoke("refresh-secret"))
             }
         } finally {
             server.stop(0, 500)

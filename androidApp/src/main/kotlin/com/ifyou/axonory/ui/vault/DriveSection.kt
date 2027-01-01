@@ -11,7 +11,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ifyou.axonory.R
@@ -20,6 +23,7 @@ import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.files.DriveAuth
 import com.ifyou.axonory.files.DriveSignInStep
 import com.ifyou.axonory.ui.common.Caption
+import com.ifyou.axonory.ui.common.Question
 import com.ifyou.axonory.ui.common.RowText
 import com.ifyou.axonory.ui.common.inset
 import kotlinx.coroutines.launch
@@ -33,6 +37,7 @@ internal fun DriveSection(drive: DriveAuth, enabled: Boolean) {
     val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         scope.launch { drive.finishConsent(result.data) }
     }
+    var confirmRevoke by remember { mutableStateOf(false) }
     Column(inset.padding(bottom = Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
         Caption(stringResource(R.string.drive_experimental_heading))
         Text(
@@ -63,9 +68,12 @@ internal fun DriveSection(drive: DriveAuth, enabled: Boolean) {
         }
         BlockRow(2, 7, onClick = {
             if (!enabled || state.busy) return@BlockRow
-            scope.launch { drive.revokeAccess() }
-        }, enabled = enabled && !state.busy && state.signedIn) {
-            RowText(stringResource(R.string.drive_revoke), stringResource(R.string.drive_revoke_desc))
+            confirmRevoke = true
+        }, enabled = enabled && !state.busy && (state.signedIn || state.canRetryRevoke)) {
+            RowText(
+                stringResource(if (state.canRetryRevoke) R.string.drive_revoke_retry else R.string.drive_revoke),
+                stringResource(R.string.drive_revoke_desc),
+            )
         }
         BlockRow(3, 7, onClick = {
             if (!enabled || state.busy || !state.signedIn) return@BlockRow
@@ -94,12 +102,32 @@ internal fun DriveSection(drive: DriveAuth, enabled: Boolean) {
         if (state.status.isNotEmpty()) {
             Text(driveStatusText(state.status), style = MaterialTheme.typography.bodyMedium)
         }
+        if (confirmRevoke) {
+            Question(
+                title = stringResource(R.string.drive_revoke_title),
+                confirm = stringResource(R.string.drive_revoke),
+                agree = {
+                    confirmRevoke = false
+                    scope.launch { drive.revokeAccess() }
+                },
+                dismiss = stringResource(R.string.drive_revoke_cancel),
+                close = { confirmRevoke = false },
+                danger = true,
+                text = { Text(stringResource(R.string.drive_revoke_confirm)) },
+            )
+        }
     }
 }
 
 @Composable
 private fun driveStatusText(status: String): String = when (status) {
     "ok" -> stringResource(R.string.drive_round_trip_ok)
+
+    "revoked" -> stringResource(R.string.drive_revoked)
+
+    "already_revoked" -> stringResource(R.string.drive_already_revoked)
+
+    "revoke_unconfirmed" -> stringResource(R.string.drive_revoke_unconfirmed)
 
     "authorization", "signed_out" -> stringResource(R.string.drive_need_sign_in)
 

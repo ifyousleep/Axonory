@@ -11,6 +11,16 @@ enum DriveRefreshOutcome: Equatable {
     case network
 }
 
+/// Local session after a revoke attempt. Success is reported only when the transport confirms it.
+enum DriveRevokeSession {
+    static func apply(_ outcome: String) -> (status: String, signedIn: Bool, canRetry: Bool) {
+        if outcome == "revoked" || outcome == "already_revoked" {
+            return (outcome, false, false)
+        }
+        return ("revoke_unconfirmed", false, true)
+    }
+}
+
 /// Pure session rules used by DriveAuth and unit tests. Sign-out happens only for invalid_grant.
 enum DriveSessionPolicy {
     static func shouldSignOut(afterRefresh outcome: DriveRefreshOutcome) -> Bool {
@@ -28,7 +38,9 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
     var signedIn = false
     var busy = false
     var status = ""
+    var canRetryRevoke = false
     var persistence = DrivePersistence.memory
+    private var pendingRevokeToken: String?
     private(set) var clientId: String?
     private var accessToken: String?
     private var accessExpiresAt: Date?
@@ -92,19 +104,27 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
     }
 
     func signOut() {
+        pendingRevokeToken = nil
         clearLocal()
     }
 
     func revokeAccess() async {
         busy = true
         defer { busy = false }
-        let token = refreshToken ?? accessToken
+        let token = pendingRevokeToken ?? refreshToken ?? accessToken
+        let outcome: String
         if let token {
-            _ = await Task.detached {
+            outcome = await Task.detached {
                 DriveStage1.shared.revokeAccess(token: token)
             }.value
+        } else {
+            outcome = "revoke_unconfirmed"
         }
         clearLocal()
+        let session = DriveRevokeSession.apply(outcome)
+        pendingRevokeToken = session.canRetry ? token : nil
+        canRetryRevoke = session.canRetry
+        status = session.status
     }
 
     private func clearLocal() {
@@ -114,6 +134,7 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
         account = nil
         signedIn = false
         status = ""
+        canRetryRevoke = false
         DriveKeychain.deleteRefreshToken()
         persistence = .memory
     }

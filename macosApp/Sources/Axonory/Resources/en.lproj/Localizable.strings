@@ -453,6 +453,12 @@
 "Sign in to Drive" = "Sign in to Drive";
 "Sign out of Drive" = "Sign out of Drive";
 "Revoke Google access" = "Revoke Google access";
+"Retry revoke Google access" = "Retry revoke Google access";
+"Revoke Google access?" = "Revoke Google access?";
+"This revokes Axonory’s Google access for this account. It affects every device and client of this Google Cloud project. The local session on this Mac will be cleared either way." = "This revokes Axonory’s Google access for this account. It affects every device and client of this Google Cloud project. The local session on this Mac will be cleared either way.";
+"Access revoked." = "Access revoked.";
+"Access was already revoked." = "Access was already revoked.";
+"Revocation was not confirmed. The local session was cleared, but the Google grant may still be active. Retry when the network is available." = "Revocation was not confirmed. The local session was cleared, but the Google grant may still be active. Retry when the network is available.";
 "Sign out clears this Mac only. Revoke Google access removes the grant for this Google Cloud project." = "Sign out clears this Mac only. Revoke Google access removes the grant for this Google Cloud project.";
 "Upload and read a test note" = "Upload and read a test note";
 "Leave a test note for the other device" = "Leave a test note for the other device";

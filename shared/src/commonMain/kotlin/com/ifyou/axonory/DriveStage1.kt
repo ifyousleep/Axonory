@@ -17,6 +17,7 @@ import com.ifyou.axonory.drive.macosRedirectUri
 import com.ifyou.axonory.drive.parseOAuthRedirect
 import com.ifyou.axonory.drive.parseTokenResponse
 import com.ifyou.axonory.drive.pkceChallengeS256
+import com.ifyou.axonory.drive.statusCode
 import com.ifyou.axonory.drive.tokenExchangeForm
 import com.ifyou.axonory.drive.tokenRefreshForm
 import com.ifyou.axonory.drive.verifiedDriveAccount
@@ -91,5 +92,5 @@ object DriveStage1 {
 
     fun refreshAccess(clientId: String, refreshToken: String): String = DriveOAuthClient().use { it.refresh(clientId, refreshToken) }
 
-    fun revokeAccess(token: String): Boolean = DriveOAuthClient().use { it.revoke(token) }
+    fun revokeAccess(token: String): String = DriveOAuthClient().use { it.revoke(token).statusCode() }
 }

@@ -32,6 +32,7 @@ internal data class DriveAuthState(
     val signedIn: Boolean = false,
     val busy: Boolean = false,
     val status: String = "",
+    val canRetryRevoke: Boolean = false,
 )
 
 internal sealed interface DriveSignInStep {
@@ -47,7 +48,11 @@ internal sealed interface DriveSignInStep {
  * Access tokens stay in memory and in the Play Services cache. Nothing is logged.
  */
 @Stable
-internal class DriveAuth(context: Context, dispatcher: CoroutineDispatcher = Dispatchers.IO) {
+internal class DriveAuth(
+    context: Context,
+    dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val revoker: DriveGrantRevoker? = null,
+) {
     private val app = context.applicationContext
     private val worker = dispatcher.limitedParallelism(1)
     private val mutex = Mutex()
@@ -117,19 +122,25 @@ internal class DriveAuth(context: Context, dispatcher: CoroutineDispatcher = Dis
         mutex.withLock {
             mutable.value = mutable.value.copy(busy = true)
             val token = accessToken
-            try {
-                Identity.getAuthorizationClient(app).revokeAccess(RevokeAccessRequest.builder().build()).await()
-                if (!token.isNullOrBlank()) {
-                    Identity.getAuthorizationClient(app)
-                        .clearToken(ClearTokenRequest.builder().setToken(token).build())
-                        .await()
-                }
-            } catch (_: Exception) {
-                // Local state is cleared even if Play Services cannot revoke.
-            }
+            val outcome = runDriveRevoke(revoker ?: DriveGrantRevoker { playRevoke(token) })
             clearLocal()
-            mutable.value = DriveAuthState(available = clientId != null)
+            mutable.value = DriveAuthState(
+                available = clientId != null,
+                signedIn = outcome.signedIn,
+                status = outcome.status,
+                canRetryRevoke = outcome.canRetry,
+            )
         }
+    }
+
+    private suspend fun playRevoke(token: String?): Boolean {
+        Identity.getAuthorizationClient(app).revokeAccess(RevokeAccessRequest.builder().build()).await()
+        if (!token.isNullOrBlank()) {
+            Identity.getAuthorizationClient(app)
+                .clearToken(ClearTokenRequest.builder().setToken(token).build())
+                .await()
+        }
+        return true
     }
 
     private fun clearLocal() {

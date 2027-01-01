@@ -494,7 +494,14 @@
     <string name="drive_sign_out">Sign out of Drive</string>
     <string name="drive_sign_out_desc">Clear the local session on this device only</string>
     <string name="drive_revoke">Revoke Google access</string>
+    <string name="drive_revoke_retry">Retry revoke Google access</string>
     <string name="drive_revoke_desc">Remove the Drive grant for this Google Cloud project, then clear the local session</string>
+    <string name="drive_revoke_title">Revoke Google access?</string>
+    <string name="drive_revoke_confirm">This revokes Axonory’s Google access for this account. It affects every device and client of this Google Cloud project. The local session on this device will be cleared either way.</string>
+    <string name="drive_revoke_cancel">Cancel</string>
+    <string name="drive_revoked">Access revoked.</string>
+    <string name="drive_already_revoked">Access was already revoked.</string>
+    <string name="drive_revoke_unconfirmed">Revocation was not confirmed. The local session was cleared, but the Google grant may still be active. Retry when the network is available.</string>
     <string name="drive_round_trip">Upload and read a test note</string>
     <string name="drive_round_trip_desc">One round trip in appDataFolder</string>
     <string name="drive_round_trip_ok">The test note was uploaded and read back.</string>

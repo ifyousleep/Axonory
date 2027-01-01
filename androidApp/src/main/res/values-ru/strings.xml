@@ -494,7 +494,14 @@
     <string name="drive_sign_out">Выйти из Drive</string>
     <string name="drive_sign_out_desc">Очистить только локальный сеанс на этом устройстве</string>
     <string name="drive_revoke">Отозвать доступ Google</string>
+    <string name="drive_revoke_retry">Повторить отзыв доступа Google</string>
     <string name="drive_revoke_desc">Снять доступ Drive для этого проекта Google Cloud и очистить локальный сеанс</string>
+    <string name="drive_revoke_title">Отозвать доступ Google?</string>
+    <string name="drive_revoke_confirm">Это отзывает доступ Axonory к Google для этого аккаунта. Затрагиваются все устройства и клиенты этого проекта Google Cloud. Локальный сеанс на этом устройстве очищается в любом случае.</string>
+    <string name="drive_revoke_cancel">Отмена</string>
+    <string name="drive_revoked">Доступ отозван.</string>
+    <string name="drive_already_revoked">Доступ уже был отозван.</string>
+    <string name="drive_revoke_unconfirmed">Отзыв не подтверждён. Локальный сеанс очищен, но доступ Google может оставаться активным. Повторите, когда сеть будет доступна.</string>
     <string name="drive_round_trip">Записать и прочитать тестовую заметку</string>
     <string name="drive_round_trip_desc">Один круг в appDataFolder</string>
     <string name="drive_round_trip_ok">Тестовая заметка записана и прочитана.</string>

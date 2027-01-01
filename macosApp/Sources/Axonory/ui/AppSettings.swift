@@ -30,6 +30,7 @@ struct AppSettings: View {
 
 private struct DriveSettingsSection: View {
     @Bindable var drive: DriveAuth
+    @State private var confirmRevoke = false
 
     var body: some View {
         Section("Experimental, test accounts only") {
@@ -43,10 +44,10 @@ private struct DriveSettingsSection: View {
                         .disabled(drive.busy || drive.signedIn)
                     Button("Sign out of Drive") { drive.signOut() }
                         .disabled(drive.busy || !drive.signedIn)
-                    Button("Revoke Google access") {
-                        Task { await drive.revokeAccess() }
+                    Button(drive.canRetryRevoke ? "Retry revoke Google access" : "Revoke Google access") {
+                        confirmRevoke = true
                     }
-                    .disabled(drive.busy || !drive.signedIn)
+                    .disabled(drive.busy || (!drive.signedIn && !drive.canRetryRevoke))
                     Button("Upload and read a test note") {
                         Task { await drive.roundTrip() }
                     }
@@ -77,11 +78,27 @@ private struct DriveSettingsSection: View {
                 }
             }
         }
+        .confirmationDialog(
+            "Revoke Google access?",
+            isPresented: $confirmRevoke,
+            titleVisibility: .visible
+        ) {
+            Button("Revoke Google access", role: .destructive) {
+                Task { await drive.revokeAccess() }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This revokes Axonory’s Google access for this account. It affects every device and client of this Google Cloud project. The local session on this Mac will be cleared either way.")
+        }
     }
 
     private func statusText(_ status: String) -> String {
         switch status {
         case "ok": "The test note was uploaded and read back."
+        case "revoked": "Access revoked."
+        case "already_revoked": "Access was already revoked."
+        case "revoke_unconfirmed":
+            "Revocation was not confirmed. The local session was cleared, but the Google grant may still be active. Retry when the network is available."
         case "authorization", "signed_out": "Sign in again to continue."
         case "unavailable": "Drive sign-in is unavailable because no macOS Client ID is configured."
         case "memory": "The refresh token is only in memory. Sign in again after relaunch."
