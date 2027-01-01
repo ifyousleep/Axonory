@@ -35,12 +35,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.LocalEditorFontSize
-import com.ifyou.axonory.views.MarkdownLink
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.aboveBar
 import com.ifyou.axonory.designsystem.attention
 import com.ifyou.axonory.designsystem.end
 import com.ifyou.axonory.designsystem.proseKeyboard
+import com.ifyou.axonory.views.MarkdownLink
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
@@ -179,7 +179,11 @@ internal fun NoteTextArea(
                                 enabled = writable && !source,
                                 webAt = { offset ->
                                     val selection = textFieldState.selection.takeIf { focused.value }
-                                    if (current() && !find.open) highlighter.webAt(textFieldState.text.toString(), offset, selection) else null
+                                    if (current() && !find.open) {
+                                        highlighter.webAt(textFieldState.text.toString(), offset, selection)
+                                    } else {
+                                        null
+                                    }
                                 },
                                 follow = follow,
                             ) { place -> notes.edit(session, ticked(notes.draft, place)) },

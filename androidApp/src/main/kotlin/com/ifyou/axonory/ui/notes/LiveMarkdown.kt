@@ -28,8 +28,8 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
-import com.ifyou.axonory.views.MarkdownLink
 import com.ifyou.axonory.designsystem.Space
+import com.ifyou.axonory.views.MarkdownLink
 
 /** The colours of a page, for what the editor draws. */
 private class LiveColors(val quiet: Color, val outline: Color, val line: Color, val ground: Color)

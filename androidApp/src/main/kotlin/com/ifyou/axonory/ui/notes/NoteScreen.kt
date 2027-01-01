@@ -38,7 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -53,6 +52,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -459,8 +459,13 @@ internal fun NoteEditor(
                 OpenPage(notes, note, page, links, list, find, actions.landed, Modifier.weight(1f))
             } else {
                 NoteTextArea(
-                    notes, note, writable, Modifier.weight(1f), bottomInset = compact || trouble != null || !writable,
-                    find = find, follow = actions.follow,
+                    notes,
+                    note,
+                    writable,
+                    Modifier.weight(1f),
+                    bottomInset = compact || trouble != null || !writable,
+                    find = find,
+                    follow = actions.follow,
                 )
                 if (!compact && trouble == null && writable) {
                     MarkdownToolbar(

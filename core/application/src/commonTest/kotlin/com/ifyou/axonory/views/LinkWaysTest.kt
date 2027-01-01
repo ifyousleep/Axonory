@@ -59,7 +59,9 @@ class LinkWaysTest {
             "https://a:0", "https://a:65536", "https://a:bad", "https://a:", "https://a@b", "https://%61", "https://a..b",
             "https://a/\u0000", "https://[bad]", "https://[::1", "https://-a", "https://a-", "https://a_b",
             "//host", "../x", "https%3A//host", "file:///x", "content://x", "intent://x", "javascript:alert(1)", "data:text/plain,x",
-        )) assertEquals(null, webAddress(url), url)
+        )) {
+            assertEquals(null, webAddress(url), url)
+        }
         assertEquals(LinkState.EXTERNAL, way("![image](https://host/path)").state)
         assertEquals(LinkState.MISSING, way("[[https://host/path]]").state)
     }
