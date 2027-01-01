@@ -25,6 +25,9 @@ import VaultCore
     /// The keyboard is in a text of this window, whatever SwiftUI knows about it.
     var holds: Bool { anchor?.window?.firstResponder is PlainText.Field }
 
+    /// SwiftUI can still report the list after its table has left the window.
+    var listFocused: Bool { anchor?.window?.firstResponder is NSTableView }
+
     /// The keyboard was taken to another control. It stays there.
     private var moved = false
 

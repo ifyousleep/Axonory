@@ -619,16 +619,36 @@ import VaultCore
         fill(.project) { $0.title = "Roof" }
         fill(.note) { ($0.title, $0.project) = ("Shed", Exact("Roof")) }
 
-        // The usual way.
+        // Both vaults remember Roof's notes. Check the restored selection before open() can repair it.
+        let shed = paper("Shed").version.noteId
+        let shedText = editor.writer.draft
+        @MainActor func selected(_ id: String) -> NSTableView? {
+            expect(editor.session.place?.route == .notes(Exact("Roof")), "The project changed")
+            expect(editor.session.place?.pick == .card(id) && editor.writer.doc?.version?.noteId == id, "Another note is open")
+            let list = stage.firstResponder as? NSTableView
+            // The description and one section heading precede this project's notes.
+            let rows = editor.session.lists.notes(nil).flatMap(\.rows)
+            let index = rows.firstIndex { $0.note.version.noteId == id }
+            expect(list?.numberOfRows == rows.count + 2 && list?.selectedRow == index.map { $0 + 2 }, "Wrong list focus or selection")
+            return list
+        }
+
         enter(place)
         open("Plan")
+        let plan = paper("Plan").version.noteId
+        let pending = editor.writer.draft + " first"
         key(" first")
+        expect(editor.writer.keeping == .writing, "The edit must still be pending")
         let view = field()
         editor.vaults.select(.open(other))
         press(view)
         settle()
         expect(editor.session.vault == second, "The other vault does not come")
+        let otherList = selected(shed)
+        expect(editor.writer.clean && editor.writer.draft == shedText, "Plan's draft reached Shed")
         enter(place)
+        expect(editor.session.vault == vault && selected(plan) !== otherList, "Roof reused the other vault's list")
+        expect(editor.writer.draft == pending, "Plan's draft was not restored")
         open("Plan")
         expect(editor.writer.draft.hasSuffix(" first") && editor.writer.message.isEmpty, "The text: \(editor.writer.draft.suffix(30))")
 
@@ -665,8 +685,12 @@ import VaultCore
         editor.vaults.remove(editor.vaults.loss!)
         press(field())
         settle()
+        expect(!editor.vaults.ids.contains(second) && editor.session.vault == nil, "The selected vault remains")
+        expect(editor.session.place == nil && editor.writer.doc == nil, "Shed is still selected")
         enter(place)
         expect(editor.session.vault == vault, "The way back is lost")
+        _ = selected(plan)
+        expect(editor.writer.draft == pending + " waiting too again", "The saved text was lost")
     }
 
     try part("Another vault") {
