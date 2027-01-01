@@ -2,25 +2,35 @@ package com.ifyou.axonory.ui.vault
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.ParagraphStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.BlockRow
@@ -35,6 +45,7 @@ import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.Lasting
 import com.ifyou.axonory.ui.LocalVisualBusy
 import com.ifyou.axonory.ui.common.AppIcon
+import com.ifyou.axonory.ui.common.Banner
 import com.ifyou.axonory.ui.common.Chevron
 import com.ifyou.axonory.ui.common.Heading
 import com.ifyou.axonory.ui.common.MessageBanner
@@ -49,23 +60,45 @@ internal enum class VaultPage { COPIES, ABOUT, SETTINGS }
 
 private val PAGE_MAX_WIDTH = 600.dp
 
-/** What the window says stands above the rows, because most of them end with a message. */
+/** Most pages pin feedback above the rows. Long vault details scroll with the message in a single list. */
 @Composable
-private fun RowsPage(title: String, enabled: Boolean, message: String, tone: Tone, back: () -> Unit, content: LazyListScope.() -> Unit) =
-    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        ScreenTopBar(title, enabled, back = back)
+private fun RowsPage(
+    title: String,
+    enabled: Boolean,
+    message: String,
+    tone: Tone,
+    back: () -> Unit,
+    longDetails: Boolean = false,
+    content: LazyListScope.() -> Unit,
+) = Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+    ScreenTopBar(title, enabled, wrapTitle = longDetails, back = back)
+    val list = rememberLazyListState()
+    if (longDetails) {
+        LaunchedEffect(message) {
+            if (message.isNotEmpty()) list.scrollToItem(0)
+        }
+    } else {
         Box(Modifier.widthIn(max = PAGE_MAX_WIDTH).fillMaxWidth()) {
             MessageBanner(message, tone)
         }
-        LazyColumn(
-            Modifier.weight(1f).widthIn(max = PAGE_MAX_WIDTH).fillMaxWidth(),
-            contentPadding = PaddingValues(top = Space.xs, bottom = Space.xl),
-            verticalArrangement = Arrangement.spacedBy(Space.joint),
-        ) {
-            content()
-            end()
-        }
     }
+    LazyColumn(
+        Modifier.weight(1f).widthIn(max = PAGE_MAX_WIDTH).fillMaxWidth(),
+        state = list,
+        contentPadding = PaddingValues(top = Space.xs, bottom = Space.xl),
+        verticalArrangement = Arrangement.spacedBy(Space.joint),
+    ) {
+        if (longDetails && message.isNotEmpty()) {
+            item(key = "/message") {
+                Banner(inset.padding(vertical = Space.s), tone) {
+                    WrappedValue(message, MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        content()
+        end()
+    }
+}
 
 /** The rows of a page. Each one leads further, and the chosen one is where the user already is. */
 internal fun LazyListScope.choices(block: String, choices: List<Choice>, enabled: Boolean, heading: String? = null) {
@@ -229,12 +262,12 @@ internal fun AboutVaultPage(state: AboutState, enabled: Boolean, back: () -> Uni
     )
     val removeHeading = stringResource(R.string.vault_remove_heading)
     val othersHeading = stringResource(R.string.vault_others_heading)
-    RowsPage(stringResource(R.string.vault_about), enabled, state.message, state.tone, back) {
+    RowsPage(stringResource(R.string.vault_about), enabled, state.message, state.tone, back, longDetails = true) {
         item(key = "/facts", contentType = "panel") {
             Panel(inset, spacing = Arrangement.spacedBy(Space.m)) {
                 Fact(stringResource(R.string.vault_name_label), vault.name)
-                Fact(stringResource(R.string.vault_place_label), state.path, monospace = true, selectable = true)
-                Fact("ID", vault.id, monospace = true, selectable = true)
+                Fact(stringResource(R.string.vault_place_label), state.path, selectable = true)
+                Fact("ID", vault.id, selectable = true)
             }
         }
         item(key = "/hint", contentType = "hint") {
@@ -247,16 +280,56 @@ internal fun AboutVaultPage(state: AboutState, enabled: Boolean, back: () -> Uni
 
 /** Read as one: the name of the fact and the fact. */
 @Composable
-private fun Fact(label: String, value: String, monospace: Boolean = false, selectable: Boolean = false) = Column(
+private fun Fact(label: String, value: String, selectable: Boolean = false) = Column(
     Modifier.semantics(mergeDescendants = true) {},
     Arrangement.spacedBy(Space.xs),
 ) {
     Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    val style = if (monospace) MaterialTheme.typography.path else MaterialTheme.typography.bodyLarge
     if (selectable) {
-        SelectionContainer { Text(value, style = style) }
+        SelectionContainer { WrappedValue(value, MaterialTheme.typography.path) }
     } else {
-        Text(value, style = style)
+        Text(value, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+@Composable
+private fun WrappedValue(value: String, style: TextStyle) {
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints {
+        val width = constraints.maxWidth
+        val text = remember(value, width, style, measurer) {
+            wrapValue(value) { measurer.measure(it, style).size.width <= width }
+        }
+        Text(text, style = style)
+    }
+}
+
+// Paragraph boundaries affect layout only. Selection and accessibility still see one unchanged string.
+private fun wrapValue(value: String, fits: (String) -> Boolean): AnnotatedString = buildAnnotatedString {
+    append(value)
+    if (fits(value)) return@buildAnnotatedString
+
+    var lineStart = 0
+    var lineEnd = 0
+    fun includeThrough(end: Int) {
+        if (lineEnd > lineStart && !fits(value.substring(lineStart, end))) {
+            addStyle(ParagraphStyle(), lineStart, lineEnd)
+            lineStart = lineEnd
+        }
+        lineEnd = end
+    }
+
+    // Pack whole folders first. Only split a segment into hyphen groups if it cannot fit by itself.
+    // Compose wraps an oversized unbroken name at character boundaries.
+    for (index in value.indices) {
+        if (value[index] != '/' && index != value.lastIndex) continue
+        val end = index + 1
+        if (!fits(value.substring(lineEnd, end))) {
+            for (part in lineEnd until index) {
+                if (value[part] == '-') includeThrough(part + 1)
+            }
+        }
+        includeThrough(end)
     }
 }
 

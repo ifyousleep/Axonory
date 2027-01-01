@@ -138,6 +138,11 @@ internal val Tone.content: Color
 /** A message above the content that it is about. TalkBack reads it when it appears. */
 @Composable
 internal fun Banner(text: String, modifier: Modifier = Modifier, tone: Tone = Tone.ATTENTION) {
+    Banner(modifier, tone) { Text(text, style = MaterialTheme.typography.bodyMedium) }
+}
+
+@Composable
+internal fun Banner(modifier: Modifier, tone: Tone, content: @Composable () -> Unit) {
     Surface(
         modifier = modifier.fillMaxWidth()
             .semantics { liveRegion = LiveRegionMode.Polite },
@@ -151,7 +156,7 @@ internal fun Banner(text: String, modifier: Modifier = Modifier, tone: Tone = To
             horizontalArrangement = Arrangement.spacedBy(Space.s),
         ) {
             Icon(painterResource(tone.sign), contentDescription = null, modifier = Modifier.size(20.dp))
-            Text(text, style = MaterialTheme.typography.bodyMedium)
+            content()
         }
     }
 }
@@ -297,6 +302,7 @@ internal fun ScreenTopBar(
     close: Boolean = false,
     /** False above a page that has a title of its own. */
     heading: Boolean = true,
+    wrapTitle: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
     back: () -> Unit,
 ) = Bar(leading = { BackButton(enabled, close, back) }, actions = actions) {
@@ -304,7 +310,7 @@ internal fun ScreenTopBar(
         title,
         modifier = if (heading) Modifier.semantics { heading() } else Modifier,
         style = MaterialTheme.typography.bar,
-        maxLines = 1,
+        maxLines = if (wrapTitle) Int.MAX_VALUE else 1,
         overflow = TextOverflow.Ellipsis,
     )
 }
