@@ -317,8 +317,9 @@ internal class Writer(
             status = status.finished(outcome, latest)
             if (outcome.success) {
                 document = outcome.document
-                val saved = outcome.document.initial
-                if (latest && current != saved) {
+                // From now on the field shows the date of the save, and a date in it is what the user wants.
+                val saved = if (latest) outcome.document.initial else outcome.document.rebase(current)
+                if (current != saved) {
                     val change = TextChange(current, saved)
                     draftState.edit {
                         val (start, end) = selection.let { change.moved(it.start) to change.moved(it.end) }

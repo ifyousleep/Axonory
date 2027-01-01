@@ -213,7 +213,8 @@ internal class Revisions(
         val row = index.find(version)
         ensure(files.get(row.draft) == draft.data)
         val before = files.content(row)
-        ensure(draft.record.base == before)
+        // The same text under another revision proves nothing here either, so the user decides.
+        ensure(draft.record.base == before && draft.record.waits(row, row.hash))
         confirmed(publish(index, row, before, save.markdown, save.operation), draft)
     }
 

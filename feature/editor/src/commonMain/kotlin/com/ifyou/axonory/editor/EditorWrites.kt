@@ -41,9 +41,12 @@ public class EditorWrites {
 
     public fun target(document: Document, duringWrite: Boolean): Document = if (duringWrite) successor ?: document else document
 
-    /** Never restore a draft that a successful decision has just discarded. */
+    /** During a write means that the text was typed before its result came to the screen.
+     * Never restore a draft that a successful decision has just discarded. */
     public fun checkpoint(document: Document, text: String, duringWrite: Boolean): Boolean {
         if (duringWrite && resolved) return true
-        return target(document, duringWrite).checkpoint(text)
+        val target = target(document, duringWrite)
+        // The editor has not seen yet what the save has written. A session that goes on by itself knows that.
+        return target.checkpoint(if (target === document) text else target.rebase(text))
     }
 }

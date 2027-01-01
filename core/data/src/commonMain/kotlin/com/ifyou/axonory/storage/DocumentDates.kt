@@ -60,12 +60,11 @@ internal data class DateLines(val header: Boolean, val dates: Map<String, String
 
 internal fun dateLines(source: String) = source.safeHeader()?.let { DateLines(it.body > 1, it.dateSource(source)) }
 
-/** The source that was typed on while this note was being saved still shows an older date, one of the stale ones.
- * It gets the date of the save, unless the user has changed the dates or taken the header away meanwhile. */
-internal fun Note.carried(value: String, stale: Set<DateLines>): String {
-    if (stale.isEmpty()) return value
+/** A source that was typed while the editor still showed the former dates gets the date of this note, which was saved meanwhile,
+ * unless the user has changed the dates or taken the header away. Only for such a text: later the same dates are an edit by hand. */
+internal fun Note.carried(value: String, former: DateLines?): String {
+    if (former == null) return value
     val header = value.safeHeader() ?: return value
-    val dates = header.dateSource(value)
-    if (stale.none { it.dates == dates && (!it.header || header.body > 1) }) return value
+    if (former.dates != header.dateSource(value) || (former.header && header.body <= 1)) return value
     return updatedIn(body)?.let { header.stamp(value, "updated", it) } ?: value
 }

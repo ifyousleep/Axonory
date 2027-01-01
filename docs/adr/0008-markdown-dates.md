@@ -24,10 +24,19 @@ and has the last word.
 - **Plain files carry no dates.** The demo and a folder opened without a vault
   keep editing checkpoints bound to source and path. Their saved text follows
   from the input alone.
-- **Typing on in a source during a save.** The window goes on showing the old
-  date. The session remembers the dates of the texts that it has saved, so such
-  a line is not taken for an edit by hand and the next save replaces it. Who
-  types exactly one of these older values again gets the new date, too.
+- **Typing on in a source during a save.** Such a text still has the former
+  date. It is known by when it was typed, never by the date in it:
+  `EditorWrites` is told whether a text comes from during the write, and
+  `Document.rebase` gives only that text the date of the save. When the result
+  arrives, the window puts the date on the screen, also under letters that were
+  typed meanwhile. From then on every date in the text is what the user wants,
+  and a former one typed by hand is kept. If a save reaches the file but is not
+  confirmed, the session itself knows that the editor still shows the former
+  date, until a save is confirmed.
+- **A draft of another revision is never published by a save.** Equal bytes are
+  no proof, neither on opening nor on saving. The save answers with a conflict
+  and keeps the draft, and the user chooses. The only exception is the
+  completion of the same prepared save, known by its operation.
 - **Limits.** A text that grows over 4 MiB with its dates is refused as too
   long and stays a draft. A file over 4 MiB cannot be edited.
 - **Undo of triage** repeats the filing in a fixed order of properties and

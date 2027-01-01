@@ -174,21 +174,42 @@ class DatedSaveTest {
         val next = doc.saved(submitted)
         assertEquals("---\n${dates(9, 10)}---\ntext 1", next.body)
         val typed = "$submitted and on"
-        assertTrue(next.checkpoint(typed))
+        assertTrue(next.checkpoint(next.rebase(typed)))
         // The draft is an ordinary edit of the saved text and not an edit of its date.
         assertEquals(next.body + " and on", vaultOn(disk).readSource("a.md").document!!.initial)
-        val last = next.saved(typed)
+        val last = next.saved(next.rebase(typed))
         assertEquals("---\n${dates(9, 11)}---\ntext 1 and on", last.body)
         // Who goes back to what was saved has nothing to save.
-        val back = last.save(typed)
-        assertEquals(SaveReply.SAVED to last.body, back.reply to back.document.body)
-        assertEquals("---\n${dates(9, 11)}---\ntext 1 and on", text("a.md"))
-        assertFalse(back.document.hasDraft)
-        // A date that the user has changed meanwhile is theirs.
-        val mine = typed.replace("updated: '${at(9)}'", "updated: 2020-01-01")
-        assertNotEquals(typed, mine)
-        last.saved(mine)
-        assertEquals(mine, text("a.md"))
+        assertEquals(next.body, next.rebase(submitted))
+        assertEquals(last.body, last.rebase(last.body))
+        // A date that the user has changed meanwhile is theirs, and so is a header that was taken away.
+        for (mine in listOf(typed.replace("updated: '${at(9)}'", "updated: 2020-01-01"), "text 1 and on")) {
+            assertNotEquals(typed, mine)
+            assertEquals(mine, next.rebase(mine))
+        }
+    }
+
+    /** The save has reached the file, but nobody could say so. The same session goes on, and its editor shows the former date
+     * until a save is confirmed. */
+    @Test fun typingOnInTheSourceAfterAnUnconfirmedSave() {
+        vault.create("a.md", "text")
+        val doc = vault.readSource("a.md").document!!
+        fun unconfirmed(value: String) {
+            disk.fail = { it.endsWith(".draft") && value.substringAfterLast('\n') in text("a.md") }
+            assertEquals(SaveReply.UNCONFIRMED, doc.save(value).reply)
+            disk.fail = { false }
+        }
+        val typed = doc.body + " 1"
+        unconfirmed(typed)
+        assertTrue(doc.checkpoint("$typed 2"))
+        assertEquals("---\n${dates(9, 10)}---\ntext 1 2", vaultOn(disk).readSource("a.md").document!!.initial)
+        unconfirmed("$typed 2")
+        assertTrue(doc.checkpoint("$typed 2 3"))
+        assertEquals("---\n${dates(9, 11)}---\ntext 1 2 3", vaultOn(disk).readSource("a.md").document!!.initial)
+        val saved = doc.saved("$typed 2 3")
+        assertEquals("---\n${dates(9, 12)}---\ntext 1 2 3", saved.body)
+        // Now the editor shows the new date, and the former one is an edit.
+        assertEquals("$typed 2 3", saved.saved("$typed 2 3").body)
     }
 
     @Test fun aDateMayMakeTheNoteTooLong() {
@@ -214,6 +235,50 @@ class DatedSaveTest {
         disk.files["${doc.version!!.noteId}.draft"] = draft.data
         val open = vault.read("a.md").document!!
         assertEquals(Triple(true, "mine", OpenNotice.FILE_CHANGED), Triple(open.conflict, open.initial, open.notice))
+        // An ordinary save does not decide for the user, not even with more text or after a restart.
+        val before = text("a.md")
+        for (restart in listOf(false, true)) {
+            val session = if (restart) vaultOn(disk).read("a.md").document!! else open
+            for (value in listOf("mine", "mine too")) {
+                assertEquals(SaveReply.CONFLICT, session.save(value).reply)
+                assertEquals(before, text("a.md"))
+                val kept = Draft.read(disk.files.getValue("${doc.version!!.noteId}.draft")).record
+                assertEquals(value to draft.record.revision, kept.editor.buffer to kept.revision)
+            }
+        }
+        // The choice does.
+        val last = vaultOn(disk).read("a.md").document!!
+        assertTrue(last.conflict)
+        val copy = last.saveCopy(last.initial)
+        assertEquals(SaveReply.COPIED to "mine too", copy.reply to copy.document.body)
+        assertFalse(vaultOn(disk).read("a.md").document!!.conflict)
+    }
+
+    /** The file went to another text and back while the note was open. */
+    @Test fun aSessionOfAnEarlierRevisionDoesNotSaveOverTheSameText() {
+        val doc = vault.seed("a.md", "text").document!!
+        for (value in listOf("other", "text")) {
+            disk.files["/a.md"] = value
+            assertEquals(value, vault.read("a.md").document!!.body)
+        }
+        val outcome = doc.save("mine")
+        assertEquals(SaveReply.CONFLICT to "text", outcome.reply to text("a.md"))
+        assertEquals("mine" to true, vaultOn(disk).read("a.md").document!!.let { it.initial to it.conflict })
+    }
+
+    /** Whoever sees the new date and types the former one means it. */
+    @Test fun aFormerDateTypedByHandStays() {
+        vault.create("a.md", "text")
+        val former = vault.readSource("a.md").document!!
+        val saved = former.saved(former.body + " 1")
+        val mine = saved.body.replace("updated: '${at(10)}'", "updated: '${at(9)}'")
+        assertNotEquals(saved.body, mine)
+        assertTrue(saved.checkpoint(mine))
+        assertEquals(mine, vaultOn(disk).readSource("a.md").document!!.initial)
+        val last = saved.saved(mine)
+        assertEquals(mine to mine, text("a.md") to last.body)
+        // With that date left alone, the next edit is dated as ever.
+        assertEquals("---\n${dates(9, 11)}---\ntext 1 2", last.saved("$mine 2").body)
     }
 
     @Test fun aDraftThatCannotBeReadKeepsItsNoteClosed() {

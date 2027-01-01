@@ -357,6 +357,32 @@ class EditorTest {
         assertNull(editor.notes.note?.created)
     }
 
+    @Test fun aSourceTypedOnDuringASaveShowsItsDateAndThenTheUserDecides() {
+        openPlan()
+        did { notes.toggleSource() }
+        val former = "updated: '2020-01-01T00:00:00Z'"
+        type("---\n$former\n---\nтекст")
+        did { notes.save() }
+        assertTrue(former in editor.notes.draft.text)
+        fun disk() = file(editor.notes.document!!.version!!.noteId).readText().removePrefix("\uFEFF")
+
+        val submitted = editor.notes.draft.text + " раз"
+        type(submitted)
+        editor.notes.save()
+        assertTrue(editor.notes.saving)
+        editor.notes.edit(editor.notes.opened, TextFieldValue("$submitted два", TextRange(submitted.length)))
+        threads.settle()
+        val shown = editor.notes.draft
+        assertFalse(former in shown.text || former in disk())
+        assertEquals(disk() + " два", shown.text)
+        assertEquals(" два", shown.text.substring(shown.selection.start))
+
+        val mine = shown.text.replace(Regex("updated: .*"), former)
+        type(mine)
+        did { notes.save() }
+        assertEquals(mine to mine, disk() to editor.notes.draft.text)
+    }
+
     @Test fun linksReturnToThePlaceInEveryNote() {
         val vault = (editor.session.storage as WorkingBrowser).vault
         vault.create("А.md", "Первый [[Б]]")

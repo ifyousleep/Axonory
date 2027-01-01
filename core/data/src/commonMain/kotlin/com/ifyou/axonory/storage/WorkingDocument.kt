@@ -34,24 +34,27 @@ internal class WorkingDocument private constructor(
     )
 
     /** The window reads the document while the worker changes it, so what belongs together is replaced at once.
-     * The origin is the revision that the text behind the editor was read from. Stale are the dates of the texts that this
-     * session has saved before. */
+     * The origin is the revision that the text behind the editor was read from. Former are the dates that the editor showed
+     * in the text that this note was saved from, if the save has changed them. */
     internal data class State(
         val binding: Binding,
         val note: Note,
         val origin: String,
         val conflict: Boolean,
         val missing: Boolean,
-        val stale: Set<DateLines> = emptySet(),
+        val former: DateLines? = null,
+        /** A save was finished later, and the editor has not heard of it. All that it hands over still shows the former dates. */
+        val unseen: Boolean = false,
+        /** The draft has got its date in this way, so the editor shows another one. */
+        val carried: Boolean = false,
     ) {
-        /** Who goes on typing in a source that was saved meanwhile does not see its new date yet. */
-        fun carry(value: String) = note.carried(value, stale)
+        fun carry(value: String) = if (unseen) note.carried(value, former) else value
 
-        /** This text was saved after the former one and may have got another date. */
-        fun after(former: State, draft: Draft): State {
+        /** This note was saved from the draft of the state before. */
+        fun after(before: State, draft: Draft): State {
             if (!note.source) return this
-            val lines = dateLines(draft.record.editor.buffer)?.takeIf { it != dateLines(note.body) }
-            return copy(stale = former.stale + setOfNotNull(lines))
+            val lines = if (before.carried) before.former else dateLines(draft.record.editor.buffer)
+            return copy(former = lines?.takeIf { it != dateLines(note.body) })
         }
 
         /** What has to be on the device. With a clock the result of a save is prepared, too, unless the text is too long for a note.
@@ -89,14 +92,17 @@ internal class WorkingDocument private constructor(
         return issue == null || issue == describe(now.binding.version, now.note.registered).issue
     }
 
+    override fun rebase(typed: String) = state.let { it.note.carried(typed, it.former) }
+
     override fun checkpoint(value: String) = store(value, null)
 
     private fun store(value: String, now: (() -> Instant)?) = write(value, now) || ((advance() || diverge()) && write(value, now))
 
     private fun write(value: String, now: (() -> Instant)?): Boolean {
         val before = state
-        val binding = runCatching { before.binding.checkpoint(before.draft(before.carry(value), now)) }.getOrNull() ?: return false
-        state = before.copy(binding = binding)
+        val text = before.carry(value)
+        val binding = runCatching { before.binding.checkpoint(before.draft(text, now)) }.getOrNull() ?: return false
+        state = before.copy(binding = binding, carried = text != value)
         return true
     }
 
@@ -115,12 +121,13 @@ internal class WorkingDocument private constructor(
         val former = state
         val binding = former.binding
         val draft = binding.draft?.takeIf { it.record.prepared != null } ?: return false
-        state = binding.revisions.published(binding.version, draft).session?.state?.after(former, draft) ?: return false
+        val saved = binding.revisions.published(binding.version, draft).session ?: return false
+        state = saved.state.after(former, draft).copy(unseen = true)
         return true
     }
 
     private fun clean(binding: Binding) =
-        state.let { WorkingDocument(it.copy(binding = binding, conflict = false, missing = false), it.note.body, null) }
+        state.let { WorkingDocument(it.copy(binding = binding, conflict = false, missing = false, unseen = false), it.note.body, null) }
 
     override fun save(value: String): Outcome {
         if (value == body) return Outcome(this, if (conflict) SaveReply.CONFLICT else SaveReply.UNCHANGED, false)

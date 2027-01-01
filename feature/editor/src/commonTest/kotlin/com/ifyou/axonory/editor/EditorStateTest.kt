@@ -34,6 +34,7 @@ class EditorStateTest {
         val drafts = mutableListOf<String>()
         val next = object : Document by doc {
             override fun checkpoint(value: String) = drafts.add(value)
+            override fun rebase(typed: String) = "$typed, dated"
         }
         val original = object : Document by doc {
             override fun save(value: String) = Outcome(next, SaveReply.SAVED, true)
@@ -54,7 +55,7 @@ class EditorStateTest {
         writes.begin()
         writes.discard(original)
         writes.checkpoint(original, "given up", duringWrite = true)
-        assertEquals(listOf("late", "retry", "fresh"), drafts)
+        assertEquals(listOf("late, dated", "retry, dated", "fresh"), drafts)
     }
 
     @Test fun backgroundCheckpointKeepsTheRecoveryNoticeUntilTyping() {

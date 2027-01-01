@@ -667,14 +667,26 @@ extension Writer.Typed {
                 return (result, around())
             },
             apply: { result, lists in
+                @MainActor func dated() -> String {
+                    let latest = self.draft.utf8.elementsEqual(text.utf8)
+                    return latest ? result.document.initial : result.document.rebase(typed: self.draft)
+                }
+                if result.success, !same(dated(), self.draft) {
+                    // An unfinished input would bring the old date back later. It was typed during the save, too.
+                    self.saving = true
+                    PlainText.finish()
+                    self.saving = false
+                }
                 let typed = !self.draft.utf8.elementsEqual(text.utf8)
                 self.state = self.state.finished(outcome: result, latest: !typed)
                 if result.success {
                     self.doc = result.document
-                    if !typed {
-                        PlainText.redate(text, as: result.document.initial)
-                        self.draft = result.document.initial
-                        if self.strokes.value != saveRev, !same(self.draft, text), let doc = self.doc { self.keep(doc) }
+                    // From now on the editor shows the date of the save, and a date in it is what the user wants.
+                    let (shown, next) = (self.draft, dated())
+                    if !same(next, shown) {
+                        PlainText.redate(shown, as: next)
+                        self.draft = next
+                        if typed || self.strokes.value != saveRev, let doc = self.doc { self.keep(doc) }
                     }
                     self.message = result.reply == .saved && !result.draftLeft ? "" : result.message
                 } else {
