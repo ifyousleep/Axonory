@@ -113,11 +113,12 @@ a superseded wrap.
 
 ### Losing or retiring a device
 
-The MVP cannot revoke one device. Google account-side revocation is
-per OAuth client, and it may remove access for every client of the
-same Google Cloud project at once. It is never per device. A device
-that already holds the vault key still holds that key after any grant
-is removed.
+The MVP cannot revoke one device. Revoking access for one Google Cloud
+project affects all of its OAuth clients, including both the Android
+and macOS clients
+([OAuth 2.0 for Desktop Apps](https://developers.google.com/identity/protocols/oauth2/native-app)).
+It is never per device. A device that already holds the vault key
+still holds that key after any grant is removed.
 
 The honest options are:
 
@@ -142,11 +143,12 @@ verification, binding of associated data and key wrapping sit above
 
 ## Nonce and key-use limits
 
-AES-256-GCM with random 96-bit nonces has a birthday bound of about
-2^32 messages per key ([SP 800-38D](https://csrc.nist.gov/pubs/sp/800/38/d/final)).
-Several devices write offline with one vault key and share no counter,
-so counting objects in Drive cannot enforce a tighter bound. Using that
-construction unchanged on one long-lived vault key is not acceptable.
+NIST [SP 800-38D](https://csrc.nist.gov/pubs/sp/800/38/d/final) limits
+AES-GCM with random 96-bit IVs to 2^32 invocations of the authenticated
+encryption function for one key. Several devices write offline with one
+vault key and share no counter, so counting objects in Drive cannot
+enforce a tighter bound. Using that construction unchanged on one
+long-lived vault key is not acceptable.
 
 Before review, the direction is one of the following. This ADR does
 not choose among them:
@@ -182,7 +184,7 @@ upgrade of this ADR.
 | Dropped guarantee | Why the MVP drops it | What would bring it back |
 | --- | --- | --- |
 | Protection against a compromised authorized device | Every authorized device holds the same vault key. A compromised device can read and write every object of the current incarnation. The earlier scheme limited a thief after revocation; even that scheme could not take back copies already downloaded. | Per-device keys, a membership protocol, and a review of that protocol. Until then the honest statement is: authorize only devices you trust with the whole vault. |
-| Per-device revocation | Google access revocation is per OAuth client, and possibly every client of the project. It is never per device. A device that lost its grant still holds its vault key. The MVP can only clear the key on a device that is still in hand, or rotate the vault key and the wrapping secret for everyone. | Per-device Google grants, or a membership protocol that can exclude one device. Until then, a lost device is handled by a new incarnation. |
+| Per-device revocation | Revoking access for one Google Cloud project affects all of its OAuth clients, including both the Android and macOS clients. It is never per device. A device that lost its grant still holds its vault key. The MVP can only clear the key on a device that is still in hand, or rotate the vault key and the wrapping secret for everyone. | Per-device Google grants, or a membership protocol that can exclude one device. Until then, a lost device is handled by a new incarnation. |
 | Cryptographic revocation of a device without key rotation | Even a successful access cut would leave the held vault key able to open every object of the current incarnation. Excluding one device from future ciphertext needs a new key and a new wrapping secret. Data already copied cannot be revoked. | The earlier control chain, or another membership scheme that can exclude one device and rewrap a new epoch key to the remaining devices. |
 | Per-device authorship and attribution | A shared vault key proves only that someone who held the key wrote the object. It does not name the device. | Per-device signing keys and a rule for which signatures count. |
 | Freshness and rollback protection | Storage can withhold new objects or serve an old but still authentic state. Parent chains reveal gaps in a history the device already knows. They do not prove that the device sees the newest state, and they do not detect a whole-vault rollback on a fresh install. | Retained authenticated heads, a freshness protocol, or an independent channel. Even the earlier scheme could not stop withholding. |
@@ -278,8 +280,10 @@ must be settled first.
 - `AXB1` stays unencrypted on disk, as [ADR 0006](0006-vault-backup.md)
   already says. Stage 3 may upload an encrypted copy of a snapshot to
   Drive. That copy is not a backup: restore needs the secret, and
-  Drive can delete hidden app data. After decryption, restore still
-  goes through the existing restore path.
+  Drive can delete hidden app data. Snapshots larger than the current
+  5 MiB object limit need chunked or resumable transfer. Restore
+  starts only after an integrity check of the whole snapshot, then
+  the existing restore path.
 - Writes of wrapped keys, publications and checkpoints still go
   through the single owner of [ADR 0007](0007-vault-owner.md).
 - Stage 1 plaintext test objects use a distinct name prefix so they
