@@ -14,30 +14,36 @@ class DriveRoundTripResult(val status: DriveRoundTripStatus, val detail: String 
 /**
  * Uploads one unencrypted Stage 1 test object to appDataFolder and reads the same bytes back.
  * Names use the `ax1p.` prefix. This does not open or write a vault.
+ * The uploaded object is deleted afterwards, including after a failed read-back.
  */
 class DriveNoteRoundTrip(binding: SyncBinding, http: DriveHttp, authorization: DriveAuthorization, waitMillis: (Long) -> Unit = {}) {
     private val session = DriveSession(binding, http, authorization, waitMillis)
     private val prefix = "ax1p.${binding.vault}.${binding.incarnation}."
 
-    fun run(note: ByteArray): DriveRoundTripResult = try {
-        session.verifyGrant()
-        val logicalId = opaqueId("rt")
-        val name = prefix + logicalId
-        val physicalId = allocateId()
-        session.send(buildUploadRequest(physicalId, name, note), create = true)
-        val read = downloadNamed(name) ?: return DriveRoundTripResult(DriveRoundTripStatus.FAILED, "missing")
-        if (!read.contentEquals(note)) {
-            DriveRoundTripResult(DriveRoundTripStatus.FAILED, "mismatch")
-        } else {
-            DriveRoundTripResult(DriveRoundTripStatus.OK, logicalId)
+    fun run(note: ByteArray): DriveRoundTripResult {
+        var physicalId: String? = null
+        return try {
+            session.verifyGrant()
+            val logicalId = opaqueId("rt")
+            val name = prefix + logicalId
+            physicalId = allocateId()
+            session.send(buildUploadRequest(physicalId, name, note), create = true)
+            val read = downloadNamed(name) ?: return DriveRoundTripResult(DriveRoundTripStatus.FAILED, "missing")
+            if (!read.contentEquals(note)) {
+                DriveRoundTripResult(DriveRoundTripStatus.FAILED, "mismatch")
+            } else {
+                DriveRoundTripResult(DriveRoundTripStatus.OK, logicalId)
+            }
+        } catch (error: TransportException) {
+            val status = if (error.failure == SyncFailure.AUTHORIZATION) {
+                DriveRoundTripStatus.AUTHORIZATION
+            } else {
+                DriveRoundTripStatus.FAILED
+            }
+            DriveRoundTripResult(status, error.failure.name)
+        } finally {
+            physicalId?.let(::deleteQuietly)
         }
-    } catch (error: TransportException) {
-        val status = if (error.failure == SyncFailure.AUTHORIZATION) {
-            DriveRoundTripStatus.AUTHORIZATION
-        } else {
-            DriveRoundTripStatus.FAILED
-        }
-        DriveRoundTripResult(status, error.failure.name)
     }
 
     private fun allocateId(): String {
@@ -73,5 +79,13 @@ class DriveNoteRoundTrip(binding: SyncBinding, http: DriveHttp, authorization: D
         val match = files.mapNotNull { it as? JsonObject }.firstOrNull { it.string("name") == name } ?: return null
         val id = match.string("id") ?: return null
         return session.send(DriveRequest("$DRIVE_API/files/$id", mapOf("alt" to "media")), MAX_OBJECT)
+    }
+
+    private fun deleteQuietly(id: String) {
+        try {
+            session.send(DriveRequest("$DRIVE_API/files/$id", emptyMap(), method = "DELETE"))
+        } catch (_: TransportException) {
+            // Cleanup is best effort. The round-trip result stays the original outcome.
+        }
     }
 }

@@ -81,6 +81,11 @@ internal class FakeDrive : DriveHttp {
         val query = request.query
         val path = request.url.substringAfter("/drive/v3/")
         if (request.method == "POST") return create(request, space)
+        if (request.method == "DELETE") {
+            val id = path.removePrefix("files/")
+            space.remove(id)
+            return DriveResponse(204, ByteArray(0))
+        }
         assertTrue(request.url.startsWith("https://www.googleapis.com/drive/v3/"))
         return when (path) {
             "files/generateIds" -> {

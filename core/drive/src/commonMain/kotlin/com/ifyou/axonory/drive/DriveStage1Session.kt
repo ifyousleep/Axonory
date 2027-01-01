@@ -19,7 +19,7 @@ fun verifiedDriveAccount(clientId: String, accessToken: String): String {
 fun driveStage1RoundTrip(clientId: String, account: String, accessToken: String, note: String): String {
     val http = KtorDriveHttp()
     return try {
-        driveStage1RoundTrip(http, clientId, account, DriveAccessTokenSource { refresh -> if (refresh) null else accessToken }, note)
+        driveStage1RoundTrip(http, clientId, account, DriveAccessTokenSource { accessToken }, note)
     } finally {
         http.close()
     }

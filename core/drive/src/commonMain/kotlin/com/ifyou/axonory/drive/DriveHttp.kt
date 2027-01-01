@@ -19,8 +19,14 @@ fun interface DriveAuthorization {
     fun grant(refresh: Boolean): DriveGrant?
 }
 
-class DriveRequest(val url: String, val query: Map<String, String>, val body: ByteArray? = null, val contentType: String? = null) {
-    val method = if (body == null) "GET" else "POST"
+class DriveRequest(
+    val url: String,
+    val query: Map<String, String>,
+    val body: ByteArray? = null,
+    val contentType: String? = null,
+    method: String? = null,
+) {
+    val method = method ?: if (body == null) "GET" else "POST"
 }
 
 class DriveResponse(val status: Int, val body: ByteArray, val retryAfterMillis: Long = 0)
@@ -101,7 +107,7 @@ internal class DriveSession(
             if (response != null && response.body.size > maxBytes) fail(SyncFailure.LIMIT)
             val status = response?.status
             when {
-                status == 200 || status == 201 -> return response.body
+                status == 200 || status == 201 || status == 204 -> return response.body
 
                 status == 401 && !refreshed -> {
                     token = bearer(true)

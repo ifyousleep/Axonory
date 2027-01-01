@@ -486,13 +486,15 @@
     <string name="app_settings_title">App settings</string>
     <string name="app_settings_desc">Theme, text, samples</string>
     <string name="app_settings_try_heading">Try it out</string>
-    <string name="drive_experimental_heading">Experimental Drive (test accounts only)</string>
+    <string name="drive_experimental_heading">Experimental, test accounts only</string>
     <string name="drive_experimental_note">Unencrypted test objects only. Do not use a real vault or a non-test Google account. Independent cryptographic review is required before any real user data is synced.</string>
     <string name="drive_unavailable">Drive sign-in is unavailable because no Android Client ID is configured.</string>
     <string name="drive_sign_in">Sign in to Drive</string>
     <string name="drive_sign_in_desc">Google account, drive.appdata only</string>
     <string name="drive_sign_out">Sign out of Drive</string>
-    <string name="drive_sign_out_desc">Forget the current test grant on this device</string>
+    <string name="drive_sign_out_desc">Clear the local session on this device only</string>
+    <string name="drive_revoke">Revoke Google access</string>
+    <string name="drive_revoke_desc">Remove the Drive grant for this Google Cloud project, then clear the local session</string>
     <string name="drive_round_trip">Upload and read a test note</string>
     <string name="drive_round_trip_desc">One round trip in appDataFolder</string>
     <string name="drive_round_trip_ok">The test note was uploaded and read back.</string>

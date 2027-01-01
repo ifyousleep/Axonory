@@ -4,10 +4,10 @@ import com.ifyou.axonory.sync.SyncDigest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlin.random.Random
 
 const val GOOGLE_AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth"
 const val GOOGLE_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token"
+const val GOOGLE_REVOKE_ENDPOINT = "https://oauth2.googleapis.com/revoke"
 const val GOOGLE_TOKENINFO_ENDPOINT = "https://oauth2.googleapis.com/tokeninfo"
 const val DRIVE_ABOUT_ENDPOINT = "https://www.googleapis.com/drive/v3/about"
 const val AXONORY_GOOGLE_PROJECT = "763644984812"
@@ -84,7 +84,7 @@ fun reversedClientIdScheme(clientId: String): String? {
 
 fun macosRedirectUri(clientId: String): String? = reversedClientIdScheme(clientId)?.let { "$it:$MACOS_OAUTH_REDIRECT_PATH" }
 
-fun generatePkce(randomBytes: (Int) -> ByteArray = { size -> Random.nextBytes(size) }): DrivePkce {
+fun generatePkce(randomBytes: (Int) -> ByteArray = ::secureRandomBytes): DrivePkce {
     val verifier = base64Url(randomBytes(PKCE_VERIFIER_BYTES))
     require(verifier.length in 43..128 && verifier.all { it in PKCE_ALPHABET })
     return DrivePkce(verifier, pkceChallengeS256(verifier))
@@ -98,8 +98,7 @@ fun pkceChallengeS256(verifier: String): String {
     return base64Url(bytes)
 }
 
-fun generateOAuthState(randomBytes: (Int) -> ByteArray = { size -> Random.nextBytes(size) }): String =
-    base64Url(randomBytes(OAUTH_STATE_BYTES))
+fun generateOAuthState(randomBytes: (Int) -> ByteArray = ::secureRandomBytes): String = base64Url(randomBytes(OAUTH_STATE_BYTES))
 
 fun authorizationUrl(clientId: String, redirectUri: String, challenge: String, state: String, scope: String = APP_DATA_SCOPE): String {
     val query = mapOf(
@@ -169,6 +168,8 @@ fun tokenRefreshForm(clientId: String, refreshToken: String): String = formBody(
         "grant_type" to "refresh_token",
     ),
 )
+
+fun tokenRevokeForm(token: String): String = formBody(mapOf("token" to token))
 
 fun grantedScopeIsAppDataOnly(scope: String?): Boolean {
     val parts = scope.orEmpty().split(' ').map { it.trim() }.filter { it.isNotEmpty() }.toSet()

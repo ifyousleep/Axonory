@@ -25,16 +25,55 @@ class DriveGrantAndRoundTripTest {
         val note = "stage-1 test note".encodeToByteArray()
         val result = DriveNoteRoundTrip(binding, http, auth).run(note)
         assertEquals(DriveRoundTripStatus.OK, result.status)
-        val stored = drive.files("alice").single()
-        assertEquals(true, stored.name.startsWith("ax1p.stage1test.plain."))
-        assertEquals(false, stored.name.startsWith("ax1."))
+        assertEquals(emptyList(), drive.files("alice"))
+    }
+
+    @Test fun roundTripDeletesTheTestObjectAfterAFailedReadBack() {
+        val drive = FakeDrive()
+        val http = GrantHttp(drive)
+        val auth = DriveTokenAuthorization("project", "android-client", DriveAccessTokenSource { "alice" }, http)
+        val binding = SyncBinding("project", "perm-1", "stage1test", "plain")
+        drive.interceptor = { request, _ ->
+            if (request.query["alt"] == "media") reply("{}", 404) else null
+        }
+        val result = DriveNoteRoundTrip(binding, http, auth).run("stage-1 test note".encodeToByteArray())
+        assertEquals(DriveRoundTripStatus.FAILED, result.status)
+        assertEquals(emptyList(), drive.files("alice"))
+    }
+
+    @Test fun expiredAccessTokenRefreshesAndRetriesTheGrant() {
+        val http = GrantHttp()
+        var token = "expired"
+        val tokens = DriveAccessTokenSource { refresh ->
+            if (refresh) {
+                token = "alice"
+            }
+            token
+        }
+        http.expired = "expired"
+        val auth = DriveTokenAuthorization("project", "android-client", tokens, http)
+        val binding = SyncBinding("project", "perm-1", "stage1test", "plain")
+        val result = DriveNoteRoundTrip(binding, http, auth).run("stage-1 test note".encodeToByteArray())
+        assertEquals(DriveRoundTripStatus.OK, result.status)
+        assertEquals("alice", token)
+    }
+
+    @Test fun networkFailureDuringGrantDoesNotLookLikeARevokedRefresh() {
+        val http = GrantHttp()
+        http.offline = true
+        val auth = DriveTokenAuthorization("project", "android-client", DriveAccessTokenSource { "alice" }, http)
+        assertNull(auth.grant(false))
     }
 }
 
 private class GrantHttp(private val drive: FakeDrive = FakeDrive()) : DriveHttp {
     var scope: String = APP_DATA_SCOPE
+    var expired: String? = null
+    var offline: Boolean = false
 
     override fun execute(request: DriveRequest, bearer: String, maxBytes: Int): DriveResponse? {
+        if (offline) return null
+        if (bearer == expired) return reply("""{"error":"invalid_token"}""", 401)
         if (request.url == GOOGLE_TOKENINFO_ENDPOINT) {
             return reply("""{"aud":"android-client","scope":"$scope"}""")
         }

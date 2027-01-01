@@ -24,6 +24,22 @@ class DriveOAuthTest {
         assertTrue(first.verifier.length in 43..128)
         assertNotEquals(first.verifier, second.verifier)
         assertFalse(first.challenge.contains('+') || first.challenge.contains('/') || first.challenge.contains('='))
+        val secure = generatePkce()
+        assertEquals("S256", secure.method)
+        assertTrue(secure.verifier.length in 43..128)
+        assertNotEquals(secure.verifier, generatePkce().verifier)
+        assertNotEquals(generateOAuthState(), generateOAuthState())
+    }
+
+    @Test fun defaultPkceAndStateUseTheSecureGenerator() {
+        val first = secureRandomBytes(32)
+        val second = secureRandomBytes(32)
+        assertEquals(32, first.size)
+        assertFalse(first.contentEquals(second))
+        assertFalse(first.all { it == 0.toByte() })
+        val generated = generatePkce()
+        assertEquals(pkceChallengeS256(generated.verifier), generated.challenge)
+        assertTrue(generated.verifier.length in 43..128)
     }
 
     @Test fun reversedClientIdBecomesTheUrlScheme() {
@@ -95,8 +111,11 @@ class DriveOAuthTest {
     @Test fun tokenFormsNeverIncludeAClientSecret() {
         val exchange = tokenExchangeForm("cid", "code", "verifier", "com.googleusercontent.apps.x:/oauth2redirect")
         val refresh = tokenRefreshForm("cid", "rt")
+        val revoke = tokenRevokeForm("rt")
         assertFalse("client_secret" in exchange)
         assertFalse("client_secret" in refresh)
+        assertFalse("client_secret" in revoke)
+        assertTrue("token=rt" in revoke)
         assertTrue("code_verifier=verifier" in exchange)
         assertTrue("grant_type=refresh_token" in refresh)
     }

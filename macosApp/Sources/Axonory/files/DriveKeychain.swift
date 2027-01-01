@@ -1,7 +1,13 @@
 import Foundation
 import Security
 
-/// Legacy file-based login Keychain. No data-protection flag and no access group, so ad-hoc builds can try it.
+/// Legacy file-based login Keychain.
+///
+/// This path does **not** use the Data Protection Keychain. `kSecAttrAccessible*` values,
+/// `ThisDeviceOnly`, and access groups do not apply here and are not set. The store is the
+/// user's login keychain file. It is unlocked with the login session, is not hardware-bound,
+/// and an ad-hoc signed build gets no entitlement-backed guarantee. Callers must store, read
+/// back, and compare; if that fails, keep the refresh token in memory only.
 enum DriveKeychain {
     static let service = "com.ifyou.axonory.drive"
     static let account = "refresh"
@@ -14,9 +20,9 @@ enum DriveKeychain {
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
             kSecValueData as String: payload,
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
         ]
-        return SecItemAdd(query as CFDictionary, nil) == errSecSuccess
+        guard SecItemAdd(query as CFDictionary, nil) == errSecSuccess else { return false }
+        return loadRefreshToken() == token
     }
 
     static func loadRefreshToken() -> String? {

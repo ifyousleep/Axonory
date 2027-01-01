@@ -2,7 +2,7 @@ import SwiftUI
 
 struct AppSettings: View {
     @AppStorage("textSize") private var size = TextSize.normal
-    @State private var drive = DriveAuth()
+    @Environment(DriveAuth.self) private var drive
 
     var body: some View {
         SwiftUI.Form {
@@ -24,6 +24,7 @@ struct AppSettings: View {
         .formStyle(.grouped)
         .frame(width: 480)
         .fixedSize(horizontal: false, vertical: true)
+        .task { await drive.restore() }
     }
 }
 
@@ -31,7 +32,7 @@ private struct DriveSettingsSection: View {
     @Bindable var drive: DriveAuth
 
     var body: some View {
-        Section("Experimental Drive (test accounts only)") {
+        Section("Experimental, test accounts only") {
             Text("Unencrypted test objects only. Do not use a real vault or a non-test Google account.")
                 .foregroundStyle(.secondary)
             if !drive.available {
@@ -42,6 +43,10 @@ private struct DriveSettingsSection: View {
                         .disabled(drive.busy || drive.signedIn)
                     Button("Sign out of Drive") { drive.signOut() }
                         .disabled(drive.busy || !drive.signedIn)
+                    Button("Revoke Google access") {
+                        Task { await drive.revokeAccess() }
+                    }
+                    .disabled(drive.busy || !drive.signedIn)
                     Button("Upload and read a test note") {
                         Task { await drive.roundTrip() }
                     }
@@ -51,6 +56,8 @@ private struct DriveSettingsSection: View {
                     Text("The refresh token is only in memory. Sign in again after relaunch.")
                         .foregroundStyle(.secondary)
                 }
+                Text("Sign out clears this Mac only. Revoke Google access removes the grant for this Google Cloud project.")
+                    .foregroundStyle(.secondary)
                 if !drive.status.isEmpty {
                     Text(statusText(drive.status))
                 }

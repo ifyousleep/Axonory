@@ -15,6 +15,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 class DriveOAuthHttpTest {
     @Test fun refreshInvalidGrantIsParsedAndBodiesAreNotLogged() {
@@ -56,5 +57,31 @@ class DriveOAuthHttpTest {
         val logged = stdout.toString() + stderr.toString()
         assertFalse("refresh-secret" in logged)
         assertFalse("invalid_grant" in logged)
+    }
+
+    @Test fun revokePostsTheTokenWithoutAClientSecret() {
+        var received = ""
+        val server = embeddedServer(CIO, host = "127.0.0.1", port = 0) {
+            routing {
+                post("/revoke") {
+                    received = call.receiveText()
+                    call.respondText("", status = HttpStatusCode.OK)
+                }
+            }
+        }
+        server.start(wait = false)
+        val port = runBlocking { server.engine.resolvedConnectors().first().port }
+        try {
+            DriveOAuthClient(
+                http = KtorOAuthHttp(timeoutMillis = 2_000),
+                revokeEndpoint = "http://127.0.0.1:$port/revoke",
+            ).use { client ->
+                assertEquals(true, client.revoke("refresh-secret"))
+            }
+        } finally {
+            server.stop(0, 500)
+        }
+        assertTrue("token=refresh-secret" in received)
+        assertFalse("client_secret" in received)
     }
 }

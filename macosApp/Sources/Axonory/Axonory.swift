@@ -4,6 +4,7 @@ import VaultCore
 @main
 struct Axonory: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
+    @State private var drive = DriveAuth()
     static let window = "vault"
 
     var body: some Scene {
@@ -16,6 +17,7 @@ struct Axonory: App {
 
         Settings {
             AppSettings()
+                .environment(drive)
         }
     }
 }

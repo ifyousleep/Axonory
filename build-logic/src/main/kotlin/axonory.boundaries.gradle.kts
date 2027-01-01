@@ -118,7 +118,10 @@ abstract class CheckBoundariesTask : DefaultTask() {
                 commonProblems(module, rel, file.readText()) + listOfNotNull(twin)
             } else {
                 // Unicode normalization is the only domain platform code. Drive may only host HTTP engine adapters.
-                val allowed = (module == ":core:drive" && file.name.startsWith("DriveHttpEngine.")) ||
+                val allowed = (
+                    module == ":core:drive" &&
+                        (file.name.startsWith("DriveHttpEngine.") || file.name.startsWith("DriveSecureRandom."))
+                    ) ||
                     (module == ":core:domain" && file.name.startsWith("Unicode."))
                 if (allowed) emptyList() else listOf("$module must not have platform code: ${file.name}")
             }

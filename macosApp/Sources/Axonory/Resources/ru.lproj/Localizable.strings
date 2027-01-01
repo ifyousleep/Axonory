@@ -447,11 +447,13 @@
 "Attachment · %@" = "Вложение · %@";
 "Previous version · %@" = "Предыдущая версия · %@";
 "Note in trash · %@" = "Заметка в корзине · %@";
-"Experimental Drive (test accounts only)" = "Пробный Drive (только тестовые аккаунты)";
+"Experimental, test accounts only" = "Эксперимент, только тестовые аккаунты";
 "Unencrypted test objects only. Do not use a real vault or a non-test Google account." = "Только незашифрованные тестовые объекты. Не используйте настоящее хранилище или обычный аккаунт Google.";
 "Drive sign-in is unavailable because no macOS Client ID is configured." = "Вход в Drive недоступен: не задан macOS Client ID.";
 "Sign in to Drive" = "Войти в Drive";
 "Sign out of Drive" = "Выйти из Drive";
+"Revoke Google access" = "Отозвать доступ Google";
+"Sign out clears this Mac only. Revoke Google access removes the grant for this Google Cloud project." = "Выход очищает только этот Mac. Отзыв доступа Google снимает разрешение для этого проекта Google Cloud.";
 "Upload and read a test note" = "Записать и прочитать тестовую заметку";
 "The refresh token is only in memory. Sign in again after relaunch." = "Токен обновления только в памяти. После перезапуска войдите снова.";
 "The test note was uploaded and read back." = "Тестовая заметка записана и прочитана.";

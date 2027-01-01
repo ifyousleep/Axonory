@@ -1,6 +1,7 @@
 package com.ifyou.axonory
 
 import com.ifyou.axonory.drive.AXONORY_GOOGLE_PROJECT
+import com.ifyou.axonory.drive.DriveOAuthClient
 import com.ifyou.axonory.drive.DriveOAuthFailure
 import com.ifyou.axonory.drive.DriveRedirectParse
 import com.ifyou.axonory.drive.DriveTokenParse
@@ -49,6 +50,11 @@ object DriveStage1 {
         else -> ""
     }
 
+    fun expiresInFromJson(body: String): Long = when (val parsed = parseTokenResponse(body)) {
+        is DriveTokenParse.Ok -> parsed.tokens.expiresInSeconds
+        else -> 0L
+    }
+
     fun refreshTokenFromJson(body: String): String = when (val parsed = parseTokenResponse(body)) {
         is DriveTokenParse.Ok -> parsed.tokens.refreshToken.orEmpty()
         else -> ""
@@ -67,4 +73,11 @@ object DriveStage1 {
 
     fun roundTrip(clientId: String, account: String, accessToken: String, note: String): String =
         driveStage1RoundTrip(clientId, account, accessToken, note)
+
+    fun exchangeToken(clientId: String, code: String, verifier: String, redirectUri: String): String =
+        DriveOAuthClient().use { it.exchange(clientId, code, verifier, redirectUri) }
+
+    fun refreshAccess(clientId: String, refreshToken: String): String = DriveOAuthClient().use { it.refresh(clientId, refreshToken) }
+
+    fun revokeAccess(token: String): Boolean = DriveOAuthClient().use { it.revoke(token) }
 }

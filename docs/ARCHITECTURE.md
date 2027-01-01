@@ -116,7 +116,7 @@ The Gradle `checkBoundaries` task (Configuration-Cache-safe `CheckBoundariesTask
 
 1. Exact allowed module dependencies across `:core:*`, `:feature:*` and `:shared`.
 2. `:androidApp` may depend on `:shared`, `:android:designsystem` (Compose theme and insets) and `:android:storage` (private and demo file adapters).
-3. Zero platform imports in core common code (except Unicode normalization in `:core:domain`). `:core:drive` may hold only `DriveHttpEngine.*` OkHttp and Darwin adapters.
+3. Zero platform imports in core common code (except Unicode normalization in `:core:domain`). `:core:drive` may hold only `DriveHttpEngine.*` OkHttp and Darwin adapters and `DriveSecureRandom.*` CSPRNG adapters.
 4. No duplicate Kotlin class/file names across modules within the same package.
 5. No user-facing string literals, in any language, in `:core:domain`, `:core:application`, `:core:presentation` or `:feature:*`.
 6. Platform disk APIs (`FileManager`, `ContentResolver`, `java.io`, `WorkingVault`, etc.) stay inside `**/files/**` in both apps.

@@ -486,13 +486,15 @@
     <string name="app_settings_title">Настройки приложения</string>
     <string name="app_settings_desc">Тема, текст, примеры</string>
     <string name="app_settings_try_heading">Попробовать</string>
-    <string name="drive_experimental_heading">Пробный Drive (только тестовые аккаунты)</string>
+    <string name="drive_experimental_heading">Эксперимент, только тестовые аккаунты</string>
     <string name="drive_experimental_note">Только незашифрованные тестовые объекты. Не используйте настоящее хранилище или обычный аккаунт Google. До независимой криптографической проверки настоящие данные пользователя не синхронизируются.</string>
     <string name="drive_unavailable">Вход в Drive недоступен: не задан Android Client ID.</string>
     <string name="drive_sign_in">Войти в Drive</string>
     <string name="drive_sign_in_desc">Аккаунт Google, только drive.appdata</string>
     <string name="drive_sign_out">Выйти из Drive</string>
-    <string name="drive_sign_out_desc">Забыть текущий тестовый доступ на этом устройстве</string>
+    <string name="drive_sign_out_desc">Очистить только локальный сеанс на этом устройстве</string>
+    <string name="drive_revoke">Отозвать доступ Google</string>
+    <string name="drive_revoke_desc">Снять доступ Drive для этого проекта Google Cloud и очистить локальный сеанс</string>
     <string name="drive_round_trip">Записать и прочитать тестовую заметку</string>
     <string name="drive_round_trip_desc">Один круг в appDataFolder</string>
     <string name="drive_round_trip_ok">Тестовая заметка записана и прочитана.</string>

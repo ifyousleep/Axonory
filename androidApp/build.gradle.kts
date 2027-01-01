@@ -12,7 +12,6 @@ fun oauthProperty(file: java.io.File, key: String): String? {
         .firstOrNull { it.startsWith("$key=") }
         ?.substringAfter("=")
         ?.trim()
-        ?.takeIf { it.isNotEmpty() || it.isEmpty() }
 }
 
 val oauthFile = rootProject.file("oauth.properties")
