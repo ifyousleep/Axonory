@@ -155,3 +155,5 @@ See [ADR 0006](adr/0006-vault-backup.md) for what a vault consists of, the compa
 On both platforms, opening or disconnecting a vault under its reservation now attempts to remove stale regular files left by interrupted writes in app-private storage; draft files stay. macOS does not sweep a linked folder's own `.axonory` staging area or demo draft staging, where the local vault lock cannot establish exclusive ownership. A detached vault is not proactively scanned; cleanup is not secure erasure.
 
 See [ADR 0003](adr/0003-feature-contracts.md) for the feature map, ownership and portability constraints.
+
+See [ADR 0009](adr/0009-simplified-sync-encryption.md) for the proposed MVP sync encryption model and the guarantees it keeps or drops. The earlier E2EE experiment is historical.

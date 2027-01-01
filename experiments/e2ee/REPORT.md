@@ -1,5 +1,7 @@
 # Report — one candidate for end-to-end encryption
 
+> **Status (2027-01-01):** historical. [ADR 0009](../../docs/adr/0009-simplified-sync-encryption.md) supersedes the device-revocation scheme of this experiment for the MVP. The text below is kept for reference and is not rewritten.
+
 2026-12-30, second round, against `main` at `4602113`. The [proposal](../../docs/SYNC_E2EE_PROPOSAL.md) stays **Proposed** and its text is unchanged. This report decides nothing. The comparison of libraries and suites is in the [first round](https://github.com/ifyousleep/Axonory/blob/f463b03/experiments/e2ee/REPORT.md).
 
 > **Later evidence:** [APPLE_SILICON.md](APPLE_SILICON.md) records the real CryptoKit/Tink interoperability and temporary file-keychain checks on 2026-12-31. The signed Data Protection Keychain path remains unverified. See the [proposal status update](../../docs/SYNC_E2EE_PROPOSAL.md) for the product choice about revocation and the separate Mac key-storage investigation. This report's Linux-only measurements are historical; actual Android Keystore, Drive, production Mac key protection and independent cryptographic review remain release gates.
