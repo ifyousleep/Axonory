@@ -5,6 +5,7 @@
 - macOS can create and restore Android-compatible AXB1 backups from the File menu and the sidebar. Drafts require an explicit choice. Restore creates a separate vault and defaults to a new vault ID.
 
 - Android: the third tab is the whole vault. It leads to the files, the trash, copies and transfer, the page of the vault and the settings of the app, which were spread over the vault menu and the settings sheet. Folders and the trash are ordinary pages, and the back gesture shows the folder above with its rows. A new Markdown file is made by the button in the bar of its folder, and the main button of the tab writes a thought.
+- Android: every tab has one name. It stays in the bar above a scrolled list, and the list begins higher. The open vault is the first row of the Vault tab, with its whole name, and another one is chosen, created or opened there. In the demo a button in the bar does the same.
 - Android: a sheet leaves before the page that it leads to comes, and a second tap meanwhile does nothing. The trash opens at once and fills when it is read. A backup is made and restored on a page of its own, which can open the restored vault. A vault is deleted or disconnected on its own page and no longer from the list that opens it.
 - Android: with very large letters the names of the tabs become smaller instead of being cut off.
 - macOS: the question about new files in the folder stands under the list instead of lying on top of the sidebar.

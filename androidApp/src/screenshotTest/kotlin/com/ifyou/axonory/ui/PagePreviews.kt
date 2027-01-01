@@ -2,6 +2,7 @@ package com.ifyou.axonory.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -13,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -62,6 +64,7 @@ import com.ifyou.axonory.ui.inbox.ReviewState
 import com.ifyou.axonory.ui.notes.CardFrame
 import com.ifyou.axonory.ui.notes.FilesPage
 import com.ifyou.axonory.ui.notes.FolderActions
+import com.ifyou.axonory.ui.notes.FolderPage
 import com.ifyou.axonory.ui.notes.FolderState
 import com.ifyou.axonory.ui.notes.NoteActions
 import com.ifyou.axonory.ui.notes.NoteController
@@ -92,6 +95,8 @@ import com.ifyou.axonory.ui.vault.BackupPageState
 import com.ifyou.axonory.ui.vault.CopiesActions
 import com.ifyou.axonory.ui.vault.CopiesPage
 import com.ifyou.axonory.ui.vault.CopiesState
+import com.ifyou.axonory.ui.vault.DemoActions
+import com.ifyou.axonory.ui.vault.HomeBar
 import com.ifyou.axonory.ui.vault.HubActions
 import com.ifyou.axonory.ui.vault.HubPage
 import com.ifyou.axonory.ui.vault.InboxPage
@@ -115,6 +120,13 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
 
+/** A tab with its bar, as the window shows it. */
+@Composable
+private fun TabPage(title: String, demo: DemoActions? = null, content: @Composable BoxScope.() -> Unit) = Column {
+    HomeBar(title, enabled = true, search = {}, demo)
+    Box(Modifier.weight(1f), content = content)
+}
+
 @PreviewTest
 @ThemePreviews
 @Composable
@@ -128,13 +140,15 @@ fun NewVaultPreview() = PreviewPage { NewVaultScreen("Garden: spring", copy = fa
 @PreviewTest
 @ThemePreviews
 @Composable
-fun FirstStepPreview() = PreviewPage { InboxPage(Samples.empty, null, enabled = true, AreaActions()) }
+fun FirstStepPreview() = PreviewPage {
+    TabPage(stringResource(R.string.area_inbox)) { InboxPage(Samples.empty, null, enabled = true, AreaActions()) }
+}
 
 @PreviewTest
 @ThemePreviews
 @Composable
 fun InboxPreview() = PreviewPage {
-    Box {
+    TabPage(stringResource(R.string.area_inbox)) {
         InboxPage(Samples.forest, null, enabled = true, AreaActions())
         AreaBar(Area.INBOX, Samples.forest.inbox.size, enabled = true, areaBarForm(411.dp, LocalDensity.current.fontScale), {
         }, AreaAction("Write", R.drawable.capture) {})
@@ -145,7 +159,7 @@ fun InboxPreview() = PreviewPage {
 @ThemePreviews
 @Composable
 fun ProjectsPreview() = PreviewPage {
-    Box {
+    TabPage(stringResource(R.string.area_projects)) {
         ProjectsPage(Samples.forest, enabled = true, AreaActions())
         AreaBar(Area.PROJECTS, Samples.forest.inbox.size, enabled = true, areaBarForm(411.dp, LocalDensity.current.fontScale), {
         }, AreaAction("Project", R.drawable.plus) {})
@@ -174,9 +188,23 @@ fun FilesPreview() = PreviewPage {
 @PreviewTest
 @ThemePreviews
 @Composable
+fun DemoPreview() = PreviewPage {
+    val rows = fileRows(listOf(Item("Garden", directory = true), Item("Plan.md", directory = false, note = Samples.plan)))
+    TabPage(stringResource(R.string.area_files), DemoActions()) {
+        FolderPage(
+            FolderState("", rows, listed = true, demo = true, working = false, open = null, changed = false, Returning()),
+            enabled = true,
+            FolderActions(),
+        )
+    }
+}
+
+@PreviewTest
+@ThemePreviews
+@Composable
 fun VaultPreview() = PreviewPage {
-    Box {
-        HubPage(enabled = true, HubActions())
+    TabPage(stringResource(R.string.vault_page_title)) {
+        HubPage("Notes about the garden and the forest", enabled = true, HubActions())
         AreaBar(Area.FILES, Samples.forest.inbox.size, enabled = true, areaBarForm(411.dp, LocalDensity.current.fontScale), {
         }, AreaAction("Write", R.drawable.capture) {})
     }
@@ -358,6 +386,7 @@ fun UnsavedBacklogPreview() = PreviewPage {
 fun UnsavedInboxPreview() = PreviewPage {
     val row = Samples.forest.inbox.first()
     Column {
+        HomeBar(stringResource(R.string.area_inbox), enabled = true, search = {})
         UnsavedNotice(listOf(Samples.plan, Samples.note("Reading.md")), enabled = true) {}
         InboxPage(Samples.forest, null, enabled = true, AreaActions(), drafts = setOf(row.expected.noteId))
     }

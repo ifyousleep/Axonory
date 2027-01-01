@@ -448,6 +448,7 @@
     <string name="backup_collision">Conflicting names. No existing file was replaced.</string>
     <string name="area_vault">Vault</string>
     <string name="vault_page_title">Vault</string>
+    <string name="vault_switch_desc">Open now · switch vault</string>
     <string name="vault_files_desc">Folders and Markdown files</string>
     <string name="vault_safety_heading">Safekeeping</string>
     <string name="vault_manage_heading">Manage</string>

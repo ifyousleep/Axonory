@@ -39,7 +39,7 @@ Axonory is a second brain that keeps your notes, projects and tasks in plain Mar
   </picture>
 </p>
 
-> **Status:** early development. No first release has been tagged yet. The formats on disk are versioned, but keep a copy of notes you care about. The apps are localized in English and Russian. The macOS task screenshot illustrates the design as of 2026-12-30; the macOS Inbox and Android screenshots were captured on 2026-12-31. The changelog describes newer features.
+> **Status:** early development. No first release has been tagged yet. The formats on disk are versioned, but keep a copy of notes you care about. The apps are localized in English and Russian. The macOS task screenshot illustrates the design as of 2026-12-30; the macOS Inbox and the other Android screenshots were captured on 2026-12-31, the Android Inbox and Vault ones on 2027-01-01. The changelog describes newer features.
 
 ## Design Goals
 

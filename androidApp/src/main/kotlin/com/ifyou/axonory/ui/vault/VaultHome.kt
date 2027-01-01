@@ -4,19 +4,11 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,36 +17,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.window.core.layout.WindowSizeClass
 import com.ifyou.axonory.R
-import com.ifyou.axonory.designsystem.Bar
-import com.ifyou.axonory.designsystem.Space
-import com.ifyou.axonory.files.Demo
 import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.forms.FormKind
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.LocalListPane
 import com.ifyou.axonory.ui.LocalVisualBusy
 import com.ifyou.axonory.ui.common.BEHIND_FAB
-import com.ifyou.axonory.ui.common.BarButton
 import com.ifyou.axonory.ui.common.CreateFab
 import com.ifyou.axonory.ui.common.MessageBanner
 import com.ifyou.axonory.ui.drafts.UnsavedNotice
 import com.ifyou.axonory.ui.inbox.PageInboxNotices
+import com.ifyou.axonory.ui.titleRes
 import com.ifyou.axonory.window.Area
 
 @Composable
@@ -96,20 +75,12 @@ internal fun VaultHome(
         if (managed && rail) AreaRail(area, waiting, enabled, turnTab)
         val alone = !reviewing && (!beside || editor.notes.document == null)
         Column(Modifier.weight(1f)) {
-            if (!reviewing) {
-                val vaultLabel = if (store is Demo) stringResource(R.string.vault_demo) else store.label
-                Bar(
-                    actions = {
-                        BarButton(R.drawable.search, stringResource(R.string.search_vault_cd), enabled, onClick = editor.search::open)
-                        // The demo has no page of a vault that would lead there.
-                        if (!managed) {
-                            BarButton(R.drawable.settings, stringResource(R.string.settings_title), enabled) {
-                                openPage(VaultPage.SETTINGS)
-                            }
-                        }
-                    },
-                ) { VaultButton(vaultLabel, enabled) { menu = true } }
-            }
+            HomeBar(
+                homeTitle(editor, area, managed),
+                enabled,
+                search = if (reviewing) null else editor.search::open,
+                demo = if (managed) null else DemoActions(choose = { menu = true }, settings = { openPage(VaultPage.SETTINGS) }),
+            )
             // Outside the list, so that a scrolled list cannot hide it.
             if (alone) {
                 MessageBanner(editor.message, editor.tone)
@@ -123,7 +94,7 @@ internal fun VaultHome(
                     transitionSpec = { fadeIn(motion.defaultEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec()) },
                     label = "area",
                 ) { target ->
-                    lists.SaveableStateProvider(target.name) { AreaScreen(editor, target, openPage) }
+                    lists.SaveableStateProvider(target.name) { AreaScreen(editor, target, openPage) { menu = true } }
                 }
                 val action = if (managed && !reviewing) areaAction(editor, area) else null
                 if (bar) {
@@ -154,6 +125,14 @@ private fun welcomeActions(editor: Editor, actions: VaultActions) = WelcomeActio
     restore = { editor.vaults.configure(false) },
 )
 
+/** The demo has only its files, so its page is named after the open folder. */
+@Composable
+private fun homeTitle(editor: Editor, area: Area, managed: Boolean) = when {
+    !managed -> editor.session.folder.substringAfterLast('/').ifEmpty { stringResource(R.string.area_files) }
+    area == Area.FILES -> stringResource(R.string.vault_page_title)
+    else -> stringResource(area.titleRes)
+}
+
 /** The first thing to add to each area. */
 @Composable
 private fun areaAction(editor: Editor, area: Area): AreaAction? = when (area) {
@@ -164,40 +143,4 @@ private fun areaAction(editor: Editor, area: Area): AreaAction? = when (area) {
     Area.PROJECTS -> AreaAction(stringResource(R.string.projects_add_label), R.drawable.plus) {
         if (!editor.busy) editor.forms.propose(FormKind.Project)
     }.takeIf { editor.session.board != null }
-}
-
-private const val DISABLED = 0.38f
-
-/** The open vault. It leads to the menu with all of them, and leaves the first look to the page. */
-@Composable
-private fun VaultButton(label: String, enabled: Boolean, open: () -> Unit) {
-    val spoken = stringResource(R.string.vault_choose_cd)
-    Surface(
-        onClick = open,
-        enabled = enabled,
-        shape = CircleShape,
-        color = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.semantics {
-            role = Role.Button
-            contentDescription = spoken
-            stateDescription = label
-        },
-    ) {
-        Row(
-            Modifier.heightIn(min = 48.dp).padding(horizontal = Space.s).alpha(if (enabled) 1f else DISABLED),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Space.s),
-        ) {
-            Icon(painterResource(R.drawable.layers), null, Modifier.size(20.dp), MaterialTheme.colorScheme.primary)
-            Text(
-                label,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            Icon(painterResource(R.drawable.expand), null, Modifier.size(16.dp))
-        }
-    }
 }

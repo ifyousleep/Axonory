@@ -243,6 +243,12 @@ class ScreenTest {
         tap(label)
     }
 
+    /** The sheet with all vaults opens from the first row of the tab. */
+    private fun openVaults() {
+        tap("Vault")
+        scrollTap("Open now · switch vault")
+    }
+
     private fun openVaultPage(title: String) {
         tap("Vault")
         scrollTap(title)
@@ -362,10 +368,8 @@ class ScreenTest {
     @Test fun sampleHasAReadableNameAndKeepsTechnicalDetailsInVaultInfo() {
         openExample()
         val sample = requireNotNull(editor.session.own)
-        assertEquals("Sample vault", button("Choose vault").state())
         rule.onNodeWithText(sample.identity, substring = true).assertDoesNotExist()
-        rule.onNodeWithContentDescription("Choose vault").performClick()
-        rule.waitForIdle()
+        openVaults()
         // The menu only switches. What removes a vault is on its page.
         rule.onNodeWithText("Create local vault").assertExists()
         rule.onNodeWithContentDescription("Delete “Sample vault”…").assertDoesNotExist()
@@ -384,8 +388,7 @@ class ScreenTest {
     /** No frame shows the page without its sheet before the sheet has left, and a second tap does nothing. */
     @Test fun aSheetLeavesBeforeThePageComes() {
         openExample()
-        button("Choose vault").performClick()
-        settle()
+        openVaults()
         rule.mainClock.autoAdvance = false
         val row = rule.onNode(hasText("Create local vault") and hasClickAction())
         row.performClick()
@@ -402,7 +405,75 @@ class ScreenTest {
         settle()
         rule.onNodeWithText("Choose location").assertDoesNotExist()
         rule.onNodeWithText("Open existing").assertDoesNotExist()
+        rule.onNodeWithText("Open now · switch vault").assertIsDisplayed()
+    }
+
+    private fun headings(title: String) = rule.onAllNodes(hasText(title) and isHeading()).fetchSemanticsNodes().size
+
+    @Test fun aTabHasOneNameAndOnlyItsVaultPageNamesTheVault() {
+        openExample()
+        for (tab in listOf("Inbox", "Projects")) {
+            tap(tab)
+            assertEquals(1, headings(tab))
+            rule.onNodeWithText("Sample vault").assertDoesNotExist()
+            rule.onNodeWithContentDescription("Choose vault").assertDoesNotExist()
+            rule.onNodeWithContentDescription("Search vault").assertIsDisplayed()
+        }
+        tap("Vault")
+        assertEquals(1, headings("Vault"))
+        rule.onNode(hasText("Sample vault") and hasClickAction()).assertIsDisplayed()
+        rule.onNodeWithContentDescription("Search vault").assertIsDisplayed()
+    }
+
+    @Test fun theNameOfATabStaysAboveAScrolledList() {
+        openExample()
+        tap("Vault")
+        fun top() = rule.onNode(hasText("Vault") and isHeading()).assertIsDisplayed().getUnclippedBoundsInRoot().top
+        val before = top()
+        rule.onNode(hasScrollAction() and hasAnyDescendant(hasClickAction())).performScrollToNode(hasText("App settings"))
+        assertEquals(before, top())
+    }
+
+    @Test fun anotherVaultOpensFromTheVaultTab() {
+        openExample()
+        val sample = editor.session.own!!.identity
+        val (tree, linked) = access.createVault("Source", "Исследования и заметки для сада", "mint.md", "mint")
+        openVaults()
+        picked = tree
+        tap("Open existing")
+        assertEquals(linked, editor.session.own!!.identity)
+        assertEquals(1, headings("Inbox"))
+        tap("Vault")
+        rule.onNode(hasText("Исследования и заметки для сада") and hasText("Open now · switch vault")).assertIsDisplayed()
+        openVaults()
+        tap("Inside the app")
+        assertEquals(sample, editor.session.own!!.identity)
         rule.onNodeWithText("Ask neighbors about saplings").assertIsDisplayed()
+    }
+
+    @Test fun theDemoLeadsToTheOtherVaultsInLettersOfAnySize() {
+        rule.runOnIdle { editor.vaults.open(null) }
+        settle()
+        for (size in listOf(1f, 2f)) {
+            rule.runOnIdle { scale = size }
+            settle()
+            assertEquals(1, headings("Files"))
+            assertEquals("Demo", button("Choose vault").assertIsDisplayed().state())
+            rule.onNodeWithContentDescription("Settings").assertIsDisplayed()
+        }
+        button("Choose vault").performClick()
+        settle()
+        rule.onNodeWithText("Open existing").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h1000dp")
+    fun theInboxKeepsItsNameBesideAnOpenEntry() {
+        resize(1280, 900)
+        openExample()
+        tap("Ask neighbors about saplings")
+        assertEquals(1, headings("Inbox"))
+        rule.onNodeWithContentDescription("Search vault").assertDoesNotExist()
     }
 
     @Test fun pagesOfTheVaultReturnOneByOneAndOutliveARestart() {
@@ -1478,8 +1549,7 @@ class ScreenTest {
     @Config(qualifiers = "w1024dp-h900dp")
     fun newVaultFormStaysCenteredAndBoundedOnTablet() {
         openExample()
-        button("Choose vault").performClick()
-        rule.waitForIdle()
+        openVaults()
         rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Open existing"))).performScrollToNode(hasText("Create local vault"))
         tap("Create local vault")
         val field = rule.onNode(hasSetTextAction()).getUnclippedBoundsInRoot()
@@ -2225,14 +2295,12 @@ class ScreenTest {
         assertNull(editor.forms.form)
 
         // Clean NewVault reveals VaultHome underneath and dismisses on commit.
-        tap("Inbox")
-        rule.onNodeWithContentDescription("Choose vault").performClick()
-        rule.waitForIdle()
+        openVaults()
         rule.onNode(hasScrollAction() and hasAnyDescendant(hasText("Open existing"))).performScrollToNode(hasText("Create local vault"))
         tap("Create local vault")
         rule.onNodeWithText("Choose location").assertExists()
         swipe()
-        rule.onNodeWithText("Ask neighbors about saplings").assertExists()
+        rule.onNodeWithText("Open now · switch vault").assertExists()
         rule.runOnIdle { back.onBackPressed() }
         settle()
         rule.onNodeWithText("Choose location").assertDoesNotExist()
@@ -2659,8 +2727,7 @@ class ScreenTest {
 
     @Test fun aSheetIgnoresBackAndSecondRowWhileLeaving() {
         openExample()
-        button("Choose vault").performClick()
-        settle()
+        openVaults()
         rule.mainClock.autoAdvance = false
         val create = rule.onNode(hasText("Create local vault") and hasClickAction())
         val openExisting = rule.onNode(hasText("Open existing") and hasClickAction())

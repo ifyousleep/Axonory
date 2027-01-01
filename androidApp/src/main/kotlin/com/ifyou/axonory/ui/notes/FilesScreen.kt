@@ -23,10 +23,8 @@ import com.ifyou.axonory.ui.LocalListPane
 import com.ifyou.axonory.ui.LocalVisualBusy
 import com.ifyou.axonory.ui.ReturnFocus
 import com.ifyou.axonory.ui.Returning
-import com.ifyou.axonory.ui.common.BEHIND_FAB
 import com.ifyou.axonory.ui.common.BarButton
 import com.ifyou.axonory.ui.common.MessageBanner
-import com.ifyou.axonory.ui.common.PageTitle
 import com.ifyou.axonory.ui.common.ScreenTopBar
 import com.ifyou.axonory.ui.drafts.UnsavedNotice
 import com.ifyou.axonory.window.Route
@@ -127,22 +125,19 @@ internal fun FilesPage(
     FolderPage(state, enabled, actions)
 }
 
-/** The title stands above the rows where no bar has it. */
 @Composable
-internal fun FolderPage(state: FolderState, enabled: Boolean, actions: FolderActions, title: String? = null) {
+internal fun FolderPage(state: FolderState, enabled: Boolean, actions: FolderActions) {
     val list = rememberLazyListState()
     val focus = remember { FocusRequester() }
-    val before = BEFORE_FILES + if (title == null) 0 else 1
     ReturnFocus(state.back, list, focus, ::fileKey) { name ->
-        state.rows.indexOfFirst { it.item.name == name }.takeIf { it >= 0 }?.plus(before)
+        state.rows.indexOfFirst { it.item.name == name }.takeIf { it >= 0 }?.plus(BEFORE_FILES)
     }
     LazyColumn(
         Modifier.fillMaxSize(),
         list,
-        contentPadding = PaddingValues(bottom = if (title == null) Space.xl else BEHIND_FAB),
+        contentPadding = PaddingValues(bottom = Space.xl),
         verticalArrangement = Arrangement.spacedBy(Space.joint),
     ) {
-        if (title != null) item(key = "/title", contentType = "title") { PageTitle(title) }
         files(state, enabled, focus, actions)
         end()
     }
