@@ -230,6 +230,19 @@ class PrivateFilesTest {
         assertEquals("черновик", disk.fetch("stage.draft").text)
     }
 
+    /** A write stages only regular files, so anything else under such a name is not ours. */
+    @Test fun aFolderOrALinkNamedLikeAStageIsNotSwept() {
+        val root = folder.newFolder(UUID.randomUUID().toString()).canonicalFile
+        val target = folder.newFile("target").also { it.writeText("mine") }
+        assertTrue(root.resolve("stage1.tmp").mkdir())
+        Files.createSymbolicLink(root.toPath().resolve("stage2.tmp"), target.toPath())
+        Files.createSymbolicLink(root.toPath().resolve("stage3.tmp"), folder.root.toPath().resolve("nowhere"))
+        root.resolve("stage4.tmp").writeText("слова")
+        PrivateFiles(root).sweep()
+        assertEquals(listOf("stage1.tmp", "stage2.tmp", "stage3.tmp"), root.list()!!.sorted())
+        assertEquals("mine", target.readText())
+    }
+
     @Test fun aFileIsMissingOnlyWhenItIsGone() {
         val root = folder.newFolder(UUID.randomUUID().toString()).canonicalFile
         val disk = PrivateFiles(root)

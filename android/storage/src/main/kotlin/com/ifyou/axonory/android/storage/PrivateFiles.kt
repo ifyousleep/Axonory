@@ -84,7 +84,9 @@ public class PrivateFiles(private val root: File) :
      * Only for the owner of the vault and between its writes, because a stage of a running write looks the same. */
     public fun sweep() {
         for (file in home.listFiles().orEmpty()) {
-            if (file.name.startsWith(STAGE) && file.name.endsWith(STAGED)) file.delete()
+            val named = file.name.startsWith(STAGE) && file.name.endsWith(STAGED)
+            // A folder or a link of that name is none of ours.
+            if (named && Files.isRegularFile(file.toPath(), NOFOLLOW_LINKS)) file.delete()
         }
     }
 
