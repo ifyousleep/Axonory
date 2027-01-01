@@ -11,7 +11,7 @@ rounds=${2:-3}; shift; shift || true
 "${adb[@]}" install -r -t androidApp/build/outputs/apk/debug/androidApp-debug.apk > /dev/null
 "${adb[@]}" install -r -t androidApp/build/outputs/apk/androidTest/debug/androidApp-debug-androidTest.apk > /dev/null
 # Files that the provider has made belong to it, so only the shell can remove them.
-clean() { "${adb[@]}" shell "rm -rf /sdcard/Documents/AxonoryBench*"; }
+clean() { "${adb[@]}" shell "rm -rf /sdcard/Documents/AxonoryBench* /sdcard/AxonoryBench*"; }
 trap clean EXIT
 for notes in "${@:-1000}"; do
     clean

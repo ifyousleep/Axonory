@@ -11,7 +11,7 @@ internal class Settlement(private val files: RowFiles, private val validate: (Li
         // Create and update span two publications. Never replay a write over unknown bytes.
         require(next.kind != "bin")
         validate(index.replace(next).entries)
-        if (next.kind == "dir") return if (made(index, next)) index.replace(next) else index
+        if (next.kind == "dir") return if (made(index, next)) index.replace(next) else Index(index.entries)
         if (next.kind == GONE) return settlePurge(index, next)
         if (next.backup == "-") return settleNew(index, next)
         val old = index.entries.single { it.id == next.id }
@@ -38,14 +38,18 @@ internal class Settlement(private val files: RowFiles, private val validate: (Li
         return if (data == null) index else index.replace(files.renewed(next, data))
     }
 
-    /** Whether the folder of an interrupted step is there. The path was free before the intent. Its parents are looked for from the top:
-     * one that is gone is an answer, one that cannot be looked at is not, and then the intent waits like that of a note. */
+    /** Whether an interrupted step has given the folder its name. Its stage was there before the intent, so while that is still there,
+     * a directory at the path belongs to somebody else. The parents are looked for from the top: one that is gone is an answer,
+     * one that cannot be looked at is not, and then the intent waits like that of a note. */
     private fun made(index: Index, next: Entry): Boolean {
         ensure(files.visible && index.entries.none { it.id == next.id })
         val survey = files.survey ?: return false
+        val stage = VaultFolder.stage(next).substringAfterLast('/')
         var folder = ""
         for (name in next.path.split('/')) {
-            val found = survey.children(folder).filter { nameKey(it.name) == nameKey(name) }
+            val all = survey.children(folder)
+            if (all.any { it.name == stage }) return false
+            val found = all.filter { nameKey(it.name) == nameKey(name) }
             if (found.singleOrNull()?.takeIf { it.directory && !it.unsupported && nfc(it.name) == nfc(name) } == null) return false
             folder = Paths.child(folder, name)
         }

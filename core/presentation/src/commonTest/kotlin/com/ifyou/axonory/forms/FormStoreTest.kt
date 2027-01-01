@@ -313,6 +313,10 @@ class FormStoreTest {
         assertEquals(FolderFlaw.NOT_PORTABLE, flaw("..."))
         assertEquals(FolderFlaw.LONG_NAME, flaw("я".repeat(200)))
         assertEquals(FolderFlaw.TAKEN, flaw("план.MD"))
+        edit { copy(folder = List(62) { "x" }.joinToString("/")) }
+        assertNull(flaw("Новая"))
+        edit { copy(folder = List(63) { "x" }.joinToString("/")) }
+        assertEquals(FolderFlaw.TOO_DEEP, flaw("Новая"))
         edit { copy(folder = "") }
         assertEquals(FolderFlaw.TAKEN, flaw("лес"))
         assertFalse(ready)

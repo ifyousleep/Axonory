@@ -2,6 +2,7 @@ package com.ifyou.axonory.views
 
 import com.ifyou.axonory.forms.CardRules
 import com.ifyou.axonory.knowledge.KnowledgeNote
+import com.ifyou.axonory.knowledge.ProjectKey
 import com.ifyou.axonory.knowledge.projectKey
 import com.ifyou.axonory.vault.FolderNames
 import com.ifyou.axonory.vault.Paths
@@ -23,16 +24,35 @@ internal class ProjectFolders(
     private val owners = descriptions.groupBy({ it.folder }, { projectKey(requireNotNull(it.project)) }).mapValues { it.value.toSet() }
     private val spelled = registered.associateBy(::folded)
 
+    /** The place of the project of every description, by the note. Two projects never share one: portable names may be equal, and
+     * a project may already live in the folder that has the name of another one. */
+    private val homes = HashMap<String, String>().also { homes ->
+        val taken = HashMap<String, ProjectKey>()
+        fun take(note: KnowledgeNote, places: Sequence<String>) {
+            val key = projectKey(requireNotNull(note.project))
+            homes[note.version.noteId] = places.first { taken.getOrPut(folded(it)) { key } == key }
+        }
+        val (own, shared) = descriptions.partition { it.folder.isNotEmpty() && owners.getValue(it.folder).size == 1 }
+        for (note in own) take(note, sequenceOf(note.folder))
+        // The name goes to the description whose file has it, too, so that another project cannot take it later.
+        val order = compareBy<KnowledgeNote>({ folded(it.version.address.path) != folded(named(it) + ".md") }, { it.version.address.path })
+        for (note in shared.sortedWith(order)) {
+            val name = named(note)
+            take(note, generateSequence(1) { it + 1 }.map { if (it == 1) name else "$name $it" }.map { spelled[folded(it)] ?: it })
+        }
+    }
+
     /** Where the folders of the project are proposed: next to its description. Projects that share a folder, or lie in the root of the
-     * vault, get one with the name of the project there. It may not exist yet. Null without a description. */
-    val root: String? = description?.let(::home)
+     * vault, get one with the name of the project there, and with a number if it is taken. It may not exist yet. Null without a
+     * description. */
+    val root: String? = description?.let { homes.getValue(it.version.noteId) }
 
     /** The places of other projects inside this one. Their empty folders are not ours. */
     private val foreign = if (root == null || description == null) {
         emptyList()
     } else {
         descriptions.filter { projectKey(requireNotNull(it.project)) != projectKey(requireNotNull(description.project)) }
-            .map(::home).filter { it != root && it.inside(root) }.distinct()
+            .map { homes.getValue(it.version.noteId) }.filter { it != root && it.inside(root) }.distinct()
     }
 
     /** The notes of the project at and below every folder that has them. */
@@ -64,11 +84,9 @@ internal class ProjectFolders(
         return if (folder != null) own else own + apart.sortedWith(byName).map { FolderRow(it, it, counts.getValue(it)) }
     }
 
-    private fun home(note: KnowledgeNote): String {
-        if (note.folder.isNotEmpty() && owners.getValue(note.folder).size == 1) return note.folder
-        val name = FolderNames.portable(CardRules.cut(FolderNames.portable(requireNotNull(note.project))))
-        return Paths.child(note.folder, name).let { spelled[folded(it)] ?: it }
-    }
+    /** The folder with the name of the project next to its description. */
+    private fun named(note: KnowledgeNote) =
+        Paths.child(note.folder, FolderNames.portable(CardRules.cut(FolderNames.portable(requireNotNull(note.project)))))
 }
 
 private val byName = compareBy<String>({ it.lowercase() }, { it })

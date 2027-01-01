@@ -124,7 +124,7 @@ The Gradle `checkBoundaries` task (Configuration-Cache-safe `CheckBoundariesTask
 ## Contract Tests
 
 - `StoreContract` runs identical scenarios across the in-memory store, SBV registry tests, and real Android/macOS file adapters.
-- `FolderContract` makes, refuses and interrupts new folders on the real Android and macOS adapters, in private vaults and in folders of the user.
+- `FolderContract` makes, refuses and interrupts new folders on the real Android and macOS adapters, in private vaults and in folders of the user. `androidApp/folders.sh` runs it on the document provider of an emulator.
 - `BackupContract` restores an invented vault on any adapter and compares all of it. `BackupWriter` writes backups for tests only.
 - `WriterContract` verifies both platform `Writer` queues paired with `WindowStore` across named edge cases and randomized sequences (typing, saving, external edits, conflicts, disk errors, restarts).
 

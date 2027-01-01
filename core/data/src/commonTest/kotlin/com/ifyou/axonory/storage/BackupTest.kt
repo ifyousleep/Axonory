@@ -799,7 +799,8 @@ private class Files(override val visible: Boolean, override val identity: String
     WorkingFiles,
     FolderSurvey,
     StampedFiles,
-    StagingFiles {
+    StagingFiles,
+    StagedFolders {
     val texts = mutableMapOf<String, String>()
     val folders = mutableSetOf<String>()
     var before: () -> Status = { Status.OK }
@@ -815,6 +816,8 @@ private class Files(override val visible: Boolean, override val identity: String
         if (path in folders) return Status.CONFLICT
         return before().also { if (it == Status.OK) folders += path }
     }
+    override fun publish(stage: String, path: String) = mkdir(path).also { if (it == Status.OK) folders -= stage }
+    override fun rmdir(path: String) = if (folders.remove(path)) Status.OK else Status.ACCESS
     override fun put(name: String, expected: String?, value: String?): Status {
         if (texts[name] != expected) return Status.CONFLICT
         val status = before()

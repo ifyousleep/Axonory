@@ -72,8 +72,13 @@ data class Form(
     val entry: String? = null,
 ) {
     val label get() = CardRules.label(title)
-    val name get() = custom ?: CardRules.suggestedName(title, project.takeIf { kind == FormKind.Task })
-        .let { if (path && it.isNotEmpty()) Paths.child(folder, it) else it }
+
+    /** What the title proposes. A typed name has its folder already, so only the proposal gets one here. */
+    private val suggested: String get() {
+        val name = CardRules.suggestedName(title, project.takeIf { kind == FormKind.Task })
+        return if (path && name.isNotEmpty()) Paths.child(folder, name) else name
+    }
+    val name get() = custom ?: suggested
     val target get() = when {
         kind == FormKind.Folder -> if (label.isEmpty()) "" else Paths.child(folder, label)
         path -> name.trim()

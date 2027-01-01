@@ -73,6 +73,13 @@ internal class Ledger(private val files: RowFiles) {
 
     fun stable(folder: FolderSurvey): Index = registry.read(folder) { validate(it.entries) }.also { ensure(it.pending == null) }
 
+    /** The stage tells that the folder was not made, so it stays as long as the intent does. */
+    fun unstage(row: Entry) {
+        val _ = runCatching {
+            if (registry.read { validate(it.entries) }.pending?.id != row.id) files.staged?.rmdir(VaultFolder.stage(row))
+        }
+    }
+
     fun current(): Index {
         val index = registry.read { validate(it.entries) }
         val next = index.pending ?: return index.also { it.validated = true }
@@ -83,6 +90,7 @@ internal class Ledger(private val files: RowFiles) {
         if (files.visible) {
             try {
                 registry.write(settled)
+                if (next.kind == "dir") unstage(next)
             } catch (_: Exception) {}
         } else {
             registry.write(settled)

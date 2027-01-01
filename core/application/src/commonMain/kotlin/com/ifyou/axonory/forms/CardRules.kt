@@ -15,7 +15,10 @@ import kotlin.native.HiddenFromObjC
 enum class PathFlaw { NO_NAME, LONG_NAME, NOT_A_PATH, BAD_NAME, TRAILING_SPACE, NOT_PORTABLE, TAKEN, SEPARATOR, ONLY_CASE }
 
 /** Why a new folder cannot get its name. */
-enum class FolderFlaw { SEPARATOR, LONG_NAME, NOT_PORTABLE, TAKEN }
+enum class FolderFlaw { SEPARATOR, LONG_NAME, TOO_DEEP, NOT_PORTABLE, TAKEN }
+
+/** One less than a note may have, so that a note fits into every folder. */
+private const val MAX_FOLDER_DEPTH = 63
 
 private val COMBINING_MARKS = setOf(
     CharCategory.NON_SPACING_MARK,
@@ -130,14 +133,19 @@ object CardRules {
         return collisionPathFlaw(path, name, portable, board, moving)
     }
 
+    /** Whether a folder with this path would lie too deep. */
+    @HiddenFromObjC
+    fun tooDeep(path: String) = path.count { it == '/' } >= MAX_FOLDER_DEPTH
+
     /** The rules are the same in every vault. A name that only a file unknown to the vault has is found by the vault itself. */
     fun folderFlaw(name: String, parent: String, board: Backlog?): FolderFlaw? {
         val path = Paths.child(parent, name)
         return when {
             name.isEmpty() -> null
             name.any { it in "/\\" } -> FolderFlaw.SEPARATOR
-            !Paths.validFolder(name) && Paths.validName(name) -> FolderFlaw.LONG_NAME
+            !Paths.validFolder(path) && Paths.validName(name) -> FolderFlaw.LONG_NAME
             !FolderNames.valid(name) -> FolderFlaw.NOT_PORTABLE
+            tooDeep(path) -> FolderFlaw.TOO_DEEP
             board != null && (board.containsPath(path) || board.folders.any { same(it, path) }) -> FolderFlaw.TAKEN
             else -> null
         }

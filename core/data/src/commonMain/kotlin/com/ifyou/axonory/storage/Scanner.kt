@@ -6,6 +6,7 @@ import com.ifyou.axonory.search.BodyMatches
 import com.ifyou.axonory.vault.Problem
 import com.ifyou.axonory.vault.Reason
 import com.ifyou.axonory.vault.Status
+import kotlin.concurrent.Volatile
 
 /** Committed notes for the scenarios: all of them, or only what has changed since the last time. */
 internal class Scanner(private val files: RowFiles, private val ledger: Ledger, private val readings: Readings) {
@@ -16,7 +17,7 @@ internal class Scanner(private val files: RowFiles, private val ledger: Ledger, 
     private var shown: Shown? = null
 
     /** Paths of the folders, remembered so that the lists need no other look at the registry. */
-    var folders: List<String>? = null
+    @Volatile var folders: List<String>? = null
         private set
     private fun registry() = ledger.current().also { index -> folders = index.entries.filter { it.kind == "dir" }.map { it.path } }
 

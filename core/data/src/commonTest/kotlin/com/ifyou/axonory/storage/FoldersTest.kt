@@ -17,17 +17,28 @@ class FoldersTest {
     /** A disk with directories. Only these methods make or show them, so a test sees what a vault has done. */
     private class Tree(val disk: WorkingTest.Disk) :
         WorkingFiles by disk,
-        FolderSurvey {
+        FolderSurvey,
+        StagedFolders {
         val made = mutableListOf<String>()
+
+        /** What happens at the last step, when the folder gets its name. */
         var answer: (String) -> Status? = { null }
         var closed: String? = null
         override fun mkdir(path: String): Status {
             check(visible)
-            answer(path)?.let { return it }
             if (path in made) return Status.CONFLICT
             made += path
             return Status.OK
         }
+        override fun publish(stage: String, path: String): Status {
+            answer(path)?.let { return it }
+            check(stage in made)
+            if (path in made) return Status.CONFLICT
+            made -= stage
+            made += path
+            return Status.OK
+        }
+        override fun rmdir(path: String) = if (made.remove(path)) Status.OK else Status.ACCESS
         override fun fetch(name: String): FileValue {
             check(name.drop(1) !in made)
             return disk.fetch(name)
@@ -151,7 +162,7 @@ class FoldersTest {
             vault.createFolder("Лес", false)
             // The process ends right before or right after the directory appears.
             files.answer = { path ->
-                if (reached) files.made += path
+                if (reached) files.made[files.made.lastIndex] = path
                 files.disk.fail = { true }
                 files.closed = "Лес"
                 Status.ACCESS
@@ -179,6 +190,29 @@ class FoldersTest {
         }
         assertEquals(Status.ACCESS, vault.createFolder("Лес/Дизайн", false).status)
         assertEquals(listOf("Лес"), assertNotNull(vaultOn(files).folders()))
+    }
+
+    /** Another program makes the folder after the step has failed, whether the intent could be taken back or not. */
+    @Test fun aStrangerThatComesLaterIsNotTakenOver() {
+        for (broken in listOf(false, true)) {
+            val files = tree(visible = true)
+            val vault = started(files)
+            files.answer = { Status.ACCESS.also { files.disk.fail = { broken } } }
+            assertEquals(Status.ACCESS, vault.createFolder("Дизайн", false).status)
+            files.made += "Дизайн"
+            files.disk.fail = { false }
+            repeat(2) { assertEquals(emptyList(), vaultOn(files).folders()) }
+            assertEquals(listOf("Дизайн"), files.made)
+            assertEquals(Problem("Дизайн", Reason.FILE_EXISTS), vaultOn(files).createFolder("Дизайн", false).problem)
+        }
+    }
+
+    @Test fun anUnwrittenIntentLeavesNothing() {
+        val files = tree(visible = true)
+        val vault = started(files)
+        files.disk.fail = { true }
+        assertEquals(Status.ACCESS, vault.createFolder("Дизайн", false).status)
+        assertEquals(emptyList(), files.made)
     }
 
     @Test fun anUnconfirmedFolderThatIsThereCounts() {

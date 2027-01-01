@@ -1,6 +1,7 @@
 package com.ifyou.axonory.storage
 
 import com.ifyou.axonory.vault.Item
+import com.ifyou.axonory.vault.Paths
 import com.ifyou.axonory.vault.Status
 
 class FileValue(val text: String?)
@@ -26,6 +27,17 @@ interface WorkingFiles {
 
     @Throws(Exception::class)
     fun put(name: String, expected: String?, value: String?): Status
+}
+
+/** Folders of a visible vault that appear under their names only when they are known to be ours. */
+interface StagedFolders {
+    /** Gives an empty directory its name. Never overwrites: a name that is taken is a conflict, and then the directory keeps the old one. */
+    @Throws(Exception::class)
+    fun publish(stage: String, path: String): Status
+
+    /** Removes an empty directory. */
+    @Throws(Exception::class)
+    fun rmdir(path: String): Status
 }
 
 /** Storage where every access is slow, so a scan asks for all its files at once. */
@@ -115,6 +127,9 @@ object VaultFolder {
 
     /** One of the two slots for the previous version of a note. */
     fun previous(name: String) = !name.startsWith('/') && (name.endsWith(".0") || name.endsWith(".1"))
+
+    /** A new folder before it gets its name, next to its place. Only the step with this row makes one. */
+    internal fun stage(row: Entry) = Paths.child(Paths.parent(row.path), ".${row.id}$SERVICE")
 
     /** Enough for about 80 000 notes. Files of notes have a limit of their own. */
     const val REGISTRY_LIMIT = 16 * 1024 * 1024

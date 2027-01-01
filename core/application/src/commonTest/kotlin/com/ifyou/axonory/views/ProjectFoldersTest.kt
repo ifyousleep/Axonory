@@ -52,6 +52,29 @@ class ProjectFoldersTest {
         assertEquals("Лес", board("Лес", emptyList(), about("Лес.md", "Лес")).folderRoot)
     }
 
+    @Test fun projectsNeverShareAPlace() {
+        // The portable names are the same. The file with this name decides, not the order.
+        val notes = arrayOf(about("A-B 2.md", "A*B"), about("A-B.md", "A:B"), about("z.md", "A?B"))
+        val folders = listOf("A-B", "A-B/Пусто", "a-b 2", "a-b 2/Дизайн")
+        val boards = listOf("A:B", "A*B", "A?B").map { board(it, folders, *notes) }
+        assertEquals(listOf<String?>("A-B", "a-b 2", "A-B 3"), boards.map { it.folderRoot })
+        assertEquals(listOf(listOf("Пусто" to 0), listOf("Дизайн" to 0), emptyList()), boards.map { it.rows() })
+        assertEquals(listOf(true, false, false), boards.map { it.reaches("A-B/Новая") })
+        assertEquals(
+            listOf<String?>("A-B", "a-b 2", "A-B 3"),
+            listOf("A:B", "A*B", "A?B").map {
+                board(it, folders, *notes.reversedArray()).folderRoot
+            },
+        )
+    }
+
+    @Test fun aFolderThatIsAProjectIsNotOfferedToAnother() {
+        val notes = arrayOf(about("Сад.md", "Сад"), about("Сад/о.md", "Дом"))
+        val folders = listOf("Сад", "Сад/Пусто")
+        assertEquals("Сад" to listOf("Пусто" to 0), board("Дом", folders, *notes).let { it.folderRoot to it.rows() })
+        assertEquals("Сад 2" to emptyList(), board("Сад", folders, *notes).let { it.folderRoot to it.rows() })
+    }
+
     @Test fun aProjectInsideAnotherOneKeepsItsFolders() {
         val notes = arrayOf(about("Лес/о.md", "Лес"), about("Лес/Сад/о.md", "Сад"), note("Лес/Сад/Общее/а.md", "Лес"))
         val folders = listOf("Лес", "Лес/Сад", "Лес/Сад/Общее", "Лес/Сад/Пусто", "Лес/Дизайн")

@@ -1,6 +1,7 @@
 package com.ifyou.axonory.contract
 
 import com.ifyou.axonory.storage.FolderSurvey
+import com.ifyou.axonory.storage.StagedFolders
 import com.ifyou.axonory.storage.WorkingFiles
 import com.ifyou.axonory.storage.WorkingVault
 import com.ifyou.axonory.vault.Reason
@@ -50,25 +51,71 @@ object FolderContract {
             check(again == if (reached) Status.CONFLICT else Status.OK) { "$name again: $again" }
             check(path in known()) { "$name after the second attempt: ${known()}" }
         }
+        // Somebody is faster, and the registry cannot be written for a while: until the next step, or until the vault is opened again.
+        for (failures in listOf(0, 1, 2, Int.MAX_VALUE)) {
+            val path = "Проект/Занята$failures"
+            val before = known()
+            val files = Outrun(open(), failures) { stranger(path) }
+            val vault = WorkingVault(files)
+            val result = vault.createFolder(path)
+            check(result.status == Status.CONFLICT && result.problem?.reason == Reason.FILE_EXISTS) { "$path: ${result.status}" }
+            check(path !in vault.folders().orEmpty()) { "$path was taken over" }
+            check(known() == before && known() == before) { "$path was taken over later: ${known()}" }
+            check(WorkingVault(open()).createFolder(path).problem?.reason == Reason.FILE_EXISTS) { "$path is free again" }
+        }
+        // Nothing of ours is left, and everything of the stranger is.
+        val names = (open() as FolderSurvey).children("Проект").map { it.name }
+        val foreign = listOf("Чужая") + listOf(0, 1, 2, Int.MAX_VALUE).map { "Занята$it" }
+        check(
+            names.toSet() == (
+                known().filter {
+                    it.startsWith("Проект/")
+                }.map { it.removePrefix("Проект/") } + foreign
+                ).toSet(),
+        ) { "left: $names" }
     }
 
-    /** The process ends right before or right after the directory appears. */
-    private class Interrupted(private val files: WorkingFiles, private val reached: Boolean) :
+    private abstract class Wrapped(protected val files: WorkingFiles) :
         WorkingFiles by files,
-        FolderSurvey {
+        FolderSurvey,
+        StagedFolders {
+        protected val staged get() = files as StagedFolders
+        override fun rmdir(path: String) = staged.rmdir(path)
+        override fun children(folder: String) = (files as FolderSurvey).children(folder)
+        override fun inspect(name: String) = (files as FolderSurvey).inspect(name)
+    }
+
+    /** The process ends right before or right after the directory gets its name. */
+    private class Interrupted(files: WorkingFiles, private val reached: Boolean) : Wrapped(files) {
         private var over = false
         private fun <T> alive(step: () -> T): T {
             check(!over)
             return step()
         }
-        override fun mkdir(path: String): Status {
-            if (reached) check(files.mkdir(path) == Status.OK)
+        override fun publish(stage: String, path: String): Status {
+            if (reached) check(staged.publish(stage, path) == Status.OK)
             over = true
             error(path)
         }
+        override fun rmdir(path: String) = alive { super.rmdir(path) }
         override fun fetch(name: String) = alive { files.fetch(name) }
         override fun put(name: String, expected: String?, value: String?) = alive { files.put(name, expected, value) }
-        override fun children(folder: String) = alive { (files as FolderSurvey).children(folder) }
-        override fun inspect(name: String) = alive { (files as FolderSurvey).inspect(name) }
+        override fun children(folder: String) = alive { super.children(folder) }
+        override fun inspect(name: String) = alive { super.inspect(name) }
+    }
+
+    /** Somebody takes the name right before the last step, and then the writes of the vault fail so many times. */
+    private class Outrun(files: WorkingFiles, private val failures: Int, private val stranger: () -> Unit) : Wrapped(files) {
+        private var left = 0
+        override fun publish(stage: String, path: String): Status {
+            stranger()
+            left = failures
+            return staged.publish(stage, path)
+        }
+        override fun put(name: String, expected: String?, value: String?): Status {
+            if (left == 0) return files.put(name, expected, value)
+            left--
+            return Status.ACCESS
+        }
     }
 }

@@ -325,6 +325,7 @@ internal object EnglishTextBundle : TextBundle {
     override fun folderFlaw(flaw: FolderFlaw) = when (flaw) {
         FolderFlaw.SEPARATOR -> "Folder name cannot contain / or \\"
         FolderFlaw.LONG_NAME -> "Folder name is too long"
+        FolderFlaw.TOO_DEEP -> "Too many folders inside each other. Choose another location."
         FolderFlaw.NOT_PORTABLE -> "Some systems refuse this name. Avoid dots and spaces at the edges, names like CON, and \" * : < > ? |"
         FolderFlaw.TAKEN -> "This name is already taken here. Choose a different name."
     }
@@ -590,6 +591,7 @@ internal object RussianTextBundle : TextBundle {
     override fun folderFlaw(flaw: FolderFlaw) = when (flaw) {
         FolderFlaw.SEPARATOR -> "Имя папки не должно содержать / или \\"
         FolderFlaw.LONG_NAME -> "Имя папки слишком длинное"
+        FolderFlaw.TOO_DEEP -> "Слишком глубокая вложенность. Выберите другое расположение."
         FolderFlaw.NOT_PORTABLE -> "Не все системы примут это имя. Уберите точки и пробелы по краям, имена вроде CON и \" * : < > ? |"
         FolderFlaw.TAKEN -> "Это имя здесь уже занято. Выберите другое."
     }

@@ -14,6 +14,7 @@ import com.ifyou.axonory.storage.FolderSurvey
 import com.ifyou.axonory.storage.ListedFiles
 import com.ifyou.axonory.storage.RestoreAs
 import com.ifyou.axonory.storage.SearchFiles
+import com.ifyou.axonory.storage.StagedFolders
 import com.ifyou.axonory.storage.StagingFiles
 import com.ifyou.axonory.storage.StampedFiles
 import com.ifyou.axonory.storage.UncheckedSlots
@@ -489,9 +490,34 @@ internal class FolderStore(private val docs: Docs, private val root: String, pri
         val leaf = leaf(name)
         val made = docs.create(parent(name), leaf, null)
         if (made.name == leaf) return Status.OK
-        docs.delete(made.key)
+        // The name is taken, whether the folder under the other name can be removed or not.
+        val _ = runCatching { discard(made.key) }
         return Status.CONFLICT
     }
+
+    /** The provider gives a directory another name when this one is taken, so a listing is asked first. Somebody may still be faster. */
+    fun publish(stage: String, name: String): Status {
+        absent = null
+        val leaf = leaf(name)
+        val parent = parent(name)
+        require(parent == parent(stage))
+        if (docs.children(parent).any { it.name.equals(leaf, true) }) return Status.CONFLICT
+        val moved = docs.rename("$parent/${leaf(stage)}", leaf)
+        if (moved.name == leaf) return Status.OK
+        // Under its old name it tells the next reading that the folder was not made. The name is taken, even if that fails.
+        if (runCatching { docs.rename(moved.key, leaf(stage)) }.isFailure) {
+            val _ = runCatching { discard(moved.key) }
+        }
+        return Status.CONFLICT
+    }
+
+    fun rmdir(name: String): Status {
+        absent = null
+        return if (discard("${parent(name)}/${leaf(name)}")) Status.OK else Status.CONFLICT
+    }
+
+    /** The provider deletes a folder with everything in it. */
+    private fun discard(key: String) = docs.children(key).isEmpty().also { if (it) docs.delete(key) }
 
     private fun ByteArray?.same(other: ByteArray?) = if (this == null || other == null) this === other else contentEquals(other)
 
@@ -517,6 +543,7 @@ internal class FolderFiles(private val store: FolderStore, private val drafts: P
     UncheckedSlots,
     ListedFiles,
     StagingFiles,
+    StagedFolders,
     StampedFiles by drafts,
     SearchFiles by drafts {
     override val identity = drafts.identity
@@ -589,6 +616,8 @@ internal class FolderFiles(private val store: FolderStore, private val drafts: P
     }
 
     override fun mkdir(path: String) = store.mkdir("/$path")
+    override fun publish(stage: String, path: String) = store.publish("/$stage", "/$path")
+    override fun rmdir(path: String) = store.rmdir("/$path")
 
     override fun putSlot(name: String, value: String): Status {
         require(VaultFolder.previous(name))
