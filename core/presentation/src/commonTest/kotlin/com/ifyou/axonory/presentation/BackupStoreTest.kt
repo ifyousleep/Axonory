@@ -31,6 +31,14 @@ class BackupStoreTest {
         store.accept(BackupIntent.Start)
         assertEquals(BackupPhase.CHECKING, store.state.phase)
         assertFalse(store.state.fork)
+        store.accept(BackupIntent.Review(listOf("notes/a.md")))
+        assertEquals(BackupPhase.REVIEW, store.state.phase)
+        store.accept(BackupIntent.Dismiss)
+        assertEquals(2, stops)
+        store.accept(BackupIntent.Finish)
+        assertEquals(listOf("notes/a.md"), store.state.missing)
+        store.accept(BackupIntent.Create("C"))
+        assertTrue(store.state.missing.isEmpty())
         store.close()
     }
 }

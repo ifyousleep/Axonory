@@ -36,7 +36,7 @@ internal object BackupNames {
 }
 
 /** The list of a backup: its version, the digest of the rest, whether drafts were taken, and every other file with its digest. */
-internal class BackupManifest private constructor(val drafts: Boolean, val files: Map<String, File>) {
+internal class BackupManifest private constructor(val drafts: Boolean, val files: Map<String, File>, val missing: Set<String>) {
     class File(val digest: String, val size: Int)
 
     companion object {
@@ -44,6 +44,7 @@ internal class BackupManifest private constructor(val drafts: Boolean, val files
 
         /** All versions start with this. */
         const val FAMILY = "AXB"
+        const val OMITTED = "incomplete\t"
         const val DRAFTS = "drafts"
         const val NO_DRAFTS = "no drafts"
         val digest = Regex("[0-9a-f]{64}")
@@ -54,12 +55,17 @@ internal class BackupManifest private constructor(val drafts: Boolean, val files
             val lines = opened(text.substringAfter('\n')) { sha256(it.encodeToByteArray()) }.split('\n')
             require(lines[0] == DRAFTS || lines[0] == NO_DRAFTS)
             val files = LinkedHashMap<String, File>(lines.size * 2)
+            val missing = linkedSetOf<String>()
             for (i in 1 until lines.size) {
+                if (lines[i].startsWith(OMITTED)) {
+                    require(files.isEmpty() && missing.add(lines[i].removePrefix(OMITTED)))
+                    continue
+                }
                 val (sum, size, name) = lines[i].split('\t').also { require(it.size == 3) }
                 require(digest.matches(sum) && size.toInt() >= 0)
                 require(files.put(name, File(sum, size.toInt())) == null)
             }
-            BackupManifest(lines[0] == DRAFTS, files)
+            BackupManifest(lines[0] == DRAFTS, files, missing)
         }.getOrNull()
     }
 }

@@ -13,7 +13,7 @@ private const val SPARE = ".spare$DRAFT"
 /** Files of a vault by the rows of its registry. No filesystem paths supplied by the editor reach private I/O. */
 internal class RowFiles(private val files: WorkingFiles) : WorkingFiles by files {
     internal var retired = false
-    fun strict(name: String): String? = if (VaultFolder.previous(name) && files is BackupReads) {
+    fun strict(name: String): String? = if (files is BackupReads && (name.startsWith("/") || !name.endsWith(DRAFT))) {
         files.strict(name).text
     } else {
         get(name)

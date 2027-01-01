@@ -441,6 +441,13 @@
     <string name="backup_occupied">Existing drafts or unfinished restore. Check the folder before retrying.</string>
     <string name="backup_space">Not enough free space</string>
     <string name="backup_conflict">Files changed or a draft conflicts. Resolve the conflict or exclude drafts.</string>
+    <string name="backup_unreadable">File could not be read. Check access and try again.</string>
+    <string name="backup_review">Return to the vault to open the affected entry or put the file back, then retry. You can also save an incomplete backup. Registry entries will remain.</string>
+    <string name="backup_review_restore">This backup is incomplete. Missing files will stay missing after restoration. Registry entries will remain.</string>
+    <string name="backup_incomplete">Incomplete backup · missing files</string>
+    <string name="backup_repair">Go back to repair</string>
+    <string name="backup_skip">Save incomplete backup</string>
+    <string name="backup_accept">Restore incomplete backup</string>
     <string name="backup_missing">Registered file missing</string>
     <string name="backup_limit">AXB1 size or file count limit exceeded. Notes, versions and attachments are limited to 4 MiB each.</string>
     <string name="backup_invalid">Cannot read or verify the archive or file</string>

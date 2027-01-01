@@ -430,3 +430,10 @@
 "Operation failed. Check free space and permissions." = "Не удалось завершить операцию. Проверьте свободное место и права доступа.";
 "Operation cancelled." = "Операция отменена.";
 "Restore interrupted. Check the drive and retry with the same parent folder. Expected location: %@." = "Восстановление прервано. Проверьте диск и повторно выберите ту же родительскую папку. Ожидаемый путь: %@.";
+"File could not be read. Check access and try again." = "Не удалось прочитать файл. Проверьте доступ и повторите попытку.";
+"Return to the vault to open the affected entry or put the file back, then retry. You can also save an incomplete backup. Registry entries will remain." = "Вернитесь в хранилище, откройте нужную запись или верните файл на место и повторите попытку. Можно сохранить неполную копию. Записи в реестре останутся.";
+"This backup is incomplete. Missing files will stay missing after restoration. Registry entries will remain." = "Копия неполная. После восстановления перечисленные файлы по-прежнему будут отсутствовать. Записи в реестре останутся.";
+"Incomplete backup · missing files" = "Неполная копия · отсутствующие файлы";
+"Go back to repair" = "Вернуться и исправить";
+"Save incomplete backup" = "Сохранить неполную копию";
+"Restore incomplete backup" = "Восстановить неполную копию";

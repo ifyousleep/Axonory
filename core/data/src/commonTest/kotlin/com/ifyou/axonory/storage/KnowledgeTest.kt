@@ -320,8 +320,13 @@ class KnowledgeTest {
             if (text == null) disk.files.remove(filename) else disk.files[filename] = text
             assertEquals(Status.CONFLICT, workspace.execute(command).status)
             assertEquals(text, disk.files[filename])
-            assertEquals(Status.CONFLICT, workspace.rebuild())
-            assertNull(workspace.index)
+            if (text == null) {
+                assertEquals(Status.OK, workspace.rebuild())
+                assertNull(workspace.index!!.get(version.noteId))
+            } else {
+                assertEquals(Status.CONFLICT, workspace.rebuild())
+                assertNull(workspace.index)
+            }
             disk.files[filename] = original
             assertEquals(Status.OK, workspace.rebuild())
         }

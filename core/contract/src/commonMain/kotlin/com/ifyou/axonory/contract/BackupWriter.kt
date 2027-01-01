@@ -11,7 +11,7 @@ class Packed(val name: String, val bytes: ByteArray, val attributes: Long = 0)
 class BackupWriter(private val sum: (ByteArray) -> String) {
     fun sealed(body: String) = sum(body.encodeToByteArray()) + "\n" + body
 
-    fun manifest(files: List<Packed>, drafts: Boolean = true, version: String = "AXB1") = Packed(
+    fun manifest(files: List<Packed>, drafts: Boolean = true, version: String = "AXB1", missing: List<String> = emptyList()) = Packed(
         "axonory-backup.txt",
         buildString {
             append(version).append('\n')
@@ -19,6 +19,7 @@ class BackupWriter(private val sum: (ByteArray) -> String) {
                 sealed(
                     buildString {
                         append(if (drafts) "drafts" else "no drafts")
+                        for (name in missing) append("\nincomplete\t$name")
                         for (file in files) append("\n${sum(file.bytes)}\t${file.bytes.size}\t${file.name}")
                     },
                 ),

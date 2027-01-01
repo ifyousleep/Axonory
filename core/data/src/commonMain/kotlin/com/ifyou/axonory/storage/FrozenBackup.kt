@@ -1,10 +1,16 @@
 package com.ifyou.axonory.storage
 
 /** No live vault, owner or editor reference survives this boundary. */
-class FrozenBackup internal constructor(private val parts: List<Part>, private val spool: BackupSource, private val drafts: Boolean) {
+class FrozenBackup internal constructor(
+    private val parts: List<Part>,
+    private val spool: BackupSource,
+    private val drafts: Boolean,
+    val missing: List<String>,
+) {
     private fun manifest(): ByteArray {
         val body = buildString {
             append(if (drafts) BackupManifest.DRAFTS else BackupManifest.NO_DRAFTS)
+            for (name in missing) append('\n').append(BackupManifest.OMITTED).append(name)
             for (part in parts) {
                 append('\n').append(part.digest).append('\t').append(part.size).append('\t').append(part.name)
             }

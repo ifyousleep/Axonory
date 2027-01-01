@@ -21,16 +21,21 @@ internal class Scanner(private val files: RowFiles, private val ledger: Ledger, 
         val read = readings.survey(index.entries.filter { it.kind == "md" }, watch = watch)
         shown = null
         if (files.visible) return@attempt scanFolder(index, read, visit)
+        val missing = mutableMapOf<String, Problem>()
         for (row in index.entries) {
             if (row.kind == "md") {
                 val reading = read[row.id] ?: throw Rejected(Status.FAILED, Problem(row.path, Reason.FILE_UNREADABLE))
-                if (reading.hash != row.hash) throw Rejected(Status.CONFLICT, files.problem(row, reading.hash == null))
+                if (reading.hash == null) {
+                    missing[row.id] = files.problem(row, true)
+                    continue
+                }
+                if (reading.hash != row.hash) throw Rejected(Status.CONFLICT, files.problem(row, false))
                 visit(checkNotNull(reading.note).at(row, files.identity))
             }
         }
-        shown = Shown(index)
+        shown = Shown(index, missing)
         readings.trim(index)
-        VaultResult(Status.OK)
+        VaultResult(Status.OK, skipped = missing.values.toList())
     }
 
     /** One file that is gone or unreadable must not hide the others. Edits from outside become new revisions,

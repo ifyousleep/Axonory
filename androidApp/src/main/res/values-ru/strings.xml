@@ -441,6 +441,13 @@
     <string name="backup_occupied">Найдены черновики или незавершённое восстановление. Проверьте папку.</string>
     <string name="backup_space">Недостаточно места</string>
     <string name="backup_conflict">Файлы изменились или черновик устарел. Разрешите конфликт или исключите черновики.</string>
+    <string name="backup_unreadable">Не удалось прочитать файл. Проверьте доступ и повторите попытку.</string>
+    <string name="backup_review">Вернитесь в хранилище, откройте нужную запись или верните файл на место и повторите попытку. Можно сохранить неполную копию. Записи в реестре останутся.</string>
+    <string name="backup_review_restore">Копия неполная. После восстановления перечисленные файлы по-прежнему будут отсутствовать. Записи в реестре останутся.</string>
+    <string name="backup_incomplete">Неполная копия · отсутствующие файлы</string>
+    <string name="backup_repair">Вернуться и исправить</string>
+    <string name="backup_skip">Сохранить неполную копию</string>
+    <string name="backup_accept">Восстановить неполную копию</string>
     <string name="backup_missing">Нет зарегистрированного файла</string>
     <string name="backup_limit">Превышен размер или число файлов AXB1. Заметки, версии и вложения ограничены 4 МиБ каждое.</string>
     <string name="backup_invalid">Не удалось прочитать или проверить архив или файл</string>

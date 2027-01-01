@@ -269,6 +269,46 @@ class ScreenTest {
         tap("Close")
     }
 
+    @Test fun incompleteBackupRequiresSeparateConsentAtDoubleFontSize() {
+        openExample()
+        val id = editor.session.own!!.identity
+        val vault = (editor.session.storage as WorkingBrowser).vault
+        val note = vault.create("Missing.md", "base").document!!
+        assertTrue(note.checkpoint("waiting"))
+        val file = folder.root.resolve("home/Working/$id/" + note.version!!.noteId + ".md")
+        assertTrue(file.delete())
+        fun start() {
+            copiesAction("Create backup")
+            picked = Uri.fromFile(folder.root)
+            tap("Choose folder")
+            rule.onNodeWithText("notes/Missing.md").assertExists()
+            assertEquals(1, headings("Incomplete backup · missing files"))
+        }
+        start()
+        rule.runOnIdle { scale = 2f }
+        settle()
+        rule.onNodeWithText("Save incomplete backup").assertIsDisplayed()
+        tap("Go back to repair")
+        assertFalse(archive.exists())
+        tap("Close")
+        start()
+        tap("Save incomplete backup")
+        rule.onNodeWithText("notes/Missing.md").assertExists()
+        tap("Close")
+        repeat(2) { attempt ->
+            copiesAction("Restore backup")
+            picked = Uri.fromFile(archive)
+            tap("Choose archive")
+            rule.onNodeWithText("notes/Missing.md").assertExists()
+            assertEquals(1, editor.vaults.ids.size)
+            tap(if (attempt == 0) "Cancel" else "Restore incomplete backup")
+            tap("Close")
+        }
+        assertEquals(2, editor.vaults.ids.size)
+        assertEquals("waiting", vault.read("Missing.md").document!!.initial)
+        assertFalse(file.exists())
+    }
+
     @Test fun privateSampleBackupAndForkThroughPickersKeepTheOriginalOpen() {
         openExample()
         val original = editor.session.own!!.identity

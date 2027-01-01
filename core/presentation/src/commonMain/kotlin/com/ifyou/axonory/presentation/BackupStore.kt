@@ -8,6 +8,7 @@ enum class BackupPhase {
     PACKING,
     PUBLISHING,
     CHECKING,
+    REVIEW,
     PARENT,
     RESTORING,
     FINISHED,
@@ -19,6 +20,7 @@ data class BackupState(
     val source: String? = null,
     val drafts: Boolean = true,
     val fork: Boolean = true,
+    val missing: List<String> = emptyList(),
 ) {
     val configuring get() = phase == BackupPhase.CREATE || phase == BackupPhase.RESTORE
     val running get() = !configuring && phase != BackupPhase.CLOSED && phase != BackupPhase.FINISHED
@@ -29,6 +31,7 @@ sealed interface BackupIntent {
     data object Restore : BackupIntent
     class Select(val enabled: Boolean) : BackupIntent
     data object Start : BackupIntent
+    class Review(val missing: List<String>) : BackupIntent
     class Progress(val phase: BackupPhase) : BackupIntent
     data object Finish : BackupIntent
     data object Dismiss : BackupIntent
@@ -56,9 +59,13 @@ private class BackupSteps : Steps<BackupIntent, BackupState, BackupState, Unit>(
                 dispatch(state.copy(phase = if (state.source == null) BackupPhase.CHECKING else BackupPhase.READING))
             }
 
+            is BackupIntent.Review -> if (state.phase == BackupPhase.READING || state.phase == BackupPhase.CHECKING) {
+                dispatch(state.copy(phase = BackupPhase.REVIEW, missing = intent.missing))
+            }
+
             is BackupIntent.Progress -> if (state.running) dispatch(state.copy(phase = intent.phase))
 
-            BackupIntent.Finish -> if (state.running) dispatch(BackupState(BackupPhase.FINISHED))
+            BackupIntent.Finish -> if (state.running) dispatch(BackupState(BackupPhase.FINISHED, missing = state.missing))
 
             BackupIntent.Dismiss -> if (state.running) publish(Unit) else dispatch(BackupState())
         }
