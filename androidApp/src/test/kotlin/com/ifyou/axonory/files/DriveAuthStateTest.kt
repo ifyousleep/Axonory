@@ -23,5 +23,9 @@ class DriveAuthStateTest {
             assertTrue(state.signedIn)
             assertFalse(state.busy)
         }
+        val cancelled = running.finished("cancelled")
+        assertTrue(cancelled.signedIn)
+        assertFalse(cancelled.busy)
+        assertEquals("", cancelled.status)
     }
 }

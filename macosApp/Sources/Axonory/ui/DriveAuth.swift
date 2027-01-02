@@ -2,6 +2,7 @@ import AppKit
 import AuthenticationServices
 import Foundation
 import VaultCore
+import os
 
 enum DrivePersistence { case keychain, memory }
 
@@ -56,6 +57,34 @@ private struct PendingRevoke {
     let account: String?
 }
 
+/// Coordinates cancellation of a timeout watchdog across the continuation callback and main actor.
+private final class WatchdogBox: Sendable {
+    private struct State {
+        var cancelled = false
+        var task: Task<Void, Never>?
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: State())
+
+    func start(_ task: Task<Void, Never>) {
+        let shouldCancel = state.withLock { current -> Bool in
+            if current.cancelled { return true }
+            current.task = task
+            return false
+        }
+        if shouldCancel { task.cancel() }
+    }
+
+    func cancel() {
+        let task = state.withLock { current -> Task<Void, Never>? in
+            current.cancelled = true
+            defer { current.task = nil }
+            return current.task
+        }
+        task?.cancel()
+    }
+}
+
 /// Blocking Google calls of the Kotlin bridge. Call them off the main actor. Tests replace them.
 protocol DriveRemote: Sendable {
     func exchange(clientId: String, code: String, verifier: String, redirect: String) -> String
@@ -107,7 +136,9 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
     private let sessions: any DriveWebAuthSessionFactory
     private let remote: any DriveRemote
     private let coordinator: Stage1DriveCoordinator?
+    private let operationTimeout: Duration
     private var session: (any DriveWebAuthSession)?
+    private var activeHandle: Stage1OperationHandle?
     private var restored = false
 
     init(
@@ -115,13 +146,16 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
         marker: any DriveSignedOutMarker = DriveDefaultsMarker(),
         sessions: any DriveWebAuthSessionFactory = LiveDriveWebAuthSessionFactory(),
         remote: any DriveRemote = LiveDriveRemote(),
-        owner: (any Stage1OwnerPort)? = nil
+        owner: (any Stage1OwnerPort)? = nil,
+        stage1Store: (any Stage1StateStore)? = nil,
+        operationTimeout: Duration = .seconds(180)
     ) {
         self.store = store
         self.marker = marker
         self.sessions = sessions
         self.remote = remote
-        coordinator = owner.map { Stage1DriveCoordinator(owner: $0) }
+        self.operationTimeout = operationTimeout
+        coordinator = owner.map { Stage1DriveCoordinator(owner: $0, store: stage1Store ?? MacStage1StateStore()) }
         clientId = MacOAuthConfig.clientId()
         super.init()
     }
@@ -279,7 +313,9 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
         }
     }
 
-    private typealias Stage1Action = @MainActor (Stage1DriveCoordinator, String, String, String, @escaping (String) -> Void) -> Void
+    private typealias Stage1Action = @MainActor (
+        Stage1DriveCoordinator, String, String, String, @escaping (String) -> Void
+    ) -> Stage1OperationHandle
 
     func roundTrip() async {
         let note = "axonory-stage1-\(Int(Date().timeIntervalSince1970))"
@@ -341,7 +377,7 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
             signOut()
             report(.invalidGrant)
         } else {
-            status = result
+            status = result == "cancelled" ? "" : result
         }
     }
 
@@ -352,10 +388,26 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
         token: String,
         _ work: @escaping Stage1Action
     ) async -> String {
-        await withCheckedContinuation { continuation in
-            work(coordinator, clientId, account, token) { result in
+        let timeout = operationTimeout
+        return await withCheckedContinuation { continuation in
+            let watchdog = WatchdogBox()
+            var finished = false
+            let handle = work(coordinator, clientId, account, token) { [weak self] result in
+                finished = true
+                watchdog.cancel()
+                self?.activeHandle = nil
                 continuation.resume(returning: result)
             }
+            guard !finished else { return }
+            activeHandle = handle
+            watchdog.start(
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: timeout)
+                    guard !Task.isCancelled, let self, let current = self.activeHandle else { return }
+                    self.activeHandle = nil
+                    current.timeout()
+                }
+            )
         }
     }
 

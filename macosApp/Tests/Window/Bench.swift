@@ -5,12 +5,12 @@ import VaultCore
 private final class ManualNetwork {
     private struct Job {
         let work: () -> Void
-        let done: () -> Void
+        let done: @MainActor () -> Void
     }
 
     private var pending: [Job] = []
 
-    func enqueue(_ work: @escaping () -> Void, done: @escaping () -> Void) {
+    func enqueue(_ work: @escaping () -> Void, done: @escaping @MainActor () -> Void) {
         pending.append(Job(work: work, done: done))
     }
 

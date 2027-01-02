@@ -8,8 +8,10 @@ import com.ifyou.axonory.drive.DriveRequest
 import com.ifyou.axonory.drive.DriveResponse
 import com.ifyou.axonory.drive.DriveWait
 import com.ifyou.axonory.drive.GOOGLE_TOKENINFO_ENDPOINT
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -18,7 +20,8 @@ class Stage1DriveCoordinatorTest {
 
     @Test fun executesAllFiveOperationsThroughOwnerPhases() {
         val owner = ManualStage1Owner()
-        val coordinator = Stage1DriveCoordinator(owner)
+        val store = InMemoryStage1StateStore()
+        val coordinator = Stage1DriveCoordinator(owner, store)
         val drive = CoordinatorFakeDrive()
         val tokens = DriveAccessTokenSource { "alice" }
 
@@ -29,8 +32,8 @@ class Stage1DriveCoordinatorTest {
             "left:android:100",
             runOp(owner) { coordinator.leaveTestNoteWithTokens(drive, "c", "perm-1", tokens, "android", 100L, "n1", zeroWait, it) },
         )
-        assertEquals(1, drive.filesFor("alice").size)
-        assertEquals("synced:1", runOp(owner) { coordinator.syncPullWithTokens(drive, "c", "perm-1", tokens, zeroWait, it) })
+        assertEquals(2, drive.filesFor("alice").size)
+        assertEquals("synced:2", runOp(owner) { coordinator.syncPullWithTokens(drive, "c", "perm-1", tokens, zeroWait, it) })
         assertEquals(
             "none",
             runOp(owner) {
@@ -41,12 +44,12 @@ class Stage1DriveCoordinatorTest {
             "read:android:100",
             runOp(owner) { coordinator.readOtherTestNoteWithTokens(drive, "c", "perm-1", tokens, "macos", zeroWait, it) },
         )
-        assertEquals("deleted:1", runOp(owner) { coordinator.deleteTestNotesWithTokens(drive, "c", "perm-1", tokens, zeroWait, it) })
+        assertEquals("deleted:2", runOp(owner) { coordinator.deleteTestNotesWithTokens(drive, "c", "perm-1", tokens, zeroWait, it) })
         assertTrue(drive.filesFor("alice").isEmpty())
-        assertEquals(listOf("enter", "detached", "commit"), owner.lastTrace)
+        assertEquals(listOf("enter", "detached", "commit", "deliver"), owner.lastTrace)
     }
 
-    @Test fun refusesWhenOwnerBusyOverlappingOrDraftFailsOrSignedOut() {
+    @Test fun refusesWhenOwnerBusyOverlappingDraftFailsOrSignedOut() {
         val owner = ManualStage1Owner()
         val coordinator = Stage1DriveCoordinator(owner)
         val drive = CoordinatorFakeDrive()
@@ -63,13 +66,20 @@ class Stage1DriveCoordinatorTest {
         assertEquals(listOf("busy"), busyResults)
         owner.busy = false
 
-        owner.failEnter = true
+        owner.failEnterReason = "draft_failed"
         val draftResults = mutableListOf<String>()
         coordinator.leaveTestNoteWithTokens(drive, "c", "perm-1", tokens, "android", 10L, wait = zeroWait) { draftResults += it }
         owner.drain()
         assertEquals(listOf("draft_failed"), draftResults)
         assertFalse(coordinator.busy)
-        owner.failEnter = false
+
+        owner.failEnterReason = "failed"
+        val genericResults = mutableListOf<String>()
+        coordinator.leaveTestNoteWithTokens(drive, "c", "perm-1", tokens, "android", 10L, wait = zeroWait) { genericResults += it }
+        owner.drain()
+        assertEquals(listOf("failed"), genericResults)
+        assertFalse(coordinator.busy)
+        owner.failEnterReason = null
 
         val first = mutableListOf<String>()
         val second = mutableListOf<String>()
@@ -82,12 +92,19 @@ class Stage1DriveCoordinatorTest {
         assertEquals(listOf("left:android:10"), first)
     }
 
-    @Test fun retainsPendingPublicationAcrossLostReplyAndIsolatesAccounts() {
+    @Test fun retainsPendingPublicationAcrossRestartAndIsolatesAccounts() {
         val owner = ManualStage1Owner()
-        val coordinator = Stage1DriveCoordinator(owner)
+        val store = InMemoryStage1StateStore()
+        val coordinator = Stage1DriveCoordinator(owner, store)
         val drive = CoordinatorFakeDrive()
         val alice = DriveAccessTokenSource { "alice" }
         val bob = DriveAccessTokenSource { "bob" }
+
+        assertEquals(
+            "left:android:1",
+            runOp(owner) { coordinator.leaveTestNoteWithTokens(drive, "c", "perm-1", alice, "android", 1L, "n_init", zeroWait, it) },
+        )
+        val uploadsAfterInit = drive.uploads
 
         drive.losePostAndRead = true
         val first =
@@ -95,26 +112,81 @@ class Stage1DriveCoordinatorTest {
         assertEquals("TRANSIENT", first)
         assertTrue(coordinator.hasPendingPublication("perm-1"))
         assertFalse(coordinator.hasPendingPublication("perm-2"))
-        assertEquals(1, drive.uploads)
+        assertEquals(uploadsAfterInit + 1, drive.uploads)
 
+        // Simulate process restart with a brand-new owner and coordinator backed by the same persisted store.
         drive.losePostAndRead = false
-        val bobResult =
-            runOp(owner) { coordinator.leaveTestNoteWithTokens(drive, "c", "perm-2", bob, "macos", 200L, "n_bob", zeroWait, it) }
+        val restartedOwner = ManualStage1Owner()
+        val restarted = Stage1DriveCoordinator(restartedOwner, store)
+        val bobResult = runOp(restartedOwner) {
+            restarted.leaveTestNoteWithTokens(drive, "c", "perm-2", bob, "macos", 200L, "n_bob", zeroWait, it)
+        }
         assertEquals("left:macos:200", bobResult)
-        assertTrue(coordinator.hasPendingPublication("perm-1"))
-        assertEquals(1, drive.filesFor("bob").size)
-        assertEquals(2, drive.uploads)
+        assertEquals(2, drive.filesFor("bob").size)
+        val uploadsAfterBob = drive.uploads
 
-        val retried = runOp(owner) {
-            coordinator.leaveTestNoteWithTokens(drive, "c", "perm-1", alice, "android", 999L, "n_new", zeroWait, it)
+        val retried = runOp(restartedOwner) {
+            restarted.leaveTestNoteWithTokens(drive, "c", "perm-1", alice, "android", 999L, "n_new", zeroWait, it)
         }
         assertEquals("left:android:100", retried)
-        assertFalse(coordinator.hasPendingPublication("perm-1"))
-        assertEquals(2, drive.uploads)
-        assertEquals(1, drive.filesFor("alice").size)
+        assertFalse(restarted.hasPendingPublication("perm-1"))
+        assertEquals(uploadsAfterBob, drive.uploads)
+        assertEquals(1, drive.filesFor("alice").count { it.name == "ax1p.stage1test.plain.n_lost" })
     }
 
-    @Test fun handlesThrownExceptionAndAuthFailureGracefully() {
+    @Test fun windowCloseDuringEnterAndDetachedReleasesState() {
+        val owner = ManualStage1Owner()
+        val store = InMemoryStage1StateStore()
+        val coordinator = Stage1DriveCoordinator(owner, store)
+        val drive = CoordinatorFakeDrive()
+        val alice = DriveAccessTokenSource { "alice" }
+
+        owner.closeOnEnter = true
+        val enterClosed = mutableListOf<String>()
+        coordinator.leaveTestNoteWithTokens(drive, "c", "perm-1", alice, "android", 10L, "n_c1", zeroWait) { enterClosed += it }
+        owner.drain()
+        assertEquals(listOf("cancelled"), enterClosed)
+        assertFalse(coordinator.busy)
+        owner.closeOnEnter = false
+
+        owner.closeOnDetached = true
+        val detachedClosed = mutableListOf<String>()
+        coordinator.leaveTestNoteWithTokens(drive, "c", "perm-1", alice, "android", 20L, "n_c2", zeroWait) { detachedClosed += it }
+        owner.drain()
+        assertEquals(listOf("cancelled"), detachedClosed)
+        assertFalse(coordinator.busy)
+        // Persisted intermediate genesis publication stays durable for next launch.
+        assertTrue(store.load().orEmpty().contains("genesis"))
+    }
+
+    @Test fun timeoutOnUnresponsiveOwnerReleasesCoordinatorAndIgnoresLateReply() {
+        val silent = ManualStage1Owner().apply { silentEnter = true }
+        val coordinator = Stage1DriveCoordinator(silent)
+        val drive = CoordinatorFakeDrive()
+        val results = mutableListOf<String>()
+        val handle = coordinator.leaveTestNoteWithTokens(
+            drive,
+            "c",
+            "perm-1",
+            DriveAccessTokenSource { "alice" },
+            "android",
+            10L,
+            wait = zeroWait,
+        ) { results += it }
+        assertTrue(coordinator.busy)
+
+        handle.timeout()
+        assertEquals(listOf("failed"), results)
+        assertFalse(coordinator.busy)
+
+        // Late callback from silent owner must not fire onResult a second time.
+        silent.releaseSilentEnter()
+        silent.drain()
+        assertEquals(listOf("failed"), results)
+        assertFalse(coordinator.busy)
+    }
+
+    @Test fun handlesExceptionsPropagatesCancellationAndReportsAuthFailure() {
         val owner = ManualStage1Owner()
         val coordinator = Stage1DriveCoordinator(owner)
         val exploding = DriveHttp { _, _, _ -> error("boom") }
@@ -124,13 +196,13 @@ class Stage1DriveCoordinatorTest {
         assertEquals("failed", result)
         assertFalse(coordinator.busy)
 
-        val rejected = DriveHttp { request, _, _ ->
-            if (request.url == GOOGLE_TOKENINFO_ENDPOINT) {
-                DriveResponse(401, "{}".encodeToByteArray())
-            } else {
-                DriveResponse(401, "{}".encodeToByteArray())
-            }
-        }
+        val cancelling = DriveHttp { _, _, _ -> throw CancellationException("stop") }
+        owner.lastTrace.clear()
+        val cancelOut = mutableListOf<String>()
+        coordinator.roundTripWithTokens(cancelling, "c", "perm-1", DriveAccessTokenSource { "alice" }, "note", zeroWait) { cancelOut += it }
+        assertFailsWith<CancellationException> { owner.drain() }
+
+        val rejected = DriveHttp { _, _, _ -> DriveResponse(401, "{}".encodeToByteArray()) }
         val authResult = runOp(owner) {
             coordinator.deleteTestNotesWithTokens(rejected, "c", "perm-1", DriveAccessTokenSource { "alice" }, zeroWait, it)
         }
@@ -150,47 +222,77 @@ class Stage1DriveCoordinatorTest {
         assertEquals(listOf("busy", "busy", "busy", "busy"), results)
     }
 
-    private fun runOp(owner: ManualStage1Owner, start: ((String) -> Unit) -> Unit): String {
+    private fun runOp(owner: ManualStage1Owner, start: ((String) -> Unit) -> Stage1OperationHandle): String {
         owner.lastTrace.clear()
         val out = mutableListOf<String>()
-        start { out += it }
+        val handle = start { out += it }
         owner.drain()
+        handle.timeout()
         return out.single()
     }
 }
 
 private class ManualStage1Owner : Stage1OwnerPort {
     override var busy: Boolean = false
-    var failEnter: Boolean = false
+    var failEnterReason: String? = null
+    var closeOnEnter: Boolean = false
+    var closeOnDetached: Boolean = false
+    var silentEnter: Boolean = false
+    private var delayedEnter: (() -> Unit)? = null
     val lastTrace = mutableListOf<String>()
     private val queue = ArrayDeque<() -> Unit>()
 
-    override fun enter(work: () -> Unit, done: () -> Unit, failed: () -> Unit) {
-        queue.addLast {
+    override fun enter(work: () -> Unit, done: () -> Unit, failed: (String) -> Unit, closed: () -> Unit) {
+        val run = {
             lastTrace += "enter"
-            if (failEnter) {
-                failed()
-            } else {
+            val failure = failEnterReason
+            when {
+                closeOnEnter -> closed()
+
+                failure != null -> failed(failure)
+
+                else -> {
+                    work()
+                    done()
+                }
+            }
+        }
+        if (silentEnter) {
+            delayedEnter = run
+        } else {
+            queue.addLast(run)
+        }
+    }
+
+    override fun detached(work: () -> Unit, commit: () -> Unit, deliver: () -> Unit, closed: () -> Unit) {
+        queue.addLast {
+            lastTrace += "detached"
+            try {
                 work()
-                done()
+            } finally {
+                lastTrace += "commit"
+                commit()
+                if (closeOnDetached) {
+                    closed()
+                } else {
+                    lastTrace += "deliver"
+                    deliver()
+                }
             }
         }
     }
 
-    override fun detached(work: () -> Unit, done: () -> Unit) {
+    override fun recover(work: () -> Unit, done: () -> Unit) {
         queue.addLast {
-            lastTrace += "detached"
+            lastTrace += "recover"
             work()
             done()
         }
     }
 
-    override fun commit(work: () -> Unit, done: () -> Unit) {
-        queue.addLast {
-            lastTrace += "commit"
-            work()
-            done()
-        }
+    fun releaseSilentEnter() {
+        delayedEnter?.let { queue.addLast(it) }
+        delayedEnter = null
     }
 
     fun drain() {

@@ -9,6 +9,13 @@ import com.ifyou.axonory.sync.SyncObject
 import com.ifyou.axonory.sync.SyncScanBudget
 import com.ifyou.axonory.sync.SyncScanStep
 import com.ifyou.axonory.sync.TransportException
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.native.HiddenFromObjC
 
 @HiddenFromObjC
@@ -16,6 +23,8 @@ const val STAGE1_TEST_VAULT = "stage1test"
 
 @HiddenFromObjC
 const val STAGE1_TEST_INCARNATION = "plain"
+
+private const val STAGE1_STATE_VERSION = 1
 
 @HiddenFromObjC
 fun stage1Binding(account: String, project: String = AXONORY_GOOGLE_PROJECT): SyncBinding =
@@ -46,6 +55,8 @@ class Stage1BindingSnapshot(
             }
         }
 
+    fun freezeReason(): SyncFailure? = staging.confirmedState(binding).freezeReason
+
     fun copy(): Stage1BindingSnapshot = Stage1BindingSnapshot(
         binding = binding,
         staging = staging.snapshot(),
@@ -73,17 +84,146 @@ class Stage1BindingSnapshot(
 }
 
 /**
+ * Encodes only durable Stage 1 retry state (pending publication and freeze reason per binding).
+ * Never stores OAuth tokens or vault files.
+ */
+@HiddenFromObjC
+fun encodeStage1RegistryState(snapshots: Collection<Stage1BindingSnapshot>): String = buildJsonObject {
+    put("v", JsonPrimitive(STAGE1_STATE_VERSION))
+    put(
+        "entries",
+        buildJsonArray {
+            for (snapshot in snapshots) {
+                val pending = snapshot.pendingPublication
+                val freeze = snapshot.freezeReason()
+                if (pending == null && freeze == null) continue
+                add(encodeStage1Entry(snapshot.binding, pending, freeze))
+            }
+        },
+    )
+}.toString()
+
+private fun encodeStage1Entry(binding: SyncBinding, pending: Publication?, freeze: SyncFailure?): JsonObject = buildJsonObject {
+    put("provider", JsonPrimitive(binding.provider))
+    put("account", JsonPrimitive(binding.account))
+    put("vault", JsonPrimitive(binding.vault))
+    put("incarnation", JsonPrimitive(binding.incarnation))
+    if (freeze != null) put("freeze", JsonPrimitive(freeze.name))
+    if (pending != null) {
+        put(
+            "pending",
+            buildJsonObject {
+                put("id", JsonPrimitive(pending.item.id))
+                put("allocation", JsonPrimitive(pending.allocation))
+                put("bytesHex", JsonPrimitive(pending.item.bytes().toHexString()))
+            },
+        )
+    }
+}
+
+/**
+ * Strictly decodes persisted Stage 1 retry state. Returns null on any malformed, corrupt,
+ * out-of-scope, or duplicate entry (fail-closed without mixing bindings).
+ */
+@HiddenFromObjC
+fun decodeStage1RegistryState(raw: String): Map<SyncBinding, Stage1BindingSnapshot>? {
+    val root = try {
+        raw.encodeToByteArray().json()
+    } catch (_: TransportException) {
+        return null
+    }
+    if (root["v"] != JsonPrimitive(STAGE1_STATE_VERSION)) return null
+    val entries = root["entries"] as? JsonArray ?: return null
+    val result = mutableMapOf<SyncBinding, Stage1BindingSnapshot>()
+    for (element in entries) {
+        val obj = element as? JsonObject ?: return null
+        val snapshot = decodeStage1Entry(obj) ?: return null
+        if (snapshot.binding in result) return null
+        result[snapshot.binding] = snapshot
+    }
+    return result
+}
+
+private fun decodeStage1Entry(obj: JsonObject): Stage1BindingSnapshot? {
+    val provider = obj.nonBlankString("provider") ?: return null
+    val account = obj.nonBlankString("account") ?: return null
+    val vault = obj.nonBlankString("vault") ?: return null
+    val incarnation = obj.nonBlankString("incarnation") ?: return null
+    if (vault != STAGE1_TEST_VAULT || incarnation != STAGE1_TEST_INCARNATION) return null
+    val binding = SyncBinding(provider, account, vault, incarnation)
+    val freeze = decodeStage1Freeze(obj) ?: return null
+    val pending = decodeStage1Pending(obj, binding) ?: return null
+    val staging = InMemoryDriveScanStaging()
+    freeze.value?.let { staging.setFreezeReason(binding, it) }
+    return Stage1BindingSnapshot(binding = binding, staging = staging, pendingPublication = pending.value)
+}
+
+private class DecodedOptional<T>(val value: T?)
+
+private fun decodeStage1Freeze(obj: JsonObject): DecodedOptional<SyncFailure>? {
+    if ("freeze" !in obj) return DecodedOptional(null)
+    val name = obj.nonBlankString("freeze") ?: return null
+    val failure = SyncFailure.entries.firstOrNull { it.name == name } ?: return null
+    return DecodedOptional(failure)
+}
+
+private fun decodeStage1Pending(obj: JsonObject, binding: SyncBinding): DecodedOptional<Publication>? {
+    if ("pending" !in obj) return DecodedOptional(null)
+    val pending = obj["pending"] as? JsonObject ?: return null
+    val id = pending.nonBlankString("id")?.takeIf(opaque::matches) ?: return null
+    val allocation = pending.nonBlankString("allocation")?.takeIf(opaque::matches) ?: return null
+    val hex = (pending["bytesHex"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+    if (hex.length % 2 != 0 || hex.length / 2 > MAX_OBJECT) return null
+    val bytes = try {
+        hex.hexToByteArray()
+    } catch (_: IllegalArgumentException) {
+        return null
+    }
+    return DecodedOptional(Publication(SyncObject(binding, id, bytes), allocation))
+}
+
+private fun JsonObject.nonBlankString(key: String): String? =
+    (get(key) as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.content
+
+/**
  * Owner-confined registry of Stage 1 exchange state, strictly partitioned by [SyncBinding]
  * (provider project, verified account permission ID, vault alias, incarnation).
- * Must be accessed only from the single write owner queue.
+ *
+ * Mutable buckets are accessed only from the single write owner queue; [hasPendingPublication]
+ * reads an immutable [AtomicReference] index safely from any thread.
  */
+@OptIn(ExperimentalAtomicApi::class)
 @HiddenFromObjC
 class Stage1ExchangeRegistry {
     private class Bucket(var snapshot: Stage1BindingSnapshot, var inFlight: Boolean = false)
 
     private val buckets = mutableMapOf<SyncBinding, Bucket>()
+    private val pendingBindings = AtomicReference<Set<SyncBinding>>(emptySet())
+    private var loaded = false
 
     private fun bucket(binding: SyncBinding): Bucket = buckets.getOrPut(binding) { Bucket(Stage1BindingSnapshot(binding)) }
+
+    private fun syncPendingIndex() {
+        pendingBindings.store(
+            buckets.entries
+                .filter { it.value.snapshot.pendingPublication != null }
+                .map { it.key }
+                .toSet(),
+        )
+    }
+
+    /** Loads persisted state once on the owner queue without overwriting bindings already touched in memory. */
+    fun loadIfNeeded(rawProvider: () -> String?) {
+        if (loaded) return
+        loaded = true
+        val restored = rawProvider()?.let(::decodeStage1RegistryState) ?: return
+        for ((binding, snapshot) in restored) {
+            if (binding !in buckets) {
+                buckets[binding] = Bucket(snapshot.copy())
+            }
+        }
+        syncPendingIndex()
+    }
 
     /** Marks [binding] in flight and returns a detached deep copy, or null if already in flight. */
     fun begin(binding: SyncBinding): Stage1BindingSnapshot? {
@@ -93,20 +233,32 @@ class Stage1ExchangeRegistry {
         return target.snapshot.copy()
     }
 
-    /** Commits the completed detached snapshot under its binding and clears the in-flight flag. */
-    fun commit(snapshot: Stage1BindingSnapshot) {
+    /** Saves an intermediate snapshot (e.g., prepared Publication before POST) while keeping [snapshot]'s binding in flight. */
+    fun saveSnapshot(snapshot: Stage1BindingSnapshot): String {
+        val target = bucket(snapshot.binding)
+        target.snapshot = snapshot.copy()
+        syncPendingIndex()
+        return exportSerialized()
+    }
+
+    /** Commits the completed detached snapshot under its binding, clears the in-flight flag, and returns serialized state. */
+    fun commit(snapshot: Stage1BindingSnapshot): String {
         val target = bucket(snapshot.binding)
         target.snapshot = snapshot.copy()
         target.inFlight = false
+        syncPendingIndex()
+        return exportSerialized()
     }
 
     fun abort(binding: SyncBinding) {
         buckets[binding]?.inFlight = false
     }
 
+    fun exportSerialized(): String = encodeStage1RegistryState(buckets.values.map { it.snapshot })
+
     fun snapshot(binding: SyncBinding): Stage1BindingSnapshot = bucket(binding).snapshot.copy()
 
-    fun hasPendingPublication(binding: SyncBinding): Boolean = buckets[binding]?.snapshot?.pendingPublication != null
+    fun hasPendingPublication(binding: SyncBinding): Boolean = binding in pendingBindings.load()
 }
 
 @HiddenFromObjC
@@ -119,7 +271,7 @@ class Stage1OperationOutcome(val snapshot: Stage1BindingSnapshot, val result: Dr
  * ## Simultaneous first creation contract
  * 1. The synthetic store uses flat immutable `ax1p.` objects with no mutable shared manifest and no
  *    compare-and-swap assumption.
- * 2. Both clients may initialize an empty store concurrently. Each writes a canonical deterministic
+ * 2. The first [leaveNote] (or [initializeStore]) on an empty store writes a canonical deterministic
  *    [STAGE1_GENESIS_ID] marker (`ax1p.<vault>.<incarnation>.genesis`) containing only version, vault,
  *    incarnation, and SHA-256 checksum (no timestamps, randomness, or account identifiers).
  * 3. Each client writes its own synthetic notes under distinct client-generated logical IDs; neither
@@ -149,19 +301,18 @@ object Stage1SyntheticExchange {
         }
     }
 
-    fun initializeStore(
+    fun prepareGenesisIfNeeded(
         snapshot: Stage1BindingSnapshot,
         http: DriveHttp,
         authorization: DriveAuthorization,
         wait: DriveWait = blockingWait,
     ): Stage1OperationOutcome {
         val working = snapshot.copy()
+        if (working.pendingPublication != null) {
+            return Stage1OperationOutcome(working, DriveRoundTripResult(DriveRoundTripStatus.OK, "pending"))
+        }
         val transport = plaintextTransport(working, http, authorization, wait)
         return try {
-            val pending = working.pendingPublication
-            if (pending != null) {
-                return publishPrepared(working, pending, transport, http, authorization, wait)
-            }
             val synced = if (working.checkpoint == null || transport.isPublicationFrozen) {
                 performPull(working, transport, SyncScanBudget())
             } else {
@@ -172,14 +323,16 @@ object Stage1SyntheticExchange {
             }
             val genesis = SyncObject(synced.binding, STAGE1_GENESIS_ID, encodeStage1Genesis(synced.binding))
             val prepared = plaintextTransport(synced, http, authorization, wait).prepare(genesis)
-            val retained = synced.withUpdates(pendingPublication = prepared)
-            publishPrepared(retained, prepared, plaintextTransport(retained, http, authorization, wait), http, authorization, wait)
+            Stage1OperationOutcome(
+                synced.withUpdates(pendingPublication = prepared),
+                DriveRoundTripResult(DriveRoundTripStatus.OK, "prepared"),
+            )
         } catch (error: TransportException) {
             failedOutcome(working, error.failure)
         }
     }
 
-    fun leaveNote(
+    fun prepareNote(
         snapshot: Stage1BindingSnapshot,
         platform: String,
         timestamp: Long,
@@ -191,11 +344,11 @@ object Stage1SyntheticExchange {
         val working = snapshot.copy()
         val existing = working.pendingPublication
         if (existing != null) {
-            if (existing.item.binding != working.binding) {
-                return failedOutcome(working, SyncFailure.RESET)
+            return if (existing.item.binding != working.binding) {
+                failedOutcome(working, SyncFailure.RESET)
+            } else {
+                Stage1OperationOutcome(working, DriveRoundTripResult(DriveRoundTripStatus.OK, "pending"))
             }
-            val transport = plaintextTransport(working, http, authorization, wait)
-            return publishPrepared(working, existing, transport, http, authorization, wait)
         }
         if (platform != "android" && platform != "macos") {
             return failedOutcome(working, SyncFailure.INVALID_DATA)
@@ -209,11 +362,71 @@ object Stage1SyntheticExchange {
             }
             val prepared = plaintextTransport(ready, http, authorization, wait)
                 .prepare(SyncObject(ready.binding, logicalId, encodeStage1TestNote(platform, timestamp)))
-            val retained = ready.withUpdates(pendingPublication = prepared)
-            publishPrepared(retained, prepared, plaintextTransport(retained, http, authorization, wait), http, authorization, wait)
+            Stage1OperationOutcome(
+                ready.withUpdates(pendingPublication = prepared),
+                DriveRoundTripResult(DriveRoundTripStatus.OK, "prepared"),
+            )
         } catch (error: TransportException) {
             failedOutcome(working, error.failure)
         }
+    }
+
+    fun publishPending(
+        snapshot: Stage1BindingSnapshot,
+        http: DriveHttp,
+        authorization: DriveAuthorization,
+        wait: DriveWait = blockingWait,
+    ): Stage1OperationOutcome {
+        val working = snapshot.copy()
+        val pending = working.pendingPublication ?: return failedOutcome(working, SyncFailure.INVALID_DATA)
+        if (pending.item.binding != working.binding) {
+            return failedOutcome(working, SyncFailure.RESET)
+        }
+        val transport = plaintextTransport(working, http, authorization, wait)
+        return publishPrepared(working, pending, transport, http, authorization, wait)
+    }
+
+    fun initializeStore(
+        snapshot: Stage1BindingSnapshot,
+        http: DriveHttp,
+        authorization: DriveAuthorization,
+        wait: DriveWait = blockingWait,
+        onPrepared: (Stage1BindingSnapshot) -> Unit = {},
+    ): Stage1OperationOutcome {
+        val prepared = prepareGenesisIfNeeded(snapshot, http, authorization, wait)
+        if (prepared.result.status != DriveRoundTripStatus.OK || prepared.result.detail == "initialized") {
+            return prepared
+        }
+        if (prepared.result.detail == "prepared") {
+            onPrepared(prepared.snapshot.copy())
+        }
+        return publishPending(prepared.snapshot, http, authorization, wait)
+    }
+
+    fun leaveNote(
+        snapshot: Stage1BindingSnapshot,
+        platform: String,
+        timestamp: Long,
+        http: DriveHttp,
+        authorization: DriveAuthorization,
+        wait: DriveWait = blockingWait,
+        logicalId: String = opaqueId("xd"),
+        onPrepared: (Stage1BindingSnapshot) -> Unit = {},
+    ): Stage1OperationOutcome {
+        var working = snapshot.copy()
+        if (working.pendingPublication != null) {
+            return publishPending(working, http, authorization, wait)
+        }
+        if (platform != "android" && platform != "macos") {
+            return failedOutcome(working, SyncFailure.INVALID_DATA)
+        }
+        val genesisStep = initializeStore(working, http, authorization, wait, onPrepared)
+        if (genesisStep.result.status != DriveRoundTripStatus.OK) return genesisStep
+        working = genesisStep.snapshot
+        val noteStep = prepareNote(working, platform, timestamp, http, authorization, wait, logicalId)
+        if (noteStep.result.status != DriveRoundTripStatus.OK) return noteStep
+        onPrepared(noteStep.snapshot.copy())
+        return publishPending(noteStep.snapshot, http, authorization, wait)
     }
 
     fun readOtherNote(
@@ -278,7 +491,13 @@ object Stage1SyntheticExchange {
             val activeTransport = plaintextTransport(current, http, authorization, wait)
             activeTransport.publish(publication)
             val detail = publishedDetail(publication)
-            val cleared = current.withUpdates(pendingPublication = null)
+            val nextApplied = if (publication.item.id == STAGE1_GENESIS_ID) {
+                current.applied + (STAGE1_GENESIS_ID to publication.item)
+            } else {
+                current.applied
+            }
+            // Create receipts never advance the read checkpoint.
+            val cleared = current.withUpdates(pendingPublication = null, applied = nextApplied)
             Stage1OperationOutcome(cleared, DriveRoundTripResult(DriveRoundTripStatus.OK, detail))
         } catch (error: TransportException) {
             failedOutcome(current.withUpdates(pendingPublication = publication), error.failure)

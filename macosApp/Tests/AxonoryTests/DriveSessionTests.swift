@@ -214,6 +214,68 @@ func unverifiedSignInLeavesNoTokenBehind(check: String, status: String) async {
     #expect(!drive.busy)
 }
 
+@Test func macStage1StateStorePersistsAndClearsAtomically() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("stage1-store-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let file = dir.appendingPathComponent("stage1-drive-state.json")
+    let store = MacStage1StateStore(fileURL: file)
+    #expect(store.load() == nil)
+
+    let first = #"{"v":1,"entries":[{"provider":"p","account":"a","vault":"stage1test","incarnation":"plain"}]}"#
+    store.save(serialized: first)
+    #expect(store.load() == first)
+
+    let second = #"{"v":1,"entries":[]}"#
+    store.save(serialized: second)
+    #expect(store.load() == second)
+
+    store.clear()
+    #expect(store.load() == nil)
+}
+
+@MainActor
+@Test func stage1ActionTimesOutCleanlyWhenOwnerNeverReplies() async {
+    let owner = SilentStage1Owner()
+    let store = FakeDriveRefreshStore(token: "refresh-token")
+    let remote = FakeDriveRemote()
+    let drive = DriveAuth(
+        store: store,
+        marker: FakeDriveSignedOutMarker(),
+        remote: remote,
+        owner: owner,
+        stage1Store: InMemoryStage1StateStore(),
+        operationTimeout: .milliseconds(50)
+    )
+    await drive.restore()
+    #expect(drive.signedIn)
+
+    await drive.leaveTestNote()
+    #expect(drive.status == "failed")
+    #expect(drive.signedIn)
+    #expect(!drive.busy)
+}
+
+@MainActor
+private final class SilentStage1Owner: @preconcurrency Stage1OwnerPort {
+    var busy: Bool { false }
+
+    func enter(
+        work: @escaping () -> Void,
+        done: @escaping () -> Void,
+        failed: @escaping (String) -> Void,
+        closed: @escaping () -> Void
+    ) {}
+
+    func detached(
+        work: @escaping () -> Void,
+        commit: @escaping () -> Void,
+        deliver: @escaping () -> Void,
+        closed: @escaping () -> Void
+    ) {}
+
+    func recover(work: @escaping () -> Void, done: @escaping () -> Void) {}
+}
+
 @MainActor
 private func signInAndFailToRevoke(_ drive: DriveAuth, _ remote: FakeDriveRemote) async {
     remote.exchangeBody = tokens(refresh: "first")

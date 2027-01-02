@@ -16,6 +16,7 @@ import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
 import com.ifyou.axonory.BuildConfig
 import com.ifyou.axonory.Stage1DriveCoordinator
+import com.ifyou.axonory.Stage1OperationHandle
 import com.ifyou.axonory.drive.APP_DATA_SCOPE
 import com.ifyou.axonory.drive.DRIVE_ACCOUNT_PREFIX
 import com.ifyou.axonory.drive.DriveAccessTokenSource
@@ -34,9 +35,10 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
-import kotlin.coroutines.suspendCoroutine
 
 internal data class DriveAuthState(
     val available: Boolean,
@@ -65,6 +67,7 @@ internal class DriveAuth(
     context: Context,
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val revoker: DriveGrantRevoker? = null,
+    private val operationTimeoutMillis: Long = STAGE1_OPERATION_TIMEOUT_MS,
 ) {
     private val app = context.applicationContext
     private val worker = dispatcher.limitedParallelism(1)
@@ -180,7 +183,7 @@ internal class DriveAuth(
 
     private suspend fun runThroughOwner(
         coordinator: Stage1DriveCoordinator,
-        block: Stage1DriveCoordinator.(clientId: String, account: String, onResult: (String) -> Unit) -> Unit,
+        block: Stage1DriveCoordinator.(clientId: String, account: String, onResult: (String) -> Unit) -> Stage1OperationHandle,
     ): String = withContext(worker) {
         mutex.withLock {
             val id = clientId
@@ -191,13 +194,27 @@ internal class DriveAuth(
                 return@withLock "signed_out"
             }
             mutable.value = mutable.value.copy(busy = true, status = "")
+            val activeHandle = AtomicReference<Stage1OperationHandle?>()
             val status = try {
-                withContext(Dispatchers.Main.immediate + NonCancellable) {
-                    suspendCoroutine { continuation ->
-                        coordinator.block(id, acc) { result -> continuation.resume(result) }
+                withTimeoutOrNull(operationTimeoutMillis) {
+                    withContext(Dispatchers.Main.immediate) {
+                        suspendCancellableCoroutine { continuation ->
+                            val handle = coordinator.block(id, acc) { result ->
+                                if (continuation.isActive) continuation.resume(result)
+                            }
+                            activeHandle.set(handle)
+                        }
                     }
+                } ?: run {
+                    activeHandle.get()?.timeout()
+                    "failed"
                 }
+            } catch (error: CancellationException) {
+                activeHandle.get()?.timeout()
+                mutable.value = mutable.value.finished("cancelled")
+                throw error
             } catch (_: Exception) {
+                activeHandle.get()?.timeout()
                 "failed"
             }
             mutable.value = mutable.value.finished(status)
@@ -264,11 +281,16 @@ internal class DriveAuth(
     }
 }
 
+private const val STAGE1_OPERATION_TIMEOUT_MS = 180_000L
+
 private class RevokeTarget(val id: String, val owner: Account?, val token: String?)
 
 /** A lost grant ends the local session, because only a signed-out screen offers to sign in again. */
-internal fun DriveAuthState.finished(status: String): DriveAuthState =
-    copy(signedIn = signedIn && status != "authorization" && status != "signed_out", busy = false, status = status)
+internal fun DriveAuthState.finished(status: String): DriveAuthState = copy(
+    signedIn = signedIn && status != "authorization" && status != "signed_out",
+    busy = false,
+    status = if (status == "cancelled") "" else status,
+)
 
 private fun appDataRequest(): AuthorizationRequest = AuthorizationRequest.builder()
     .setRequestedScopes(listOf(Scope(APP_DATA_SCOPE)))

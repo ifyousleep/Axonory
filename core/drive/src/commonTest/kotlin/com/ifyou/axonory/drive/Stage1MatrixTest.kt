@@ -108,11 +108,14 @@ class Stage1MatrixTest {
 
     @Test fun matrixLostReplyVisibleListingReusesSamePreparedPublicationWithoutDuplicate() {
         val drive = FakeDrive()
-        val http = SpyMatrixHttp(drive).apply { loseNextPostAndRead = true }
+        val http = SpyMatrixHttp(drive)
         val auth = DriveTokenAuthorization("project", "client", DriveAccessTokenSource { "alice" }, http)
+        val ready = Stage1SyntheticExchange.initializeStore(Stage1BindingSnapshot(bindingA), http, auth, zeroWait).snapshot
+        val uploadsBefore = drive.uploads
+        http.loseNextPostAndRead = true
 
         val initial = Stage1SyntheticExchange.leaveNote(
-            Stage1BindingSnapshot(bindingA),
+            ready,
             platform = "android",
             timestamp = 1000L,
             http = http,
@@ -124,8 +127,8 @@ class Stage1MatrixTest {
         assertEquals(SyncFailure.TRANSIENT, initial.failure)
         val retained = assertNotNull(initial.snapshot.pendingPublication)
         assertEquals("note_lost", retained.item.id)
-        assertEquals(1, drive.uploads)
-        assertEquals(1, drive.files("alice").size)
+        assertEquals(uploadsBefore + 1, drive.uploads)
+        assertEquals(1, drive.files("alice").count { it.name == "ax1p.stage1test.plain.note_lost" })
 
         // Retry with a different timestamp and logicalId: must resume the SAME prepared publication.
         val retried = Stage1SyntheticExchange.leaveNote(
@@ -140,20 +143,21 @@ class Stage1MatrixTest {
         assertEquals(DriveRoundTripStatus.OK, retried.result.status)
         assertEquals("android:1000", retried.result.detail)
         assertEquals(null, retried.snapshot.pendingPublication)
-        assertEquals(1, drive.uploads)
-        val file = drive.files("alice").single()
+        assertEquals(uploadsBefore + 1, drive.uploads)
+        val file = drive.files("alice").single { it.name == "ax1p.stage1test.plain.note_lost" }
         assertEquals(retained.allocation, file.id)
-        assertEquals("ax1p.stage1test.plain.note_lost", file.name)
         assertContentEquals(retained.item.bytes(), file.bytes)
     }
 
     @Test fun matrixLostReplyHiddenListing409VerifiesIdentityAndBytesWithoutDuplicate() {
         val drive = FakeDrive()
-        val http = SpyMatrixHttp(drive).apply { loseNextPostAndRead = true }
+        val http = SpyMatrixHttp(drive)
         val auth = DriveTokenAuthorization("project", "client", DriveAccessTokenSource { "alice" }, http)
+        val ready = Stage1SyntheticExchange.initializeStore(Stage1BindingSnapshot(bindingA), http, auth, zeroWait).snapshot
+        http.loseNextPostAndRead = true
 
         val first = Stage1SyntheticExchange.leaveNote(
-            Stage1BindingSnapshot(bindingA),
+            ready,
             platform = "macos",
             timestamp = 2000L,
             http = http,
@@ -163,7 +167,7 @@ class Stage1MatrixTest {
         )
         assertEquals(SyncFailure.TRANSIENT, first.failure)
         val retained = assertNotNull(first.snapshot.pendingPublication)
-        assertEquals(1, drive.files("alice").size)
+        assertEquals(1, drive.files("alice").count { it.name == "ax1p.stage1test.plain.note_hidden" })
 
         // Listing hides the committed object; retry POSTs the same allocation, receives 409, and verifies read-back.
         drive.hideListing = true
@@ -179,19 +183,21 @@ class Stage1MatrixTest {
         assertEquals(DriveRoundTripStatus.OK, retried.result.status)
         assertEquals("macos:2000", retried.result.detail)
         assertEquals(null, retried.snapshot.pendingPublication)
-        assertEquals(1, drive.files("alice").size)
-        assertEquals(retained.allocation, drive.files("alice").single().id)
-        assertContentEquals(retained.item.bytes(), drive.files("alice").single().bytes)
+        val file = drive.files("alice").single { it.name == "ax1p.stage1test.plain.note_hidden" }
+        assertEquals(retained.allocation, file.id)
+        assertContentEquals(retained.item.bytes(), file.bytes)
     }
 
     @Test fun matrixLostReplyTamperedContentOrIdentityFailsClosedWithCollisionAndFreeze() {
         for (tamperName in listOf(false, true)) {
             val drive = FakeDrive()
-            val http = SpyMatrixHttp(drive).apply { loseNextPostAndRead = true }
+            val http = SpyMatrixHttp(drive)
             val auth = DriveTokenAuthorization("project", "client", DriveAccessTokenSource { "alice" }, http)
+            val ready = Stage1SyntheticExchange.initializeStore(Stage1BindingSnapshot(bindingA), http, auth, zeroWait).snapshot
+            http.loseNextPostAndRead = true
 
             val first = Stage1SyntheticExchange.leaveNote(
-                Stage1BindingSnapshot(bindingA),
+                ready,
                 platform = "android",
                 timestamp = 3000L,
                 http = http,
@@ -200,7 +206,7 @@ class Stage1MatrixTest {
                 logicalId = "note_tamper",
             )
             val retained = assertNotNull(first.snapshot.pendingPublication)
-            val stored = drive.files("alice").single()
+            val stored = drive.files("alice").single { it.name == "ax1p.stage1test.plain.note_tamper" }
             if (tamperName) {
                 drive.hideListing = true
                 drive.replaceFile(stored.id, "ax1p.stage1test.plain.other", stored.bytes, account = "alice")
@@ -296,6 +302,107 @@ class Stage1MatrixTest {
         assertTrue(outcome.snapshot.isPublicationFrozen)
     }
 
+    @Test fun matrixRealLeaveNoteSimultaneousFirstCreationCoalescesGenesisAndKeepsBothNotes() {
+        val drive = FakeDrive().apply { pageSize = 2 }
+        val http = SpyMatrixHttp(drive)
+        val auth = DriveTokenAuthorization("project", "client", DriveAccessTokenSource { "alice" }, http)
+
+        // Both clients observe the genuinely empty store (checkpoint c/+=0) before either publishes.
+        val emptyA = Stage1SyntheticExchange.syncPull(Stage1BindingSnapshot(bindingA), http, auth, zeroWait).snapshot
+        val emptyB = Stage1SyntheticExchange.syncPull(Stage1BindingSnapshot(bindingA), http, auth, zeroWait).snapshot
+        // Hide listing after both initial scans so both concurrent leaveNote calls race past visibility.
+        drive.hideListing = true
+        val noteA = Stage1SyntheticExchange.leaveNote(
+            emptyA,
+            platform = "android",
+            timestamp = 11L,
+            http = http,
+            authorization = auth,
+            wait = zeroWait,
+            logicalId = "real_android",
+        )
+        val noteB = Stage1SyntheticExchange.leaveNote(
+            emptyB,
+            platform = "macos",
+            timestamp = 22L,
+            http = http,
+            authorization = auth,
+            wait = zeroWait,
+            logicalId = "real_macos",
+        )
+        assertEquals(DriveRoundTripStatus.OK, noteA.result.status)
+        assertEquals(DriveRoundTripStatus.OK, noteB.result.status)
+        assertEquals(2, drive.files("alice").count { it.name == "ax1p.stage1test.plain.$STAGE1_GENESIS_ID" })
+
+        drive.hideListing = false
+        val syncA = Stage1SyntheticExchange.syncPull(noteA.snapshot, http, auth, zeroWait)
+        val syncB = Stage1SyntheticExchange.syncPull(noteB.snapshot, http, auth, zeroWait)
+        assertEquals(setOf(STAGE1_GENESIS_ID, "real_android", "real_macos"), syncA.snapshot.applied.keys)
+        assertEquals(setOf(STAGE1_GENESIS_ID, "real_android", "real_macos"), syncB.snapshot.applied.keys)
+        assertEquals("macos:22", Stage1SyntheticExchange.readOtherNote(syncA.snapshot, "android", http, auth, zeroWait).result.detail)
+        assertEquals("android:11", Stage1SyntheticExchange.readOtherNote(syncB.snapshot, "macos", http, auth, zeroWait).result.detail)
+    }
+
+    @Test fun matrixPersistedRegistryStateRecoversAcrossRestartAndRejectsCorruption() {
+        val drive = FakeDrive()
+        val http = SpyMatrixHttp(drive)
+        val auth = DriveTokenAuthorization("project", "client", DriveAccessTokenSource { "alice" }, http)
+        val ready = Stage1SyntheticExchange.initializeStore(Stage1BindingSnapshot(bindingA), http, auth, zeroWait).snapshot
+        val uploadsBefore = drive.uploads
+
+        var savedJson = ""
+        val firstRegistry = Stage1ExchangeRegistry()
+        firstRegistry.commit(ready)
+        http.loseNextPostAndRead = true
+        val start = assertNotNull(firstRegistry.begin(bindingA))
+        val lost = Stage1SyntheticExchange.leaveNote(
+            start,
+            platform = "android",
+            timestamp = 555L,
+            http = http,
+            authorization = auth,
+            wait = zeroWait,
+            logicalId = "note_restart",
+            onPrepared = { prepared -> savedJson = firstRegistry.saveSnapshot(prepared) },
+        )
+        assertEquals(SyncFailure.TRANSIENT, lost.failure)
+        val retained = assertNotNull(lost.snapshot.pendingPublication)
+        assertTrue(savedJson.isNotBlank())
+
+        // Simulate process death: brand-new registry loads only the serialized JSON.
+        val restarted = Stage1ExchangeRegistry()
+        restarted.loadIfNeeded { savedJson }
+        assertTrue(restarted.hasPendingPublication(bindingA))
+        assertFalse(restarted.hasPendingPublication(bindingB))
+        val allocsBeforeResume = http.generateIdCalls
+        val resumed = Stage1SyntheticExchange.leaveNote(
+            assertNotNull(restarted.begin(bindingA)),
+            platform = "android",
+            timestamp = 999L,
+            http = http,
+            authorization = auth,
+            wait = zeroWait,
+            logicalId = "note_unused",
+        )
+        restarted.commit(resumed.snapshot)
+        assertEquals(DriveRoundTripStatus.OK, resumed.result.status)
+        assertEquals("android:555", resumed.result.detail)
+        assertEquals(allocsBeforeResume, http.generateIdCalls)
+        assertEquals(uploadsBefore + 1, drive.uploads)
+        assertEquals(retained.allocation, drive.files("alice").single { it.name == "ax1p.stage1test.plain.note_restart" }.id)
+
+        // Strict fail-closed decoding rejects corrupt/out-of-scope payloads.
+        assertEquals(null, decodeStage1RegistryState("not-json"))
+        assertEquals(null, decodeStage1RegistryState("""{"v":2,"entries":[]}"""))
+        assertEquals(
+            null,
+            decodeStage1RegistryState("""{"v":1,"entries":[{"provider":"p","account":"a","vault":"real","incarnation":"plain"}]}"""),
+        )
+        val badHex = """{"v":1,"entries":[{"provider":"p","account":"a","vault":"stage1test","incarnation":"plain",""" +
+            """"pending":{"id":"x","allocation":"f1","bytesHex":"zz"}}]}"""
+        assertEquals(null, decodeStage1RegistryState(badHex))
+    }
+
     @Test fun matrixAuthExpiryBeforeUploadResumesSameAccountAndIsolatesOtherAccount() {
         runAuthExpiryScenario(commitBefore401 = false)
     }
@@ -312,6 +419,8 @@ class Stage1MatrixTest {
         val aliceAuth = DriveTokenAuthorization("project", "client", DriveAccessTokenSource { aliceToken }, http)
         val bobAuth = DriveTokenAuthorization("project", "client", DriveAccessTokenSource { "bob" }, http)
 
+        val ready = Stage1SyntheticExchange.initializeStore(Stage1BindingSnapshot(bindingA), http, aliceAuth, zeroWait).snapshot
+        registry.commit(ready)
         if (commitBefore401) {
             http.onPostAfterCommit = { http.expiredTokens += "alice" }
             http.loseNextPostReply = true
@@ -337,7 +446,7 @@ class Stage1MatrixTest {
         assertTrue(registry.hasPendingPublication(bindingA))
         val retained = assertNotNull(expiredOutcome.snapshot.pendingPublication)
         assertEquals("note_auth_1", retained.item.id)
-        val expectedAliceCount = if (commitBefore401) 1 else 0
+        val expectedAliceCount = 1 + if (commitBefore401) 1 else 0
         assertEquals(expectedAliceCount, drive.files("alice").size)
         val uploadsAfterExpiry = drive.uploads
 
@@ -368,8 +477,11 @@ class Stage1MatrixTest {
         val bobSync = Stage1SyntheticExchange.syncPull(bobLeave.snapshot, http, bobAuth, zeroWait)
         registry.commit(bobSync.snapshot)
         assertEquals(DriveRoundTripStatus.OK, bobLeave.result.status)
-        assertEquals(setOf("note_bob"), bobSync.snapshot.applied.keys)
-        assertEquals(listOf("ax1p.stage1test.plain.note_bob"), drive.files("bob").map { it.name })
+        assertEquals(setOf(STAGE1_GENESIS_ID, "note_bob"), bobSync.snapshot.applied.keys)
+        assertEquals(
+            setOf("ax1p.stage1test.plain.$STAGE1_GENESIS_ID", "ax1p.stage1test.plain.note_bob"),
+            drive.files("bob").map { it.name }.toSet(),
+        )
         assertTrue(registry.hasPendingPublication(bindingA))
 
         // Direct attempt to publish alice's retained Publication through bob's transport fails closed with RESET.
@@ -410,12 +522,11 @@ class Stage1MatrixTest {
         assertEquals("android:1000", resumed.result.detail)
         assertFalse(registry.hasPendingPublication(bindingA))
         assertEquals(idAllocsBeforeResume, http.generateIdCalls)
-        assertEquals(1, drive.files("alice").size)
-        val aliceFile = drive.files("alice").single()
+        val aliceFile = drive.files("alice").single { it.name == "ax1p.stage1test.plain.note_auth_1" }
         assertEquals(retained.allocation, aliceFile.id)
-        assertEquals("ax1p.stage1test.plain.note_auth_1", aliceFile.name)
         val expectedExtraAliceUploads = if (commitBefore401) 0 else 1
-        assertEquals(uploadsAfterExpiry + 1 + expectedExtraAliceUploads, drive.uploads)
+        // Bob uploaded genesis + note_bob (2 uploads).
+        assertEquals(uploadsAfterExpiry + 2 + expectedExtraAliceUploads, drive.uploads)
 
         // A second device (macOS) signed into account A reads the note intact.
         val macRead = Stage1SyntheticExchange.readOtherNote(Stage1BindingSnapshot(bindingA), "macos", http, aliceAuth, zeroWait)

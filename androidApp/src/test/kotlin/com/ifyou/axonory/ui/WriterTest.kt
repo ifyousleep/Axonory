@@ -434,6 +434,58 @@ class WriterTest {
         }
     }
 
+    @Test fun stage1CommitsAndReleasesStateWhenWindowClosesDuringDetachedIo() {
+        val localThreads = Threads()
+        val localWriter = Writer(localThreads.scope, localThreads.workerDispatcher, localThreads.workerScope, TestAppStrings)
+        val session = Session(localWriter)
+        val owner = AndroidStage1Owner(localWriter, session.desk, localThreads.ioDispatcher)
+        val events = mutableListOf<String>()
+        owner.detached(
+            work = { events += "work" },
+            commit = { events += "commit" },
+            deliver = { events += "deliver" },
+            closed = { events += "closed" },
+        )
+        localThreads.scope.cancel()
+        localThreads.settle()
+        assertEquals(listOf("work", "commit", "closed"), events)
+    }
+
+    @Test fun stage1AbortsWhenWindowClosesDuringEnter() {
+        val localThreads = Threads()
+        val localWriter = Writer(localThreads.scope, localThreads.workerDispatcher, localThreads.workerScope, TestAppStrings)
+        val session = Session(localWriter)
+        val owner = AndroidStage1Owner(localWriter, session.desk, localThreads.ioDispatcher)
+        val events = mutableListOf<String>()
+        owner.enter(
+            work = { events += "work" },
+            done = { events += "done" },
+            failed = { events += "failed:$it" },
+            closed = { events += "closed" },
+        )
+        localThreads.scope.cancel()
+        localThreads.settle()
+        assertTrue("closed" in events)
+        assertFalse("done" in events)
+        assertFalse(events.any { it.startsWith("failed") })
+    }
+
+    @Test fun stage1ReportsFailedOnNonDraftEnterError() {
+        val localThreads = Threads()
+        val localWriter = Writer(localThreads.scope, localThreads.workerDispatcher, localThreads.workerScope, TestAppStrings)
+        val session = Session(localWriter)
+        val owner = AndroidStage1Owner(localWriter, session.desk, localThreads.ioDispatcher)
+        val events = mutableListOf<String>()
+        owner.enter(
+            work = { error("unexpected") },
+            done = { events += "done" },
+            failed = { events += "failed:$it" },
+            closed = { events += "closed" },
+        )
+        localThreads.settle()
+        assertEquals(listOf("failed:failed"), events)
+    }
+
     @Test fun requestsWaitForTheWriterAndGoOneByOne() {
         val order = mutableListOf<String>()
         fun ask(request: Request, name: String) {
