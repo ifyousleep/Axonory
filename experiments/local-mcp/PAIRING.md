@@ -36,16 +36,18 @@ python3 -Bu pairing.py --tui "$d" --codex "$cli"
    working directory, process-local MCP overrides and an initial prompt.
    Observe the denied read. For pair_axonory choose **1. Allow** once
    in Codex. Avoid persistent choices. Switch back to Terminal if the
-   AppKit alert covers the result and inspect the actual pair tool result.
-   Record whether six digits appear in the tool row, expanded transcript
-   or only in model text. If unavailable or mismatched, refuse.
+   AppKit alert covers the result. Press **Control+T** in Codex to expand
+   the transcript. Compare the six digits directly beneath
+   `Called lab.pair_axonory({})` with the Mac dialog. Ignore the model's
+   separate reply. If the tool result is missing or differs, refuse.
 2. With matching codes click **Разрешить чтение** within 60 seconds.
    Keep the revoke window open. Ask Codex to call all five lab reads
    sequentially and show results without using shell or files. Record failures as well
    as successes. The helper accepts only one outstanding call.
 3. Click **Отозвать доступ**. Ask for a new lab read_note invocation,
    checking the call itself because the model retains earlier text.
-   Exit with /exit. Record the owner outcome and helper handshake.
+   Enter `/exit` including the slash. Plain `exit` goes to the model.
+   Capture the owner outcome and helper handshake before closing Terminal.
 4. Repeat the last Python command for a new session. Check the initial
    denial again and click **Отказать**. To test timeout separately,
    leave the comparison dialog unanswered for over 60 seconds.
@@ -80,9 +82,9 @@ not a Codex conversation change on a surviving socket.
 
 ## Stock Codex CLI in Terminal
 
-Two launches with a separate login and live model. Evidence from the
-owner's Terminal screenshots and a second interactive CLI in a PTY. No screenshots, profile or comparison code
-committed.
+Three launches with a separate login and live model. The first and third
+used Terminal on the owner's Mac. The second used an interactive PTY.
+No screenshots, profile or comparison code committed.
 
 - The CLI bundled with ChatGPT was missing from the Terminal PATH.
   Launching by absolute path worked. Codex showed a failed lab.read_note
@@ -128,13 +130,25 @@ read_note denied
 EOF
 ```
 
-**Client gate open.** Neither run established a human match against a
-raw result. The first run lacks a captured helper trace, so list counts
-and negotiation above apply only to the second. The one-time Codex
-prompt and the separate Mac approval are easy to confuse. Before any
-integration, verify an accessible raw-result path and make the recovery
-step after revocation clear. No claim about thread changes inside a
-surviving process or reconnect to a persistent owner.
+### Manual comparison in Terminal
+
+On the third run the default view collapsed the activity into a “Worked
+for” row. Control+T exposed the actual tool results. The owner's screenshots
+showed `forbidden` directly under `Called lab.read_note({})`, then six digits
+directly under `Called lab.pair_axonory({})`. All six matched the AppKit
+alert. The model also repeated them separately. The owner confirmed
+comparing the tool result before clicking **Разрешить чтение**.
+
+The Terminal window closed before the third launcher summary was captured.
+The five successful reads and post-revocation failures above belong to the
+first run. There is no single captured run covering comparison through
+revocation. The complete client gate remains open.
+
+The raw result is accessible but easy to miss. Explain Control+T before
+starting the 60-second comparison and give a recovery step after revocation.
+The first run lacks a helper trace. The trace above applies only to the
+second. Manual refusal remains unverified. No claim about thread changes
+inside a surviving process or reconnect to a persistent owner.
 
 ## Offline evidence
 
