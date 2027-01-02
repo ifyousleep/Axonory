@@ -54,18 +54,26 @@ internal fun DriveSection(drive: DriveAuth, stage1: Stage1DriveCoordinator, stag
         BlockRow(0, 7, onClick = {
             if (!enabled || state.busy || activity == null) return@BlockRow
             scope.launch {
+                if (state.canRetryRestore) {
+                    drive.restore()
+                    return@launch
+                }
                 val step = drive.signIn()
                 if (step is DriveSignInStep.Consent) {
                     consent.launch(IntentSenderRequest.Builder(step.intentSender).build())
                 }
             }
         }, enabled = enabled && !state.busy && !state.signedIn) {
-            RowText(stringResource(R.string.drive_sign_in), stringResource(R.string.drive_sign_in_desc))
+            if (state.canRetryRestore) {
+                RowText(stringResource(R.string.drive_restore), stringResource(R.string.drive_restore_desc))
+            } else {
+                RowText(stringResource(R.string.drive_sign_in), stringResource(R.string.drive_sign_in_desc))
+            }
         }
         BlockRow(1, 7, onClick = {
-            if (!enabled || state.busy) return@BlockRow
+            if (!enabled || !state.canSignOut) return@BlockRow
             scope.launch { drive.signOut() }
-        }, enabled = enabled && !state.busy && state.signedIn) {
+        }, enabled = enabled && state.canSignOut) {
             RowText(stringResource(R.string.drive_sign_out), stringResource(R.string.drive_sign_out_desc))
         }
         BlockRow(2, 7, onClick = {
@@ -104,6 +112,11 @@ internal fun DriveSection(drive: DriveAuth, stage1: Stage1DriveCoordinator, stag
         EncryptedSection(drive, stage2, state, enabled)
         if (state.status.isNotEmpty()) {
             Text(driveStatusText(state.status), style = MaterialTheme.typography.bodyMedium)
+        } else if (state.signedIn && !state.busy) {
+            Text(stringResource(R.string.drive_signed_in), style = MaterialTheme.typography.bodyMedium)
+        }
+        if (state.forgetFailed) {
+            Text(stringResource(R.string.drive_forget_failed), style = MaterialTheme.typography.bodyMedium)
         }
         if (state.earlierAccess && !state.canRetryRevoke) {
             Text(stringResource(R.string.drive_earlier_access), style = MaterialTheme.typography.bodyMedium)
@@ -134,6 +147,10 @@ private fun driveStatusText(status: String): String = when (status) {
     "revoke_unconfirmed" -> stringResource(R.string.drive_revoke_unconfirmed)
 
     "authorization", "signed_out" -> stringResource(R.string.drive_need_sign_in)
+
+    "restoring" -> stringResource(R.string.drive_restoring)
+
+    "other_account" -> stringResource(R.string.drive_other_account)
 
     "TRANSIENT" -> stringResource(R.string.drive_offline)
 

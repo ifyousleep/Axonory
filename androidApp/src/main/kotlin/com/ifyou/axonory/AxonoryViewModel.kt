@@ -16,6 +16,7 @@ import dev.zacsweers.metro.AssistedInject
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metrox.viewmodel.ViewModelAssistedFactory
 import dev.zacsweers.metrox.viewmodel.ViewModelAssistedFactoryKey
+import kotlinx.coroutines.launch
 
 /** Keeps the editor across configuration changes and persists its navigation place across process death. */
 @AssistedInject
@@ -36,6 +37,7 @@ class AxonoryViewModel internal constructor(
             editor.inbox.syncInput()
             editor.vaults.place.bundle()
         }
+        viewModelScope.launch { drive.restore() }
     }
 
     override fun onCleared() = editor.close()
