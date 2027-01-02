@@ -58,7 +58,9 @@ folder restrictions and private-note exclusions remain open questions.
 
 ## Stage 1 acceptance gates
 
-The Mac probes below are preliminary. Require review before integration. Record
+The preliminary Mac probes do not close the stage 1 gates. Integration
+requires acceptance of [ADR 0011](adr/0011-local-mcp.md), independent
+macOS security and release engineering review, and both gates to pass. Record
 the tested build and OS versions, redacted observations and pass or fail
 for each case. No real vault or client secrets belong in the evidence.
 

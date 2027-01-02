@@ -6,6 +6,12 @@ import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
+if sys.platform != "darwin":
+    sys.exit("macOS only")
+if sys.argv[1:] not in ([], ["--interactive"]):
+    sys.exit("usage: run.py [--interactive]")
+INTERACTIVE = sys.argv[1:] == ["--interactive"]
+PEER_TIMEOUT = 120 if INTERACTIVE else 10
 HERE = Path(__file__).resolve().parent
 
 
@@ -45,14 +51,18 @@ def build(root, role, number):
     path = root / f"{role}{number}"
     sp.run(["xcrun", "clang", "-Wall", "-Werror", "-framework", "Foundation",
             "-framework", "Security", "-I", root, f"-DAPP={int(role == 'app')}",
-            f"-DBUILD={number}", HERE / "peer.m", "-o", path], check=True)
+            f"-DBUILD={number}", f"-DPEER_TIMEOUT={PEER_TIMEOUT}",
+            HERE / "peer.m", "-o", path], check=True)
     sp.run(["codesign", "-f", "-s", "-", "--options", "runtime", "-i",
             "dev.axonory.trustlab." + role, path], check=True)
     info = sp.check_output(["codesign", "-dvvv", path], stderr=sp.STDOUT, text=True)
     for field in ("Signature=adhoc", "TeamIdentifier=not set", "adhoc,runtime"):
         if field not in info:
             raise RuntimeError(info)
-    return re.search(r"^CDHash=([a-f0-9]{40})$", info, re.M)[1]
+    match = re.search(r"^CDHash=([a-f0-9]{40})$", info, re.M)
+    if not match:
+        raise RuntimeError(f"codesign returned no valid 40-digit hex CDHash for {path.name}")
+    return match[1]
 
 
 def run(root, authority, foreign):
@@ -64,7 +74,7 @@ def run(root, authority, foreign):
     saved = []
 
     def approve(n):
-        if sys.argv[1:]:
+        if INTERACTIVE:
             print(f"Fixture {n}, app and helper CDHashes: {pins[n]}")
             expect(input(f"Type PAIR {n} to enroll these disposable builds: "), f"PAIR {n}")
         expect(ask(authority, f"approve {n} " + pins[n]), "accepted")
@@ -99,7 +109,7 @@ def run(root, authority, foreign):
                     if status == 0:
                         send(app, "R")
                         expect(line(helper), "forbidden")
-                        if sys.argv[1:]:
+                        if INTERACTIVE:
                             expect(input(f"Type READ for synthetic session {a}/{h}: "), "READ")
                         send(app, "AR")
                         expect(line(helper), "synthetic")
@@ -131,8 +141,6 @@ def run(root, authority, foreign):
     session(2, 2, 2)
 
 
-if sys.argv[1:] not in ([], ["--interactive"]):
-    sys.exit("usage: run.py [--interactive]")
 with tempfile.TemporaryDirectory(dir="/private/tmp") as tmp:
     directory = Path(tmp)
     executable = directory / "authority"

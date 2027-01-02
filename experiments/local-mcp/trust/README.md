@@ -18,8 +18,10 @@ python3 -u experiments/local-mcp/trust/run.py --interactive
 ```
 
 The first scripts both decisions. The second prompts for PAIR 1, READ,
-PAIR 2, READ in order. Each READ must arrive within the peer's ten-second
-lifetime. Wrong input or EOF aborts the run. These controls simulate operator
+PAIR 2, READ in order. The driver sets each peer's lifetime at build time
+to 10 seconds for automated runs and 120 seconds for interactive runs.
+Enter READ before that lifetime expires. Wrong input or EOF aborts the run.
+These controls simulate operator
 decisions over fixture pipes. They do not authenticate a human or test UI.
 Both modes exited 0 on the test Mac with the same outcomes below. Exit
 zero requires both peer exit codes, every expected verdict and no extra

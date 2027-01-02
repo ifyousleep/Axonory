@@ -72,7 +72,7 @@ static void check(int fd, NSString *message) {
 
 int main(int argc, char **argv) {
     @autoreleasepool {
-        alarm(10);
+        alarm(PEER_TIMEOUT);
         setbuf(stdout, NULL);
         struct sockaddr_un addr = {.sun_family = AF_UNIX};
         if (argc != 2 || strlcpy(addr.sun_path, argv[1], sizeof addr.sun_path) >= sizeof addr.sun_path)
@@ -100,7 +100,7 @@ int main(int argc, char **argv) {
 #if APP
         BOOL grant = NO;
         for (;;) {
-            char command = getchar();
+            int command = getchar();
             if (command == 'A') grant = YES; // private fixture input only
             else if (command == 'R') {
                 if (write(fd, grant ? "Y" : "N", 1) != 1) return 25;
