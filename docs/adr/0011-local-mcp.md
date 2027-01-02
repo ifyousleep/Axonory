@@ -73,6 +73,14 @@ Unrecognized rebuilds must fail closed until trust is established again.
 Neither socket nor XPC is approved without evidence under these constraints.
 No fallback to weaker checks.
 
+Stage 1 must demonstrate how each peer obtains its first trusted hash,
+who can authorize a replacement and how both peers authenticate updates
+and reject unauthorized rollback. The source of trust must be independent
+of the connecting client and the files being verified. Client-supplied
+arguments cannot establish trust. The [feasibility lab](../../experiments/local-mcp/README.md)
+assumes a trusted supervisor and checks identity at connection time only.
+That result leaves this gate open.
+
 ### Pairing over standard stdio
 
 Use newline-delimited UTF-8 JSON-RPC 2.0 with stdout reserved for MCP.

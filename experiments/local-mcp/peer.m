@@ -164,12 +164,16 @@ static void run(int fd) {
         NSDictionary *msg = [NSJSONSerialization JSONObjectWithData:line options:0 error:NULL];
         line.length = 0;
         if (!msg) { errorReply(nil, -32700); continue; }
-        if (!only(msg, @[@"jsonrpc", @"method", @"id", @"params"]) ||
-            ![msg[@"jsonrpc"] isEqual:@"2.0"] || ![msg[@"method"] isKindOfClass:NSString.class]) {
+        id key = [msg isKindOfClass:NSDictionary.class] ? msg[@"id"] : nil;
+        if (key && ![key isKindOfClass:NSString.class] &&
+            (![key isKindOfClass:NSNumber.class] || CFGetTypeID((__bridge CFTypeRef)key) == CFBooleanGetTypeID())) {
             errorReply(nil, -32600); continue;
         }
+        if (!only(msg, @[@"jsonrpc", @"method", @"id", @"params"]) ||
+            ![msg[@"jsonrpc"] isEqual:@"2.0"] || ![msg[@"method"] isKindOfClass:NSString.class]) {
+            errorReply(key, -32600); continue;
+        }
         NSString *method = msg[@"method"];
-        id key = msg[@"id"];
         NSDictionary *params = msg[@"params"] ?: @{};
         if (!key) {
             if (phase == negotiated && [method isEqual:@"notifications/initialized"] && only(params, @[@"_meta"])) {
@@ -177,9 +181,6 @@ static void run(int fd) {
                 fprintf(stderr, "initialized\n");
             }
             continue;
-        }
-        if (![key isKindOfClass:NSString.class] && ![key isKindOfClass:NSNumber.class]) {
-            errorReply(nil, -32600); continue;
         }
         if ([key isEqual:inflight]) { errorReply(key, -32600); return; }
         if ([method isEqual:@"initialize"] && phase == start &&

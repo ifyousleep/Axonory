@@ -95,6 +95,13 @@ def protocol(d, build, end):
 
     p.stdin.write(b'{\n')
     assert json.loads(line(p))['error']['code'] == -32700
+    for key, expected in [('abc', 'abc'), (0, 0), (False, None), ([], None)]:
+        invalid = dict(jsonrpc='2.0', id=key, method='tools/list', extra=True)
+        p.stdin.write(json.dumps(invalid).encode() + b'\n')
+        response = json.loads(line(p))
+        assert response['error']['code'] == -32600 and response['id'] == expected
+    p.stdin.write(b'[]\n')
+    assert json.loads(line(p))['id'] is None
     assert 'error' in request('tools/call', name='read_note')
     init = request('initialize', protocolVersion='1900-01-01' if end == 'version' else VERSION)
     assert init['result']['protocolVersion'] == VERSION
@@ -153,6 +160,21 @@ for family, address in [(socket.AF_INET, '127.0.0.1'), (socket.AF_INET6, '::1')]
     protocol(d, 2, 'revoke')
 
 
+def poll_inventory(status, phase, timeout=30):
+    start = time.monotonic()
+    count = 0
+    while True:
+        inventory = [sorted(server['tools']) for server in status()]
+        count += 1
+        elapsed = time.monotonic() - start
+        found = inventory == [sorted(READS)]
+        if found or elapsed >= timeout:
+            print(f'{phase}: {count} samples in {elapsed:.3f}s', inventory, flush=True)
+            assert found or inventory == [PAIR], 'Unexpected final inventory'
+            return found
+        time.sleep(min(1, timeout - elapsed))
+
+
 def client(d, action, inspect=False):
     app, path = owner(d)
     home = Path(tempfile.mkdtemp(dir=d))
@@ -164,7 +186,6 @@ args = ["-c", 'exec "$@" 2>{home}/trace', "lab", "{d}/helper1", "{path}", "{pin(
     p = launch(shutil.which('codex'), 'app-server', cwd=home,
                env=dict(HOME=str(home), CODEX_HOME=str(home), PATH='/usr/bin:/bin', RUST_LOG='error'))
     def rpc(method, **params):
-        print(method, flush=True)
         send(p, method, params)
         while True:
             msg = json.loads(line(p, 20))
@@ -199,12 +220,11 @@ args = ["-c", 'exec "$@" 2>{home}/trace', "lab", "{d}/helper1", "{path}", "{pin(
         else:
             app.stdin.write(b'A')
             assert line(app) == 'approved'
-            time.sleep(2)
-            print('automatic', [list(x['tools']) for x in status()])
+            found = poll_inventory(status, 'automatic')
             assert call('list_inbox')['content'][0]['text'] == 'synthetic'
-            rpc('config/mcpServer/reload')
-            time.sleep(2)
-            print('reload', [list(x['tools']) for x in status()])
+            if not found:
+                rpc('config/mcpServer/reload')
+                found = poll_inventory(status, 'reload')
             send(p, 'mcpServer/tool/call', dict(threadId=tid, server='lab', tool='read_note', arguments={}))
             assert line(app) == 'held'
             app.stdin.write(b'R')
@@ -229,15 +249,25 @@ args = ["-c", 'exec "$@" 2>{home}/trace', "lab", "{d}/helper1", "{path}", "{pin(
     assert 'initialized\nlist pair' in trace and 'EOF' in trace
     if action == 'approve':
         assert 'list_changed sent' in trace
-        print('same-session rediscovery:', 'list reads' in trace)
+        assert trace.count('initialized\n') == 1
+        relisted = 'list reads' in trace
+        print('same-session rediscovery:', found and relisted)
+        assert found == relisted, 'Codex inventory and helper trace disagree'
+        return found
 
 
 if __name__ == '__main__':
     if not __debug__:
         raise SystemExit('Run without Python optimization to keep assertions enabled')
     parser = argparse.ArgumentParser()
-    parser.add_argument('--inspect', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--inspect', action='store_true')
+    mode.add_argument('--expect-blocked', action='store_true',
+                      help='Fail if Codex now rediscovers the five reads')
     args = parser.parse_args()
+    missing = [name for name in ('codex', 'sandbox-exec') if not shutil.which(name)]
+    if missing:
+        parser.error('Missing from PATH: ' + ', '.join(missing))
     with tempfile.TemporaryDirectory(dir='/private/tmp') as root:
         sp.run(['bash', 'build.sh', root], check=True)
         if args.inspect:
@@ -245,4 +275,6 @@ if __name__ == '__main__':
         else:
             suite(Path(root))
             for action in ['expire', 'deny', 'approve', 'deny']:
-                client(Path(root), action)
+                result = client(Path(root), action)
+                if action == 'approve' and args.expect_blocked and result:
+                    raise SystemExit('Codex rediscovered the read tools. Reassess the recorded blocker.')

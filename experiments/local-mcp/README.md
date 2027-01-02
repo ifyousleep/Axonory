@@ -16,13 +16,16 @@ Use a Mac shell with those tools, including sandbox-exec and codex on PATH.
 cd experiments/local-mcp
 sw_vers
 codex --version
-python3 -u lab.py
+python3 -u lab.py --expect-blocked
 python3 lab.py --inspect
 ```
 
-The first command running Python includes a real 60-second wait. Assertions
-check fixture invariants. Read the printed discovery result separately.
-A clean exit with `same-session rediscovery: False` reproduces the blocker.
+The automated run includes a real 60-second expiry and up to two 30-second
+discovery windows. Missing codex or sandbox-exec stops the run before build.
+With `--expect-blocked`, exit 0 reproduces the recorded blocker. If Codex
+rediscovers the five reads, the run exits 1 and asks for reassessment.
+Omit the flag for an exploratory run accepting either outcome. In both
+modes, disagreement between the helper trace and client inventory fails.
 The optional interactive run shows a live synthetic code on the controlling
 terminal. Compare both values and type A to approve or D to deny. Do not
 record the terminal. The harness automatically revokes during a held call.
@@ -45,7 +48,7 @@ TeamIdentifier=not set and a designated requirement of the form
 | Identifier suffix under dev.axonory.lab | Build 1 | Build 2 |
 | --- | --- | --- |
 | app | a2c56fbae5e1b17ce318dc757d0bc446027cf764 | 5d46055d7ac5a0611f499dfcf64338c1f1869922 |
-| helper | 809a636b0e20b80da4c470cfafd958854d039006 | 41783c2d7c9248be360e6b16c3438765630b9b46 |
+| helper | dc16a8d36ae9ec9bb5ba122490fe706add60beb6 | fbd7e815568e0440fbee5f496f7d6e9b6cfc8f5c |
 
 The supervisor selects the expected artifacts separately from the processes
 it launches. Each side receives the other expected CDHash via argv.
@@ -92,10 +95,15 @@ inserted between Codex and the helper.
 | Before approval | Only pair_axonory visible. Direct list_inbox returned isError. |
 | Display | The CLI control response contained the exact six digits in content[0].text. Verified against the app output before approval, including an interactive run. The driver rendered both outputs. Native Codex TUI visibility remains unverified. |
 | Denial and timeout | Separate sessions closed on decline and on 60-second expiry. Helper saw EOF. A subsequent call failed with control API error -32603. |
-| Approval | Helper sent notifications/tools/list_changed. After 2 s the thread inventory still contained only pair_axonory. config/mcpServer/reload and another 2 s gave the same inventory. Trace had one initial list and no second tools/list before EOF. |
+| Approval | Helper sent notifications/tools/list_changed. Automatic discovery took 31 samples over 30.013 s. After config/mcpServer/reload the driver took 31 more over 30.015 s. Neither window saw the five reads. Both ended with only pair_axonory. The helper received no second tools/list before EOF. |
 | Direct call | Calling list_inbox by name after approval returned synthetic. This does not satisfy discovery. |
 | Revoke | App held read_note at a controlled barrier. Revocation ended the channel, Codex returned failure without synthetic content and the next call failed. A fresh CLI and helper again saw only pairing and rejected the cached read name. |
 
+The driver polls the same thread immediately and about once a second
+using a monotonic clock. It stops on the exact five-tool inventory
+in any order or takes a final sample at 30 seconds. Only if the first
+window misses does it request reload and repeat. Success also requires
+the helper to have received a post-approval tools/list in that session.
 The trace does not establish why refresh failed, what a later model turn
 would do or how other clients behave. No automatic restart was assumed.
 
@@ -113,6 +121,8 @@ would do or how other clients behave. No automatic restart was assumed.
   approval and read gate. No query DTOs or actual note schemas.
 * Invalid JSON, pre-init calls, premature listing, extra call fields,
   path input, oversized frame and duplicate outstanding ID rejected.
+  Invalid envelopes preserved string and numeric IDs (including zero).
+  Boolean and array IDs and an array envelope produced a null response ID.
   An unsupported version got the supported counteroffer and the test
   client disconnected. Guessed reads before approval, repeat pairing
   while pending and create_note before and after approval returned errors.
