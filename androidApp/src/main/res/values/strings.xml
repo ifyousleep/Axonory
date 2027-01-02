@@ -524,7 +524,7 @@
     <string name="drive_restoring">Checking the earlier Drive sign-in…</string>
     <string name="drive_other_account">Google offered a different account, so the earlier session was not restored. Sign in and choose the account.</string>
     <string name="drive_signed_in">Signed in to Drive.</string>
-    <string name="drive_forget_failed">The sign-out could not be saved, so the session may come back after a restart. Sign out again.</string>
+    <string name="drive_forget_failed">Sign-out is not confirmed: this device could not record it, and the session may come back after a restart. Sign out again.</string>
     <string name="drive_earlier_access">Access of the account used before may still be active. Check Axonory in the settings of that Google account.</string>
     <string name="sealed_heading">Encrypted test store, experimental</string>
     <string name="sealed_note">Synthetic notes only, encrypted on this device before they are uploaded. Nobody has reviewed this encryption independently, so never use it for real notes.</string>

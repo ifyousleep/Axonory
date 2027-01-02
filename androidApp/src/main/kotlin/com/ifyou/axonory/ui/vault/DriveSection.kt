@@ -1,7 +1,7 @@
 package com.ifyou.axonory.ui.vault
 
 import androidx.activity.compose.LocalActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -10,10 +10,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -36,9 +38,7 @@ internal fun DriveSection(drive: DriveAuth, stage1: Stage1DriveCoordinator, stag
     val state by drive.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val activity = LocalActivity.current
-    val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        scope.launch { drive.finishConsent(result.data) }
-    }
+    val consent = rememberDriveConsent(drive)
     var confirmRevoke by remember { mutableStateOf(false) }
     Column(inset.padding(bottom = Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
         Caption(stringResource(R.string.drive_experimental_heading))
@@ -59,9 +59,7 @@ internal fun DriveSection(drive: DriveAuth, stage1: Stage1DriveCoordinator, stag
                     return@launch
                 }
                 val step = drive.signIn()
-                if (step is DriveSignInStep.Consent) {
-                    consent.launch(IntentSenderRequest.Builder(step.intentSender).build())
-                }
+                if (step is DriveSignInStep.Consent) consent(step)
             }
         }, enabled = enabled && !state.busy && !state.signedIn) {
             if (state.canRetryRestore) {
@@ -135,6 +133,37 @@ internal fun DriveSection(drive: DriveAuth, stage1: Stage1DriveCoordinator, stag
                 text = { Text(stringResource(R.string.drive_revoke_confirm)) },
             )
         }
+    }
+}
+
+/**
+ * Opens the consent screen of Google under a key of its own request. Its answer, even one that arrives after the process
+ * was recreated, is then never taken for the answer to another request.
+ */
+@Composable
+private fun rememberDriveConsent(drive: DriveAuth): (DriveSignInStep.Consent) -> Unit {
+    val scope = rememberCoroutineScope()
+    val registry = LocalActivityResultRegistryOwner.current?.activityResultRegistry
+    var open by rememberSaveable { mutableStateOf<String?>(null) }
+    var start by remember { mutableStateOf<DriveSignInStep.Consent?>(null) }
+    DisposableEffect(registry, open) {
+        val request = open
+        val launcher = if (request == null) {
+            null
+        } else {
+            registry?.register("drive-consent-$request", ActivityResultContracts.StartIntentSenderForResult()) { result ->
+                scope.launch { drive.finishConsent(request, result.data) }
+            }
+        }
+        start?.let { step ->
+            start = null
+            launcher?.launch(IntentSenderRequest.Builder(step.intentSender).build())
+        }
+        onDispose { launcher?.unregister() }
+    }
+    return { step ->
+        start = step
+        open = step.request
     }
 }
 

@@ -20,7 +20,7 @@ import java.io.File
 import java.lang.reflect.Proxy
 
 /** Play Services and the Drive account check as one script. Each [process] is a new run of the app over the same [file]. */
-internal class FakeGoogle(private val file: File) {
+internal class FakeGoogle(private val file: File, var marker: File = File(file.path + "-signed-out")) {
     private val context: Context = RuntimeEnvironment.getApplication()
     val requests = mutableListOf<AuthorizationRequest>()
     val cleared = mutableListOf<String>()
@@ -55,7 +55,7 @@ internal class FakeGoogle(private val file: File) {
         dispatcher,
         revoker,
         clientId = "client",
-        sessions = DriveSessionStore(file),
+        sessions = DriveSessionStore(file, marker),
         client = { client },
         checkAccount = { _, token -> check(token) },
     )

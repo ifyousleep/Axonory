@@ -41,6 +41,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.UUID
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -59,7 +60,7 @@ internal data class DriveAuthState(
     val remembered: Boolean = false,
     /** The remembered session could not be checked, for example offline. */
     val canRetryRestore: Boolean = false,
-    /** The person signed out, but the device still remembers the account. */
+    /** The person signed out, but nothing on the device could record it, so a restart may bring the session back. */
     val forgetFailed: Boolean = false,
 ) {
     /** A remembered session can be given up at any moment, even while it is being restored. */
@@ -69,7 +70,8 @@ internal data class DriveAuthState(
 internal sealed interface DriveSignInStep {
     data object Done : DriveSignInStep
 
-    data class Consent(val intentSender: IntentSender) : DriveSignInStep
+    /** Hand [request] back to [DriveAuth.finishConsent] with the answer of this very screen. */
+    data class Consent(val intentSender: IntentSender, val request: String) : DriveSignInStep
 
     data class Failed(val reason: String) : DriveSignInStep
 }
@@ -133,8 +135,9 @@ internal class DriveAuth(
     /** Google offered another account than the remembered one, so the next sign-in lets the person choose. */
     private var chooseAccount = false
 
-    /** The epoch of the consent screen on display. A result that outlives the process finds both at zero. */
-    private var consentEpoch = 0
+    /** The one consent request that may still answer. A new process reads it from [sessions], if this one knows none. */
+    private var consent: String? = null
+    private var consentKnown = false
 
     /**
      * Brings back the session of an earlier run without any screen, and only for the same verified account.
@@ -175,7 +178,7 @@ internal class DriveAuth(
         }
     }
 
-    private fun remembered(): String? = if (clientId == null || account != null || forgotten) null else sessions.load()
+    private fun remembered(): String? = if (clientId == null || account != null || forgotten) null else sessions.load().account
 
     suspend fun signIn(): DriveSignInStep {
         val started = epoch.get()
@@ -183,14 +186,17 @@ internal class DriveAuth(
             mutex.withLock {
                 if (clientId == null) return@withLock DriveSignInStep.Failed("unavailable")
                 finishing(started) {
+                    // A new attempt takes the place of a consent screen that has not answered yet.
+                    during(started) { expectConsent(null) }
                     when (val answer = ask(appDataRequest(chooseAccount))) {
                         is DriveAnswer.Verified -> accept(started, answer)
 
                         is DriveAnswer.Refused -> refused(started, answer.status)
 
                         is DriveAnswer.Consent -> during(started) {
-                            consentEpoch = started
-                            DriveSignInStep.Consent(answer.intentSender)
+                            val request = UUID.randomUUID().toString()
+                            expectConsent(request)
+                            DriveSignInStep.Consent(answer.intentSender, request)
                         } ?: CANCELLED
                     }
                 }
@@ -198,23 +204,46 @@ internal class DriveAuth(
         }
     }
 
-    suspend fun finishConsent(data: Intent?): DriveSignInStep = withContext(worker) {
-        mutex.withLock {
-            val started = consentEpoch
-            finishing(started) {
-                // No data means that the person closed the consent screen.
-                if (data == null) return@finishing refused(started, "")
-                try {
-                    when (val answer = check(client.getAuthorizationResultFromIntent(data))) {
-                        is DriveAnswer.Verified -> accept(started, answer)
-                        is DriveAnswer.Refused -> refused(started, answer.status)
-                        is DriveAnswer.Consent -> refused(started, "failed")
+    /**
+     * Takes the answer of a consent screen once, and only for the [request] that is still expected, also in a new process.
+     * Signing out, revoking and a newer sign-in end the request. An answer to an ended one changes nothing.
+     */
+    suspend fun finishConsent(request: String, data: Intent?): DriveSignInStep {
+        val started = epoch.get()
+        return withContext(worker) {
+            mutex.withLock {
+                if (during(started) { takeConsent(request) } != true) return@withLock CANCELLED
+                // No data means that the person closed the consent screen. A session restored meanwhile stays.
+                if (data == null) return@withLock if (account == null) refused(started, "") else CANCELLED
+                finishing(started) {
+                    try {
+                        when (val answer = check(client.getAuthorizationResultFromIntent(data))) {
+                            is DriveAnswer.Verified -> accept(started, answer)
+                            is DriveAnswer.Refused -> refused(started, answer.status)
+                            is DriveAnswer.Consent -> refused(started, "failed")
+                        }
+                    } catch (error: ApiException) {
+                        refused(started, if (error.statusCode == CommonStatusCodes.CANCELED) "" else error.driveStatus())
                     }
-                } catch (error: ApiException) {
-                    refused(started, if (error.statusCode == CommonStatusCodes.CANCELED) "" else error.driveStatus())
                 }
             }
         }
+    }
+
+    /** Call under [gate]. */
+    private fun takeConsent(request: String): Boolean {
+        val expected = if (consentKnown) consent else sessions.load().request
+        if (expected != request) return false
+        expectConsent(null)
+        return true
+    }
+
+    /** Call under [gate]. If the file cannot be written, the request still works, but only in this process. */
+    private fun expectConsent(request: String?) {
+        consent = request
+        consentKnown = true
+        val saved = sessions.load()
+        if (saved.request != request) sessions.save(DriveSaved(saved.account.takeUnless { forgotten }, request))
     }
 
     /** Takes effect at once, also while a request is running. Runs to the end even when the screen closes. */
@@ -271,6 +300,8 @@ internal class DriveAuth(
     /** Call under [gate]. */
     private fun forget(): Boolean {
         forgotten = true
+        consent = null
+        consentKnown = true
         return sessions.clear()
     }
 
@@ -409,7 +440,8 @@ internal class DriveAuth(
         forgotten = false
         chooseAccount = false
         // Without the file the session still works, it only ends with the process.
-        if (sessions.load() != answer.account && !sessions.save(answer.account)) sessions.clear()
+        val saved = sessions.load()
+        if (saved.account != answer.account && !sessions.save(saved.copy(account = answer.account))) sessions.clear()
         // Revoking this session covers an earlier attempt for the same account. Another account stays unconfirmed.
         retry = null
         unconfirmed -= answer.account

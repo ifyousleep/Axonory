@@ -27,6 +27,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -54,7 +55,7 @@ class DriveAuthRestoreTest {
 
     @Test fun aNewProcessRestoresTheSameAccountWithoutAWindow() = runTest {
         signedInBefore()
-        assertEquals("a", file.readText())
+        assertEquals("a\n", file.readText())
 
         val drive = process()
         assertFalse(drive.state.value.signedIn)
@@ -64,7 +65,7 @@ class DriveAuthRestoreTest {
         assertEquals(1, google.requests.size)
         assertEquals(AuthorizationRequest.Prompt.NOT_SET, google.requests.single().prompt)
         assertEquals("token-a", withContext(Dispatchers.IO) { drive.tokens().accessToken(false) })
-        assertEquals("only the ID is on the disk", "a", file.readText())
+        assertEquals("only the ID is on the disk", "a\n", file.readText())
     }
 
     @Test fun nobodyIsAskedBeforeTheFirstSignIn() = runTest {
@@ -88,7 +89,7 @@ class DriveAuthRestoreTest {
             assertEquals("TRANSIENT", waiting.status)
             assertTrue(waiting.canRetryRestore)
             assertTrue(waiting.canSignOut)
-            assertEquals("a", file.readText())
+            assertEquals("a\n", file.readText())
 
             google.authorize = { google.granted("token-a") }
             google.check = online
@@ -107,7 +108,7 @@ class DriveAuthRestoreTest {
         advanceTimeBy(30_001)
         assertTrue(restoring.isCompleted)
         assertTrue(drive.state.value.canRetryRestore)
-        assertEquals("a", file.readText())
+        assertEquals("a\n", file.readText())
     }
 
     @Test fun anotherAccountIsNeitherAcceptedNorRemembered() = runTest {
@@ -120,16 +121,16 @@ class DriveAuthRestoreTest {
         assertFalse(state.canRetryRestore)
         assertEquals("other_account", state.status)
         assertNull(withContext(Dispatchers.IO) { drive.tokens(started = -1).accessToken(false) })
-        assertEquals("a", file.readText())
+        assertEquals("a\n", file.readText())
 
         // The next sign-in must not take the offered account without asking, even after signing out.
         drive.signOut()
         google.authorize = google::needsConsent
-        assertTrue(drive.signIn() is DriveSignInStep.Consent)
+        val consent = drive.signIn() as DriveSignInStep.Consent
         assertEquals(AuthorizationRequest.Prompt.SELECT_ACCOUNT, google.requests.last().prompt)
         google.consentResult = { google.result("token-b") }
-        assertEquals(DriveSignInStep.Done, drive.finishConsent(Intent()))
-        assertEquals("the person chose it", "b", file.readText())
+        assertEquals(DriveSignInStep.Done, drive.finishConsent(consent.request, Intent()))
+        assertEquals("the person chose it", "b\n", file.readText())
     }
 
     @Test fun aNeededConsentOnlyOffersToSignIn() = runTest {
@@ -230,22 +231,75 @@ class DriveAuthRestoreTest {
         assertFalse(file.exists())
     }
 
-    @Test fun aLateConsentDoesNotUndoSigningOut() = runTest {
+    /** Opens a consent screen in [drive] and returns its request. */
+    private suspend fun consentIn(drive: DriveAuth): String {
         google.authorize = google::needsConsent
         google.consentResult = { google.result("token-a") }
+        return (drive.signIn() as DriveSignInStep.Consent).request
+    }
+
+    @Test fun aLateConsentDoesNotUndoSigningOut() = runTest {
         val drive = process()
-        assertTrue(drive.signIn() is DriveSignInStep.Consent)
+        val request = consentIn(drive)
         drive.signOut()
-        assertEquals(DriveSignInStep.Failed(""), drive.finishConsent(Intent()))
-        assertFalse(drive.state.value.signedIn)
+        assertEquals(DriveSignInStep.Failed(""), drive.finishConsent(request, Intent()))
+        assertEquals(DriveAuthState(available = true), drive.state.value)
         assertFalse(file.exists())
     }
 
-    @Test fun aConsentThatOutlivesTheProcessStillCounts() = runTest {
-        google.consentResult = { google.result("token-a") }
+    @Test fun aConsentAnswersItsRequestInANewProcessOnce() = runTest {
+        val request = consentIn(process())
+        assertEquals("\n$request", file.readText())
         val drive = process()
-        assertEquals(DriveSignInStep.Done, drive.finishConsent(Intent()))
-        assertEquals("a", file.readText())
+        assertEquals(DriveSignInStep.Failed(""), drive.finishConsent("another", Intent()))
+        assertEquals(DriveSignInStep.Done, drive.finishConsent(request, Intent()))
+        assertEquals("a\n", file.readText())
+
+        google.consentResult = { error("an answer that was used must not be read again") }
+        for (later in listOf(drive, process())) assertEquals(DriveSignInStep.Failed(""), later.finishConsent(request, Intent()))
+        assertTrue(drive.state.value.signedIn)
+    }
+
+    /** The person ends the session in a process between the one that asked and the one that gets the answer. */
+    @Test fun aConsentFromBeforeASignOutIsRefusedInALaterProcess() = runTest {
+        for (end in listOf<suspend DriveAuth.() -> Unit>({ signOut() }, { revokeAccess() })) {
+            val request = consentIn(process())
+            process { true }.end()
+            val drive = process()
+            assertEquals(DriveSignInStep.Failed(""), drive.finishConsent(request, Intent()))
+            assertEquals(DriveAuthState(available = true), drive.state.value)
+            assertFalse(file.exists())
+        }
+    }
+
+    @Test fun aNewerSignInEndsAnOlderConsent() = runTest {
+        val drive = process()
+        val first = consentIn(drive)
+        val second = consentIn(drive)
+        for (receiver in listOf(drive, process())) {
+            assertEquals(DriveSignInStep.Failed(""), receiver.finishConsent(first, Intent()))
+            assertFalse(receiver.state.value.signedIn)
+        }
+        assertEquals(DriveSignInStep.Done, process().finishConsent(second, Intent()))
+
+        // Google may also answer the next attempt without a screen.
+        val third = consentIn(drive)
+        google.authorize = { google.granted("token-b") }
+        assertEquals(DriveSignInStep.Done, drive.signIn())
+        assertEquals(DriveSignInStep.Failed(""), process().finishConsent(third, Intent()))
+        assertEquals("b\n", file.readText())
+    }
+
+    @Test fun anOpenConsentKeepsTheRememberedAccount() = runTest {
+        signedInBefore()
+        val request = consentIn(process())
+        assertEquals("a\n$request", file.readText())
+        google.authorize = { google.granted("token-a") }
+        val drive = process()
+        drive.restore()
+        assertEquals("closing the screen does not end the restored session", DriveSignInStep.Failed(""), drive.finishConsent(request, null))
+        assertTrue(drive.state.value.signedIn)
+        assertEquals("a\n", file.readText())
     }
 
     @Test fun revokingForgetsTheSessionBeforeGoogleAnswers() = runTest {
@@ -329,18 +383,48 @@ class DriveAuthRestoreTest {
         assertTrue(drive.state.value.signedIn)
     }
 
-    @Test fun aFailedForgetIsReportedAndNotUsedAgain() = runTest {
-        // A folder in place of the file cannot be removed.
+    /** The file with the account cannot be changed, as on a failing disk, while another folder still works. */
+    @Test fun aSignOutThatCannotTouchTheFileSurvivesARestart() = runTest {
+        google.marker = folder.newFolder("marker").resolve("drive-signed-out")
+        signedInBefore()
+        val drive = process()
+        drive.restore()
+        file.setReadOnly()
+        folder.root.setReadOnly()
+        try {
+            assumeFalse("root ignores the permissions", file.canWrite())
+            drive.signOut()
+            assertEquals("the account is still in the file", "a\n", file.readText())
+            assertEquals(DriveAuthState(available = true), drive.state.value)
+            google.requests.clear()
+            process().restore()
+            assertTrue(google.requests.isEmpty())
+        } finally {
+            folder.root.setWritable(true)
+            file.setWritable(true)
+        }
+        process().restore()
+        assertTrue(google.requests.isEmpty())
+        assertFalse("the removal is repeated as soon as it works", file.exists())
+    }
+
+    @Test fun aSignOutThatNothingCanRecordIsReported() = runTest {
+        // A folder in place of the file cannot be removed, and a file in place of the folder takes no marker.
         file.mkdir()
         file.resolve("inside").writeText("x")
-        val drive = process()
+        google.marker = folder.newFile("not-a-folder").resolve("drive-signed-out")
+        val drive = process { true }
         drive.signIn()
         drive.signOut()
+        assertEquals(DriveAuthState(available = true, forgetFailed = true), drive.state.value)
+        assertTrue("signing out can be repeated", drive.state.value.canSignOut)
+        drive.signIn()
+        drive.revokeAccess()
+        assertEquals("revoked", drive.state.value.status)
         assertTrue(drive.state.value.forgetFailed)
-        assertTrue(drive.state.value.canSignOut)
         file.deleteRecursively()
         drive.signOut()
-        assertFalse(drive.state.value.forgetFailed)
+        assertEquals(DriveAuthState(available = true), drive.state.value)
     }
 
     @Test fun operationsOfAnEndedSessionGetNoMoreTokens() = runTest {

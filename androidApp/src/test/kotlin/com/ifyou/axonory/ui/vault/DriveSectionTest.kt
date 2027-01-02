@@ -1,17 +1,27 @@
 package com.ifyou.axonory.ui.vault
 
+import android.app.Activity
+import android.content.Intent
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.core.app.ActivityOptionsCompat
 import com.ifyou.axonory.Stage1DriveCoordinator
 import com.ifyou.axonory.Stage1OwnerPort
 import com.ifyou.axonory.Stage2DriveCoordinator
@@ -21,6 +31,7 @@ import com.ifyou.axonory.files.DriveStores
 import com.ifyou.axonory.files.FakeGoogle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -44,25 +55,28 @@ class DriveSectionTest {
     private val stores = DriveStores.inMemory()
 
     @Before fun signedInBefore() {
-        file.writeText("a")
+        file.writeText("a\n")
     }
 
     private fun show(): DriveAuth {
         val drive = google.process(Dispatchers.IO)
         runBlocking { drive.restore() }
         rule.setContent {
-            AxonoryTheme {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    DriveSection(
-                        drive,
-                        Stage1DriveCoordinator(NoOwner),
-                        Stage2DriveCoordinator(NoOwner, stores.stage2, stores.keys),
-                        enabled = true,
-                    )
-                }
-            }
+            Section(drive)
         }
         return drive
+    }
+
+    @Composable
+    private fun Section(drive: DriveAuth) = AxonoryTheme {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            DriveSection(
+                drive,
+                Stage1DriveCoordinator(NoOwner),
+                Stage2DriveCoordinator(NoOwner, stores.stage2, stores.keys),
+                enabled = true,
+            )
+        }
     }
 
     @Test fun offlineOffersARetryInsteadOfSigningIn() {
@@ -85,6 +99,55 @@ class DriveSectionTest {
         rule.onNodeWithText("Sign out of Drive").performScrollTo().performClick()
         rule.waitUntil(5_000) { !drive.state.value.canSignOut }
         rule.onNodeWithText("Sign out of Drive").assertIsNotEnabled()
+        assertFalse(file.exists())
+    }
+
+    private class Registry :
+        ActivityResultRegistry(),
+        ActivityResultRegistryOwner {
+        val codes = mutableListOf<Int>()
+        override val activityResultRegistry get() = this
+
+        override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
+            codes += requestCode
+        }
+    }
+
+    /**
+     * Opens the consent screen of Google, ends the process, runs [meanwhile] in a second one and delivers the answer
+     * to the window of a third one.
+     */
+    private fun consentAfterRestart(meanwhile: suspend (DriveAuth) -> Unit): DriveAuth {
+        google.authorize = google::needsConsent
+        google.consentResult = { google.result("token-b") }
+        val registry = Registry()
+        var drive = google.process(Dispatchers.IO)
+        val window = StateRestorationTester(rule)
+        window.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides registry) { Section(drive) }
+        }
+        rule.onNodeWithText("Sign in to Drive").performScrollTo().performClick()
+        rule.waitUntil(5_000) { registry.codes.size == 1 }
+
+        runBlocking { meanwhile(google.process(Dispatchers.IO)) }
+        drive = google.process(Dispatchers.IO)
+        window.emulateSavedInstanceStateRestore()
+        rule.runOnIdle { registry.dispatchResult(registry.codes.single(), Activity.RESULT_OK, Intent()) }
+        return drive
+    }
+
+    @Test fun aConsentReachesTheRecreatedWindow() {
+        val drive = consentAfterRestart { }
+        rule.waitUntil(5_000) { drive.state.value.signedIn }
+        assertEquals("b\n", file.readText())
+    }
+
+    @Test fun aConsentFromBeforeASignOutDoesNotSignIn() {
+        val drive = consentAfterRestart { it.signOut() }
+        // The answer is handled in order with this later call, so nothing is left running afterwards.
+        rule.waitForIdle()
+        runBlocking { drive.restore() }
+        assertFalse(drive.state.value.signedIn)
         assertFalse(file.exists())
     }
 
