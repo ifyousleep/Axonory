@@ -1,10 +1,16 @@
 # ADR 0009 — Simplified sync encryption for the MVP
 
 Proposed on 2027-01-01 against `main` at `c6038c8`. This record is not
-accepted. It does not authorize implementation. Independent cryptographic
-review of this ADR and of the object format is required before any real
-user data is synced. Until that review passes, only test accounts are
-used and no real user data is synced.
+accepted. Independent cryptographic review of this ADR and of the
+object format is required before any real user data is synced, and
+before any public release enables encryption. Implementation and
+experiments on synthetic data and test accounts are allowed before
+that review.
+
+[ADR 0010](0010-mvp-sync-cryptographic-scheme.md) proposes one
+recommended scheme for the open decisions below. That proposal is not
+cryptographic approval. No real note is encrypted or synced before
+independent review of ADR 0009, ADR 0010 and the object format.
 
 This decision supersedes, for the MVP, the device-revocation scheme of
 [SYNC_E2EE_PROPOSAL](../SYNC_E2EE_PROPOSAL.md) and of the isolated
@@ -197,6 +203,14 @@ This ADR does not decide the following. They stay open until the owner
 and the cryptographic review settle them. Implementation of Stage 2
 must not invent answers in code.
 
+[ADR 0010](0010-mvp-sync-cryptographic-scheme.md) proposes one
+recommended resolution of each item: a generated 128-bit recovery key,
+HKDF-SHA256, AES-256-GCM with per-object subkeys, an Android
+Keystore-wrapped cache with a hardware-backing check, and a macOS
+in-memory vault key. That proposal is not accepted and is not
+cryptographic approval. The original questions remain listed here so
+the review can see what was open.
+
 1. **KDF choice and parameters.** PBKDF2-SHA256 is available natively
    on Android and macOS. Argon2id would need libsodium or another
    reviewed library on both platforms. Iteration counts, memory cost
@@ -241,26 +255,35 @@ must not invent answers in code.
 
 Associated-data encoding and the exact wrapped-key object layout are
 also unspecified here. They belong to the object format that the
-review must see.
+review must see. ADR 0010 sketches that encoding and layout as a
+proposal for the same review.
 
 ## Hard gate
 
-Independent cryptographic review of this ADR and of the object format
-is required before any real user data is synced. Until that review
-passes:
+Independent cryptographic review of this ADR, of
+[ADR 0010](0010-mvp-sync-cryptographic-scheme.md) and of the object
+format is required before any real user data is synced, and before
+any public release enables encryption. Until that review passes:
 
+- implementation and experiments on synthetic data and test accounts
+  are allowed;
 - only test accounts and synthetic or otherwise disposable vaults are
-  used;
-- no real user data is synced;
-- Stage 1 may exercise Drive with unencrypted test objects, still on
+  used for live Drive work;
+- Stage 1 may exercise Drive with unencrypted test objects on test
+  accounts only;
+- Stage 2 may add the simplified encryption on synthetic data and
   test accounts only;
-- Stage 2 may add the simplified encryption, still on test data only.
+- real user notes are not encrypted or synced;
+- a public release does not enable encryption, and does not ship or
+  enable the unencrypted `ax1p.` test path or Stage 1 test-note
+  controls.
 
 A passed review of the earlier experiment does not satisfy this gate.
 The constructions differ.
 
 Stage 3 has a further gate: open decision 2, the recovery-key choice,
-must be settled first.
+must be settled first. ADR 0010 proposes a generated recovery key.
+Stage 3 must not ship on that proposal alone.
 
 ## Consequences
 
