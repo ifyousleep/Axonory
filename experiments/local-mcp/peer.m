@@ -6,6 +6,24 @@
 #include <poll.h>
 #include <unistd.h>
 
+#if PAIR_LAB
+#include "trust/attest.h"
+
+// Separate fixture control socket. MCP stdin/stdout carry no authority traffic.
+static void confirmBuild(int fd, const char *path) {
+    struct sockaddr_un addr = {.sun_family = AF_UNIX};
+    int n = snprintf(addr.sun_path, sizeof addr.sun_path, "%s.trust", path);
+    if (n < 0 || n >= sizeof addr.sun_path) exit(30);
+    int control = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (control < 0 || connect(control, (struct sockaddr *)&addr, sizeof addr)) exit(31);
+    FILE *input = fdopen(control, "r"), *output = fdopen(dup(control), "w");
+    if (!input || !output) exit(32);
+    attest(fd, input, output);
+    fclose(input);
+    fclose(output);
+}
+#endif
+
 // Test supervisor supplies the other build's expected hash out of band.
 static void verify(int fd, const char *pin) {
     audit_token_t token;
@@ -178,6 +196,11 @@ static void run(int fd, BOOL june, BOOL stable) {
     enum { start, negotiated, ready } phase = start;
     BOOL granted = NO;
     id inflight = nil;
+#if PAIR_LAB
+    NSUInteger fixture = NSNotFound;
+    NSArray *samples = @[@"Luna, Atlas", @"Luna: blue telescope. Atlas: red map.",
+                         @"Project: Observatory", @"Task: polish lens", @"Inbox: star chart"];
+#endif
     double cancelUntil = INFINITY;
     NSMutableData *line = [NSMutableData data];
     while (YES) @autoreleasepool {
@@ -196,6 +219,11 @@ static void run(int fd, BOOL june, BOOL stable) {
                 continue;
             }
             if (!inflight) return;
+#if PAIR_LAB
+            if (!isfinite(cancelUntil) && fixture < samples.count && (event == '-' || event == 'R'))
+                fprintf(stderr, "%s %s\n", [names()[fixture] UTF8String],
+                        event == '-' ? "denied" : "completed");
+#endif
             if (isfinite(cancelUntil)) {
                 if (event == 'R' || event == '-') continue; // raced completion
                 if (event != 'K') return;
@@ -205,7 +233,12 @@ static void run(int fd, BOOL june, BOOL stable) {
                 if (recv(fd, code, 6, MSG_WAITALL) != 6 || strspn(code, "0123456789") != 6) return;
                 content(inflight, @(code), NO);
             } else if (event == 'R' && granted) {
+#if PAIR_LAB
+                if (fixture >= samples.count) return;
+                content(inflight, samples[fixture], NO);
+#else
                 content(inflight, @"synthetic", NO);
+#endif
             } else if (event == '-') {
                 if (stable) {
                     reply(inflight, @{@"isError":@YES, @"structuredContent":@{@"code":@"forbidden"},
@@ -304,6 +337,9 @@ static void run(int fd, BOOL june, BOOL stable) {
             if ([name isEqual:@"pair_axonory"]) sendByte(fd, 'P');
             else if (index != NSNotFound) sendByte(fd, '0' + index);
             else { content(key, @"forbidden", YES); continue; }
+#if PAIR_LAB
+            fixture = index;
+#endif
             inflight = key;
         } else errorReply(key, -32601);
     }
@@ -338,6 +374,9 @@ int main(int argc, char **argv) {
         fprintf(stderr, "helper %d\n", BUILD);
 #endif
         verify(fd, argv[2]);
+#if PAIR_LAB
+        confirmBuild(fd, argv[1]);
+#endif
 #if APP
         run(fd);
 #else

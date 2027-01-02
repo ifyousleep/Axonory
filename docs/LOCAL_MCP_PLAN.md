@@ -105,7 +105,8 @@ Run an unmodified local Codex CLI or Claude Code on macOS with a synthetic
 MCP endpoint launched through its normal stdio configuration. A protocol
 harness alone cannot pass. Record the client version, negotiated MCP
 version, how the raw result is displayed and the initial inventory.
-See the [static lab evidence and remaining limits](../experiments/local-mcp/STATIC.md).
+See the [static lab evidence](../experiments/local-mcp/STATIC.md) and
+[macOS pairing experiment](../experiments/local-mcp/PAIRING.md).
 
 1. Observe `initialize`, the agreed version, `notifications/initialized`
    and `tools/list`. Require exactly `pair_axonory` and the five reads.
