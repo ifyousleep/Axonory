@@ -124,7 +124,7 @@ static BOOL only(NSDictionary *dict, NSArray *keys) {
         [[NSSet setWithArray:dict.allKeys] isSubsetOfSet:[NSSet setWithArray:keys]];
 }
 
-static void run(int fd) {
+static void run(int fd, BOOL june) {
     sendByte(fd, 'V');
     if (receiveByte(fd) != 'V') exit(27);
     enum { start, negotiated, ready } phase = start;
@@ -183,21 +183,33 @@ static void run(int fd) {
             continue;
         }
         if ([key isEqual:inflight]) { errorReply(key, -32600); return; }
+        if ([method isEqual:@"server/discover"]) {
+            errorReply(key, -32601);
+            fprintf(stderr, "server/discover -32601\n");
+            continue;
+        }
         if ([method isEqual:@"initialize"] && phase == start &&
             only(params, @[@"protocolVersion", @"clientInfo", @"capabilities", @"_meta"]) &&
             [params[@"protocolVersion"] isKindOfClass:NSString.class]) {
-            NSString *version = @"2025-11-25";
             NSString *offered = params[@"protocolVersion"];
             if ([offered rangeOfString:@"^[0-9]{4}-[0-9]{2}-[0-9]{2}$" options:NSRegularExpressionSearch].length == 10)
                 fprintf(stderr, "offer %s\n", offered.UTF8String);
+            NSString *version = june && [offered isEqual:@"2025-06-18"] ? offered : @"2025-11-25";
             phase = negotiated;
             reply(key, @{@"protocolVersion":version, @"capabilities":@{@"tools":@{@"listChanged":@YES}},
                          @"serverInfo":@{@"name":@"lab", @"version":@"1"}});
+            fprintf(stderr, "reply %s tools.listChanged=true\n", version.UTF8String);
         } else if ([method isEqual:@"ping"]) {
             reply(key, @{});
         } else if (phase != ready) {
             errorReply(key, -32600);
-        } else if ([method isEqual:@"tools/list"] && only(params, @[@"_meta", @"cursor"])) {
+        } else if ([method isEqual:@"tools/list"]) {
+            fprintf(stderr, "tools/list request\n");
+            if (!only(params, @[@"_meta", @"cursor"]) ||
+                (params[@"cursor"] && ![params[@"cursor"] isKindOfClass:NSString.class]) ||
+                (params[@"_meta"] && ![params[@"_meta"] isKindOfClass:NSDictionary.class])) {
+                errorReply(key, -32602); continue;
+            }
             NSMutableArray *tools = [NSMutableArray array];
             for (NSString *name in (granted ? names() : @[@"pair_axonory"])) {
                 [tools addObject:@{@"name":name, @"inputSchema":@{@"type":@"object", @"properties":@{},
@@ -224,7 +236,11 @@ static void run(int fd) {
 
 int main(int argc, char **argv) {
     @autoreleasepool {
+#if APP
         if (argc != 3) return 1;
+#else
+        if (argc != 4 || (strcmp(argv[3], "baseline") && strcmp(argv[3], "dual"))) return 1;
+#endif
         setbuf(stdout, NULL);
         signal(SIGPIPE, SIG_IGN);
         umask(077);
@@ -245,6 +261,10 @@ int main(int argc, char **argv) {
         fprintf(stderr, "helper %d\n", BUILD);
 #endif
         verify(fd, argv[2]);
+#if APP
         run(fd);
+#else
+        run(fd, !strcmp(argv[3], "dual"));
+#endif
     }
 }
