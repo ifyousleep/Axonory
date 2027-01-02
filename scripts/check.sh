@@ -35,4 +35,5 @@ swift package --package-path macosApp dump-package > /dev/null
 plutil -lint macosApp/Sources/Axonory/Resources/{en,ru}.lproj/Localizable.strings
 swift format lint --strict --configuration .swift-format -r macosApp/Sources macosApp/Tests tools/ios-smoke/Probe.swift
 ./macosApp/build.sh test
+./scripts/sync-exchange.sh
 swift test --package-path macosApp

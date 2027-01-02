@@ -61,7 +61,7 @@ class SyncKeyRing(internal val primitives: SyncPrimitives, private val cache: Sy
      * A new recovery key to write down before it is used. The same one comes back until the operation has succeeded,
      * because after a lost reply the cloud may already need the key that was written down. Null when the library fails.
      */
-    fun newRecoveryKey(use: Stage2KeyUse): String? {
+    fun nextRecoveryKey(use: Stage2KeyUse): String? {
         val fresh by lazy {
             try {
                 RecoveryKey.generate(primitives).reveal()

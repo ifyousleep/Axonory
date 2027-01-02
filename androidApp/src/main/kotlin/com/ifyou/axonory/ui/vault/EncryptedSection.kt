@@ -43,7 +43,7 @@ internal fun EncryptedSection(drive: DriveAuth, stage2: Stage2DriveCoordinator, 
         if (ready) scope.launch { drive.encrypted(start) }
     }
     fun show(use: Stage2KeyUse) {
-        if (ready) shown = stage2.newRecoveryKey(use)?.let { NewKey(use, it) }
+        if (ready) shown = stage2.nextRecoveryKey(use)?.let { NewKey(use, it) }
     }
     val rows = listOf(
         Row(R.string.sealed_create, R.string.sealed_create_desc, ready) { show(Stage2KeyUse.CREATE) },

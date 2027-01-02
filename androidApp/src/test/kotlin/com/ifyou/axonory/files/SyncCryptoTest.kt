@@ -11,18 +11,21 @@ class SyncCryptoTest {
 
     @Test fun tinkKeepsTheContract() = SyncCryptoContract.verify(tink)
 
-    @Test fun tinkReadsItsOwnExchange() = SyncCryptoContract.readExchange(
-        tink,
-        "android",
-        SyncCryptoContract.writeExchange(tink, "android"),
-    )
+    @Test fun tinkAnswersItself() {
+        val first = SyncCryptoContract.writeExchange(tink, "android")
+        SyncCryptoContract.readExchange(tink, "android", first)
+        SyncCryptoContract.readExchange(tink, "macos", SyncCryptoContract.answerExchange(tink, "macos", first))
+    }
 
-    /** One half of scripts/sync-exchange.sh, which runs CryptoKit between the two calls. */
+    /** The two Android steps of scripts/sync-exchange.sh. CryptoKit reads and answers between them. */
     @Test fun exchangesWithTheMac() {
         val folder = System.getProperty("axonory.syncExchange")?.let(::File)
         assumeTrue("Run scripts/sync-exchange.sh", folder != null)
         val answer = File(folder, "macos.txt")
-        if (answer.isFile) SyncCryptoContract.readExchange(tink, "macos", answer.readText())
-        File(folder, "android.txt").writeText(SyncCryptoContract.writeExchange(tink, "android"))
+        if (answer.isFile) {
+            SyncCryptoContract.readExchange(tink, "macos", answer.readText())
+        } else {
+            File(folder, "android.txt").writeText(SyncCryptoContract.writeExchange(tink, "android"))
+        }
     }
 }

@@ -32,7 +32,7 @@ object SyncCryptoContract {
     }
 
     /**
-     * Objects that this platform has just sealed, as lines of text for [readExchange] of the other one.
+     * A new store with a note that this platform has just sealed, as lines of text for the other one.
      * The synthetic recovery key travels with them, which real code never does.
      */
     @Throws(IllegalStateException::class)
@@ -40,7 +40,20 @@ object SyncCryptoContract {
         val cipher = SyncCipher(primitives)
         val recovery = RecoveryKey.generate(primitives)
         val key = VaultKey.generate(primitives)
-        val wrap = cipher.wrap(key, recovery, VAULT, INCARNATION, "wrap", 1)
+        return exchange(cipher, recovery, key, cipher.wrap(key, recovery, VAULT, INCARNATION, "wrap", 1), device)
+    }
+
+    /** A note of this [device] in the store of [text], whose key comes only from the recovery key in it. */
+    @Throws(IllegalStateException::class)
+    fun answerExchange(primitives: SyncPrimitives, device: String, text: String): String {
+        val (words, wrap) = text.trim().lines()
+        val cipher = SyncCipher(primitives)
+        val recovery = checkNotNull(RecoveryKey.parse(words)) { "exchange: recovery key" }
+        val key = cipher.unwrap(recovery, VAULT, INCARNATION, "wrap", bytes(wrap))
+        return exchange(cipher, recovery, key, bytes(wrap), device)
+    }
+
+    private fun exchange(cipher: SyncCipher, recovery: RecoveryKey, key: VaultKey, wrap: ByteArray, device: String): String {
         val note = cipher.seal(key, EnvelopeHeader(VAULT, INCARNATION, "note", "pub", listOf("genesis")), plainOf(device))
         return listOf(recovery.reveal(), hex(wrap), hex(note)).joinToString("\n")
     }

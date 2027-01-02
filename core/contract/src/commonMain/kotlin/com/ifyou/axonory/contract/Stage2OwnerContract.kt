@@ -22,7 +22,7 @@ object Stage2OwnerContract {
 
     private val scenarios: Map<String, Scene.() -> Unit> = mapOf(
         "a note goes both ways with one recovery key" to {
-            val key = checkNotNull(android.coordinator.newRecoveryKey(Stage2KeyUse.CREATE))
+            val key = checkNotNull(android.coordinator.nextRecoveryKey(Stage2KeyUse.CREATE))
             android.run.bench.type("правка")
             android.expect("key_ready:memory") { createStore(access, key, it) }
             android.run.same("правка", android.run.draft(), "draft goes first")
@@ -97,7 +97,7 @@ object Stage2OwnerContract {
         val android = Device()
         val mac = Device()
 
-        fun newKey() = checkNotNull(SyncKeyRing(primitives, cache = null).newRecoveryKey(Stage2KeyUse.CREATE))
+        fun newKey() = checkNotNull(SyncKeyRing(primitives, cache = null).nextRecoveryKey(Stage2KeyUse.CREATE))
 
         inner class Device(val store: Stage1StateStore = InMemoryStage1StateStore()) {
             val run = ContractRun(open(), open, name)

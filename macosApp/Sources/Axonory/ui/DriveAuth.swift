@@ -136,6 +136,9 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
     private let sessions: any DriveWebAuthSessionFactory
     private let remote: any DriveRemote
     private let coordinator: Stage1DriveCoordinator?
+    private let sealed: Stage2DriveCoordinator?
+    /// Keys of the encrypted test store, in memory only. They go when the person signs out or revokes the access.
+    private let keys = SyncKeyRing(primitives: CryptoKitPrimitives(), cache: nil)
     private let operationTimeout: Duration
     private var session: (any DriveWebAuthSession)?
     private var activeHandle: Stage1OperationHandle?
@@ -148,6 +151,7 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
         remote: any DriveRemote = LiveDriveRemote(),
         owner: (any Stage1OwnerPort)? = nil,
         stage1Store: (any Stage1StateStore)? = nil,
+        stage2Store: (any Stage1StateStore)? = nil,
         operationTimeout: Duration = .seconds(180)
     ) {
         self.store = store
@@ -155,7 +159,13 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
         self.sessions = sessions
         self.remote = remote
         self.operationTimeout = operationTimeout
-        coordinator = owner.map { Stage1DriveCoordinator(owner: $0, store: stage1Store ?? MacStage1StateStore()) }
+        coordinator = owner.map {
+            Stage1DriveCoordinator(owner: $0, store: stage1Store ?? MacStage1StateStore(name: "stage1-drive-state.json"))
+        }
+        sealed = owner.map { [keys] in
+            Stage2DriveCoordinator(
+                owner: $0, store: stage2Store ?? MacStage1StateStore(name: "stage2-drive-state.json"), ring: keys)
+        }
         clientId = MacOAuthConfig.clientId()
         super.init()
     }
@@ -224,6 +234,7 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
     }
 
     func signOut() {
+        keys.forget()
         clearLocal()
     }
 
@@ -233,6 +244,7 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
         defer { busy = false }
         let current = (refreshToken ?? accessToken).map { PendingRevoke(token: $0, account: account) }
         let session = DriveRevokeSession.apply(await revoke(current.map { [$0] } ?? pendingRevokes))
+        keys.forget()
         clearLocal()
         if !canRetryKeychainDelete {
             status = session.status
@@ -313,19 +325,20 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
         }
     }
 
-    private typealias Stage1Action =
-        @MainActor (Stage1DriveCoordinator, String, String, String, @escaping (String) -> Void) -> Stage1OperationHandle
+    /// A coordinator, the client ID, the account, the access token and what to call with the result.
+    private typealias Action<Coordinator> =
+        @MainActor (Coordinator, String, String, String, @escaping (String) -> Void) -> Stage1OperationHandle
 
     func roundTrip() async {
         let note = "axonory-stage1-\(Int(Date().timeIntervalSince1970))"
-        await run { coordinator, clientId, account, token, done in
+        await run(coordinator) { coordinator, clientId, account, token, done in
             coordinator.roundTrip(clientId: clientId, account: account, accessToken: token, note: note, onResult: done)
         }
     }
 
     func leaveTestNote() async {
         let timestamp = Int64(Date().timeIntervalSince1970 * 1000)
-        await run { coordinator, clientId, account, token, done in
+        await run(coordinator) { coordinator, clientId, account, token, done in
             coordinator.leaveTestNote(
                 clientId: clientId,
                 account: account,
@@ -338,7 +351,7 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
     }
 
     func readOtherTestNote() async {
-        await run { coordinator, clientId, account, token, done in
+        await run(coordinator) { coordinator, clientId, account, token, done in
             coordinator.readOtherTestNote(
                 clientId: clientId,
                 account: account,
@@ -350,13 +363,60 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
     }
 
     func deleteTestNotes() async {
-        await run { coordinator, clientId, account, token, done in
+        await run(coordinator) { coordinator, clientId, account, token, done in
             coordinator.deleteTestNotes(clientId: clientId, account: account, accessToken: token, onResult: done)
         }
     }
 
+    /// A key to show before it is used. The same one until an operation has used it.
+    func newRecoveryKey(_ use: Stage2KeyUse) -> String? {
+        guard signedIn, !busy else { return nil }
+        return sealed?.nextRecoveryKey(use: use)
+    }
+
+    func use(_ key: String, for use: Stage2KeyUse) async {
+        await runSealed { sealed, access, done in
+            switch use {
+            case .create: sealed.createStore(access: access, recoveryKey: key, onResult: done)
+            case .change: sealed.changeRecoveryKey(access: access, recoveryKey: key, onResult: done)
+            default: sealed.replaceKeys(access: access, recoveryKey: key, onResult: done)
+            }
+        }
+    }
+
+    func unlock(_ key: String) async {
+        await runSealed { $0.unlock(access: $1, recoveryKey: key, onResult: $2) }
+    }
+
+    func leaveSealedNote() async {
+        let timestamp = Int64(Date().timeIntervalSince1970 * 1000)
+        await runSealed { $0.leaveNote(access: $1, platform: "macos", timestamp: timestamp, onResult: $2) }
+    }
+
+    func readSealedNote() async {
+        await runSealed { $0.readOtherNote(access: $1, platform: "macos", onResult: $2) }
+    }
+
+    func deleteSealedStore() async {
+        await runSealed { $0.deleteStore(access: $1, onResult: $2) }
+    }
+
+    /// Only on this Mac. It works without a session.
+    func forgetKeys() {
+        keys.forget()
+        status = "key_forgotten"
+    }
+
+    private func runSealed(
+        _ work: @escaping @MainActor (Stage2DriveCoordinator, Stage2Access, @escaping (String) -> Void) -> Stage1OperationHandle
+    ) async {
+        await run(sealed) { sealed, clientId, account, token, done in
+            work(sealed, Stage2Access(clientId: clientId, account: account, accessToken: token), done)
+        }
+    }
+
     /// Runs one Drive operation through the single write owner. A rejected access token is refreshed once.
-    private func run(_ work: @escaping Stage1Action) async {
+    private func run<Coordinator>(_ coordinator: Coordinator?, _ work: @escaping Action<Coordinator>) async {
         busy = true
         status = ""
         defer { busy = false }
@@ -373,19 +433,19 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
         }
         if result == "authorization" {
             // A fresh token was refused as well. Only a signed-out screen offers to sign in again.
-            signOut()
+            clearLocal()
             report(.invalidGrant)
         } else {
             status = result == "cancelled" ? "" : result
         }
     }
 
-    private func invoke(
-        _ coordinator: Stage1DriveCoordinator,
+    private func invoke<Coordinator>(
+        _ coordinator: Coordinator,
         clientId: String,
         account: String,
         token: String,
-        _ work: @escaping Stage1Action
+        _ work: @escaping Action<Coordinator>
     ) async -> String {
         let timeout = operationTimeout
         return await withCheckedContinuation { continuation in
@@ -520,7 +580,7 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
             case .refused:
                 forgetAccess()
                 if refreshed || refreshToken == nil {
-                    signOut()
+                    clearLocal()
                     return .invalidGrant
                 }
             }
@@ -540,7 +600,7 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
             remote.refresh(clientId: clientId, refreshToken: refreshToken)
         }.value
         if DriveStage1.shared.tokenError(body: body) == "invalid_grant" {
-            signOut()
+            clearLocal()
             return .invalidGrant
         }
         rememberAccess(body)

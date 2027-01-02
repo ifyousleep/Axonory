@@ -93,7 +93,7 @@ class Stage2DriveCoordinatorTest {
         val mac = mac()
         assertEquals("no_store", android.leave(1))
         assertEquals("no_store", mac.unlock(key()))
-        val key = assertNotNull(android.coordinator.newRecoveryKey(Stage2KeyUse.CREATE))
+        val key = assertNotNull(android.coordinator.nextRecoveryKey(Stage2KeyUse.CREATE))
         assertEquals("key_ready:cached", android.create(key))
         assertEquals("none", android.read())
         assertEquals("sealed_left:android:100", android.leave(100))
@@ -168,14 +168,14 @@ class Stage2DriveCoordinatorTest {
 
     @Test fun aNewKeyStaysTheSameUntilItIsUsed() {
         val android = android()
-        val create = android.ring.newRecoveryKey(Stage2KeyUse.CREATE)
-        assertEquals(create, android.ring.newRecoveryKey(Stage2KeyUse.CREATE))
-        assertNotEquals(create, android.ring.newRecoveryKey(Stage2KeyUse.CHANGE))
+        val create = android.ring.nextRecoveryKey(Stage2KeyUse.CREATE)
+        assertEquals(create, android.ring.nextRecoveryKey(Stage2KeyUse.CREATE))
+        assertNotEquals(create, android.ring.nextRecoveryKey(Stage2KeyUse.CHANGE))
         android.create(assertNotNull(create))
-        assertNotEquals(create, android.ring.newRecoveryKey(Stage2KeyUse.CREATE))
-        val change = android.ring.newRecoveryKey(Stage2KeyUse.CHANGE)
+        assertNotEquals(create, android.ring.nextRecoveryKey(Stage2KeyUse.CREATE))
+        val change = android.ring.nextRecoveryKey(Stage2KeyUse.CHANGE)
         android.ring.forget()
-        assertNotEquals(change, android.ring.newRecoveryKey(Stage2KeyUse.CHANGE))
+        assertNotEquals(change, android.ring.nextRecoveryKey(Stage2KeyUse.CHANGE))
     }
 
     @Test fun accountsNeverMix() {
@@ -640,7 +640,7 @@ class Stage2DriveCoordinatorTest {
                 override fun seal(key: ByteArray, plain: ByteArray, associated: ByteArray): ByteArray? = null
             },
         )
-        assertNull(broken.coordinator.newRecoveryKey(Stage2KeyUse.CREATE))
+        assertNull(broken.coordinator.nextRecoveryKey(Stage2KeyUse.CREATE))
         assertEquals("key_ready:memory", broken.unlock(key))
         assertEquals("crypto_failed", broken.leave(1))
         assertEquals(1, cloud.size)

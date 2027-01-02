@@ -57,7 +57,7 @@ class EncryptedSectionTest {
 
     @Test fun aNewKeyIsShownBeforeItIsUsedAndStaysTheSame() {
         section(signedIn = true)
-        val key = checkNotNull(stores.keys.newRecoveryKey(Stage2KeyUse.CREATE))
+        val key = checkNotNull(stores.keys.nextRecoveryKey(Stage2KeyUse.CREATE))
         repeat(2) {
             rule.onNodeWithText("Create an encrypted test store").performScrollTo().performClick()
             rule.onNodeWithText(key).assertIsDisplayed()

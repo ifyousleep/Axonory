@@ -1,13 +1,17 @@
 import Foundation
 import VaultCore
 
-/// Atomic app-private file store for Stage 1 synthetic `ax1p.` retry state only.
+/// Atomic app-private file store for the retry state of one synthetic exchange: `ax1p.` objects, or ciphertext in `ax1.`.
 /// Stored separately from real vaults, `SBV3`, `AXB1`, and OAuth tokens.
 final class MacStage1StateStore: Stage1StateStore, @unchecked Sendable {
     private let fileURL: URL?
 
-    init(fileURL: URL? = nil) {
-        self.fileURL = fileURL ?? (try? VaultFiles.support().appendingPathComponent("stage1-drive-state.json"))
+    init(fileURL: URL?) {
+        self.fileURL = fileURL
+    }
+
+    convenience init(name: String) {
+        self.init(fileURL: try? VaultFiles.support().appendingPathComponent(name))
     }
 
     func load() -> Stage1StateLoad {

@@ -59,8 +59,8 @@ class Stage2DriveCoordinator(owner: Stage1OwnerPort, store: Stage1StateStore, pr
     @HiddenFromObjC
     fun hasPendingPublication(account: String): Boolean = engine.hasPendingPublication(account)
 
-    /** See [SyncKeyRing.newRecoveryKey]. */
-    fun newRecoveryKey(use: Stage2KeyUse): String? = ring.newRecoveryKey(use)
+    /** See [SyncKeyRing.nextRecoveryKey]. */
+    fun nextRecoveryKey(use: Stage2KeyUse): String? = ring.nextRecoveryKey(use)
 
     fun createStore(access: Stage2Access, recoveryKey: String, onResult: (String) -> Unit) =
         withRecoveryKey(access, recoveryKey, Stage2KeyUse.CREATE, onResult) { CreateStore(access.account, ring, access::use, it) }
