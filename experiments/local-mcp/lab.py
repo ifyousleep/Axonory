@@ -12,6 +12,7 @@ from pathlib import Path
 
 PAIR = ['pair_axonory']
 READS = ['search_notes', 'read_note', 'list_projects', 'list_tasks', 'list_inbox']
+JUNE = '2025-06-18'
 VERSION = '2025-11-25'
 PROFILE = '(version 1)(allow default)(deny network* (remote ip "*:*"))(deny network-bind (local ip "*:*"))'
 OFFLINE = ['sandbox-exec', '-p', PROFILE]
@@ -46,8 +47,8 @@ def send(p, method, params, key=1):
     p.stdin.write(json.dumps(msg).encode() + b'\n')
 
 
-def helper(d, path, build=1, trust=1):
-    return launch(d / f'helper{build}', path, pin(d / f'app{trust}'))
+def helper(d, path, build=1, trust=1, mode='baseline'):
+    return launch(d / f'helper{build}', path, pin(d / f'app{trust}'), mode)
 
 
 def identity(d):
@@ -76,10 +77,10 @@ def identity(d):
     print('wrong builds, absent app and unrelated peers rejected')
 
 
-def protocol(d, build, end):
+def protocol(d, build, end, mode='baseline', offer=JUNE):
     app, path = owner(d, build, build)
     assert (os.stat(path).st_mode & 0o777) == 0o600
-    p = helper(d, path, build, build)
+    p = helper(d, path, build, build, mode)
     assert line(app) == 'verified'
     assert helper(d, path, build, build).wait(3) == 6
 
@@ -103,8 +104,11 @@ def protocol(d, build, end):
     p.stdin.write(b'[]\n')
     assert json.loads(line(p))['id'] is None
     assert 'error' in request('tools/call', name='read_note')
-    init = request('initialize', protocolVersion='1900-01-01' if end == 'version' else VERSION)
-    assert init['result']['protocolVersion'] == VERSION
+    offered = '1900-01-01' if end == 'version' else offer
+    init = request('initialize', protocolVersion=offered,
+                   clientInfo=dict(name='control', version='1'), capabilities={})
+    expected = JUNE if mode == 'dual' and offered == JUNE else VERSION
+    assert init['result']['protocolVersion'] == expected
     assert init['result']['capabilities'] == {'tools': {'listChanged': True}}
     assert 'error' in request('tools/list')
     if end == 'version':
@@ -157,7 +161,10 @@ for family, address in [(socket.AF_INET, '127.0.0.1'), (socket.AF_INET6, '::1')]
     identity(d)
     for end in ['version', 'large', 'duplicate', 'revoke']:
         protocol(d, 1, end)
-    protocol(d, 2, 'revoke')
+    protocol(d, 2, 'revoke', offer=VERSION)
+    protocol(d, 1, 'revoke', 'dual', VERSION)
+    protocol(d, 1, 'version', 'dual')
+    protocol(d, 1, 'revoke', 'dual')
 
 
 def poll_inventory(status, phase, timeout=30):
@@ -168,6 +175,8 @@ def poll_inventory(status, phase, timeout=30):
         count += 1
         elapsed = time.monotonic() - start
         found = inventory == [sorted(READS)]
+        if inventory != [PAIR]:
+            print(f'{phase} at {elapsed:.3f}s', inventory)
         if found or elapsed >= timeout:
             print(f'{phase}: {count} samples in {elapsed:.3f}s', inventory, flush=True)
             assert found or inventory == [PAIR], 'Unexpected final inventory'
@@ -175,13 +184,20 @@ def poll_inventory(status, phase, timeout=30):
         time.sleep(min(1, timeout - elapsed))
 
 
-def client(d, action, inspect=False):
+def check_handshake(trace, offer, reply):
+    assert trace.count('initialized\n') == 1
+    assert (f'server/discover\noffer {offer}\nreply {reply} tools.listChanged=true\n'
+            'initialized\ntools/list request\nlist pair') in trace
+
+
+def client(d, action, mode, inspect=False):
+    print(mode, action)
     app, path = owner(d)
     home = Path(tempfile.mkdtemp(dir=d))
     (home / 'config.toml').write_text(f"""
 [mcp_servers.lab]
 command = "/bin/sh"
-args = ["-c", 'exec "$@" 2>{home}/trace', "lab", "{d}/helper1", "{path}", "{pin(d/'app1')}"]
+args = ["-c", 'exec "$@" 2>>{home}/trace', "lab", "{d}/helper1", "{path}", "{pin(d/'app1')}", "{mode}"]
 """)
     p = launch(shutil.which('codex'), 'app-server', cwd=home,
                env=dict(HOME=str(home), CODEX_HOME=str(home), PATH='/usr/bin:/bin', RUST_LOG='error'))
@@ -246,14 +262,77 @@ args = ["-c", 'exec "$@" 2>{home}/trace', "lab", "{d}/helper1", "{path}", "{pin(
         p.wait(8)
         trace = (home / 'trace').read_text()
         print(trace)
-    assert 'initialized\nlist pair' in trace and 'EOF' in trace
+    expected = VERSION if mode == 'baseline' else JUNE
+    assert trace.count('helper 1\n') == 1 and 'EOF' in trace
+    check_handshake(trace, JUNE, expected)
+    assert trace.count('list_changed sent') == int(action == 'approve')
     if action == 'approve':
-        assert 'list_changed sent' in trace
-        assert trace.count('initialized\n') == 1
-        relisted = 'list reads' in trace
+        before, after = trace.split('list_changed sent')
+        assert 'list reads' not in before and 'list pair' not in after
+        print('tools/list before and after notification:',
+              before.count('tools/list request'), after.count('tools/list request'))
+        relisted = 'list reads' in after
+        assert after.count('tools/list request') == after.count('list reads')
         print('same-session rediscovery:', found and relisted)
         assert found == relisted, 'Codex inventory and helper trace disagree'
         return found
+
+
+def claude_status(d, binary):
+    home = Path(tempfile.mkdtemp(dir=d))
+    env = dict(HOME=str(home), CLAUDE_CONFIG_DIR=str(home), PATH='/usr/bin:/bin')
+    print(sp.check_output([*OFFLINE, binary, '--version'], env=env, cwd=home, text=True))
+    app, path = owner(d)
+    trace = home / 'trace'
+    server = dict(command='/bin/sh', args=['-c', f'exec "$@" 2>>{trace}', 'lab',
+                                          str(d/'helper1'), path, pin(d/'app1'), 'dual'])
+    config = json.dumps(dict(mcpServers=dict(lab=server)))
+    p = launch(binary, '--bare', '-p', '--verbose', '--no-session-persistence',
+               '--strict-mcp-config', '--mcp-config', config,
+               '--input-format', 'stream-json', '--output-format', 'stream-json',
+               cwd=home, env=env, stderr=sp.DEVNULL)
+
+    def control(kind, key):
+        data = dict(type='control_request', request_id=str(key), request=dict(subtype=kind))
+        p.stdin.write(json.dumps(data).encode() + b'\n')
+        while True:
+            msg = json.loads(line(p, 15))
+            if msg.get('type') == 'control_response':
+                result = msg['response']
+                if result['request_id'] == str(key):
+                    assert result['subtype'] == 'success', kind
+                    return result['response']
+
+    try:
+        control('initialize', 0)
+        for i in range(1, 21):
+            status = control('mcp_status', i)
+            servers = [s for s in status['mcpServers'] if s['name'] == 'lab']
+            if servers and servers[0]['status'] != 'pending':
+                print(servers[0]['status'], [t['name'] for t in servers[0].get('tools', [])])
+                assert servers[0]['status'] == 'connected'
+                assert [t['name'] for t in servers[0]['tools']] == PAIR
+                assert line(app) == 'verified'
+                break
+            time.sleep(.5)
+        else:
+            raise TimeoutError('No connected lab server')
+    finally:
+        p.stdin.close()
+        try:
+            p.wait(5)
+        except sp.TimeoutExpired:
+            p.terminate()
+            p.wait(5)
+        app.stdin.close()
+        if app.poll() is None:
+            app.terminate()
+        app.wait(3)
+    events = trace.read_text()
+    print(events)
+    assert events.count('helper 1\n') == 1
+    check_handshake(events, VERSION, VERSION)
+    assert 'list_changed sent' not in events and 'list reads' not in events
 
 
 if __name__ == '__main__':
@@ -264,17 +343,26 @@ if __name__ == '__main__':
     mode.add_argument('--inspect', action='store_true')
     mode.add_argument('--expect-blocked', action='store_true',
                       help='Fail if Codex now rediscovers the five reads')
+    parser.add_argument('--claude', type=Path, help='Also probe Claude Code status if both Codex trials miss')
     args = parser.parse_args()
+    if args.claude and args.inspect:
+        parser.error('--claude requires the automated comparison')
     missing = [name for name in ('codex', 'sandbox-exec') if not shutil.which(name)]
     if missing:
         parser.error('Missing from PATH: ' + ', '.join(missing))
     with tempfile.TemporaryDirectory(dir='/private/tmp') as root:
         sp.run(['bash', 'build.sh', root], check=True)
         if args.inspect:
-            client(Path(root), 'deny', inspect=True)
+            client(Path(root), 'deny', 'dual', inspect=True)
         else:
             suite(Path(root))
-            for action in ['expire', 'deny', 'approve', 'deny']:
-                result = client(Path(root), action)
-                if action == 'approve' and args.expect_blocked and result:
-                    raise SystemExit('Codex rediscovered the read tools. Reassess the recorded blocker.')
+            discovered = []
+            for mode in ('baseline', 'dual'):
+                for action in ['expire', 'deny', 'approve', 'deny']:
+                    result = client(Path(root), action, mode)
+                    if result:
+                        discovered.append(mode)
+            if args.claude and not discovered:
+                claude_status(Path(root), args.claude.resolve(strict=True))
+            if args.expect_blocked and discovered:
+                raise SystemExit(f'Reassess discovery for {discovered}')

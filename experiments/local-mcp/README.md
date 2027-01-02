@@ -6,6 +6,13 @@ test launcher. The current distribution lacks that launcher’s independent
 trust decision. The tested Codex client also kept the initial inventory
 after approval. [ADR 0011](../../docs/adr/0011-local-mcp.md) remains proposed.
 
+## Follow-up after #83
+
+See [revision comparison and Claude Code probe](DISCOVERY.md) for current
+commands and observations. The November-only results below are historical.
+The automated command now runs both modes (about four minutes), and
+--inspect uses the helper with June support.
+
 ## Reproduce
 
 Base `2649f981` (#82), Apple Silicon, macOS 27.3 (26C62), Xcode 27.3
@@ -20,7 +27,7 @@ python3 -u lab.py --expect-blocked
 python3 lab.py --inspect
 ```
 
-The automated run includes a real 60-second expiry and up to two 30-second
+Each mode includes a real 60-second expiry and up to two 30-second
 discovery windows. Missing codex or sandbox-exec stops the run before build.
 With `--expect-blocked`, exit 0 reproduces the recorded blocker. If Codex
 rediscovers the five reads, the run exits 1 and asks for reassessment.
