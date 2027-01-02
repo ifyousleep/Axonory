@@ -65,7 +65,10 @@ struct EncryptedDriveSection: View {
 /// The key is used only after the person says that it is written down.
 struct NewKeySheet: View {
     let key: String
+    var board = NSPasteboard.general
     let agree: () -> Void
+    /// How the last press went, never the key.
+    @State private var copied: Bool?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -74,6 +77,14 @@ struct NewKeySheet: View {
             Text("It opens the encrypted test store on your other devices. Axonory cannot show or restore it later.")
                 .fixedSize(horizontal: false, vertical: true)
             Text(key).font(.title3.monospaced())
+            HStack {
+                Button("Copy the recovery key") {
+                    let done = copyRecoveryKey(key, to: board)
+                    copied = done
+                    AccessibilityNotification.Announcement(result(done)).post()
+                }
+                if let copied { Text(result(copied)).foregroundStyle(copied ? Color.secondary : Color.red) }
+            }
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
@@ -86,6 +97,23 @@ struct NewKeySheet: View {
         .padding(20)
         .frame(width: 420)
     }
+}
+
+extension NewKeySheet {
+    private func result(_ done: Bool) -> String { localized(done ? "Key copied" : "Could not copy the key") }
+}
+
+/// The key stays on this Mac: Universal Clipboard would send it to other devices. The second type is the convention of
+/// nspasteboard.org that asks clipboard managers not to show or keep a secret.
+func copyRecoveryKey(_ key: String, to board: NSPasteboard) -> Bool {
+    let item = NSPasteboardItem()
+    guard item.setString(key, forType: .string), item.setString("", forType: .concealed) else { return false }
+    board.prepareForNewContents(with: .currentHostOnly)
+    return board.writeObjects([item])
+}
+
+extension NSPasteboard.PasteboardType {
+    static let concealed = Self("org.nspasteboard.ConcealedType")
 }
 
 struct TypedKeySheet: View {

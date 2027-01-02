@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Testing
 import VaultCore
 
@@ -39,6 +39,16 @@ private func signedIn(_ remote: FakeDriveRemote = FakeDriveRemote()) async -> Dr
     await drive.unlock("not a key")
     #expect(drive.status == "key_typo")
     #expect(drive.signedIn)
+}
+
+@Test func aCopiedKeyIsMarkedAsASecret() {
+    let board = NSPasteboard.withUniqueName()
+    defer { board.releaseGlobally() }
+    board.setString("before", forType: .string)
+    #expect(copyRecoveryKey("SYNTHETIC-KEY", to: board))
+    #expect(board.pasteboardItems?.count == 1)
+    #expect(board.string(forType: .string) == "SYNTHETIC-KEY")
+    #expect(board.types?.contains(.concealed) == true)
 }
 
 @Test func everyEncryptedResultHasWords() {

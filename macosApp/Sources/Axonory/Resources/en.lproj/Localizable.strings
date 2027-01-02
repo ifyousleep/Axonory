@@ -520,3 +520,6 @@
 "Decrypted the other device’s test note: %@" = "Decrypted the other device’s test note: %@";
 "Deleted encrypted test objects: %@. The key was removed from this Mac." = "Deleted encrypted test objects: %@. The key was removed from this Mac.";
 "Two encrypted notes have the same ID and different contents. Nothing was deleted." = "Two encrypted notes have the same ID and different contents. Nothing was deleted.";
+"Copy the recovery key" = "Copy the recovery key";
+"Key copied" = "Key copied";
+"Could not copy the key" = "Could not copy the key";

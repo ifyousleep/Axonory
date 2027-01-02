@@ -520,3 +520,6 @@
 "Decrypted the other device’s test note: %@" = "Расшифрована тестовая заметка другого устройства: %@";
 "Deleted encrypted test objects: %@. The key was removed from this Mac." = "Удалено зашифрованных тестовых объектов: %@. Ключ удалён с этого Mac.";
 "Two encrypted notes have the same ID and different contents. Nothing was deleted." = "У двух зашифрованных заметок один идентификатор и разное содержимое. Ничего не удалено.";
+"Copy the recovery key" = "Скопировать ключ восстановления";
+"Key copied" = "Ключ скопирован";
+"Could not copy the key" = "Не удалось скопировать ключ";

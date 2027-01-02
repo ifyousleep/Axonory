@@ -542,6 +542,9 @@
     <string name="sealed_new_key_title">Write down the recovery key</string>
     <string name="sealed_new_key_text">It opens the encrypted test store on your other devices. Axonory cannot show or restore it later.</string>
     <string name="sealed_new_key_confirm">I have written it down</string>
+    <string name="sealed_copy_key">Copy the recovery key</string>
+    <string name="sealed_key_copied">Key copied</string>
+    <string name="sealed_key_copy_failed">Could not copy the key</string>
     <string name="sealed_key_label">Recovery key</string>
     <string name="sealed_key_hint">27 characters. Case, spaces and hyphens do not matter.</string>
     <string name="sealed_ready_cached">The store is open. The key stays on this device, protected by its hardware.</string>

@@ -61,6 +61,8 @@ Apply [ADR 0009](adr/0009-simplified-sync-encryption.md) and the scheme proposed
 
 **Where keys are.** A recovery key is never saved. It is in memory from the moment it is shown or typed until the operation has used it. Signing out and revoking access forget all keys. A grant that Google ended does not, because the person did not ask for it.
 
+The window with a new key has a button that copies it. Nothing is copied without a press. On Android the entry is marked as sensitive, so the system (from Android 13) and keyboards that respect the mark do not show it in previews. On macOS the entry is for this Mac only, so Universal Clipboard does not send it to other devices, and it has the `org.nspasteboard.ConcealedType` mark for clipboard managers.
+
 - **macOS:** memory only. After a restart the recovery key is needed again.
 - **Android:** the vault keys may be kept in `noBackupFilesDir/sync-keys` under a non-exportable AES key of Android Keystore, and only when `KeyInfo` confirms a TEE or StrongBox. Otherwise there is no file, and the app says that the recovery key will be needed after a restart. A locked device keeps the cache. A broken cache is deleted.
 
@@ -74,6 +76,7 @@ Apply [ADR 0009](adr/0009-simplified-sync-encryption.md) and the scheme proposed
 - A note that was prepared for a store that has since been replaced is reported once and dropped.
 - Drive may list a new store late. Another device may then say for a moment that there is none.
 - Kotlin, Java and Swift strings cannot be wiped, so a recovery key may stay in the memory of the process until it ends. Byte arrays with keys are wiped where the code owns them.
+- A copied recovery key stays in the clipboard until something replaces it or the system clears it. Axonory does not clear it. Other apps may read it, and a keyboard or a clipboard manager that ignores the marks may keep it or send it on.
 - On Android the windows with a recovery key are kept out of screenshots. macOS has no dependable way to do it.
 - Stage 1 has an open defect that is tracked separately and only partly changed here: when its upload is confirmed in time but the last save of the state fails, a retry in the same session may publish the note again. An answer that comes after the timeout no longer has this problem in either stage: if it cannot be saved, the pending publication stays. In Stage 2 each confirmed upload is followed by another saved step, and tests cover a failed save in both cases.
 
@@ -81,7 +84,7 @@ Apply [ADR 0009](adr/0009-simplified-sync-encryption.md) and the scheme proposed
 
 **Manual acceptance, Pixel ↔ Mac.** Only the owner does this, with a Google test account and no real notes. Install the debug build of this branch on the phone as an update, and start the app from `./macosApp/build.sh` on the Mac. Sign in to the same test account on both.
 
-1. Pixel: **Create an encrypted test store**. Write the key down, confirm. Expect "The key stays on this device, protected by its hardware".
+1. Pixel: **Create an encrypted test store**. Press **Copy the recovery key**: the dialog says "Key copied", and the preview of the system shows no key. Write the key down, confirm. Expect "The key stays on this device, protected by its hardware".
 2. Pixel: **Leave an encrypted test note**.
 3. Mac: **Read the encrypted test note** first asks for the key. Enter the recovery key with one wrong symbol: it is called a typo, and nothing changes. Enter it correctly: the store opens.
 4. Mac: read the note of the Pixel. The number at the end is the same on both. Leave a note, and read it on the Pixel.

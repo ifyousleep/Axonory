@@ -1,17 +1,32 @@
 package com.ifyou.axonory.ui.vault
 
+import android.content.ClipData
+import android.content.ClipDescription
+import android.os.PersistableBundle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import com.ifyou.axonory.R
@@ -23,6 +38,7 @@ import com.ifyou.axonory.designsystem.BlockRow
 import com.ifyou.axonory.designsystem.Field
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.designsystem.code
+import com.ifyou.axonory.designsystem.outdented
 import com.ifyou.axonory.files.DriveAuth
 import com.ifyou.axonory.files.DriveAuthState
 import com.ifyou.axonory.ui.common.Caption
@@ -104,10 +120,39 @@ internal fun NewKeyQuestion(key: String, close: () -> Unit, agree: () -> Unit) =
     close = close,
     secret = true,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
+    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.m)) {
         Text(stringResource(R.string.sealed_new_key_text))
         Text(key, style = MaterialTheme.typography.code)
+        CopyKey(key)
     }
+}
+
+/** Only a press copies. What is remembered here is how it went, never the key. */
+@Composable
+private fun CopyKey(key: String) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    var copied by remember(key) { mutableStateOf<Boolean?>(null) }
+    TextButton(
+        { scope.launch { copied = runCatching { clipboard.setClipEntry(ClipEntry(sensitiveClip(key))) }.isSuccess } },
+        Modifier.outdented(),
+    ) { Text(stringResource(R.string.sealed_copy_key)) }
+    copied?.let {
+        // On a small screen the answer would stay below the edge of the dialog.
+        val place = remember { BringIntoViewRequester() }
+        LaunchedEffect(it) { place.bringIntoView() }
+        Text(
+            stringResource(if (it) R.string.sealed_key_copied else R.string.sealed_key_copy_failed),
+            Modifier.bringIntoViewRequester(place).semantics { liveRegion = LiveRegionMode.Polite },
+            color = with(MaterialTheme.colorScheme) { if (it) onSurfaceVariant else error },
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}
+
+/** The mark keeps the text out of the previews of the system and of keyboards. Android before 13 takes it and does not use it. */
+private fun sensitiveClip(text: String) = ClipData.newPlainText("Axonory", text).apply {
+    description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
 }
 
 @Composable

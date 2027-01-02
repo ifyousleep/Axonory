@@ -1,5 +1,6 @@
 package com.ifyou.axonory.ui.vault
 
+import android.content.ClipboardManager
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -21,8 +22,10 @@ import com.ifyou.axonory.files.DriveAuth
 import com.ifyou.axonory.files.DriveAuthState
 import com.ifyou.axonory.files.DriveStores
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -64,6 +67,29 @@ class EncryptedSectionTest {
             rule.onNodeWithText("Cancel").performClick()
             rule.onNodeWithText(key).assertDoesNotExist()
         }
+    }
+
+    @Test fun aKeyIsCopiedOnlyAfterAPressAndAsASecret() = copies("Copy the recovery key", "Key copied")
+
+    @Config(qualifiers = "ru-w320dp-h480dp", fontScale = 1.5f)
+    @Test
+    fun aKeyIsCopiedInRussianOnASmallScreen() = copies("Скопировать ключ восстановления", "Ключ скопирован")
+
+    private fun copies(button: String, done: String) {
+        val clipboard = RuntimeEnvironment.getApplication().getSystemService(ClipboardManager::class.java)
+        val key = checkNotNull(stores.keys.nextRecoveryKey(Stage2KeyUse.CREATE))
+        var agreed = false
+        show { NewKeyQuestion(key, close = {}) { agreed = true } }
+        rule.onNodeWithText(key).performScrollTo().assertIsDisplayed()
+        assertNull(clipboard.primaryClip)
+        rule.onNodeWithText(done).assertDoesNotExist()
+        rule.onNodeWithText(button).performScrollTo().assertIsDisplayed().performClick()
+        rule.onNodeWithText(done).assertIsDisplayed()
+        val clip = checkNotNull(clipboard.primaryClip)
+        assertEquals(key, clip.getItemAt(0).text.toString())
+        assertTrue(clip.description.extras.getBoolean("android.content.extra.IS_SENSITIVE"))
+        assertFalse(key in clip.description.toString())
+        assertFalse(agreed)
     }
 
     @Test fun withoutASessionOnlyTheLocalKeyCanGo() {

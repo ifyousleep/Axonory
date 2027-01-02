@@ -542,6 +542,9 @@
     <string name="sealed_new_key_title">Запишите ключ восстановления</string>
     <string name="sealed_new_key_text">Он открывает зашифрованное тестовое хранилище на других ваших устройствах. Позже Axonory не сможет показать или восстановить его.</string>
     <string name="sealed_new_key_confirm">Ключ записан</string>
+    <string name="sealed_copy_key">Скопировать ключ восстановления</string>
+    <string name="sealed_key_copied">Ключ скопирован</string>
+    <string name="sealed_key_copy_failed">Не удалось скопировать ключ</string>
     <string name="sealed_key_label">Ключ восстановления</string>
     <string name="sealed_key_hint">27 символов. Регистр, пробелы и дефисы не важны.</string>
     <string name="sealed_ready_cached">Хранилище открыто. Ключ остаётся на этом устройстве под защитой его аппаратуры.</string>
