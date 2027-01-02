@@ -161,4 +161,4 @@ On both platforms, opening or disconnecting a vault under its reservation now at
 
 See [ADR 0003](adr/0003-feature-contracts.md) for the feature map, ownership and portability constraints.
 
-See [ADR 0009](adr/0009-simplified-sync-encryption.md) for the proposed MVP sync encryption model and the guarantees it keeps or drops. The earlier E2EE experiment is historical.
+See [ADR 0009](adr/0009-simplified-sync-encryption.md) for the proposed MVP sync encryption model and the guarantees it keeps or drops, and [ADR 0010](adr/0010-mvp-sync-cryptographic-scheme.md) for the proposed cryptographic scheme. Neither record is cryptographic approval. The earlier E2EE experiment is historical.
