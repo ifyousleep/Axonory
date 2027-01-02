@@ -1,0 +1,249 @@
+#import <Foundation/Foundation.h>
+#import <Security/Security.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <sys/stat.h>
+#include <poll.h>
+#include <unistd.h>
+
+// Test supervisor supplies the other build's expected hash out of band.
+static void verify(int fd, const char *pin) {
+    audit_token_t token;
+    socklen_t size = sizeof(token);
+    uid_t uid;
+    gid_t gid;
+    if (getpeereid(fd, &uid, &gid) || uid != geteuid() ||
+        getsockopt(fd, SOL_LOCAL, LOCAL_PEERTOKEN, &token, &size) || size != sizeof(token))
+        exit(21);
+    NSDictionary *attrs = @{(__bridge NSString *)kSecGuestAttributeAudit:
+                                [NSData dataWithBytes:&token length:size]};
+    SecCodeRef code;
+    OSStatus status = SecCodeCopyGuestWithAttributes(NULL, (__bridge CFDictionaryRef)attrs, 0, &code);
+    if (status) { fprintf(stderr, "guest %d\n", (int)status); exit(22); }
+    NSString *hash = @(pin);
+    NSCharacterSet *hex = [NSCharacterSet characterSetWithCharactersInString:@"0123456789abcdef"];
+    if (hash.length != 40 || [hash rangeOfCharacterFromSet:hex.invertedSet].location != NSNotFound)
+        exit(23);
+    NSString *rule = [NSString stringWithFormat:@"cdhash H\"%@\"", hash];
+    SecRequirementRef req;
+    if (SecRequirementCreateWithString((__bridge CFStringRef)rule, 0, &req)) exit(24);
+    status = SecCodeCheckValidity(code, kSecCSStrictValidate, req);
+    if (status) { fprintf(stderr, "validity %d\n", (int)status); exit(25); }
+    CFRelease(req);
+    CFRelease(code);
+}
+
+static void sendByte(int fd, char byte) {
+    if (write(fd, &byte, 1) != 1) exit(26);
+}
+
+static char receiveByte(int fd) {
+    char byte;
+    if (read(fd, &byte, 1) != 1) { fprintf(stderr, "EOF\n"); exit(0); }
+    return byte;
+}
+
+static NSArray *names(void) {
+    return @[@"search_notes", @"read_note", @"list_projects", @"list_tasks", @"list_inbox"];
+}
+
+// One connection, one operation at a time. Control input belongs to the app only.
+#if APP
+static void run(int fd) {
+    sendByte(fd, 'V');
+    if (receiveByte(fd) != 'V') exit(27);
+    puts("verified");
+    enum { fresh, pending, approved } state = fresh;
+    double deadline = INFINITY;
+    BOOL held = NO;
+    while (YES) {
+        struct pollfd fds[] = {{0, POLLIN, 0}, {fd, POLLIN, 0}};
+        if (poll(fds, 2, 100) < 0) return;
+        double now = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1e9;
+        if (now >= deadline) { puts("expired"); return; }
+        if (fds[0].revents) {
+            char action = receiveByte(0);
+            if (action == 'F' && held && state == approved) {
+                held = NO;
+                deadline = now + 900;
+                sendByte(fd, 'R');
+                continue;
+            }
+            if (action != 'A' || state != pending) return;
+            state = approved;
+            deadline = now + 900;
+            sendByte(fd, '+');
+            puts("approved");
+        }
+        if (!fds[1].revents) continue;
+        char op = receiveByte(fd);
+        if (held) return;
+        if (op == 'P' && state == fresh) {
+            state = pending;
+            deadline = now + 60;
+            char code[7];
+            snprintf(code, sizeof(code), "%06u", arc4random_uniform(1000000));
+            printf("Compare %s for synthetic reads only\n", code);
+            sendByte(fd, 'C');
+            if (write(fd, code, 6) != 6) return;
+        } else if (op >= '0' && op < '0' + (int)names().count && state == approved) {
+            if (op == '1') {
+                held = YES; // deterministic revocation barrier
+                puts("held");
+            } else {
+                deadline = now + 900;
+                sendByte(fd, 'R');
+            }
+        } else {
+            sendByte(fd, '-');
+        }
+    }
+}
+#else
+static void emit(NSDictionary *object) {
+    NSData *data = [NSJSONSerialization dataWithJSONObject:object options:0 error:NULL];
+    fwrite(data.bytes, 1, data.length, stdout);
+    puts("");
+}
+
+static void reply(id key, id result) {
+    emit(@{@"jsonrpc":@"2.0", @"id":key, @"result":result});
+}
+
+static void errorReply(id key, int code) {
+    emit(@{@"jsonrpc":@"2.0", @"id":key ?: NSNull.null,
+           @"error":@{@"code":@(code), @"message":@"Rejected"}});
+}
+
+static void content(id key, NSString *text, BOOL failed) {
+    reply(key, @{@"content":@[@{@"type":@"text", @"text":text}], @"isError":@(failed)});
+}
+
+static BOOL only(NSDictionary *dict, NSArray *keys) {
+    return [dict isKindOfClass:NSDictionary.class] &&
+        [[NSSet setWithArray:dict.allKeys] isSubsetOfSet:[NSSet setWithArray:keys]];
+}
+
+static void run(int fd) {
+    sendByte(fd, 'V');
+    if (receiveByte(fd) != 'V') exit(27);
+    enum { start, negotiated, ready } phase = start;
+    BOOL granted = NO;
+    id inflight = nil;
+    NSMutableData *line = [NSMutableData data];
+    while (YES) @autoreleasepool {
+        struct pollfd fds[] = {{0, POLLIN, 0}, {fd, POLLIN, 0}};
+        if (poll(fds, 2, -1) < 0) return;
+        if (fds[1].revents) {
+            char event = receiveByte(fd);
+            if (event == '+') {
+                granted = YES;
+                emit(@{@"jsonrpc":@"2.0", @"method":@"notifications/tools/list_changed"});
+                fprintf(stderr, "list_changed sent\n");
+                continue;
+            }
+            if (!inflight) return;
+            if (event == 'C') {
+                char code[7] = {};
+                if (recv(fd, code, 6, MSG_WAITALL) != 6 || strspn(code, "0123456789") != 6) return;
+                content(inflight, @(code), NO);
+            } else if (event == 'R' && granted) {
+                content(inflight, @"synthetic", NO);
+            } else if (event == '-') {
+                content(inflight, @"forbidden", YES);
+            } else return;
+            inflight = nil;
+            continue;
+        }
+        char byte = receiveByte(0);
+        if (byte != '\n') {
+            if (line.length >= 65536) { errorReply(nil, -32600); return; }
+            [line appendBytes:&byte length:1];
+            continue;
+        }
+        NSDictionary *msg = [NSJSONSerialization JSONObjectWithData:line options:0 error:NULL];
+        line.length = 0;
+        if (!msg) { errorReply(nil, -32700); continue; }
+        if (!only(msg, @[@"jsonrpc", @"method", @"id", @"params"]) ||
+            ![msg[@"jsonrpc"] isEqual:@"2.0"] || ![msg[@"method"] isKindOfClass:NSString.class]) {
+            errorReply(nil, -32600); continue;
+        }
+        NSString *method = msg[@"method"];
+        id key = msg[@"id"];
+        NSDictionary *params = msg[@"params"] ?: @{};
+        if (!key) {
+            if (phase == negotiated && [method isEqual:@"notifications/initialized"] && only(params, @[@"_meta"])) {
+                phase = ready;
+                fprintf(stderr, "initialized\n");
+            }
+            continue;
+        }
+        if (![key isKindOfClass:NSString.class] && ![key isKindOfClass:NSNumber.class]) {
+            errorReply(nil, -32600); continue;
+        }
+        if ([key isEqual:inflight]) { errorReply(key, -32600); return; }
+        if ([method isEqual:@"initialize"] && phase == start &&
+            only(params, @[@"protocolVersion", @"clientInfo", @"capabilities", @"_meta"]) &&
+            [params[@"protocolVersion"] isKindOfClass:NSString.class]) {
+            NSString *version = @"2025-11-25";
+            NSString *offered = params[@"protocolVersion"];
+            if ([offered rangeOfString:@"^[0-9]{4}-[0-9]{2}-[0-9]{2}$" options:NSRegularExpressionSearch].length == 10)
+                fprintf(stderr, "offer %s\n", offered.UTF8String);
+            phase = negotiated;
+            reply(key, @{@"protocolVersion":version, @"capabilities":@{@"tools":@{@"listChanged":@YES}},
+                         @"serverInfo":@{@"name":@"lab", @"version":@"1"}});
+        } else if ([method isEqual:@"ping"]) {
+            reply(key, @{});
+        } else if (phase != ready) {
+            errorReply(key, -32600);
+        } else if ([method isEqual:@"tools/list"] && only(params, @[@"_meta", @"cursor"])) {
+            NSMutableArray *tools = [NSMutableArray array];
+            for (NSString *name in (granted ? names() : @[@"pair_axonory"])) {
+                [tools addObject:@{@"name":name, @"inputSchema":@{@"type":@"object", @"properties":@{},
+                    @"additionalProperties":@NO}, @"annotations":@{@"readOnlyHint":@(granted)}}];
+            }
+            fprintf(stderr, "list %s\n", granted ? "reads" : "pair");
+            reply(key, @{@"tools":tools});
+        } else if ([method isEqual:@"tools/call"]) {
+            if (!only(params, @[@"name", @"arguments", @"_meta"]) ||
+                !only(params[@"arguments"] ?: @{}, @[]) || ![params[@"name"] isKindOfClass:NSString.class]) {
+                errorReply(key, -32602); continue;
+            }
+            NSString *name = params[@"name"];
+            NSUInteger index = [names() indexOfObject:name];
+            if (inflight) { content(key, @"busy", YES); continue; }
+            if ([name isEqual:@"pair_axonory"]) sendByte(fd, 'P');
+            else if (index != NSNotFound) sendByte(fd, '0' + index);
+            else { content(key, @"forbidden", YES); continue; }
+            inflight = key;
+        } else errorReply(key, -32601);
+    }
+}
+#endif
+
+int main(int argc, char **argv) {
+    @autoreleasepool {
+        if (argc != 3) return 1;
+        setbuf(stdout, NULL);
+        signal(SIGPIPE, SIG_IGN);
+        umask(077);
+        struct sockaddr_un addr = {.sun_family = AF_UNIX};
+        if (strlcpy(addr.sun_path, argv[1], sizeof(addr.sun_path)) >= sizeof(addr.sun_path)) return 2;
+        int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+        if (fd < 0) return 3;
+#if APP
+        if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) ||
+            chmod(argv[1], 0600) || listen(fd, 1)) return 4;
+        printf("ready %d\n", BUILD);
+        int client = accept(fd, NULL, NULL);
+        close(fd);
+        if (client < 0) return 5;
+        fd = client;
+#else
+        if (connect(fd, (struct sockaddr *)&addr, sizeof(addr))) return 6;
+        fprintf(stderr, "helper %d\n", BUILD);
+#endif
+        verify(fd, argv[2]);
+        run(fd);
+    }
+}
