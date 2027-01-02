@@ -39,7 +39,8 @@ final class Navigator {
         guard let scheme = url.scheme, let generic = URL(string: "\(scheme)://example.invalid"),
             let browser = workspace.urlForApplication(toOpen: generic)
         else { return failed() }
-        workspace.open([url], withApplicationAt: browser, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+        workspace.open([url], withApplicationAt: browser, configuration: NSWorkspace.OpenConfiguration()) {
+            @Sendable _, error in
             if error != nil { Task { @MainActor in failed() } }
         }
     }

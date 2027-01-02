@@ -49,15 +49,18 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
     private var accessExpiresAt: Date?
     private var refreshToken: String?
     private var account: String?
-    private var session: ASWebAuthenticationSession?
+    private let sessions: any DriveWebAuthSessionFactory
+    private var session: (any DriveWebAuthSession)?
     private var restored = false
 
     init(
         store: any DriveRefreshStore = DriveKeychainStore(),
-        marker: any DriveSignedOutMarker = DriveDefaultsMarker()
+        marker: any DriveSignedOutMarker = DriveDefaultsMarker(),
+        sessions: any DriveWebAuthSessionFactory = LiveDriveWebAuthSessionFactory()
     ) {
         self.store = store
         self.marker = marker
+        self.sessions = sessions
         clientId = MacOAuthConfig.clientId()
         super.init()
     }
@@ -108,13 +111,15 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
             status = "failed"
             return
         }
-        let auth = ASWebAuthenticationSession(url: url, callbackURLScheme: scheme) { [weak self] callback, error in
-            Task { @MainActor in
-                await self?.finish(callback: callback, error: error, verifier: verifier, state: state, redirect: redirect)
+        let auth = sessions.makeSession(
+            url: url,
+            callbackURLScheme: scheme,
+            presentationContextProvider: self,
+            completion: DriveWebAuth.mainActorCompletion { [weak self] callback, error in
+                await self?.finish(
+                    callback: callback, error: error, verifier: verifier, state: state, redirect: redirect)
             }
-        }
-        auth.presentationContextProvider = self
-        auth.prefersEphemeralWebBrowserSession = false
+        )
         session = auth
         if !auth.start() {
             busy = false
