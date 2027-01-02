@@ -15,6 +15,7 @@ import com.google.android.gms.common.api.Scope
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
 import com.ifyou.axonory.BuildConfig
+import com.ifyou.axonory.Stage1DriveCoordinator
 import com.ifyou.axonory.drive.APP_DATA_SCOPE
 import com.ifyou.axonory.drive.DRIVE_ACCOUNT_PREFIX
 import com.ifyou.axonory.drive.DriveAccessTokenSource
@@ -35,6 +36,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlin.coroutines.suspendCoroutine
 
 internal data class DriveAuthState(
     val available: Boolean,
@@ -71,7 +73,8 @@ internal class DriveAuth(
     private val mutable = MutableStateFlow(DriveAuthState(available = clientId != null))
     val state: StateFlow<DriveAuthState> = mutable.asStateFlow()
     private val http = DriveHttpSession()
-    private var accessToken: String? = null
+
+    @Volatile private var accessToken: String? = null
     private var account: String? = null
     private var owner: Account? = null
     private var retry: RevokeTarget? = null
@@ -158,28 +161,42 @@ internal class DriveAuth(
         owner = null
     }
 
-    suspend fun roundTrip(): String = runSignedIn {
+    suspend fun roundTrip(coordinator: Stage1DriveCoordinator): String = runThroughOwner(coordinator) { id, acc, done ->
         val note = "axonory-stage1-${System.currentTimeMillis()}"
-        http.roundTrip(clientId.orEmpty(), account.orEmpty(), tokens, note)
+        roundTripWithTokens(http.httpClient(), id, acc, tokens, note, onResult = done)
     }
 
-    suspend fun leaveTestNote(): String = runSignedIn {
-        http.leave(clientId.orEmpty(), account.orEmpty(), tokens, "android", System.currentTimeMillis())
+    suspend fun leaveTestNote(coordinator: Stage1DriveCoordinator): String = runThroughOwner(coordinator) { id, acc, done ->
+        leaveTestNoteWithTokens(http.httpClient(), id, acc, tokens, "android", System.currentTimeMillis(), onResult = done)
     }
 
-    suspend fun readOtherTestNote(): String = runSignedIn {
-        http.readOther(clientId.orEmpty(), account.orEmpty(), tokens, "android")
+    suspend fun readOtherTestNote(coordinator: Stage1DriveCoordinator): String = runThroughOwner(coordinator) { id, acc, done ->
+        readOtherTestNoteWithTokens(http.httpClient(), id, acc, tokens, "android", onResult = done)
     }
 
-    suspend fun deleteTestNotes(): String = runSignedIn {
-        http.deleteAll(clientId.orEmpty(), account.orEmpty(), tokens)
+    suspend fun deleteTestNotes(coordinator: Stage1DriveCoordinator): String = runThroughOwner(coordinator) { id, acc, done ->
+        deleteTestNotesWithTokens(http.httpClient(), id, acc, tokens, onResult = done)
     }
 
-    private suspend fun runSignedIn(block: () -> String): String = withContext(worker) {
+    private suspend fun runThroughOwner(
+        coordinator: Stage1DriveCoordinator,
+        block: Stage1DriveCoordinator.(clientId: String, account: String, onResult: (String) -> Unit) -> Unit,
+    ): String = withContext(worker) {
         mutex.withLock {
+            val id = clientId
+            val acc = account
+            if (id.isNullOrBlank() || acc.isNullOrBlank()) {
+                mutable.value = mutable.value.finished("signed_out")
+                clearLocal()
+                return@withLock "signed_out"
+            }
             mutable.value = mutable.value.copy(busy = true, status = "")
             val status = try {
-                if (account.isNullOrBlank()) "signed_out" else block()
+                withContext(Dispatchers.Main.immediate + NonCancellable) {
+                    suspendCoroutine { continuation ->
+                        coordinator.block(id, acc) { result -> continuation.resume(result) }
+                    }
+                }
             } catch (_: Exception) {
                 "failed"
             }

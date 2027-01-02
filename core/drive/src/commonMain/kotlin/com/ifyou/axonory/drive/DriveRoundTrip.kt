@@ -2,38 +2,41 @@ package com.ifyou.axonory.drive
 
 import com.ifyou.axonory.sync.SyncBinding
 import com.ifyou.axonory.sync.SyncFailure
+import com.ifyou.axonory.sync.SyncObject
 import com.ifyou.axonory.sync.TransportException
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 
 enum class DriveRoundTripStatus { OK, AUTHORIZATION, FAILED }
 
 class DriveRoundTripResult(val status: DriveRoundTripStatus, val detail: String = "")
 
 /**
- * Uploads one unencrypted Stage 1 test object to appDataFolder and reads the same bytes back.
- * Names use the `ax1p.` prefix. This does not open or write a vault.
- * The uploaded object is deleted afterwards, including after a failed read-back.
+ * Uploads one unencrypted Stage 1 test object to appDataFolder via [DriveTransport] in the
+ * isolated [DriveObjectNamespace.STAGE1_PLAINTEXT] (`ax1p.`) namespace and verifies exact read-back.
+ * This does not open or write a vault. The uploaded object is deleted afterwards, including on failure.
  */
-class DriveNoteRoundTrip(binding: SyncBinding, http: DriveHttp, authorization: DriveAuthorization, wait: DriveWait = blockingWait) {
+class DriveNoteRoundTrip(
+    private val binding: SyncBinding,
+    http: DriveHttp,
+    authorization: DriveAuthorization,
+    wait: DriveWait = blockingWait,
+) {
     private val session = DriveSession(binding, http, authorization, wait)
-    private val prefix = "ax1p.${binding.vault}.${binding.incarnation}."
+    private val transport = DriveTransport(
+        binding = binding,
+        http = http,
+        authorization = authorization,
+        wait = wait,
+        namespace = DriveObjectNamespace.STAGE1_PLAINTEXT,
+    )
 
     fun run(note: ByteArray): DriveRoundTripResult {
         var physicalId: String? = null
         return try {
-            session.verifyGrant()
             val logicalId = opaqueId("rt")
-            val name = prefix + logicalId
-            physicalId = allocateId()
-            session.send(buildUploadRequest(physicalId, name, note), create = true)
-            val read = downloadNamed(name) ?: return DriveRoundTripResult(DriveRoundTripStatus.FAILED, "missing")
-            if (!read.contentEquals(note)) {
-                DriveRoundTripResult(DriveRoundTripStatus.FAILED, "mismatch")
-            } else {
-                DriveRoundTripResult(DriveRoundTripStatus.OK, logicalId)
-            }
+            val publication = transport.prepare(SyncObject(binding, logicalId, note))
+            physicalId = publication.allocation
+            transport.publish(publication)
+            DriveRoundTripResult(DriveRoundTripStatus.OK, logicalId)
         } catch (error: TransportException) {
             val status = if (error.failure == SyncFailure.AUTHORIZATION) {
                 DriveRoundTripStatus.AUTHORIZATION
@@ -44,41 +47,6 @@ class DriveNoteRoundTrip(binding: SyncBinding, http: DriveHttp, authorization: D
         } finally {
             physicalId?.let(::deleteQuietly)
         }
-    }
-
-    private fun allocateId(): String {
-        val ids = session.send(
-            DriveRequest(
-                "$DRIVE_API/files/generateIds",
-                mapOf(
-                    "space" to APP_DATA_SPACE,
-                    "count" to "1",
-                    "fields" to "ids",
-                ),
-            ),
-        )
-            .json()["ids"] as? JsonArray
-        val id = (ids?.singleOrNull() as? JsonPrimitive)?.takeIf { it.isString }?.content ?: invalid()
-        if (!opaque.matches(id)) invalid()
-        return id
-    }
-
-    private fun downloadNamed(name: String): ByteArray? {
-        val page = session.send(
-            DriveRequest(
-                "$DRIVE_API/files",
-                mapOf(
-                    "q" to "trashed = false and name = '$name'",
-                    "spaces" to APP_DATA_SPACE,
-                    "pageSize" to "10",
-                    "fields" to "files(id,name,size,trashed)",
-                ),
-            ),
-        ).json()
-        val files = page["files"] as? JsonArray ?: return null
-        val match = files.mapNotNull { it as? JsonObject }.firstOrNull { it.string("name") == name } ?: return null
-        val id = match.string("id") ?: return null
-        return session.send(DriveRequest("$DRIVE_API/files/$id", mapOf("alt" to "media")), MAX_OBJECT)
     }
 
     private fun deleteQuietly(id: String) {

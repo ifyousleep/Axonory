@@ -480,3 +480,5 @@
 "Retry revoking earlier access" = "Повторить отзыв прежнего доступа";
 "Revocation of the earlier access was not confirmed. Retry when the network is available." = "Отзыв прежнего доступа не подтверждён. Повторите, когда сеть будет доступна.";
 "It may be the account you use now. To retry the revocation, sign out first." = "Возможно, это текущий аккаунт. Чтобы повторить отзыв, сначала выйдите.";
+"Wait for the current action to finish and try again." = "Дождитесь завершения текущей операции и повторите.";
+"The open draft could not be saved. The Drive test was not started." = "Не удалось сохранить открытый черновик. Проверка Drive не запущена.";

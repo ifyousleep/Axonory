@@ -4,6 +4,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import com.ifyou.axonory.AppStringResolver
+import com.ifyou.axonory.Stage1DriveCoordinator
 import com.ifyou.axonory.di.WriterDispatcher
 import com.ifyou.axonory.di.WriterScope
 import com.ifyou.axonory.files.Vaults
@@ -48,6 +49,7 @@ internal class Editor(
     }
 
     val session = Session(writer)
+    val stage1 = Stage1DriveCoordinator(AndroidStage1Owner(writer, session.desk))
     val notes = NoteController(session)
     val navigator = Navigator(session, notes)
     val inbox = InboxController(session)

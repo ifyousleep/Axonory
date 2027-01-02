@@ -480,3 +480,5 @@
 "Retry revoking earlier access" = "Retry revoking earlier access";
 "Revocation of the earlier access was not confirmed. Retry when the network is available." = "Revocation of the earlier access was not confirmed. Retry when the network is available.";
 "It may be the account you use now. To retry the revocation, sign out first." = "It may be the account you use now. To retry the revocation, sign out first.";
+"Wait for the current action to finish and try again." = "Wait for the current action to finish and try again.";
+"The open draft could not be saved. The Drive test was not started." = "The open draft could not be saved. The Drive test was not started.";

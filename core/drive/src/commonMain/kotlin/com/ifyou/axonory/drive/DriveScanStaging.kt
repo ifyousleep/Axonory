@@ -115,6 +115,32 @@ class InMemoryDriveScanStaging : DriveScanStaging {
     private val confirmed = mutableMapOf<SyncBinding, ConfirmedBucket>()
     private val active = mutableMapOf<SyncBinding, ActiveBucket>()
 
+    /** Returns an independent deep copy with no shared mutable state or byte arrays. */
+    fun snapshot(): InMemoryDriveScanStaging {
+        val copy = InMemoryDriveScanStaging()
+        for ((binding, bucket) in confirmed) {
+            val target = ConfirmedBucket()
+            target.checkpoint = bucket.checkpoint
+            target.catalogGeneration = bucket.catalogGeneration
+            target.freezeReason = bucket.freezeReason
+            target.catalog.putAll(bucket.catalog)
+            copy.confirmed[binding] = target
+        }
+        for ((binding, bucket) in active) {
+            val target = ActiveBucket(bucket.scanId)
+            target.record = bucket.record?.let { it.copy(pendingEntries = it.pendingEntries.toList()) }
+            target.physicalNames.putAll(bucket.physicalNames)
+            target.digests.putAll(bucket.digests)
+            for ((id, bytes) in bucket.payloads) {
+                target.payloads[id] = bytes.copyOf()
+            }
+            target.seenTokens.addAll(bucket.seenTokens)
+            target.pendingDependencies.addAll(bucket.pendingDependencies)
+            copy.active[binding] = target
+        }
+        return copy
+    }
+
     private fun confirmedBucket(binding: SyncBinding): ConfirmedBucket = confirmed.getOrPut(binding) { ConfirmedBucket() }
 
     private fun activeBucket(binding: SyncBinding, scanId: String): ActiveBucket {

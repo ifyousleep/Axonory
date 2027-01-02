@@ -18,7 +18,13 @@ internal class DriveResumableScanner(
     private val prefix: String,
     private val session: DriveSession,
     private val staging: DriveScanStaging,
+    private val namespace: DriveObjectNamespace = DriveObjectNamespace.ENCRYPTED,
 ) {
+    private val recordScope = if (namespace == DriveObjectNamespace.ENCRYPTED) {
+        APP_DATA_SCOPE
+    } else {
+        "$APP_DATA_SCOPE#${namespace.prefix}"
+    }
     private class StepCounter {
         var objects = 0
         var bytes = 0
@@ -134,7 +140,7 @@ internal class DriveResumableScanner(
         if (active.candidateCheckpoint != checkpoint) fail(SyncFailure.INCOMPLETE)
         val generation = active.candidateCatalogGeneration ?: fail(SyncFailure.INCOMPLETE)
         if (applied.binding != binding) fail(SyncFailure.RESET)
-        if (parseCheckpoint(binding, checkpoint).catalogGeneration != generation) fail(SyncFailure.RESET)
+        if (parseCheckpoint(binding, checkpoint, namespace).catalogGeneration != generation) fail(SyncFailure.RESET)
         verifyApplied(active, applied)
         staging.commitScan(binding, scanId, checkpoint, generation, prefix)
         clearValidationCache()
@@ -170,7 +176,7 @@ internal class DriveResumableScanner(
 
     private fun requireReadyScan(scanId: String): DriveScanRecord {
         val active = staging.loadScan(binding) ?: fail(SyncFailure.INCOMPLETE)
-        if (active.binding != binding || active.scope != APP_DATA_SCOPE) {
+        if (active.binding != binding || active.scope != recordScope) {
             clearValidationCache()
             staging.abortScan(binding, freezeReason = SyncFailure.RESET)
             fail(SyncFailure.RESET)
@@ -221,7 +227,7 @@ internal class DriveResumableScanner(
         val confirmed = staging.confirmedState(binding)
         val existing = staging.loadScan(binding)
         if (existing != null) {
-            val badScope = existing.binding != binding || existing.scope != APP_DATA_SCOPE
+            val badScope = existing.binding != binding || existing.scope != recordScope
             val badContext = existing.verifyContextId?.let { !opaque.matches(it) } == true
             if (badScope || badContext || existing.verifyRestarts < 0) fail(SyncFailure.RESET)
         }
@@ -240,7 +246,7 @@ internal class DriveResumableScanner(
         knownFingerprint: String,
     ): DriveScanRecord {
         if (confirmed.freezeReason != null) fail(SyncFailure.RESET)
-        val parsed = parseCheckpoint(binding, after)
+        val parsed = parseCheckpoint(binding, after, namespace)
         if (confirmed.checkpoint != after || confirmed.catalogGeneration != parsed.catalogGeneration) fail(SyncFailure.RESET)
         if (existing != null) {
             if (existing.mode == DriveScanMode.FULL) fail(SyncFailure.RESET)
@@ -284,7 +290,7 @@ internal class DriveResumableScanner(
     ) = DriveScanRecord(
         scanId = scanId,
         binding = binding,
-        scope = APP_DATA_SCOPE,
+        scope = recordScope,
         mode = mode,
         baseCheckpoint = baseCheckpoint,
         phase = phase,
@@ -577,7 +583,7 @@ internal class DriveResumableScanner(
         if (record.candidateCount != null && record.candidateCount != record.verifiedObjects) fail(SyncFailure.INCOMPLETE)
         val endCursor = record.candidateNewStartPageToken ?: fail(SyncFailure.INCOMPLETE)
         val generation = record.candidateCatalogGeneration ?: opaqueId("g")
-        val checkpoint = record.candidateCheckpoint ?: encodeV2Checkpoint(binding, endCursor, generation)
+        val checkpoint = record.candidateCheckpoint ?: encodeV2Checkpoint(binding, endCursor, generation, namespace)
         val ready = record.copy(
             phase = DriveScanPhase.READY_TO_COMMIT,
             candidateCatalogGeneration = generation,

@@ -120,6 +120,8 @@ private struct DriveSettingsSection: View {
         case "earlier_revoke_unconfirmed":
             localized("Revocation of the earlier access was not confirmed. Retry when the network is available.")
         case "offline", "TRANSIENT": localized("Could not reach Google. Try again when the network is available.")
+        case "busy": localized("Wait for the current action to finish and try again.")
+        case "draft_failed": localized("The open draft could not be saved. The Drive test was not started.")
         case "unavailable": localized("Drive sign-in is unavailable because no macOS Client ID is configured.")
         case "memory": localized("The refresh token is only in memory. Sign in again after relaunch.")
         case "keychain_delete_failed": localized("Could not remove saved sign-in from Keychain.")

@@ -517,6 +517,8 @@
     <string name="drive_need_sign_in">Sign in again to continue.</string>
     <string name="drive_failed">The Drive test did not finish. Try again.</string>
     <string name="drive_offline">Could not reach Google. Try again when the network is available.</string>
+    <string name="drive_writer_busy">Wait for the current action to finish and try again.</string>
+    <string name="drive_draft_failed">The open draft could not be saved. The Drive test was not started.</string>
     <string name="drive_earlier_access">Access of the account used before may still be active. Check Axonory in the settings of that Google account.</string>
     <string name="files_new">New file</string>
     <string name="files_create">Create file</string>

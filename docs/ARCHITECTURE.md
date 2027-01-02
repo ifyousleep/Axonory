@@ -20,8 +20,8 @@ androidApp, macosApp ──► :shared ──► :core:data ──────�
 | `:core:presentation` | The window and its unidirectional stores (`WindowStore`, `CardStore`, `FormStore`, `TrashStore`, `DraftStore`, `SearchStore`), `FeatureWindow` port, `ProjectShade` (`projectShade`, `projectInitial`), and read-only `Markdown` (`markdown`, `MarkdownBlock`, `MarkdownRun`), whose links come from `textLinks` of `:core:application`. MVIKotlin stays encapsulated inside this module | `:core:application` |
 | `:core:drive` | Experimental [Drive v3 transport](SYNC_DESIGN.md). Common adapter, Ktor HTTP executor (OkHttp on JVM/Android, Darwin on macOS), OAuth helpers and a Stage 1 round trip | `:core:application`, kotlinx-serialization-json, kotlinx-coroutines, Ktor client |
 | `:core:data` | `WorkingVault`, SBV registry, Markdown/YAML frontmatter parser and patcher, document dates, AXC1 draft recovery, import/export, sample vault generator | `:core:application`, `:core:domain` |
-| `:shared` | Aggregates core layers and features, exports `VaultCore.framework` for Swift, holds localized string mappings and the Stage 1 Drive bridge | core and feature modules, `:core:drive` |
-| `:core:contract` | Test-only contracts (`StoreContract`, `WriterContract`, `FolderContract`, `MemoryStore`, `VaultBenchmark`) | `:core:application`, `:shared` |
+| `:shared` | Aggregates core layers and features, exports `VaultCore.framework` for Swift, holds localized string mappings, the Stage 1 Drive bridge, and `Stage1DriveCoordinator` / `Stage1OwnerPort` | core and feature modules, `:core:drive` |
+| `:core:contract` | Test-only contracts (`StoreContract`, `WriterContract`, `Stage1OwnerContract`, `FolderContract`, `MemoryStore`, `VaultBenchmark`) | `:core:application`, `:shared` |
 
 All Kotlin sources follow the standard directory structure `src/<sourceSet>/kotlin/com/ifyou/axonory/<package>/`.
 
@@ -129,6 +129,7 @@ The Gradle `checkBoundaries` task (Configuration-Cache-safe `CheckBoundariesTask
 - `FolderContract` makes, refuses and interrupts new folders on the real Android and macOS adapters, in private vaults and in folders of the user. `androidApp/folders.sh` runs it on the document provider of an emulator.
 - `BackupContract` restores an invented vault on any adapter and compares all of it. `BackupWriter` writes backups for tests only.
 - `WriterContract` verifies both platform `Writer` queues paired with `WindowStore` across named edge cases and randomized sequences (typing, saving, external edits, conflicts, disk errors, restarts).
+- `Stage1OwnerContract` verifies that Stage 1 synthetic `ax1p.` Drive operations run through both platform `Writer` queues with draft-first ordering, non-blocking detached I/O, busy/draft failure refusal, lost-reply retry, auth-expiry account isolation, and `ax1.` namespace isolation.
 
 ## Platform adapters
 

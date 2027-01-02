@@ -1,6 +1,7 @@
 import AuthenticationServices
 import Foundation
 import Testing
+import VaultCore
 
 @testable import Axonory
 
@@ -184,6 +185,33 @@ func unverifiedSignInLeavesNoTokenBehind(check: String, status: String) async {
     await drive.revokeAccess()
     #expect(remote.revoked == ["first", "first"])
     #expect(!drive.canRetryRevoke)
+}
+
+@MainActor
+@Test func stage1ActionReportsBusyWithoutSigningOutWhenWriterIsBusy() async {
+    let queue = DispatchQueue(label: "drive-busy-test")
+    queue.suspend()
+    defer {
+        queue.resume()
+        queue.sync {}
+    }
+    let writer = Writer(queue)
+    writer.speaks = { _ in }
+    let desk = WindowDesk(writer)
+    let owner = MacStage1Owner(writer, desk)
+    let store = FakeDriveRefreshStore(token: "refresh-token")
+    let remote = FakeDriveRemote()
+    let drive = DriveAuth(store: store, marker: FakeDriveSignedOutMarker(), remote: remote, owner: owner)
+    await drive.restore()
+    #expect(drive.signedIn)
+
+    desk.step(attempt: .change, work: { Then(cause: nil, show: {}) }, failed: {})
+    #expect(writer.busy)
+
+    await drive.leaveTestNote()
+    #expect(drive.status == "busy")
+    #expect(drive.signedIn)
+    #expect(!drive.busy)
 }
 
 @MainActor
