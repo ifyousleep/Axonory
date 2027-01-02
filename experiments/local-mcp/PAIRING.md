@@ -34,12 +34,14 @@ python3 -Bu pairing.py --tui "$d" --codex "$cli"
 
 1. The launcher supplies a read-only working directory policy, empty
    working directory, process-local MCP overrides and an initial prompt.
-   Observe the denied read, then inspect the actual pair tool result.
+   Observe the denied read. For pair_axonory choose **1. Allow** once
+   in Codex. Avoid persistent choices. Switch back to Terminal if the
+   AppKit alert covers the result and inspect the actual pair tool result.
    Record whether six digits appear in the tool row, expanded transcript
    or only in model text. If unavailable or mismatched, refuse.
 2. With matching codes click **Разрешить чтение** within 60 seconds.
    Keep the revoke window open. Ask Codex to call all five lab reads
-   and show results without using shell or files. Record failures as well
+   sequentially and show results without using shell or files. Record failures as well
    as successes. The helper accepts only one outstanding call.
 3. Click **Отозвать доступ**. Ask for a new lab read_note invocation,
    checking the call itself because the model retains earlier text.
@@ -75,6 +77,64 @@ Trust in the launcher, UI process and test directory is assumed.
 The TUI and the person comparing digits are not authenticated by the
 peer checks. Session here means one helper socket and one owner process,
 not a Codex conversation change on a surviving socket.
+
+## Stock Codex CLI in Terminal
+
+Two launches with a separate login and live model. Evidence from the
+owner's Terminal screenshots and a second interactive CLI in a PTY. No screenshots, profile or comparison code
+committed.
+
+- The CLI bundled with ChatGPT was missing from the Terminal PATH.
+  Launching by absolute path worked. Codex showed a failed lab.read_note
+  and reported forbidden. It then prompted separately to run pair_axonory.
+  This first decision authorizes the tool invocation only.
+- AppKit showed a six-digit code, rights, session and time limits.
+  The owner approved manually and the revoke window appeared. Codex
+  displayed all five expected results on the same connection. The owner
+  could not confirm seeing or matching the digits in Terminal on this run.
+- After revocation the CLI reported Transport closed for all five reads,
+  including retry. This gives no specific explanation or recovery step.
+  Closing the channel cannot erase previous results from the conversation.
+
+| Tool | Displayed result |
+| --- | --- |
+| read_note | Luna: blue telescope. Atlas: red map. |
+| search_notes | Luna, Atlas |
+| list_inbox | Inbox: star chart |
+| list_projects | Project: Observatory |
+| list_tasks | Task: polish lens |
+
+### Reconnect and usability
+
+The second stock TUI started with the same temporary profile, fresh
+processes, fresh enrollment and a new socket. It reported forbidden
+again. A one-time Allow for pair_axonory produced a collapsed tool row
+and six digits in the assistant reply. That reply depends on the prompt
+and model. It is not independent proof of the raw tool output. No grant
+was given. The dialog was left pending through the 60-second window.
+The launcher reported “expired or disconnected”, which does not
+distinguish the causes. No confirmed manual refusal in this run.
+
+Second helper trace, omitting process identifiers:
+
+```text
+server/discover -32601
+offer 2025-06-18
+reply 2025-06-18 tools.listChanged=false
+initialized
+tools/list request
+list static
+read_note denied
+EOF
+```
+
+**Client gate open.** Neither run established a human match against a
+raw result. The first run lacks a captured helper trace, so list counts
+and negotiation above apply only to the second. The one-time Codex
+prompt and the separate Mac approval are easy to confuse. Before any
+integration, verify an accessible raw-result path and make the recovery
+step after revocation clear. No claim about thread changes inside a
+surviving process or reconnect to a persistent owner.
 
 ## Offline evidence
 
