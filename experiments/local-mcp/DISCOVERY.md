@@ -65,8 +65,8 @@ alone cannot pass the gate.
 One build of the same helper accepts two lab modes. The baseline offers
 only November, as in #83. Dual also supports June for this bounded tools
 subset. It returns June exactly when requested and otherwise November,
-including for an unknown offer. Direct tests cover both supported offers
-and disconnect on an unsupported counteroffer. They also verify the probe
+including for an unknown offer. The test client disconnects if it cannot
+support the counteroffer. Direct tests cover both supported offers, the probe
 error and `-32602` (Invalid params) for an extra tools/list field, a numeric
 cursor and an array in `_meta`, followed by a valid list on the same channel.
 

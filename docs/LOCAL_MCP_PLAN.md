@@ -33,10 +33,10 @@ folder restrictions and private-note exclusions remain open questions.
    narrow handle through `:shared` and `VaultCore.framework`. Keep platform
    file APIs under the apps' existing files boundary.
 4. **Deliver macOS read-only.** Package the stdio helper, implement pairing,
-   visible connected state and disconnect in the owning window. Provide
-   only the five read tools after pairing. Repeat the client check with
-   synthetic data. Separately run the local protocol suite with networking
-   disabled so it needs no hosted model. Verify transcripts omit forbidden
+   visible connected state and disconnect in the owning window. List pairing
+   and five generic reads from startup. Authorize reads only after pairing.
+   Repeat the client check with synthetic data. Run the protocol suite
+   offline without a hosted model. Verify transcripts omit forbidden
    fields, logs contain no payloads and revocation suppresses queued replies.
    This completes the MVP.
 5. **After the MVP, add guarded commands.** Extend shared window orchestration
@@ -86,19 +86,28 @@ Static inspection alone cannot pass this gate.
 Run an unmodified local Codex CLI or Claude Code on macOS with a synthetic
 MCP endpoint launched through its normal stdio configuration. A protocol
 harness alone cannot pass. Record the client version, negotiated MCP
-version, how the raw result is displayed and how tool discovery refreshes.
+version, how the raw result is displayed and the initial inventory.
+See the [static lab evidence and remaining limits](../experiments/local-mcp/STATIC.md).
 
 1. Observe `initialize`, the agreed version, `notifications/initialized`
-   and `tools/list`. Only `pair_axonory` is visible. Check that direct
-   read calls fail without exposing even a fixture name or count.
+   and `tools/list`. Require exactly `pair_axonory` and the five reads.
+   Check generic metadata and structured, data-free denials for all reads
+   both before pairing and while approval is pending.
 2. Invoke pairing. Inspect the returned code in the actual client before
    native approval. Test refusal and expiry, then reconnect for success.
-3. Approve on the Mac. Verify `notifications/tools/list_changed`, a second
-   `tools/list` on the same connection and a successful synthetic read.
-   Require all five read tools and zero write tools.
-4. Revoke during a pending read. Check result suppression, EOF and fresh
-   pairing on restart. A cached tool call must fail. If code display or
-   rediscovery fails, block that client version and revisit the flow.
+3. Approve on the Mac. Exercise all five synthetic reads without another
+   listing, refresh or `list_changed`. Separately compare the full tool
+   definitions across approval. Reject attempts to invoke mutations.
+4. Test revocation, expiry, EOF and every owner, vault, generation or
+   scope change after a normal read and during a held reply. Require
+   immediate closure, including A → B → A. Repeat all reads without
+   approval on a fresh connection and require data-free errors.
+5. Check IPC cancellation, busy rejection until terminal acknowledgement,
+   late result suppression and bounded disconnect on missing acknowledgement.
+   In the later worker tests, stall actual completion across reconnect and
+   prove no second operation starts until the first stops. The lab only
+   simulates worker completion. Keep the client gate open until native
+   code display and the complete flow are verified.
 
 ## Synthetic test matrix
 

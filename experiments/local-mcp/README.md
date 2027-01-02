@@ -6,6 +6,12 @@ test launcher. The current distribution lacks that launcher’s independent
 trust decision. The tested Codex client also kept the initial inventory
 after approval. [ADR 0011](../../docs/adr/0011-local-mcp.md) remains proposed.
 
+## Static discovery after #84
+
+[Fixed inventory and authorization results](STATIC.md) cover the separate
+`--static` mode. Codex saw all six tools immediately. Installed-build trust
+and native code display remain open. The dynamic controls remain available.
+
 ## Follow-up after #83
 
 See [revision comparison and Claude Code probe](DISCOVERY.md) for current
