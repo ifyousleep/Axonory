@@ -15,6 +15,9 @@ from pathlib import Path
 
 PAIR = ['pair_axonory']
 READS = ['search_notes', 'read_note', 'list_projects', 'list_tasks', 'list_inbox']
+STATIC = PAIR + READS
+DENIED = dict(content=[dict(type='text', text='forbidden')], isError=True,
+              structuredContent=dict(code='forbidden'))
 JUNE = '2025-06-18'
 VERSION = '2025-11-25'
 PROFILE = '(version 1)(allow default)(deny network* (remote ip "*:*"))(deny network-bind (local ip "*:*"))'
@@ -206,6 +209,60 @@ def protocol(d, build, end, mode='baseline', offer=JUNE):
     print('protocol', build, end, 'ok')
 
 
+def static_control(d, end, version):
+    app, path = owner(d)
+    p = helper(d, path, mode='static')
+    assert line(app) == 'verified'
+
+    def request(method, **params):
+        send(p, method, params)
+        reply = json.loads(line(p))
+        assert reply['id'] == 1
+        return reply['result']
+
+    init = request('initialize', protocolVersion=version, capabilities={}, clientInfo=dict(name='lab', version='1'))
+    assert init['protocolVersion'] == version and init['capabilities']['tools']['listChanged'] is False
+    send(p, 'notifications/initialized', {}, None)
+    tools = request('tools/list')['tools']
+    assert [t['name'] for t in tools] == STATIC
+    for tool in tools:
+        read = tool['name'] in READS
+        assert tool['annotations']['readOnlyHint'] is read
+        assert tool['inputSchema'] == dict(type='object', properties={}, additionalProperties=False)
+        assert tool['description'] == ('Synthetic read requiring local approval.' if read
+                                       else 'Request a local comparison code.')
+    for name in READS:
+        assert request('tools/call', name=name) == DENIED
+    code = request('tools/call', name=PAIR[0])['content'][0]['text']
+    assert code == line(app).split()[1]
+    assert request('tools/call', name=PAIR[0]) == DENIED
+    app.stdin.write(b'A')
+    assert line(app) == 'approved'
+    assert request('tools/list')['tools'] == tools
+    assert request('tools/call', name='create_note')['isError']
+    send(p, 'tools/call', dict(name='read_note'), 'held')
+    assert line(app) == 'held'
+    if end == 'cancel':
+        send(p, 'notifications/cancelled', dict(requestId='held'), None)
+        assert request('ping') == {}  # cancellation processed before the late completion
+        app.stdin.write(b'F')
+        for _ in range(20):
+            result = request('tools/call', name='list_inbox')
+            if not result['isError']:
+                break
+            assert result['content'][0]['text'] == 'busy'
+            time.sleep(.02)
+        assert result == dict(content=[dict(type='text', text='synthetic')], isError=False)
+        p.stdin.close()
+    elif end == 'stdio':
+        p.stdin.close()
+    else:
+        app.stdin.write(end + b'F')  # change selection before releasing the held read
+    assert p.wait(4) == app.wait(4) == 0
+    assert not p.pending and not p.stdout.read()
+    print('static control', version, end, 'ok')
+
+
 def suite(d):
     # No external destination. Require a policy denial even on loopback.
     probe = launch('/usr/bin/python3', '-c', """
@@ -241,11 +298,13 @@ def poll_inventory(status, phase, timeout=30):
         time.sleep(min(1, timeout - elapsed))
 
 
-def check_handshake(trace, offer, reply):
+def check_handshake(trace, offer, reply, stable=False):
     events = trace.splitlines()
     print('optional server/discover probes:', events.count('server/discover -32601'))
-    required = [f'offer {offer}', f'reply {reply} tools.listChanged=true',
-                'initialized', 'tools/list request', 'list pair']
+    required = [f'offer {offer}', f'reply {reply} tools.listChanged={str(not stable).lower()}',
+                'initialized', 'tools/list request', 'list static' if stable else 'list pair']
+    if stable:
+        assert events.count('tools/list request') == 1 and 'list_changed sent' not in events
     assert events.count('initialized') == 1
     assert all(event in events for event in required), 'Incomplete MCP handshake'
     positions = [events.index(event) for event in required]
@@ -253,6 +312,7 @@ def check_handshake(trace, offer, reply):
 
 
 def client(d, action, mode, inspect=False):
+    stable = mode == 'static'
     print(mode, action)
     app, path = owner(d)
     home = Path(tempfile.mkdtemp(dir=d))
@@ -265,6 +325,9 @@ args = ["-c", 'exec "$@" 2>>{home}/trace', "lab", "{d}/helper1", "{path}", "{pin
                env=dict(HOME=str(home), CODEX_HOME=str(home), PATH='/usr/bin:/bin', RUST_LOG='error'))
     def rpc(method, **params):
         send(p, method, params)
+        return receive()
+
+    def receive():
         while True:
             msg = json.loads(line(p, 20))
             if msg.get('id') == 1:
@@ -277,13 +340,23 @@ args = ["-c", 'exec "$@" 2>>{home}/trace', "lab", "{d}/helper1", "{path}", "{pin
         tid = rpc('thread/start', ephemeral=True, cwd=str(home), approvalPolicy='never', sandbox='read-only')['thread']['id']
         status = lambda: rpc('mcpServerStatus/list', threadId=tid, serverName='lab')['data']
         call = lambda tool: rpc('mcpServer/tool/call', threadId=tid, server='lab', tool=tool, arguments={})
-        assert [list(x['tools']) for x in status()] == [PAIR]
+        initial = [sorted(x['tools']) for x in status()]
+        print('initial', initial)
+        assert initial == [sorted(STATIC) if stable else PAIR], (home / 'trace').read_text()
         assert line(app) == 'verified'
-        assert call('list_inbox')['isError']
+        if stable:
+            for name in READS:
+                denied = call(name)
+                assert all(denied.get(k) == v for k, v in DENIED.items()), denied
+        else:
+            assert call('list_inbox')['isError']
         result = call(PAIR[0])
         code = result['content'][0]['text']
         display = line(app)
         assert re.fullmatch('[0-9]{6}', code) and code == display.split()[1]
+        if stable:
+            for name in READS:
+                assert call(name)['isError']
         if inspect:
             with open('/dev/tty', 'w') as screen, open('/dev/tty') as keyboard:
                 print('Codex tool result', json.dumps(result), file=screen)
@@ -298,14 +371,34 @@ args = ["-c", 'exec "$@" 2>>{home}/trace', "lab", "{d}/helper1", "{path}", "{pin
         else:
             app.stdin.write(b'A')
             assert line(app) == 'approved'
-            found = poll_inventory(status, 'automatic')
-            assert call('list_inbox')['content'][0]['text'] == 'synthetic'
-            if not found:
-                rpc('config/mcpServer/reload')
-                found = poll_inventory(status, 'reload')
+            if stable:
+                assert call(PAIR[0])['isError']
+                for name in READS:
+                    if name == 'read_note':
+                        send(p, 'mcpServer/tool/call', dict(threadId=tid, server='lab', tool=name, arguments={}))
+                        assert line(app) == 'held'
+                        app.stdin.write(b'F')
+                        result = receive()
+                    else:
+                        result = call(name)
+                    assert not result['isError'] and result['content'] == [dict(type='text', text='synthetic')]
+                print('all five synthetic reads passed')
+            else:
+                found = poll_inventory(status, 'automatic')
+                assert call('list_inbox')['content'][0]['text'] == 'synthetic'
+                if not found:
+                    rpc('config/mcpServer/reload')
+                    found = poll_inventory(status, 'reload')
             send(p, 'mcpServer/tool/call', dict(threadId=tid, server='lab', tool='read_note', arguments={}))
             assert line(app) == 'held'
-            app.stdin.write(b'R')
+            if action == 'eof':
+                app.stdin.close()
+                assert app.wait(3) == 0
+            elif action == 'idle':
+                app.stdin.write(b'T')
+                assert line(app) == 'expired'
+            else:
+                app.stdin.write(b'R')
             while True:
                 answer = json.loads(line(p))
                 if answer.get('id') == 1:
@@ -314,15 +407,19 @@ args = ["-c", 'exec "$@" 2>>{home}/trace', "lab", "{d}/helper1", "{path}", "{pin
                     print('pending read suppressed')
                     break
         assert app.wait(3) == 0
-        try:
-            assert call('list_inbox')['isError']
-        except RuntimeError as err:
-            print('closed channel', err)
+        for name in (READS if stable else ['list_inbox']):
+            try:
+                result = call(name)
+                assert result['isError'] and 'synthetic' not in str(result)
+            except RuntimeError as err:
+                print('closed channel', name, err)
     trace = (home / 'trace').read_text()
     print(trace)
     expected = VERSION if mode == 'baseline' else JUNE
     assert trace.count('helper 1\n') == 1 and 'EOF' in trace
-    check_handshake(trace, JUNE, expected)
+    check_handshake(trace, JUNE, expected, stable)
+    if stable:
+        return
     assert trace.count('list_changed sent') == int(action == 'approve')
     if action == 'approve':
         before, after = trace.split('list_changed sent')
@@ -336,14 +433,14 @@ args = ["-c", 'exec "$@" 2>>{home}/trace', "lab", "{d}/helper1", "{path}", "{pin
         return found
 
 
-def claude_status(d, binary):
+def claude_status(d, binary, mode='dual'):
     home = Path(tempfile.mkdtemp(dir=d))
     env = dict(HOME=str(home), CLAUDE_CONFIG_DIR=str(home), PATH='/usr/bin:/bin')
     print(sp.check_output([*OFFLINE, binary, '--version'], env=env, cwd=home, text=True))
     app, path = owner(d)
     trace = home / 'trace'
     server = dict(command='/bin/sh', args=['-c', f'exec "$@" 2>>{trace}', 'lab',
-                                          str(d/'helper1'), path, pin(d/'app1'), 'dual'])
+                                          str(d/'helper1'), path, pin(d/'app1'), mode])
     config = json.dumps(dict(mcpServers=dict(lab=server)))
     p = launch(binary, '--bare', '-p', '--verbose', '--no-session-persistence',
                '--strict-mcp-config', '--mcp-config', config,
@@ -369,7 +466,7 @@ def claude_status(d, binary):
             if servers and servers[0]['status'] != 'pending':
                 print(servers[0]['status'], [t['name'] for t in servers[0].get('tools', [])])
                 assert servers[0]['status'] == 'connected'
-                assert [t['name'] for t in servers[0]['tools']] == PAIR
+                assert sorted(t['name'] for t in servers[0]['tools']) == (sorted(STATIC) if mode == 'static' else PAIR)
                 assert line(app) == 'verified'
                 break
             time.sleep(.5)
@@ -379,7 +476,7 @@ def claude_status(d, binary):
     events = trace.read_text()
     print(events)
     assert events.count('helper 1\n') == 1
-    check_handshake(events, VERSION, VERSION)
+    check_handshake(events, VERSION, VERSION, mode == 'static')
     assert 'list_changed sent' not in events and 'list reads' not in events
 
 
@@ -388,10 +485,11 @@ if __name__ == '__main__':
         raise SystemExit('Run without Python optimization to keep assertions enabled')
     parser = argparse.ArgumentParser()
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--static', action='store_true', help='Test fixed discovery and per-call authorization')
     mode.add_argument('--inspect', action='store_true')
     mode.add_argument('--expect-blocked', action='store_true',
                       help='Fail if Codex now rediscovers the five reads')
-    parser.add_argument('--claude', type=Path, help='Also probe Claude Code status if both Codex trials miss')
+    parser.add_argument('--claude', type=Path, help='Probe Claude Code status in static mode or after two dynamic misses')
     args = parser.parse_args()
     if args.claude and args.inspect:
         parser.error('--claude requires the automated comparison')
@@ -400,7 +498,17 @@ if __name__ == '__main__':
         parser.error('Missing from PATH: ' + ', '.join(missing))
     with tempfile.TemporaryDirectory(dir='/private/tmp') as root, processes:
         sp.run(['bash', 'build.sh', root], check=True)
-        if args.inspect:
+        if args.static:
+            suite(Path(root))
+            for end in ['cancel', 'stdio', b'O', b'V', b'G', b'S']:
+                static_control(Path(root), end, VERSION if end == 'stdio' else JUNE)
+            for action in ['approve', 'eof', 'idle', 'deny', 'expire', 'deny']:
+                client(Path(root), action, 'static')
+            if args.claude:
+                claude_status(Path(root), args.claude.resolve(strict=True), 'static')
+            else:
+                print('Claude probe skipped: no --claude binary supplied')
+        elif args.inspect:
             client(Path(root), 'deny', 'dual', inspect=True)
         else:
             suite(Path(root))

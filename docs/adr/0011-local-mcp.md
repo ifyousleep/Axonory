@@ -2,7 +2,7 @@
 
 ## Status
 
-**Proposed** against `main` at `1928b4e`. No server or app integration
+**Proposed** against `main` at `17953e36`. No server or app integration
 before acceptance. The macOS IPC transport remains open pending the
 [first-stage checks](../LOCAL_MCP_PLAN.md#stage-1-acceptance-gates).
 
@@ -88,14 +88,16 @@ Use bounded, versioned app IPC frames with request IDs. Validate schemas
 and limits again in the app. No client roots, resources, prompts or
 sampling. Pairing is an Axonory tool workflow over standard MCP messages.
 
-1. **Initialize.** Target MCP `2025-11-25` for the first compatibility
-   test. Answer `initialize` with that supported version and
-   `capabilities.tools.listChanged = true`. A client unable to use the
-   returned version must disconnect. Wait for `notifications/initialized`.
-   No human interaction blocks initialization.
-2. **Pair.** Before consent, `tools/list` exposes only `pair_axonory`
-   with empty arguments. Reject every vault call, including cached tool
-   names, before consulting the vault. On `tools/call` for pairing,
+1. **Initialize.** Negotiate a supported MCP revision (the lab tests
+   `2025-06-18` and `2025-11-25`). Set `capabilities.tools.listChanged = false`.
+   Disconnect on an unsupported reply. After `notifications/initialized`,
+   serve a fixed `tools/list` immediately. Include `pair_axonory` and all five
+   reads below. Names, descriptions, schemas and annotations are generic.
+   Never derive them from a vault, selection, permission or connection.
+   Expose no mutation. Initialization requires no human interaction.
+2. **Pair.** Before approval, reject each read before consulting storage.
+   Return `isError: true`, `structuredContent: {"code":"forbidden"}` and
+   generic text only. On `tools/call` for `pair_axonory` with empty arguments,
    require verified IPC and return a one-use comparison code immediately
    in a standard text content block. Display the same code in Axonory.
    Require a client that lets the user inspect the actual tool result.
@@ -107,11 +109,12 @@ sampling. Pairing is an Axonory tool workflow over standard MCP messages.
    pending channel for one decision within 60 seconds. It grants no
    authority on its own. Do not trust the host's self-reported name.
    Allow one channel at a time. Denial, mismatch or expiry closes it.
-4. **Discover.** On approval replace the pairing tool with the five read
-   tools and send `notifications/tools/list_changed`. The client repeats
-   `tools/list` on that session, automatically or by explicit refresh.
-   If it cannot do so, treat that client version as unsupported. Check
-   the live grant on every call regardless of discovery or annotations.
+4. **Authorize each read.** Require the verified peer on the bound channel,
+   a live grant, matching selected owner, vault and generation, and read
+   scope. Recheck before releasing results. Reject repeat pairing on the
+   channel. Approval changes no metadata and requires no notification,
+   refresh or second listing. [Static discovery in the lab](../../experiments/local-mcp/STATIC.md)
+   addresses the stale inventory observed with dynamic listing.
 5. **Revoke.** Invalidate access first, suppress queued results and close
    IPC and stdio. A stale tool list confers no rights. Every new helper,
    including an automatic restart, starts at initialization and requires
@@ -169,8 +172,8 @@ error. No download, deferred write or retry on connectivity change.
 
 ## Proposed tool contract
 
-Every vault call requires read permission. Advertise only granted tools and
-refuse ungranted calls even by name. Use strict schemas and structured
+Every vault call requires read permission. Listing a tool or marking it
+read-only conveys no permission. Use strict schemas and structured
 results. Issue session-local opaque `ref` values bound to note IDs and
 `version` tokens bound to the **full** observed Version including address.
 Resolve only within the granting generation. An old token must never pick

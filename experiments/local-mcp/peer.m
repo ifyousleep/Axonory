@@ -49,6 +49,17 @@ static NSArray *names(void) {
 
 // One connection, one operation at a time. Control input belongs to the app only.
 #if APP
+// The verified socket and this single-use process are the channel boundary.
+typedef struct {
+    int owner, vault, generation;
+    BOOL read;
+} Selection;
+
+static BOOL permits(Selection grant, Selection current) {
+    return grant.read && current.read && grant.owner == current.owner &&
+        grant.vault == current.vault && grant.generation == current.generation;
+}
+
 static void run(int fd) {
     sendByte(fd, 'V');
     if (receiveByte(fd) != 'V') exit(27);
@@ -56,20 +67,34 @@ static void run(int fd) {
     enum { fresh, pending, approved } state = fresh;
     double deadline = INFINITY;
     BOOL held = NO;
+    Selection current = {1, 1, 1, YES}, grant = {0};
+    double offset = 0;
     while (YES) {
         struct pollfd fds[] = {{0, POLLIN, 0}, {fd, POLLIN, 0}};
         if (poll(fds, 2, 100) < 0) return;
-        double now = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1e9;
+        double now = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1e9 + offset;
         if (now >= deadline) { puts("expired"); return; }
         if (fds[0].revents) {
             char action = receiveByte(0);
+            // Local test controls only. Change the synthetic selection or clock.
+            if (state == approved) {
+                switch (action) {
+                    case 'T': offset += 901; continue;
+                    case 'O': current.owner++; continue;
+                    case 'V': current.vault++; continue;
+                    case 'G': current.generation++; continue;
+                    case 'S': current.read = NO; continue;
+                }
+            }
             if (action == 'F' && held && state == approved) {
                 held = NO;
+                if (!permits(grant, current)) return;
                 deadline = now + 900;
                 sendByte(fd, 'R');
                 continue;
             }
             if (action != 'A' || state != pending) return;
+            grant = current;
             state = approved;
             deadline = now + 900;
             sendByte(fd, '+');
@@ -86,7 +111,8 @@ static void run(int fd) {
             printf("Compare %s for synthetic reads only\n", code);
             sendByte(fd, 'C');
             if (write(fd, code, 6) != 6) return;
-        } else if (op >= '0' && op < '0' + (int)names().count && state == approved) {
+        } else if (op >= '0' && op < '0' + (int)names().count &&
+                   state == approved && permits(grant, current)) {
             if (op == '1') {
                 held = YES; // deterministic revocation barrier
                 puts("held");
@@ -124,12 +150,13 @@ static BOOL only(NSDictionary *dict, NSArray *keys) {
         [[NSSet setWithArray:dict.allKeys] isSubsetOfSet:[NSSet setWithArray:keys]];
 }
 
-static void run(int fd, BOOL june) {
+static void run(int fd, BOOL june, BOOL stable) {
     sendByte(fd, 'V');
     if (receiveByte(fd) != 'V') exit(27);
     enum { start, negotiated, ready } phase = start;
     BOOL granted = NO;
     id inflight = nil;
+    BOOL cancelled = NO;
     NSMutableData *line = [NSMutableData data];
     while (YES) @autoreleasepool {
         struct pollfd fds[] = {{0, POLLIN, 0}, {fd, POLLIN, 0}};
@@ -138,19 +165,27 @@ static void run(int fd, BOOL june) {
             char event = receiveByte(fd);
             if (event == '+') {
                 granted = YES;
+                if (stable) continue;
                 emit(@{@"jsonrpc":@"2.0", @"method":@"notifications/tools/list_changed"});
                 fprintf(stderr, "list_changed sent\n");
                 continue;
             }
             if (!inflight) return;
-            if (event == 'C') {
+            if (cancelled) {
+                // Drain the single outstanding owner response. Never reuse it.
+                if (event != 'R' && event != '-') return;
+                cancelled = NO;
+            } else if (event == 'C') {
                 char code[7] = {};
                 if (recv(fd, code, 6, MSG_WAITALL) != 6 || strspn(code, "0123456789") != 6) return;
                 content(inflight, @(code), NO);
             } else if (event == 'R' && granted) {
                 content(inflight, @"synthetic", NO);
             } else if (event == '-') {
-                content(inflight, @"forbidden", YES);
+                if (stable) {
+                    reply(inflight, @{@"isError":@YES, @"structuredContent":@{@"code":@"forbidden"},
+                        @"content":@[@{@"type":@"text", @"text":@"forbidden"}]});
+                } else content(inflight, @"forbidden", YES);
             } else return;
             inflight = nil;
             continue;
@@ -176,6 +211,13 @@ static void run(int fd, BOOL june) {
         NSString *method = msg[@"method"];
         NSDictionary *params = msg[@"params"] ?: @{};
         if (!key) {
+            if (stable && inflight && [method isEqual:@"notifications/cancelled"] &&
+                only(params, @[@"requestId", @"reason", @"_meta"]) &&
+                [params[@"requestId"] isEqual:inflight] &&
+                CFGetTypeID((__bridge CFTypeRef)params[@"requestId"]) != CFBooleanGetTypeID()) {
+                if (!granted) return; // A cancelled pairing must not survive.
+                cancelled = YES;
+            }
             if (phase == negotiated && [method isEqual:@"notifications/initialized"] && only(params, @[@"_meta"])) {
                 phase = ready;
                 fprintf(stderr, "initialized\n");
@@ -196,9 +238,9 @@ static void run(int fd, BOOL june) {
                 fprintf(stderr, "offer %s\n", offered.UTF8String);
             NSString *version = june && [offered isEqual:@"2025-06-18"] ? offered : @"2025-11-25";
             phase = negotiated;
-            reply(key, @{@"protocolVersion":version, @"capabilities":@{@"tools":@{@"listChanged":@YES}},
+            reply(key, @{@"protocolVersion":version, @"capabilities":@{@"tools":@{@"listChanged":(stable ? @NO : @YES)}},
                          @"serverInfo":@{@"name":@"lab", @"version":@"1"}});
-            fprintf(stderr, "reply %s tools.listChanged=true\n", version.UTF8String);
+            fprintf(stderr, "reply %s tools.listChanged=%s\n", version.UTF8String, stable ? "false" : "true");
         } else if ([method isEqual:@"ping"]) {
             reply(key, @{});
         } else if (phase != ready) {
@@ -211,11 +253,17 @@ static void run(int fd, BOOL june) {
                 errorReply(key, -32602); continue;
             }
             NSMutableArray *tools = [NSMutableArray array];
-            for (NSString *name in (granted ? names() : @[@"pair_axonory"])) {
-                [tools addObject:@{@"name":name, @"inputSchema":@{@"type":@"object", @"properties":@{},
-                    @"additionalProperties":@NO}, @"annotations":@{@"readOnlyHint":@(granted)}}];
+            NSArray *inventory = stable ? [@[@"pair_axonory"] arrayByAddingObjectsFromArray:names()]
+                                        : (granted ? names() : @[@"pair_axonory"]);
+            for (NSString *name in inventory) {
+                BOOL read = ![name isEqual:@"pair_axonory"];
+                NSMutableDictionary *tool = [@{@"name":name, @"inputSchema":@{@"type":@"object",
+                    @"properties":@{}, @"additionalProperties":@NO}, @"annotations":@{@"readOnlyHint":@(read)}} mutableCopy];
+                if (stable) tool[@"description"] = read ? @"Synthetic read requiring local approval."
+                                                       : @"Request a local comparison code.";
+                [tools addObject:tool];
             }
-            fprintf(stderr, "list %s\n", granted ? "reads" : "pair");
+            fprintf(stderr, "list %s\n", stable ? "static" : (granted ? "reads" : "pair"));
             reply(key, @{@"tools":tools});
         } else if ([method isEqual:@"tools/call"]) {
             if (!only(params, @[@"name", @"arguments", @"_meta"]) ||
@@ -239,7 +287,8 @@ int main(int argc, char **argv) {
 #if APP
         if (argc != 3) return 1;
 #else
-        if (argc != 4 || (strcmp(argv[3], "baseline") && strcmp(argv[3], "dual"))) return 1;
+        if (argc != 4 || (strcmp(argv[3], "baseline") && strcmp(argv[3], "dual") &&
+                          strcmp(argv[3], "static"))) return 1;
 #endif
         setbuf(stdout, NULL);
         signal(SIGPIPE, SIG_IGN);
@@ -264,7 +313,7 @@ int main(int argc, char **argv) {
 #if APP
         run(fd);
 #else
-        run(fd, !strcmp(argv[3], "dual"));
+        run(fd, strcmp(argv[3], "baseline") != 0, !strcmp(argv[3], "static"));
 #endif
     }
 }
