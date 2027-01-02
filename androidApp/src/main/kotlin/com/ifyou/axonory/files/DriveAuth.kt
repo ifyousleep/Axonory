@@ -238,12 +238,17 @@ internal class DriveAuth(
         return true
     }
 
-    /** Call under [gate]. If the file cannot be written, the request still works, but only in this process. */
+    /**
+     * Call under [gate]. The request before this one must not answer in a later process. If the file cannot say so, it is
+     * given up together with the remembered account, and [request] works only in this process.
+     */
     private fun expectConsent(request: String?) {
         consent = request
         consentKnown = true
         val saved = sessions.load()
-        if (saved.request != request) sessions.save(DriveSaved(saved.account.takeUnless { forgotten }, request))
+        val next = DriveSaved(saved.account.takeUnless { forgotten }, request)
+        // A file that cannot be read looks empty and may still hold a request, so an empty one is always cleared.
+        if ((next != saved || next == DriveSaved()) && !sessions.save(next)) sessions.clear()
     }
 
     /** Takes effect at once, also while a request is running. Runs to the end even when the screen closes. */

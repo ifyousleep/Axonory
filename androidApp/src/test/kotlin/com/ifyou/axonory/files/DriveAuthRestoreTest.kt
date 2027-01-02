@@ -383,25 +383,81 @@ class DriveAuthRestoreTest {
         assertTrue(drive.state.value.signedIn)
     }
 
+    /** Nothing can change the file meanwhile. A file that is not [readable] looks as if it were empty. */
+    private inline fun whileFrozen(readable: Boolean = true, block: () -> Unit) {
+        file.setReadOnly()
+        file.setReadable(readable)
+        folder.root.setReadOnly()
+        try {
+            assumeFalse("root ignores the permissions", file.canWrite())
+            block()
+        } finally {
+            folder.root.setWritable(true)
+            file.setReadable(true)
+            file.setWritable(true)
+        }
+    }
+
+    /** What ends the first request is not written to its file. The request must not come back with the next process. */
+    @Test fun anEndedConsentStaysEndedWhenItsFileCannotBeChanged() = runTest {
+        google.marker = folder.newFolder("marker").resolve("drive-signed-out")
+        val endings = mapOf<String, suspend (DriveAuth, String) -> Unit>(
+            "a newer screen" to { drive, _ -> consentIn(drive) },
+            "a sign-in without a screen" to { drive, _ ->
+                google.authorize = { google.granted("token-b") }
+                assertEquals(DriveSignInStep.Done, drive.signIn())
+            },
+            "its own answer" to { drive, request -> assertEquals(DriveSignInStep.Done, drive.finishConsent(request, Intent())) },
+            "a closed screen" to { drive, request -> drive.finishConsent(request, null) },
+            "an offline attempt" to { drive, _ ->
+                google.authorize = google::offline
+                drive.signIn()
+            },
+        )
+        val cases = endings.flatMap { (name, end) ->
+            listOf("" to true, "a" to true, "" to false, "a" to false).map { (account, readable) ->
+                Triple(
+                    "$name, '$account', $readable",
+                    end,
+                    account to readable,
+                )
+            }
+        }
+        val revived = cases.filter { (name, end, case) ->
+            val (account, readable) = case
+            google.marker.delete()
+            file.writeText("$account\n")
+            val drive = process()
+            val request = consentIn(drive)
+            assertEquals(name, "$account\n$request", file.readText())
+            whileFrozen(readable) { end(drive, request) }
+            assertEquals("$name: the old request is still in the file", "$account\n$request", file.readText())
+
+            var read = false
+            google.consentResult = {
+                read = true
+                google.result("token-a")
+            }
+            val next = process()
+            next.finishConsent(request, Intent())
+            read || next.state.value.signedIn
+        }
+        assertEquals(emptyList<String>(), revived.map { it.first })
+    }
+
     /** The file with the account cannot be changed, as on a failing disk, while another folder still works. */
     @Test fun aSignOutThatCannotTouchTheFileSurvivesARestart() = runTest {
         google.marker = folder.newFolder("marker").resolve("drive-signed-out")
         signedInBefore()
         val drive = process()
         drive.restore()
-        file.setReadOnly()
-        folder.root.setReadOnly()
-        try {
-            assumeFalse("root ignores the permissions", file.canWrite())
+        whileFrozen {
             drive.signOut()
             assertEquals("the account is still in the file", "a\n", file.readText())
             assertEquals(DriveAuthState(available = true), drive.state.value)
             google.requests.clear()
             process().restore()
             assertTrue(google.requests.isEmpty())
-        } finally {
-            folder.root.setWritable(true)
-            file.setWritable(true)
         }
         process().restore()
         assertTrue(google.requests.isEmpty())

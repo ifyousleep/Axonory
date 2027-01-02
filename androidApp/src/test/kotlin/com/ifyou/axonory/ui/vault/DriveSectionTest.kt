@@ -34,6 +34,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -117,11 +118,12 @@ class DriveSectionTest {
      * Opens the consent screen of Google, ends the process, runs [meanwhile] in a second one and delivers the answer
      * to the window of a third one.
      */
-    private fun consentAfterRestart(meanwhile: suspend (DriveAuth) -> Unit): DriveAuth {
+    private fun consentAfterRestart(before: () -> Unit = {}, meanwhile: suspend (DriveAuth) -> Unit = {}): DriveAuth {
         google.authorize = google::needsConsent
         google.consentResult = { google.result("token-b") }
         val registry = Registry()
         var drive = google.process(Dispatchers.IO)
+        runBlocking { drive.restore() }
         val window = StateRestorationTester(rule)
         window.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides registry) { Section(drive) }
@@ -129,6 +131,7 @@ class DriveSectionTest {
         rule.onNodeWithText("Sign in to Drive").performScrollTo().performClick()
         rule.waitUntil(5_000) { registry.codes.size == 1 }
 
+        before()
         runBlocking { meanwhile(google.process(Dispatchers.IO)) }
         drive = google.process(Dispatchers.IO)
         window.emulateSavedInstanceStateRestore()
@@ -137,18 +140,41 @@ class DriveSectionTest {
     }
 
     @Test fun aConsentReachesTheRecreatedWindow() {
-        val drive = consentAfterRestart { }
+        val drive = consentAfterRestart()
         rule.waitUntil(5_000) { drive.state.value.signedIn }
         assertEquals("b\n", file.readText())
     }
 
     @Test fun aConsentFromBeforeASignOutDoesNotSignIn() {
-        val drive = consentAfterRestart { it.signOut() }
+        val drive = consentAfterRestart(meanwhile = { it.signOut() })
         // The answer is handled in order with this later call, so nothing is left running afterwards.
         rule.waitForIdle()
         runBlocking { drive.restore() }
         assertFalse(drive.state.value.signedIn)
         assertFalse(file.exists())
+    }
+
+    /** Nothing at all can be written, so only the window knows that the request has ended. */
+    @Test fun aWindowDropsItsConsentWhenTheSignOutCannotBeRecorded() {
+        google.marker = folder.newFile("not-a-folder").resolve("drive-signed-out")
+        try {
+            val drive = consentAfterRestart(before = {
+                file.setReadOnly()
+                folder.root.setReadOnly()
+                assumeFalse("root ignores the permissions", file.canWrite())
+                rule.onNodeWithText("Sign out of Drive").performScrollTo().performClick()
+                rule.waitUntil(5_000) {
+                    rule.onAllNodesWithText("Sign-out is not confirmed", substring = true).fetchSemanticsNodes().isNotEmpty()
+                }
+            })
+            rule.waitForIdle()
+            google.authorize = google::offline
+            runBlocking { drive.restore() }
+            assertFalse(drive.state.value.signedIn)
+        } finally {
+            folder.root.setWritable(true)
+            file.setWritable(true)
+        }
     }
 
     private object NoOwner : Stage1OwnerPort {

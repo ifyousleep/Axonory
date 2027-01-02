@@ -58,6 +58,7 @@ internal fun DriveSection(drive: DriveAuth, stage1: Stage1DriveCoordinator, stag
                     drive.restore()
                     return@launch
                 }
+                consent(null)
                 val step = drive.signIn()
                 if (step is DriveSignInStep.Consent) consent(step)
             }
@@ -70,6 +71,7 @@ internal fun DriveSection(drive: DriveAuth, stage1: Stage1DriveCoordinator, stag
         }
         BlockRow(1, 7, onClick = {
             if (!enabled || !state.canSignOut) return@BlockRow
+            consent(null)
             scope.launch { drive.signOut() }
         }, enabled = enabled && state.canSignOut) {
             RowText(stringResource(R.string.drive_sign_out), stringResource(R.string.drive_sign_out_desc))
@@ -125,6 +127,7 @@ internal fun DriveSection(drive: DriveAuth, stage1: Stage1DriveCoordinator, stag
                 confirm = stringResource(R.string.drive_revoke),
                 agree = {
                     confirmRevoke = false
+                    consent(null)
                     scope.launch { drive.revokeAccess() }
                 },
                 dismiss = stringResource(R.string.drive_revoke_cancel),
@@ -138,10 +141,11 @@ internal fun DriveSection(drive: DriveAuth, stage1: Stage1DriveCoordinator, stag
 
 /**
  * Opens the consent screen of Google under a key of its own request. Its answer, even one that arrives after the process
- * was recreated, is then never taken for the answer to another request.
+ * was recreated, is then never taken for the answer to another request. Null drops the open one: the saved state of the
+ * window is another place than the file of the session, so this holds even when the disk refuses every write.
  */
 @Composable
-private fun rememberDriveConsent(drive: DriveAuth): (DriveSignInStep.Consent) -> Unit {
+private fun rememberDriveConsent(drive: DriveAuth): (DriveSignInStep.Consent?) -> Unit {
     val scope = rememberCoroutineScope()
     val registry = LocalActivityResultRegistryOwner.current?.activityResultRegistry
     var open by rememberSaveable { mutableStateOf<String?>(null) }
@@ -163,7 +167,7 @@ private fun rememberDriveConsent(drive: DriveAuth): (DriveSignInStep.Consent) ->
     }
     return { step ->
         start = step
-        open = step.request
+        open = step?.request
     }
 }
 
