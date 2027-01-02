@@ -8,6 +8,13 @@ anchor for distribution.
 per mode per run. These bounded samples cannot establish the cause or rule
 out a later refresh during a model turn.
 
+In 4b16e56e the helper logged the optional `server/discover` probe and
+fell through to the pre-initialization guard (`-32600`, Invalid Request).
+Both clients proceeded to initialize. The rerun below explicitly returns
+`-32601` (Method not found) with the request ID in both modes. The driver
+counts probes separately and checks the order of the required handshake
+and first listing even when a client omits the probe.
+
 | Codex observation | Baseline | Dual |
 | --- | --- | --- |
 | server/discover, then initialize offer | yes, 2025-06-18 | yes, 2025-06-18 |
@@ -15,15 +22,16 @@ out a later refresh during a model turn.
 | notifications/initialized then tools/list | pair_axonory only | pair_axonory only |
 | notifications/tools/list_changed sent on approval | 1 | 1 |
 | tools/list before / after notification through EOF | 1 / 0 | 1 / 0 |
-| Automatic, 31 samples | pair_axonory, 30.015 s | pair_axonory, 30.014 s |
-| After reload, 31 samples | pair_axonory, 30.012 s | pair_axonory, 30.008 s |
+| Automatic, 31 samples | pair_axonory, 30.007 s | pair_axonory, 30.013 s |
+| After reload, 31 samples | pair_axonory, 30.008 s | pair_axonory, 30.012 s |
 
-Times above are from the first A/B run. A second run including Claude
-on the same binaries reproduced both misses. All 31 samples per window
-contained only pair_axonory (baseline 30.016 and 30.006 s, dual 30.014
-and 30.015 s). Both runs used disposable copies of the #83 lab, checked
-against merged base 2031f392. The trace proves emission,
-without proving client receipt or processing. A direct JSON-RPC control
+The table shows the run without `--expect-blocked`. The run with the flag
+also reported discovery blocked in each mode (baseline 30.003 and 30.014 s,
+dual 30.011 and 30.012 s). Each run used one helper build for both modes
+and included the Claude startup probe. All samples contained only pair_axonory.
+Both earlier runs with the generic error also saw zero repeat requests.
+The trace proves emission without proving client receipt or processing.
+A direct JSON-RPC control
 on each revision requested tools/list after notification and got exactly
 search_notes, read_note, list_projects, list_tasks and list_inbox.
 
@@ -58,7 +66,9 @@ One build of the same helper accepts two lab modes. The baseline offers
 only November, as in #83. Dual also supports June for this bounded tools
 subset. It returns June exactly when requested and otherwise November,
 including for an unknown offer. Direct tests cover both supported offers
-and disconnect on an unsupported counteroffer. No arbitrary version echo.
+and disconnect on an unsupported counteroffer. They also verify the probe
+error and `-32602` (Invalid params) for an extra tools/list field, a numeric
+cursor and an array in `_meta`, followed by a valid list on the same channel.
 
 Same local Codex CLI 0.180.0-alpha.5.1, fresh home and ephemeral thread
 per trial, stdio, synthetic app, pinned peers, consent and revocation.
@@ -94,7 +104,13 @@ codex --version
 python3 -u lab.py --expect-blocked
 # To include the separate status probe on the same binaries after both misses
 python3 -u lab.py --expect-blocked --claude /absolute/path/to/claude
+python3 -u lab.py --claude /absolute/path/to/claude
 ```
+
+Both modes report discovery independently. Without `--expect-blocked`,
+either observed outcome is allowed. With it, rediscovery fails the run.
+Claude status runs only with a supplied binary and two Codex misses.
+A skip prints its reason. A completed status probe covers startup only.
 
 For the stock UI check, run the following in a terminal and stop at
 onboarding without signing in. The separate lab.py --inspect path renders

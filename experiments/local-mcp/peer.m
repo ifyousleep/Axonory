@@ -183,7 +183,11 @@ static void run(int fd, BOOL june) {
             continue;
         }
         if ([key isEqual:inflight]) { errorReply(key, -32600); return; }
-        if ([method isEqual:@"server/discover"]) fprintf(stderr, "server/discover\n");
+        if ([method isEqual:@"server/discover"]) {
+            errorReply(key, -32601);
+            fprintf(stderr, "server/discover -32601\n");
+            continue;
+        }
         if ([method isEqual:@"initialize"] && phase == start &&
             only(params, @[@"protocolVersion", @"clientInfo", @"capabilities", @"_meta"]) &&
             [params[@"protocolVersion"] isKindOfClass:NSString.class]) {
@@ -201,7 +205,11 @@ static void run(int fd, BOOL june) {
             errorReply(key, -32600);
         } else if ([method isEqual:@"tools/list"]) {
             fprintf(stderr, "tools/list request\n");
-            if (!only(params, @[@"_meta", @"cursor"])) { errorReply(key, -32601); continue; }
+            if (!only(params, @[@"_meta", @"cursor"]) ||
+                (params[@"cursor"] && ![params[@"cursor"] isKindOfClass:NSString.class]) ||
+                (params[@"_meta"] && ![params[@"_meta"] isKindOfClass:NSDictionary.class])) {
+                errorReply(key, -32602); continue;
+            }
             NSMutableArray *tools = [NSMutableArray array];
             for (NSString *name in (granted ? names() : @[@"pair_axonory"])) {
                 [tools addObject:@{@"name":name, @"inputSchema":@{@"type":@"object", @"properties":@{},

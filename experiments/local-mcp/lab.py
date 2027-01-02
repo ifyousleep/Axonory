@@ -4,10 +4,13 @@ import os
 import re
 import select
 import shutil
+import signal
 import socket
 import subprocess as sp
+import sys
 import tempfile
 import time
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 PAIR = ['pair_axonory']
@@ -16,15 +19,64 @@ JUNE = '2025-06-18'
 VERSION = '2025-11-25'
 PROFILE = '(version 1)(allow default)(deny network* (remote ip "*:*"))(deny network-bind (local ip "*:*"))'
 OFFLINE = ['sandbox-exec', '-p', PROFILE]
+processes = ExitStack()
 
 
 def line(p, timeout=10):
-    assert select.select([p.stdout], [], [], timeout)[0], ('timeout', p.poll())
-    return p.stdout.readline().decode().strip()
+    deadline = time.monotonic() + timeout
+    while b'\n' not in p.pending:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or not select.select([p.stdout], [], [], remaining)[0]:
+            raise TimeoutError(f'No complete line from lab process {p.pid}')
+        chunk = os.read(p.stdout.fileno(), 8192)
+        if not chunk:
+            raise EOFError(f'Lab process {p.pid} closed stdout')
+        p.pending += chunk
+    data, p.pending = p.pending.split(b'\n', 1)
+    return data.decode().strip()
+
+
+@contextmanager
+def managed(*args, **kwargs):
+    p = sp.Popen([*OFFLINE, *args], stdin=sp.PIPE, stdout=sp.PIPE, bufsize=0,
+                 start_new_session=True, **kwargs)
+    p.pending = b''
+    try:
+        yield p
+    finally:
+        original = sys.exc_info()[1]
+        try:
+            if p.returncode is None:
+                # The unreaped session leader reserves this group ID until wait.
+                try:
+                    os.killpg(p.pid, signal.SIGTERM)
+                    time.sleep(.2)
+                    os.killpg(p.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                except PermissionError:
+                    # macOS can return EPERM for an already exited group.
+                    if p.poll() is None:
+                        raise
+                p.wait(3)
+            p.stdin.close()
+            p.stdout.close()
+        except Exception as error:
+            if original is None:
+                raise
+            print(f'Cleanup of {p.pid} failed: {error}', file=sys.stderr)
 
 
 def launch(*args, **kwargs):
-    return sp.Popen([*OFFLINE, *args], stdin=sp.PIPE, stdout=sp.PIPE, bufsize=0, **kwargs)
+    return processes.enter_context(managed(*args, **kwargs))
+
+
+@contextmanager
+def conversation(p, timeout):
+    yield
+    # On error leave shutdown to managed(), preserving the original exception.
+    p.stdin.close()
+    p.wait(timeout)
 
 
 def pin(binary):
@@ -69,6 +121,7 @@ def identity(d):
     Path(path).unlink()
     with socket.socket(socket.AF_UNIX) as other:
         other.bind(path)
+        other.settimeout(3)
         other.listen()
         peer = helper(d, path)
         with other.accept()[0]:
@@ -104,6 +157,8 @@ def protocol(d, build, end, mode='baseline', offer=JUNE):
     p.stdin.write(b'[]\n')
     assert json.loads(line(p))['id'] is None
     assert 'error' in request('tools/call', name='read_note')
+    probe = request('server/discover')
+    assert probe['id'] == 1 and probe['error']['code'] == -32601
     offered = '1900-01-01' if end == 'version' else offer
     init = request('initialize', protocolVersion=offered,
                    clientInfo=dict(name='control', version='1'), capabilities={})
@@ -115,6 +170,8 @@ def protocol(d, build, end, mode='baseline', offer=JUNE):
         p.stdin.close()
     else:
         send(p, 'notifications/initialized', {}, None)
+        for params in [dict(extra=True), dict(cursor=1), dict(_meta=[])]:
+            assert request('tools/list', **params)['error']['code'] == -32602
         assert inventory() == PAIR
         for name in READS + ['create_note']:
             assert call(name) == dict(content=[dict(type='text', text='forbidden')], isError=True)
@@ -145,7 +202,7 @@ def protocol(d, build, end, mode='baseline', offer=JUNE):
             else:
                 app.stdin.write(b'R')
     assert p.wait(4) == app.wait(4) == 0
-    assert not p.stdout.read()
+    assert not p.pending and not p.stdout.read()
     print('protocol', build, end, 'ok')
 
 
@@ -185,9 +242,14 @@ def poll_inventory(status, phase, timeout=30):
 
 
 def check_handshake(trace, offer, reply):
-    assert trace.count('initialized\n') == 1
-    assert (f'server/discover\noffer {offer}\nreply {reply} tools.listChanged=true\n'
-            'initialized\ntools/list request\nlist pair') in trace
+    events = trace.splitlines()
+    print('optional server/discover probes:', events.count('server/discover -32601'))
+    required = [f'offer {offer}', f'reply {reply} tools.listChanged=true',
+                'initialized', 'tools/list request', 'list pair']
+    assert events.count('initialized') == 1
+    assert all(event in events for event in required), 'Incomplete MCP handshake'
+    positions = [events.index(event) for event in required]
+    assert positions == sorted(positions), 'Out-of-order MCP handshake'
 
 
 def client(d, action, mode, inspect=False):
@@ -209,7 +271,7 @@ args = ["-c", 'exec "$@" 2>>{home}/trace', "lab", "{d}/helper1", "{path}", "{pin
                 if 'error' in msg:
                     raise RuntimeError(msg['error']['code'])
                 return msg['result']
-    try:
+    with conversation(p, 8):
         rpc('initialize', clientInfo=dict(name='lab', version='1'), capabilities=dict(experimentalApi=True))
         send(p, 'initialized', {}, None)
         tid = rpc('thread/start', ephemeral=True, cwd=str(home), approvalPolicy='never', sandbox='read-only')['thread']['id']
@@ -256,12 +318,8 @@ args = ["-c", 'exec "$@" 2>>{home}/trace', "lab", "{d}/helper1", "{path}", "{pin
             assert call('list_inbox')['isError']
         except RuntimeError as err:
             print('closed channel', err)
-    finally:
-        app.stdin.close()
-        p.stdin.close()
-        p.wait(8)
-        trace = (home / 'trace').read_text()
-        print(trace)
+    trace = (home / 'trace').read_text()
+    print(trace)
     expected = VERSION if mode == 'baseline' else JUNE
     assert trace.count('helper 1\n') == 1 and 'EOF' in trace
     check_handshake(trace, JUNE, expected)
@@ -303,7 +361,7 @@ def claude_status(d, binary):
                     assert result['subtype'] == 'success', kind
                     return result['response']
 
-    try:
+    with conversation(p, 5):
         control('initialize', 0)
         for i in range(1, 21):
             status = control('mcp_status', i)
@@ -317,17 +375,7 @@ def claude_status(d, binary):
             time.sleep(.5)
         else:
             raise TimeoutError('No connected lab server')
-    finally:
-        p.stdin.close()
-        try:
-            p.wait(5)
-        except sp.TimeoutExpired:
-            p.terminate()
-            p.wait(5)
-        app.stdin.close()
-        if app.poll() is None:
-            app.terminate()
-        app.wait(3)
+    app.wait(3)
     events = trace.read_text()
     print(events)
     assert events.count('helper 1\n') == 1
@@ -350,7 +398,7 @@ if __name__ == '__main__':
     missing = [name for name in ('codex', 'sandbox-exec') if not shutil.which(name)]
     if missing:
         parser.error('Missing from PATH: ' + ', '.join(missing))
-    with tempfile.TemporaryDirectory(dir='/private/tmp') as root:
+    with tempfile.TemporaryDirectory(dir='/private/tmp') as root, processes:
         sp.run(['bash', 'build.sh', root], check=True)
         if args.inspect:
             client(Path(root), 'deny', 'dual', inspect=True)
@@ -360,9 +408,16 @@ if __name__ == '__main__':
             for mode in ('baseline', 'dual'):
                 for action in ['expire', 'deny', 'approve', 'deny']:
                     result = client(Path(root), action, mode)
-                    if result:
-                        discovered.append(mode)
-            if args.claude and not discovered:
+                    if action == 'approve':
+                        print(f"{mode}: discovery {'observed' if result else 'blocked'}")
+                        if result:
+                            discovered.append(mode)
+            if not args.claude:
+                print('Claude probe skipped: no --claude binary supplied')
+            elif discovered:
+                print('Claude probe skipped: Codex rediscovered tools in', discovered)
+            else:
                 claude_status(Path(root), args.claude.resolve(strict=True))
+                print('Claude: initial inventory verified, post-approval discovery untested')
             if args.expect_blocked and discovered:
                 raise SystemExit(f'Reassess discovery for {discovered}')
