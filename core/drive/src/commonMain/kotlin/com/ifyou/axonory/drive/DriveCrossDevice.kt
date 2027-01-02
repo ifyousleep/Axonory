@@ -36,8 +36,8 @@ fun decodeStage1TestNote(bytes: ByteArray): Stage1TestNote? {
  * Cross-device Stage 1 helpers. Only synthetic `ax1p.` objects are written, listed or deleted.
  * Leave does not delete. Read picks the newest object from the other platform and checks the checksum.
  */
-class DriveCrossDeviceNotes(binding: SyncBinding, http: DriveHttp, authorization: DriveAuthorization, waitMillis: (Long) -> Unit = {}) {
-    private val session = DriveSession(binding, http, authorization, waitMillis)
+class DriveCrossDeviceNotes(binding: SyncBinding, http: DriveHttp, authorization: DriveAuthorization, wait: DriveWait = blockingWait) {
+    private val session = DriveSession(binding, http, authorization, wait)
     private val prefix = "ax1p.${binding.vault}.${binding.incarnation}."
 
     fun leave(platform: String, timestamp: Long): DriveRoundTripResult = try {
@@ -55,8 +55,10 @@ class DriveCrossDeviceNotes(binding: SyncBinding, http: DriveHttp, authorization
         session.verifyGrant()
         val newest = listed()
             .mapNotNull { entry ->
-                val bytes = session.send(DriveRequest("$DRIVE_API/files/${entry.id}", mapOf("alt" to "media")), MAX_OBJECT)
-                decodeStage1TestNote(bytes)?.takeIf { it.platform != localPlatform }?.let { it to entry }
+                // The other device may delete an object after it was listed.
+                val request = DriveRequest("$DRIVE_API/files/${entry.id}", mapOf("alt" to "media"))
+                val bytes = session.sendUnlessMissing(request, MAX_OBJECT)
+                bytes?.let(::decodeStage1TestNote)?.takeIf { it.platform != localPlatform }?.let { it to entry }
             }
             .maxByOrNull { it.first.timestamp }
             ?: return DriveRoundTripResult(DriveRoundTripStatus.FAILED, "none")
@@ -67,11 +69,11 @@ class DriveCrossDeviceNotes(binding: SyncBinding, http: DriveHttp, authorization
 
     fun deleteAll(): DriveRoundTripResult = try {
         session.verifyGrant()
-        val entries = listed()
-        for (entry in entries) {
-            session.send(DriveRequest("$DRIVE_API/files/${entry.id}", emptyMap(), method = "DELETE"))
+        // A missing object is gone as wanted, but it is not counted: the other device may have deleted it.
+        val deleted = listed().count { entry ->
+            session.sendUnlessMissing(DriveRequest("$DRIVE_API/files/${entry.id}", emptyMap(), method = "DELETE")) != null
         }
-        DriveRoundTripResult(DriveRoundTripStatus.OK, entries.size.toString())
+        DriveRoundTripResult(DriveRoundTripStatus.OK, deleted.toString())
     } catch (error: TransportException) {
         failure(error)
     }

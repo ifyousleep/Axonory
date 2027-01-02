@@ -4,6 +4,8 @@ import com.ifyou.axonory.sync.SyncBinding
 import com.ifyou.axonory.sync.SyncCancellation
 import com.ifyou.axonory.sync.SyncFailure
 import com.ifyou.axonory.sync.TransportException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -15,7 +17,10 @@ const val APP_DATA_SCOPE = "https://www.googleapis.com/auth/drive.appdata"
 class DriveGrant(val project: String, val account: String, val scope: String, val token: String)
 
 fun interface DriveAuthorization {
-    /** Return a verified grant for this app or null on revocation. Never log the token. */
+    /**
+     * Return a verified grant for this app or null on revocation. Throw [TransportException] when the
+     * grant could not be checked, for example offline. Never log the token.
+     */
     fun grant(refresh: Boolean): DriveGrant?
 }
 
@@ -72,7 +77,7 @@ internal class DriveSession(
     private val binding: SyncBinding,
     private val http: DriveHttp,
     private val authorization: DriveAuthorization,
-    private val waitMillis: (Long) -> Unit,
+    private val wait: DriveWait,
 ) {
     fun verifyGrant(cancellation: SyncCancellation = SyncCancellation { false }) {
         checkCancelled(cancellation)
@@ -95,7 +100,13 @@ internal class DriveSession(
         maxBytes: Int = 256 * 1024,
         create: Boolean = false,
         cancellation: SyncCancellation = SyncCancellation { false },
-    ): ByteArray {
+    ): ByteArray = exchange(request, maxBytes, create, cancellation) ?: fail(SyncFailure.RESET)
+
+    /** Null only when Drive answers 404 for the object. Every other failure is thrown, including HTTP 400 and 410. */
+    fun sendUnlessMissing(request: DriveRequest, maxBytes: Int = 256 * 1024): ByteArray? =
+        exchange(request, maxBytes, create = false, SyncCancellation { false })
+
+    private fun exchange(request: DriveRequest, maxBytes: Int, create: Boolean, cancellation: SyncCancellation): ByteArray? {
         var refreshed = false
         var attempt = 0
         checkCancelled(cancellation)
@@ -114,44 +125,68 @@ internal class DriveSession(
                     refreshed = true
                 }
 
+                status == 404 -> return null
+
                 create && status == 409 -> fail(SyncFailure.UNKNOWN_PUBLICATION)
 
                 else -> {
-                    val failure = classify(response)
+                    val failure = classifyDriveFailure(response)
                     if (failure != SyncFailure.TRANSIENT) fail(failure)
                     if (create && status != 429 && status != 403) fail(SyncFailure.UNKNOWN_PUBLICATION)
-                    val delay = maxOf(response?.retryAfterMillis ?: 0L, (500L shl attempt) + Random.nextLong(500))
-                    if (attempt++ >= 2 || delay > 30_000) fail(failure)
-                    checkCancelled(cancellation)
-                    waitMillis(delay)
-                    checkCancelled(cancellation)
+                    pauseBeforeRetry(attempt++, failure, response, cancellation)
                     token = bearer(false)
                 }
             }
         }
     }
 
-    private fun classify(response: DriveResponse?): SyncFailure = when (response?.status) {
-        507 -> SyncFailure.QUOTA
-        null, 408, 429, in 500..599 -> SyncFailure.TRANSIENT
-        401 -> SyncFailure.AUTHORIZATION
-        403 -> forbidden(response.body)
-        400, 404, 410 -> SyncFailure.RESET
-        else -> SyncFailure.INVALID_DATA
+    /** Fails instead when the attempts are used up or Google asks for a longer pause than is reasonable. */
+    private fun pauseBeforeRetry(attempt: Int, failure: SyncFailure, response: DriveResponse?, cancellation: SyncCancellation) {
+        val delay = maxOf(response?.retryAfterMillis ?: 0L, (500L shl attempt) + Random.nextLong(500))
+        if (attempt >= 2 || delay > 30_000) fail(failure)
+        checkCancelled(cancellation)
+        wait.pause(delay, cancellation)
+        checkCancelled(cancellation)
     }
+}
 
-    private fun forbidden(bytes: ByteArray): SyncFailure {
-        val error = try {
-            bytes.json()["error"] as? JsonObject
-        } catch (_: TransportException) {
-            null
-        }
-        val errors = error?.get("errors") as? JsonArray
-        val reasons = errors.orEmpty().map { ((it as? JsonObject)?.get("reason") as? JsonPrimitive)?.content }
-        return when {
-            "storageQuotaExceeded" in reasons || "dailyLimitExceeded" in reasons -> SyncFailure.QUOTA
-            "rateLimitExceeded" in reasons || "userRateLimitExceeded" in reasons -> SyncFailure.TRANSIENT
-            else -> SyncFailure.ACCESS
+internal fun classifyDriveFailure(response: DriveResponse?): SyncFailure = when (response?.status) {
+    507 -> SyncFailure.QUOTA
+    null, 408, 429, in 500..599 -> SyncFailure.TRANSIENT
+    401 -> SyncFailure.AUTHORIZATION
+    403 -> forbidden(response.body)
+    400, 404, 410 -> SyncFailure.RESET
+    else -> SyncFailure.INVALID_DATA
+}
+
+private fun forbidden(bytes: ByteArray): SyncFailure {
+    val error = try {
+        bytes.json()["error"] as? JsonObject
+    } catch (_: TransportException) {
+        null
+    }
+    val errors = error?.get("errors") as? JsonArray
+    val reasons = errors.orEmpty().map { ((it as? JsonObject)?.get("reason") as? JsonPrimitive)?.content }
+    return when {
+        "storageQuotaExceeded" in reasons || "dailyLimitExceeded" in reasons -> SyncFailure.QUOTA
+        "rateLimitExceeded" in reasons || "userRateLimitExceeded" in reasons -> SyncFailure.TRANSIENT
+        else -> SyncFailure.ACCESS
+    }
+}
+
+/** Waits out a retry delay. [pause] returns early once cancelled; the caller checks the cancellation itself. */
+fun interface DriveWait {
+    fun pause(millis: Long, cancellation: SyncCancellation)
+}
+
+/** Blocks the calling IO worker, like the requests themselves, and notices a cancellation within one poll. */
+internal val blockingWait = DriveWait { millis, cancellation ->
+    runBlocking {
+        var left = millis
+        while (left > 0 && !cancellation.isCancelled()) {
+            val step = minOf(left, DRIVE_HTTP_CANCEL_POLL_MILLIS)
+            delay(step)
+            left -= step
         }
     }
 }

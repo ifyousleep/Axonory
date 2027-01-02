@@ -31,7 +31,7 @@ class DriveResumableScanTest {
         scope: SyncBinding = binding,
         http: DriveHttp = server,
         auth: DriveAuthorization = DriveAuthorization { DriveGrant(scope.provider, scope.account, APP_DATA_SCOPE, scope.account) },
-    ): ResumableSyncTransport = DriveTransport(scope, http, auth, staging) { waits += it }
+    ): ResumableSyncTransport = DriveTransport(scope, http, auth, staging) { millis, _ -> waits += millis }
 
     private fun failure(expected: SyncFailure, block: () -> Unit) {
         assertEquals(expected, assertFailsWith<TransportException>(block = block).failure)

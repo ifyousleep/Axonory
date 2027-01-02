@@ -16,8 +16,8 @@ class DriveRoundTripResult(val status: DriveRoundTripStatus, val detail: String 
  * Names use the `ax1p.` prefix. This does not open or write a vault.
  * The uploaded object is deleted afterwards, including after a failed read-back.
  */
-class DriveNoteRoundTrip(binding: SyncBinding, http: DriveHttp, authorization: DriveAuthorization, waitMillis: (Long) -> Unit = {}) {
-    private val session = DriveSession(binding, http, authorization, waitMillis)
+class DriveNoteRoundTrip(binding: SyncBinding, http: DriveHttp, authorization: DriveAuthorization, wait: DriveWait = blockingWait) {
+    private val session = DriveSession(binding, http, authorization, wait)
     private val prefix = "ax1p.${binding.vault}.${binding.incarnation}."
 
     fun run(note: ByteArray): DriveRoundTripResult {

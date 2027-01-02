@@ -29,7 +29,7 @@ class DriveReviewRegressionTest {
         http = http,
         authorization = DriveAuthorization { DriveGrant(binding.provider, binding.account, APP_DATA_SCOPE, binding.account) },
         staging = staging,
-        waitMillis = { waits += it },
+        wait = { millis, _ -> waits += millis },
     )
 
     private fun failure(expected: SyncFailure, block: () -> Unit) {

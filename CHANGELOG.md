@@ -3,6 +3,7 @@
 ## Unreleased
 
 - App settings on Android and macOS have an experimental Drive section for test accounts: sign in with `drive.appdata` only, sign out, and upload then read back one unencrypted test note. This is not vault sync.
+- The Drive section no longer treats a lost network as a lost sign-in. macOS keeps the session when it starts offline and shows Drive results in Russian. After access is revoked elsewhere, Android offers to sign in again. Closing the Google window is not reported as an error, and retries wait as long as Google asks.
 - Android and macOS now open HTTP and HTTPS Markdown links in the system browser when you tap or click their labels in notes and task descriptions. In Live Preview, links stay editable when the cursor is inside them.
 
 - The retained search-index heap on the JVM dropped from 273 MB to 36 MB for 10,000 synthetic notes of 300 words. Permanent removal normally rewrites just the affected part of the derived SBS3 index; unsuccessful writes remain due for retry. This is not a guarantee of immediate erasure of every copy of a note. The index is rebuilt on first use after the update.

@@ -26,16 +26,16 @@ class DriveTransport(
     http: DriveHttp,
     authorization: DriveAuthorization,
     private val staging: DriveScanStaging,
-    waitMillis: (Long) -> Unit,
+    wait: DriveWait,
 ) : ResumableSyncTransport {
     constructor(
         binding: SyncBinding,
         http: DriveHttp,
         authorization: DriveAuthorization,
-        waitMillis: (Long) -> Unit,
-    ) : this(binding, http, authorization, InMemoryDriveScanStaging(), waitMillis)
+        wait: DriveWait,
+    ) : this(binding, http, authorization, InMemoryDriveScanStaging(), wait)
 
-    private val session = DriveSession(binding, http, authorization, waitMillis)
+    private val session = DriveSession(binding, http, authorization, wait)
     private val prefix = "ax1.${binding.vault}.${binding.incarnation}."
     private val scanner = DriveResumableScanner(binding, prefix, session, staging)
 

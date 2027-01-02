@@ -102,6 +102,9 @@ internal fun DriveSection(drive: DriveAuth, enabled: Boolean) {
         if (state.status.isNotEmpty()) {
             Text(driveStatusText(state.status), style = MaterialTheme.typography.bodyMedium)
         }
+        if (state.earlierAccess && !state.canRetryRevoke) {
+            Text(stringResource(R.string.drive_earlier_access), style = MaterialTheme.typography.bodyMedium)
+        }
         if (confirmRevoke) {
             Question(
                 title = stringResource(R.string.drive_revoke_title),
@@ -128,6 +131,8 @@ private fun driveStatusText(status: String): String = when (status) {
     "revoke_unconfirmed" -> stringResource(R.string.drive_revoke_unconfirmed)
 
     "authorization", "signed_out" -> stringResource(R.string.drive_need_sign_in)
+
+    "TRANSIENT" -> stringResource(R.string.drive_offline)
 
     "none" -> stringResource(R.string.drive_none_other)
 

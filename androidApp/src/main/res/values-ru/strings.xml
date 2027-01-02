@@ -516,6 +516,8 @@
     <string name="drive_none_other">Синтетическая тестовая заметка с другого устройства не найдена.</string>
     <string name="drive_need_sign_in">Войдите снова, чтобы продолжить.</string>
     <string name="drive_failed">Проверка Drive не завершилась. Попробуйте ещё раз.</string>
+    <string name="drive_offline">Не удалось связаться с Google. Повторите, когда сеть будет доступна.</string>
+    <string name="drive_earlier_access">Доступ прежнего аккаунта может оставаться активным. Проверьте Axonory в настройках того аккаунта Google.</string>
     <string name="files_new">Новый файл</string>
     <string name="files_create">Создать файл</string>
     <string name="folder_new">Новая папка</string>
