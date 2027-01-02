@@ -1,6 +1,7 @@
 import AuthenticationServices
 import Foundation
 import Testing
+import VaultCore
 
 @testable import Axonory
 
@@ -184,6 +185,123 @@ func unverifiedSignInLeavesNoTokenBehind(check: String, status: String) async {
     await drive.revokeAccess()
     #expect(remote.revoked == ["first", "first"])
     #expect(!drive.canRetryRevoke)
+}
+
+@MainActor
+@Test func stage1ActionReportsBusyWithoutSigningOutWhenWriterIsBusy() async {
+    let queue = DispatchQueue(label: "drive-busy-test")
+    queue.suspend()
+    defer {
+        queue.resume()
+        queue.sync {}
+    }
+    let writer = Writer(queue)
+    writer.speaks = { _ in }
+    let desk = WindowDesk(writer)
+    let owner = MacStage1Owner(writer, desk)
+    let store = FakeDriveRefreshStore(token: "refresh-token")
+    let remote = FakeDriveRemote()
+    let drive = DriveAuth(store: store, marker: FakeDriveSignedOutMarker(), remote: remote, owner: owner)
+    await drive.restore()
+    #expect(drive.signedIn)
+
+    desk.step(attempt: .change, work: { Then(cause: nil, show: {}) }, failed: {})
+    #expect(writer.busy)
+
+    await drive.leaveTestNote()
+    #expect(drive.status == "busy")
+    #expect(drive.signedIn)
+    #expect(!drive.busy)
+}
+
+@Test func macStage1StateStorePersistsAndClearsAtomically() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("stage1-store-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let file = dir.appendingPathComponent("stage1-drive-state.json")
+    let store = MacStage1StateStore(fileURL: file)
+    let empty = store.load()
+    #expect(empty.status == .absent)
+    #expect(empty.serialized == nil)
+
+    let first = #"{"v":1,"entries":[{"provider":"p","account":"a","vault":"stage1test","incarnation":"plain"}]}"#
+    #expect(store.save(serialized: first))
+    let loadedFirst = store.load()
+    #expect(loadedFirst.status == .loaded)
+    #expect(loadedFirst.serialized == first)
+
+    let second = #"{"v":1,"entries":[]}"#
+    #expect(store.save(serialized: second))
+    let loadedSecond = store.load()
+    #expect(loadedSecond.status == .loaded)
+    #expect(loadedSecond.serialized == second)
+
+    store.clear()
+    let cleared = store.load()
+    #expect(cleared.status == .absent)
+    #expect(cleared.serialized == nil)
+}
+
+@Test func macStage1StateStoreReportsDiskAndEncodingFailures() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("stage1-fail-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+
+    let dirStore = MacStage1StateStore(fileURL: dir)
+    #expect(dirStore.load().status == .failed)
+    #expect(!dirStore.save(serialized: #"{"v":1,"entries":[]}"#))
+
+    let parentFile = dir.appendingPathComponent("blocking-file")
+    try Data("x".utf8).write(to: parentFile)
+    let blockedStore = MacStage1StateStore(fileURL: parentFile.appendingPathComponent("state.json"))
+    #expect(!blockedStore.save(serialized: #"{"v":1,"entries":[]}"#))
+
+    let badUtf8File = dir.appendingPathComponent("bad-utf8.json")
+    try Data([0xFF, 0xFE]).write(to: badUtf8File)
+    let badUtf8Store = MacStage1StateStore(fileURL: badUtf8File)
+    #expect(badUtf8Store.load().status == .failed)
+}
+
+@MainActor
+@Test func stage1ActionTimesOutCleanlyWhenOwnerNeverReplies() async {
+    let owner = SilentStage1Owner()
+    let store = FakeDriveRefreshStore(token: "refresh-token")
+    let remote = FakeDriveRemote()
+    let drive = DriveAuth(
+        store: store,
+        marker: FakeDriveSignedOutMarker(),
+        remote: remote,
+        owner: owner,
+        stage1Store: InMemoryStage1StateStore(),
+        operationTimeout: .milliseconds(50)
+    )
+    await drive.restore()
+    #expect(drive.signedIn)
+
+    await drive.leaveTestNote()
+    #expect(drive.status == "failed")
+    #expect(drive.signedIn)
+    #expect(!drive.busy)
+}
+
+@MainActor
+private final class SilentStage1Owner: @preconcurrency Stage1OwnerPort {
+    var busy: Bool { false }
+
+    func enter(
+        work: @escaping () -> Void,
+        done: @escaping () -> Void,
+        failed: @escaping (String) -> Void,
+        closed: @escaping () -> Void
+    ) {}
+
+    func detached(
+        work: @escaping () -> Void,
+        commit: @escaping () -> Void,
+        deliver: @escaping () -> Void,
+        closed: @escaping () -> Void
+    ) {}
+
+    func recover(work: @escaping () -> Void, done: @escaping () -> Void) {}
 }
 
 @MainActor

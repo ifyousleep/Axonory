@@ -15,9 +15,11 @@ final class Editor {
     let drafts: DraftsHeld
     let search: SearchController
     let vaults: VaultController
+    let stage1Owner: any Stage1OwnerPort
 
     init() {
         session = Session(writer)
+        stage1Owner = MacStage1Owner(writer, session.desk)
         notes = NoteController(session)
         navigator = Navigator(session)
         projects = ProjectController(session)

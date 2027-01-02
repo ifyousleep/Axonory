@@ -2,6 +2,7 @@ import AppKit
 import AuthenticationServices
 import Foundation
 import VaultCore
+import os
 
 enum DrivePersistence { case keychain, memory }
 
@@ -56,6 +57,34 @@ private struct PendingRevoke {
     let account: String?
 }
 
+/// Coordinates cancellation of a timeout watchdog across the continuation callback and main actor.
+private final class WatchdogBox: Sendable {
+    private struct State {
+        var cancelled = false
+        var task: Task<Void, Never>?
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: State())
+
+    func start(_ task: Task<Void, Never>) {
+        let shouldCancel = state.withLock { current -> Bool in
+            if current.cancelled { return true }
+            current.task = task
+            return false
+        }
+        if shouldCancel { task.cancel() }
+    }
+
+    func cancel() {
+        let task = state.withLock { current -> Task<Void, Never>? in
+            current.cancelled = true
+            defer { current.task = nil }
+            return current.task
+        }
+        task?.cancel()
+    }
+}
+
 /// Blocking Google calls of the Kotlin bridge. Call them off the main actor. Tests replace them.
 protocol DriveRemote: Sendable {
     func exchange(clientId: String, code: String, verifier: String, redirect: String) -> String
@@ -106,19 +135,27 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
     private var account: String?
     private let sessions: any DriveWebAuthSessionFactory
     private let remote: any DriveRemote
+    private let coordinator: Stage1DriveCoordinator?
+    private let operationTimeout: Duration
     private var session: (any DriveWebAuthSession)?
+    private var activeHandle: Stage1OperationHandle?
     private var restored = false
 
     init(
         store: any DriveRefreshStore = DriveKeychainStore(),
         marker: any DriveSignedOutMarker = DriveDefaultsMarker(),
         sessions: any DriveWebAuthSessionFactory = LiveDriveWebAuthSessionFactory(),
-        remote: any DriveRemote = LiveDriveRemote()
+        remote: any DriveRemote = LiveDriveRemote(),
+        owner: (any Stage1OwnerPort)? = nil,
+        stage1Store: (any Stage1StateStore)? = nil,
+        operationTimeout: Duration = .seconds(180)
     ) {
         self.store = store
         self.marker = marker
         self.sessions = sessions
         self.remote = remote
+        self.operationTimeout = operationTimeout
+        coordinator = owner.map { Stage1DriveCoordinator(owner: $0, store: stage1Store ?? MacStage1StateStore()) }
         clientId = MacOAuthConfig.clientId()
         super.init()
     }
@@ -276,55 +313,100 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
         }
     }
 
+    private typealias Stage1Action =
+        @MainActor (Stage1DriveCoordinator, String, String, String, @escaping (String) -> Void) -> Stage1OperationHandle
+
     func roundTrip() async {
         let note = "axonory-stage1-\(Int(Date().timeIntervalSince1970))"
-        await run { clientId, account, token in
-            DriveStage1.shared.roundTrip(clientId: clientId, account: account, accessToken: token, note: note)
+        await run { coordinator, clientId, account, token, done in
+            coordinator.roundTrip(clientId: clientId, account: account, accessToken: token, note: note, onResult: done)
         }
     }
 
     func leaveTestNote() async {
-        await run { clientId, account, token in
-            DriveStage1.shared.leaveTestNote(
+        let timestamp = Int64(Date().timeIntervalSince1970 * 1000)
+        await run { coordinator, clientId, account, token, done in
+            coordinator.leaveTestNote(
                 clientId: clientId,
                 account: account,
                 accessToken: token,
                 platform: "macos",
-                timestamp: Int64(Date().timeIntervalSince1970 * 1000)
+                timestamp: timestamp,
+                onResult: done
             )
         }
     }
 
     func readOtherTestNote() async {
-        await run { clientId, account, token in
-            DriveStage1.shared.readOtherTestNote(clientId: clientId, account: account, accessToken: token, platform: "macos")
+        await run { coordinator, clientId, account, token, done in
+            coordinator.readOtherTestNote(
+                clientId: clientId,
+                account: account,
+                accessToken: token,
+                platform: "macos",
+                onResult: done
+            )
         }
     }
 
     func deleteTestNotes() async {
-        await run { clientId, account, token in
-            DriveStage1.shared.deleteTestNotes(clientId: clientId, account: account, accessToken: token)
+        await run { coordinator, clientId, account, token, done in
+            coordinator.deleteTestNotes(clientId: clientId, account: account, accessToken: token, onResult: done)
         }
     }
 
-    /// Runs one Drive operation off the main actor. A rejected access token is refreshed once.
-    private func run(_ work: @escaping @Sendable (String, String, String) -> String) async {
+    /// Runs one Drive operation through the single write owner. A rejected access token is refreshed once.
+    private func run(_ work: @escaping Stage1Action) async {
         busy = true
         status = ""
         defer { busy = false }
         guard let clientId, let first = await currentSession() else { return }
-        var result = await Task.detached { work(clientId, first.account, first.token) }.value
+        guard let coordinator else {
+            status = "failed"
+            return
+        }
+        var result = await invoke(coordinator, clientId: clientId, account: first.account, token: first.token, work)
         if result == "authorization" {
             forgetAccess()
             guard let second = await currentSession() else { return }
-            result = await Task.detached { work(clientId, second.account, second.token) }.value
+            result = await invoke(coordinator, clientId: clientId, account: second.account, token: second.token, work)
         }
         if result == "authorization" {
             // A fresh token was refused as well. Only a signed-out screen offers to sign in again.
             signOut()
             report(.invalidGrant)
         } else {
-            status = result
+            status = result == "cancelled" ? "" : result
+        }
+    }
+
+    private func invoke(
+        _ coordinator: Stage1DriveCoordinator,
+        clientId: String,
+        account: String,
+        token: String,
+        _ work: @escaping Stage1Action
+    ) async -> String {
+        let timeout = operationTimeout
+        return await withCheckedContinuation { continuation in
+            let watchdog = WatchdogBox()
+            var finished = false
+            let handle = work(coordinator, clientId, account, token) { [weak self] result in
+                finished = true
+                watchdog.cancel()
+                self?.activeHandle = nil
+                continuation.resume(returning: result)
+            }
+            guard !finished else { return }
+            activeHandle = handle
+            watchdog.start(
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: timeout)
+                    guard !Task.isCancelled, let self, let current = self.activeHandle else { return }
+                    self.activeHandle = nil
+                    current.timeout()
+                }
+            )
         }
     }
 

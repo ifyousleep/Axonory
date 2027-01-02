@@ -5,6 +5,8 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import com.ifyou.axonory.TestAppStrings
 import com.ifyou.axonory.android.storage.PrivateFiles
+import com.ifyou.axonory.contract.Stage1OwnerBench
+import com.ifyou.axonory.contract.Stage1OwnerContract
 import com.ifyou.axonory.contract.WriterBench
 import com.ifyou.axonory.contract.WriterContract
 import com.ifyou.axonory.files.Refusal
@@ -39,15 +41,19 @@ import org.junit.rules.TemporaryFolder
 import java.util.UUID
 import kotlin.coroutines.CoroutineContext
 
-/** The worker and the main thread, run by hand. Whatever may happen between them can be put there. */
+/** The worker, detached IO and the main thread, run by hand. Whatever may happen between them can be put there. */
 internal class Threads {
     private val main = ArrayDeque<Runnable>()
     private val worker = ArrayDeque<Runnable>()
+    private val detached = ArrayDeque<Runnable>()
     val mainDispatcher: CoroutineDispatcher = object : CoroutineDispatcher() {
         override fun dispatch(context: CoroutineContext, block: Runnable) = main.addLast(block)
     }
     val workerDispatcher: CoroutineDispatcher = object : CoroutineDispatcher() {
         override fun dispatch(context: CoroutineContext, block: Runnable) = worker.addLast(block)
+    }
+    val ioDispatcher: CoroutineDispatcher = object : CoroutineDispatcher() {
+        override fun dispatch(context: CoroutineContext, block: Runnable) = detached.addLast(block)
     }
     val scope = CoroutineScope(mainDispatcher)
     val workerScope = CoroutineScope(SupervisorJob() + workerDispatcher)
@@ -58,10 +64,14 @@ internal class Threads {
     fun show() {
         while (main.isNotEmpty()) main.removeFirst().run()
     }
+    fun io() {
+        while (detached.isNotEmpty()) detached.removeFirst().run()
+    }
     fun settle() {
-        while (worker.isNotEmpty() || main.isNotEmpty()) {
+        while (worker.isNotEmpty() || main.isNotEmpty() || detached.isNotEmpty()) {
             work()
             show()
+            io()
         }
     }
 }
@@ -400,6 +410,80 @@ class WriterTest {
             // The worker belongs to the process and writes everything that it has been given.
             override fun quit() = threads.work()
         }
+    }
+
+    @Test fun stage1KeepsTheSingleWriterContract() = Stage1OwnerContract.verify {
+        val threads = Threads()
+        val writer = Writer(threads.scope, threads.workerDispatcher, threads.workerScope, TestAppStrings)
+        val session = Session(writer)
+        val notes = NoteController(session)
+        val stage1Owner = AndroidStage1Owner(writer, session.desk, threads.ioDispatcher)
+        object : Stage1OwnerBench {
+            override val window = session.window
+            override val desk = session.desk
+            override val owner = stage1Owner
+            override val stuck get() = notes.status.unwritten
+            override fun type(text: String) = notes.edit(notes.opened, TextFieldValue(text, TextRange(text.length)))
+            override fun save() = notes.save()
+            override fun settle(mine: Boolean) = if (mine) notes.saveCopy() else notes.acceptDisk()
+            override fun discard() = notes.discard()
+            override fun work() = threads.work()
+            override fun show() = threads.show()
+            override fun network() = threads.io()
+            override fun quit() = threads.work()
+        }
+    }
+
+    @Test fun stage1CommitsAndReleasesStateWhenWindowClosesDuringDetachedIo() {
+        val localThreads = Threads()
+        val localWriter = Writer(localThreads.scope, localThreads.workerDispatcher, localThreads.workerScope, TestAppStrings)
+        val session = Session(localWriter)
+        val owner = AndroidStage1Owner(localWriter, session.desk, localThreads.ioDispatcher)
+        val events = mutableListOf<String>()
+        owner.detached(
+            work = { events += "work" },
+            commit = { events += "commit" },
+            deliver = { events += "deliver" },
+            closed = { events += "closed" },
+        )
+        localThreads.scope.cancel()
+        localThreads.settle()
+        assertEquals(listOf("work", "commit", "closed"), events)
+    }
+
+    @Test fun stage1AbortsWhenWindowClosesDuringEnter() {
+        val localThreads = Threads()
+        val localWriter = Writer(localThreads.scope, localThreads.workerDispatcher, localThreads.workerScope, TestAppStrings)
+        val session = Session(localWriter)
+        val owner = AndroidStage1Owner(localWriter, session.desk, localThreads.ioDispatcher)
+        val events = mutableListOf<String>()
+        owner.enter(
+            work = { events += "work" },
+            done = { events += "done" },
+            failed = { events += "failed:$it" },
+            closed = { events += "closed" },
+        )
+        localThreads.scope.cancel()
+        localThreads.settle()
+        assertTrue("closed" in events)
+        assertFalse("done" in events)
+        assertFalse(events.any { it.startsWith("failed") })
+    }
+
+    @Test fun stage1ReportsFailedOnNonDraftEnterError() {
+        val localThreads = Threads()
+        val localWriter = Writer(localThreads.scope, localThreads.workerDispatcher, localThreads.workerScope, TestAppStrings)
+        val session = Session(localWriter)
+        val owner = AndroidStage1Owner(localWriter, session.desk, localThreads.ioDispatcher)
+        val events = mutableListOf<String>()
+        owner.enter(
+            work = { error("unexpected") },
+            done = { events += "done" },
+            failed = { events += "failed:$it" },
+            closed = { events += "closed" },
+        )
+        localThreads.settle()
+        assertEquals(listOf("failed:failed"), events)
     }
 
     @Test fun requestsWaitForTheWriterAndGoOneByOne() {

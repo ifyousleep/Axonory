@@ -4,6 +4,7 @@ import VaultCore
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let editor: Editor
+    let drive: DriveAuth
     private let termination = Termination()
     private var panel: CapturePanel?
     private var keyMonitor: Any?
@@ -13,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let language = Bundle.main.preferredLocalizations.first ?? "en"
         AxonoryTexts.shared.useLanguage(code: language)
         editor = Editor()
+        drive = DriveAuth(owner: editor.stage1Owner)
         super.init()
     }
 

@@ -17,6 +17,16 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlin.native.HiddenFromObjC
 
 /**
+ * Drive filename namespace separating future encrypted objects (`ax1.`) from
+ * Stage 1 synthetic plaintext test objects (`ax1p.`).
+ */
+@HiddenFromObjC
+enum class DriveObjectNamespace(internal val prefix: String) {
+    ENCRYPTED("ax1."),
+    STAGE1_PLAINTEXT("ax1p."),
+}
+
+/**
  * Experimental Drive v3 transport with bounded resumable scans.
  * Names are discovery hints, never authenticated identities.
  */
@@ -27,17 +37,34 @@ class DriveTransport(
     authorization: DriveAuthorization,
     private val staging: DriveScanStaging,
     wait: DriveWait,
+    val namespace: DriveObjectNamespace,
 ) : ResumableSyncTransport {
     constructor(
         binding: SyncBinding,
         http: DriveHttp,
         authorization: DriveAuthorization,
+        staging: DriveScanStaging,
         wait: DriveWait,
-    ) : this(binding, http, authorization, InMemoryDriveScanStaging(), wait)
+    ) : this(binding, http, authorization, staging, wait, DriveObjectNamespace.ENCRYPTED)
+
+    constructor(
+        binding: SyncBinding,
+        http: DriveHttp,
+        authorization: DriveAuthorization,
+        wait: DriveWait,
+    ) : this(binding, http, authorization, InMemoryDriveScanStaging(), wait, DriveObjectNamespace.ENCRYPTED)
+
+    constructor(
+        binding: SyncBinding,
+        http: DriveHttp,
+        authorization: DriveAuthorization,
+        wait: DriveWait,
+        namespace: DriveObjectNamespace,
+    ) : this(binding, http, authorization, InMemoryDriveScanStaging(), wait, namespace)
 
     private val session = DriveSession(binding, http, authorization, wait)
-    private val prefix = "ax1.${binding.vault}.${binding.incarnation}."
-    private val scanner = DriveResumableScanner(binding, prefix, session, staging)
+    private val prefix = "${namespace.prefix}${binding.vault}.${binding.incarnation}."
+    private val scanner = DriveResumableScanner(binding, prefix, session, staging, namespace)
 
     init {
         require(opaque.matches(binding.vault) && opaque.matches(binding.incarnation))
@@ -120,6 +147,7 @@ class DriveTransport(
     private fun downloadEntry(entry: DrivePendingEntry): SyncObject {
         if (entry.trashed) fail(SyncFailure.RESET)
         val id = entry.physicalId.takeIf(opaque::matches) ?: invalid()
+        if (!entry.name.startsWith(prefix)) invalid()
         val key = entry.name.removePrefix(prefix).takeIf(opaque::matches) ?: invalid()
         val size = entry.size ?: invalid()
         if (size !in 0L..MAX_OBJECT.toLong()) fail(SyncFailure.LIMIT)

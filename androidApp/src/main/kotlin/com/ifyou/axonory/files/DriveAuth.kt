@@ -15,6 +15,8 @@ import com.google.android.gms.common.api.Scope
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
 import com.ifyou.axonory.BuildConfig
+import com.ifyou.axonory.Stage1DriveCoordinator
+import com.ifyou.axonory.Stage1OperationHandle
 import com.ifyou.axonory.drive.APP_DATA_SCOPE
 import com.ifyou.axonory.drive.DRIVE_ACCOUNT_PREFIX
 import com.ifyou.axonory.drive.DriveAccessTokenSource
@@ -33,6 +35,8 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -63,6 +67,7 @@ internal class DriveAuth(
     context: Context,
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val revoker: DriveGrantRevoker? = null,
+    private val operationTimeoutMillis: Long = STAGE1_OPERATION_TIMEOUT_MS,
 ) {
     private val app = context.applicationContext
     private val worker = dispatcher.limitedParallelism(1)
@@ -71,7 +76,8 @@ internal class DriveAuth(
     private val mutable = MutableStateFlow(DriveAuthState(available = clientId != null))
     val state: StateFlow<DriveAuthState> = mutable.asStateFlow()
     private val http = DriveHttpSession()
-    private var accessToken: String? = null
+
+    @Volatile private var accessToken: String? = null
     private var account: String? = null
     private var owner: Account? = null
     private var retry: RevokeTarget? = null
@@ -158,29 +164,57 @@ internal class DriveAuth(
         owner = null
     }
 
-    suspend fun roundTrip(): String = runSignedIn {
+    suspend fun roundTrip(coordinator: Stage1DriveCoordinator): String = runThroughOwner(coordinator) { id, acc, done ->
         val note = "axonory-stage1-${System.currentTimeMillis()}"
-        http.roundTrip(clientId.orEmpty(), account.orEmpty(), tokens, note)
+        roundTripWithTokens(http.httpClient(), id, acc, tokens, note, onResult = done)
     }
 
-    suspend fun leaveTestNote(): String = runSignedIn {
-        http.leave(clientId.orEmpty(), account.orEmpty(), tokens, "android", System.currentTimeMillis())
+    suspend fun leaveTestNote(coordinator: Stage1DriveCoordinator): String = runThroughOwner(coordinator) { id, acc, done ->
+        leaveTestNoteWithTokens(http.httpClient(), id, acc, tokens, "android", System.currentTimeMillis(), onResult = done)
     }
 
-    suspend fun readOtherTestNote(): String = runSignedIn {
-        http.readOther(clientId.orEmpty(), account.orEmpty(), tokens, "android")
+    suspend fun readOtherTestNote(coordinator: Stage1DriveCoordinator): String = runThroughOwner(coordinator) { id, acc, done ->
+        readOtherTestNoteWithTokens(http.httpClient(), id, acc, tokens, "android", onResult = done)
     }
 
-    suspend fun deleteTestNotes(): String = runSignedIn {
-        http.deleteAll(clientId.orEmpty(), account.orEmpty(), tokens)
+    suspend fun deleteTestNotes(coordinator: Stage1DriveCoordinator): String = runThroughOwner(coordinator) { id, acc, done ->
+        deleteTestNotesWithTokens(http.httpClient(), id, acc, tokens, onResult = done)
     }
 
-    private suspend fun runSignedIn(block: () -> String): String = withContext(worker) {
+    private suspend fun runThroughOwner(
+        coordinator: Stage1DriveCoordinator,
+        block: Stage1DriveCoordinator.(clientId: String, account: String, onResult: (String) -> Unit) -> Stage1OperationHandle,
+    ): String = withContext(worker) {
         mutex.withLock {
+            val id = clientId
+            val acc = account
+            if (id.isNullOrBlank() || acc.isNullOrBlank()) {
+                mutable.value = mutable.value.finished("signed_out")
+                clearLocal()
+                return@withLock "signed_out"
+            }
             mutable.value = mutable.value.copy(busy = true, status = "")
+            val activeHandle = AtomicReference<Stage1OperationHandle?>()
             val status = try {
-                if (account.isNullOrBlank()) "signed_out" else block()
+                withTimeoutOrNull(operationTimeoutMillis) {
+                    withContext(Dispatchers.Main.immediate) {
+                        suspendCancellableCoroutine { continuation ->
+                            val handle = coordinator.block(id, acc) { result ->
+                                if (continuation.isActive) continuation.resume(result)
+                            }
+                            activeHandle.set(handle)
+                        }
+                    }
+                } ?: run {
+                    activeHandle.get()?.timeout()
+                    "failed"
+                }
+            } catch (error: CancellationException) {
+                activeHandle.get()?.timeout()
+                mutable.value = mutable.value.finished("cancelled")
+                throw error
             } catch (_: Exception) {
+                activeHandle.get()?.timeout()
                 "failed"
             }
             mutable.value = mutable.value.finished(status)
@@ -247,11 +281,16 @@ internal class DriveAuth(
     }
 }
 
+private const val STAGE1_OPERATION_TIMEOUT_MS = 180_000L
+
 private class RevokeTarget(val id: String, val owner: Account?, val token: String?)
 
 /** A lost grant ends the local session, because only a signed-out screen offers to sign in again. */
-internal fun DriveAuthState.finished(status: String): DriveAuthState =
-    copy(signedIn = signedIn && status != "authorization" && status != "signed_out", busy = false, status = status)
+internal fun DriveAuthState.finished(status: String): DriveAuthState = copy(
+    signedIn = signedIn && status != "authorization" && status != "signed_out",
+    busy = false,
+    status = if (status == "cancelled") "" else status,
+)
 
 private fun appDataRequest(): AuthorizationRequest = AuthorizationRequest.builder()
     .setRequestedScopes(listOf(Scope(APP_DATA_SCOPE)))

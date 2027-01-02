@@ -18,10 +18,14 @@ class DriveAuthStateTest {
     }
 
     @Test fun aNetworkFailureKeepsTheSession() {
-        for (status in listOf("TRANSIENT", "failed", "ok")) {
+        for (status in listOf("TRANSIENT", "failed", "ok", "busy", "draft_failed")) {
             val state = running.finished(status)
             assertTrue(state.signedIn)
             assertFalse(state.busy)
         }
+        val cancelled = running.finished("cancelled")
+        assertTrue(cancelled.signedIn)
+        assertFalse(cancelled.busy)
+        assertEquals("", cancelled.status)
     }
 }

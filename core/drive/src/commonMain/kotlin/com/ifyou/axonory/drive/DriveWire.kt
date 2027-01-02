@@ -22,7 +22,11 @@ internal data class ParsedCheckpoint(val cursor: String, val catalogGeneration: 
 
 internal data class ParsedDrivePage(val entries: List<DrivePendingEntry>, val nextPageToken: String?, val newStartPageToken: String?)
 
-internal fun parseCheckpoint(binding: SyncBinding, after: SyncCheckpoint): ParsedCheckpoint {
+internal fun parseCheckpoint(
+    binding: SyncBinding,
+    after: SyncCheckpoint,
+    expectedNamespace: DriveObjectNamespace = DriveObjectNamespace.ENCRYPTED,
+): ParsedCheckpoint {
     if (after.binding != binding || after.token.isBlank()) fail(SyncFailure.RESET)
     val state = try {
         after.token.encodeToByteArray().json()
@@ -30,21 +34,29 @@ internal fun parseCheckpoint(binding: SyncBinding, after: SyncCheckpoint): Parse
         fail(SyncFailure.RESET)
     }
     if (state["v"] != JsonPrimitive(2)) fail(SyncFailure.RESET)
+    val ns = state.string("ns") ?: DriveObjectNamespace.ENCRYPTED.prefix
+    if (ns != expectedNamespace.prefix) fail(SyncFailure.RESET)
     val cursor = state.string("cursor") ?: fail(SyncFailure.RESET)
     val catalog = state.string("catalog")?.takeIf(opaque::matches) ?: fail(SyncFailure.RESET)
     return ParsedCheckpoint(cursor, catalogGeneration = catalog)
 }
 
-internal fun encodeV2Checkpoint(binding: SyncBinding, cursor: String, catalogGeneration: String): SyncCheckpoint {
+internal fun encodeV2Checkpoint(
+    binding: SyncBinding,
+    cursor: String,
+    catalogGeneration: String,
+    namespace: DriveObjectNamespace = DriveObjectNamespace.ENCRYPTED,
+): SyncCheckpoint {
     if (!opaque.matches(catalogGeneration)) invalid()
-    val state = JsonObject(
-        mapOf(
-            "v" to JsonPrimitive(2),
-            "cursor" to JsonPrimitive(cursor),
-            "catalog" to JsonPrimitive(catalogGeneration),
-        ),
-    )
-    return SyncCheckpoint(binding, state.toString())
+    val fields = buildMap<String, JsonPrimitive> {
+        put("v", JsonPrimitive(2))
+        put("cursor", JsonPrimitive(cursor))
+        put("catalog", JsonPrimitive(catalogGeneration))
+        if (namespace != DriveObjectNamespace.ENCRYPTED) {
+            put("ns", JsonPrimitive(namespace.prefix))
+        }
+    }
+    return SyncCheckpoint(binding, JsonObject(fields).toString())
 }
 
 internal fun parseInventoryPage(page: JsonObject, exactName: String? = null): ParsedDrivePage {

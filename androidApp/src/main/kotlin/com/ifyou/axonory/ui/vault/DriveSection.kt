@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ifyou.axonory.R
+import com.ifyou.axonory.Stage1DriveCoordinator
 import com.ifyou.axonory.designsystem.BlockRow
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.files.DriveAuth
@@ -30,7 +31,7 @@ import kotlinx.coroutines.launch
 
 /** Experimental Drive sign-in for test accounts. Hidden from screenshot previews. */
 @Composable
-internal fun DriveSection(drive: DriveAuth, enabled: Boolean) {
+internal fun DriveSection(drive: DriveAuth, stage1: Stage1DriveCoordinator, enabled: Boolean) {
     val state by drive.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val activity = LocalActivity.current
@@ -77,25 +78,25 @@ internal fun DriveSection(drive: DriveAuth, enabled: Boolean) {
         }
         BlockRow(3, 7, onClick = {
             if (!enabled || state.busy || !state.signedIn) return@BlockRow
-            scope.launch { drive.roundTrip() }
+            scope.launch { drive.roundTrip(stage1) }
         }, enabled = enabled && !state.busy && state.signedIn) {
             RowText(stringResource(R.string.drive_round_trip), stringResource(R.string.drive_round_trip_desc))
         }
         BlockRow(4, 7, onClick = {
             if (!enabled || state.busy || !state.signedIn) return@BlockRow
-            scope.launch { drive.leaveTestNote() }
+            scope.launch { drive.leaveTestNote(stage1) }
         }, enabled = enabled && !state.busy && state.signedIn) {
             RowText(stringResource(R.string.drive_leave), stringResource(R.string.drive_leave_desc))
         }
         BlockRow(5, 7, onClick = {
             if (!enabled || state.busy || !state.signedIn) return@BlockRow
-            scope.launch { drive.readOtherTestNote() }
+            scope.launch { drive.readOtherTestNote(stage1) }
         }, enabled = enabled && !state.busy && state.signedIn) {
             RowText(stringResource(R.string.drive_read_other), stringResource(R.string.drive_read_other_desc))
         }
         BlockRow(6, 7, onClick = {
             if (!enabled || state.busy || !state.signedIn) return@BlockRow
-            scope.launch { drive.deleteTestNotes() }
+            scope.launch { drive.deleteTestNotes(stage1) }
         }, enabled = enabled && !state.busy && state.signedIn) {
             RowText(stringResource(R.string.drive_delete_all), stringResource(R.string.drive_delete_all_desc))
         }
@@ -133,6 +134,10 @@ private fun driveStatusText(status: String): String = when (status) {
     "authorization", "signed_out" -> stringResource(R.string.drive_need_sign_in)
 
     "TRANSIENT" -> stringResource(R.string.drive_offline)
+
+    "busy" -> stringResource(R.string.drive_writer_busy)
+
+    "draft_failed" -> stringResource(R.string.drive_draft_failed)
 
     "none" -> stringResource(R.string.drive_none_other)
 

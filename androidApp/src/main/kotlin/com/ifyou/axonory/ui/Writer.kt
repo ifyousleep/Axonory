@@ -21,12 +21,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.DisposableHandle
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 
 private class DraftError : Exception()
 
@@ -251,6 +253,25 @@ internal class Writer(
     /** From the worker to the window. */
     fun show(change: () -> Unit) {
         uiScope.launch { change() }
+    }
+
+    /** Delivers [change] on the UI scope, or invokes [closed] once if the UI scope is already cancelled. */
+    fun showOrClose(change: () -> Unit, closed: () -> Unit) {
+        val settled = AtomicBoolean(false)
+        val job = uiScope.launch {
+            if (settled.compareAndSet(false, true)) change()
+        }
+        job.invokeOnCompletion { cause ->
+            if (cause != null && settled.compareAndSet(false, true)) closed()
+        }
+    }
+
+    /** Calls [onClosed] if the UI scope is cancelled before the returned handle is disposed. */
+    fun onUiClosed(onClosed: () -> Unit): DisposableHandle {
+        val job = uiScope.coroutineContext[Job] ?: return DisposableHandle {}
+        return job.invokeOnCompletion { cause ->
+            if (cause != null) onClosed()
+        }
     }
 
     suspend fun observeEdits(field: TextFieldState) {

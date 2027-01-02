@@ -3,6 +3,7 @@ package com.ifyou.axonory.drive
 import com.ifyou.axonory.sync.SyncBinding
 import com.ifyou.axonory.sync.SyncDigest
 import com.ifyou.axonory.sync.SyncFailure
+import com.ifyou.axonory.sync.SyncObject
 import com.ifyou.axonory.sync.TransportException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -10,6 +11,8 @@ import kotlinx.serialization.json.JsonPrimitive
 
 private const val STAGE1_MAGIC = "AXONORY-STAGE1-TEST"
 private const val STAGE1_BODY = "synthetic-cross-device"
+private const val STAGE1_GENESIS_MAGIC = "AXONORY-STAGE1-STORE"
+const val STAGE1_GENESIS_ID = "genesis"
 
 class Stage1TestNote(val platform: String, val timestamp: Long, val body: String)
 
@@ -33,19 +36,51 @@ fun decodeStage1TestNote(bytes: ByteArray): Stage1TestNote? {
 }
 
 /**
+ * Canonical deterministic genesis marker for the synthetic Stage 1 store.
+ * Contains no timestamps, randomness, or account identifiers so simultaneous first creators
+ * produce byte-identical payloads that coalesce on scan.
+ */
+fun encodeStage1Genesis(binding: SyncBinding): ByteArray {
+    val unsigned = unsignedStage1Genesis(binding)
+    return "$unsigned\nchecksum=${SyncDigest.of(unsigned.encodeToByteArray()).sha256}\n".encodeToByteArray()
+}
+
+fun decodeStage1Genesis(bytes: ByteArray, binding: SyncBinding): Boolean {
+    val lines = bytes.decodeToString().trimEnd().lines()
+    if (lines.size != 5 || lines[0] != STAGE1_GENESIS_MAGIC) return false
+    val version = lines[1].removePrefix("version=").takeIf { lines[1].startsWith("version=") } ?: return false
+    val vault = lines[2].removePrefix("vault=").takeIf { lines[2].startsWith("vault=") } ?: return false
+    val incarnation = lines[3].removePrefix("incarnation=").takeIf { lines[3].startsWith("incarnation=") } ?: return false
+    val checksum = lines[4].removePrefix("checksum=").takeIf { lines[4].startsWith("checksum=") } ?: return false
+    if (version != "1" || vault != binding.vault || incarnation != binding.incarnation) return false
+    val unsigned = unsignedStage1Genesis(binding)
+    return SyncDigest.of(unsigned.encodeToByteArray()).sha256 == checksum
+}
+
+/**
  * Cross-device Stage 1 helpers. Only synthetic `ax1p.` objects are written, listed or deleted.
  * Leave does not delete. Read picks the newest object from the other platform and checks the checksum.
  */
-class DriveCrossDeviceNotes(binding: SyncBinding, http: DriveHttp, authorization: DriveAuthorization, wait: DriveWait = blockingWait) {
+class DriveCrossDeviceNotes(
+    private val binding: SyncBinding,
+    http: DriveHttp,
+    authorization: DriveAuthorization,
+    wait: DriveWait = blockingWait,
+) {
     private val session = DriveSession(binding, http, authorization, wait)
-    private val prefix = "ax1p.${binding.vault}.${binding.incarnation}."
+    private val prefix = "${DriveObjectNamespace.STAGE1_PLAINTEXT.prefix}${binding.vault}.${binding.incarnation}."
+    private val transport = DriveTransport(
+        binding = binding,
+        http = http,
+        authorization = authorization,
+        wait = wait,
+        namespace = DriveObjectNamespace.STAGE1_PLAINTEXT,
+    )
 
     fun leave(platform: String, timestamp: Long): DriveRoundTripResult = try {
-        session.verifyGrant()
         val payload = encodeStage1TestNote(platform, timestamp)
-        val name = prefix + opaqueId("xd")
-        val physicalId = allocateId()
-        session.send(buildUploadRequest(physicalId, name, payload), create = true)
+        val publication = transport.prepare(SyncObject(binding, opaqueId("xd"), payload))
+        transport.publish(publication)
         DriveRoundTripResult(DriveRoundTripStatus.OK, "$platform:$timestamp")
     } catch (error: TransportException) {
         failure(error)
@@ -76,18 +111,6 @@ class DriveCrossDeviceNotes(binding: SyncBinding, http: DriveHttp, authorization
         DriveRoundTripResult(DriveRoundTripStatus.OK, deleted.toString())
     } catch (error: TransportException) {
         failure(error)
-    }
-
-    private fun allocateId(): String {
-        val ids = session.send(
-            DriveRequest(
-                "$DRIVE_API/files/generateIds",
-                mapOf("space" to APP_DATA_SPACE, "count" to "1", "fields" to "ids"),
-            ),
-        ).json()["ids"] as? JsonArray
-        val id = (ids?.singleOrNull() as? JsonPrimitive)?.takeIf { it.isString }?.content ?: invalid()
-        if (!opaque.matches(id)) invalid()
-        return id
     }
 
     private fun listed(): List<ListedNote> {
@@ -136,4 +159,12 @@ private fun unsignedStage1Note(platform: String, timestamp: Long, body: String =
     platform=$platform
     timestamp=$timestamp
     body=$body
+    """.trimIndent()
+
+private fun unsignedStage1Genesis(binding: SyncBinding): String =
+    """
+    $STAGE1_GENESIS_MAGIC
+    version=1
+    vault=${binding.vault}
+    incarnation=${binding.incarnation}
     """.trimIndent()
