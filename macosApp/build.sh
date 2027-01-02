@@ -51,6 +51,8 @@ if [[ "${1:-}" == test ]]; then
     core=core/contract
     compile macosApp/Sources/Axonory/files/{DemoFile,LocalVault,PrivateFiles,FolderFiles}.swift macosApp/Sources/Axonory/ui/{Place,Localize}.swift macosApp/Tests/Files/main.swift \
         -o macosApp/build/FilesTest & jobs+=($!)
+    compile macosApp/Sources/Axonory/files/CryptoKitPrimitives.swift macosApp/Tests/Exchange/main.swift \
+        -o macosApp/build/ExchangeTest & jobs+=($!)
     model=()
     for file in "${sources[@]}"; do [[ "$file" == */Axonory.swift ]] || model+=("$file"); done
     test_id="com.ifyou.axonory.test.$(uuidgen)"

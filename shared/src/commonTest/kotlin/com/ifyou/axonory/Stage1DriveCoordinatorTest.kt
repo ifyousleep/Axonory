@@ -346,6 +346,38 @@ class Stage1DriveCoordinatorTest {
         assertEquals(1, drive.filesFor("alice").count { it.name == "ax1p.stage1test.plain.n_slow_lost" })
     }
 
+    @Test fun lateReplyAfterTimeoutKeepsPendingPublicationWhenItsEndCannotBeSaved() {
+        val owner = ManualStage1Owner()
+        val store = FailingStage1StateStore()
+        val coordinator = Stage1DriveCoordinator(owner, store)
+        val drive = CoordinatorFakeDrive()
+        val alice = DriveAccessTokenSource { "alice" }
+
+        assertEquals(
+            "left:android:1",
+            runOp(owner) { coordinator.leaveTestNoteWithTokens(drive, "c", "perm-1", alice, "android", 1L, "n_init", zeroWait, it) },
+        )
+        val uploadsBefore = drive.uploads
+        val op = mutableListOf<String>()
+        val handle = coordinator.leaveTestNoteWithTokens(drive, "c", "perm-1", alice, "android", 100L, "n_slow", zeroWait) { op += it }
+        assertTrue(owner.stepOne()) // enter
+        assertTrue(owner.stepOne()) // detached prepareNote (pre-POST)
+        handle.timeout()
+        store.failSave = true
+        owner.drain() // the late POST is confirmed, and the disk refuses
+        assertEquals(listOf("failed"), op)
+        assertFalse(coordinator.busy)
+        assertTrue(coordinator.hasPendingPublication("perm-1"))
+
+        store.failSave = false
+        val resumed = runOp(owner) {
+            coordinator.leaveTestNoteWithTokens(drive, "c", "perm-1", alice, "android", 200L, "n_new", zeroWait, it)
+        }
+        assertEquals("left:android:100", resumed)
+        assertFalse(coordinator.hasPendingPublication("perm-1"))
+        assertEquals(uploadsBefore + 1, drive.uploads)
+    }
+
     @Test fun publicSwiftFacingMethodsReportFailuresWithoutThrowing() {
         val owner = ManualStage1Owner()
         val coordinator = Stage1DriveCoordinator(owner)
@@ -368,7 +400,7 @@ class Stage1DriveCoordinatorTest {
     }
 }
 
-private class ManualStage1Owner : Stage1OwnerPort {
+internal class ManualStage1Owner : Stage1OwnerPort {
     override var busy: Boolean = false
     var failEnterReason: String? = null
     var closeOnEnter: Boolean = false
@@ -442,7 +474,7 @@ private class ManualStage1Owner : Stage1OwnerPort {
     }
 }
 
-private class FailingStage1StateStore(var initial: String? = null, var failLoad: Boolean = false, var failSave: Boolean = false) :
+internal class FailingStage1StateStore(var initial: String? = null, var failLoad: Boolean = false, var failSave: Boolean = false) :
     Stage1StateStore {
     var stored: String? = initial
 

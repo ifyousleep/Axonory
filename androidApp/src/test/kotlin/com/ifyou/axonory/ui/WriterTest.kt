@@ -7,8 +7,10 @@ import com.ifyou.axonory.TestAppStrings
 import com.ifyou.axonory.android.storage.PrivateFiles
 import com.ifyou.axonory.contract.Stage1OwnerBench
 import com.ifyou.axonory.contract.Stage1OwnerContract
+import com.ifyou.axonory.contract.Stage2OwnerContract
 import com.ifyou.axonory.contract.WriterBench
 import com.ifyou.axonory.contract.WriterContract
+import com.ifyou.axonory.crypto.TinkPrimitives
 import com.ifyou.axonory.files.Refusal
 import com.ifyou.axonory.files.WorkingBrowser
 import com.ifyou.axonory.files.checked
@@ -412,13 +414,17 @@ class WriterTest {
         }
     }
 
-    @Test fun stage1KeepsTheSingleWriterContract() = Stage1OwnerContract.verify {
+    @Test fun stage1KeepsTheSingleWriterContract() = Stage1OwnerContract.verify(::driveBench)
+
+    @Test fun stage2KeepsTheSingleWriterContract() = Stage2OwnerContract.verify(TinkPrimitives(), ::driveBench)
+
+    private fun driveBench(): Stage1OwnerBench {
         val threads = Threads()
         val writer = Writer(threads.scope, threads.workerDispatcher, threads.workerScope, TestAppStrings)
         val session = Session(writer)
         val notes = NoteController(session)
         val stage1Owner = AndroidStage1Owner(writer, session.desk, threads.ioDispatcher)
-        object : Stage1OwnerBench {
+        return object : Stage1OwnerBench {
             override val window = session.window
             override val desk = session.desk
             override val owner = stage1Owner

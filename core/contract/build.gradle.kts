@@ -16,6 +16,7 @@ kotlin {
                 ":core:application",
                 ":core:presentation",
                 ":core:data",
+                ":core:crypto",
                 ":feature:editor",
                 ":feature:inbox",
                 ":shared",

@@ -14,6 +14,11 @@ Android cache policy still need the reviewer's agreement. Stage 2
 code on synthetic data and test accounts must follow this scheme
 once it is agreed. It must not invent a different construction.
 
+A synthetic Stage 2 implementation now follows this proposal. The
+[object format](../SYNC_OBJECT_FORMAT.md) lists the bytes it writes
+and the questions it leaves to the reviewer. It does not change the
+status of this record.
+
 ## Context
 
 [ADR 0009](0009-simplified-sync-encryption.md) proposes one random

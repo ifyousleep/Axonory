@@ -371,7 +371,7 @@ class Stage1MatrixTest {
 
         // Simulate process death: brand-new registry loads only the serialized JSON.
         val restarted = Stage1ExchangeRegistry()
-        assertEquals(Stage1RegistryLoadResult.OK, restarted.loadIfNeeded { savedJson })
+        assertEquals(DriveRegistryLoadResult.OK, restarted.loadIfNeeded { savedJson })
         assertTrue(restarted.hasPendingPublication(bindingA))
         assertFalse(restarted.hasPendingPublication(bindingB))
         val allocsBeforeResume = http.generateIdCalls
@@ -403,7 +403,7 @@ class Stage1MatrixTest {
         assertEquals(null, decodeStage1RegistryState(badHex))
 
         val corruptRegistry = Stage1ExchangeRegistry()
-        assertEquals(Stage1RegistryLoadResult.CORRUPTED, corruptRegistry.loadPersisted("{not-json"))
+        assertEquals(DriveRegistryLoadResult.CORRUPTED, corruptRegistry.loadPersisted("{not-json"))
         assertTrue(corruptRegistry.isCorrupted)
         assertEquals(null, corruptRegistry.begin(bindingA))
     }

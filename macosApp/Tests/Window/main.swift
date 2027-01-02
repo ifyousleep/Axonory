@@ -63,6 +63,9 @@ for (path, text) in files {
 // The queue keeps the same promises as on Android, whatever comes between it and the main thread.
 try WriterContract.shared.verify { Bench() }
 try Stage1OwnerContract.shared.verify { Bench() }
+// CryptoKit keeps to the format that Tink keeps to, and the encrypted exchange to the same queue.
+try SyncCryptoContract.shared.verify(primitives: CryptoKitPrimitives())
+try Stage2OwnerContract.shared.verify(primitives: CryptoKitPrimitives()) { Bench() }
 
 let scenarios: [(name: String, run: @MainActor () throws -> Void)] = [
     ("FirstLaunch", firstLaunchScenario),
@@ -88,6 +91,7 @@ let scenarios: [(name: String, run: @MainActor () throws -> Void)] = [
     ("Hurry", hurryScenario),
     ("Stages", stagesScenario),
     ("Backup", backupScenario),
+    ("RecoveryKey", recoveryKeyScenario),
 ]
 for scenario in scenarios {
     // stderr is not buffered when the runner traps on a failed precondition.

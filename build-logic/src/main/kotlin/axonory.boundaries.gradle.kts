@@ -25,6 +25,8 @@ private val layers = mapOf(
     // MVIKotlin runs the stores and stays inside this module. The window knows no feature by name.
     ":core:presentation" to setOf(":core:application", "com.arkivanov.mvikotlin:mvikotlin", "com.arkivanov.mvikotlin:mvikotlin-main"),
     ":core:data" to setOf(":core:application"),
+    // The object format names no transport and no vault, so a reviewer can read it alone.
+    ":core:crypto" to setOf("com.google.crypto.tink:tink-android"),
     ":core:drive" to setOf(
         ":core:application",
         "org.jetbrains.kotlinx:kotlinx-serialization-json",
@@ -40,6 +42,7 @@ private val layers = mapOf(
         ":core:application",
         ":core:presentation",
         ":core:data",
+        ":core:crypto",
         ":core:drive",
         ":feature:editor",
         ":feature:inbox",
@@ -117,11 +120,12 @@ abstract class CheckBoundariesTask : DefaultTask() {
                 val twin = classes.put(name, module)?.let { "$name exists in $it and $module" }
                 commonProblems(module, rel, file.readText()) + listOfNotNull(twin)
             } else {
-                // Unicode normalization is the only domain platform code. Drive may only host HTTP engine adapters.
+                // Unicode normalization is the only domain platform code. Drive may only host HTTP engine adapters, crypto only Tink.
                 val allowed = (
                     module == ":core:drive" &&
                         (file.name.startsWith("DriveHttpEngine.") || file.name.startsWith("DriveSecureRandom."))
                     ) ||
+                    (module == ":core:crypto" && file.name.startsWith("TinkPrimitives.")) ||
                     (module == ":core:domain" && file.name.startsWith("Unicode."))
                 if (allowed) emptyList() else listOf("$module must not have platform code: ${file.name}")
             }

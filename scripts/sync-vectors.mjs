@@ -1,0 +1,147 @@
+// Test vectors of the proposed sync object format, docs/SYNC_OBJECT_FORMAT.md.
+// This is a second implementation on OpenSSL (Node's crypto), written from ADR 0010 and not from the Kotlin code, so a shared
+// mistake in the app does not hide itself. It has no dependencies. All keys are derived from public labels and protect nothing.
+//
+//   node scripts/sync-vectors.mjs          writes the Kotlin constants
+//   node scripts/sync-vectors.mjs --check  fails when they are out of date
+import { createCipheriv, createHash, hkdfSync } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+
+const target = new URL('../core/contract/src/commonMain/kotlin/com/ifyou/axonory/contract/SyncVectors.kt', import.meta.url);
+
+const utf8 = (text) => Buffer.from(text, 'utf8');
+const number = (value, width) => {
+    const bytes = Buffer.alloc(width);
+    bytes.writeUIntBE(value, 0, width);
+    return bytes;
+};
+const lp = (value) => Buffer.concat([number(value.length, 4), value]);
+/** Public, repeatable bytes in place of random ones. */
+const bytes = (label, size) => createHash('sha256').update(`axonory synthetic vector: ${label}`).digest().subarray(0, size);
+const hkdf = (secret, salt, info) => Buffer.from(hkdfSync('sha256', secret, salt, info, 32));
+
+function gcm(key, nonce, plain, associated) {
+    const cipher = createCipheriv('aes-256-gcm', key, nonce, { authTagLength: 16 });
+    cipher.setAAD(associated, { plaintextLength: plain.length });
+    return Buffer.concat([nonce, cipher.update(plain), cipher.final(), cipher.getAuthTag()]);
+}
+
+const raw = (value) => ({ value, header: value });
+const id = (text) => ({ value: utf8(text), header: lp(utf8(text)) });
+const head = (kind, vault, incarnation, objectId) => [
+    raw(utf8('AXS1')), raw(number(1, 2)), raw(number(kind, 1)), id(vault), id(incarnation), id(objectId),
+];
+const header = (fields) => Buffer.concat(fields.map((field) => field.header));
+const associatedData = (fields) => Buffer.concat([lp(utf8('axonory-sync/v1/aad')), ...fields.map((field) => lp(field.value))]);
+
+function object(name, kind, vault, incarnation, objectId, own, plain) {
+    const key = bytes(`${name} vault key`, 32);
+    const salt = bytes(`${name} salt`, 32);
+    const fields = [...head(kind, vault, incarnation, objectId), ...own];
+    const info = Buffer.concat([
+        lp(utf8('axonory-sync/v1/object')), lp(number(kind, 1)), number(1, 2),
+        lp(utf8(vault)), lp(utf8(incarnation)), lp(utf8(objectId)), ...own.map((field) => field.header),
+    ]);
+    const sealed = gcm(hkdf(key, salt, info), bytes(`${name} nonce`, 12), plain, associatedData(fields));
+    return { name, vault, incarnation, objectId, key, salt, plain, sealed: Buffer.concat([header(fields), salt, sealed]) };
+}
+
+function wrap(name, vault, incarnation, objectId, generation) {
+    const recovery = bytes(`${name} recovery key`, 16);
+    const key = bytes(`${name} vault key`, 32);
+    const salt = bytes(`${name} salt`, 32);
+    const fields = [...head(4, vault, incarnation, objectId), raw(number(generation, 4)), id('hkdf-sha256'), raw(salt)];
+    const info = Buffer.concat([
+        lp(utf8('axonory-sync/v1/wrap')), lp(utf8('hkdf-sha256')), number(1, 2),
+        lp(utf8(vault)), lp(utf8(incarnation)), number(generation, 4), lp(utf8(objectId)),
+    ]);
+    const sealed = gcm(hkdf(recovery, salt, info), bytes(`${name} nonce`, 12), key, associatedData(fields));
+    return { name, vault, incarnation, objectId, generation, recovery, key, salt, sealed: Buffer.concat([header(fields), sealed]) };
+}
+
+const envelope = (publication, parents) => [id(publication), raw(number(parents.length, 2)), ...parents.map(id)];
+const objects = [
+    { publication: 'pub-1', parents: [], ...object('envelope', 1, 'vault-a', 'inc-1', 'obj-1', envelope('pub-1', []), utf8('synthetic note, заметка')) },
+    { publication: 'pub-2', parents: ['pub-0', 'pub-1'], ...object('envelope with parents', 1, 'vault-a', 'inc-1', 'obj-2', envelope('pub-2', ['pub-0', 'pub-1']), utf8('{}')) },
+    { publication: 'публикация', parents: ['родитель'], ...object('envelope with unicode', 1, 'хранилище', 'воплощение', 'объект', envelope('публикация', ['родитель']), Buffer.alloc(0)) },
+    { blob: 'blob-1', ...object('blob', 2, 'vault-a', 'inc-1', 'obj-3', [id('blob-1')], bytes('blob content', 32)) },
+];
+const wraps = [
+    wrap('wrap', 'vault-a', 'inc-1', 'wrap-1', 1),
+    wrap('wrap of the last generation', 'vault-a', 'inc-1', 'wrap-2', 0xffffffff),
+];
+
+const text = (value) => JSON.stringify(value).replaceAll('$', '\\$');
+function hex(value, indent) {
+    const lines = value.toString('hex').match(/.{1,100}/g) ?? [''];
+    return lines.map((line) => `"${line}"`).join(` +\n${indent}`);
+}
+const common = (it) => `        vault = ${text(it.vault)},
+        incarnation = ${text(it.incarnation)},
+        objectId = ${text(it.objectId)},`;
+const source = `package com.ifyou.axonory.contract
+
+// Generated by scripts/sync-vectors.mjs with OpenSSL. Do not edit. The keys come from public labels and protect nothing.
+
+internal class ObjectVector(
+    val name: String,
+    val vault: String,
+    val incarnation: String,
+    val objectId: String,
+    /** Null for a blob. */
+    val publicationId: String?,
+    val parents: List<String>,
+    val blobId: String?,
+    val key: String,
+    val salt: String,
+    val plain: String,
+    val sealed: String,
+)
+
+internal class WrapVector(
+    val name: String,
+    val vault: String,
+    val incarnation: String,
+    val objectId: String,
+    val generation: Long,
+    val recovery: String,
+    val key: String,
+    val salt: String,
+    val sealed: String,
+)
+
+internal val objectVectors = listOf(
+${objects.map((it) => `    ObjectVector(
+        name = ${text(it.name)},
+${common(it)}
+        publicationId = ${it.publication ? text(it.publication) : 'null'},
+        parents = ${it.parents?.length ? `listOf(${it.parents.map(text).join(', ')})` : 'emptyList()'},
+        blobId = ${it.blob ? text(it.blob) : 'null'},
+        key = "${it.key.toString('hex')}",
+        salt = "${it.salt.toString('hex')}",
+        plain = "${it.plain.toString('hex')}",
+        sealed = ${hex(it.sealed, '            ')},
+    ),`).join('\n')}
+)
+
+internal val wrapVectors = listOf(
+${wraps.map((it) => `    WrapVector(
+        name = ${text(it.name)},
+${common(it)}
+        generation = ${it.generation}L,
+        recovery = "${it.recovery.toString('hex')}",
+        key = "${it.key.toString('hex')}",
+        salt = "${it.salt.toString('hex')}",
+        sealed = ${hex(it.sealed, '            ')},
+    ),`).join('\n')}
+)
+`;
+
+if (process.argv.includes('--check')) {
+    if (readFileSync(target, 'utf8') !== source) {
+        console.error('SyncVectors.kt is out of date. Run node scripts/sync-vectors.mjs');
+        process.exit(1);
+    }
+} else {
+    writeFileSync(target, source);
+}

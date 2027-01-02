@@ -4,11 +4,10 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import com.ifyou.axonory.AppStringResolver
 import com.ifyou.axonory.ResourceAppStrings
-import com.ifyou.axonory.Stage1StateStore
-import com.ifyou.axonory.files.AndroidStage1StateStore
 import com.ifyou.axonory.files.AppearancePreferences
 import com.ifyou.axonory.files.DataStoreVaultPreferences
 import com.ifyou.axonory.files.DriveAuth
+import com.ifyou.axonory.files.DriveStores
 import com.ifyou.axonory.files.VaultPreferences
 import com.ifyou.axonory.files.Vaults
 import dev.zacsweers.metro.ContributesBinding
@@ -86,11 +85,11 @@ internal interface AppGraph : ViewModelGraph {
 
     @Provides
     @SingleIn(AppScope::class)
-    fun provideDriveAuth(appContext: Context): DriveAuth = DriveAuth(appContext)
+    fun provideDriveAuth(appContext: Context, stores: DriveStores): DriveAuth = DriveAuth(appContext, stores.keys)
 
     @Provides
     @SingleIn(AppScope::class)
-    fun provideStage1StateStore(appContext: Context): Stage1StateStore = AndroidStage1StateStore(appContext)
+    fun provideDriveStores(appContext: Context): DriveStores = DriveStores(appContext)
 
     @Provides
     @WriterDispatcher

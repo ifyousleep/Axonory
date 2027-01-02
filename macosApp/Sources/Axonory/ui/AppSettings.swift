@@ -20,6 +20,10 @@ struct AppSettings: View {
                 .buttonStyle(.bordered)
             }
             DriveSettingsSection(drive: drive)
+            if drive.available { EncryptedDriveSection(drive: drive) }
+            if !drive.status.isEmpty {
+                Section { Text(driveStatusText(drive.status)) }
+            }
         }
         .formStyle(.grouped)
         .frame(width: 480)
@@ -34,8 +38,10 @@ private struct DriveSettingsSection: View {
 
     var body: some View {
         Section("Experimental, test accounts only") {
-            Text("Unencrypted test objects only. Do not use a real vault or a non-test Google account.")
-                .foregroundStyle(.secondary)
+            Text(
+                "Synthetic test objects only. The ones in this section are not encrypted. Do not use a real vault or a non-test Google account."
+            )
+            .foregroundStyle(.secondary)
             if !drive.available {
                 Text("Drive sign-in is unavailable because no macOS Client ID is configured.")
             } else {
@@ -87,9 +93,6 @@ private struct DriveSettingsSection: View {
                     Button("Retry removing saved sign-in") { drive.retryKeychainDelete() }
                         .disabled(drive.busy)
                 }
-                if !drive.status.isEmpty {
-                    Text(statusText(drive.status))
-                }
             }
         }
         .confirmationDialog(
@@ -107,40 +110,40 @@ private struct DriveSettingsSection: View {
             )
         }
     }
+}
 
-    private func statusText(_ status: String) -> String {
-        switch status {
-        case "ok": localized("The test note was uploaded and read back.")
-        case "revoked": localized("Access revoked.")
-        case "revoke_unconfirmed":
-            localized(
-                "Revocation was not confirmed. The local session was cleared, but the Google grant may still be active. Retry when the network is available."
-            )
-        case "authorization", "signed_out": localized("Sign in again to continue.")
-        case "earlier_revoke_unconfirmed":
-            localized("Revocation of the earlier access was not confirmed. Retry when the network is available.")
-        case "offline", "TRANSIENT": localized("Could not reach Google. Try again when the network is available.")
-        case "busy": localized("Wait for the current action to finish and try again.")
-        case "draft_failed": localized("The open draft could not be saved. The Drive test was not started.")
-        case "unavailable": localized("Drive sign-in is unavailable because no macOS Client ID is configured.")
-        case "memory": localized("The refresh token is only in memory. Sign in again after relaunch.")
-        case "keychain_delete_failed": localized("Could not remove saved sign-in from Keychain.")
-        case "keychain_read_failed": localized("Could not read saved sign-in from Keychain.")
-        case "keychain_save_unknown":
-            localized(
-                "Could not confirm whether the refresh token was saved to Keychain. The session is only in memory until that is confirmed."
-            )
-        case "none": localized("No synthetic test note from the other device was found.")
-        default:
-            if status.hasPrefix("left:") {
-                localized("Left a synthetic test note: %@", String(status.dropFirst(5)))
-            } else if status.hasPrefix("read:") {
-                localized("Read the other device’s test note: %@", String(status.dropFirst(5)))
-            } else if status.hasPrefix("deleted:") {
-                localized("Deleted synthetic test notes: %@", String(status.dropFirst(8)))
-            } else {
-                localized("The Drive test did not finish. Try again.")
-            }
+func driveStatusText(_ status: String) -> String {
+    switch status {
+    case "ok": localized("The test note was uploaded and read back.")
+    case "revoked": localized("Access revoked.")
+    case "revoke_unconfirmed":
+        localized(
+            "Revocation was not confirmed. The local session was cleared, but the Google grant may still be active. Retry when the network is available."
+        )
+    case "authorization", "signed_out": localized("Sign in again to continue.")
+    case "earlier_revoke_unconfirmed":
+        localized("Revocation of the earlier access was not confirmed. Retry when the network is available.")
+    case "offline", "TRANSIENT": localized("Could not reach Google. Try again when the network is available.")
+    case "busy": localized("Wait for the current action to finish and try again.")
+    case "draft_failed": localized("The open draft could not be saved. The Drive test was not started.")
+    case "unavailable": localized("Drive sign-in is unavailable because no macOS Client ID is configured.")
+    case "memory": localized("The refresh token is only in memory. Sign in again after relaunch.")
+    case "keychain_delete_failed": localized("Could not remove saved sign-in from Keychain.")
+    case "keychain_read_failed": localized("Could not read saved sign-in from Keychain.")
+    case "keychain_save_unknown":
+        localized(
+            "Could not confirm whether the refresh token was saved to Keychain. The session is only in memory until that is confirmed."
+        )
+    case "none": localized("No synthetic test note from the other device was found.")
+    default:
+        if status.hasPrefix("left:") {
+            localized("Left a synthetic test note: %@", String(status.dropFirst(5)))
+        } else if status.hasPrefix("read:") {
+            localized("Read the other device’s test note: %@", String(status.dropFirst(5)))
+        } else if status.hasPrefix("deleted:") {
+            localized("Deleted synthetic test notes: %@", String(status.dropFirst(8)))
+        } else {
+            encryptedStatusText(status) ?? localized("The Drive test did not finish. Try again.")
         }
     }
 }

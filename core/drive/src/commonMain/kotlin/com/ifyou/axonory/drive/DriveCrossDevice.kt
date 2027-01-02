@@ -5,9 +5,6 @@ import com.ifyou.axonory.sync.SyncDigest
 import com.ifyou.axonory.sync.SyncFailure
 import com.ifyou.axonory.sync.SyncObject
 import com.ifyou.axonory.sync.TransportException
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 
 private const val STAGE1_MAGIC = "AXONORY-STAGE1-TEST"
 private const val STAGE1_BODY = "synthetic-cross-device"
@@ -88,7 +85,7 @@ class DriveCrossDeviceNotes(
 
     fun readFromOther(localPlatform: String): DriveRoundTripResult = try {
         session.verifyGrant()
-        val newest = listed()
+        val newest = session.filesNamed(prefix)
             .mapNotNull { entry ->
                 // The other device may delete an object after it was listed.
                 val request = DriveRequest("$DRIVE_API/files/${entry.id}", mapOf("alt" to "media"))
@@ -104,41 +101,10 @@ class DriveCrossDeviceNotes(
 
     fun deleteAll(): DriveRoundTripResult = try {
         session.verifyGrant()
-        // A missing object is gone as wanted, but it is not counted: the other device may have deleted it.
-        val deleted = listed().count { entry ->
-            session.sendUnlessMissing(DriveRequest("$DRIVE_API/files/${entry.id}", emptyMap(), method = "DELETE")) != null
-        }
+        val deleted = session.delete(session.filesNamed(prefix))
         DriveRoundTripResult(DriveRoundTripStatus.OK, deleted.toString())
     } catch (error: TransportException) {
         failure(error)
-    }
-
-    private fun listed(): List<ListedNote> {
-        val found = mutableListOf<ListedNote>()
-        var pageToken: String? = null
-        val seen = mutableSetOf<String>()
-        repeat(32) {
-            val query = mutableMapOf(
-                "spaces" to APP_DATA_SPACE,
-                "pageSize" to "100",
-                "fields" to "nextPageToken,files(id,name,trashed)",
-                "q" to "trashed = false",
-            )
-            if (pageToken != null) query["pageToken"] = pageToken
-            val page = session.send(DriveRequest("$DRIVE_API/files", query)).json()
-            val files = page["files"] as? JsonArray ?: JsonArray(emptyList())
-            for (item in files) {
-                val obj = item as? JsonObject ?: continue
-                val name = obj.string("name") ?: continue
-                val id = obj.string("id") ?: continue
-                if (name.startsWith(prefix) && opaque.matches(id)) found += ListedNote(id, name)
-            }
-            val next = (page["nextPageToken"] as? JsonPrimitive)?.takeIf { token -> token.isString }?.content
-            if (next.isNullOrBlank()) return found
-            if (!seen.add(next)) fail(SyncFailure.INCOMPLETE)
-            pageToken = next
-        }
-        fail(SyncFailure.LIMIT)
     }
 
     private fun failure(error: TransportException): DriveRoundTripResult {
@@ -149,8 +115,6 @@ class DriveCrossDeviceNotes(
         }
         return DriveRoundTripResult(status, error.failure.name)
     }
-
-    private class ListedNote(val id: String, val name: String)
 }
 
 private fun unsignedStage1Note(platform: String, timestamp: Long, body: String = STAGE1_BODY): String =

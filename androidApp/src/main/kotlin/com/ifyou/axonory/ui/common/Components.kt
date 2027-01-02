@@ -57,6 +57,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import com.ifyou.axonory.R
 import com.ifyou.axonory.designsystem.Bar
 import com.ifyou.axonory.designsystem.ProjectPlate
@@ -529,9 +531,12 @@ internal fun Question(
     close: () -> Unit,
     danger: Boolean = false,
     enabled: Boolean = true,
+    /** Keeps the window out of screenshots, recordings and the list of recent apps. */
+    secret: Boolean = false,
     text: (@Composable () -> Unit)? = null,
 ) = AlertDialog(
     onDismissRequest = close,
+    properties = DialogProperties(securePolicy = if (secret) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit),
     title = { Text(title, style = MaterialTheme.typography.bar) },
     text = text,
     confirmButton = {

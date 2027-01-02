@@ -17,11 +17,14 @@ import com.google.android.gms.tasks.Tasks
 import com.ifyou.axonory.BuildConfig
 import com.ifyou.axonory.Stage1DriveCoordinator
 import com.ifyou.axonory.Stage1OperationHandle
+import com.ifyou.axonory.Stage2Access
+import com.ifyou.axonory.SyncKeyRing
 import com.ifyou.axonory.drive.APP_DATA_SCOPE
 import com.ifyou.axonory.drive.DRIVE_ACCOUNT_PREFIX
 import com.ifyou.axonory.drive.DriveAccessTokenSource
 import com.ifyou.axonory.drive.DriveHttpSession
 import com.ifyou.axonory.drive.configuredClientId
+import com.ifyou.axonory.drive.defaultDriveWait
 import com.ifyou.axonory.sync.SyncFailure
 import com.ifyou.axonory.sync.TransportException
 import kotlinx.coroutines.CancellationException
@@ -65,6 +68,8 @@ internal sealed interface DriveSignInStep {
 @Stable
 internal class DriveAuth(
     context: Context,
+    /** Keys of the encrypted test store. They go with the session, when the person ends it or revokes the access. */
+    private val keys: SyncKeyRing? = null,
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val revoker: DriveGrantRevoker? = null,
     private val operationTimeoutMillis: Long = STAGE1_OPERATION_TIMEOUT_MS,
@@ -118,6 +123,7 @@ internal class DriveAuth(
     suspend fun signOut(): Unit = withContext(worker) {
         mutex.withLock {
             clearLocal()
+            keys?.forget()
             retry = null
             mutable.value = DriveAuthState(available = clientId != null, earlierAccess = unconfirmed.isNotEmpty())
         }
@@ -130,6 +136,7 @@ internal class DriveAuth(
             val target = account?.let { RevokeTarget(it, owner, accessToken) } ?: retry
             val outcome = runDriveRevoke(revoker ?: DriveGrantRevoker { playRevoke(target?.token, target?.owner) })
             clearLocal()
+            keys?.forget()
             // A retry must name the same account again.
             retry = target.takeIf { outcome.canRetry }
             target?.let { if (outcome.confirmed) unconfirmed -= it.id else unconfirmed += it.id }
@@ -164,26 +171,38 @@ internal class DriveAuth(
         owner = null
     }
 
-    suspend fun roundTrip(coordinator: Stage1DriveCoordinator): String = runThroughOwner(coordinator) { id, acc, done ->
+    suspend fun roundTrip(coordinator: Stage1DriveCoordinator): String = runThroughOwner { id, acc, done ->
         val note = "axonory-stage1-${System.currentTimeMillis()}"
-        roundTripWithTokens(http.httpClient(), id, acc, tokens, note, onResult = done)
+        coordinator.roundTripWithTokens(http.httpClient(), id, acc, tokens, note, onResult = done)
     }
 
-    suspend fun leaveTestNote(coordinator: Stage1DriveCoordinator): String = runThroughOwner(coordinator) { id, acc, done ->
-        leaveTestNoteWithTokens(http.httpClient(), id, acc, tokens, "android", System.currentTimeMillis(), onResult = done)
+    suspend fun leaveTestNote(coordinator: Stage1DriveCoordinator): String = runThroughOwner { id, acc, done ->
+        val now = System.currentTimeMillis()
+        coordinator.leaveTestNoteWithTokens(http.httpClient(), id, acc, tokens, "android", now, onResult = done)
     }
 
-    suspend fun readOtherTestNote(coordinator: Stage1DriveCoordinator): String = runThroughOwner(coordinator) { id, acc, done ->
-        readOtherTestNoteWithTokens(http.httpClient(), id, acc, tokens, "android", onResult = done)
+    suspend fun readOtherTestNote(coordinator: Stage1DriveCoordinator): String = runThroughOwner { id, acc, done ->
+        coordinator.readOtherTestNoteWithTokens(http.httpClient(), id, acc, tokens, "android", onResult = done)
     }
 
-    suspend fun deleteTestNotes(coordinator: Stage1DriveCoordinator): String = runThroughOwner(coordinator) { id, acc, done ->
-        deleteTestNotesWithTokens(http.httpClient(), id, acc, tokens, onResult = done)
+    suspend fun deleteTestNotes(coordinator: Stage1DriveCoordinator): String = runThroughOwner { id, acc, done ->
+        coordinator.deleteTestNotesWithTokens(http.httpClient(), id, acc, tokens, onResult = done)
+    }
+
+    /** One operation on the encrypted test store. */
+    suspend fun encrypted(start: (access: Stage2Access, done: (String) -> Unit) -> Stage1OperationHandle): String =
+        runThroughOwner { id, acc, done -> start(Stage2Access.through(http.httpClient(), id, acc, tokens, defaultDriveWait()), done) }
+
+    /** Only on this device. It works without a session, because the key outlives one that was not ended. */
+    suspend fun forgetKeys(): Unit = withContext(worker) {
+        mutex.withLock {
+            keys?.forget()
+            mutable.value = mutable.value.copy(status = "key_forgotten")
+        }
     }
 
     private suspend fun runThroughOwner(
-        coordinator: Stage1DriveCoordinator,
-        block: Stage1DriveCoordinator.(clientId: String, account: String, onResult: (String) -> Unit) -> Stage1OperationHandle,
+        start: (clientId: String, account: String, done: (String) -> Unit) -> Stage1OperationHandle,
     ): String = withContext(worker) {
         mutex.withLock {
             val id = clientId
@@ -199,7 +218,7 @@ internal class DriveAuth(
                 withTimeoutOrNull(operationTimeoutMillis) {
                     withContext(Dispatchers.Main.immediate) {
                         suspendCancellableCoroutine { continuation ->
-                            val handle = coordinator.block(id, acc) { result ->
+                            val handle = start(id, acc) { result ->
                                 if (continuation.isActive) continuation.resume(result)
                             }
                             activeHandle.set(handle)

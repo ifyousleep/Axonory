@@ -46,7 +46,7 @@ Axonory is a second brain that keeps your notes, projects and tasks in plain Mar
 - **Plain Markdown files on disk:** Notes, tasks, and projects are stored as regular `.md` files with YAML frontmatter. Unknown YAML properties, comments, BOM, and line endings are preserved on save.
 - **One task = one Markdown card:** Project backlogs are computed views over task cards rather than duplicated lists.
 - **Native UI per platform:** Jetpack Compose + Material 3 on Android, SwiftUI + AppKit/TextKit on macOS — no Electron or WebView wrappers.
-- **Local-first and private:** Works completely offline without an account or cloud subscription. Optional encrypted sync is planned, with Google Drive first and a self-hosted provider second. App settings can sign in to Drive on a test account and round-trip one unencrypted test note; vault sync is not connected. See [sync design](docs/SYNC_DESIGN.md), [ADR 0009](docs/adr/0009-simplified-sync-encryption.md) and [ADR 0010](docs/adr/0010-mvp-sync-cryptographic-scheme.md). The earlier [E2EE experiment](experiments/e2ee/REPORT.md) is historical.
+- **Local-first and private:** Works completely offline without an account or cloud subscription. Optional encrypted sync is planned, with Google Drive first and a self-hosted provider second. App settings can sign in to Drive on a test account and exchange synthetic test notes, unencrypted or with the proposed, unreviewed encryption; vault sync is not connected. See [sync design](docs/SYNC_DESIGN.md), [ADR 0009](docs/adr/0009-simplified-sync-encryption.md) and [ADR 0010](docs/adr/0010-mvp-sync-cryptographic-scheme.md). The earlier [E2EE experiment](experiments/e2ee/REPORT.md) is historical.
 - **Safe editing and conflict handling:** Drafts are checkpointed before navigation or mutations, leaving the editor saves its text, external edits trigger explicit conflict resolution, and deletions go to a per-vault trash.
 
 ## What works today
@@ -194,7 +194,7 @@ See the architecture decisions ([ADR 0001](docs/adr/0001-editor-and-boundaries.m
 
 ## Roadmap
 
-- Optional encrypted sync: Google Drive first, self-hosted Ktor + SQLite server second. The provider contract and resumable Drive transport are experimental. [ADR 0009](docs/adr/0009-simplified-sync-encryption.md) proposes a simplified MVP encryption model and [ADR 0010](docs/adr/0010-mvp-sync-cryptographic-scheme.md) proposes the cryptographic scheme. Stage 1 Drive OAuth and a test-account round trip are in progress; vault integration and independent cryptographic review remain open. See [sync design](docs/SYNC_DESIGN.md).
+- Optional encrypted sync: Google Drive first, self-hosted Ktor + SQLite server second. The provider contract and resumable Drive transport are experimental. [ADR 0009](docs/adr/0009-simplified-sync-encryption.md) proposes a simplified MVP encryption model and [ADR 0010](docs/adr/0010-mvp-sync-cryptographic-scheme.md) proposes the cryptographic scheme. Stage 1 Drive OAuth, a test-account round trip and a synthetic encrypted exchange exist; vault integration and independent cryptographic review remain open. See [sync design](docs/SYNC_DESIGN.md).
 - SKIE integration once Kotlin `2.5.0` compiler support is released.
 - Optional AI-assisted workflows and a future MCP interface. Neither an MCP server nor remote AI access is implemented.
 

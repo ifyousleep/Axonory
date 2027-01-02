@@ -161,6 +161,11 @@ let files = [
         roots.lazy.flatMap(nodes).contains { words($0).contains(label) && ask($0, "accessibilityValue") as? String == value }
     }
 
+    /// Plain text has its words in its value or in its label, whichever SwiftUI chose.
+    func shows(_ text: String) -> Bool {
+        roots.lazy.flatMap(nodes).contains { ask($0, "accessibilityValue") as? String == text || words($0).contains(text) }
+    }
+
     func button(_ title: String) -> NSObject? {
         roots.lazy.flatMap(nodes).first {
             (ask($0, "accessibilityRole") as? String).map { $0 == "AXButton" } == true && words($0).contains(title)
