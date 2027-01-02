@@ -51,33 +51,53 @@ The key is shown as Crockford Base32
 ([Crockford Base32](https://www.crockford.com/base32);
 [draft-crockford-davis-base32-for-humans](https://datatracker.ietf.org/doc/html/draft-crockford-davis-base32-for-humans-01)).
 128 bits are not a multiple of 5, so the encoder zero-extends to 130
-bits and emits 26 data symbols from the alphabet
-`0123456789ABCDEFGHJKMNPQRSTVWXYZ`. A 27th symbol is the Crockford
-mod-37 check symbol. The displayed form groups as
-`XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXX`.
+bits by prefixing **two leading zero bits**. Those two bits sit at the
+most-significant end. The 130-bit integer is therefore equal to the
+128-bit key. The encoder then emits 26 data symbols from the alphabet
+`0123456789ABCDEFGHJKMNPQRSTVWXYZ`. Trailing zero bits are not used:
+they would multiply the integer by 4 and would change the Crockford
+check. A 27th symbol is the Crockford mod-37 check symbol. The
+displayed form groups as `XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXX`.
 
 **Checksum choice.** The recommended check is Crockford's own check
-symbol: the 128-bit integer modulo 37, encoded with the extra symbols
-`*~$=U` for remainders 32–36. Because 37 is prime and greater than 32,
-that check detects every single-symbol substitution and every adjacent
-transposition of data symbols. It is cheap, it needs no extra hash, and
-it is the check defined with this encoding. It is not a cryptographic
-authenticator. A mistyped key that still passes the check fails later
-when the wrapped-key object does not open. A truncated SHA-256 rendered
-in the 32-symbol alphabet would stay inside that alphabet and would
-catch more random multi-symbol errors, at the cost of leaving the
-Crockford check and of adding a hash whose only job is transcription.
-The reviewer is asked whether the extra Crockford symbols are
-acceptable for this product, or whether a truncated hash in the
-32-symbol alphabet is preferable.
+symbol: the encoded integer, which equals the 128-bit key, modulo 37,
+encoded with the extra symbols `*~$=U` for remainders 32–36. Because
+37 is prime and greater than 32, that check detects every
+single-symbol substitution and every adjacent transposition of data
+symbols. It is cheap, it needs no extra hash, and it is the check
+defined with this encoding. It is not a cryptographic authenticator.
+A mistyped key that still passes the check fails later when the
+wrapped-key object does not open. A truncated SHA-256 rendered in the
+32-symbol alphabet would stay inside that alphabet and would catch
+more random multi-symbol errors, at the cost of leaving the Crockford
+check and of adding a hash whose only job is transcription. The
+reviewer is asked whether the extra Crockford symbols are acceptable
+for this product, or whether a truncated hash in the 32-symbol
+alphabet is preferable.
 
 **Normalization of typed input.** Decoding is case-insensitive.
 `I` and `L` become `1`. `O` becomes `0`. Hyphens and spaces are
 ignored. After that mapping, any remaining character outside the data
 alphabet, other than a valid check symbol in the last position, is
 rejected. `U` is accepted only as the check symbol for remainder 36.
-The decoder then verifies the check symbol and recovers the 16-byte
-key. The two padding bits of the 130-bit encoding must be zero.
+The decoder then verifies the check symbol, requires the two leading
+padding bits to be zero, and recovers the 16-byte key.
+
+**Test vectors.** Key bytes are big-endian. The grouped form includes
+the check symbol. These values were computed from the encoding above
+and checked twice.
+
+| Key (hex) | Grouped Crockford Base32 | Check |
+| --- | --- | --- |
+| `00000000000000000000000000000000` | `0000-0000-0000-0000-0000-0000-000` | `0` |
+| `ffffffffffffffffffffffffffffffff` | `7ZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZ*` | `*` |
+| `000102030405060708090a0b0c0d0e0f` | `0004-1061-050R-3GG2-8A1C-60T3-GF6` | `6` |
+| `00112233445566778899aabbccddeeff` | `0024-H36H-2NCS-VRH6-DAQF-6DVV-QZW` | `W` |
+
+The all-zero key is remainder 0. The all-ones key is remainder 32,
+which is the extra symbol `*`. A decoder that padded on the right
+would encode the all-ones key as a different integer and a different
+check.
 
 Losing the recovery key and every cached copy of the vault key loses
 the encrypted replica. Local Markdown remains. An independent backup
@@ -193,19 +213,31 @@ subkey = HKDF-SHA256(
 sealed = AES-256-GCM(subkey, nonce = 96-bit CSPRNG, plaintext, AAD)
 ```
 
-`kind_specific_ids` are the identifiers ADR 0009 already requires:
-publication ID and parent references for an envelope; blob ID for a
-blob; snapshot object ID for a snapshot; snapshot ID, chunk index and
-final flag for a chunk. The same fields appear in the AEAD associated
-data. A 256-bit random salt makes an accidental repeat of a subkey
-negligible. The subkey is intended for one sealed message: the bytes
-retained for that object ID.
+`kind_specific_ids` are the identifiers ADR 0009 already requires,
+encoded as follows so header, associated data and HKDF `info` match:
 
-Retries republish those retained bytes. They do not derive the subkey
-again and they do not encrypt again. If a crash happens before the
-ciphertext is retained, the next attempt draws a new salt and a new
-nonce. Re-encrypting a second plaintext under the same subkey is
-forbidden.
+- Envelope: `lp(publication_id) || u16be(parent_count) ||` each parent
+  as `lp`.
+- Blob: `lp(blob_id)`.
+- Snapshot: `lp(snapshot_id)`.
+- Snapshot-chunk: `lp(snapshot_id) || u32be(chunk_index) ||
+  u32be(chunk_count) || u8(final_flag)`.
+
+The same fields appear in the AEAD associated data. A 256-bit random
+salt makes an accidental repeat of a subkey negligible. The subkey is
+intended for one sealed message: the bytes retained for that object
+ID.
+
+Retries of an envelope, blob or already-retained chunk republish those
+retained bytes. They do not derive the subkey again and they do not
+encrypt again. If a crash happens before the ciphertext is retained,
+the next attempt draws a new salt and a new nonce. Re-encrypting a
+second plaintext under the same subkey is forbidden.
+
+A snapshot attempt draws a fresh snapshot ID. That includes a retry
+after a crash, even when some chunks of the previous attempt were
+already uploaded. Restore never mixes chunks from two snapshot IDs.
+Every chunk of one snapshot carries the same `chunk_count`.
 
 **REQUIRES REVIEWER AGREEMENT — usage limits.**
 
@@ -230,11 +262,46 @@ setting.
 key with AES-256-GCM. Associated data includes at least the format
 version, the generation, the KDF identifier, the wrap salt, the vault
 ID, the incarnation and the wrapped-key object ID. Substituted KDF
-parameters or salt must fail to open, as ADR 0009 requires. Selection
-of the current wrapped-key object stays the rule in ADR 0009:
-highest generation `Gmax`, fail closed if the entered recovery key
-cannot open that generation, freeze if that generation opens to more
-than one vault key.
+parameters or salt must fail to open, as ADR 0009 requires.
+
+**Wrapped-key generation bound.** ADR 0009 selects the highest
+generation `Gmax` and fails closed if the entered recovery key cannot
+open that generation. Without a bound, one unopenable wrap with a
+huge generation would freeze sync forever. This proposal adds that
+bound. Let `Gknown` be the generation this device last confirmed, or
+`0` if it has confirmed none. `MAX_GENERATION_JUMP` is `8`.
+
+After a complete inventory of wrapped-key objects for the binding and
+incarnation:
+
+1. Ignore objects whose format version, kind, vault ID or incarnation
+   is wrong, once the header is parsed against the format constants
+   below.
+2. If any remaining object has generation `0`, or generation greater
+   than `Gknown + MAX_GENERATION_JUMP`, treat that object as invalid
+   and suspicious. Do not take it as `Gmax`. Enter the error state
+   `WRAPPED_KEY_GENERATION_JUMP`. Do not keep writing under a
+   superseded wrap.
+3. Otherwise let `Gmax` be the highest remaining generation, and
+   follow ADR 0009: fail closed if the entered recovery key cannot
+   open every object of generation `Gmax`; freeze if that generation
+   opens to more than one vault key; coalesce duplicate copies of the
+   same generation and the same vault key.
+
+`WRAPPED_KEY_GENERATION_JUMP` is a visible sync error. Local Markdown
+stays available. The device does not fall back to a lower generation
+and does not invent a winner.
+
+**User-driven repair.** The user may start a new incarnation from a
+device that still has the local vault. Repair generates a new vault
+key and a new recovery key, re-uploads the current local state, and
+asks every remaining device to enter the new recovery key. Objects of
+the previous incarnation stay readable to anyone who already held the
+old keys, until the provider actually deletes them. Repair does not
+recover data that exists only in the frozen remote replica. An
+independent local backup remains required. The reviewer is still asked
+whether this jump bound, error state and repair path are the right
+handling of a hostile or incomplete store.
 
 ### 4. Holding the vault key on a device
 
@@ -265,46 +332,66 @@ for the recovery key again after process death. Prefer StrongBox when
 AES-256-GCM wrapping key, fall back to the TEE and check the level
 again.
 
-`setUnlockedDeviceRequired(true)` is not used for this cache in the
-MVP. The
+The cache wrapping key does **not** set
+`setUserAuthenticationRequired(true)`. User authentication is not
+required to use this key. `UserNotAuthenticatedException` is
+therefore not part of the cache path.
+`KeyPermanentlyInvalidatedException` is documented for keys that
+require user authentication; this cache key is not such a key.
+
+The
 [KeyGenParameterSpec.Builder](https://developer.android.com/reference/android/security/keystore/KeyGenParameterSpec.Builder)
-reference documents these limitations:
+reference documents `setUnlockedDeviceRequired(true)` as follows.
+The device is locked when the user's apps are inaccessible and lock
+screen authentication is required, as defined by
+`KeyguardManager.isDeviceLocked()`. Public-key operations are not
+restricted. On Android 11 (API level 30) and lower, encryption and
+verification with symmetric keys were not restricted either. The
+wrapping key is a symmetric AES key, so the flag would not keep the
+cached vault key from being unwrapped while the device is locked on
+those releases. The app's minimum SDK is 26. On Android 12 through 14
+(API levels 31–34) the same page documents these bugs: a device with
+no secure lock screen could not generate, import or use such keys;
+removing the secure lock screen deleted them; unlocking with a
+non-strong biometric did not re-authorize them; unlocking with a
+biometric did not re-authorize them in a profile that shares the
+parent user's lock. Those issues are documented as fixed in Android
+15. The page says apps can avoid them by using the flag only on
+Android 15 and higher.
 
-- On Android 11 (API level 30) and lower, encryption and decryption
-  with symmetric keys were not restricted by this flag. The wrapping
-  key is a symmetric AES key, so the flag would not keep the cached
-  vault key from being unwrapped while the device is locked on those
-  releases. The app's minimum SDK is 26.
-- On Android 12 through 14 (API levels 31–34): a device with no
-  secure lock screen could not generate, import or use such keys;
-  removing the secure lock screen deleted them; unlocking with a
-  non-strong biometric did not re-authorize them; unlocking with a
-  biometric did not re-authorize them in a profile that shares the
-  parent user's lock. Those issues are documented as fixed in
-  Android 15. The same page says apps can avoid them by using the
-  flag only on Android 15 and higher.
+**API 35 and above.** Set `setUnlockedDeviceRequired(true)` on the
+cache wrapping key. The cached vault key can be unwrapped only while
+the device is unlocked. If the device is locked, or unwrap fails,
+use the recovery-key re-entry flow below.
 
-A later decision may enable the flag on API 35 and above. Until then
-the cache can be unwrapped while the device is locked, if the process
-is running. That is a dropped restriction, recorded here.
+**API 26 through 34.** Do not set `setUnlockedDeviceRequired`. The
+documented bugs and the API 30 symmetric-key gap make the flag
+unsafe or ineffective on those releases. If the process is running,
+the cache can be unwrapped while the device is locked. That is a
+dropped restriction, recorded here. Recovery-key re-entry still
+applies whenever the cache is unavailable or invalid.
 
 **Safe recovery-key re-entry on Android.** Ask for the recovery key,
 unwrap the current wrapped-key object, and only then resume sync,
 when any of the following holds:
 
 - there is no cache file, or the Keystore alias is missing;
-- unwrapping throws `KeyPermanentlyInvalidatedException`,
-  `UserNotAuthenticatedException`, or any other Keystore failure;
+- unwrap fails with any Keystore or AEAD error, including a locked
+  device on API 35 and above;
 - `KeyInfo` reports a security level this policy does not cache;
 - the wrapped file fails to authenticate;
 - the device is a new install, a reinstall, or a restore onto
   another device;
-- `Gmax` is higher than the generation this device last confirmed.
+- `Gmax` is higher than the generation this device last confirmed,
+  and the jump is within `MAX_GENERATION_JUMP`;
+- the error state is `WRAPPED_KEY_GENERATION_JUMP`, in which case
+  re-entry alone is not enough and the user-driven new-incarnation
+  repair above is the way forward.
 
-On failure, delete the cache file and the Keystore alias if they
-still exist. Do not fall back to a lower wrapped-key generation. Do
-not keep writing under a superseded wrap. Local Markdown stays
-available while sync waits for the recovery key.
+On cache failure, delete the cache file and the Keystore alias if
+they still exist. Do not fall back to a lower wrapped-key
+generation. Do not keep writing under a superseded wrap. Local
+Markdown stays available while sync waits for the recovery key.
 
 **macOS.** The vault key stays in memory for the process. The
 recovery key is entered on each launch. Current release builds are
@@ -315,6 +402,34 @@ ADR 0009 already records. This ADR keeps that default.
 
 This sketch is what the reviewer must see. It is not a frozen wire
 format. Numbers are unsigned and big-endian. Text is UTF-8.
+
+**Format-level constants.** These bounds belong to the object format.
+They are not taken from a transport adapter. The current Drive
+adapter also caps objects at 5 MiB; a later adapter may use another
+transport cap, but a reader still refuses any object larger than
+`MAX_OBJECT_BYTES` before AEAD.
+
+| Constant | Value |
+| --- | --- |
+| `FORMAT_VERSION` | `1` |
+| `MAX_OBJECT_BYTES` | `5242880` (5 MiB) |
+| `MIN_LP_ID_BYTES` | `1` |
+| `MAX_LP_ID_BYTES` | `128` |
+| Parent count width | `u16` |
+| `MAX_PARENTS` | `256` |
+| `MAX_CHUNK_COUNT` | `4096` |
+| `MAX_GENERATION_JUMP` | `8` |
+| Wrap and object salt | 32 bytes |
+| AES-GCM nonce | 12 bytes |
+| AES-GCM tag | 16 bytes |
+
+Every `lp` identifier is UTF-8 text whose byte length is in
+`MIN_LP_ID_BYTES ..= MAX_LP_ID_BYTES`. Identifiers used on Drive
+today are 1–128 ASCII letters, digits, underscores or hyphens; the
+format bound is the byte length. A parent count above `MAX_PARENTS`
+is refused. `chunk_count` is in `1 ..= MAX_CHUNK_COUNT`.
+`chunk_index` is in `0 ..= chunk_count - 1`. The final flag is `1`
+only when `chunk_index == chunk_count - 1`, otherwise `0`.
 
 Common header, authenticated as associated data and also stored in
 the clear so a reader can parse it:
@@ -330,12 +445,12 @@ the clear so a reader can parse it:
 
 Kind-specific clear fields, also in the associated data:
 
-- Envelope: publication ID, parent count, each parent reference as
-  `lp`.
+- Envelope: publication ID as `lp`, parent count `u16`, each parent
+  reference as `lp`.
 - Blob: blob ID as `lp`.
 - Snapshot: snapshot ID as `lp`.
 - Snapshot-chunk: snapshot ID as `lp`, chunk index `u32`, chunk
-  count `u32`, final flag `u8` (1 on the last chunk, otherwise 0).
+  count `u32`, final flag `u8`.
 - Wrapped-key: generation `u32`, KDF identifier `lp`, wrap salt 32
   bytes.
 
@@ -350,20 +465,29 @@ field lists cannot produce the same bytes. The reader rebuilds the
 associated data from the parsed header and opens the object. It does
 not accept a second encoding of the same fields.
 
-Unknown magic, version or kind is refused. Length fields that would
-read past the object, or that exceed the Drive adapter's 5 MiB object
-cap, are refused before any AEAD call. Header parsing before
-authentication is unavoidable for `Gmax` and for routing. Parsed
-header fields are not trusted until the AEAD opens.
+The header is parsed strictly against the constants above **before**
+any AEAD call. Unknown magic, version or kind is refused. An object
+larger than `MAX_OBJECT_BYTES` is refused. An `lp` length outside
+the identifier bounds, a parent count above `MAX_PARENTS`, a chunk
+index or count outside the chunk bounds, a final flag that does not
+match the last index, a truncated field, or leftover bytes after the
+declared fields, is refused. Header parsing before authentication is
+unavoidable for `Gmax` and for routing. Parsed header fields are not
+trusted until the AEAD opens.
 
-A snapshot larger than 5 MiB is split into `snapshot-chunk` objects.
-Restore starts only after every index from `0` to `chunk_count - 1`
-is present, each chunk opens, exactly one chunk has the final flag,
-that chunk is the last index, and the reassembled bytes pass the
-existing AXB1 integrity check. A missing, repeated, reordered or
-truncated chunk fails the restore. Chunk associated data binds the
-index and the final flag so a chunk cannot be moved to another
-position or another snapshot.
+A snapshot whose sealed form would exceed `MAX_OBJECT_BYTES` is
+split into `snapshot-chunk` objects. All chunks of one snapshot
+carry the same snapshot ID and the same `chunk_count`. Restore
+starts only after every index from `0` to `chunk_count - 1` is
+present for **one** snapshot ID, each chunk opens, every chunk
+reports that same `chunk_count`, exactly one chunk has the final
+flag, that chunk is the last index, and the reassembled bytes pass
+the existing AXB1 integrity check. A missing, repeated, reordered or
+truncated chunk fails the restore. Chunks from two snapshot IDs, or
+chunks that disagree on `chunk_count`, are a mixed set and fail the
+restore. Chunk associated data and HKDF `info` bind snapshot ID,
+chunk index, chunk count and final flag, so a chunk cannot be moved
+to another position, another count, or another snapshot.
 
 Versioning: a reader that does not know the format version refuses
 the object. A new construction, KDF or associated-data layout needs a
@@ -388,22 +512,28 @@ does not answer them.
    writers? Are the 2^20 soft cap and compaction rule adequate? May
    ordinary compaction keep the vault key?
 4. **Wrapped-key header parsing before authentication.** Generation
-   and `Gmax` are visible before the recovery key is entered. What
-   bounds, quotas and failure behaviour are required so a hostile
-   store cannot force unbounded work or a permanent freeze by
-   publishing a high generation the user's key cannot open?
-5. **Chunked snapshots above 5 MiB.** Are chunk index, chunk count
-   and final flag in associated data enough to refuse truncation,
-   reordering, duplication and mix-and-match across snapshots?
+   and `Gmax` are visible before the recovery key is entered. This
+   ADR proposes ignoring a generation greater than
+   `Gknown + MAX_GENERATION_JUMP`, entering
+   `WRAPPED_KEY_GENERATION_JUMP`, and repairing through a
+   user-driven new incarnation. Are that bound, error state and
+   repair path enough so a hostile store cannot force unbounded work
+   or a permanent freeze by publishing a high generation the user's
+   key cannot open?
+5. **Chunked snapshots above `MAX_OBJECT_BYTES`.** Are chunk index,
+   chunk count and final flag in both associated data and HKDF
+   `info`, together with a fresh snapshot ID on every attempt,
+   enough to refuse truncation, reordering, duplication and
+   mix-and-match across snapshots?
 6. **Memory hygiene on the JVM and Kotlin/Native.** Recovery-key
    bytes, vault-key bytes and subkeys live in managed memory that
    cannot be wiped reliably. Which handling is required, and which
    residual copies are accepted as out of scope?
 7. **Android Keystore fallback.** Is refusing to cache when
    `KeyInfo.getSecurityLevel()` is not StrongBox or TEE the right
-   policy? Is leaving `setUnlockedDeviceRequired` unset on every
-   supported API level acceptable, given the documented limits
-   above?
+   policy? Is enabling `setUnlockedDeviceRequired` only on API 35
+   and above, and leaving it unset on API 26–34, acceptable given
+   the documented limits above?
 8. **Recovery-key checksum.** Is Crockford mod-37 the right check,
    including the extra symbols `*~$=U`, or should the check stay
    inside the 32-symbol alphabet?
