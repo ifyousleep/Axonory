@@ -1,19 +1,18 @@
 # ADR 0010 — MVP sync cryptographic scheme
 
 Proposed on 2027-01-02 against `main` at `bbde243`. This record is not
-accepted. It does not authorize implementation. It is not cryptographic
-approval. Independent cryptographic review of this ADR, of
-[ADR 0009](0009-simplified-sync-encryption.md) and of the object format
-is required before any real note is encrypted or synced. Until that
-review passes, sync stays behind a development flag on test accounts
-only, and only synthetic or otherwise disposable vaults are used.
+accepted. It is not cryptographic approval. Implementation and
+experiments on synthetic data and test accounts are allowed before
+independent review. Encrypting or syncing real user notes, and any
+public release that enables encryption, are not allowed until that
+review approves ADR 0009, this ADR and the object format.
 
 This ADR proposes one recommended scheme that would settle the open
 decisions of ADR 0009. The owner chose the scheme. The key-separation
 construction, the usage limits, the associated-data encoding and the
-Android cache policy still need the reviewer's agreement. Implementation
-of Stage 2 must not invent answers in code, and must not start from this
-record until the owner agrees it and the review has passed.
+Android cache policy still need the reviewer's agreement. Stage 2
+code on synthetic data and test accounts must follow this scheme
+once it is agreed. It must not invent a different construction.
 
 ## Context
 
@@ -319,18 +318,31 @@ cloud backup and device-to-device transfer in
 inside that exclusion. After a restore or a transfer to a new
 device, the recovery key is entered again.
 
-After generating the Keystore wrapping key, the app reads
-`KeyInfo.getSecurityLevel()`. Cache the wrapped vault key only when
-the level is `STRONGBOX` or `TRUSTED_ENVIRONMENT`. Those values mean
-the key material stays in secure hardware
-([KeyInfo](https://developer.android.com/reference/android/security/keystore/KeyInfo);
-[Android Keystore](https://developer.android.com/privacy-and-security/keystore)).
-If the level is `SOFTWARE`, `UNKNOWN` or `UNKNOWN_SECURE`, do not
-write a cache. Hold the vault key in memory for the process and ask
-for the recovery key again after process death. Prefer StrongBox when
-`FEATURE_STRONGBOX_KEYSTORE` is present; if StrongBox rejects the
-AES-256-GCM wrapping key, fall back to the TEE and check the level
-again.
+After generating the Keystore wrapping key, the app checks hardware
+backing with [KeyInfo](https://developer.android.com/reference/android/security/keystore/KeyInfo).
+The app's `minSdk` is 26.
+
+- **API 26–30.** `getSecurityLevel()` was added in API 31, so it is
+  not available. Use `KeyInfo.isInsideSecureHardware()`, which was
+  added in API 23 and deprecated in API 31. Cache the wrapped vault
+  key only when that method returns `true`. The reference says
+  `true` means the key resides inside secure hardware, such as a
+  TEE or SE, and that the key material is available in plaintext
+  only inside that hardware.
+- **API 31 and above.** Use `KeyInfo.getSecurityLevel()`, added in
+  API 31. Cache only
+  when the result is `TRUSTED_ENVIRONMENT` or `STRONGBOX`. Those two
+  values mean the key material resides in secure hardware. Do not
+  cache when the result is `SOFTWARE` or `UNKNOWN`. Also do not
+  cache `UNKNOWN_SECURE`: that value is not one of the two levels
+  the reference names as secure hardware.
+
+If the key is not hardware-backed under the check for that API
+level, do not write a cache. Hold the vault key in memory for the
+process and ask for the recovery key again after process death.
+Prefer StrongBox when `FEATURE_STRONGBOX_KEYSTORE` is present; if
+StrongBox rejects the AES-256-GCM wrapping key, fall back to the TEE
+and check again.
 
 The cache wrapping key does **not** set
 `setUserAuthenticationRequired(true)`. User authentication is not
@@ -525,18 +537,31 @@ does not answer them.
    `info`, together with a fresh snapshot ID on every attempt,
    enough to refuse truncation, reordering, duplication and
    mix-and-match across snapshots?
+5a. **Integrity confirmation of the complete chunk set.** Does
+    restore confirm completeness, ordering, truncation and mixing
+    across snapshot attempts before the AXB1 integrity check? Is
+    requiring one snapshot ID, one `chunk_count`, every index from
+    `0` to `chunk_count - 1`, and a final flag only on the last
+    chunk sufficient?
 6. **Memory hygiene on the JVM and Kotlin/Native.** Recovery-key
    bytes, vault-key bytes and subkeys live in managed memory that
    cannot be wiped reliably. Which handling is required, and which
    residual copies are accepted as out of scope?
-7. **Android Keystore fallback.** Is refusing to cache when
-   `KeyInfo.getSecurityLevel()` is not StrongBox or TEE the right
-   policy? Is enabling `setUnlockedDeviceRequired` only on API 35
-   and above, and leaving it unset on API 26–34, acceptable given
-   the documented limits above?
+7. **Android Keystore fallback.** Is refusing to cache when the
+   hardware-backing check fails the right policy: 
+   `isInsideSecureHardware()` on API 26–30, and
+   `getSecurityLevel()` of `TRUSTED_ENVIRONMENT` or `STRONGBOX` on
+   API 31 and above? Is enabling `setUnlockedDeviceRequired` only
+   on API 35 and above, and leaving it unset on API 26–34,
+   acceptable given the documented limits above?
 8. **Recovery-key checksum.** Is Crockford mod-37 the right check,
    including the extra symbols `*~$=U`, or should the check stay
    inside the 32-symbol alphabet?
+8a. **Recovery-key encoding and normalization.** Is the encoding
+    unambiguous: two leading zero bits so the 130-bit integer equals
+    the 128-bit key, Crockford mod-37 check symbol, case-insensitive
+    input, `I`/`L`→`1`, `O`→`0`, hyphens and spaces ignored? Do the
+    test vectors above match that encoding?
 
 ## Alternatives considered
 
@@ -564,15 +589,23 @@ does not answer them.
 
 Independent cryptographic review of ADR 0009, of this ADR and of the
 object format is required before any real note is encrypted or
-synced. Until that review passes:
+synced, and before any public release enables encryption.
 
-- sync stays behind a development flag;
-- only test accounts and synthetic or otherwise disposable vaults
-  are used;
-- Stage 1 may exercise Drive with unencrypted test objects, still on
-  test accounts and still behind the flag;
-- Stage 2 may add encryption only after this scheme is agreed and
-  still on test data only.
+Until that review passes:
+
+- implementation and experiments on synthetic data and test accounts
+  are allowed;
+- Stage 1 may exercise Drive with unencrypted test objects on test
+  accounts only;
+- Stage 2 may add this encryption on synthetic data and test
+  accounts only;
+- real user notes are not encrypted or synced;
+- a public release does not enable encryption.
+
+A public release must not ship or enable the unencrypted test path:
+`ax1p.` plaintext objects and Stage 1 test-note controls. That is a
+release gate, recorded in
+[PRERELEASE_AUDIT](../PRERELEASE_AUDIT.md).
 
 A passed review of the earlier experiment does not satisfy this gate.
 This Proposed record does not satisfy it either.

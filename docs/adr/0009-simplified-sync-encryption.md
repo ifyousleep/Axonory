@@ -1,10 +1,11 @@
 # ADR 0009 — Simplified sync encryption for the MVP
 
 Proposed on 2027-01-01 against `main` at `c6038c8`. This record is not
-accepted. It does not authorize implementation. Independent cryptographic
-review of this ADR and of the object format is required before any real
-user data is synced. Until that review passes, sync stays behind a
-development flag on test accounts only.
+accepted. Independent cryptographic review of this ADR and of the
+object format is required before any real user data is synced, and
+before any public release enables encryption. Implementation and
+experiments on synthetic data and test accounts are allowed before
+that review.
 
 [ADR 0010](0010-mvp-sync-cryptographic-scheme.md) proposes one
 recommended scheme for the open decisions below. That proposal is not
@@ -261,15 +262,21 @@ proposal for the same review.
 
 Independent cryptographic review of this ADR, of
 [ADR 0010](0010-mvp-sync-cryptographic-scheme.md) and of the object
-format is required before any real user data is synced. Until that
-review passes:
+format is required before any real user data is synced, and before
+any public release enables encryption. Until that review passes:
 
-- sync stays behind a development flag;
+- implementation and experiments on synthetic data and test accounts
+  are allowed;
 - only test accounts and synthetic or otherwise disposable vaults are
-  used;
-- Stage 1 may exercise Drive with unencrypted test objects, still on
-  test accounts and still behind the flag;
-- Stage 2 may add the simplified encryption, still on test data only.
+  used for live Drive work;
+- Stage 1 may exercise Drive with unencrypted test objects on test
+  accounts only;
+- Stage 2 may add the simplified encryption on synthetic data and
+  test accounts only;
+- real user notes are not encrypted or synced;
+- a public release does not enable encryption, and does not ship or
+  enable the unencrypted `ax1p.` test path or Stage 1 test-note
+  controls.
 
 A passed review of the earlier experiment does not satisfy this gate.
 The constructions differ.
