@@ -52,6 +52,7 @@ enum DriveSessionPolicy {
 /// A token whose revocation Google did not confirm. It stays in memory for a retry.
 private struct PendingRevoke {
     let token: String
+    /// Nil when the app started offline and never learned whose token it was.
     let account: String?
 }
 
@@ -91,6 +92,8 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
     var canRetryRevoke: Bool { !signedIn && !pendingRevokes.isEmpty }
     /// Signed in, while the access of an account used before may still be active.
     var earlierAccess: Bool { signedIn && !pendingRevokes.isEmpty }
+    /// An unknown account may be the one signed in now, and revoking it would end this session too.
+    var canRetryEarlierRevoke: Bool { signedIn && pendingRevokes.contains { $0.account != nil } }
     var canRetryKeychainDelete = false
     var persistence = DrivePersistence.memory
     private let store: any DriveRefreshStore
@@ -199,12 +202,13 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
         }
     }
 
-    /// Repeats the revocation of an account used before. The current session stays.
+    /// Repeats the revocation of another account used before. The current session stays.
     func retryEarlierRevoke() async {
+        guard canRetryEarlierRevoke else { return }
         busy = true
         status = ""
         defer { busy = false }
-        let outcome = await revoke(pendingRevokes)
+        let outcome = await revoke(pendingRevokes.filter { $0.account != nil })
         status = outcome == "revoked" ? outcome : "earlier_revoke_unconfirmed"
     }
 

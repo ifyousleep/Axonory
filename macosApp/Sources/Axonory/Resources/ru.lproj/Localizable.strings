@@ -479,3 +479,4 @@
 "Access of the Google account used before may still be active." = "Доступ прежнего аккаунта Google может оставаться активным.";
 "Retry revoking earlier access" = "Повторить отзыв прежнего доступа";
 "Revocation of the earlier access was not confirmed. Retry when the network is available." = "Отзыв прежнего доступа не подтверждён. Повторите, когда сеть будет доступна.";
+"It may be the account you use now. To retry the revocation, sign out first." = "Возможно, это текущий аккаунт. Чтобы повторить отзыв, сначала выйдите.";

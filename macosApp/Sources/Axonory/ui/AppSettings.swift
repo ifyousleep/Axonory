@@ -75,8 +75,13 @@ private struct DriveSettingsSection: View {
                     .foregroundStyle(.secondary)
                 if drive.earlierAccess {
                     Text("Access of the Google account used before may still be active.")
-                    Button("Retry revoking earlier access") { Task { await drive.retryEarlierRevoke() } }
-                        .disabled(drive.busy)
+                    if drive.canRetryEarlierRevoke {
+                        Button("Retry revoking earlier access") { Task { await drive.retryEarlierRevoke() } }
+                            .disabled(drive.busy)
+                    } else {
+                        Text("It may be the account you use now. To retry the revocation, sign out first.")
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 if drive.canRetryKeychainDelete {
                     Button("Retry removing saved sign-in") { drive.retryKeychainDelete() }

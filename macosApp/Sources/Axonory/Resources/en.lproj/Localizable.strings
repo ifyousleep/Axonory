@@ -479,3 +479,4 @@
 "Access of the Google account used before may still be active." = "Access of the Google account used before may still be active.";
 "Retry revoking earlier access" = "Retry revoking earlier access";
 "Revocation of the earlier access was not confirmed. Retry when the network is available." = "Revocation of the earlier access was not confirmed. Retry when the network is available.";
+"It may be the account you use now. To retry the revocation, sign out first." = "It may be the account you use now. To retry the revocation, sign out first.";

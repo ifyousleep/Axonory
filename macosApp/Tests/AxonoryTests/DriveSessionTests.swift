@@ -116,6 +116,7 @@ func unverifiedSignInLeavesNoTokenBehind(check: String, status: String) async {
     await signIn(drive)
     #expect(drive.signedIn)
     #expect(drive.earlierAccess)
+    #expect(drive.canRetryEarlierRevoke)
     #expect(!drive.canRetryRevoke)
 
     await drive.retryEarlierRevoke()
@@ -151,6 +152,38 @@ func unverifiedSignInLeavesNoTokenBehind(check: String, status: String) async {
     remote.revokeOutcome = "revoked"
     await drive.revokeAccess()
     #expect(remote.revoked == ["first", "second"])
+}
+
+@MainActor
+@Test func unknownEarlierAccountIsNotRevokedDuringASession() async {
+    let store = FakeDriveRefreshStore(token: "first")
+    let remote = FakeDriveRemote()
+    remote.refreshBody = ""
+    remote.revokeOutcome = "revoke_unconfirmed"
+    let drive = DriveAuth(
+        store: store, marker: FakeDriveSignedOutMarker(), sessions: ScriptedDriveSessions(), remote: remote)
+    await drive.restore()
+    await drive.revokeAccess()
+    #expect(drive.canRetryRevoke)
+
+    // The same account again, which the app cannot know.
+    remote.exchangeBody = tokens(refresh: "second")
+    await signIn(drive)
+    #expect(drive.signedIn)
+    #expect(drive.earlierAccess)
+    #expect(!drive.canRetryEarlierRevoke)
+    remote.revokeOutcome = "revoked"
+    await drive.retryEarlierRevoke()
+    #expect(remote.revoked == ["first"])
+    #expect(drive.signedIn)
+    #expect(store.token == "second")
+
+    // Without a session there is nothing to lose.
+    drive.signOut()
+    #expect(drive.canRetryRevoke)
+    await drive.revokeAccess()
+    #expect(remote.revoked == ["first", "first"])
+    #expect(!drive.canRetryRevoke)
 }
 
 @MainActor
