@@ -16,6 +16,7 @@ import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
 import com.ifyou.axonory.BuildConfig
 import com.ifyou.axonory.drive.APP_DATA_SCOPE
+import com.ifyou.axonory.drive.DRIVE_ACCOUNT_PREFIX
 import com.ifyou.axonory.drive.DriveAccessTokenSource
 import com.ifyou.axonory.drive.DriveHttpSession
 import com.ifyou.axonory.drive.configuredClientId
@@ -41,6 +42,8 @@ internal data class DriveAuthState(
     val busy: Boolean = false,
     val status: String = "",
     val canRetryRevoke: Boolean = false,
+    /** Another account was signed in before, and Google did not confirm that its access was revoked. */
+    val earlierAccess: Boolean = false,
 )
 
 internal sealed interface DriveSignInStep {
@@ -71,6 +74,8 @@ internal class DriveAuth(
     private var accessToken: String? = null
     private var account: String? = null
     private var owner: Account? = null
+    private var retry: RevokeTarget? = null
+    private val unconfirmed = mutableSetOf<String>()
     private val tokens = DriveAccessTokenSource { refresh -> token(refresh) }
 
     suspend fun signIn(): DriveSignInStep = withContext(worker) {
@@ -107,7 +112,8 @@ internal class DriveAuth(
     suspend fun signOut(): Unit = withContext(worker) {
         mutex.withLock {
             clearLocal()
-            mutable.value = DriveAuthState(available = clientId != null)
+            retry = null
+            mutable.value = DriveAuthState(available = clientId != null, earlierAccess = unconfirmed.isNotEmpty())
         }
     }
 
@@ -115,17 +121,18 @@ internal class DriveAuth(
     suspend fun revokeAccess(): Unit = withContext(worker + NonCancellable) {
         mutex.withLock {
             mutable.value = mutable.value.copy(busy = true)
-            val token = accessToken
-            val account = owner
-            val outcome = runDriveRevoke(revoker ?: DriveGrantRevoker { playRevoke(token, account) })
+            val target = account?.let { RevokeTarget(it, owner, accessToken) } ?: retry
+            val outcome = runDriveRevoke(revoker ?: DriveGrantRevoker { playRevoke(target?.token, target?.owner) })
             clearLocal()
             // A retry must name the same account again.
-            if (outcome.canRetry) owner = account
+            retry = target.takeIf { outcome.canRetry }
+            target?.let { if (outcome.confirmed) unconfirmed -= it.id else unconfirmed += it.id }
             mutable.value = DriveAuthState(
                 available = clientId != null,
                 signedIn = outcome.signedIn,
                 status = outcome.status,
                 canRetryRevoke = outcome.canRetry,
+                earlierAccess = unconfirmed.isNotEmpty(),
             )
         }
     }
@@ -194,18 +201,24 @@ internal class DriveAuth(
     }
 
     private fun refused(status: String): DriveSignInStep {
+        clearLocal()
         mutable.value = mutable.value.copy(signedIn = false, status = status)
         return DriveSignInStep.Failed(status)
     }
 
     private fun accept(result: AuthorizationResult): DriveSignInStep {
         val token = result.accessToken
-        val verified = if (token.isNullOrBlank() || clientId == null) "" else http.account(clientId, token)
-        if (verified.isBlank()) return refused("failed")
+        if (token.isNullOrBlank() || clientId == null) return refused("failed")
+        val check = http.checkAccount(clientId, token)
+        if (!check.startsWith(DRIVE_ACCOUNT_PREFIX)) return refused(check)
+        val verified = check.removePrefix(DRIVE_ACCOUNT_PREFIX)
         accessToken = token
         account = verified
         owner = result.owner()
-        mutable.value = DriveAuthState(available = true, signedIn = true, busy = true)
+        // Revoking this session covers an earlier attempt for the same account. Another account stays unconfirmed.
+        retry = null
+        unconfirmed -= verified
+        mutable.value = DriveAuthState(available = true, signedIn = true, busy = true, earlierAccess = unconfirmed.isNotEmpty())
         return DriveSignInStep.Done
     }
 
@@ -233,6 +246,8 @@ internal class DriveAuth(
         return result.accessToken?.also { accessToken = it }
     }
 }
+
+private class RevokeTarget(val id: String, val owner: Account?, val token: String?)
 
 /** A lost grant ends the local session, because only a signed-out screen offers to sign in again. */
 internal fun DriveAuthState.finished(status: String): DriveAuthState =

@@ -103,7 +103,24 @@ class DriveGrantAndRoundTripTest {
 
         val result = DriveNoteRoundTrip(binding, http, auth).run(byteArrayOf(1))
         assertEquals(DriveRoundTripStatus.FAILED, result.status)
-        assertEquals("", verifiedDriveAccount(http, "android-client", "alice"))
+    }
+
+    @Test fun accountCheckSeparatesARefusalFromAFailureToAsk() {
+        val http = GrantHttp()
+        fun check() = checkDriveAccount(http, "android-client", "alice")
+        assertEquals("account:perm-1", check())
+        http.offline = true
+        assertEquals("TRANSIENT", check())
+        http.offline = false
+        http.grantStatus = 503
+        assertEquals("TRANSIENT", check())
+        for (refusal in listOf(400, 401, 403)) {
+            http.grantStatus = refusal
+            assertEquals("authorization", check())
+        }
+        http.grantStatus = 200
+        http.scope = "https://www.googleapis.com/auth/drive"
+        assertEquals("authorization", check())
     }
 
     @Test fun serverErrorDuringGrantIsTransientButARejectedTokenIsNot() {
@@ -145,15 +162,21 @@ class DriveGrantAndRoundTripTest {
             }
         }
         val waits = mutableListOf<Long>()
-        val notes = DriveCrossDeviceNotes(binding, GrantHttp(drive), aliceIn(drive)) { waits += it }
+        val notes = DriveCrossDeviceNotes(binding, GrantHttp(drive), aliceIn(drive)) { millis, _ -> waits += millis }
         assertEquals(DriveRoundTripStatus.OK, notes.leave("android", 10).status)
         assertEquals(listOf(7_000L), waits)
     }
 
     @Test fun stage1WaitsForRealByDefault() {
         val started = TimeSource.Monotonic.markNow()
-        blockingWait(50)
-        assertTrue(started.elapsedNow().inWholeMilliseconds >= 50)
+        blockingWait.pause(120) { false }
+        assertTrue(started.elapsedNow().inWholeMilliseconds >= 120)
+    }
+
+    @Test fun cancellationEndsALongWait() {
+        val started = TimeSource.Monotonic.markNow()
+        blockingWait.pause(30_000) { started.elapsedNow().inWholeMilliseconds > 100 }
+        assertTrue(started.elapsedNow().inWholeMilliseconds < 10_000)
     }
 
     @Test fun objectsThatDisappearDoNotStopReadingOrDeletingTheRest() {
@@ -182,8 +205,23 @@ class DriveGrantAndRoundTripTest {
                 null
             }
         }
-        assertEquals(DriveRoundTripStatus.OK, notes.deleteAll().status)
+        val deleted = notes.deleteAll()
+        assertEquals(DriveRoundTripStatus.OK, deleted.status)
+        assertEquals("1", deleted.detail, "the missing object is not counted")
         assertEquals(emptyList(), drive.files("alice"))
+    }
+
+    @Test fun onlyAMissingObjectIsSkipped() {
+        for (status in listOf(400, 403, 410)) {
+            val drive = FakeDrive()
+            val notes = DriveCrossDeviceNotes(binding, GrantHttp(drive), aliceIn(drive))
+            notes.leave("macos", 10)
+            val kept = drive.files("alice").single().id
+            drive.interceptor = { request, _ -> if (request.url.endsWith("/files/$kept")) reply("{}", status) else null }
+            assertEquals(DriveRoundTripStatus.FAILED, notes.deleteAll().status, "delete $status")
+            assertEquals(DriveRoundTripStatus.FAILED, notes.readFromOther("android").status, "read $status")
+            assertEquals(1, drive.files("alice").size)
+        }
     }
 }
 

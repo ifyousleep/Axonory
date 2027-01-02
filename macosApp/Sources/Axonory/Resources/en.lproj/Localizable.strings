@@ -472,7 +472,10 @@
 "The test note was uploaded and read back." = "The test note was uploaded and read back.";
 "Sign in again to continue." = "Sign in again to continue.";
 "The Drive test did not finish. Try again." = "The Drive test did not finish. Try again.";
-"Could not reach Google. You are still signed in. Try again when the network is available." = "Could not reach Google. You are still signed in. Try again when the network is available.";
 "Left a synthetic test note: %@" = "Left a synthetic test note: %@";
 "Read the other device’s test note: %@" = "Read the other device’s test note: %@";
 "Deleted synthetic test notes: %@" = "Deleted synthetic test notes: %@";
+"Could not reach Google. Try again when the network is available." = "Could not reach Google. Try again when the network is available.";
+"Access of the Google account used before may still be active." = "Access of the Google account used before may still be active.";
+"Retry revoking earlier access" = "Retry revoking earlier access";
+"Revocation of the earlier access was not confirmed. Retry when the network is available." = "Revocation of the earlier access was not confirmed. Retry when the network is available.";

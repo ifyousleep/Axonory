@@ -472,7 +472,10 @@
 "The test note was uploaded and read back." = "Тестовая заметка записана и прочитана.";
 "Sign in again to continue." = "Войдите снова, чтобы продолжить.";
 "The Drive test did not finish. Try again." = "Проверка Drive не завершилась. Попробуйте ещё раз.";
-"Could not reach Google. You are still signed in. Try again when the network is available." = "Не удалось связаться с Google. Вход сохранён. Повторите, когда сеть будет доступна.";
 "Left a synthetic test note: %@" = "Оставлена синтетическая тестовая заметка: %@";
 "Read the other device’s test note: %@" = "Прочитана тестовая заметка другого устройства: %@";
 "Deleted synthetic test notes: %@" = "Удалено синтетических тестовых заметок: %@";
+"Could not reach Google. Try again when the network is available." = "Не удалось связаться с Google. Повторите, когда сеть будет доступна.";
+"Access of the Google account used before may still be active." = "Доступ прежнего аккаунта Google может оставаться активным.";
+"Retry revoking earlier access" = "Повторить отзыв прежнего доступа";
+"Revocation of the earlier access was not confirmed. Retry when the network is available." = "Отзыв прежнего доступа не подтверждён. Повторите, когда сеть будет доступна.";

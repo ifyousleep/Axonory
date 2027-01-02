@@ -73,6 +73,11 @@ private struct DriveSettingsSection: View {
                 }
                 Text("Sign out clears this Mac only. Revoke Google access removes the grant for this Google Cloud project.")
                     .foregroundStyle(.secondary)
+                if drive.earlierAccess {
+                    Text("Access of the Google account used before may still be active.")
+                    Button("Retry revoking earlier access") { Task { await drive.retryEarlierRevoke() } }
+                        .disabled(drive.busy)
+                }
                 if drive.canRetryKeychainDelete {
                     Button("Retry removing saved sign-in") { drive.retryKeychainDelete() }
                         .disabled(drive.busy)
@@ -107,7 +112,9 @@ private struct DriveSettingsSection: View {
                 "Revocation was not confirmed. The local session was cleared, but the Google grant may still be active. Retry when the network is available."
             )
         case "authorization", "signed_out": localized("Sign in again to continue.")
-        case "offline": localized("Could not reach Google. You are still signed in. Try again when the network is available.")
+        case "earlier_revoke_unconfirmed":
+            localized("Revocation of the earlier access was not confirmed. Retry when the network is available.")
+        case "offline", "TRANSIENT": localized("Could not reach Google. Try again when the network is available.")
         case "unavailable": localized("Drive sign-in is unavailable because no macOS Client ID is configured.")
         case "memory": localized("The refresh token is only in memory. Sign in again after relaunch.")
         case "keychain_delete_failed": localized("Could not remove saved sign-in from Keychain.")

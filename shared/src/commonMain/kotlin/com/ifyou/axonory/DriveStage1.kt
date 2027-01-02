@@ -6,6 +6,7 @@ import com.ifyou.axonory.drive.DriveOAuthFailure
 import com.ifyou.axonory.drive.DriveRedirectParse
 import com.ifyou.axonory.drive.DriveTokenParse
 import com.ifyou.axonory.drive.authorizationUrl
+import com.ifyou.axonory.drive.checkDriveAccount
 import com.ifyou.axonory.drive.configuredClientId
 import com.ifyou.axonory.drive.driveStage1DeleteAll
 import com.ifyou.axonory.drive.driveStage1Leave
@@ -20,7 +21,6 @@ import com.ifyou.axonory.drive.pkceChallengeS256
 import com.ifyou.axonory.drive.statusCode
 import com.ifyou.axonory.drive.tokenExchangeForm
 import com.ifyou.axonory.drive.tokenRefreshForm
-import com.ifyou.axonory.drive.verifiedDriveAccount
 
 /** Swift-facing Stage 1 helpers. Tokens stay in the platform session and are never logged. */
 object DriveStage1 {
@@ -73,7 +73,8 @@ object DriveStage1 {
         else -> ""
     }
 
-    fun verifiedAccount(clientId: String, accessToken: String): String = verifiedDriveAccount(clientId, accessToken)
+    /** `account:<id>`, `authorization` when Google refuses the grant, or the failure that prevented the check. */
+    fun checkAccount(clientId: String, accessToken: String): String = checkDriveAccount(clientId, accessToken)
 
     fun roundTrip(clientId: String, account: String, accessToken: String, note: String): String =
         driveStage1RoundTrip(clientId, account, accessToken, note)

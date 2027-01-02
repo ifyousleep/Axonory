@@ -48,43 +48,120 @@ import Testing
 }
 
 @MainActor
-@Test func unverifiedSignInLeavesNoTokenBehind() async {
+@Test(arguments: [("authorization", "authorization"), ("TRANSIENT", "offline")])
+func unverifiedSignInLeavesNoTokenBehind(check: String, status: String) async {
     let store = FakeDriveRefreshStore(token: nil)
     let remote = FakeDriveRemote()
-    remote.verified = ""
+    remote.check = check
     let drive = DriveAuth(
         store: store, marker: FakeDriveSignedOutMarker(), sessions: ScriptedDriveSessions(), remote: remote)
     await signIn(drive)
     #expect(!drive.signedIn)
-    #expect(drive.status == "failed")
+    #expect(drive.status == status)
     #expect(store.token == nil)
 }
 
 @MainActor
-@Test func newSignInReplacesAnUnconfirmedRevoke() async {
+@Test func refusedAccountAtLaunchSignsOut() async {
+    let store = FakeDriveRefreshStore(token: "refresh-token")
+    let remote = FakeDriveRemote()
+    remote.check = "authorization"
+    let drive = DriveAuth(store: store, marker: FakeDriveSignedOutMarker(), remote: remote)
+    await drive.restore()
+    #expect(!drive.signedIn)
+    #expect(drive.status == "authorization")
+    #expect(store.token == nil)
+    #expect(remote.checks == 1)
+}
+
+@MainActor
+@Test func failedAccountCheckAtLaunchKeepsTheSessionUntilGoogleAnswers() async {
+    let store = FakeDriveRefreshStore(token: "refresh-token")
+    let remote = FakeDriveRemote()
+    remote.check = "TRANSIENT"
+    let drive = DriveAuth(store: store, marker: FakeDriveSignedOutMarker(), remote: remote)
+    await drive.restore()
+    #expect(drive.signedIn)
+    #expect(drive.status == "offline")
+    #expect(store.token == "refresh-token")
+
+    // The next operation asks again, and once more with a fresh token before it gives up.
+    remote.check = "authorization"
+    await drive.leaveTestNote()
+    #expect(!drive.signedIn)
+    #expect(drive.status == "authorization")
+    #expect(store.token == nil)
+    #expect(remote.checks == 3)
+}
+
+@Test func accountCheckResultsAreNotConfused() {
+    #expect(DriveAccountCheck("account:perm-1") == .verified("perm-1"))
+    #expect(DriveAccountCheck("authorization") == .refused)
+    #expect(DriveAccountCheck("TRANSIENT") == .unavailable)
+    #expect(DriveAccountCheck("account:") == .unavailable)
+    #expect(DriveAccountCheck("") == .unavailable)
+}
+
+@MainActor
+@Test func anotherAccountKeepsTheUnconfirmedRevokeOfTheEarlierOne() async {
     let store = FakeDriveRefreshStore(token: nil)
     let remote = FakeDriveRemote()
     let drive = DriveAuth(
         store: store, marker: FakeDriveSignedOutMarker(), sessions: ScriptedDriveSessions(), remote: remote)
-    remote.exchangeBody = tokens(refresh: "first")
+    await signInAndFailToRevoke(drive, remote)
+    #expect(store.token == nil)
+
+    remote.exchangeBody = tokens(refresh: "second")
+    remote.check = "account:perm-2"
     await signIn(drive)
     #expect(drive.signedIn)
-    #expect(store.token == "first")
+    #expect(drive.earlierAccess)
+    #expect(!drive.canRetryRevoke)
 
-    remote.revokeOutcome = "revoke_unconfirmed"
+    await drive.retryEarlierRevoke()
+    #expect(drive.status == "earlier_revoke_unconfirmed")
+    #expect(drive.earlierAccess)
+
+    remote.revokeOutcome = "revoked"
+    await drive.retryEarlierRevoke()
+    #expect(!drive.earlierAccess)
+    #expect(drive.signedIn)
+    #expect(store.token == "second")
+    #expect(remote.revoked == ["first", "first", "first"])
+
     await drive.revokeAccess()
-    #expect(drive.canRetryRevoke)
+    #expect(remote.revoked.last == "second")
+    #expect(drive.status == "revoked")
+    #expect(!drive.signedIn)
+    #expect(!drive.canRetryRevoke)
+}
 
+@MainActor
+@Test func theSameAccountReplacesItsUnconfirmedRevoke() async {
+    let remote = FakeDriveRemote()
+    let drive = DriveAuth(
+        store: FakeDriveRefreshStore(token: nil), marker: FakeDriveSignedOutMarker(),
+        sessions: ScriptedDriveSessions(), remote: remote)
+    await signInAndFailToRevoke(drive, remote)
     remote.exchangeBody = tokens(refresh: "second")
     await signIn(drive)
     #expect(drive.signedIn)
-    #expect(!drive.canRetryRevoke)
+    #expect(!drive.earlierAccess)
 
     remote.revokeOutcome = "revoked"
     await drive.revokeAccess()
     #expect(remote.revoked == ["first", "second"])
-    #expect(drive.status == "revoked")
-    #expect(!drive.signedIn)
+}
+
+@MainActor
+private func signInAndFailToRevoke(_ drive: DriveAuth, _ remote: FakeDriveRemote) async {
+    remote.exchangeBody = tokens(refresh: "first")
+    await signIn(drive)
+    #expect(drive.signedIn)
+    remote.revokeOutcome = "revoke_unconfirmed"
+    await drive.revokeAccess()
+    #expect(drive.status == "revoke_unconfirmed")
+    #expect(drive.canRetryRevoke)
 }
 
 private func tokens(refresh: String) -> String {
@@ -102,13 +179,18 @@ private func signIn(_ drive: DriveAuth) async {
 final class FakeDriveRemote: DriveRemote, @unchecked Sendable {
     var exchangeBody = #"{"access_token":"access","refresh_token":"refresh","expires_in":3600}"#
     var refreshBody = #"{"access_token":"access","expires_in":3600}"#
-    var verified = "perm-1"
+    var check = "account:perm-1"
+    private(set) var checks = 0
     var revokeOutcome = "revoked"
     private(set) var revoked: [String] = []
 
     func exchange(clientId: String, code: String, verifier: String, redirect: String) -> String { exchangeBody }
     func refresh(clientId: String, refreshToken: String) -> String { refreshBody }
-    func account(clientId: String, accessToken: String) -> String { verified }
+    func account(clientId: String, accessToken: String) -> String {
+        checks += 1
+        return check
+    }
+
     func revoke(token: String) -> String {
         revoked.append(token)
         return revokeOutcome

@@ -26,7 +26,7 @@ class DriveTransportTest {
         http: DriveHttp = server,
         staging: DriveScanStaging = InMemoryDriveScanStaging(),
         auth: DriveAuthorization = DriveAuthorization { DriveGrant(scope.provider, scope.account, APP_DATA_SCOPE, scope.account) },
-    ): ResumableSyncTransport = DriveTransport(scope, http, auth, staging) { waits += it }
+    ): ResumableSyncTransport = DriveTransport(scope, http, auth, staging) { millis, _ -> waits += millis }
 
     private fun ResumableSyncTransport.scan(after: SyncCheckpoint?, known: List<SyncObject>): SyncBatch {
         val history = SyncKnownHistory.of(binding, known)

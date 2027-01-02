@@ -1,22 +1,31 @@
 package com.ifyou.axonory.drive
 
 import com.ifyou.axonory.sync.SyncBinding
+import com.ifyou.axonory.sync.SyncFailure
 import com.ifyou.axonory.sync.TransportException
 
-fun verifiedDriveAccount(clientId: String, accessToken: String): String {
+/** Starts the result of [checkDriveAccount] for a verified grant. */
+const val DRIVE_ACCOUNT_PREFIX = "account:"
+
+/** See [checkDriveAccount] with a session. Swift calls this, so nothing may be thrown. */
+fun checkDriveAccount(clientId: String, accessToken: String): String {
     val http = KtorDriveHttp()
     return try {
-        verifiedDriveAccount(http, clientId, accessToken)
+        checkDriveAccount(http, clientId, accessToken)
     } finally {
         http.close()
     }
 }
 
-/** Empty when the grant is rejected or could not be checked. Swift calls this, so nothing may be thrown. */
-internal fun verifiedDriveAccount(http: DriveHttp, clientId: String, accessToken: String): String = try {
-    DriveTokenAuthorization(AXONORY_GOOGLE_PROJECT, clientId, DriveAccessTokenSource { accessToken }, http).grant(false)?.account.orEmpty()
-} catch (_: TransportException) {
-    ""
+/**
+ * `account:<id>` for a verified grant, `authorization` when Google refuses the token, its scope or the
+ * access, and the name of the failure when the grant could not be checked.
+ */
+internal fun checkDriveAccount(http: DriveHttp, clientId: String, accessToken: String): String = try {
+    val grant = DriveTokenAuthorization(AXONORY_GOOGLE_PROJECT, clientId, DriveAccessTokenSource { accessToken }, http).grant(false)
+    if (grant == null) "authorization" else DRIVE_ACCOUNT_PREFIX + grant.account
+} catch (error: TransportException) {
+    if (error.failure == SyncFailure.ACCESS) "authorization" else error.failure.name
 }
 
 fun driveStage1RoundTrip(clientId: String, account: String, accessToken: String, note: String): String {
@@ -96,7 +105,8 @@ private fun resultText(result: DriveRoundTripResult, ok: String? = null, okPrefi
 class DriveHttpSession : AutoCloseable {
     private val http = KtorDriveHttp()
 
-    fun account(clientId: String, accessToken: String): String = verifiedDriveAccount(http, clientId, accessToken)
+    /** See [checkDriveAccount]. */
+    fun checkAccount(clientId: String, accessToken: String): String = checkDriveAccount(http, clientId, accessToken)
 
     fun roundTrip(clientId: String, account: String, tokens: DriveAccessTokenSource, note: String): String =
         driveStage1RoundTrip(http, clientId, account, tokens, note)

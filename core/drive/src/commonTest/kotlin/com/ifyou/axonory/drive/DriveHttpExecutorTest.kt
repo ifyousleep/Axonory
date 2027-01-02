@@ -17,6 +17,7 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import io.ktor.utils.io.writeFully
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
@@ -38,6 +39,9 @@ class DriveHttpExecutorTest {
     private var lastBody = ByteArray(0)
     private var lastType = ""
     private lateinit var http: KtorDriveHttp
+
+    /** Completed by the server once a slow handler runs, or once the first bytes of a stalled body are sent. */
+    private val responding = CompletableDeferred<Unit>()
     private lateinit var origin: String
     private val server = embeddedServer(CIO, host = "127.0.0.1", port = 0) {
         routing {
@@ -77,7 +81,8 @@ class DriveHttpExecutorTest {
             }
             get("/slow") {
                 hits++
-                delay(5_000)
+                responding.complete(Unit)
+                delay(10_000)
                 call.respondText("late")
             }
             get("/stalled") {
@@ -85,7 +90,8 @@ class DriveHttpExecutorTest {
                 call.respondBytesWriter(ContentType.Application.OctetStream) {
                     writeFully(ByteArray(16))
                     flush()
-                    delay(5_000)
+                    responding.complete(Unit)
+                    delay(10_000)
                 }
             }
             get("/bytes") {
@@ -134,8 +140,20 @@ class DriveHttpExecutorTest {
     private fun get(path: String, query: Map<String, String> = emptyMap(), maxBytes: Int = 256 * 1024) =
         http.execute(DriveRequest("$origin$path", query), "grant-token", maxBytes)
 
-    private fun getImpatiently(path: String) = KtorDriveHttp(timeoutMillis = 500).use {
-        it.execute(DriveRequest("$origin$path", emptyMap()), "grant-token", 1024)
+    /** Null after the timeout alone proves little: a request that never arrived looks the same. */
+    private fun assertTimesOutWhileTheServerResponds(path: String) {
+        // Starts Ktor and its engine, so that the short timeout measures only the request.
+        assertEquals(200, get("/echo")?.status)
+        KtorDriveHttp(timeoutMillis = 2_000).use { impatient ->
+            val started = TimeSource.Monotonic.markNow()
+            val response = impatient.execute(DriveRequest("$origin$path", emptyMap()), "grant-token", 1024)
+            val elapsed = started.elapsedNow().inWholeMilliseconds
+            assertTrue(responding.isCompleted, "The server did not start to respond")
+            assertNull(response)
+            assertTrue(elapsed in 1_500..8_000, "Gave up after $elapsed ms")
+            // The first request and the slow one. A timeout is not retried.
+            assertEquals(2, hits)
+        }
     }
 
     @Test fun encodesQueryOnceAndSendsBearerWithoutFollowingRedirects() {
@@ -188,15 +206,9 @@ class DriveHttpExecutorTest {
         assertTrue(oversized.body.size <= 5 * 1024 * 1024 + 1)
     }
 
-    @Test fun requestTimeoutAbortsASlowResponse() {
-        val started = TimeSource.Monotonic.markNow()
-        assertNull(getImpatiently("/slow"))
-        assertTrue(started.elapsedNow().inWholeMilliseconds < 4_000)
-    }
+    @Test fun requestTimeoutAbortsASlowResponse() = assertTimesOutWhileTheServerResponds("/slow")
 
-    @Test fun timeoutInTheMiddleOfABodyIsAnIoFailureAndNeverThrows() {
-        assertNull(getImpatiently("/stalled"))
-    }
+    @Test fun timeoutInTheMiddleOfABodyIsAnIoFailureAndNeverThrows() = assertTimesOutWhileTheServerResponds("/stalled")
 
     @Test fun chunkedResponseWithoutContentLengthStopsAtTheByteCap() {
         val started = TimeSource.Monotonic.markNow()

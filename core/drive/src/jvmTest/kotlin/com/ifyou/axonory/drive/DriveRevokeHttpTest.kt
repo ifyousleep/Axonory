@@ -8,6 +8,7 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.routing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -52,10 +53,14 @@ class DriveRevokeHttpTest {
     }
 
     @Test fun timeoutDoesNotClaimSuccessAndKeepsRetry() {
+        // Starts Ktor and its engine, so that the short timeout measures only the request.
+        revokeAgainst(HttpStatusCode.OK, "")
+        val received = AtomicBoolean(false)
         val server = embeddedServer(CIO, host = "127.0.0.1", port = 0) {
             routing {
                 post("/revoke") {
-                    delay(2_000)
+                    received.set(true)
+                    delay(10_000)
                     call.respondText("", status = HttpStatusCode.OK)
                 }
             }
@@ -65,10 +70,11 @@ class DriveRevokeHttpTest {
         try {
             val session = applyRevoke(
                 DriveOAuthClient(
-                    http = KtorOAuthHttp(timeoutMillis = 200),
+                    http = KtorOAuthHttp(timeoutMillis = 2_000),
                     revokeEndpoint = "http://127.0.0.1:$port/revoke",
                 ).use { it.revoke("refresh-secret") },
             )
+            assertTrue(received.get(), "The server did not receive the request")
             assertEquals(DriveRevokeResult.FAILED, session.result)
             assertEquals("revoke_unconfirmed", session.status)
             assertFalse(session.signedIn)

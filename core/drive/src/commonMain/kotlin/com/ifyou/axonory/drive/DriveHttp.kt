@@ -77,7 +77,7 @@ internal class DriveSession(
     private val binding: SyncBinding,
     private val http: DriveHttp,
     private val authorization: DriveAuthorization,
-    private val waitMillis: (Long) -> Unit,
+    private val wait: DriveWait,
 ) {
     fun verifyGrant(cancellation: SyncCancellation = SyncCancellation { false }) {
         checkCancelled(cancellation)
@@ -100,7 +100,13 @@ internal class DriveSession(
         maxBytes: Int = 256 * 1024,
         create: Boolean = false,
         cancellation: SyncCancellation = SyncCancellation { false },
-    ): ByteArray {
+    ): ByteArray = exchange(request, maxBytes, create, cancellation) ?: fail(SyncFailure.RESET)
+
+    /** Null only when Drive answers 404 for the object. Every other failure is thrown, including HTTP 400 and 410. */
+    fun sendUnlessMissing(request: DriveRequest, maxBytes: Int = 256 * 1024): ByteArray? =
+        exchange(request, maxBytes, create = false, SyncCancellation { false })
+
+    private fun exchange(request: DriveRequest, maxBytes: Int, create: Boolean, cancellation: SyncCancellation): ByteArray? {
         var refreshed = false
         var attempt = 0
         checkCancelled(cancellation)
@@ -119,21 +125,28 @@ internal class DriveSession(
                     refreshed = true
                 }
 
+                status == 404 -> return null
+
                 create && status == 409 -> fail(SyncFailure.UNKNOWN_PUBLICATION)
 
                 else -> {
                     val failure = classifyDriveFailure(response)
                     if (failure != SyncFailure.TRANSIENT) fail(failure)
                     if (create && status != 429 && status != 403) fail(SyncFailure.UNKNOWN_PUBLICATION)
-                    val delay = maxOf(response?.retryAfterMillis ?: 0L, (500L shl attempt) + Random.nextLong(500))
-                    if (attempt++ >= 2 || delay > 30_000) fail(failure)
-                    checkCancelled(cancellation)
-                    waitMillis(delay)
-                    checkCancelled(cancellation)
+                    pauseBeforeRetry(attempt++, failure, response, cancellation)
                     token = bearer(false)
                 }
             }
         }
+    }
+
+    /** Fails instead when the attempts are used up or Google asks for a longer pause than is reasonable. */
+    private fun pauseBeforeRetry(attempt: Int, failure: SyncFailure, response: DriveResponse?, cancellation: SyncCancellation) {
+        val delay = maxOf(response?.retryAfterMillis ?: 0L, (500L shl attempt) + Random.nextLong(500))
+        if (attempt >= 2 || delay > 30_000) fail(failure)
+        checkCancelled(cancellation)
+        wait.pause(delay, cancellation)
+        checkCancelled(cancellation)
     }
 }
 
@@ -161,5 +174,19 @@ private fun forbidden(bytes: ByteArray): SyncFailure {
     }
 }
 
-/** Waits out a retry delay on the calling IO worker. */
-internal fun blockingWait(millis: Long): Unit = runBlocking { delay(millis) }
+/** Waits out a retry delay. [pause] returns early once cancelled; the caller checks the cancellation itself. */
+fun interface DriveWait {
+    fun pause(millis: Long, cancellation: SyncCancellation)
+}
+
+/** Blocks the calling IO worker, like the requests themselves, and notices a cancellation within one poll. */
+internal val blockingWait = DriveWait { millis, cancellation ->
+    runBlocking {
+        var left = millis
+        while (left > 0 && !cancellation.isCancelled()) {
+            val step = minOf(left, DRIVE_HTTP_CANCEL_POLL_MILLIS)
+            delay(step)
+            left -= step
+        }
+    }
+}
