@@ -466,6 +466,8 @@
 "No synthetic test note from the other device was found." = "Синтетическая тестовая заметка с другого устройства не найдена.";
 "The refresh token is only in memory. Sign in again after relaunch." = "Токен обновления только в памяти. После перезапуска войдите снова.";
 "Could not remove saved sign-in from Keychain." = "Не удалось удалить сохранённый вход из Keychain.";
+"Could not read saved sign-in from Keychain." = "Не удалось прочитать сохранённый вход из Keychain.";
+"Could not confirm whether the refresh token was saved to Keychain. The session is only in memory until that is confirmed." = "Не удалось подтвердить, сохранён ли токен обновления в Keychain. Сессия только в памяти, пока это не подтверждено.";
 "Retry removing saved sign-in" = "Повторить удаление сохранённого входа";
 "The test note was uploaded and read back." = "Тестовая заметка записана и прочитана.";
 "Sign in again to continue." = "Войдите снова, чтобы продолжить.";

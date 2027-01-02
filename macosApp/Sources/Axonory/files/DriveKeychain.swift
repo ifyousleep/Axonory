@@ -1,10 +1,24 @@
 import Foundation
 import Security
 
+/// Result of `SecItemCopyMatching`. Only `.absent` (`errSecItemNotFound`) means the item is gone.
+enum DriveKeychainRead: Equatable {
+    case present(String)
+    case absent
+    case failure(OSStatus)
+}
+
+/// Outcome of store-and-read-back. `.unknown` means a write may have succeeded.
+enum DriveRefreshSave: Equatable {
+    case keychain
+    case memory
+    case unknown
+}
+
 protocol DriveRefreshStore: AnyObject {
-    func saveRefreshToken(_ token: String) -> Bool
-    func loadRefreshToken() -> String?
-    /// `errSecSuccess` and `errSecItemNotFound` are success only when a read-back finds no item.
+    func saveRefreshToken(_ token: String) -> DriveRefreshSave
+    func loadRefreshToken() -> DriveKeychainRead
+    /// True only when the delete status is success or not-found **and** a read-back is `.absent`.
     func deleteRefreshToken() -> Bool
 }
 
@@ -13,8 +27,8 @@ protocol DriveSignedOutMarker: AnyObject {
 }
 
 enum DriveKeychainDeletion {
-    static func confirmed(status: OSStatus, remaining: String?) -> Bool {
-        (status == errSecSuccess || status == errSecItemNotFound) && remaining == nil
+    static func confirmed(status: OSStatus, remaining: DriveKeychainRead) -> Bool {
+        (status == errSecSuccess || status == errSecItemNotFound) && remaining == .absent
     }
 }
 
@@ -24,13 +38,14 @@ enum DriveKeychainDeletion {
 /// `ThisDeviceOnly`, and access groups do not apply here and are not set. The store is the
 /// user's login keychain file. It is unlocked with the login session, is not hardware-bound,
 /// and an ad-hoc signed build gets no entitlement-backed guarantee. Callers must store, read
-/// back, and compare; if that fails, keep the refresh token in memory only.
+/// back, and compare; if that fails, keep the refresh token in memory only. A read error is
+/// never treated as confirmation that the token is absent.
 final class DriveKeychainStore: DriveRefreshStore {
     static let service = "com.ifyou.axonory.drive"
     static let account = "refresh"
 
-    func saveRefreshToken(_ token: String) -> Bool {
-        guard deleteRefreshToken() else { return false }
+    func saveRefreshToken(_ token: String) -> DriveRefreshSave {
+        guard deleteRefreshToken() else { return .unknown }
         let payload = Data(token.utf8)
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -38,11 +53,19 @@ final class DriveKeychainStore: DriveRefreshStore {
             kSecAttrAccount as String: Self.account,
             kSecValueData as String: payload,
         ]
-        guard SecItemAdd(query as CFDictionary, nil) == errSecSuccess else { return false }
-        return loadRefreshToken() == token
+        _ = SecItemAdd(query as CFDictionary, nil)
+        switch loadRefreshToken() {
+        case .present(let stored) where stored == token:
+            return .keychain
+        case .absent:
+            return .memory
+        case .present, .failure:
+            _ = deleteRefreshToken()
+            return .unknown
+        }
     }
 
-    func loadRefreshToken() -> String? {
+    func loadRefreshToken() -> DriveKeychainRead {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: Self.service,
@@ -52,8 +75,17 @@ final class DriveKeychainStore: DriveRefreshStore {
         ]
         var item: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &item)
-        guard status == errSecSuccess, let data = item as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        switch status {
+        case errSecSuccess:
+            guard let data = item as? Data, let token = String(data: data, encoding: .utf8) else {
+                return .failure(errSecDecode)
+            }
+            return .present(token)
+        case errSecItemNotFound:
+            return .absent
+        default:
+            return .failure(status)
+        }
     }
 
     func deleteRefreshToken() -> Bool {

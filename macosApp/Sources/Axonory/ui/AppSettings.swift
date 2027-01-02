@@ -109,6 +109,10 @@ private struct DriveSettingsSection: View {
         case "unavailable": "Drive sign-in is unavailable because no macOS Client ID is configured."
         case "memory": "The refresh token is only in memory. Sign in again after relaunch."
         case "keychain_delete_failed": "Could not remove saved sign-in from Keychain."
+        case "keychain_read_failed": "Could not read saved sign-in from Keychain."
+        case "keychain_save_unknown":
+            "Could not confirm whether the refresh token was saved to Keychain. "
+                + "The session is only in memory until that is confirmed."
         case "none": "No synthetic test note from the other device was found."
         default:
             if status.hasPrefix("left:") {

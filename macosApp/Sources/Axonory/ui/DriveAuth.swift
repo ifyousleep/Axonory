@@ -76,10 +76,15 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
             _ = clearStoredRefresh()
             return
         }
-        if let stored = store.loadRefreshToken() {
+        switch store.loadRefreshToken() {
+        case .present(let stored):
             refreshToken = stored
             persistence = .keychain
             await refreshFromStore()
+        case .absent:
+            return
+        case .failure:
+            status = "keychain_read_failed"
         }
     }
 
@@ -165,13 +170,34 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
         if store.deleteRefreshToken() {
             marker.isSignedOut = false
             canRetryKeychainDelete = false
-            if status == "keychain_delete_failed" { status = "" }
+            if status == "keychain_delete_failed" || status == "keychain_save_unknown" { status = "" }
             return true
         }
         marker.isSignedOut = true
         canRetryKeychainDelete = true
         status = "keychain_delete_failed"
         return false
+    }
+
+    /// Store-and-read-back. A read error is unknown: attempt delete and keep the signed-out marker.
+    func persistRefreshToken(_ refresh: String) {
+        refreshToken = refresh
+        switch store.saveRefreshToken(refresh) {
+        case .keychain:
+            persistence = .keychain
+            marker.isSignedOut = false
+            canRetryKeychainDelete = false
+        case .memory:
+            persistence = .memory
+            marker.isSignedOut = false
+            canRetryKeychainDelete = false
+        case .unknown:
+            persistence = .memory
+            _ = store.deleteRefreshToken()
+            marker.isSignedOut = true
+            canRetryKeychainDelete = true
+            status = "keychain_save_unknown"
+        }
     }
 
     func roundTrip() async {
@@ -305,12 +331,7 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
         }
         let refresh = DriveStage1.shared.refreshTokenFromJson(body: body)
         if !refresh.isEmpty {
-            refreshToken = refresh
-            persistence = store.saveRefreshToken(refresh) ? .keychain : .memory
-            if persistence == .keychain {
-                marker.isSignedOut = false
-                canRetryKeychainDelete = false
-            }
+            persistRefreshToken(refresh)
         }
         let access = accessToken ?? ""
         let verified = await Task.detached {
@@ -322,7 +343,9 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
         }
         account = verified
         signedIn = true
-        status = persistence == .memory && refreshToken != nil ? "memory" : ""
+        if status != "keychain_save_unknown" {
+            status = persistence == .memory && refreshToken != nil ? "memory" : ""
+        }
     }
 
     private func currentAccessToken() async -> String? {
