@@ -263,33 +263,26 @@ version, the generation, the KDF identifier, the wrap salt, the vault
 ID, the incarnation and the wrapped-key object ID. Substituted KDF
 parameters or salt must fail to open, as ADR 0009 requires.
 
-**Wrapped-key generation bound.** ADR 0009 selects the highest
-generation `Gmax` and fails closed if the entered recovery key cannot
-open that generation. Without a bound, one unopenable wrap with a
-huge generation would freeze sync forever. This proposal adds that
-bound. Let `Gknown` be the generation this device last confirmed, or
-`0` if it has confirmed none. `MAX_GENERATION_JUMP` is `8`.
+**Wrapped-key selection.** Selection stays the rule in ADR 0009:
+highest generation `Gmax`, fail closed if the entered recovery key
+cannot open that generation, freeze if that generation opens to more
+than one vault key. A numeric jump bound is **not** a normative rule
+of this ADR. A fixed bound such as `8` would block recovery on a new
+device, where the last confirmed generation is `0`, after several
+legitimate secret changes.
 
-After a complete inventory of wrapped-key objects for the binding and
-incarnation:
+One unopenable wrap with a huge generation can still freeze sync
+under the ADR 0009 rule. This ADR therefore keeps a clear error
+state and a user-driven repair path, and leaves the bound itself to
+the reviewer.
 
-1. Ignore objects whose format version, kind, vault ID or incarnation
-   is wrong, once the header is parsed against the format constants
-   below.
-2. If any remaining object has generation `0`, or generation greater
-   than `Gknown + MAX_GENERATION_JUMP`, treat that object as invalid
-   and suspicious. Do not take it as `Gmax`. Enter the error state
-   `WRAPPED_KEY_GENERATION_JUMP`. Do not keep writing under a
-   superseded wrap.
-3. Otherwise let `Gmax` be the highest remaining generation, and
-   follow ADR 0009: fail closed if the entered recovery key cannot
-   open every object of generation `Gmax`; freeze if that generation
-   opens to more than one vault key; coalesce duplicate copies of the
-   same generation and the same vault key.
-
-`WRAPPED_KEY_GENERATION_JUMP` is a visible sync error. Local Markdown
-stays available. The device does not fall back to a lower generation
-and does not invent a winner.
+`WRAPPED_KEY_GENERATION_JUMP` is a visible sync error for a wrap
+whose generation the reviewer later decides is hostile or
+discontinuous. Local Markdown stays available. The device does not
+fall back to a lower generation and does not invent a winner. Until
+the reviewer chooses a bound, a fresh device still follows ADR 0009
+and attempts to open the highest generation with the entered
+recovery key.
 
 **User-driven repair.** The user may start a new incarnation from a
 device that still has the local vault. Repair generates a new vault
@@ -298,9 +291,7 @@ asks every remaining device to enter the new recovery key. Objects of
 the previous incarnation stay readable to anyone who already held the
 old keys, until the provider actually deletes them. Repair does not
 recover data that exists only in the frozen remote replica. An
-independent local backup remains required. The reviewer is still asked
-whether this jump bound, error state and repair path are the right
-handling of a hostile or incomplete store.
+independent local backup remains required.
 
 ### 4. Holding the vault key on a device
 
@@ -346,64 +337,98 @@ and check again.
 
 The cache wrapping key does **not** set
 `setUserAuthenticationRequired(true)`. User authentication is not
-required to use this key. `UserNotAuthenticatedException` is
-therefore not part of the cache path.
-`KeyPermanentlyInvalidatedException` is documented for keys that
-require user authentication; this cache key is not such a key.
+required to use this key.
 
 The
 [KeyGenParameterSpec.Builder](https://developer.android.com/reference/android/security/keystore/KeyGenParameterSpec.Builder)
 reference documents `setUnlockedDeviceRequired(true)` as follows.
 The device is locked when the user's apps are inaccessible and lock
 screen authentication is required, as defined by
-`KeyguardManager.isDeviceLocked()`. Public-key operations are not
-restricted. On Android 11 (API level 30) and lower, encryption and
-verification with symmetric keys were not restricted either. The
-wrapping key is a symmetric AES key, so the flag would not keep the
-cached vault key from being unwrapped while the device is locked on
-those releases. The app's minimum SDK is 26. On Android 12 through 14
-(API levels 31–34) the same page documents these bugs: a device with
-no secure lock screen could not generate, import or use such keys;
-removing the secure lock screen deleted them; unlocking with a
-non-strong biometric did not re-authorize them; unlocking with a
-biometric did not re-authorize them in a profile that shares the
-parent user's lock. Those issues are documented as fixed in Android
-15. The page says apps can avoid them by using the flag only on
-Android 15 and higher.
+[`KeyguardManager.isDeviceLocked()`](https://developer.android.com/reference/android/app/KeyguardManager#isDeviceLocked()).
+Public-key operations are not restricted. On Android 11 (API level
+30) and lower, encryption and verification with symmetric keys were
+not restricted either. The wrapping key is a symmetric AES key, so
+the flag would not keep the cached vault key from being unwrapped
+while the device is locked on those releases. The app's minimum SDK
+is 26. Keys that use this flag can be generated even while the
+device is locked, as long as the device has been unlocked at least
+once since the last reboot. Such keys cannot be used, except for
+those unrestricted operations, until the device is unlocked. On
+Android 12 through 14 (API levels 31–34) the same page documents
+these bugs: a device with no secure lock screen could not generate,
+import or use such keys; removing the secure lock screen deleted
+them; unlocking with a non-strong biometric did not re-authorize
+them; unlocking with a biometric did not re-authorize them in a
+profile that shares the parent user's lock. Those issues are
+documented as fixed in Android 15. The page says apps can avoid them
+by using the flag only on Android 15 and higher.
 
 **API 35 and above.** Set `setUnlockedDeviceRequired(true)` on the
-cache wrapping key. The cached vault key can be unwrapped only while
-the device is unlocked. If the device is locked, or unwrap fails,
-use the recovery-key re-entry flow below.
+cache wrapping key. A locked device is not a broken cache. While
+`KeyguardManager.isDeviceLocked()` is true, the Keystore key is
+temporarily unusable and unwrap fails. Keep the cache file and the
+Keystore alias. Pause sync. Resume after
+[`ACTION_USER_PRESENT`](https://developer.android.com/reference/android/content/Intent#ACTION_USER_PRESENT),
+which the platform sends when the user is present after the device
+wakes, or on the next foreground. Do not ask for the recovery key
+only because the device is locked.
 
 **API 26 through 34.** Do not set `setUnlockedDeviceRequired`. The
 documented bugs and the API 30 symmetric-key gap make the flag
 unsafe or ineffective on those releases. If the process is running,
 the cache can be unwrapped while the device is locked. That is a
-dropped restriction, recorded here. Recovery-key re-entry still
-applies whenever the cache is unavailable or invalid.
+dropped restriction, recorded here.
+
+**Locked versus permanently invalid.** The Android references name
+these cases as follows.
+
+- **Locked, retry later.** `setUnlockedDeviceRequired(true)` makes
+  the key unusable until the device is unlocked. The
+  KeyGenParameterSpec reference does not name a dedicated exception
+  for that case. If unwrap fails while `isDeviceLocked()` is true,
+  treat the failure as temporary. Keep the cache.
+  [`UserNotAuthenticatedException`](https://developer.android.com/reference/android/security/keystore/UserNotAuthenticatedException)
+  means a cryptographic operation could not be performed because the
+  user has not been authenticated recently enough, and that
+  authenticating the user resolves it. The KeyGenParameterSpec
+  reference documents that exception for keys that require user
+  authentication. This cache key does not set that requirement. If
+  `UserNotAuthenticatedException` is still thrown while the device
+  is locked, treat it as temporary unavailability, not as a broken
+  cache.
+- **Permanently invalid, delete the cache.** Delete the cache file
+  and the Keystore alias, then ask for the recovery key, when the
+  alias or cache file is missing; when unwrap fails the
+  authentication tag of the wrapped cache; or when Keystore throws
+  [`KeyPermanentlyInvalidatedException`](https://developer.android.com/reference/android/security/keystore/KeyPermanentlyInvalidatedException).
+  That exception means the key can no longer be used because it has
+  been permanently invalidated. The reference says it occurs for
+  keys that require user authentication, after the secure lock
+  screen is disabled or forcibly reset, and for some biometric
+  enrollment changes. This cache key does not require user
+  authentication. If the exception is still thrown, the key is
+  unusable and the cache is discarded.
 
 **Safe recovery-key re-entry on Android.** Ask for the recovery key,
 unwrap the current wrapped-key object, and only then resume sync,
 when any of the following holds:
 
 - there is no cache file, or the Keystore alias is missing;
-- unwrap fails with any Keystore or AEAD error, including a locked
-  device on API 35 and above;
-- `KeyInfo` reports a security level this policy does not cache;
 - the wrapped file fails to authenticate;
+- Keystore throws `KeyPermanentlyInvalidatedException`;
+- `KeyInfo` reports a security level this policy does not cache;
 - the device is a new install, a reinstall, or a restore onto
   another device;
 - `Gmax` is higher than the generation this device last confirmed,
-  and the jump is within `MAX_GENERATION_JUMP`;
+  so ADR 0009 asks for the current recovery key;
 - the error state is `WRAPPED_KEY_GENERATION_JUMP`, in which case
   re-entry alone is not enough and the user-driven new-incarnation
   repair above is the way forward.
 
-On cache failure, delete the cache file and the Keystore alias if
-they still exist. Do not fall back to a lower wrapped-key
-generation. Do not keep writing under a superseded wrap. Local
-Markdown stays available while sync waits for the recovery key.
+A locked device on API 35 and above is not one of those cases. Do
+not fall back to a lower wrapped-key generation. Do not keep writing
+under a superseded wrap. Local Markdown stays available while sync
+waits for unlock or for the recovery key.
 
 **macOS.** The vault key stays in memory for the process. The
 recovery key is entered on each launch. Current release builds are
@@ -430,7 +455,6 @@ transport cap, but a reader still refuses any object larger than
 | Parent count width | `u16` |
 | `MAX_PARENTS` | `256` |
 | `MAX_CHUNK_COUNT` | `4096` |
-| `MAX_GENERATION_JUMP` | `8` |
 | Wrap and object salt | 32 bytes |
 | AES-GCM nonce | 12 bytes |
 | AES-GCM tag | 16 bytes |
@@ -524,14 +548,15 @@ does not answer them.
    writers? Are the 2^20 soft cap and compaction rule adequate? May
    ordinary compaction keep the vault key?
 4. **Wrapped-key header parsing before authentication.** Generation
-   and `Gmax` are visible before the recovery key is entered. This
-   ADR proposes ignoring a generation greater than
-   `Gknown + MAX_GENERATION_JUMP`, entering
-   `WRAPPED_KEY_GENERATION_JUMP`, and repairing through a
-   user-driven new incarnation. Are that bound, error state and
-   repair path enough so a hostile store cannot force unbounded work
-   or a permanent freeze by publishing a high generation the user's
-   key cannot open?
+   and `Gmax` are visible before the recovery key is entered. How
+   should a client bound a hostile huge generation without breaking
+   legitimate recovery on a fresh device, where the last confirmed
+   generation is `0`? Candidate approaches include applying a jump
+   bound only when the last confirmed generation is greater than
+   `0`, or requiring authenticated generation continuity. This ADR
+   does not choose a bound. It keeps the
+   `WRAPPED_KEY_GENERATION_JUMP` error state and the user-driven
+   new-incarnation repair path.
 5. **Chunked snapshots above `MAX_OBJECT_BYTES`.** Are chunk index,
    chunk count and final flag in both associated data and HKDF
    `info`, together with a fresh snapshot ID on every attempt,
