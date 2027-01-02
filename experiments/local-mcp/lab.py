@@ -170,6 +170,7 @@ def protocol(d, build, end, mode='baseline', offer=JUNE):
     assert init['result']['capabilities'] == {'tools': {'listChanged': True}}
     assert 'error' in request('tools/list')
     if end == 'version':
+        # The test client cannot use the counteroffer and disconnects.
         p.stdin.close()
     else:
         send(p, 'notifications/initialized', {}, None)
@@ -209,7 +210,7 @@ def protocol(d, build, end, mode='baseline', offer=JUNE):
     print('protocol', build, end, 'ok')
 
 
-def static_control(d, end, version):
+def static_control(d, end, version=JUNE, held=True):
     app, path = owner(d)
     p = helper(d, path, mode='static')
     assert line(app) == 'verified'
@@ -224,43 +225,62 @@ def static_control(d, end, version):
     assert init['protocolVersion'] == version and init['capabilities']['tools']['listChanged'] is False
     send(p, 'notifications/initialized', {}, None)
     tools = request('tools/list')['tools']
-    assert [t['name'] for t in tools] == STATIC
-    for tool in tools:
-        read = tool['name'] in READS
-        assert tool['annotations']['readOnlyHint'] is read
-        assert tool['inputSchema'] == dict(type='object', properties={}, additionalProperties=False)
-        assert tool['description'] == ('Synthetic read requiring local approval.' if read
-                                       else 'Request a local comparison code.')
+    assert len(tools) == len(STATIC)
+    for name, tool in zip(STATIC, tools):
+        read = name in READS
+        assert tool == dict(name=name, annotations=dict(readOnlyHint=read),
+                            inputSchema=dict(type='object', properties={}, additionalProperties=False),
+                            description=('Synthetic read requiring local approval.' if read
+                                         else 'Request a local comparison code.'))
     for name in READS:
         assert request('tools/call', name=name) == DENIED
     code = request('tools/call', name=PAIR[0])['content'][0]['text']
     assert code == line(app).split()[1]
     assert request('tools/call', name=PAIR[0]) == DENIED
+    assert request('tools/list')['tools'] == tools
+    for name in READS:
+        assert request('tools/call', name=name) == DENIED
+    if end == 'unapproved':
+        app.stdin.write(b'D')
+        assert p.wait(4) == app.wait(4) == 0
+        assert not p.pending and not p.stdout.read()
+        return
     app.stdin.write(b'A')
     assert line(app) == 'approved'
     assert request('tools/list')['tools'] == tools
     assert request('tools/call', name='create_note')['isError']
-    send(p, 'tools/call', dict(name='read_note'), 'held')
-    assert line(app) == 'held'
-    if end == 'cancel':
+    success = dict(content=[dict(type='text', text='synthetic')], isError=False)
+    assert request('tools/call', name='list_inbox') == success
+    if held:
+        send(p, 'tools/call', dict(name='read_note'), 'held')
+        assert line(app) == 'held'
+    if end in ('cancel', 'timeout'):
         send(p, 'notifications/cancelled', dict(requestId='held'), None)
-        assert request('ping') == {}  # cancellation processed before the late completion
-        app.stdin.write(b'F')
+        assert line(app) == 'cancelling'
+        assert request('tools/call', name='list_inbox') == dict(
+            content=[dict(type='text', text='busy')], isError=True)
+    if end == 'cancel':
+        app.stdin.write(b'F')  # worker reaches terminal state
         for _ in range(20):
             result = request('tools/call', name='list_inbox')
             if not result['isError']:
                 break
             assert result['content'][0]['text'] == 'busy'
             time.sleep(.02)
-        assert result == dict(content=[dict(type='text', text='synthetic')], isError=False)
+        assert result == success
+        assert request('tools/list')['tools'] == tools
         p.stdin.close()
+    elif end == 'timeout':
+        # Withhold completion. The helper must terminate even with the owner alive.
+        assert p.wait(3) == 0
     elif end == 'stdio':
         p.stdin.close()
     else:
-        app.stdin.write(end + b'F')  # change selection before releasing the held read
+        # No completion or further call may be needed to trigger shutdown.
+        app.stdin.write(end)
     assert p.wait(4) == app.wait(4) == 0
     assert not p.pending and not p.stdout.read()
-    print('static control', version, end, 'ok')
+    print('static control', version, end, 'held' if held else 'ordinary', 'ok')
 
 
 def suite(d):
@@ -356,7 +376,8 @@ args = ["-c", 'exec "$@" 2>>{home}/trace', "lab", "{d}/helper1", "{path}", "{pin
         assert re.fullmatch('[0-9]{6}', code) and code == display.split()[1]
         if stable:
             for name in READS:
-                assert call(name)['isError']
+                denied = call(name)
+                assert all(denied.get(k) == v for k, v in DENIED.items())
         if inspect:
             with open('/dev/tty', 'w') as screen, open('/dev/tty') as keyboard:
                 print('Codex tool result', json.dumps(result), file=screen)
@@ -500,8 +521,14 @@ if __name__ == '__main__':
         sp.run(['bash', 'build.sh', root], check=True)
         if args.static:
             suite(Path(root))
-            for end in ['cancel', 'stdio', b'O', b'V', b'G', b'S']:
+            for end in ['cancel', 'timeout', 'stdio']:
                 static_control(Path(root), end, VERSION if end == 'stdio' else JUNE)
+            for change in [b'O', b'V', b'G', b'S', b'R', b'T', b'VV']:
+                for held in (False, True):
+                    static_control(Path(root), change, held=held)
+                    static_control(Path(root), 'unapproved', held=False)
+            # Refuse once after idle expiry and again on a fresh connection
+            # after pairing timeout, checking that neither restores access.
             for action in ['approve', 'eof', 'idle', 'deny', 'expire', 'deny']:
                 client(Path(root), action, 'static')
             if args.claude:

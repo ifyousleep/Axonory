@@ -90,7 +90,8 @@ sampling. Pairing is an Axonory tool workflow over standard MCP messages.
 
 1. **Initialize.** Negotiate a supported MCP revision (the lab tests
    `2025-06-18` and `2025-11-25`). Set `capabilities.tools.listChanged = false`.
-   Disconnect on an unsupported reply. After `notifications/initialized`,
+   If the helper counters with a version the client cannot support, the
+   client disconnects. After `notifications/initialized`,
    serve a fixed `tools/list` immediately. Include `pair_axonory` and all five
    reads below. Names, descriptions, schemas and annotations are generic.
    Never derive them from a vault, selection, permission or connection.
@@ -152,14 +153,26 @@ queries, paths, identifiers, codes and raw errors.
    changes. Refuse an actively edited target or unresolved draft. Never
    rebase an agent's expected version to the editor's newer one. Keep
    `VaultSession` reservations of both UUID and physical root unchanged.
-5. On switch attempt, reconnect, removal, close, lock, revocation, IPC EOF
-   or timeout (15 minutes idle), invalidate the generation immediately.
+5. On any owner, vault, generation or scope change, switch attempt,
+   reconnect, removal, close, lock, revocation, IPC EOF or timeout
+   (15 minutes idle), immediately invalidate the grant and its generation.
+   Close the channel in the same step.
    Cancel pending approvals, discard references and suppress late payloads.
    Serialize the transition behind work already admitted to publication.
    An in-flight commit may finish only on the old owner. Never forward or
    replay it. Keep existing acceptance, cancellation and terminal barriers.
    Even a failed switch or returning to the same UUID requires fresh consent.
    App exit ends service. The helper exits on disconnect and never opens vault files.
+
+For a cancelled read, suppress delivery immediately and forward cancellation
+to the owner by channel, generation and request ID. The owner cancels queued
+work or requests cooperative stop. Acknowledge only after the worker reaches
+a terminal state and cannot publish another result. Until then keep the
+operation slot occupied and refuse overlapping work. Discard crossed replies.
+Close the channel if a bounded acknowledgement deadline expires. Disconnect
+does not prove worker termination. The owner must retain the barrier across
+reconnects until actual completion. The single-use lab owner
+models completion with a manual signal and cannot prove that worker guarantee.
 
 The 15-minute idle limit is a product default. It leaves time to review
 results between requests while limiting unattended access. Count from

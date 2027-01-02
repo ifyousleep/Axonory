@@ -47,6 +47,14 @@ static NSArray *names(void) {
     return @[@"search_notes", @"read_note", @"list_projects", @"list_tasks", @"list_inbox"];
 }
 
+#if !AXONORY_SYNTHETIC_LAB
+#error "Synthetic lab only: stdin drives fake owner state and worker completion"
+#endif
+
+static double nowSeconds(void) {
+    return clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1e9;
+}
+
 // One connection, one operation at a time. Control input belongs to the app only.
 #if APP
 // The verified socket and this single-use process are the channel boundary.
@@ -66,29 +74,34 @@ static void run(int fd) {
     puts("verified");
     enum { fresh, pending, approved } state = fresh;
     double deadline = INFINITY;
-    BOOL held = NO;
+    BOOL held = NO, cancelling = NO;
     Selection current = {1, 1, 1, YES}, grant = {0};
     double offset = 0;
     while (YES) {
         struct pollfd fds[] = {{0, POLLIN, 0}, {fd, POLLIN, 0}};
         if (poll(fds, 2, 100) < 0) return;
-        double now = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) / 1e9 + offset;
+        double now = nowSeconds() + offset;
         if (now >= deadline) { puts("expired"); return; }
         if (fds[0].revents) {
             char action = receiveByte(0);
-            // Local test controls only. Change the synthetic selection or clock.
-            if (state == approved) {
-                switch (action) {
-                    case 'T': offset += 901; continue;
-                    case 'O': current.owner++; continue;
-                    case 'V': current.vault++; continue;
-                    case 'G': current.generation++; continue;
-                    case 'S': current.read = NO; continue;
-                }
+            // Supervisor stdin only, never IPC. A transition kills this single-use
+            // owner before another command (including a switch back) can run.
+            switch (action) {
+                case 'T': offset += 901; continue;
+                case 'O': current.owner ^= 1; break;
+                case 'V': current.vault ^= 1; break;
+                case 'G': current.generation++; break;
+                case 'S': current.read = !current.read; break;
+                case 'R': return;
             }
+            if (state == approved && !permits(grant, current)) return;
             if (action == 'F' && held && state == approved) {
                 held = NO;
-                if (!permits(grant, current)) return;
+                if (cancelling) {
+                    cancelling = NO;
+                    sendByte(fd, 'K'); // terminal, no result or idle renewal
+                    continue;
+                }
                 deadline = now + 900;
                 sendByte(fd, 'R');
                 continue;
@@ -102,6 +115,15 @@ static void run(int fd) {
         }
         if (!fds[1].revents) continue;
         char op = receiveByte(fd);
+        if (op == 'X' && state == approved && !cancelling) {
+            if (held) {
+                cancelling = YES;
+                puts("cancelling");
+            } else {
+                sendByte(fd, 'K'); // completion already crossed the cancel
+            }
+            continue;
+        }
         if (held) return;
         if (op == 'P' && state == fresh) {
             state = pending;
@@ -156,11 +178,14 @@ static void run(int fd, BOOL june, BOOL stable) {
     enum { start, negotiated, ready } phase = start;
     BOOL granted = NO;
     id inflight = nil;
-    BOOL cancelled = NO;
+    double cancelUntil = INFINITY;
     NSMutableData *line = [NSMutableData data];
     while (YES) @autoreleasepool {
         struct pollfd fds[] = {{0, POLLIN, 0}, {fd, POLLIN, 0}};
-        if (poll(fds, 2, -1) < 0) return;
+        int timeout = isfinite(cancelUntil) ? 50 : -1;
+        int readyCount = poll(fds, 2, timeout);
+        if (readyCount < 0 || nowSeconds() >= cancelUntil) return;
+        if (!readyCount) continue;
         if (fds[1].revents) {
             char event = receiveByte(fd);
             if (event == '+') {
@@ -171,10 +196,10 @@ static void run(int fd, BOOL june, BOOL stable) {
                 continue;
             }
             if (!inflight) return;
-            if (cancelled) {
-                // Drain the single outstanding owner response. Never reuse it.
-                if (event != 'R' && event != '-') return;
-                cancelled = NO;
+            if (isfinite(cancelUntil)) {
+                if (event == 'R' || event == '-') continue; // raced completion
+                if (event != 'K') return;
+                cancelUntil = INFINITY; // only the terminal ack frees inflight
             } else if (event == 'C') {
                 char code[7] = {};
                 if (recv(fd, code, 6, MSG_WAITALL) != 6 || strspn(code, "0123456789") != 6) return;
@@ -216,7 +241,10 @@ static void run(int fd, BOOL june, BOOL stable) {
                 [params[@"requestId"] isEqual:inflight] &&
                 CFGetTypeID((__bridge CFTypeRef)params[@"requestId"]) != CFBooleanGetTypeID()) {
                 if (!granted) return; // A cancelled pairing must not survive.
-                cancelled = YES;
+                if (!isfinite(cancelUntil)) {
+                    cancelUntil = nowSeconds() + 1;
+                    sendByte(fd, 'X');
+                }
             }
             if (phase == negotiated && [method isEqual:@"notifications/initialized"] && only(params, @[@"_meta"])) {
                 phase = ready;

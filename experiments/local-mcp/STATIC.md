@@ -15,8 +15,10 @@ This observation says nothing about when Codex processes change notifications.
 | Static, same Codex | 2025-06-18 → 2025-06-18 | pairing and five reads | all five returned `synthetic` |
 | #84 dual / static, Claude Code 2.1.358 | 2025-11-25 → 2025-11-25 | pairing only / all six | untested |
 
-The first two rows use earlier measurements. In #84 neither automatic
-polling nor the reload trial produced another list request after notification.
+The offline `--expect-blocked` rerun reproduced #84. Both dynamic modes
+kept pairing alone for 31 automatic samples and 31 after reload, with
+zero list requests after notification. Claude also reported pairing alone
+at startup with dual.
 Static uses dual negotiation with `tools.listChanged=false`. Both clients
 probed `server/discover` (−32601), initialized and requested the list once.
 The trace counted exactly one request per static client session and zero
@@ -36,16 +38,10 @@ The trace counted exactly one request per static client session and zero
   real 60-second pairing timeout also closed the channel. Subsequent
   attempts on closed sessions failed in Codex (−32603). New connections
   began without authority, including after a previous approval.
-- Direct JSON-RPC controls separately re-listed to compare definitions
-  across approval, rejected `create_note`, closed stdin during a read and
-  changed synthetic owner, vault, generation or read scope before release.
-  No held payload escaped. Fixtures use empty argument schemas and no storage.
-- A direct `notifications/cancelled` named the held request. A ping
-  acknowledged processing order before forced completion. The helper
-  drained the late reply without emitting it, served a different read
-  and left no extra output through EOF. This tests suppression while the
-  single slot remains busy until completion. It does not show Codex sending
-  cancellation or interrupt a real worker.
+- Direct controls compared every tool field with fixed expectations before
+  pairing, while pending and after approval. They also checked the list
+  after cancellation, rejected `create_note` and closed stdin during a read.
+  Fixtures use empty argument schemas and no storage.
 - Claude Code ran with `--bare`, strict config and offline stream-json
   controls. Only startup and connected `mcp_status` were tested. No prompt,
   pairing, native display or post-approval calls.
@@ -54,6 +50,33 @@ The trace counted exactly one request per static client session and zero
   connection is verified once and the grant confined to that socket and
   single-use owner process. Independent initial pins, replacement and
   rollback policy remain unresolved. No integration approval.
+
+## Invalidation and cancellation rerun
+
+The offline static suite passed 14 direct invalidation cases. Each of
+owner, vault, generation, scope, revocation, simulated expiry and a queued
+A → B → A vault switch ran after a successful ordinary read and again with
+a held reply. Both processes exited without another call or worker release.
+The first switch ends the single-use owner before it can process the return.
+Each case then started a fresh owner at A. All five reads returned exactly
+the data-free denial before pairing and again while pending. No new approval
+was given in these reconnect checks.
+
+In the direct `notifications/cancelled` trials, the helper forwarded `X`
+over IPC and the owner reported cancellation pending. A second read got
+`busy`. On simulated worker completion the owner sent only terminal `K`.
+The next read succeeded and no cancelled result appeared through EOF.
+With completion withheld the helper closed the channel within the three-second
+test bound. Its one-second monotonic deadline is polled every 50 ms during
+cancellation. The harness drains stdout and assumes responsive local pipes.
+
+The lab build requires `AXONORY_SYNTHETIC_LAB`. Only supervisor stdin
+drives selection, clock and completion. One outstanding operation on an
+ordered socket identifies the cancellation. The helper discards results
+that cross an accepted cancellation until `K`. Already delivered results
+cannot be recalled. These tests do not demonstrate Codex issuing cancellation,
+a real worker stopping, or serialization across reconnects to a surviving
+owner. See the [proposed worker contract](../../docs/adr/0011-local-mcp.md#session-and-owner).
 
 ## Reproduce
 
