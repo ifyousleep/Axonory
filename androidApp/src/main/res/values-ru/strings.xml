@@ -519,6 +519,12 @@
     <string name="drive_offline">Не удалось связаться с Google. Повторите, когда сеть будет доступна.</string>
     <string name="drive_writer_busy">Дождитесь завершения текущей операции и повторите.</string>
     <string name="drive_draft_failed">Не удалось сохранить открытый черновик. Проверка Drive не запущена.</string>
+    <string name="drive_restore">Восстановить сеанс Drive</string>
+    <string name="drive_restore_desc">Ещё раз проверить прежний вход, без окна Google</string>
+    <string name="drive_restoring">Проверяем прежний вход в Drive…</string>
+    <string name="drive_other_account">Google предложил другой аккаунт, поэтому прежний сеанс не восстановлен. Войдите и выберите аккаунт.</string>
+    <string name="drive_signed_in">Вход в Drive выполнен.</string>
+    <string name="drive_forget_failed">Выход не подтверждён: устройство не смогло его записать, и сеанс может вернуться после перезапуска. Выйдите ещё раз.</string>
     <string name="drive_earlier_access">Доступ прежнего аккаунта может оставаться активным. Проверьте Axonory в настройках того аккаунта Google.</string>
     <string name="sealed_heading">Зашифрованное тестовое хранилище, эксперимент</string>
     <string name="sealed_note">Только синтетические заметки. Они шифруются на этом устройстве до отправки. Независимой проверки этого шифрования не было, поэтому не используйте его для настоящих заметок.</string>

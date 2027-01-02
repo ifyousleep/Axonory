@@ -14,6 +14,7 @@ class DriveAuthStateTest {
             assertFalse(state.signedIn)
             assertFalse(state.busy)
             assertEquals(status, state.status)
+            assertTrue("nobody signed out, so the account stays remembered", state.remembered)
         }
     }
 
