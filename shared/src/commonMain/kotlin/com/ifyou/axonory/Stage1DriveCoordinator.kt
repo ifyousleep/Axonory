@@ -12,31 +12,44 @@ import com.ifyou.axonory.drive.STAGE1_GENESIS_ID
 import com.ifyou.axonory.drive.Stage1BindingSnapshot
 import com.ifyou.axonory.drive.Stage1ExchangeRegistry
 import com.ifyou.axonory.drive.Stage1OperationOutcome
+import com.ifyou.axonory.drive.Stage1RegistryLoadResult
 import com.ifyou.axonory.drive.Stage1SyntheticExchange
 import com.ifyou.axonory.drive.defaultDriveWait
 import com.ifyou.axonory.drive.stage1Binding
+import com.ifyou.axonory.sync.SyncBinding
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.native.HiddenFromObjC
 
+enum class Stage1StateLoadStatus { ABSENT, LOADED, FAILED }
+
+class Stage1StateLoad(val status: Stage1StateLoadStatus, val serialized: String? = null) {
+    companion object {
+        fun absent(): Stage1StateLoad = Stage1StateLoad(Stage1StateLoadStatus.ABSENT, null)
+        fun loaded(serialized: String): Stage1StateLoad = Stage1StateLoad(Stage1StateLoadStatus.LOADED, serialized)
+        fun failed(): Stage1StateLoad = Stage1StateLoad(Stage1StateLoadStatus.FAILED, null)
+    }
+}
+
 /**
  * Persists Stage 1 synthetic retry state (pending `ax1p.` publication and freeze reason per binding)
  * separately from real vault files, `SBV3`, `AXB1`, and OAuth tokens.
  */
 interface Stage1StateStore {
-    fun load(): String?
-    fun save(serialized: String)
+    fun load(): Stage1StateLoad
+    fun save(serialized: String): Boolean
     fun clear()
 }
 
 /** Default in-memory [Stage1StateStore] for tests and callers that do not pass a durable file store. */
 class InMemoryStage1StateStore : Stage1StateStore {
     private var stored: String? = null
-    override fun load(): String? = stored
-    override fun save(serialized: String) {
+    override fun load(): Stage1StateLoad = stored?.let(Stage1StateLoad::loaded) ?: Stage1StateLoad.absent()
+    override fun save(serialized: String): Boolean {
         stored = serialized
+        return true
     }
     override fun clear() {
         stored = null
@@ -79,7 +92,10 @@ private class Stage1StepResult(
     val result: DriveRoundTripResult,
     val next: Stage1Step? = null,
     val persistOnly: Boolean = false,
+    val commitOnTimeout: Boolean = true,
 )
+
+private enum class OpPhase { ENTERING, DETACHED, TIMED_OUT_BEFORE_DETACHED, FINISHED }
 
 private fun interface Stage1Step {
     fun run(snapshot: Stage1BindingSnapshot): Stage1StepResult
@@ -248,7 +264,7 @@ class Stage1DriveCoordinator(private val owner: Stage1OwnerPort, private val sto
             if (outcome.result.status != DriveRoundTripStatus.OK) {
                 Stage1StepResult(outcome.snapshot, outcome.result)
             } else {
-                Stage1StepResult(outcome.snapshot, outcome.result, next = publishNoteStep, persistOnly = true)
+                Stage1StepResult(outcome.snapshot, outcome.result, next = publishNoteStep, persistOnly = true, commitOnTimeout = false)
             }
         }
         val publishGenesisStep = Stage1Step { snapshot ->
@@ -275,8 +291,16 @@ class Stage1DriveCoordinator(private val owner: Stage1OwnerPort, private val sto
             }
             when {
                 genesisStep.result.status != DriveRoundTripStatus.OK -> Stage1StepResult(genesisStep.snapshot, genesisStep.result)
+
                 genesisStep.result.detail == "initialized" -> prepareNoteStep.run(genesisStep.snapshot)
-                else -> Stage1StepResult(genesisStep.snapshot, genesisStep.result, next = publishGenesisStep, persistOnly = true)
+
+                else -> Stage1StepResult(
+                    genesisStep.snapshot,
+                    genesisStep.result,
+                    next = publishGenesisStep,
+                    persistOnly = true,
+                    commitOnTimeout = false,
+                )
             }
         }
     }
@@ -332,51 +356,73 @@ class Stage1DriveCoordinator(private val owner: Stage1OwnerPort, private val sto
         return startOperation(token, stage1Binding(account), format, onResult, firstStep)
     }
 
+    private class CommitOutcome(val advance: Boolean, val message: String? = null)
+
     private fun startOperation(
         token: Any,
-        binding: com.ifyou.axonory.sync.SyncBinding,
+        binding: SyncBinding,
         format: Stage1ResultFormat,
         onResult: (String) -> Unit,
         firstStep: Stage1Step,
     ): Stage1OperationHandle {
+        val phase = AtomicReference(OpPhase.ENTERING)
         val settled = AtomicBoolean(false)
         val finish: (String) -> Unit = { result ->
             if (settled.compareAndSet(false, true)) onResult(result)
         }
         var claimed: Stage1BindingSnapshot? = null
+        var enterFailure: String? = null
         owner.enter(
             work = {
-                if (settled.load()) return@enter
-                val raw = safeStoreLoad()
-                registry.loadIfNeeded { raw }
-                claimed = registry.begin(binding)
+                if (settled.load() || phase.load() != OpPhase.ENTERING) return@enter
+                enterFailure = loadRegistryForEnter()
+                if (enterFailure == null) claimed = registry.begin(binding, token)
             },
             done = {
-                if (settled.load()) return@enter
+                val failure = enterFailure
                 val snapshot = claimed
-                if (snapshot == null) {
-                    release(token)
-                    finish("busy")
-                } else {
-                    runStep(token, snapshot, firstStep, format, settled, finish)
+                when {
+                    failure != null -> {
+                        phase.store(OpPhase.FINISHED)
+                        release(token)
+                        finish(failure)
+                    }
+
+                    snapshot == null -> {
+                        phase.store(OpPhase.FINISHED)
+                        release(token)
+                        finish("busy")
+                    }
+
+                    phase.compareAndSet(OpPhase.ENTERING, OpPhase.DETACHED) -> {
+                        runStep(token, snapshot, firstStep, format, phase, settled, finish)
+                    }
                 }
             },
             failed = { reason ->
-                if (settled.load()) return@enter
-                release(token)
-                finish(reason.ifBlank { "failed" })
+                if (phase.compareAndSet(OpPhase.ENTERING, OpPhase.FINISHED)) {
+                    release(token)
+                    finish(reason.ifBlank { "failed" })
+                }
             },
             closed = {
-                owner.recover(work = {
-                    registry.abort(binding)
-                    release(token)
-                }) { finish("cancelled") }
+                if (phase.compareAndSet(OpPhase.ENTERING, OpPhase.FINISHED)) {
+                    owner.recover(work = {
+                        registry.abort(binding, token)
+                        release(token)
+                    }) { finish("cancelled") }
+                }
             },
         )
         return Stage1OperationHandle {
-            if (settled.compareAndSet(false, true)) {
-                release(token)
-                owner.recover({ registry.abort(binding) }) {}
+            if (phase.compareAndSet(OpPhase.ENTERING, OpPhase.TIMED_OUT_BEFORE_DETACHED)) {
+                if (settled.compareAndSet(false, true)) {
+                    release(token)
+                    owner.recover({ registry.abort(binding, token) }) {}
+                    onResult("failed")
+                }
+            } else if (settled.compareAndSet(false, true)) {
+                // Detached work is already in flight: hold the coordinator busy barrier until commit finishes.
                 onResult("failed")
             }
         }
@@ -387,12 +433,13 @@ class Stage1DriveCoordinator(private val owner: Stage1OwnerPort, private val sto
         snapshot: Stage1BindingSnapshot,
         step: Stage1Step,
         format: Stage1ResultFormat,
+        phase: AtomicReference<OpPhase>,
         settled: AtomicBoolean,
         finish: (String) -> Unit,
     ) {
         val binding = snapshot.binding
         var stepResult: Stage1StepResult? = null
-        var committedMessage: String? = null
+        var outcome: CommitOutcome? = null
         owner.detached(
             work = {
                 stepResult = try {
@@ -408,61 +455,119 @@ class Stage1DriveCoordinator(private val owner: Stage1OwnerPort, private val sto
                     snapshot,
                     DriveRoundTripResult(DriveRoundTripStatus.FAILED, "failed"),
                 )
-                if (settled.load()) {
-                    registry.abort(binding)
-                    return@detached
-                }
-                if (completed.persistOnly && completed.next != null) {
-                    safeStoreSave(registry.saveSnapshot(completed.snapshot))
-                } else {
-                    safeStoreSave(registry.commit(completed.snapshot))
-                    release(token)
-                    committedMessage = format.format(completed.result)
-                }
+                outcome = commitStep(token, completed, format, phase, settled)
             },
             deliver = {
-                if (settled.load()) return@detached
                 val completed = stepResult
                 val next = completed?.next
-                if (completed != null && completed.persistOnly && next != null) {
-                    runStep(token, completed.snapshot, next, format, settled, finish)
+                val committed = outcome
+                if (committed?.advance == true && completed != null && next != null) {
+                    if (settled.load()) {
+                        abortDetached(binding, token, phase) {}
+                    } else {
+                        runStep(token, completed.snapshot, next, format, phase, settled, finish)
+                    }
                 } else {
-                    finish(committedMessage ?: "failed")
+                    finish(committed?.message ?: "failed")
                 }
             },
             closed = {
-                val completed = stepResult
-                if (completed != null && completed.persistOnly && completed.next != null) {
-                    owner.recover(
-                        work = {
-                            registry.abort(binding)
-                            release(token)
-                        },
-                        done = { finish("cancelled") },
-                    )
+                val committed = outcome
+                if (committed?.advance == true && stepResult?.next != null) {
+                    abortDetached(binding, token, phase) { finish("cancelled") }
                 } else {
-                    release(token)
-                    finish(committedMessage ?: "cancelled")
+                    finish(committed?.message ?: "cancelled")
                 }
             },
         )
     }
 
-    private fun safeStoreLoad(): String? = try {
+    private fun commitStep(
+        token: Any,
+        completed: Stage1StepResult,
+        format: Stage1ResultFormat,
+        phase: AtomicReference<OpPhase>,
+        settled: AtomicBoolean,
+    ): CommitOutcome {
+        if (settled.load()) {
+            if (completed.commitOnTimeout) {
+                val serialized = registry.serializeWith(completed.snapshot)
+                if (serialized != registry.exportSerialized()) safeStoreSave(serialized)
+                registry.commit(completed.snapshot, token)
+            } else {
+                registry.abort(completed.snapshot.binding, token)
+            }
+            phase.store(OpPhase.FINISHED)
+            release(token)
+            return CommitOutcome(advance = false)
+        }
+        val next = completed.next
+        if (completed.persistOnly && next != null) {
+            val saved = safeStoreSave(registry.serializeWith(completed.snapshot))
+            if (!saved) {
+                registry.abort(completed.snapshot.binding, token)
+                phase.store(OpPhase.FINISHED)
+                release(token)
+                return CommitOutcome(advance = false, message = "storage_failed")
+            }
+            registry.saveSnapshot(completed.snapshot)
+            return CommitOutcome(advance = true)
+        }
+        val serialized = registry.serializeWith(completed.snapshot)
+        val saved = if (serialized != registry.exportSerialized()) safeStoreSave(serialized) else true
+        registry.commit(completed.snapshot, token)
+        phase.store(OpPhase.FINISHED)
+        release(token)
+        val message = if (!saved &&
+            completed.result.status == DriveRoundTripStatus.OK
+        ) {
+            "storage_failed"
+        } else {
+            format.format(completed.result)
+        }
+        return CommitOutcome(advance = false, message = message)
+    }
+
+    private fun loadRegistryForEnter(): String? {
+        if (registry.isLoaded) return if (registry.isCorrupted) "corrupted_state" else null
+        val loaded = safeStoreLoad()
+        return when (loaded.status) {
+            Stage1StateLoadStatus.FAILED -> "storage_failed"
+
+            Stage1StateLoadStatus.ABSENT -> {
+                registry.loadPersisted(null)
+                null
+            }
+
+            Stage1StateLoadStatus.LOADED -> if (registry.loadPersisted(loaded.serialized) == Stage1RegistryLoadResult.CORRUPTED) {
+                "corrupted_state"
+            } else {
+                null
+            }
+        }
+    }
+
+    private fun abortDetached(binding: SyncBinding, token: Any, phase: AtomicReference<OpPhase>, onDone: () -> Unit) {
+        owner.recover(work = {
+            registry.abort(binding, token)
+            phase.store(OpPhase.FINISHED)
+            release(token)
+        }, done = onDone)
+    }
+
+    private fun safeStoreLoad(): Stage1StateLoad = try {
         store.load()
     } catch (error: CancellationException) {
         throw error
     } catch (_: Exception) {
-        null
+        Stage1StateLoad.failed()
     }
 
-    private fun safeStoreSave(serialized: String) {
-        try {
-            store.save(serialized)
-        } catch (error: CancellationException) {
-            throw error
-        } catch (_: Exception) {
-            // Persistence failures leave in-memory retry state active for the current session.
-        }
+    private fun safeStoreSave(serialized: String): Boolean = try {
+        store.save(serialized)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        false
     }
 }

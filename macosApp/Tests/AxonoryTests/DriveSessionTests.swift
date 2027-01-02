@@ -219,18 +219,46 @@ func unverifiedSignInLeavesNoTokenBehind(check: String, status: String) async {
     defer { try? FileManager.default.removeItem(at: dir) }
     let file = dir.appendingPathComponent("stage1-drive-state.json")
     let store = MacStage1StateStore(fileURL: file)
-    #expect(store.load() == nil)
+    let empty = store.load()
+    #expect(empty.status == .absent)
+    #expect(empty.serialized == nil)
 
     let first = #"{"v":1,"entries":[{"provider":"p","account":"a","vault":"stage1test","incarnation":"plain"}]}"#
-    store.save(serialized: first)
-    #expect(store.load() == first)
+    #expect(store.save(serialized: first))
+    let loadedFirst = store.load()
+    #expect(loadedFirst.status == .loaded)
+    #expect(loadedFirst.serialized == first)
 
     let second = #"{"v":1,"entries":[]}"#
-    store.save(serialized: second)
-    #expect(store.load() == second)
+    #expect(store.save(serialized: second))
+    let loadedSecond = store.load()
+    #expect(loadedSecond.status == .loaded)
+    #expect(loadedSecond.serialized == second)
 
     store.clear()
-    #expect(store.load() == nil)
+    let cleared = store.load()
+    #expect(cleared.status == .absent)
+    #expect(cleared.serialized == nil)
+}
+
+@Test func macStage1StateStoreReportsDiskAndEncodingFailures() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("stage1-fail-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+
+    let dirStore = MacStage1StateStore(fileURL: dir)
+    #expect(dirStore.load().status == .failed)
+    #expect(!dirStore.save(serialized: #"{"v":1,"entries":[]}"#))
+
+    let parentFile = dir.appendingPathComponent("blocking-file")
+    try Data("x".utf8).write(to: parentFile)
+    let blockedStore = MacStage1StateStore(fileURL: parentFile.appendingPathComponent("state.json"))
+    #expect(!blockedStore.save(serialized: #"{"v":1,"entries":[]}"#))
+
+    let badUtf8File = dir.appendingPathComponent("bad-utf8.json")
+    try Data([0xFF, 0xFE]).write(to: badUtf8File)
+    let badUtf8Store = MacStage1StateStore(fileURL: badUtf8File)
+    #expect(badUtf8Store.load().status == .failed)
 }
 
 @MainActor

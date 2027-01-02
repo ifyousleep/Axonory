@@ -3,6 +3,8 @@ package com.ifyou.axonory.contract
 import com.ifyou.axonory.InMemoryStage1StateStore
 import com.ifyou.axonory.Stage1DriveCoordinator
 import com.ifyou.axonory.Stage1OwnerPort
+import com.ifyou.axonory.Stage1StateLoad
+import com.ifyou.axonory.Stage1StateStore
 import com.ifyou.axonory.drive.APP_DATA_SCOPE
 import com.ifyou.axonory.drive.DRIVE_ABOUT_ENDPOINT
 import com.ifyou.axonory.drive.DriveAccessTokenSource
@@ -386,6 +388,109 @@ object Stage1OwnerContract {
             lateReply?.invoke()
             settle()
             same(listOf("failed"), results, "late callback must be ignored after timeout")
+        },
+        "store save failure blocks publication before network upload" to {
+            val drive = ContractFakeDrive()
+            val refusingStore = object : Stage1StateStore {
+                override fun load(): Stage1StateLoad = Stage1StateLoad.absent()
+                override fun save(serialized: String): Boolean = false
+                override fun clear() = Unit
+            }
+            val coordinator = Stage1DriveCoordinator(bench.owner, refusingStore)
+            var result: String? = null
+            coordinator.leaveTestNoteWithTokens(
+                drive,
+                "client",
+                "perm-1",
+                DriveAccessTokenSource { "alice" },
+                "android",
+                10L,
+                "n_unsaved",
+                zeroWait,
+            ) { result = it }
+            settle()
+            same("storage_failed", result, "failed pre-POST save must abort publication")
+            same(0, drive.uploads, "no upload may execute when pre-POST save fails")
+            check(!coordinator.busy) { "coordinator releases busy after storage_failed" }
+        },
+        "corrupted persisted state fails closed without treating store as empty" to {
+            val drive = ContractFakeDrive()
+            val corruptRaw = "{corrupt"
+            val corruptStore = object : Stage1StateStore {
+                var saved = corruptRaw
+                override fun load(): Stage1StateLoad = Stage1StateLoad.loaded(saved)
+                override fun save(serialized: String): Boolean {
+                    saved = serialized
+                    return true
+                }
+
+                override fun clear() = Unit
+            }
+            val coordinator = Stage1DriveCoordinator(bench.owner, corruptStore)
+            var result: String? = null
+            coordinator.leaveTestNoteWithTokens(
+                drive,
+                "client",
+                "perm-1",
+                DriveAccessTokenSource { "alice" },
+                "android",
+                10L,
+                "n_corrupt",
+                zeroWait,
+            ) { result = it }
+            settle()
+            same("corrupted_state", result, "corrupt state must fail closed")
+            same(0, drive.uploads, "corrupt state must never trigger uploads")
+            same(corruptRaw, corruptStore.saved, "corrupt state must not be overwritten")
+            check(!coordinator.busy) { "coordinator releases busy after corrupted_state" }
+        },
+        "timeout during write blocks new request until late reply finishes on FakeDrive" to {
+            val drive = ContractFakeDrive()
+            val store = InMemoryStage1StateStore()
+            val coordinator = Stage1DriveCoordinator(bench.owner, store)
+            val alice = DriveAccessTokenSource { "alice" }
+            var init: String? = null
+            coordinator.leaveTestNoteWithTokens(drive, "client", "perm-1", alice, "android", 1L, "n_init", zeroWait) { init = it }
+            settle()
+            same("left:android:1", init, "initial store created")
+            val uploadsAfterInit = drive.uploads
+
+            val op1Results = mutableListOf<String>()
+            val handle = coordinator.leaveTestNoteWithTokens(drive, "client", "perm-1", alice, "android", 100L, "n_slow", zeroWait) {
+                op1Results += it
+            }
+            // Step enter -> prepareNote (off writer queue) -> persistOnly commit; POST now sits queued in network().
+            bench.work()
+            bench.show()
+            bench.network()
+            bench.work()
+            bench.show()
+            same(uploadsAfterInit, drive.uploads, "POST must not have run before timeout")
+            check(coordinator.busy) { "coordinator busy during detached write" }
+
+            handle.timeout()
+            same(listOf("failed"), op1Results, "timeout resolves caller once")
+            check(coordinator.busy) { "barrier stays busy while detached write is in flight" }
+
+            val blockedResults = mutableListOf<String>()
+            coordinator.leaveTestNoteWithTokens(drive, "client", "perm-1", alice, "android", 200L, "n_blocked", zeroWait) {
+                blockedResults += it
+            }
+            same(listOf("busy"), blockedResults, "new request refused while timed-out write is in flight")
+            same(uploadsAfterInit, drive.uploads, "blocked request does not upload")
+
+            settle()
+            same(listOf("failed"), op1Results, "late reply must not fire callback a second time")
+            check(!coordinator.busy) { "late reply releases completion barrier" }
+            same(uploadsAfterInit + 1, drive.uploads, "late POST committed once")
+            same(1, drive.filesFor("alice").count { it.name == "ax1p.stage1test.plain.n_slow" }, "late object stored once")
+            check(!coordinator.hasPendingPublication("perm-1")) { "pending cleared after late commit" }
+
+            var after: String? = null
+            coordinator.leaveTestNoteWithTokens(drive, "client", "perm-1", alice, "android", 300L, "n_after", zeroWait) { after = it }
+            settle()
+            same("left:android:300", after, "follow-up request runs after barrier clears")
+            same(uploadsAfterInit + 2, drive.uploads, "no duplicate uploads")
         },
     )
 

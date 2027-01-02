@@ -185,6 +185,9 @@ private fun decodeStage1Pending(obj: JsonObject, binding: SyncBinding): DecodedO
 private fun JsonObject.nonBlankString(key: String): String? =
     (get(key) as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotBlank() }?.content
 
+@HiddenFromObjC
+enum class Stage1RegistryLoadResult { OK, CORRUPTED }
+
 /**
  * Owner-confined registry of Stage 1 exchange state, strictly partitioned by [SyncBinding]
  * (provider project, verified account permission ID, vault alias, incarnation).
@@ -195,11 +198,18 @@ private fun JsonObject.nonBlankString(key: String): String? =
 @OptIn(ExperimentalAtomicApi::class)
 @HiddenFromObjC
 class Stage1ExchangeRegistry {
-    private class Bucket(var snapshot: Stage1BindingSnapshot, var inFlight: Boolean = false)
+    private class Bucket(var snapshot: Stage1BindingSnapshot, var inFlightToken: Any? = null)
 
     private val buckets = mutableMapOf<SyncBinding, Bucket>()
     private val pendingBindings = AtomicReference<Set<SyncBinding>>(emptySet())
     private var loaded = false
+    private var corrupted = false
+
+    val isLoaded: Boolean
+        get() = loaded
+
+    val isCorrupted: Boolean
+        get() = corrupted
 
     private fun bucket(binding: SyncBinding): Bucket = buckets.getOrPut(binding) { Bucket(Stage1BindingSnapshot(binding)) }
 
@@ -212,25 +222,42 @@ class Stage1ExchangeRegistry {
         )
     }
 
-    /** Loads persisted state once on the owner queue without overwriting bindings already touched in memory. */
-    fun loadIfNeeded(rawProvider: () -> String?) {
-        if (loaded) return
+    /** Loads persisted state once on the owner queue without treating corrupt data as empty. */
+    fun loadPersisted(raw: String?): Stage1RegistryLoadResult {
+        if (loaded) return if (corrupted) Stage1RegistryLoadResult.CORRUPTED else Stage1RegistryLoadResult.OK
         loaded = true
-        val restored = rawProvider()?.let(::decodeStage1RegistryState) ?: return
+        if (raw == null) return Stage1RegistryLoadResult.OK
+        val restored = decodeStage1RegistryState(raw)
+        if (restored == null) {
+            corrupted = true
+            return Stage1RegistryLoadResult.CORRUPTED
+        }
         for ((binding, snapshot) in restored) {
             if (binding !in buckets) {
                 buckets[binding] = Bucket(snapshot.copy())
             }
         }
         syncPendingIndex()
+        return Stage1RegistryLoadResult.OK
     }
 
-    /** Marks [binding] in flight and returns a detached deep copy, or null if already in flight. */
-    fun begin(binding: SyncBinding): Stage1BindingSnapshot? {
+    /** Loads persisted state once on the owner queue without overwriting bindings already touched in memory. */
+    fun loadIfNeeded(rawProvider: () -> String?): Stage1RegistryLoadResult = loadPersisted(rawProvider())
+
+    /** Marks [binding] in flight with [claimToken] and returns a detached deep copy, or null if corrupted or already in flight. */
+    fun begin(binding: SyncBinding, claimToken: Any = Any()): Stage1BindingSnapshot? {
+        if (corrupted) return null
         val target = bucket(binding)
-        if (target.inFlight) return null
-        target.inFlight = true
+        if (target.inFlightToken != null) return null
+        target.inFlightToken = claimToken
         return target.snapshot.copy()
+    }
+
+    /** Encodes current buckets with [snapshot] substituted, without mutating in-memory buckets. */
+    fun serializeWith(snapshot: Stage1BindingSnapshot): String {
+        val combined = buckets.mapValuesTo(linkedMapOf()) { it.value.snapshot }
+        combined[snapshot.binding] = snapshot
+        return encodeStage1RegistryState(combined.values)
     }
 
     /** Saves an intermediate snapshot (e.g., prepared Publication before POST) while keeping [snapshot]'s binding in flight. */
@@ -241,17 +268,22 @@ class Stage1ExchangeRegistry {
         return exportSerialized()
     }
 
-    /** Commits the completed detached snapshot under its binding, clears the in-flight flag, and returns serialized state. */
-    fun commit(snapshot: Stage1BindingSnapshot): String {
+    /** Commits the completed detached snapshot under its binding, clears matching in-flight token, and returns serialized state. */
+    fun commit(snapshot: Stage1BindingSnapshot, claimToken: Any? = null): String {
         val target = bucket(snapshot.binding)
         target.snapshot = snapshot.copy()
-        target.inFlight = false
+        if (claimToken == null || target.inFlightToken === claimToken) {
+            target.inFlightToken = null
+        }
         syncPendingIndex()
         return exportSerialized()
     }
 
-    fun abort(binding: SyncBinding) {
-        buckets[binding]?.inFlight = false
+    fun abort(binding: SyncBinding, claimToken: Any? = null) {
+        val target = buckets[binding] ?: return
+        if (claimToken == null || target.inFlightToken === claimToken) {
+            target.inFlightToken = null
+        }
     }
 
     fun exportSerialized(): String = encodeStage1RegistryState(buckets.values.map { it.snapshot })

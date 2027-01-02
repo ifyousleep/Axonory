@@ -371,7 +371,7 @@ class Stage1MatrixTest {
 
         // Simulate process death: brand-new registry loads only the serialized JSON.
         val restarted = Stage1ExchangeRegistry()
-        restarted.loadIfNeeded { savedJson }
+        assertEquals(Stage1RegistryLoadResult.OK, restarted.loadIfNeeded { savedJson })
         assertTrue(restarted.hasPendingPublication(bindingA))
         assertFalse(restarted.hasPendingPublication(bindingB))
         val allocsBeforeResume = http.generateIdCalls
@@ -391,7 +391,7 @@ class Stage1MatrixTest {
         assertEquals(uploadsBefore + 1, drive.uploads)
         assertEquals(retained.allocation, drive.files("alice").single { it.name == "ax1p.stage1test.plain.note_restart" }.id)
 
-        // Strict fail-closed decoding rejects corrupt/out-of-scope payloads.
+        // Strict fail-closed decoding rejects corrupt/out-of-scope payloads and blocks registry begin().
         assertEquals(null, decodeStage1RegistryState("not-json"))
         assertEquals(null, decodeStage1RegistryState("""{"v":2,"entries":[]}"""))
         assertEquals(
@@ -401,6 +401,11 @@ class Stage1MatrixTest {
         val badHex = """{"v":1,"entries":[{"provider":"p","account":"a","vault":"stage1test","incarnation":"plain",""" +
             """"pending":{"id":"x","allocation":"f1","bytesHex":"zz"}}]}"""
         assertEquals(null, decodeStage1RegistryState(badHex))
+
+        val corruptRegistry = Stage1ExchangeRegistry()
+        assertEquals(Stage1RegistryLoadResult.CORRUPTED, corruptRegistry.loadPersisted("{not-json"))
+        assertTrue(corruptRegistry.isCorrupted)
+        assertEquals(null, corruptRegistry.begin(bindingA))
     }
 
     @Test fun matrixAuthExpiryBeforeUploadResumesSameAccountAndIsolatesOtherAccount() {

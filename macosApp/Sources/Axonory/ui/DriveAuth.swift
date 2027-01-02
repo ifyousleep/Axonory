@@ -313,9 +313,8 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
         }
     }
 
-    private typealias Stage1Action = @MainActor (
-        Stage1DriveCoordinator, String, String, String, @escaping (String) -> Void
-    ) -> Stage1OperationHandle
+    private typealias Stage1Action =
+        @MainActor (Stage1DriveCoordinator, String, String, String, @escaping (String) -> Void) -> Stage1OperationHandle
 
     func roundTrip() async {
         let note = "axonory-stage1-\(Int(Date().timeIntervalSince1970))"

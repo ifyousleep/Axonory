@@ -156,7 +156,7 @@ class Stage1DriveCoordinatorTest {
         assertEquals(listOf("cancelled"), detachedClosed)
         assertFalse(coordinator.busy)
         // Persisted intermediate genesis publication stays durable for next launch.
-        assertTrue(store.load().orEmpty().contains("genesis"))
+        assertTrue(store.load().serialized.orEmpty().contains("genesis"))
     }
 
     @Test fun timeoutOnUnresponsiveOwnerReleasesCoordinatorAndIgnoresLateReply() {
@@ -208,6 +208,142 @@ class Stage1DriveCoordinatorTest {
         }
         assertEquals("authorization", authResult)
         assertFalse(coordinator.busy)
+    }
+
+    @Test fun saveFailureBlocksPublicationBeforeNetworkUpload() {
+        val owner = ManualStage1Owner()
+        val store = FailingStage1StateStore(failSave = true)
+        val coordinator = Stage1DriveCoordinator(owner, store)
+        val drive = CoordinatorFakeDrive()
+        val alice = DriveAccessTokenSource { "alice" }
+
+        val failed = runOp(owner) {
+            coordinator.leaveTestNoteWithTokens(drive, "c", "perm-1", alice, "android", 10L, "n_unpersisted", zeroWait, it)
+        }
+        assertEquals("storage_failed", failed)
+        assertEquals(0, drive.uploads)
+        assertFalse(coordinator.busy)
+        assertFalse(coordinator.hasPendingPublication("perm-1"))
+
+        store.failSave = false
+        val recovered = runOp(owner) {
+            coordinator.leaveTestNoteWithTokens(drive, "c", "perm-1", alice, "android", 20L, "n_persisted", zeroWait, it)
+        }
+        assertEquals("left:android:20", recovered)
+        assertEquals(2, drive.uploads)
+    }
+
+    @Test fun corruptedOrUnreadablePersistedStateFailsClosedWithoutTreatingAsEmpty() {
+        val corruptRaw = "{broken"
+        val corruptStore = FailingStage1StateStore(initial = corruptRaw)
+        val corruptOwner = ManualStage1Owner()
+        val corruptCoordinator = Stage1DriveCoordinator(corruptOwner, corruptStore)
+        val drive = CoordinatorFakeDrive()
+        val alice = DriveAccessTokenSource { "alice" }
+
+        val corruptResult = runOp(corruptOwner) {
+            corruptCoordinator.leaveTestNoteWithTokens(drive, "c", "perm-1", alice, "android", 10L, "n_corrupt", zeroWait, it)
+        }
+        assertEquals("corrupted_state", corruptResult)
+        assertEquals(0, drive.uploads)
+        assertEquals(0, drive.generateIdCalls)
+        assertEquals(corruptRaw, corruptStore.stored)
+        assertFalse(corruptCoordinator.busy)
+
+        val unreadableStore = FailingStage1StateStore(failLoad = true)
+        val unreadableOwner = ManualStage1Owner()
+        val unreadableCoordinator = Stage1DriveCoordinator(unreadableOwner, unreadableStore)
+        val unreadableResult = runOp(unreadableOwner) {
+            unreadableCoordinator.leaveTestNoteWithTokens(drive, "c", "perm-1", alice, "android", 20L, "n_unread", zeroWait, it)
+        }
+        assertEquals("storage_failed", unreadableResult)
+        assertEquals(0, drive.uploads)
+        assertFalse(unreadableCoordinator.busy)
+    }
+
+    @Test fun timeoutDuringWriteHoldsBarrierRejectsNewRequestAndCommitsLateReply() {
+        val owner = ManualStage1Owner()
+        val coordinator = Stage1DriveCoordinator(owner, FailingStage1StateStore())
+        val drive = CoordinatorFakeDrive()
+        val alice = DriveAccessTokenSource { "alice" }
+
+        assertEquals(
+            "left:android:1",
+            runOp(owner) { coordinator.leaveTestNoteWithTokens(drive, "c", "perm-1", alice, "android", 1L, "n_init", zeroWait, it) },
+        )
+        val uploadsAfterInit = drive.uploads
+
+        val op1 = mutableListOf<String>()
+        val handle = coordinator.leaveTestNoteWithTokens(drive, "c", "perm-1", alice, "android", 100L, "n_slow", zeroWait) { op1 += it }
+        assertTrue(owner.stepOne()) // enter
+        assertTrue(owner.stepOne()) // detached prepareNote (pre-POST)
+        assertEquals(uploadsAfterInit, drive.uploads)
+
+        handle.timeout()
+        assertEquals(listOf("failed"), op1)
+        assertTrue(coordinator.busy)
+
+        val blocked = mutableListOf<String>()
+        val allocsBeforeBlocked = drive.generateIdCalls
+        coordinator.leaveTestNoteWithTokens(drive, "c", "perm-1", alice, "android", 200L, "n_new", zeroWait) { blocked += it }
+        assertEquals(listOf("busy"), blocked)
+        assertEquals(allocsBeforeBlocked, drive.generateIdCalls)
+        assertEquals(uploadsAfterInit, drive.uploads)
+
+        owner.drain() // late POST completes and commits server truth
+        assertEquals(listOf("failed"), op1)
+        assertFalse(coordinator.busy)
+        assertFalse(coordinator.hasPendingPublication("perm-1"))
+        assertEquals(uploadsAfterInit + 1, drive.uploads)
+        assertEquals(1, drive.filesFor("alice").count { it.name == "ax1p.stage1test.plain.n_slow" })
+
+        val followUp = runOp(owner) {
+            coordinator.leaveTestNoteWithTokens(drive, "c", "perm-1", alice, "android", 200L, "n_new", zeroWait, it)
+        }
+        assertEquals("left:android:200", followUp)
+        assertEquals(uploadsAfterInit + 2, drive.uploads)
+    }
+
+    @Test fun timeoutDuringWriteWithLostReplyPersistsPendingPublicationForRetry() {
+        val owner = ManualStage1Owner()
+        val store = FailingStage1StateStore()
+        val coordinator = Stage1DriveCoordinator(owner, store)
+        val drive = CoordinatorFakeDrive()
+        val alice = DriveAccessTokenSource { "alice" }
+
+        assertEquals(
+            "left:android:1",
+            runOp(owner) { coordinator.leaveTestNoteWithTokens(drive, "c", "perm-1", alice, "android", 1L, "n_init", zeroWait, it) },
+        )
+        drive.losePostAndRead = true
+        val uploadsBeforeLost = drive.uploads
+        val op = mutableListOf<String>()
+        val handle = coordinator.leaveTestNoteWithTokens(drive, "c", "perm-1", alice, "android", 300L, "n_slow_lost", zeroWait) { op += it }
+        assertTrue(owner.stepOne()) // enter
+        assertTrue(owner.stepOne()) // detached prepareNote (pre-POST)
+        assertEquals(uploadsBeforeLost, drive.uploads)
+
+        handle.timeout()
+        assertEquals(listOf("failed"), op)
+        assertTrue(coordinator.busy)
+        val blocked = mutableListOf<String>()
+        coordinator.leaveTestNoteWithTokens(drive, "c", "perm-1", alice, "android", 400L, "n_ignored", zeroWait) { blocked += it }
+        assertEquals(listOf("busy"), blocked)
+
+        owner.drain() // late lost-reply POST finishes on server
+        assertEquals(listOf("failed"), op)
+        assertFalse(coordinator.busy)
+        assertTrue(coordinator.hasPendingPublication("perm-1"))
+        assertTrue(store.stored.orEmpty().contains("n_slow_lost"))
+
+        drive.losePostAndRead = false
+        val resumed = runOp(owner) {
+            coordinator.leaveTestNoteWithTokens(drive, "c", "perm-1", alice, "android", 400L, "n_ignored", zeroWait, it)
+        }
+        assertEquals("left:android:300", resumed)
+        assertFalse(coordinator.hasPendingPublication("perm-1"))
+        assertEquals(uploadsBeforeLost + 1, drive.uploads)
+        assertEquals(1, drive.filesFor("alice").count { it.name == "ax1p.stage1test.plain.n_slow_lost" })
     }
 
     @Test fun publicSwiftFacingMethodsReportFailuresWithoutThrowing() {
@@ -295,8 +431,35 @@ private class ManualStage1Owner : Stage1OwnerPort {
         delayedEnter = null
     }
 
+    fun stepOne(): Boolean {
+        val next = queue.removeFirstOrNull() ?: return false
+        next()
+        return true
+    }
+
     fun drain() {
         while (queue.isNotEmpty()) queue.removeFirst().invoke()
+    }
+}
+
+private class FailingStage1StateStore(var initial: String? = null, var failLoad: Boolean = false, var failSave: Boolean = false) :
+    Stage1StateStore {
+    var stored: String? = initial
+
+    override fun load(): Stage1StateLoad = if (failLoad) {
+        Stage1StateLoad.failed()
+    } else {
+        stored?.let(Stage1StateLoad::loaded) ?: Stage1StateLoad.absent()
+    }
+
+    override fun save(serialized: String): Boolean {
+        if (failSave) return false
+        stored = serialized
+        return true
+    }
+
+    override fun clear() {
+        stored = null
     }
 }
 
@@ -307,6 +470,7 @@ private class CoordinatorFakeDrive : DriveHttp {
 
     private val spaces = mutableMapOf<String, MutableList<Stored>>()
     private var nextId = 0
+    var generateIdCalls = 0
     var uploads = 0
     var losePostAndRead = false
 
@@ -340,7 +504,10 @@ private class CoordinatorFakeDrive : DriveHttp {
             return DriveResponse(204, ByteArray(0))
         }
         return when (path) {
-            "files/generateIds" -> json("""{"ids":["f${++nextId}"]}""")
+            "files/generateIds" -> {
+                generateIdCalls++
+                json("""{"ids":["f${++nextId}"]}""")
+            }
 
             "changes/startPageToken" -> json("""{"startPageToken":"c/+=${files.size}"}""")
 
