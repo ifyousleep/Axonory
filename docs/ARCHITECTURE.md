@@ -162,3 +162,9 @@ On both platforms, opening or disconnecting a vault under its reservation now at
 See [ADR 0003](adr/0003-feature-contracts.md) for the feature map, ownership and portability constraints.
 
 See [ADR 0009](adr/0009-simplified-sync-encryption.md) for the proposed MVP sync encryption model and the guarantees it keeps or drops, and [ADR 0010](adr/0010-mvp-sync-cryptographic-scheme.md) for the proposed cryptographic scheme. Neither record is cryptographic approval. The earlier E2EE experiment is historical.
+
+[ADR 0011](adr/0011-local-mcp.md) (**Proposed**) describes a read-only
+macOS MCP client connection to one open vault through its existing owner.
+The local transport is unresolved. The [implementation plan](LOCAL_MCP_PLAN.md)
+requires mutual peer verification and a real local client test before vault
+integration. Cloud Codex gets no automatic access to the local vault.

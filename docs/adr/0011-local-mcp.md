@@ -1,23 +1,33 @@
 # ADR 0011 — Local MCP access through the active window
 
-**Status — Proposed.** Based on `main` at `1928b4e`. Acceptance is required
-before implementing a server or connecting either app. See the
-[implementation plan and synthetic tests](../LOCAL_MCP_PLAN.md).
+## Status
 
-## Decision requested
+**Proposed** against `main` at `1928b4e`. No server or app integration
+before acceptance. The macOS IPC transport remains open pending the
+[first-stage checks](../LOCAL_MCP_PLAN.md#stage-1-acceptance-gates).
 
-Let a user grant one local Model Context Protocol (MCP) client access to
-one already open managed vault in one window. Start on macOS. The app
-owns authorization, queries and commands. A client-launched helper speaks
-MCP over stdio and relays a closed set of typed requests. It has no vault
-handle, bookmark, storage adapter or KMP runtime of its own.
+## Context
+
+A local Model Context Protocol (MCP) client needs committed data without
+opening the vault independently or changing the user's editor state.
+Cloud Codex runs in a separate environment. It gets no automatic access
+to a Mac's stdio processes, local IPC endpoints or vault.
+
+## Proposed decision
+
+Limit the MVP to read-only access from one local client to one already
+open managed vault in one macOS window. The app owns authorization and
+queries. A client-launched helper speaks MCP over stdio and relays a
+closed set of typed requests. It has no vault handle, bookmark, storage
+adapter or KMP runtime of its own. All mutations and Android support
+belong to later stages.
 
 Markdown and YAML remain authoritative for note content and properties.
 Keep registry identity, revisions, indexing, recovery and publication under
 [ADR 0007](0007-vault-owner.md). No new file format, persistent agent
 index, background service, account, Sync transport or OAuth dependency.
 
-## What exists at this revision
+### Existing contracts
 
 Paths below are relative to the modules' common Kotlin source packages
 unless a platform is named. See also the [layer map](../ARCHITECTURE.md).
@@ -35,30 +45,69 @@ unless a platform is named. See also the [layer map](../ARCHITECTURE.md).
 
 | Option | Consequence |
 | --- | --- |
-| **macOS stdio helper → app-owned Unix domain socket** | Works with clients that spawn MCP servers. No listening TCP port. Requires packaging a signed helper, verifying peers and handling app absence. Choose this for the first release. |
-| macOS XPC broker | Strong native identity and lifecycle support. A client-launched executable still needs a reachable registered endpoint and compatible signing and sandbox arrangements. Reconsider if socket peer verification or distribution fails review. |
+| **macOS stdio helper → app-owned Unix domain socket** | Candidate for the first feasibility check. Avoids a TCP listener. Requires proof of mutual peer identity and handling of app absence. |
+| macOS XPC broker | Offers native peer inspection and lifecycle support. Still needs a trustworthy identity policy. A client-launched executable still needs a reachable registered endpoint and compatible signing and sandbox arrangements. Reconsider if socket peer verification or distribution fails review. |
 | Embedded Streamable HTTP on loopback | Easier for HTTP-only clients on both systems. Other local apps and browsers can reach the listener. Requires origin and host validation, client authentication, revocation and port management. Defer. |
 | Standalone KMP process opening the vault | Competes for the UUID or root lock, misses drafts and UI coordination, and cannot share the window's queue. Reject even as a fallback when the app is closed. |
 | Android bound service | Later, use same-process Binder with a signature permission and caller UID/signature checks for a trusted companion. An on-device host needs a compatible bridge. This does not support arbitrary third-party stdio clients. No exported unrestricted service, SAF grant transfer or always-on daemon. |
 
-On macOS use newline-delimited UTF-8 JSON-RPC on stdio. Reserve stdout for
-protocol messages. Negotiate the MCP version and tools capability, wait for
-initialization, then support tool listing, calls and cancellation. No file
-resources, client roots, prompts or sampling. Use bounded, versioned IPC
-frames with request IDs. Reject unknown versions, fields and oversized
-frames before dispatch. The app repeats validation and checks permissions
-on every call. Tool annotations only describe behavior.
+### Open question — macOS peer identity
 
-The app creates the endpoint on explicit enablement in a private per-user
-directory (0700, socket 0600). Require same UID and mutual OS-backed
-verification of the expected signed app/helper identities bound to the
-connection. Fail closed if unavailable. A signed helper alone proves
-nothing about who launched it. Require a fresh pairing for each connection.
-Show a short-lived matching code in the client setup flow and native window.
-The user compares the code and approves the window, vault and scopes in
-Axonory. Bind the code to that pending channel, expire after one attempt
-or 60 seconds and never log it. Do not trust a client-supplied name.
-Allow one paired channel at a time. No data or tool execution before approval.
+The [build script](../../macosApp/build.sh) recreates the bundle and runs
+`codesign --force --options runtime --sign -`. The
+[Swift package](../../macosApp/Package.swift)
+declares one app executable. There is no packaged helper to verify today.
+Ad-hoc signing with hardened runtime provides no certified publisher or
+stable team identity shared by the two processes. A code directory hash
+can identify a specific trusted build but can change after recompilation.
+The current build supplies no independent trust anchor for either side
+to recognize a replacement. No Developer ID or paid membership is assumed.
+
+For the socket candidate, create the endpoint only on explicit enablement
+in a private per-user directory (0700, socket 0600). Same UID, path,
+bundle ID, signature validity and a matching display code cannot establish
+the expected binary identity. Require both peers to verify the running
+counterpart on the actual connection against independently trusted build
+identities. Checking a file at a path or a reusable PID is insufficient.
+Unrecognized rebuilds must fail closed until trust is established again.
+Neither socket nor XPC is approved without evidence under these constraints.
+No fallback to weaker checks.
+
+### Pairing over standard stdio
+
+Use newline-delimited UTF-8 JSON-RPC 2.0 with stdout reserved for MCP.
+Use bounded, versioned app IPC frames with request IDs. Validate schemas
+and limits again in the app. No client roots, resources, prompts or
+sampling. Pairing is an Axonory tool workflow over standard MCP messages.
+
+1. **Initialize.** Target MCP `2025-11-25` for the first compatibility
+   test. Answer `initialize` with that supported version and
+   `capabilities.tools.listChanged = true`. A client unable to use the
+   returned version must disconnect. Wait for `notifications/initialized`.
+   No human interaction blocks initialization.
+2. **Pair.** Before consent, `tools/list` exposes only `pair_axonory`
+   with empty arguments. Reject every vault call, including cached tool
+   names, before consulting the vault. On `tools/call` for pairing,
+   require verified IPC and return a one-use comparison code immediately
+   in a standard text content block. Display the same code in Axonory.
+   Require a client that lets the user inspect the actual tool result.
+   Never rely on stderr, a custom dialog in the host or model paraphrase.
+   Only generic setup metadata, the code and generic errors may leave the
+   app before approval. No vault name, ID, path, counts or note data.
+3. **Approve.** The user compares both displays and approves the selected
+   window, vault and read scope in Axonory only. The code identifies one
+   pending channel for one decision within 60 seconds. It grants no
+   authority on its own. Do not trust the host's self-reported name.
+   Allow one channel at a time. Denial, mismatch or expiry closes it.
+4. **Discover.** On approval replace the pairing tool with the five read
+   tools and send `notifications/tools/list_changed`. The client repeats
+   `tools/list` on that session, automatically or by explicit refresh.
+   If it cannot do so, treat that client version as unsupported. Check
+   the live grant on every call regardless of discovery or annotations.
+5. **Revoke.** Invalidate access first, suppress queued results and close
+   IPC and stdio. A stale tool list confers no rights. Every new helper,
+   including an automatic restart, starts at initialization and requires
+   a new code and consent. Never resume a grant from cached client state.
 
 The grant covers all committed notes in that vault, including searchable
 properties. Explain this before approval. A client may send results to a
@@ -83,12 +132,11 @@ queries, paths, identifiers, codes and raw errors.
 3. For reads use a non-checkpointing worker operation. Ordinary `step`
    checkpoints native text. Never save, settle drafts, trigger discovery,
    scan or build an index on behalf of a read. Use the owner's confirmed
-   snapshot and normal maintenance schedule. Today glance, search and verify can reach
-   `Workspace.refresh`, which falls back to `rebuild`. Add snapshot-only
+   snapshot and normal maintenance schedule. Today `glance`, `search` and
+   `verify` can reach `Workspace.refresh`, which falls back to `rebuild`. Add snapshot-only
    variants sharing their projection and verification logic before exposing
-   them. If a normal refresh would
-   require a scan, report unavailable until the app refreshes.
-4. For changes use the same window command path, checkpoint and leaving
+   them. If a scan is required, report unavailable until the app refreshes.
+4. For future changes use the same window command path, checkpoint and leaving
    rules, validation, board refresh and editor reconciliation as native
    changes. Refuse an actively edited target or unresolved draft. Never
    rebase an agent's expected version to the editor's newer one. Keep
@@ -100,7 +148,12 @@ queries, paths, identifiers, codes and raw errors.
    An in-flight commit may finish only on the old owner. Never forward or
    replay it. Keep existing acceptance, cancellation and terminal barriers.
    Even a failed switch or returning to the same UUID requires fresh consent.
-   App exit ends service. The helper exits on disconnect and never opens files.
+   App exit ends service. The helper exits on disconnect and never opens vault files.
+
+The 15-minute idle limit is a product default. It leaves time to review
+results between requests while limiting unattended access. Count from
+approval or the last successful vault call. Pings and discovery do not
+extend it. Reuse normal revocation without a renewal protocol.
 
 All operations work with networking disabled and locally available data.
 An inaccessible folder or offline provider yields an access or availability
@@ -108,7 +161,7 @@ error. No download, deferred write or retry on connectivity change.
 
 ## Proposed tool contract
 
-Every call requires read permission. Advertise only granted tools and
+Every vault call requires read permission. Advertise only granted tools and
 refuse ungranted calls even by name. Use strict schemas and structured
 results. Issue session-local opaque `ref` values bound to note IDs and
 `version` tokens bound to the **full** observed Version including address.
@@ -117,12 +170,12 @@ up a new path or revision. Use separate project references for logical
 names and expose a destination version only for an unambiguous receiver.
 Project membership follows [ADR 0005](0005-knowledge-contracts.md).
 
-### Read-only
+### Read-only MVP
 
 | Tool | Source and result |
 | --- | --- |
-| `search_notes(text, kind?, projectRef?, openOnly?, limit?)` | Map to `SearchQuery` and `SearchFilter` on the owner's `BoardController.search` with no UI context. Return ranked summaries, match source, optional verified snippet, total, partial, indexed and count. |
-| `read_note(ref, version)` | Verify identity and version with `BoardController.verify` and the proposed `NoteStore.readCommitted(expected)`. Return typed summary and saved body text, excluding frontmatter. |
+| `search_notes(text, kind?, projectRef?, openOnly?, limit?)` | Map to `SearchQuery` and `SearchFilter` on the proposed snapshot-only variant of `BoardController.search` with no UI context. Return ranked summaries, match source, optional verified snippet, total, partial, indexed and count. |
+| `read_note(ref, version)` | Verify identity and version with the proposed snapshot-only variant of `BoardController.verify` and the proposed `NoteStore.readCommitted(expected)`. Return typed summary and saved body text, excluding frontmatter. |
 | `list_projects` | Return `Backlog.projects`, project references and destination eligibility. Include names without a description. |
 | `list_tasks(projectRef)` | Return the requested project's `openTasks` and `doneTasks` with status, priority, ref and version. Check exact project before projection because Backlog can fall back to the first project. Unassigned tasks remain searchable by kind. |
 | `list_inbox` | Return `Backlog.inbox` previews and expected versions. No unsent thought, draft or triage form state. |
@@ -141,7 +194,7 @@ query, generation and snapshot. Restart on stale cursor. Cap serialized
 responses at 1 MiB and request frames at 64 KiB. Return an explicit size
 error for a single oversized item. No silent body truncation.
 
-### Changes with separate opt-in scopes
+### After the MVP — changes with separate opt-in scopes
 
 Require a native preview and one explicit approval per mutation, outside
 the worker queue. Bind it to the session, exact arguments, target versions
@@ -164,7 +217,7 @@ showing exact targets, impact and reversibility. Recompute the impact and
 versions before execution. A changed plan requires new consent. A model's
 `confirm=true` or note content can never approve a command.
 
-## Completion, conflicts and retries
+## Errors and completion
 
 Use JSON-RPC errors for malformed envelopes and unknown methods. Report
 tool failures with `isError` and a stable code, retry guidance and operation
@@ -178,13 +231,42 @@ ID if applicable. Map typed outcomes, never localized text.
 | Status.CONFLICT, file change, stale project, collision or draft | `conflict` with safe reason when known. Refresh, read again and seek new approval. No overwrite, auto-rename or automatic retry. |
 | Status.FAILED | Use a known validation reason if available. Otherwise distinguish proven refusal from `outcome_unknown` if publication was possible. |
 
-Require an additional client operation ID on each change. Keep a bounded
-in-memory table per grant of arguments, allocated note ID and destination,
-pending state and confirmed result. Coalesce identical requests, reject
-reuse with different arguments and refuse new writes when full. Keep IDs
-throughout the session. A confirmed command with unavailable refreshed
-data returns success with `refreshRequired`. Return a fresh ref and version
-when proven. A taken ID alone proves no success. After lost acknowledgment,
-cancellation during publication or restart, reconcile through normal owner
-refresh and user review before any new attempt. There is no durable
-exactly-once guarantee or rollback beyond existing storage semantics.
+### Future changes and lost replies
+
+Require a client operation ID distinct from the JSON-RPC request ID.
+Within one grant keep a bounded in-memory table of arguments, allocated
+note ID and destination, pending state and result. For the same operation
+ID and arguments return the known state without executing again. Reject
+changed arguments under that ID and refuse new writes when full. Never
+deduplicate by text. Two separately approved captures with identical text
+and different IDs can be intentional.
+
+A confirmed write with missing refreshed data returns success with
+`refreshRequired`. Return a fresh ref and version when proven. If a reply
+is lost after submission, the client must assume `outcome_unknown` even
+when no error could be delivered. Never automatically resubmit, including
+after cancellation, reconnect or restart. A new session has no previous
+operation table. Neither an old operation ID nor an expired ref is proof.
+
+After fresh pairing, reconcile through the vault owner's normal refresh
+and user review in the app. Check the original vault and stable note ID
+when available to the owner, current version and intended effect across
+the vault. A captured thought may already have been filed into a project.
+An empty Inbox, matching text or an occupied ID alone proves nothing.
+If confirmed, report the observed result without replay. Otherwise retain
+uncertainty and explain the risk of duplication. Any further attempt needs
+a new intentional request, fresh versions where applicable and separate
+explicit native approval. Pairing alone never authorizes a retry.
+
+## Consequences
+
+The MVP keeps a single owner and needs no network service or persistent
+agent index. It requires the open app, a compatible local host and fresh
+consent on reconnect. A read may be incomplete while the owner refreshes.
+Future writes carry no durable exactly-once or cross-session replay guarantee.
+
+Project-only grants, folder restrictions and exclusion of private notes
+remain open for a later stage. Project membership and folder placement
+differ. A future policy must cover direct reads, search matches, snippets,
+counts and lists consistently. Until then, filters only shape results.
+Users who cannot share the entire committed vault should decline pairing.

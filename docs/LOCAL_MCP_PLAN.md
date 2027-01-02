@@ -6,20 +6,16 @@ OAuth or a change to the on-disk formats.
 
 ## Release slices
 
-The first macOS milestone is read-only. The minimum useful write-enabled
-MVP adds Inbox capture, titled project notes and explicit status changes
-behind independent grants. Inbox triage and Android transport follow
-separately. Keep each unavailable tool out of discovery until its gate
-passes. No agent can open a closed vault or operate while Axonory is absent.
+The MVP covers one open managed vault and five read-only tools on macOS.
+Keep every mutation and Android integration outside the MVP. No agent
+can open a closed vault or operate while Axonory is absent. Project and
+folder restrictions and private-note exclusions remain open questions.
 
-1. **Freeze the boundary.** Agree on supported MCP versions, JSON schemas,
-   field limits, outcome mapping and fixtures for every request and reply.
-   Define immutable query and command DTOs with no platform, JSON or MCP
-   dependencies in shared presentation. Keep wire translation in native
-   adapters. Review the signing, sandbox and distribution constraints for
-   launching a helper from a third-party host. Demonstrate authenticated
-   local IPC with dummy messages before granting any data access. Stop for
-   a transport decision if either peer cannot be verified.
+1. **Check feasibility without vault access.** Run both stage 1 gates below
+   with synthetic messages only. Record supported client and protocol
+   versions, schemas, limits and failure outcomes. Keep wire translation in
+   native adapters and define immutable query DTOs in shared presentation.
+   Stop before connecting a vault if either gate fails.
 2. **Make reads safe.** Add a typed committed-body result to the application
    storage port and cover it in `StoreContract` and `MemoryStore` before
    implementing it in `MarkdownStore`. Read a bounded registered payload
@@ -38,19 +34,20 @@ passes. No agent can open a closed vault or operate while Axonory is absent.
    file APIs under the apps' existing files boundary.
 4. **Deliver macOS read-only.** Package the stdio helper, implement pairing,
    visible connected state and disconnect in the owning window. Provide
-   only the five read tools. Exercise a real local client against generated
-   fixtures with network denied. Verify transcripts contain no forbidden
+   only the five read tools after pairing. Repeat the client check with
+   synthetic data. Separately run the local protocol suite with networking
+   disabled so it needs no hosted model. Verify transcripts omit forbidden
    fields, logs contain no payloads and revocation suppresses queued replies.
-   This is the first independently shippable slice.
-5. **Add guarded commands.** Extend shared window orchestration with
-   correlated results and per-operation deduplication. Reuse
+   This completes the MVP.
+5. **After the MVP, add guarded commands.** Extend shared window orchestration
+   with correlated results and per-operation deduplication. Reuse
    `WindowCommands` and `BoardController` dispatch through the existing
    Workspace. Separate capture bookkeeping by origin so an agent capture
    cannot confirm or clear a human submission with the same text. Share
    form destination validation and card status rules. Add the native
    preview before enabling each scope. Confirm that UI projections update
    without navigating away or silently saving a conflicting buffer.
-   Gate the MVP on the conflict, retry and shutdown cases below.
+   Gate writes on the conflict, lost reply and shutdown cases below.
 6. **Expand separately.** For triage share validation through the Inbox
    feature boundary without making core depend on the feature. Review
    multi-step failures and undo semantics before enabling it. For Android
@@ -59,7 +56,54 @@ passes. No agent can open a closed vault or operate while Axonory is absent.
    death or lost SAF permissions. Repeat the common suite with the Android
    Writer and a fake provider before considering wider access.
 
+## Stage 1 acceptance gates
+
+Both checks are pending. They require a Mac after ADR acceptance. Record
+the tested build and OS versions, redacted observations and pass or fail
+for each case. No real vault or client secrets belong in the evidence.
+
+### Mutual identity with the current build
+
+Use the repository's ad-hoc signing model, with no paid account. Inspect
+both executables with `codesign -dvvv` and their designated requirements
+with `codesign -d -r-`. Record how each running peer obtains an independent
+trusted expectation for the other and binds it to the live IPC connection.
+Static inspection alone cannot pass this gate.
+
+- Verify both directions for a known pair. Reject an unrelated same-user
+  process, an independently ad-hoc signed replacement with the same bundle
+  ID and an unverified endpoint before pairing.
+- Rebuild with changed code. Compare identities, test old app/new helper,
+  new app/old helper and both rebuilt. Unknown builds must fail closed.
+  Demonstrate how a newly trusted pair can reconnect with fresh consent
+  without accepting arbitrary replacements.
+- If trust cannot be established and maintained across builds, keep IPC
+  undecided and return to architecture review. A display code cannot
+  substitute for verified peer identity.
+
+### Real stdio client
+
+Run an unmodified local Codex CLI or Claude Code on macOS with a synthetic
+MCP endpoint launched through its normal stdio configuration. A protocol
+harness alone cannot pass. Record the client version, negotiated MCP
+version, how the raw result is displayed and how tool discovery refreshes.
+
+1. Observe `initialize`, the agreed version, `notifications/initialized`
+   and `tools/list`. Only `pair_axonory` is visible. Check that direct
+   read calls fail without exposing even a fixture name or count.
+2. Invoke pairing. Inspect the returned code in the actual client before
+   native approval. Test refusal and expiry, then reconnect for success.
+3. Approve on the Mac. Verify `notifications/tools/list_changed`, a second
+   `tools/list` on the same connection and a successful synthetic read.
+   Require all five read tools and zero write tools.
+4. Revoke during a pending read. Check result suppression, EOF and fresh
+   pairing on restart. A cached tool call must fail. If code display or
+   rediscovery fails, block that client version and revisit the flow.
+
 ## Synthetic test matrix
+
+Run mutation cases only in the post-MVP write stage and Android cases
+when its bridge is under review.
 
 Generate two disposable roots A and B with distinct registry UUIDs and
 overlapping note IDs, plus a clone of A and an alias of its root. Seed
@@ -84,11 +128,14 @@ UI state and before/after bytes including registry and draft files.
 | Read | Saved text plus newer draft, malformed header, external edit between metadata and payload, large note | Only matching saved body or typed error. No draft, raw YAML, partial bytes, checkpoint or registry change. |
 | Lists | Duplicate or missing descriptions, unknown project, loose task, Inbox preview, stale page cursor | No fallback project, ambiguous receivers disabled, open/done groups agree with Backlog, stale page rejected |
 | Privacy | Guess B's ref, supply a path or URI, include instructions and links in a note | Reject foreign inputs, return inert text, no link fetch, no draft, attachment, trash or B sentinel in A replies or logs |
+| Idle | Advance a fake clock with only pings and discovery for 15 minutes after approval or last successful read | Grant expires, pending replies suppressed, new pairing required |
 | Capture | Blank text, user composing identical text, duplicate operation, collision with existing ID | Validation or exactly one confirmed thought in-session, human draft intact, collision alone never confirms |
 | Create | Valid title, invalid name, case collision, changed project after preview, unexpected body field | One standard filed note or refusal, no extra editor save, no alternate destination |
 | Status | Each token, unchanged or invalid status, non-task, concurrent UI edit, moved note, draft, external replacement | Only a valid current task changes through the owner. Preserve unrelated YAML and body under normal date rules. No blind retry. |
 | Approval | Decline, expire, alter arguments, reuse approval, call purge or pass a confirmation flag | Zero publications. No destructive tool exposed. |
 | Failure | Busy queue, disk error, fault after publish before reply, lost board refresh, repeated ID with different payload, crash | Explicit busy/refusal or uncertainty, confirmed write stays confirmed, normal Settlement on reopen, no replay |
+| Lost capture reply | Publish thought X, drop the reply, close the channel and file X into a project through the native owner. Reconnect with a new grant and an empty Inbox. | Client treats the result as `outcome_unknown`. No automatic submission. Owner review locates X by stable ID across the vault where available. If evidence is insufficient, keep uncertainty. Publication count for capture stays one. |
+| Intentional duplicate | After review, explicitly request the same text under a fresh operation ID and approve a second native preview | Two distinct note IDs. Repeating the second ID within that grant produces no third note. |
 | Switch | A → B while queued, during preview, during publication and before response. Fail switch, reconnect A, close window. | Queued work cancelled, at most an admitted A commit, B unchanged, no stale result or reusable token, locks released in order |
 | Offline | Disable networking for initialization, all tools and restart. Remove backing folder access. | Local operations still work, unavailable provider fails locally, no outbound requests or delayed writes |
 | Android follow-up | Untrusted caller, process death, background transition, revoked fake SAF grant | Deny or revoke, no persisted access transfer, same owner and conflict semantics |
