@@ -6,6 +6,7 @@ import com.ifyou.axonory.AppStringResolver
 import com.ifyou.axonory.ResourceAppStrings
 import com.ifyou.axonory.files.AppearancePreferences
 import com.ifyou.axonory.files.DataStoreVaultPreferences
+import com.ifyou.axonory.files.DriveAuth
 import com.ifyou.axonory.files.VaultPreferences
 import com.ifyou.axonory.files.Vaults
 import dev.zacsweers.metro.ContributesBinding
@@ -80,6 +81,10 @@ internal interface AppGraph : ViewModelGraph {
     @SingleIn(AppScope::class)
     fun provideAppearancePreferences(appContext: Context, @AppCoroutineScope scope: CoroutineScope): AppearancePreferences =
         AppearancePreferences(appContext, scope)
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun provideDriveAuth(appContext: Context): DriveAuth = DriveAuth(appContext)
 
     @Provides
     @WriterDispatcher

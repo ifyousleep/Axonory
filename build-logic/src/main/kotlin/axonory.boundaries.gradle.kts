@@ -35,7 +35,15 @@ private val layers = mapOf(
     ),
     ":feature:editor" to setOf(":core:application"),
     ":feature:inbox" to setOf(":core:presentation"),
-    ":shared" to setOf(":core:domain", ":core:application", ":core:presentation", ":core:data", ":feature:editor", ":feature:inbox"),
+    ":shared" to setOf(
+        ":core:domain",
+        ":core:application",
+        ":core:presentation",
+        ":core:data",
+        ":core:drive",
+        ":feature:editor",
+        ":feature:inbox",
+    ),
     // For tests only. The Mac framework of the contract holds the whole core.
     ":core:contract" to setOf(":core:application", ":shared", "com.arkivanov.mvikotlin:mvikotlin"),
 )
@@ -110,7 +118,10 @@ abstract class CheckBoundariesTask : DefaultTask() {
                 commonProblems(module, rel, file.readText()) + listOfNotNull(twin)
             } else {
                 // Unicode normalization is the only domain platform code. Drive may only host HTTP engine adapters.
-                val allowed = (module == ":core:drive" && file.name.startsWith("DriveHttpEngine.")) ||
+                val allowed = (
+                    module == ":core:drive" &&
+                        (file.name.startsWith("DriveHttpEngine.") || file.name.startsWith("DriveSecureRandom."))
+                    ) ||
                     (module == ":core:domain" && file.name.startsWith("Unicode."))
                 if (allowed) emptyList() else listOf("$module must not have platform code: ${file.name}")
             }

@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.CreationExtras
 import com.ifyou.axonory.di.AppScope
 import com.ifyou.axonory.files.AppearancePreferences
+import com.ifyou.axonory.files.DriveAuth
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.WindowSnapshot
 import dev.zacsweers.metro.Assisted
@@ -22,6 +23,7 @@ class AxonoryViewModel internal constructor(
     @Assisted savedStateHandle: SavedStateHandle,
     editorFactory: Editor.Factory,
     internal val appearance: AppearancePreferences,
+    internal val drive: DriveAuth,
 ) : ViewModel() {
     internal val returns = VaultReturnState()
     internal val editor = editorFactory.create(

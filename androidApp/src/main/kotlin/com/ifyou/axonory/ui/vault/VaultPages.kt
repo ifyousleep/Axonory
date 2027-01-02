@@ -41,6 +41,7 @@ import com.ifyou.axonory.designsystem.end
 import com.ifyou.axonory.designsystem.path
 import com.ifyou.axonory.files.AppearancePreferences
 import com.ifyou.axonory.files.Demo
+import com.ifyou.axonory.files.DriveAuth
 import com.ifyou.axonory.ui.Editor
 import com.ifyou.axonory.ui.Lasting
 import com.ifyou.axonory.ui.LocalVisualBusy
@@ -373,6 +374,7 @@ internal class SettingsActions(
 internal fun SettingsScreen(
     editor: Editor,
     appearance: AppearancePreferences?,
+    drive: DriveAuth?,
     open: (VaultPage) -> Unit,
     back: () -> Unit,
     active: Boolean = true,
@@ -400,7 +402,10 @@ internal fun SettingsScreen(
                 editor.vaults::openExample,
                 editor.vaults::askRemoval,
             ),
-        ) { if (appearance != null) AppearanceSection(appearance) }
+        ) {
+            if (appearance != null) AppearanceSection(appearance)
+            if (drive != null) DriveSection(drive, enabled && live)
+        }
     }
 }
 

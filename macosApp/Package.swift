@@ -31,6 +31,9 @@ let package = Package(
                 .unsafeFlags([
                     "-F", frameworkPath,
                     "-framework", "VaultCore",
+                    "-framework", "AuthenticationServices",
+                    "-framework", "Security",
+                    "-Xlinker", "-dead_strip",
                 ]),
             ]
         ),
@@ -38,7 +41,13 @@ let package = Package(
             name: "AxonoryTests",
             dependencies: ["Axonory"],
             swiftSettings: [.unsafeFlags(["-F", frameworkPath])],
-            linkerSettings: [.unsafeFlags(["-F", frameworkPath, "-framework", "VaultCore"])]
+            linkerSettings: [.unsafeFlags([
+                "-F", frameworkPath,
+                "-framework", "VaultCore",
+                "-framework", "AuthenticationServices",
+                "-framework", "Security",
+                "-Xlinker", "-dead_strip",
+            ])]
         ),
     ]
 )

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AppSettings: View {
     @AppStorage("textSize") private var size = TextSize.normal
+    @Environment(DriveAuth.self) private var drive
 
     var body: some View {
         SwiftUI.Form {
@@ -18,10 +19,112 @@ struct AppSettings: View {
                 }
                 .buttonStyle(.bordered)
             }
+            DriveSettingsSection(drive: drive)
         }
         .formStyle(.grouped)
         .frame(width: 480)
         .fixedSize(horizontal: false, vertical: true)
+        .task { await drive.restore() }
+    }
+}
+
+private struct DriveSettingsSection: View {
+    @Bindable var drive: DriveAuth
+    @State private var confirmRevoke = false
+
+    var body: some View {
+        Section("Experimental, test accounts only") {
+            Text("Unencrypted test objects only. Do not use a real vault or a non-test Google account.")
+                .foregroundStyle(.secondary)
+            if !drive.available {
+                Text("Drive sign-in is unavailable because no macOS Client ID is configured.")
+            } else {
+                HStack {
+                    Button("Sign in to Drive") { drive.signIn() }
+                        .disabled(drive.busy || drive.signedIn)
+                    Button("Sign out of Drive") { drive.signOut() }
+                        .disabled(drive.busy || !drive.signedIn)
+                    Button(drive.canRetryRevoke ? "Retry revoke Google access" : "Revoke Google access") {
+                        confirmRevoke = true
+                    }
+                    .disabled(drive.busy || (!drive.signedIn && !drive.canRetryRevoke))
+                    Button("Upload and read a test note") {
+                        Task { await drive.roundTrip() }
+                    }
+                    .disabled(drive.busy || !drive.signedIn)
+                }
+                HStack {
+                    Button("Leave a test note for the other device") {
+                        Task { await drive.leaveTestNote() }
+                    }
+                    .disabled(drive.busy || !drive.signedIn)
+                    Button("Read test note from the other device") {
+                        Task { await drive.readOtherTestNote() }
+                    }
+                    .disabled(drive.busy || !drive.signedIn)
+                    Button("Delete all test notes") {
+                        Task { await drive.deleteTestNotes() }
+                    }
+                    .disabled(drive.busy || !drive.signedIn)
+                }
+                if drive.persistence == .memory && drive.signedIn {
+                    Text("The refresh token is only in memory. Sign in again after relaunch.")
+                        .foregroundStyle(.secondary)
+                }
+                Text("Sign out clears this Mac only. Revoke Google access removes the grant for this Google Cloud project.")
+                    .foregroundStyle(.secondary)
+                if drive.canRetryKeychainDelete {
+                    Button("Retry removing saved sign-in") { drive.retryKeychainDelete() }
+                        .disabled(drive.busy)
+                }
+                if !drive.status.isEmpty {
+                    Text(statusText(drive.status))
+                }
+            }
+        }
+        .confirmationDialog(
+            "Revoke Google access?",
+            isPresented: $confirmRevoke,
+            titleVisibility: .visible
+        ) {
+            Button("Revoke Google access", role: .destructive) {
+                Task { await drive.revokeAccess() }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(
+                "This revokes Axonory’s Google access for this account. It affects every device and client of this Google Cloud project. The local session on this Mac will be cleared either way."
+            )
+        }
+    }
+
+    private func statusText(_ status: String) -> String {
+        switch status {
+        case "ok": "The test note was uploaded and read back."
+        case "revoked": "Access revoked."
+        case "revoke_unconfirmed":
+            "Revocation was not confirmed. The local session was cleared, but the Google grant may still be active. "
+                + "Retry when the network is available."
+        case "authorization", "signed_out": "Sign in again to continue."
+        case "unavailable": "Drive sign-in is unavailable because no macOS Client ID is configured."
+        case "memory": "The refresh token is only in memory. Sign in again after relaunch."
+        case "keychain_delete_failed": "Could not remove saved sign-in from Keychain."
+        case "keychain_read_failed": "Could not read saved sign-in from Keychain."
+        case "keychain_save_unknown":
+            "Could not confirm whether the refresh token was saved to Keychain. "
+                + "The session is only in memory until that is confirmed."
+        case "none": "No synthetic test note from the other device was found."
+        default:
+            if status.hasPrefix("left:") {
+                "Left a synthetic test note: \(status.dropFirst(5))"
+            } else if status.hasPrefix("read:") {
+                "Read the other device’s test note: \(status.dropFirst(5))"
+            } else if status.hasPrefix("deleted:") {
+                "Deleted \(status.dropFirst(8)) synthetic test notes."
+            } else {
+                "The Drive test did not finish. Try again."
+            }
+        }
     }
 }
 

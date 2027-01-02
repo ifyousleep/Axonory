@@ -16,6 +16,21 @@ mkdir -p "$app/Contents/Resources/en.lproj" "$app/Contents/Resources/ru.lproj"
 if [[ -f macosApp/Sources/Axonory/Resources/en.lproj/Localizable.strings ]]; then cp macosApp/Sources/Axonory/Resources/en.lproj/Localizable.strings "$app/Contents/Resources/en.lproj/"; fi
 if [[ -f macosApp/Sources/Axonory/Resources/ru.lproj/Localizable.strings ]]; then cp macosApp/Sources/Axonory/Resources/ru.lproj/Localizable.strings "$app/Contents/Resources/ru.lproj/"; fi
 cp macosApp/Info.plist "$app/Contents/"
+macos_client="${AXONORY_MACOS_OAUTH_CLIENT_ID-}"
+if [[ -z "${AXONORY_MACOS_OAUTH_CLIENT_ID+x}" && -f oauth.properties ]]; then
+    macos_client=$(awk -F= '/^[[:space:]]*macos.clientId=/{sub(/^[^=]*=/,""); print; exit}' oauth.properties | tr -d '[:space:]')
+fi
+if [[ -z "${AXONORY_MACOS_OAUTH_CLIENT_ID+x}" && -z "$macos_client" ]]; then
+    macos_client="763644984812-0m1ersqnq9tc4mdijmtl64viefsir9c5.apps.googleusercontent.com"
+fi
+macos_client=$(printf '%s' "$macos_client" | tr -d '[:space:]')
+plutil -replace AXONORYMacOSOAuthClientID -string "$macos_client" "$app/Contents/Info.plist"
+if [[ -n "$macos_client" && "$macos_client" == *.apps.googleusercontent.com ]]; then
+    macos_scheme="com.googleusercontent.apps.${macos_client%.apps.googleusercontent.com}"
+    plutil -replace CFBundleURLTypes -json "[{\"CFBundleURLName\":\"com.ifyou.axonory.oauth\",\"CFBundleURLSchemes\":[\"$macos_scheme\"]}]" "$app/Contents/Info.plist"
+else
+    plutil -remove CFBundleURLTypes "$app/Contents/Info.plist" 2>/dev/null || true
+fi
 cp macosApp/icon/Axonory.icns "$app/Contents/Resources/"
 # Both apps name things in the same letters, so there is one file of them.
 cp android/designsystem/src/main/res/font/heading.ttf android/designsystem/src/main/assets/licenses/RobotoFlex-OFL.txt "$app/Contents/Resources/"
@@ -24,7 +39,8 @@ compile() {
     local fw_kind
     fw_kind=$(tr '[:upper:]' '[:lower:]' <<< "$kind")
     xcrun swiftc -swift-version 6 -warnings-as-errors -target arm64-apple-macos14.0 ${fast[@]+"${fast[@]}"} \
-        -F "$core/build/bin/macosArm64/${fw_kind}Framework" -framework VaultCore "$@"
+        -F "$core/build/bin/macosArm64/${fw_kind}Framework" -framework VaultCore \
+        -framework Security -framework AuthenticationServices -Xlinker -dead_strip "$@"
 }
 # Everything under Sources/Axonory, whatever folder it lies in.
 sources=()

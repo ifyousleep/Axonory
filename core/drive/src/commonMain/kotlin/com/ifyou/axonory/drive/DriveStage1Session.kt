@@ -1,0 +1,118 @@
+package com.ifyou.axonory.drive
+
+import com.ifyou.axonory.sync.SyncBinding
+
+fun verifiedDriveAccount(clientId: String, accessToken: String): String {
+    val http = KtorDriveHttp()
+    return try {
+        DriveTokenAuthorization(
+            AXONORY_GOOGLE_PROJECT,
+            clientId,
+            DriveAccessTokenSource { accessToken },
+            http,
+        ).grant(false)?.account.orEmpty()
+    } finally {
+        http.close()
+    }
+}
+
+fun driveStage1RoundTrip(clientId: String, account: String, accessToken: String, note: String): String {
+    val http = KtorDriveHttp()
+    return try {
+        driveStage1RoundTrip(http, clientId, account, DriveAccessTokenSource { accessToken }, note)
+    } finally {
+        http.close()
+    }
+}
+
+fun driveStage1RoundTrip(http: DriveHttp, clientId: String, account: String, tokens: DriveAccessTokenSource, note: String): String {
+    val auth = DriveTokenAuthorization(AXONORY_GOOGLE_PROJECT, clientId, tokens, http)
+    val binding = SyncBinding(AXONORY_GOOGLE_PROJECT, account, "stage1test", "plain")
+    return resultText(DriveNoteRoundTrip(binding, http, auth).run(note.encodeToByteArray()), ok = "ok")
+}
+
+fun driveStage1Leave(clientId: String, account: String, accessToken: String, platform: String, timestamp: Long): String {
+    val http = KtorDriveHttp()
+    return try {
+        driveStage1Leave(http, clientId, account, DriveAccessTokenSource { accessToken }, platform, timestamp)
+    } finally {
+        http.close()
+    }
+}
+
+fun driveStage1ReadOther(clientId: String, account: String, accessToken: String, platform: String): String {
+    val http = KtorDriveHttp()
+    return try {
+        driveStage1ReadOther(http, clientId, account, DriveAccessTokenSource { accessToken }, platform)
+    } finally {
+        http.close()
+    }
+}
+
+fun driveStage1DeleteAll(clientId: String, account: String, accessToken: String): String {
+    val http = KtorDriveHttp()
+    return try {
+        driveStage1DeleteAll(http, clientId, account, DriveAccessTokenSource { accessToken })
+    } finally {
+        http.close()
+    }
+}
+
+internal fun driveStage1Leave(
+    http: DriveHttp,
+    clientId: String,
+    account: String,
+    tokens: DriveAccessTokenSource,
+    platform: String,
+    timestamp: Long,
+): String = resultText(crossDevice(http, clientId, account, tokens).leave(platform, timestamp), okPrefix = "left:")
+
+internal fun driveStage1ReadOther(
+    http: DriveHttp,
+    clientId: String,
+    account: String,
+    tokens: DriveAccessTokenSource,
+    platform: String,
+): String = resultText(crossDevice(http, clientId, account, tokens).readFromOther(platform), okPrefix = "read:")
+
+internal fun driveStage1DeleteAll(http: DriveHttp, clientId: String, account: String, tokens: DriveAccessTokenSource): String =
+    resultText(crossDevice(http, clientId, account, tokens).deleteAll(), okPrefix = "deleted:")
+
+private fun crossDevice(http: DriveHttp, clientId: String, account: String, tokens: DriveAccessTokenSource): DriveCrossDeviceNotes {
+    val auth = DriveTokenAuthorization(AXONORY_GOOGLE_PROJECT, clientId, tokens, http)
+    return DriveCrossDeviceNotes(SyncBinding(AXONORY_GOOGLE_PROJECT, account, "stage1test", "plain"), http, auth)
+}
+
+private fun resultText(result: DriveRoundTripResult, ok: String? = null, okPrefix: String = ""): String = when (result.status) {
+    DriveRoundTripStatus.OK -> ok ?: (okPrefix + result.detail)
+    DriveRoundTripStatus.AUTHORIZATION -> "authorization"
+    DriveRoundTripStatus.FAILED -> result.detail.ifBlank { "failed" }
+}
+
+/** Owns the HTTP client used by a platform sign-in session. */
+class DriveHttpSession : AutoCloseable {
+    private val http = KtorDriveHttp()
+
+    fun account(clientId: String, accessToken: String): String = DriveTokenAuthorization(
+        AXONORY_GOOGLE_PROJECT,
+        clientId,
+        DriveAccessTokenSource { accessToken },
+        http,
+    ).grant(false)?.account.orEmpty()
+
+    fun roundTrip(clientId: String, account: String, tokens: DriveAccessTokenSource, note: String): String =
+        driveStage1RoundTrip(http, clientId, account, tokens, note)
+
+    fun leave(clientId: String, account: String, tokens: DriveAccessTokenSource, platform: String, timestamp: Long): String =
+        driveStage1Leave(http, clientId, account, tokens, platform, timestamp)
+
+    fun readOther(clientId: String, account: String, tokens: DriveAccessTokenSource, platform: String): String =
+        driveStage1ReadOther(http, clientId, account, tokens, platform)
+
+    fun deleteAll(clientId: String, account: String, tokens: DriveAccessTokenSource): String =
+        driveStage1DeleteAll(http, clientId, account, tokens)
+
+    override fun close() {
+        http.close()
+    }
+}
