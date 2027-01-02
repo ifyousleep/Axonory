@@ -4,11 +4,11 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import com.ifyou.axonory.AppStringResolver
-import com.ifyou.axonory.InMemoryStage1StateStore
 import com.ifyou.axonory.Stage1DriveCoordinator
-import com.ifyou.axonory.Stage1StateStore
+import com.ifyou.axonory.Stage2DriveCoordinator
 import com.ifyou.axonory.di.WriterDispatcher
 import com.ifyou.axonory.di.WriterScope
+import com.ifyou.axonory.files.DriveStores
 import com.ifyou.axonory.files.Vaults
 import com.ifyou.axonory.ui.common.Tone
 import com.ifyou.axonory.ui.drafts.draftsOf
@@ -35,7 +35,7 @@ internal class Editor(
     @Assisted start: WindowSnapshot?,
     @WriterScope workerScope: CoroutineScope,
     val strings: AppStringResolver,
-    stage1Store: Stage1StateStore,
+    drive: DriveStores,
 ) {
     constructor(
         uiScope: CoroutineScope,
@@ -44,7 +44,7 @@ internal class Editor(
         start: WindowSnapshot?,
         workerScope: CoroutineScope,
         strings: AppStringResolver,
-    ) : this(uiScope, workerDispatcher, vaults, start, workerScope, strings, InMemoryStage1StateStore())
+    ) : this(uiScope, workerDispatcher, vaults, start, workerScope, strings, DriveStores.inMemory())
 
     @AssistedFactory
     interface Factory {
@@ -61,7 +61,9 @@ internal class Editor(
     }
 
     val session = Session(writer)
-    val stage1 = Stage1DriveCoordinator(AndroidStage1Owner(writer, session.desk), stage1Store)
+    private val driveOwner = AndroidStage1Owner(writer, session.desk)
+    val stage1 = Stage1DriveCoordinator(driveOwner, drive.stage1)
+    val stage2 = Stage2DriveCoordinator(driveOwner, drive.stage2, drive.keys)
     val notes = NoteController(session)
     val navigator = Navigator(session, notes)
     val inbox = InboxController(session)

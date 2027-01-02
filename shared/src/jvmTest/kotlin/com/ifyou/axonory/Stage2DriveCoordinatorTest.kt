@@ -108,7 +108,7 @@ class Stage2DriveCoordinatorTest {
         android.restart()
         assertEquals("sealed_read:macos:200", android.read())
         assertEquals(3, cloud.size)
-        assertEquals("deleted:3", mac.delete())
+        assertEquals("sealed_deleted:3", mac.delete())
         assertEquals("no_store", android.read())
     }
 
@@ -619,7 +619,7 @@ class Stage2DriveCoordinatorTest {
         val android = android()
         android.create(key())
         android.leave(1)
-        assertEquals("deleted:2", android.delete())
+        assertEquals("sealed_deleted:2", android.delete())
         assertEquals(listOf("x1", "x2", "x3"), cloud.map { it.id })
         assertNull(android.cache?.bytes)
         assertEquals("no_store", android.leave(1))

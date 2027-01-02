@@ -19,6 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ifyou.axonory.R
 import com.ifyou.axonory.Stage1DriveCoordinator
+import com.ifyou.axonory.Stage2DriveCoordinator
 import com.ifyou.axonory.designsystem.BlockRow
 import com.ifyou.axonory.designsystem.Space
 import com.ifyou.axonory.files.DriveAuth
@@ -31,7 +32,7 @@ import kotlinx.coroutines.launch
 
 /** Experimental Drive sign-in for test accounts. Hidden from screenshot previews. */
 @Composable
-internal fun DriveSection(drive: DriveAuth, stage1: Stage1DriveCoordinator, enabled: Boolean) {
+internal fun DriveSection(drive: DriveAuth, stage1: Stage1DriveCoordinator, stage2: Stage2DriveCoordinator, enabled: Boolean) {
     val state by drive.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val activity = LocalActivity.current
@@ -100,6 +101,7 @@ internal fun DriveSection(drive: DriveAuth, stage1: Stage1DriveCoordinator, enab
         }, enabled = enabled && !state.busy && state.signedIn) {
             RowText(stringResource(R.string.drive_delete_all), stringResource(R.string.drive_delete_all_desc))
         }
+        EncryptedSection(drive, stage2, state, enabled)
         if (state.status.isNotEmpty()) {
             Text(driveStatusText(state.status), style = MaterialTheme.typography.bodyMedium)
         }
@@ -145,6 +147,6 @@ private fun driveStatusText(status: String): String = when (status) {
         status.startsWith("left:") -> stringResource(R.string.drive_left, status.removePrefix("left:"))
         status.startsWith("read:") -> stringResource(R.string.drive_read_ok, status.removePrefix("read:"))
         status.startsWith("deleted:") -> stringResource(R.string.drive_deleted, status.removePrefix("deleted:"))
-        else -> stringResource(R.string.drive_failed)
+        else -> encryptedStatusText(status) ?: stringResource(R.string.drive_failed)
     }
 }

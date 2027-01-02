@@ -404,7 +404,7 @@ internal fun SettingsScreen(
             ),
         ) {
             if (appearance != null) AppearanceSection(appearance)
-            if (drive != null) DriveSection(drive, editor.stage1, enabled && live)
+            if (drive != null) DriveSection(drive, editor.stage1, editor.stage2, enabled && live)
         }
     }
 }

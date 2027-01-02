@@ -452,7 +452,7 @@ internal class DeleteStore(account: String, ring: SyncKeyRing, run: Stage2Run) :
     override fun decide(cloud: Stage2Cloud, pending: Publication?): Stage2Move {
         val deleted = cloud.delete(cloud.files())
         keys.replaceAll(emptyList()).orStop()
-        return Stage2Move.Done("deleted:$deleted", dropsPending = true)
+        return Stage2Move.Done("sealed_deleted:$deleted", dropsPending = true)
     }
 }
 

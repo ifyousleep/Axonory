@@ -8,11 +8,11 @@ import java.io.FileOutputStream
 import java.io.IOException
 
 /**
- * Atomic app-private file store for Stage 1 synthetic `ax1p.` retry state only.
+ * Atomic app-private file store for the retry state of one synthetic exchange: `ax1p.` objects, or ciphertext in `ax1.`.
  * Stored separately from real vaults, `SBV3`, `AXB1`, and OAuth tokens.
  */
 internal class AndroidStage1StateStore(private val file: File) : Stage1StateStore {
-    constructor(context: Context) : this(File(context.filesDir, FILE_NAME))
+    constructor(context: Context, name: String) : this(File(context.filesDir, name))
 
     override fun load(): Stage1StateLoad {
         if (!file.exists()) return Stage1StateLoad.absent()
@@ -26,39 +26,36 @@ internal class AndroidStage1StateStore(private val file: File) : Stage1StateStor
         }
     }
 
-    override fun save(serialized: String): Boolean {
-        val parent = file.parentFile
-        if (parent != null && !parent.exists() && !parent.mkdirs()) {
-            if (!parent.isDirectory) return false
-        }
-        val temp = File(parent ?: file.absoluteFile.parentFile, "${file.name}.tmp")
-        val bytes = serialized.toByteArray(Charsets.UTF_8)
-        return try {
-            FileOutputStream(temp).use { stream ->
-                stream.write(bytes)
-                stream.flush()
-                stream.fd.sync()
-            }
-            if (!temp.renameTo(file)) {
-                temp.delete()
-                return false
-            }
-            file.isFile
-        } catch (_: IOException) {
-            temp.delete()
-            false
-        } catch (_: SecurityException) {
-            temp.delete()
-            false
-        }
-    }
+    override fun save(serialized: String): Boolean = file.replaceWith(serialized.toByteArray(Charsets.UTF_8))
 
     override fun clear() {
         file.delete()
         File(file.parentFile, "${file.name}.tmp").delete()
     }
+}
 
-    private companion object {
-        const val FILE_NAME = "stage1-drive-state.json"
+/** All or nothing: the old file stays until the new one is on the disk. */
+internal fun File.replaceWith(bytes: ByteArray): Boolean {
+    if (isDirectory) return false // some systems would put the file in place of an empty folder
+    val parent = absoluteFile.parentFile ?: return false
+    if (!parent.isDirectory && !parent.mkdirs() && !parent.isDirectory) return false
+    val temp = File(parent, "$name.tmp")
+    return try {
+        FileOutputStream(temp).use { stream ->
+            stream.write(bytes)
+            stream.flush()
+            stream.fd.sync()
+        }
+        if (!temp.renameTo(this)) {
+            temp.delete()
+            return false
+        }
+        isFile
+    } catch (_: IOException) {
+        temp.delete()
+        false
+    } catch (_: SecurityException) {
+        temp.delete()
+        false
     }
 }
