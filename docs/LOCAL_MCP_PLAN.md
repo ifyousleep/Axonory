@@ -58,7 +58,9 @@ folder restrictions and private-note exclusions remain open questions.
 
 ## Stage 1 acceptance gates
 
-Both checks are pending. They require a Mac after ADR acceptance. Record
+The preliminary Mac probes do not close the stage 1 gates. Integration
+requires acceptance of [ADR 0011](adr/0011-local-mcp.md), independent
+macOS security and release engineering review, and both gates to pass. Record
 the tested build and OS versions, redacted observations and pass or fail
 for each case. No real vault or client secrets belong in the evidence.
 
@@ -80,6 +82,22 @@ Static inspection alone cannot pass this gate.
 - If trust cannot be established and maintained across builds, keep IPC
   undecided and return to architecture review. A display code cannot
   substitute for verified peer identity.
+
+The [build trust probe](../experiments/local-mcp/trust/README.md) passed
+with a disposable authority. **Installed trust remains open.** Before
+accepting the [proposal](adr/0011-local-mcp.md#proposed-build-trust),
+require independent macOS security and release engineering review.
+
+1. Establish who authenticates the installer or dev driver, its inputs,
+   both launched artifacts and the approval UI outside client control.
+   Demonstrate that substitution of both peers cannot establish trust.
+2. Verify protected state across restart, interrupted activation, restored
+   snapshots, unavailable confirmation, key loss and rotation. Test stale
+   initial install and rollback separately from same-run replay.
+3. Exercise authority loss and update during pending approval and active
+   work. Check delayed replies, process changes and descriptor handoff.
+   Evaluate XPC message checks if socket lifetime guarantees fall short.
+   Stop if any required protection depends on bypassing OS policy.
 
 ### Real stdio client
 

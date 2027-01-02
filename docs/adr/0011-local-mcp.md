@@ -2,7 +2,7 @@
 
 ## Status
 
-**Proposed** against `main` at `17953e36`. No server or app integration
+**Proposed** against `main` at `f857158b`. No server or app integration
 before acceptance. The macOS IPC transport remains open pending the
 [first-stage checks](../LOCAL_MCP_PLAN.md#stage-1-acceptance-gates).
 
@@ -80,6 +80,73 @@ of the connecting client and the files being verified. Client-supplied
 arguments cannot establish trust. The [feasibility lab](../../experiments/local-mcp/README.md)
 assumes a trusted supervisor and checks identity at connection time only.
 That result leaves this gate open.
+
+### Proposed build trust
+
+**Keep the installed-build gate open.** The [isolated Mac probe](../../experiments/local-mcp/trust/README.md)
+demonstrates admission under a trusted build driver and a live authority
+for one run. Neither is present in the distribution. No integration decision.
+
+Assume an untrusted client can choose arguments, launch arbitrary same-user
+code and replace user-writable files. Trust the OS and an independently
+authenticated operator/build or installation environment. Compromise of
+that environment, the publisher or an approved running process is outside
+this proposal. An attacker replacing both peers can remove all their
+checks. An independent verifier must control what is launched as the
+trusted app and what the user treats as its approval surface. Two files
+that pin each other, or a key first read from their directory, cannot
+establish this boundary.
+
+| Candidate | Who establishes and changes trust | Remaining requirement |
+| --- | --- | --- |
+| Explicit local dev pair | Developer starts a reviewed build driver from trusted source and tools, confirms both role hashes from that build together and approves each rebuild separately. | Protect build output through verified launch and isolate the approval channel. End the run on authority loss. No unattended enrollment from installed files. |
+| Verified installer and signed release manifest | Operator authenticates a small verifier and publisher key through an independent channel before installation. Publisher signs exact releases offline. Operator authorizes activation through the verifier. | Protect verifier, current state and launch independently of both peers. A signed manifest alone permits replay. |
+| Native XPC | Both endpoints can enforce [peer requirements on received messages](https://developer.apple.com/documentation/xpc/xpc_connection_set_peer_requirement). | Still needs one of the above sources for requirements. Test exact ad-hoc pins, OS availability, endpoint registration, sandbox and stdio reachability separately. No broker installed or tested here. |
+
+[Apple TN3127](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements)
+explains the build-specific ad-hoc designated requirement. With a trusted
+expected CDHash, code validation can identify that signed build. Anyone can
+sign different code ad hoc with the same identifier. Runtime hardening
+adds restrictions without certifying a publisher, successor or version.
+A separate release signature can authenticate artifact metadata without
+a paid Apple identity. It supplies no Developer ID, notarization or
+[Gatekeeper clearance](https://support.apple.com/en-us/102445). If normal
+OS policy prevents launch, stop. Release feasibility remains unproven.
+
+**Minimum dev experiment.** Use a disposable authority per trusted build
+session. Compile its public key into both roles before capturing pins.
+Only the developer's separate control channel may select a pair. Each
+process obtains a fresh signed response for its nonce naming the current
+epoch and both pins, validates self and live counterpart on the actual
+connection and agrees on the same epoch before pairing. The client can
+relay bytes but cannot select the authority or policy. The probe scripts
+this with private pipes. For real dev use require independent verification
+of inputs, both outputs and launch, and a trusted confirmation surface.
+End all grants on authority loss. Starting over requires explicit trusted
+rebuild and enrollment. This provides no durable version history.
+
+**Minimum release candidate.** Avoid a permanent signing service if a
+separately verified installer can maintain a protected current manifest
+read independently by both roles. Pin its publisher root outside the
+download. Bind product, channel, architecture, strictly increasing release
+number, both roles, full artifact digests and per-slice CDHashes in one
+signed statement. Verify the entire staged artifacts including dependencies
+before launch. Both peers verify the signature, protected active selection
+and exact live identities. Never accept a manifest path or floor from the
+host. A writable preferences file or a signed old snapshot cannot be the
+floor. Without independently protected state and a trusted initial minimum
+release, disable access. No such storage or installer is assumed available.
+
+For either route, stop admission, revoke grants, discard pending output
+and drain old processes before activating a complete replacement. Fail
+closed during interruption or mixed installation. Commit selection and
+rollback floor atomically. Reject lower versions and same-version changes.
+Never silently reinstall old bytes under a higher number. Recovery needs
+a separately reviewed, explicitly authorized forward release. Lost state,
+revocation or key rotation requires independent re-provisioning with a
+current minimum. Missing, invalid, expired or unavailable confirmation
+means no access, including on restart. Require a new comparison and user
+grant after every change. Package approval never grants reads.
 
 ### Pairing over standard stdio
 
