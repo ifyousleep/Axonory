@@ -13,7 +13,7 @@ if [[ "$mode" != mac ]]; then
         :android:storage:testDebugUnitTest :android:designsystem:testDebugUnitTest \
         :androidApp:testDebugUnitTest :android:designsystem:lintDebug :android:storage:lintDebug \
         :androidApp:lintDebug :androidApp:assembleRelease
-    for module in core/{domain,application,data,presentation} feature/{editor,inbox} shared; do
+    for module in core/{domain,application,data,crypto,presentation} feature/{editor,inbox} shared; do
         report="$module/build/reports/jacoco/coreCoverage/coreCoverage.xml"
         if ! grep -q 'counter type="LINE"' "$report"; then
             echo "Missing line coverage in $report" >&2

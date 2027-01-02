@@ -8,6 +8,7 @@ private val minimumLines = mapOf(
     ":core:application" to 83,
     ":core:presentation" to 94,
     ":core:data" to 97,
+    ":core:crypto" to 97,
     ":feature:editor" to 81,
     ":feature:inbox" to 100,
     ":shared" to 57,

@@ -48,7 +48,7 @@ Axonory enforces module and layer boundaries via the Gradle task `checkBoundarie
 
 ## Running Checks Before a PR
 
-Run `./scripts/check.sh` for the local verification suite with JDK 21 or the Android Studio JBR. It runs JVM coverage, Android checks and unsigned release packaging on all hosts. On Apple Silicon it also checks the domain, editor and inbox ABIs, Kotlin/Native tests, the pictures of the Android pages, localization tables and both Swift test suites. See [ADR 0001](docs/adr/0001-editor-and-boundaries.md) before changing save or conflict handling.
+Run `./scripts/check.sh` for the local verification suite with JDK 21 or the Android Studio JBR. It runs JVM coverage, Android checks and unsigned release packaging on all hosts. On Apple Silicon it also checks the domain, editor and inbox ABIs, Kotlin/Native tests, the pictures of the Android pages, localization tables, both Swift test suites and the exchange of encrypted objects between Tink and CryptoKit. See [ADR 0001](docs/adr/0001-editor-and-boundaries.md) before changing save or conflict handling.
 
 For a Linux/Codex cloud environment, run `./scripts/check.sh android`; the full native check requires Apple Silicon and Xcode. Use `./scripts/check.sh mac` for that half of the gate. Do not treat skipped native checks as a pass.
 

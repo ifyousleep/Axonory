@@ -2,7 +2,7 @@
 
 Markdown and YAML remain authoritative. Opening, editing and saving a vault require no account or network. Sync is optional replication, never backup. Google Drive is the first planned transport for people with a Google account. A self-hosted Ktor server is the second option. WebDAV, Dropbox and OneDrive would each need to pass the same contract before consideration.
 
-The [comparison model](../core/application/src/commonMain/kotlin/com/ifyou/axonory/sync/Reconciliation.kt) and [binary transport port](../core/application/src/commonMain/kotlin/com/ifyou/axonory/sync/SyncTransport.kt) live in commonMain. The earlier [SyncProvider simulations](../core/application/src/commonTest/kotlin/com/ifyou/axonory/sync/SyncProvider.kt) share the binding and checkpoint types but still model decoded revisions in tests only. The experimental [Drive adapter](../core/drive) has a bounded HTTP executor for JVM/Android and macOS. Stage 1 adds Google OAuth, strict `ax1p.` isolation in `DriveTransport`, single-writer wiring (`Stage1OwnerPort` / `Stage1DriveCoordinator`), a deterministic FakeDrive acceptance matrix, and a settings round trip on test accounts. It still has no encryption, merge, production sync engine or background work.
+The [comparison model](../core/application/src/commonMain/kotlin/com/ifyou/axonory/sync/Reconciliation.kt) and [binary transport port](../core/application/src/commonMain/kotlin/com/ifyou/axonory/sync/SyncTransport.kt) live in commonMain. The earlier [SyncProvider simulations](../core/application/src/commonTest/kotlin/com/ifyou/axonory/sync/SyncProvider.kt) share the binding and checkpoint types but still model decoded revisions in tests only. The experimental [Drive adapter](../core/drive) has a bounded HTTP executor for JVM/Android and macOS. Stage 1 adds Google OAuth, strict `ax1p.` isolation in `DriveTransport`, single-writer wiring (`Stage1OwnerPort` / `Stage1DriveCoordinator`), a deterministic FakeDrive acceptance matrix, and a settings round trip on test accounts. Stage 2 adds the proposed encryption in [`:core:crypto`](../core/crypto) and a second synthetic exchange on `ax1.` objects. There is still no merge, production sync engine or background work, and no vault is connected.
 
 **Release gates.** #14 (one write owner) and #15 (consistent live backup and recovery on Android and macOS) have passed acceptance; PR 58 adds explicitly incomplete AXB1 archives with separate restore consent. These are prerequisites, not evidence that sync works. Do not connect a live vault before the remaining checks below. Follow [ADR 0006](adr/0006-vault-backup.md) and [ADR 0007](adr/0007-vault-owner.md). Incomplete AXB1 requires a reader that understands omission entries.
 
@@ -49,6 +49,52 @@ Unencrypted objects in this stage are test data only. They never carry a real va
 ### Stage 2 — simplified encryption
 
 Apply [ADR 0009](adr/0009-simplified-sync-encryption.md) and the scheme proposed in [ADR 0010](adr/0010-mvp-sync-cryptographic-scheme.md): one random 256-bit vault key; a generated 128-bit recovery key; HKDF-SHA256 wrapping; AES-256-GCM under per-object subkeys, with associated data that binds format version, object kind, vault ID, incarnation and the kind-specific identifiers; wrapped-key objects with a generation and a precise selection rule. The key-separation construction and usage limits still need reviewer agreement. Implementation on synthetic data and test accounts is allowed before review. Real user notes are not encrypted or synced until the review passes. ADR 0010 is Proposed and is not cryptographic approval. The proposed macOS MVP default holds the vault key in memory for the session and re-enters the recovery key. Encrypted objects use the `ax1.` prefix. They never share names with Stage 1 `ax1p.` test objects.
+
+**What exists.** The [object format](SYNC_OBJECT_FORMAT.md) with its open questions, `SyncKeyRing` for the keys of a process, and `Stage2DriveCoordinator`. The last one goes through the same `Stage1OwnerPort` and `Writer` as Stage 1. There is no second writer. Each operation is a loop: read the whole store, decide one step, save the finished ciphertext to `stage2-drive-state.json`, upload it. An interrupted operation is started again by hand and goes on from what the store shows. Settings on both platforms can:
+
+- create a store with a recovery key that is shown before it is used;
+- open a store with a typed recovery key;
+- leave a synthetic note and read the newest one of the other platform;
+- change the recovery key: the next generation is uploaded and read back before the old wrap is deleted;
+- replace all keys after a leak: a new incarnation with a new vault key and a new recovery key, every note sealed anew, the old incarnation deleted last;
+- forget the key on this device, and delete the test store.
+
+**Where keys are.** A recovery key is never saved. It is in memory from the moment it is shown or typed until the operation has used it. Signing out and revoking access forget all keys. A grant that Google ended does not, because the person did not ask for it.
+
+- **macOS:** memory only. After a restart the recovery key is needed again.
+- **Android:** the vault keys may be kept in `noBackupFilesDir/sync-keys` under a non-exportable AES key of Android Keystore, and only when `KeyInfo` confirms a TEE or StrongBox. Otherwise there is no file, and the app says that the recovery key will be needed after a restart. A locked device keeps the cache. A broken cache is deleted.
+
+**Limits of this stage.**
+
+- Synthetic notes in one fixed test vault. Nothing reads or writes a real vault, `SBV3` or `AXB1`.
+- Every operation reads the whole store. There is no incremental scan.
+- Drive sees the sizes, times and number of objects, and the header of each: kind, identifiers, publication and parents. It does not see text or keys.
+- If another device writes into the old incarnation after its last listing during a replacement, a second store remains. The apps report more than one store instead of choosing.
+- A replacement that stopped halfway also leaves two stores. Starting it again finishes it while the keys are held. Otherwise the recovery key of each store has to be entered, or the test store deleted.
+- A note that was prepared for a store that has since been replaced is reported once and dropped.
+- Drive may list a new store late. Another device may then say for a moment that there is none.
+- Kotlin, Java and Swift strings cannot be wiped, so a recovery key may stay in the memory of the process until it ends. Byte arrays with keys are wiped where the code owns them.
+- On Android the windows with a recovery key are kept out of screenshots. macOS has no dependable way to do it.
+- Stage 1 has an open defect that is tracked separately and not changed here: when its upload is confirmed but the last save of the state fails, a retry in the same session may publish the note again. In Stage 2 each confirmed upload is followed by another saved step, and a test covers a failed save there.
+
+**Automated checks (synthetic, without Google).** `SyncCryptoContract` with Tink and with CryptoKit, `scripts/sync-exchange.sh` between them, `Stage2OwnerContract` through the `Writer` of both apps on `SyntheticDrive`, and `Stage2DriveCoordinatorTest`: both directions, restart, sign-out, a wrong or mistyped key, damaged and swapped objects, an interruption at every request, lost replies, two devices at once, key change and replacement, and a search of every uploaded byte for the plaintext and the keys. `AndroidSyncKeyCacheTest` covers the cache rules, and `androidApp/keys.sh <emulator>` runs Tink and Android Keystore on a system image. An emulator confirms no hardware, so the kept cache of a real phone can be seen only by hand.
+
+**Manual acceptance, Pixel ↔ Mac.** Only the owner does this, with a Google test account and no real notes. Install the debug build of this branch on the phone as an update, and start the app from `./macosApp/build.sh` on the Mac. Sign in to the same test account on both.
+
+1. Pixel: **Create an encrypted test store**. Write the key down, confirm. Expect "The key stays on this device, protected by its hardware".
+2. Pixel: **Leave an encrypted test note**.
+3. Mac: **Read the encrypted test note** first asks for the key. Enter the recovery key with one wrong symbol: it is called a typo, and nothing changes. Enter it correctly: the store opens.
+4. Mac: read the note of the Pixel. The number at the end is the same on both. Leave a note, and read it on the Pixel.
+5. Pixel: stop the app in the system settings and start it again. Reading works without the key. Lock and unlock the phone, and read again.
+6. Mac: quit and start again. Reading asks for the key.
+7. Pixel: open a note, type without leaving it, and leave a test note in Settings. Typing stays responsive and the draft is kept.
+8. Pixel: turn on airplane mode while a note is being left, then turn it off and repeat the action. The Mac reads one new note.
+9. Mac: **Change the recovery key**. The Pixel now asks for the key. The old recovery key is refused, and the new one opens the store with the notes in it.
+10. Pixel: **Replace all keys**. The Mac asks for a key. The key from step 9 is refused, and the newest one opens the store with the notes in it.
+11. Sign out on the Pixel and sign in again: the key is needed.
+12. **Delete the encrypted test store** on one device. The other one says that there is no store. Test notes of Stage 1 (`ax1p.`) are still there until they are deleted with their own button.
+
+Write down the phone model, the Android version and whether step 1 named the hardware. Step 1 without hardware is a correct result on a phone that does not confirm it, and then step 5 asks for the key.
 
 ### Stage 3 — optional encrypted AXB1 copies on Drive
 

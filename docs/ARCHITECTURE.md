@@ -18,10 +18,11 @@ androidApp, macosApp ──► :shared ──► :core:data ──────�
 | `:feature:editor` | `EditorState` transitions, `EditorWrites` revision tracking and `TextChange`, which keeps the cursor when a save dates the source | `:core:application` |
 | `:feature:inbox` | `InboxStore`: capture state, intents, labels, receiver selection and triage validation. Reaches the window only through the `FeatureWindow` port | `:core:presentation` |
 | `:core:presentation` | The window and its unidirectional stores (`WindowStore`, `CardStore`, `FormStore`, `TrashStore`, `DraftStore`, `SearchStore`), `FeatureWindow` port, `ProjectShade` (`projectShade`, `projectInitial`), and read-only `Markdown` (`markdown`, `MarkdownBlock`, `MarkdownRun`), whose links come from `textLinks` of `:core:application`. MVIKotlin stays encapsulated inside this module | `:core:application` |
-| `:core:drive` | Experimental [Drive v3 transport](SYNC_DESIGN.md). Common adapter, Ktor HTTP executor (OkHttp on JVM/Android, Darwin on macOS), OAuth helpers and a Stage 1 round trip | `:core:application`, kotlinx-serialization-json, kotlinx-coroutines, Ktor client |
+| `:core:crypto` | Proposed [encrypted object format](SYNC_OBJECT_FORMAT.md), recovery key and wrapped keys behind the `SyncPrimitives` port. Tink on JVM/Android; CryptoKit implements the port in the macOS app. Synthetic data only until the review | Tink on the JVM only |
+| `:core:drive` | Experimental [Drive v3 transport](SYNC_DESIGN.md). Common adapter, Ktor HTTP executor (OkHttp on JVM/Android, Darwin on macOS), OAuth helpers, the Stage 1 round trip and the Stage 2 object store | `:core:application`, kotlinx-serialization-json, kotlinx-coroutines, Ktor client |
 | `:core:data` | `WorkingVault`, SBV registry, Markdown/YAML frontmatter parser and patcher, document dates, AXC1 draft recovery, import/export, sample vault generator | `:core:application`, `:core:domain` |
-| `:shared` | Aggregates core layers and features, exports `VaultCore.framework` for Swift, holds localized string mappings, the Stage 1 Drive bridge, and `Stage1DriveCoordinator` / `Stage1OwnerPort` | core and feature modules, `:core:drive` |
-| `:core:contract` | Test-only contracts (`StoreContract`, `WriterContract`, `Stage1OwnerContract`, `FolderContract`, `MemoryStore`, `VaultBenchmark`) | `:core:application`, `:shared` |
+| `:shared` | Aggregates core layers and features, exports `VaultCore.framework` for Swift, holds localized string mappings, the Stage 1 Drive bridge, `Stage1DriveCoordinator` / `Stage1OwnerPort`, and `Stage2DriveCoordinator` with `SyncKeyRing` | core and feature modules, `:core:crypto`, `:core:drive` |
+| `:core:contract` | Test-only contracts (`StoreContract`, `WriterContract`, `Stage1OwnerContract`, `Stage2OwnerContract`, `SyncCryptoContract`, `FolderContract`, `MemoryStore`, `VaultBenchmark`) | `:core:application`, `:shared` |
 
 All Kotlin sources follow the standard directory structure `src/<sourceSet>/kotlin/com/ifyou/axonory/<package>/`.
 
@@ -116,7 +117,7 @@ The Gradle `checkBoundaries` task (Configuration-Cache-safe `CheckBoundariesTask
 
 1. Exact allowed module dependencies across `:core:*`, `:feature:*` and `:shared`.
 2. `:androidApp` may depend on `:shared`, `:android:designsystem` (Compose theme and insets) and `:android:storage` (private and demo file adapters).
-3. Zero platform imports in core common code (except Unicode normalization in `:core:domain`). `:core:drive` may hold only `DriveHttpEngine.*` OkHttp and Darwin adapters and `DriveSecureRandom.*` CSPRNG adapters.
+3. Zero platform imports in core common code (except Unicode normalization in `:core:domain`). `:core:drive` may hold only `DriveHttpEngine.*` OkHttp and Darwin adapters and `DriveSecureRandom.*` CSPRNG adapters. `:core:crypto` may hold only the Tink adapter.
 4. No duplicate Kotlin class/file names across modules within the same package.
 5. No user-facing string literals, in any language, in `:core:domain`, `:core:application`, `:core:presentation` or `:feature:*`.
 6. Platform disk APIs (`FileManager`, `ContentResolver`, `java.io`, `WorkingVault`, etc.) stay inside `**/files/**` in both apps.
@@ -130,6 +131,7 @@ The Gradle `checkBoundaries` task (Configuration-Cache-safe `CheckBoundariesTask
 - `BackupContract` restores an invented vault on any adapter and compares all of it. `BackupWriter` writes backups for tests only.
 - `WriterContract` verifies both platform `Writer` queues paired with `WindowStore` across named edge cases and randomized sequences (typing, saving, external edits, conflicts, disk errors, restarts).
 - `Stage1OwnerContract` verifies that Stage 1 synthetic `ax1p.` Drive operations run through both platform `Writer` queues with draft-first ordering, non-blocking detached I/O, busy/draft failure refusal, lost-reply retry, auth-expiry account isolation, and `ax1.` namespace isolation.
+- `SyncCryptoContract` holds the vectors, refusals and size limits of the encrypted format for Tink and CryptoKit. `Stage2OwnerContract` runs the encrypted synthetic exchange through both platform `Writer` queues.
 
 ## Platform adapters
 
