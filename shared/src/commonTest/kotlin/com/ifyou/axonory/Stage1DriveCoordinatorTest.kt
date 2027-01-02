@@ -368,7 +368,7 @@ class Stage1DriveCoordinatorTest {
     }
 }
 
-private class ManualStage1Owner : Stage1OwnerPort {
+internal class ManualStage1Owner : Stage1OwnerPort {
     override var busy: Boolean = false
     var failEnterReason: String? = null
     var closeOnEnter: Boolean = false
@@ -442,7 +442,7 @@ private class ManualStage1Owner : Stage1OwnerPort {
     }
 }
 
-private class FailingStage1StateStore(var initial: String? = null, var failLoad: Boolean = false, var failSave: Boolean = false) :
+internal class FailingStage1StateStore(var initial: String? = null, var failLoad: Boolean = false, var failSave: Boolean = false) :
     Stage1StateStore {
     var stored: String? = initial
 

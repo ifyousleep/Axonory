@@ -66,6 +66,14 @@ tasks.withType<Test>().matching { "ScreenshotTest" in it.name }.configureEach {
     systemProperty("user.timezone", "UTC")
 }
 
+// The folder where scripts/sync-exchange.sh passes synthetic objects between Tink and CryptoKit.
+providers.gradleProperty("syncExchange").orNull?.let { folder ->
+    tasks.withType<Test>().configureEach {
+        systemProperty("axonory.syncExchange", folder)
+        outputs.upToDateWhen { false }
+    }
+}
+
 composeCompiler {
     stabilityConfigurationFiles.add(layout.projectDirectory.file("compose-stability.conf"))
 }

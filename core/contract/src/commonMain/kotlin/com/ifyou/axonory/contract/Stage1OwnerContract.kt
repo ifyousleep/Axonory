@@ -5,32 +5,10 @@ import com.ifyou.axonory.Stage1DriveCoordinator
 import com.ifyou.axonory.Stage1OwnerPort
 import com.ifyou.axonory.Stage1StateLoad
 import com.ifyou.axonory.Stage1StateStore
-import com.ifyou.axonory.drive.APP_DATA_SCOPE
-import com.ifyou.axonory.drive.DRIVE_ABOUT_ENDPOINT
 import com.ifyou.axonory.drive.DriveAccessTokenSource
-import com.ifyou.axonory.drive.DriveHttp
-import com.ifyou.axonory.drive.DriveRequest
-import com.ifyou.axonory.drive.DriveResponse
 import com.ifyou.axonory.drive.DriveWait
-import com.ifyou.axonory.drive.GOOGLE_TOKENINFO_ENDPOINT
 import com.ifyou.axonory.presentation.Attempt
 import com.ifyou.axonory.presentation.Then
-import com.ifyou.axonory.storage.FileValue
-import com.ifyou.axonory.storage.ImportSource
-import com.ifyou.axonory.storage.Note
-import com.ifyou.axonory.storage.WorkingFiles
-import com.ifyou.axonory.storage.WorkingVault
-import com.ifyou.axonory.vault.Item
-import com.ifyou.axonory.vault.Status
-import com.ifyou.axonory.views.BoardResult
-import com.ifyou.axonory.window.Arrival
-import com.ifyou.axonory.window.Browser
-import com.ifyou.axonory.window.Door
-import com.ifyou.axonory.window.Found
-import com.ifyou.axonory.window.Pick
-import com.ifyou.axonory.window.Place
-import com.ifyou.axonory.window.Route
-import com.ifyou.axonory.window.WindowIntent
 
 /** A [WriterBench] that also exposes its [Stage1OwnerPort] and a manual queue for detached Drive I/O. */
 interface Stage1OwnerBench : WriterBench {
@@ -57,7 +35,7 @@ object Stage1OwnerContract {
 
     private val scenarios: Map<String, ContractRun.() -> Unit> = mapOf(
         "draft goes before Stage 1, vault stays untouched, editor stays responsive" to {
-            val drive = ContractFakeDrive()
+            val drive = SyntheticDrive("ax1p.")
             val coordinator = Stage1DriveCoordinator(bench.owner)
             bench.type("правка")
             var result: String? = null
@@ -86,7 +64,7 @@ object Stage1OwnerContract {
             same(2, drive.uploads, "genesis + note upload count")
         },
         "failed draft blocks Stage 1 before network" to {
-            val drive = ContractFakeDrive()
+            val drive = SyntheticDrive("ax1p.")
             val coordinator = Stage1DriveCoordinator(bench.owner)
             files.refuses = { it.endsWith(".draft") }
             bench.type("правка")
@@ -107,7 +85,7 @@ object Stage1OwnerContract {
             same(0, drive.uploads, "no upload may run when draft fails")
         },
         "busy writer rejects Stage 1 immediately" to {
-            val drive = ContractFakeDrive()
+            val drive = SyntheticDrive("ax1p.")
             val coordinator = Stage1DriveCoordinator(bench.owner)
             desk.step(Attempt.CHANGE, { Then(null) {} }) {}
             check(desk.busy) { "writer must be busy" }
@@ -127,7 +105,7 @@ object Stage1OwnerContract {
             same(0, drive.uploads, "no upload may run when busy")
         },
         "overlapping Stage 1 operation is refused while in flight" to {
-            val drive = ContractFakeDrive()
+            val drive = SyntheticDrive("ax1p.")
             val coordinator = Stage1DriveCoordinator(bench.owner)
             var first: String? = null
             var second: String? = null
@@ -158,7 +136,7 @@ object Stage1OwnerContract {
             same(2, drive.uploads, "only first call's genesis + note run")
         },
         "lost reply retries same prepared publication through writer without duplicate" to {
-            val drive = ContractFakeDrive()
+            val drive = SyntheticDrive("ax1p.")
             val coordinator = Stage1DriveCoordinator(bench.owner)
             val alice = DriveAccessTokenSource { "alice" }
             var init: String? = null
@@ -184,7 +162,7 @@ object Stage1OwnerContract {
             same(1, drive.filesFor("alice").count { it.name == "ax1p.stage1test.plain.n_lost" }, "single file on server")
         },
         "auth expiry resumes for same account and isolates other account through writer" to {
-            val drive = ContractFakeDrive()
+            val drive = SyntheticDrive("ax1p.")
             val coordinator = Stage1DriveCoordinator(bench.owner)
             var aliceToken = "alice"
             val alice = DriveAccessTokenSource { aliceToken }
@@ -233,7 +211,7 @@ object Stage1OwnerContract {
             same(1, drive.filesFor("alice").count { it.name == "ax1p.stage1test.plain.n_auth" }, "alice object persisted")
         },
         "Stage 1 through writer isolates ax1p from ax1 objects" to {
-            val drive = ContractFakeDrive()
+            val drive = SyntheticDrive("ax1p.")
             val secret = "ciphertext".encodeToByteArray()
             drive.seed("enc_1", "ax1.stage1test.plain.secret", secret, "alice")
             drive.forbiddenIds += "enc_1"
@@ -266,7 +244,7 @@ object Stage1OwnerContract {
             }
         },
         "simultaneous first creation through real leaveTestNote keeps genesis and both notes" to {
-            val drive = ContractFakeDrive()
+            val drive = SyntheticDrive("ax1p.")
             val other = ContractRun(openBench(), openBench, "$name (peer)")
             val coordA = Stage1DriveCoordinator(bench.owner)
             val coordB = Stage1DriveCoordinator(other.bench.owner)
@@ -310,7 +288,7 @@ object Stage1OwnerContract {
             same("read:android:10", readB, "macos reads android note")
         },
         "restarted coordinator recovers persisted pending publication without duplicate" to {
-            val drive = ContractFakeDrive()
+            val drive = SyntheticDrive("ax1p.")
             val store = InMemoryStage1StateStore()
             val coord1 = Stage1DriveCoordinator(bench.owner, store)
             val alice = DriveAccessTokenSource { "alice" }
@@ -347,7 +325,7 @@ object Stage1OwnerContract {
             val coordinator = Stage1DriveCoordinator(failingOwner)
             var result: String? = null
             coordinator.leaveTestNoteWithTokens(
-                ContractFakeDrive(),
+                SyntheticDrive("ax1p."),
                 "client",
                 "perm-1",
                 DriveAccessTokenSource { "alice" },
@@ -372,7 +350,7 @@ object Stage1OwnerContract {
             val coordinator = Stage1DriveCoordinator(silentOwner)
             val results = mutableListOf<String>()
             val handle = coordinator.leaveTestNoteWithTokens(
-                ContractFakeDrive(),
+                SyntheticDrive("ax1p."),
                 "client",
                 "perm-1",
                 DriveAccessTokenSource { "alice" },
@@ -390,7 +368,7 @@ object Stage1OwnerContract {
             same(listOf("failed"), results, "late callback must be ignored after timeout")
         },
         "store save failure blocks publication before network upload" to {
-            val drive = ContractFakeDrive()
+            val drive = SyntheticDrive("ax1p.")
             val refusingStore = object : Stage1StateStore {
                 override fun load(): Stage1StateLoad = Stage1StateLoad.absent()
                 override fun save(serialized: String): Boolean = false
@@ -414,7 +392,7 @@ object Stage1OwnerContract {
             check(!coordinator.busy) { "coordinator releases busy after storage_failed" }
         },
         "corrupted persisted state fails closed without treating store as empty" to {
-            val drive = ContractFakeDrive()
+            val drive = SyntheticDrive("ax1p.")
             val corruptRaw = "{corrupt"
             val corruptStore = object : Stage1StateStore {
                 var saved = corruptRaw
@@ -445,7 +423,7 @@ object Stage1OwnerContract {
             check(!coordinator.busy) { "coordinator releases busy after corrupted_state" }
         },
         "timeout during write blocks new request until late reply finishes on FakeDrive" to {
-            val drive = ContractFakeDrive()
+            val drive = SyntheticDrive("ax1p.")
             val store = InMemoryStage1StateStore()
             val coordinator = Stage1DriveCoordinator(bench.owner, store)
             val alice = DriveAccessTokenSource { "alice" }
@@ -493,198 +471,4 @@ object Stage1OwnerContract {
             same(uploadsAfterInit + 2, drive.uploads, "no duplicate uploads")
         },
     )
-
-    private const val NOTE = "a.md"
-
-    private object Notes : ImportSource {
-        private val texts = mapOf(NOTE to "альфа")
-        override fun childrenAt(folder: String) = texts.keys.map { Item(it, false) }
-        override fun load(path: String, binary: Boolean) = texts.getValue(path)
-    }
-
-    private class Files(
-        override val identity: String,
-        override val visible: Boolean,
-        val names: MutableMap<String, String> = mutableMapOf(),
-    ) : WorkingFiles {
-        var refuses: (String) -> Boolean = { false }
-        override fun mkdir(path: String) = Status.OK
-        override fun digest(text: String) = text.hashCode().toString()
-        override fun fetch(name: String) = FileValue(names[name])
-        override fun put(name: String, expected: String?, value: String?): Status {
-            if (refuses(name)) return Status.ACCESS
-            if (names[name] != expected) return Status.CONFLICT
-            if (value == null) names.remove(name) else names[name] = value
-            return Status.OK
-        }
-
-        fun copy() = WorkingVault(Files(identity, visible, names.toMutableMap()))
-    }
-
-    private class Shelf(files: Files) : Browser {
-        val vault = WorkingVault(files)
-        override val key = files.identity
-        override val label = "stage1-contract"
-        override val notes = vault
-        override val portable = true
-    }
-
-    private class ContractRun(val bench: Stage1OwnerBench, val openBench: () -> Stage1OwnerBench, val name: String) {
-        val window = bench.window
-        val desk = bench.desk
-        val files = Files("00000000-0000-4000-8000-00000000000c", visible = true)
-
-        init {
-            val shelf = Shelf(files)
-            same(Status.OK, shelf.vault.initialize(Notes).status, "new vault")
-            window.accept(
-                WindowIntent.Enter(
-                    object : Door {
-                        override fun open() = Found(
-                            Arrival(
-                                shelf,
-                                shelf.vault.store,
-                                Place(Route.Folder("")),
-                                emptyList(),
-                                emptySet(),
-                                whole = false,
-                                greeting = null,
-                            ),
-                        )
-
-                        override fun leaving() = Unit
-                        override fun entered(arrival: Arrival?, lists: BoardResult?) = Unit
-                        override fun failed() = error("$name: vault failed to open")
-                    },
-                ),
-            )
-            settle()
-            window.accept(WindowIntent.Go(Place(Route.Folder(""), Pick.Note(NOTE)), null))
-            settle()
-            same("альфа", desk.text(), "initial note text")
-        }
-
-        fun check(right: Boolean, message: () -> String) {
-            if (!right) error("$name: ${message()}")
-        }
-
-        fun same(expected: Any?, found: Any?, what: String) = check(expected == found) { "$what: expected $expected, found $found" }
-
-        fun settle() = repeat(12) {
-            bench.work()
-            bench.show()
-            bench.network()
-            bench.work()
-            bench.show()
-        }
-
-        fun file() = files.names["/$NOTE"]?.let { Note(it).body }
-        fun draft() = checkNotNull(files.copy().read(NOTE).document).takeIf { it.hasDraft }?.initial
-    }
-}
-
-private class ContractFakeDrive : DriveHttp {
-    class Stored(val id: String, val name: String, val bytes: ByteArray) {
-        fun meta() = """{"id":"$id","name":"$name","size":"${bytes.size}","trashed":false}"""
-    }
-
-    private val spaces = mutableMapOf<String, MutableList<Stored>>()
-    private var nextId = 0
-    val expiredTokens = mutableSetOf<String>()
-    val forbiddenIds = mutableSetOf<String>()
-    val createdNames = mutableListOf<String>()
-    var uploads = 0
-    var generateIdCalls = 0
-    var hideListing = false
-    var loseNextPostAndRead = false
-    private var failReadCount = 0
-    var onPostBeforeCommit: (() -> Unit)? = null
-
-    fun filesFor(account: String) = spaces.getOrPut(account) { mutableListOf() }
-
-    fun seed(id: String, name: String, bytes: ByteArray, account: String) {
-        filesFor(account) += Stored(id, name, bytes.copyOf())
-    }
-
-    private fun json(body: String, status: Int = 200) = DriveResponse(status, body.encodeToByteArray())
-
-    override fun execute(request: DriveRequest, bearer: String, maxBytes: Int): DriveResponse? {
-        if (bearer in expiredTokens) return json("""{"error":"invalid_token"}""", 401)
-        if (request.url == GOOGLE_TOKENINFO_ENDPOINT) return json("""{"aud":"client","scope":"$APP_DATA_SCOPE"}""")
-        if (request.url == DRIVE_ABOUT_ENDPOINT) {
-            val perm = if (bearer == "bob") "perm-2" else "perm-1"
-            return json("""{"user":{"permissionId":"$perm"}}""")
-        }
-        val mapped = if (bearer == "alice-fresh") "alice" else bearer
-        val files = filesFor(mapped)
-        val path = request.url.substringAfter("/drive/v3/")
-        if (request.method == "POST") {
-            return handleUpload(request, bearer, files)
-        }
-        if (request.method == "DELETE") {
-            val id = path.removePrefix("files/")
-            if (id in forbiddenIds) error("must not delete forbidden object $id")
-            files.removeAll { it.id == id }
-            return DriveResponse(204, ByteArray(0))
-        }
-        return when (path) {
-            "files/generateIds" -> {
-                generateIdCalls++
-                json("""{"ids":["f${++nextId}"]}""")
-            }
-
-            "changes/startPageToken" -> json("""{"startPageToken":"c/+=${files.size}"}""")
-
-            "files" -> {
-                val q = request.query["q"].orEmpty()
-                val exact = if ("name = '" in q) q.substringAfter("name = '").dropLast(1) else ""
-                val matched = when {
-                    hideListing -> emptyList()
-                    exact.isEmpty() -> files
-                    else -> files.filter { it.name == exact }
-                }
-                json("""{"files":[${matched.joinToString(",") { it.meta() }}]}""")
-            }
-
-            "changes" -> {
-                val entries = files.joinToString(",") { """{"removed":false,"fileId":"${it.id}","file":${it.meta()}}""" }
-                json("""{"changes":[$entries],"newStartPageToken":"c/+=${files.size}"}""")
-            }
-
-            else -> handleRead(request, path, files)
-        }
-    }
-
-    private fun handleUpload(request: DriveRequest, bearer: String, files: MutableList<Stored>): DriveResponse? {
-        val boundary = checkNotNull(request.contentType).substringAfter("multipart/related; boundary=")
-        val raw = checkNotNull(request.body)
-        val header = raw.decodeToString().substringBefore("application/octet-stream\r\n\r\n") + "application/octet-stream\r\n\r\n"
-        val id = Regex(""""id":"([^"]+)"""").find(header)?.groupValues?.get(1).orEmpty()
-        val name = Regex(""""name":"([^"]+)"""").find(header)?.groupValues?.get(1).orEmpty()
-        check(name.startsWith("ax1p.")) { "unexpected upload name: $name" }
-        createdNames += name
-        onPostBeforeCommit?.also { onPostBeforeCommit = null }?.invoke()
-        if (bearer in expiredTokens) return json("""{"error":"invalid_token"}""", 401)
-        uploads++
-        if (files.any { it.id == id }) return json("{}", 409)
-        val end = raw.size - "\r\n--$boundary--\r\n".length
-        files += Stored(id, name, raw.copyOfRange(header.length, end))
-        if (loseNextPostAndRead) {
-            loseNextPostAndRead = false
-            failReadCount = 3
-            return null
-        }
-        return json("""{"id":"$id"}""")
-    }
-
-    private fun handleRead(request: DriveRequest, path: String, files: List<Stored>): DriveResponse? {
-        val id = path.removePrefix("files/")
-        if (id in forbiddenIds) error("must not read forbidden object $id")
-        if (failReadCount > 0) {
-            failReadCount--
-            return null
-        }
-        val file = files.firstOrNull { it.id == id } ?: return json("{}", 404)
-        return if (request.query["alt"] == "media") DriveResponse(200, file.bytes) else json(file.meta())
-    }
 }
