@@ -37,6 +37,8 @@ Every seal draws a new salt, so one AES key seals one message. A retry sends the
 
 The rule of ADR 0009: only the highest generation counts. If the recovery key opens no wrap of it, the store stays closed, even if an older generation would open. If its wraps give different vault keys, nothing is written. A wrap of an unknown version or kind is ignored. A damaged wrap closes the store.
 
+A device that already holds the vault key remembers the bytes of every wrap it came from, not only their names. Other bytes under a known name close the store for it, and a wrap that leads to another vault key never replaces the key it holds. It can still replace all keys, because the notes open with its key.
+
 ## Test vectors
 
 [`scripts/sync-vectors.mjs`](../scripts/sync-vectors.mjs) is a second implementation on Node and OpenSSL. It shares no code with the apps and writes [`SyncVectors.kt`](../core/contract/src/commonMain/kotlin/com/ifyou/axonory/contract/SyncVectors.kt). `node scripts/sync-vectors.mjs --check` compares them. It is run by hand, because nothing else in this repository needs Node.

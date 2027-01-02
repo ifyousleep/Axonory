@@ -191,7 +191,7 @@ internal abstract class Stage2Operation(account: String, private val ring: SyncK
     protected fun requireCurrent(wraps: WrappedKeys, vault: UnlockedVault) = when (wraps.check(vault)) {
         WrapCheck.CURRENT -> Unit
         WrapCheck.RECOVERY_KEY_NEEDED -> stop("key_needed")
-        WrapCheck.NO_WRAPS, WrapCheck.INCOMPLETE -> stop("store_damaged")
+        WrapCheck.NO_WRAPS, WrapCheck.CHANGED, WrapCheck.INCOMPLETE -> stop("store_damaged")
     }
 
     protected fun only(incarnations: Set<String>): String = when (incarnations.size) {
@@ -219,7 +219,13 @@ internal abstract class Stage2Operation(account: String, private val ring: SyncK
         }
     }
 
+    /** An incarnation has one vault key for good. Another one may not take the place of the key that opens the notes. */
+    protected fun requireSameKey(vault: UnlockedVault) {
+        if (held()[vault.incarnation]?.key?.sameAs(vault.key) == false) stop("key_conflict")
+    }
+
     protected fun ready(cloud: Stage2Cloud, files: List<Stage2File>, selection: WrapSelection.Opened): Stage2Move {
+        requireSameKey(selection.vault)
         val kept = keys.replaceAll(listOf(selection.vault)).orStop()
         if (!deleteLeftovers(cloud, files, selection.vault.incarnation, selection.leftovers)) return Stage2Move.Done("old_key_left")
         return Stage2Move.Done(if (kept == Kept.CACHED) "key_ready:cached" else "key_ready:memory")
@@ -268,6 +274,7 @@ internal class Unlock(account: String, ring: SyncKeyRing, run: Stage2Run, privat
             // The keys of each are needed to put them together again.
             val selections = found.map { wraps(objects(cloud, it), it).select(cipher, recovery) }
             val opened = selections.filterIsInstance<WrapSelection.Opened>()
+            opened.forEach { requireSameKey(it.vault) }
             opened.forEach { keys.add(it.vault).orStop() }
             stop(if (opened.isEmpty()) "key_refused" else "several_stores")
         }
@@ -326,7 +333,6 @@ internal class ChangeRecoveryKey(account: String, ring: SyncKeyRing, run: Stage2
         }
         val selection = wraps.select(cipher, recovery)
         if (selection is WrapSelection.Opened) {
-            if (known != null && !known.key.sameAs(selection.vault.key)) stop("key_conflict")
             return if (ready(cloud, files, selection).isOldKeyLeft()) Stage2Move.Done("old_key_left") else Stage2Move.Done("key_changed")
         }
         val vault = known ?: stop("key_needed")
@@ -364,7 +370,7 @@ internal class ReplaceKeys(account: String, ring: SyncKeyRing, run: Stage2Run, p
         }
         if (pending != null) return pendingMove(pending, seen, target)
         val sources = sources(seen, target)
-        val wanted = sources.flatMap { contents(it, seen.objects.getValue(it.incarnation)) }.distinctBy { identity(it.header) }
+        val wanted = byIdentity(sources.flatMap { contents(it, seen.objects.getValue(it.incarnation)) })
         if (target == null) {
             look = null
             val incarnation = newId()
@@ -377,9 +383,12 @@ internal class ReplaceKeys(account: String, ring: SyncKeyRing, run: Stage2Run, p
         }
         // The key that opens the only store is in use, or an earlier attempt has finished after all.
         if (sources.isEmpty()) stop("key_in_use")
+        requireSameKey(target)
         keys.add(target).orStop()
-        val present = contents(target, seen.objects.getValue(target.incarnation) + copied).map { identity(it.header) }.toSet()
-        val missing = wanted.firstOrNull { identity(it.header) !in present }
+        val present = byIdentity(contents(target, seen.objects.getValue(target.incarnation) + copied))
+        // Together they show that every copy is whole, and not only that something has its ID.
+        byIdentity(wanted.values + present.values)
+        val missing = wanted.entries.firstOrNull { it.key !in present }?.value
         if (missing != null) {
             val id = newId()
             return Stage2Move.Seal(
@@ -433,6 +442,18 @@ internal class ReplaceKeys(account: String, ring: SyncKeyRing, run: Stage2Run, p
         val old = seen.objects.keys - setOfNotNull(target?.incarnation)
         return old.map { held[it] ?: stop(if (old.size == 1 && target == null) "key_needed" else "several_stores") }
     }
+
+    /** One ID stands for one content. Where it does not, nobody may pick one of the two, and nothing is deleted. */
+    private fun byIdentity(objects: List<OpenedObject>): Map<Pair<String, String>, OpenedObject> {
+        val found = mutableMapOf<Pair<String, String>, OpenedObject>()
+        for (item in objects) {
+            val known = found.getOrPut(identity(item.header)) { item }
+            if (parents(known) != parents(item) || !known.plain.contentEquals(item.plain)) stop("note_conflict")
+        }
+        return found
+    }
+
+    private fun parents(item: OpenedObject) = (item.header as? EnvelopeHeader)?.parents
 
     private fun identity(header: SyncHeader): Pair<String, String> = when (header) {
         is EnvelopeHeader -> "envelope" to header.publicationId

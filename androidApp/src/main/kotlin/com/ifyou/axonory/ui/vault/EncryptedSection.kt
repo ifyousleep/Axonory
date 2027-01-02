@@ -163,6 +163,8 @@ internal fun encryptedStatusText(status: String): String? {
 
         "key_conflict" -> R.string.sealed_key_conflict to null
 
+        "note_conflict" -> R.string.sealed_note_conflict to null
+
         "several_stores" -> R.string.sealed_several_stores to null
 
         "no_store" -> R.string.sealed_no_store to null

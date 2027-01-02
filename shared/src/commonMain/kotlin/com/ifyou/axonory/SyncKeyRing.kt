@@ -113,8 +113,7 @@ class SyncKeyRing(internal val primitives: SyncPrimitives, private val cache: Sy
         /** Nothing is written again for a key that is already here. */
         fun add(vault: UnlockedVault): Kept {
             val known = (held() as? Held.Keys)?.vaults.orEmpty()
-            val same = known[vault.incarnation]?.let { it.key.sameAs(vault.key) && it.wrapIds.containsAll(vault.wrapIds) } == true
-            if (same) return Kept.MEMORY
+            if (known[vault.incarnation]?.covers(vault) == true) return Kept.MEMORY
             return replaceAll(known.values.filter { it.incarnation != vault.incarnation } + vault)
         }
 

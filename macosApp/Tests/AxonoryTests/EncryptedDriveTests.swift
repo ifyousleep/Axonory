@@ -44,7 +44,7 @@ private func signedIn(_ remote: FakeDriveRemote = FakeDriveRemote()) async -> Dr
 @Test func everyEncryptedResultHasWords() {
     let results =
         ("key_ready:memory key_changed old_key_left rotated:2 sealed_left:macos:1 sealed_read:android:2 sealed_deleted:3 "
-        + "key_forgotten key_needed key_typo key_refused key_exists key_in_use key_conflict several_stores no_store "
+        + "key_forgotten key_needed key_typo key_refused key_exists key_in_use key_conflict note_conflict several_stores no_store "
         + "store_damaged corrupted_object pending_stale").split(separator: " ").map(String.init)
     for result in results {
         #expect(encryptedStatusText(result) != nil, "\(result)")

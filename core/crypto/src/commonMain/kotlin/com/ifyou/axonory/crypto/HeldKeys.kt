@@ -14,8 +14,8 @@ class HeldKeys(val account: String, val vaults: List<UnlockedVault>) {
     fun encode(): ByteArray {
         val parts = mutableListOf(cacheMagic, u16(CACHE_VERSION), lp(account), u16(vaults.size))
         for (vault in vaults) {
-            parts += listOf(lp(vault.incarnation), u32(vault.generation), vault.key.secret(), u16(vault.wrapIds.size))
-            vault.wrapIds.mapTo(parts) { lp(it) }
+            parts += listOf(lp(vault.incarnation), u32(vault.generation), vault.key.secret(), u16(vault.wraps.size))
+            vault.wraps.flatMapTo(parts) { (id, bytes) -> listOf(lp(id), lp(bytes)) }
         }
         return parts.joined()
     }
@@ -31,7 +31,7 @@ class HeldKeys(val account: String, val vaults: List<UnlockedVault>) {
                 val incarnation = reader.id()
                 val generation = reader.number(4)
                 val key = VaultKey.restore(reader.raw(SyncFormat.KEY_BYTES)) ?: refuse(SyncRefusal.MALFORMED)
-                UnlockedVault(incarnation, key, generation, List(reader.number(2).toInt()) { reader.id() }.toSet())
+                UnlockedVault(incarnation, key, generation, List(reader.number(2).toInt()) { reader.id() to reader.block() }.toMap())
             }
             if (reader.position == bytes.size) HeldKeys(account, vaults) else null
         } catch (_: SyncCryptoException) {

@@ -6,9 +6,18 @@ import kotlin.native.HiddenFromObjC
 @HiddenFromObjC
 class FoundObject(val objectId: String, val bytes: ByteArray)
 
-/** A vault key together with the wraps that were seen to lead to it. */
+/**
+ * A vault key together with the wraps that were seen to lead to it: their bytes by object ID. A name alone proves nothing,
+ * and a wrap never changes, so other bytes under a known name are damage or a substitution.
+ */
 @HiddenFromObjC
-class UnlockedVault(val incarnation: String, val key: VaultKey, val generation: Long, val wrapIds: Set<String>)
+class UnlockedVault(val incarnation: String, val key: VaultKey, val generation: Long, internal val wraps: Map<String, ByteArray>) {
+    val wrapIds get() = wraps.keys
+
+    /** Nothing in [other] is news: the same key from wraps that are known byte for byte. */
+    fun covers(other: UnlockedVault): Boolean = incarnation == other.incarnation && generation == other.generation &&
+        key.sameAs(other.key) && other.wraps.all { (id, bytes) -> wraps[id].contentEquals(bytes) }
+}
 
 @HiddenFromObjC
 sealed interface WrapSelection {
@@ -25,7 +34,7 @@ sealed interface WrapSelection {
 }
 
 @HiddenFromObjC
-enum class WrapCheck { CURRENT, NO_WRAPS, RECOVERY_KEY_NEEDED, INCOMPLETE }
+enum class WrapCheck { CURRENT, NO_WRAPS, CHANGED, RECOVERY_KEY_NEEDED, INCOMPLETE }
 
 /**
  * Selection of ADR 0009 over a complete inventory of one incarnation.
@@ -55,7 +64,10 @@ class WrappedKeys private constructor(
         }
         val key = keys.first()
         if (!keys.all(key::sameAs)) return WrapSelection.Ambiguous
-        return WrapSelection.Opened(UnlockedVault(incarnation, key, generation, current), generations.keys - current)
+        return WrapSelection.Opened(
+            UnlockedVault(incarnation, key, generation, bytes.filterKeys { it in current }),
+            generations.keys - current,
+        )
     }
 
     /** Whether a key that is already held may go on. Any wrap that it was not seen to come from needs the recovery key. */
@@ -63,7 +75,9 @@ class WrappedKeys private constructor(
         val generation = highest
         return when {
             generation == null -> WrapCheck.NO_WRAPS
-            held.incarnation != incarnation || generation > held.generation -> WrapCheck.RECOVERY_KEY_NEEDED
+            held.incarnation != incarnation -> WrapCheck.RECOVERY_KEY_NEEDED
+            held.wraps.any { (id, known) -> bytes[id]?.contentEquals(known) == false } -> WrapCheck.CHANGED
+            generation > held.generation -> WrapCheck.RECOVERY_KEY_NEEDED
             generation < held.generation -> WrapCheck.INCOMPLETE
             held.wrapIds.containsAll(current) -> WrapCheck.CURRENT
             else -> WrapCheck.RECOVERY_KEY_NEEDED

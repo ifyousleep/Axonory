@@ -1,10 +1,8 @@
 package com.ifyou.axonory
 
-import com.ifyou.axonory.contract.SyntheticDrive
 import com.ifyou.axonory.contract.SyntheticFault
-import com.ifyou.axonory.crypto.RecoveryKey
+import com.ifyou.axonory.crypto.HeldKeys
 import com.ifyou.axonory.crypto.SyncPrimitives
-import com.ifyou.axonory.crypto.TinkPrimitives
 import com.ifyou.axonory.drive.DriveAccessTokenSource
 import com.ifyou.axonory.drive.DriveWait
 import kotlin.test.Test
@@ -15,79 +13,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-private const val STORE = "ax1.stage2test."
-
-class Stage2DriveCoordinatorTest {
-    private val drive = SyntheticDrive("ax1.")
-    private val primitives = TinkPrimitives()
-    private val cloud get() = drive.filesFor("alice")
-    private val incarnations get() = cloud.filter { it.name.startsWith(STORE) }.map { it.name.split('.')[2] }.toSet()
-
-    /** What hardware would keep encrypted. Here it only has to come back. */
-    private class Cache : SyncKeyCache {
-        var bytes: ByteArray? = null
-        var locked = false
-        var refuses = false
-        override fun load() = when {
-            locked -> SyncKeyCacheLoad(SyncKeyCacheState.LOCKED)
-            else -> bytes?.let { SyncKeyCacheLoad(SyncKeyCacheState.PRESENT, it.copyOf()) } ?: SyncKeyCacheLoad(SyncKeyCacheState.ABSENT)
-        }
-
-        override fun save(bytes: ByteArray): Boolean {
-            if (refuses) return false
-            this.bytes = bytes.copyOf()
-            return true
-        }
-
-        override fun clear() {
-            bytes = null
-        }
-    }
-
-    private inner class Device(
-        val platform: String,
-        val cache: Cache? = null,
-        val token: String = "alice",
-        private val library: SyncPrimitives = primitives,
-    ) {
-        val owner = ManualStage1Owner()
-        val state = FailingStage1StateStore()
-        val account = if (token == "bob") "perm-2" else "perm-1"
-        val access = Stage2Access.through(drive, "client", account, DriveAccessTokenSource { token }, DriveWait { _, _ -> })
-        lateinit var ring: SyncKeyRing
-        lateinit var coordinator: Stage2DriveCoordinator
-
-        init {
-            restart()
-        }
-
-        /** The memory of the process is gone. The cache and the saved ciphertext are not. */
-        fun restart() {
-            ring = SyncKeyRing(library, cache)
-            coordinator = Stage2DriveCoordinator(owner, state, ring)
-        }
-
-        fun run(start: Stage2DriveCoordinator.((String) -> Unit) -> Unit): String {
-            val results = mutableListOf<String>()
-            coordinator.start { results += it }
-            owner.drain()
-            assertFalse(coordinator.busy)
-            return results.single()
-        }
-
-        fun create(key: String) = run { createStore(access, key, it) }
-        fun unlock(key: String) = run { unlock(access, key, it) }
-        fun change(key: String) = run { changeRecoveryKey(access, key, it) }
-        fun replace(key: String) = run { replaceKeys(access, key, it) }
-        fun leave(at: Long) = run { leaveNote(access, platform, at, it) }
-        fun read() = run { readOtherNote(access, platform, it) }
-        fun delete() = run { deleteStore(access, it) }
-    }
-
-    private fun key() = RecoveryKey.generate(primitives).reveal()
-    private fun android() = Device("android", Cache())
-    private fun mac() = Device("macos")
-
+class Stage2DriveCoordinatorTest : Stage2Bench() {
     @Test fun oneRecoveryKeyOpensTheStoreOnBothDevices() {
         val android = android()
         val mac = mac()
@@ -121,8 +47,8 @@ class Stage2DriveCoordinatorTest {
         val state = assertNotNull(android.state.stored)
         drive.fault = null
         android.leave(100)
-        val keyBytes = assertNotNull(android.cache?.bytes)
-        val vaultKey = keyBytes.copyOfRange(keyBytes.size - 2 - 38 - 32, keyBytes.size - 2 - 38)
+        val vaultKey = assertNotNull(HeldKeys.decode(assertNotNull(android.cache?.bytes))).vaults.single().key.exportForCache()
+        assertTrue(vaultKey.contentEquals(vaultKey(key, incarnations.single()).exportForCache()))
         for (file in cloud) {
             assertTrue(file.name.startsWith(STORE))
             assertEquals("AXS1", file.bytes.decodeToString(0, 4))
@@ -242,6 +168,32 @@ class Stage2DriveCoordinatorTest {
         android.state.failSave = false
         assertEquals("sealed_left:android:100", android.leave(200))
         assertEquals(2, cloud.size)
+    }
+
+    /** The answer comes after the timeout, and then the state cannot be saved either. */
+    @Test fun aLateAnswerThatCannotBeSavedIsNotForgotten() {
+        for (restarts in listOf(false, true)) {
+            cloud.clear()
+            val android = android()
+            android.create(key())
+            val results = mutableListOf<String>()
+            val handle = android.coordinator.leaveNote(android.access, "android", 100) { results += it }
+            drive.onPostBeforeCommit = {
+                handle.timeout()
+                android.state.failSave = true
+            }
+            android.owner.drain()
+            assertEquals(listOf("failed"), results)
+            assertFalse(android.coordinator.busy)
+            assertTrue(android.coordinator.hasPendingPublication("perm-1"))
+            android.state.failSave = false
+            if (restarts) android.restart()
+            val ids = drive.generateIdCalls
+            assertEquals("sealed_left:android:100", android.leave(200))
+            assertEquals(ids, drive.generateIdCalls)
+            assertEquals(2, cloud.size)
+            assertFalse(android.coordinator.hasPendingPublication("perm-1"))
+        }
     }
 
     @Test fun aDamagedStateFileStops() {
@@ -494,51 +446,6 @@ class Stage2DriveCoordinatorTest {
         assertEquals("rotated:0", android.replace(joined))
         assertEquals("key_ready:memory", mac.unlock(joined))
         assertEquals("sealed_left:macos:5", mac.leave(5))
-    }
-
-    @Test fun damageIsNeverSkipped() {
-        val android = android()
-        val key = key()
-        android.create(key)
-        android.leave(100)
-        android.leave(200)
-        val note = cloud[1]
-        for (index in listOf(0, 5, 6, 20, note.bytes.size / 2, note.bytes.size - 1)) {
-            note.bytes[index] = (note.bytes[index].toInt() xor 1).toByte()
-            val before = cloud.map { it.id }
-            val mac = mac().also { it.unlock(key) }
-            if (index != 0) assertEquals("corrupted_object", mac.read(), "byte $index") else assertEquals("key_needed", mac.read())
-            assertEquals("corrupted_object", android.replace(key()), "byte $index")
-            assertEquals(before, cloud.map { it.id })
-            note.bytes[index] = (note.bytes[index].toInt() xor 1).toByte()
-        }
-        // One sealed object under the name of another is not that object.
-        val first = cloud[1]
-        val second = cloud[2]
-        cloud[2] = SyntheticDrive.Stored(second.id, second.name, first.bytes)
-        assertEquals("corrupted_object", mac().also { it.unlock(key) }.read())
-        cloud[2] = second
-        assertEquals("sealed_read:android:200", mac().also { it.unlock(key) }.read())
-
-        val wrap = cloud.removeAt(0)
-        assertEquals("store_damaged", android.leave(1))
-        assertEquals("store_damaged", mac().unlock(key))
-        cloud += SyntheticDrive.Stored(wrap.id, wrap.name, wrap.bytes.copyOf(50))
-        assertEquals("corrupted_object", android.leave(1))
-        assertEquals("corrupted_object", mac().unlock(key))
-    }
-
-    @Test fun anOldGenerationDoesNotComeBack() {
-        val android = android()
-        val old = key()
-        android.create(old)
-        val wrap = cloud.single()
-        android.change(key())
-        cloud += wrap
-        assertEquals("key_refused", mac().unlock(old))
-        assertEquals("sealed_left:android:1", android.leave(1))
-        cloud.removeAll { it.id != wrap.id }
-        assertEquals("store_damaged", android.leave(2))
     }
 
     @Test fun theCacheAsksOnlyWhenItHasTo() {

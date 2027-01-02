@@ -167,6 +167,13 @@ internal class ObjectReader(private val bytes: ByteArray) {
         return bytes.copyOfRange(position, position + size).also { position += size }
     }
 
+    /** Bytes with their length in front. */
+    fun block(): ByteArray {
+        val size = number(4)
+        if (size > bytes.size - position) refuse(SyncRefusal.MALFORMED)
+        return raw(size.toInt())
+    }
+
     fun number(width: Int): Long = raw(width).fold(0L) { value, byte -> (value shl 8) or (byte.toLong() and 0xFF) }
 
     fun id(): String {

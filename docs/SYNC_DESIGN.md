@@ -56,7 +56,7 @@ Apply [ADR 0009](adr/0009-simplified-sync-encryption.md) and the scheme proposed
 - open a store with a typed recovery key;
 - leave a synthetic note and read the newest one of the other platform;
 - change the recovery key: the next generation is uploaded and read back before the old wrap is deleted;
-- replace all keys after a leak: a new incarnation with a new vault key and a new recovery key, every note sealed anew, the old incarnation deleted last;
+- replace all keys after a leak: a new incarnation with a new vault key and a new recovery key, every note sealed anew, and the old incarnation deleted only after every copy was read back, decrypted and found equal to its original;
 - forget the key on this device, and delete the test store.
 
 **Where keys are.** A recovery key is never saved. It is in memory from the moment it is shown or typed until the operation has used it. Signing out and revoking access forget all keys. A grant that Google ended does not, because the person did not ask for it.
@@ -75,9 +75,9 @@ Apply [ADR 0009](adr/0009-simplified-sync-encryption.md) and the scheme proposed
 - Drive may list a new store late. Another device may then say for a moment that there is none.
 - Kotlin, Java and Swift strings cannot be wiped, so a recovery key may stay in the memory of the process until it ends. Byte arrays with keys are wiped where the code owns them.
 - On Android the windows with a recovery key are kept out of screenshots. macOS has no dependable way to do it.
-- Stage 1 has an open defect that is tracked separately and not changed here: when its upload is confirmed but the last save of the state fails, a retry in the same session may publish the note again. In Stage 2 each confirmed upload is followed by another saved step, and a test covers a failed save there.
+- Stage 1 has an open defect that is tracked separately and only partly changed here: when its upload is confirmed in time but the last save of the state fails, a retry in the same session may publish the note again. An answer that comes after the timeout no longer has this problem in either stage: if it cannot be saved, the pending publication stays. In Stage 2 each confirmed upload is followed by another saved step, and tests cover a failed save in both cases.
 
-**Automated checks (synthetic, without Google).** `SyncCryptoContract` with Tink and with CryptoKit, `scripts/sync-exchange.sh` between them, `Stage2OwnerContract` through the `Writer` of both apps on `SyntheticDrive`, and `Stage2DriveCoordinatorTest`: both directions, restart, sign-out, a wrong or mistyped key, damaged and swapped objects, an interruption at every request, lost replies, two devices at once, key change and replacement, and a search of every uploaded byte for the plaintext and the keys. `AndroidSyncKeyCacheTest` covers the cache rules, and `androidApp/keys.sh <emulator>` runs Tink and Android Keystore on a system image. An emulator confirms no hardware, so the kept cache of a real phone can be seen only by hand.
+**Automated checks (synthetic, without Google).** `SyncCryptoContract` with Tink and with CryptoKit, `scripts/sync-exchange.sh` between them, `Stage2OwnerContract` through the `Writer` of both apps on `SyntheticDrive`, and `Stage2DriveCoordinatorTest` with `Stage2IntegrityTest`: both directions, restart, sign-out, a wrong or mistyped key, damaged and swapped objects, a changed wrap under a known name, copies that differ under one ID, a late answer that cannot be saved, an interruption at every request, lost replies, two devices at once, key change and replacement, and a search of every uploaded byte for the plaintext and the keys. `AndroidSyncKeyCacheTest` covers the cache rules, and `androidApp/keys.sh <emulator>` runs Tink and Android Keystore on a system image. An emulator confirms no hardware, so the kept cache of a real phone can be seen only by hand.
 
 **Manual acceptance, Pixel ↔ Mac.** Only the owner does this, with a Google test account and no real notes. Install the debug build of this branch on the phone as an update, and start the app from `./macosApp/build.sh` on the Mac. Sign in to the same test account on both.
 

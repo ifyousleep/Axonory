@@ -559,6 +559,7 @@
     <string name="sealed_key_exists">There is an encrypted store already. Enter its recovery key.</string>
     <string name="sealed_key_in_use">The store already uses this recovery key.</string>
     <string name="sealed_key_conflict">The store has conflicting keys. Nothing was changed.</string>
+    <string name="sealed_note_conflict">Two encrypted notes have the same ID and different contents. Nothing was deleted.</string>
     <string name="sealed_several_stores">There is more than one encrypted store. Enter the recovery key of each one, then replace all keys, or delete the test store.</string>
     <string name="sealed_no_store">There is no encrypted test store yet.</string>
     <string name="sealed_damaged">An encrypted object is damaged or is missing. Nothing was changed.</string>

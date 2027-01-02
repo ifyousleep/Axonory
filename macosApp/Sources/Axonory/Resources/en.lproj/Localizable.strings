@@ -519,3 +519,4 @@
 "Left an encrypted test note: %@" = "Left an encrypted test note: %@";
 "Decrypted the other device’s test note: %@" = "Decrypted the other device’s test note: %@";
 "Deleted encrypted test objects: %@. The key was removed from this Mac." = "Deleted encrypted test objects: %@. The key was removed from this Mac.";
+"Two encrypted notes have the same ID and different contents. Nothing was deleted." = "Two encrypted notes have the same ID and different contents. Nothing was deleted.";

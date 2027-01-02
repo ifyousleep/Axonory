@@ -132,6 +132,8 @@ func encryptedStatusText(_ status: String) -> String? {
     case "key_exists": localized("There is an encrypted store already. Enter its recovery key.")
     case "key_in_use": localized("The store already uses this recovery key.")
     case "key_conflict": localized("The store has conflicting keys. Nothing was changed.")
+    case "note_conflict":
+        localized("Two encrypted notes have the same ID and different contents. Nothing was deleted.")
     case "several_stores":
         localized(
             "There is more than one encrypted store. Enter the recovery key of each one, then replace all keys, or delete the test store."

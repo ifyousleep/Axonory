@@ -92,7 +92,7 @@ class EncryptedSectionTest {
         val results = (
             "key_ready:cached key_ready:memory key_changed old_key_left rotated:2 sealed_left:android:1 sealed_read:macos:2 " +
                 "sealed_deleted:3 key_forgotten key_needed key_typo key_refused key_exists key_in_use key_conflict " +
-                "several_stores no_store store_damaged corrupted_object device_locked pending_stale"
+                "note_conflict several_stores no_store store_damaged corrupted_object device_locked pending_stale"
             ).split(' ')
         val texts = mutableMapOf<String, String?>()
         show { for (result in results + "something else") texts[result] = encryptedStatusText(result) }

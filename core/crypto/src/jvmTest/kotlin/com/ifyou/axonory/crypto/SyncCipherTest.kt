@@ -208,6 +208,13 @@ class SyncCipherTest {
         assertEquals(WrapCheck.NO_WRAPS, keys().check(held))
         assertEquals(WrapCheck.RECOVERY_KEY_NEEDED, keys(first, wrap("w2", 2)).check(held))
         assertEquals(WrapCheck.RECOVERY_KEY_NEEDED, keys(first, wrap("w1b", 1)).check(held))
+        // The same name with other bytes, whatever they claim, is not the wrap that was confirmed.
+        for (other in listOf(wrap("w1", 1), wrap("w1", 2), FoundObject("w1", first.bytes.copyOf().also { it[it.size - 1]++ }))) {
+            assertEquals(WrapCheck.CHANGED, keys(other).check(held))
+            assertEquals(WrapCheck.CHANGED, keys(other, wrap("w9", 9)).check(held))
+        }
+        assertTrue(held.covers(held))
+        assertFalse(held.covers((keys(wrap("w1", 1)).select(cipher, recovery) as WrapSelection.Opened).vault))
         val newer = (keys(wrap("w2", 2)).select(cipher, recovery) as WrapSelection.Opened).vault
         assertEquals(WrapCheck.INCOMPLETE, keys(first).check(newer))
         assertNull(VaultKey.restore(ByteArray(16)))
@@ -215,8 +222,8 @@ class SyncCipherTest {
 
     @Test fun heldKeysComeBackWholeOrNotAtAll() {
         val vaults = listOf(
-            UnlockedVault("one", key, 1, setOf("a", "b")),
-            UnlockedVault("two", VaultKey.generate(primitives), SyncFormat.MAX_GENERATION, setOf("c")),
+            UnlockedVault("one", key, 1, mapOf("a" to byteArrayOf(1, 2), "b" to ByteArray(0))),
+            UnlockedVault("two", VaultKey.generate(primitives), SyncFormat.MAX_GENERATION, mapOf("c" to ByteArray(600) { 7 })),
         )
         val bytes = HeldKeys("account", vaults).encode()
         val back = assertNotNull(HeldKeys.decode(bytes))
@@ -227,6 +234,7 @@ class SyncCipherTest {
                 listOf(expected.incarnation, expected.generation, expected.wrapIds),
                 listOf(found.incarnation, found.generation, found.wrapIds),
             )
+            assertTrue(expected.covers(found))
         }
         for (size in bytes.indices) assertNull(HeldKeys.decode(bytes.copyOf(size)))
         assertNull(HeldKeys.decode(bytes + 0))

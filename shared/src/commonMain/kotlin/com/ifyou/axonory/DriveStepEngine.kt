@@ -205,9 +205,8 @@ internal class DriveStepEngine<S : DriveExchangeSnapshot<S>>(
         settled: AtomicBoolean,
     ): CommitOutcome {
         if (settled.load()) {
-            if (completed.commitOnTimeout) {
-                val serialized = registry.serializeWith(completed.snapshot)
-                if (serialized != registry.exportSerialized()) safeStoreSave(serialized)
+            // Memory never runs ahead of the disk: without a save the pending publication stays, and a retry confirms it.
+            if (completed.commitOnTimeout && isSaved(completed.snapshot)) {
                 registry.commit(completed.snapshot, token)
             } else {
                 registry.abort(completed.snapshot.binding, token)
@@ -228,8 +227,7 @@ internal class DriveStepEngine<S : DriveExchangeSnapshot<S>>(
             registry.saveSnapshot(completed.snapshot)
             return CommitOutcome(advance = true)
         }
-        val serialized = registry.serializeWith(completed.snapshot)
-        val saved = if (serialized != registry.exportSerialized()) safeStoreSave(serialized) else true
+        val saved = isSaved(completed.snapshot)
         registry.commit(completed.snapshot, token)
         phase.store(OpPhase.FINISHED)
         release(token)
@@ -241,6 +239,12 @@ internal class DriveStepEngine<S : DriveExchangeSnapshot<S>>(
             format.format(completed.result)
         }
         return CommitOutcome(advance = false, message = message)
+    }
+
+    /** Writes only what differs from the last saved state. */
+    private fun isSaved(snapshot: S): Boolean {
+        val serialized = registry.serializeWith(snapshot)
+        return serialized == registry.exportSerialized() || safeStoreSave(serialized)
     }
 
     private fun loadRegistryForEnter(): String? {
