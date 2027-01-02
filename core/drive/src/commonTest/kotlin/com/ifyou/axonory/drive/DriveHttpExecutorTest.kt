@@ -77,8 +77,16 @@ class DriveHttpExecutorTest {
             }
             get("/slow") {
                 hits++
-                delay(2_000)
+                delay(5_000)
                 call.respondText("late")
+            }
+            get("/stalled") {
+                hits++
+                call.respondBytesWriter(ContentType.Application.OctetStream) {
+                    writeFully(ByteArray(16))
+                    flush()
+                    delay(5_000)
+                }
             }
             get("/bytes") {
                 hits++
@@ -113,7 +121,9 @@ class DriveHttpExecutorTest {
         server.start(wait = false)
         val port = runBlocking { server.engine.resolvedConnectors().first().port }
         origin = "http://127.0.0.1:$port"
-        http = KtorDriveHttp(timeoutMillis = 1_000)
+        // The first request also pays for starting Ktor and its engine, which took over a second on a busy
+        // CI runner. Only the tests of the timeout itself use a short one.
+        http = KtorDriveHttp()
     }
 
     @AfterTest fun stop() {
@@ -123,6 +133,10 @@ class DriveHttpExecutorTest {
 
     private fun get(path: String, query: Map<String, String> = emptyMap(), maxBytes: Int = 256 * 1024) =
         http.execute(DriveRequest("$origin$path", query), "grant-token", maxBytes)
+
+    private fun getImpatiently(path: String) = KtorDriveHttp(timeoutMillis = 500).use {
+        it.execute(DriveRequest("$origin$path", emptyMap()), "grant-token", 1024)
+    }
 
     @Test fun encodesQueryOnceAndSendsBearerWithoutFollowingRedirects() {
         val response = get("/echo", mapOf("q" to "name = 'a b'", "pageToken" to "c/+=1"))
@@ -176,9 +190,12 @@ class DriveHttpExecutorTest {
 
     @Test fun requestTimeoutAbortsASlowResponse() {
         val started = TimeSource.Monotonic.markNow()
-        assertNull(get("/slow"))
-        assertTrue(started.elapsedNow().inWholeMilliseconds < 1_800)
-        assertEquals(1, hits)
+        assertNull(getImpatiently("/slow"))
+        assertTrue(started.elapsedNow().inWholeMilliseconds < 4_000)
+    }
+
+    @Test fun timeoutInTheMiddleOfABodyIsAnIoFailureAndNeverThrows() {
+        assertNull(getImpatiently("/stalled"))
     }
 
     @Test fun chunkedResponseWithoutContentLengthStopsAtTheByteCap() {

@@ -91,7 +91,7 @@ class DriveRevokeHttpTest {
         return try {
             applyRevoke(
                 DriveOAuthClient(
-                    http = KtorOAuthHttp(timeoutMillis = 2_000),
+                    http = KtorOAuthHttp(),
                     revokeEndpoint = "http://127.0.0.1:$port/revoke",
                 ).use { it.revoke("refresh-secret") },
             )

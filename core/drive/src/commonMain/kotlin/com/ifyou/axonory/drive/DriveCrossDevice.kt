@@ -36,7 +36,12 @@ fun decodeStage1TestNote(bytes: ByteArray): Stage1TestNote? {
  * Cross-device Stage 1 helpers. Only synthetic `ax1p.` objects are written, listed or deleted.
  * Leave does not delete. Read picks the newest object from the other platform and checks the checksum.
  */
-class DriveCrossDeviceNotes(binding: SyncBinding, http: DriveHttp, authorization: DriveAuthorization, waitMillis: (Long) -> Unit = {}) {
+class DriveCrossDeviceNotes(
+    binding: SyncBinding,
+    http: DriveHttp,
+    authorization: DriveAuthorization,
+    waitMillis: (Long) -> Unit = ::blockingWait,
+) {
     private val session = DriveSession(binding, http, authorization, waitMillis)
     private val prefix = "ax1p.${binding.vault}.${binding.incarnation}."
 
@@ -55,8 +60,10 @@ class DriveCrossDeviceNotes(binding: SyncBinding, http: DriveHttp, authorization
         session.verifyGrant()
         val newest = listed()
             .mapNotNull { entry ->
-                val bytes = session.send(DriveRequest("$DRIVE_API/files/${entry.id}", mapOf("alt" to "media")), MAX_OBJECT)
-                decodeStage1TestNote(bytes)?.takeIf { it.platform != localPlatform }?.let { it to entry }
+                val bytes = unlessGone {
+                    session.send(DriveRequest("$DRIVE_API/files/${entry.id}", mapOf("alt" to "media")), MAX_OBJECT)
+                }
+                bytes?.let(::decodeStage1TestNote)?.takeIf { it.platform != localPlatform }?.let { it to entry }
             }
             .maxByOrNull { it.first.timestamp }
             ?: return DriveRoundTripResult(DriveRoundTripStatus.FAILED, "none")
@@ -69,11 +76,23 @@ class DriveCrossDeviceNotes(binding: SyncBinding, http: DriveHttp, authorization
         session.verifyGrant()
         val entries = listed()
         for (entry in entries) {
-            session.send(DriveRequest("$DRIVE_API/files/${entry.id}", emptyMap(), method = "DELETE"))
+            unlessGone { session.send(DriveRequest("$DRIVE_API/files/${entry.id}", emptyMap(), method = "DELETE")) }
         }
         DriveRoundTripResult(DriveRoundTripStatus.OK, entries.size.toString())
     } catch (error: TransportException) {
         failure(error)
+    }
+
+    /**
+     * Null when the object left the list in the meantime: the other device deleted it, or the reply to
+     * our own delete was lost. A changed account also fails with RESET, so the grant is checked again.
+     */
+    private fun unlessGone(request: () -> ByteArray): ByteArray? = try {
+        request()
+    } catch (error: TransportException) {
+        if (error.failure != SyncFailure.RESET) throw error
+        session.verifyGrant()
+        null
     }
 
     private fun allocateId(): String {

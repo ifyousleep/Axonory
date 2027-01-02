@@ -35,7 +35,7 @@ class DriveHttpLoggingTest {
         try {
             System.setOut(PrintStream(stdout, true))
             System.setErr(PrintStream(stderr, true))
-            KtorDriveHttp(timeoutMillis = 2_000).use { http ->
+            KtorDriveHttp().use { http ->
                 val response = http.execute(
                     DriveRequest("http://127.0.0.1:$port/upload", emptyMap(), body, "application/octet-stream"),
                     token,

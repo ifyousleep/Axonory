@@ -100,29 +100,32 @@ private struct DriveSettingsSection: View {
 
     private func statusText(_ status: String) -> String {
         switch status {
-        case "ok": "The test note was uploaded and read back."
-        case "revoked": "Access revoked."
+        case "ok": localized("The test note was uploaded and read back.")
+        case "revoked": localized("Access revoked.")
         case "revoke_unconfirmed":
-            "Revocation was not confirmed. The local session was cleared, but the Google grant may still be active. "
-                + "Retry when the network is available."
-        case "authorization", "signed_out": "Sign in again to continue."
-        case "unavailable": "Drive sign-in is unavailable because no macOS Client ID is configured."
-        case "memory": "The refresh token is only in memory. Sign in again after relaunch."
-        case "keychain_delete_failed": "Could not remove saved sign-in from Keychain."
-        case "keychain_read_failed": "Could not read saved sign-in from Keychain."
+            localized(
+                "Revocation was not confirmed. The local session was cleared, but the Google grant may still be active. Retry when the network is available."
+            )
+        case "authorization", "signed_out": localized("Sign in again to continue.")
+        case "offline": localized("Could not reach Google. You are still signed in. Try again when the network is available.")
+        case "unavailable": localized("Drive sign-in is unavailable because no macOS Client ID is configured.")
+        case "memory": localized("The refresh token is only in memory. Sign in again after relaunch.")
+        case "keychain_delete_failed": localized("Could not remove saved sign-in from Keychain.")
+        case "keychain_read_failed": localized("Could not read saved sign-in from Keychain.")
         case "keychain_save_unknown":
-            "Could not confirm whether the refresh token was saved to Keychain. "
-                + "The session is only in memory until that is confirmed."
-        case "none": "No synthetic test note from the other device was found."
+            localized(
+                "Could not confirm whether the refresh token was saved to Keychain. The session is only in memory until that is confirmed."
+            )
+        case "none": localized("No synthetic test note from the other device was found.")
         default:
             if status.hasPrefix("left:") {
-                "Left a synthetic test note: \(status.dropFirst(5))"
+                localized("Left a synthetic test note: %@", String(status.dropFirst(5)))
             } else if status.hasPrefix("read:") {
-                "Read the other device’s test note: \(status.dropFirst(5))"
+                localized("Read the other device’s test note: %@", String(status.dropFirst(5)))
             } else if status.hasPrefix("deleted:") {
-                "Deleted \(status.dropFirst(8)) synthetic test notes."
+                localized("Deleted synthetic test notes: %@", String(status.dropFirst(8)))
             } else {
-                "The Drive test did not finish. Try again."
+                localized("The Drive test did not finish. Try again.")
             }
         }
     }

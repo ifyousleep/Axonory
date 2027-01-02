@@ -16,17 +16,3 @@ import Testing
     #expect(DriveSessionPolicy.shouldSignOut(afterRefresh: .invalidGrant))
     #expect(!DriveSessionPolicy.staysSignedIn(afterRefresh: .invalidGrant))
 }
-
-@Test func signOutIsLocalOnlyAndRevokeIsExplicit() {
-    #expect(DriveLeave.signOut.clearsLocal)
-    #expect(!DriveLeave.signOut.revokesRemote)
-    #expect(DriveLeave.revoke.clearsLocal)
-    #expect(DriveLeave.revoke.revokesRemote)
-}
-
-enum DriveLeave {
-    case signOut, revoke
-
-    var clearsLocal: Bool { true }
-    var revokesRemote: Bool { self == .revoke }
-}

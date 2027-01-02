@@ -1,12 +1,16 @@
 package com.ifyou.axonory.files
 
+import android.accounts.Account
 import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Stable
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.ClearTokenRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.auth.api.identity.RevokeAccessRequest
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Scope
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
@@ -15,8 +19,12 @@ import com.ifyou.axonory.drive.APP_DATA_SCOPE
 import com.ifyou.axonory.drive.DriveAccessTokenSource
 import com.ifyou.axonory.drive.DriveHttpSession
 import com.ifyou.axonory.drive.configuredClientId
+import com.ifyou.axonory.sync.SyncFailure
+import com.ifyou.axonory.sync.TransportException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -62,34 +70,20 @@ internal class DriveAuth(
     private val http = DriveHttpSession()
     private var accessToken: String? = null
     private var account: String? = null
+    private var owner: Account? = null
     private val tokens = DriveAccessTokenSource { refresh -> token(refresh) }
 
     suspend fun signIn(): DriveSignInStep = withContext(worker) {
         mutex.withLock {
             if (clientId == null) return@withLock DriveSignInStep.Failed("unavailable")
             mutable.value = mutable.value.copy(busy = true, status = "")
-            try {
-                when (val step = authorize(interactive = true)) {
-                    is DriveSignInStep.Consent -> step
-
-                    is DriveSignInStep.Failed -> {
-                        mutable.value = DriveAuthState(available = true, status = step.reason)
-                        step
-                    }
-
-                    DriveSignInStep.Done -> {
-                        mutable.value = DriveAuthState(available = true, signedIn = true)
-                        DriveSignInStep.Done
-                    }
-                }
-            } catch (_: Exception) {
-                mutable.value = DriveAuthState(available = true, status = "failed")
-                DriveSignInStep.Failed("failed")
-            } finally {
-                if (mutable.value.busy && mutable.value.status != "") {
-                    mutable.value = mutable.value.copy(busy = false)
-                } else if (mutable.value.busy) {
-                    mutable.value = mutable.value.copy(busy = false)
+            finishing {
+                val result = Identity.getAuthorizationClient(app).authorize(appDataRequest()).await()
+                val pending = result.pendingIntent
+                when {
+                    !result.hasResolution() -> accept(result)
+                    pending != null -> DriveSignInStep.Consent(pending.intentSender)
+                    else -> refused("failed")
                 }
             }
         }
@@ -97,33 +91,36 @@ internal class DriveAuth(
 
     suspend fun finishConsent(data: Intent?): DriveSignInStep = withContext(worker) {
         mutex.withLock {
-            mutable.value = mutable.value.copy(busy = true)
-            try {
-                val result = Identity.getAuthorizationClient(app).getAuthorizationResultFromIntent(data)
-                accept(result.accessToken)
-            } catch (_: Exception) {
-                mutable.value = DriveAuthState(available = clientId != null, status = "failed")
-                DriveSignInStep.Failed("failed")
-            } finally {
-                mutable.value = mutable.value.copy(busy = false)
+            mutable.value = mutable.value.copy(busy = true, status = "")
+            finishing {
+                // No data means that the person closed the consent screen.
+                if (data == null) return@finishing refused("")
+                try {
+                    accept(Identity.getAuthorizationClient(app).getAuthorizationResultFromIntent(data))
+                } catch (error: ApiException) {
+                    refused(if (error.statusCode == CommonStatusCodes.CANCELED) "" else "failed")
+                }
             }
         }
     }
 
     suspend fun signOut(): Unit = withContext(worker) {
         mutex.withLock {
-            mutable.value = mutable.value.copy(busy = true)
             clearLocal()
             mutable.value = DriveAuthState(available = clientId != null)
         }
     }
 
-    suspend fun revokeAccess(): Unit = withContext(worker) {
+    /** Runs to the end even when the screen closes: a revocation cannot be taken back, and its result must be kept. */
+    suspend fun revokeAccess(): Unit = withContext(worker + NonCancellable) {
         mutex.withLock {
             mutable.value = mutable.value.copy(busy = true)
             val token = accessToken
-            val outcome = runDriveRevoke(revoker ?: DriveGrantRevoker { playRevoke(token) })
+            val account = owner
+            val outcome = runDriveRevoke(revoker ?: DriveGrantRevoker { playRevoke(token, account) })
             clearLocal()
+            // A retry must name the same account again.
+            if (outcome.canRetry) owner = account
             mutable.value = DriveAuthState(
                 available = clientId != null,
                 signedIn = outcome.signedIn,
@@ -133,12 +130,17 @@ internal class DriveAuth(
         }
     }
 
-    private suspend fun playRevoke(token: String?): Boolean {
-        Identity.getAuthorizationClient(app).revokeAccess(RevokeAccessRequest.builder().build()).await()
+    private suspend fun playRevoke(token: String?, account: Account?): Boolean {
+        val client = Identity.getAuthorizationClient(app)
+        val request = RevokeAccessRequest.builder().setScopes(listOf(Scope(APP_DATA_SCOPE)))
+        if (account != null) request.setAccount(account)
+        client.revokeAccess(request.build()).await()
         if (!token.isNullOrBlank()) {
-            Identity.getAuthorizationClient(app)
-                .clearToken(ClearTokenRequest.builder().setToken(token).build())
-                .await()
+            try {
+                client.clearToken(ClearTokenRequest.builder().setToken(token).build()).await()
+            } catch (_: Exception) {
+                // The grant is already revoked. A stale cached token does not make that unconfirmed.
+            }
         }
         return true
     }
@@ -146,6 +148,7 @@ internal class DriveAuth(
     private fun clearLocal() {
         accessToken = null
         account = null
+        owner = null
     }
 
     suspend fun roundTrip(): String = runSignedIn {
@@ -168,62 +171,52 @@ internal class DriveAuth(
     private suspend fun runSignedIn(block: () -> String): String = withContext(worker) {
         mutex.withLock {
             mutable.value = mutable.value.copy(busy = true, status = "")
-            try {
-                if (account.isNullOrBlank()) {
-                    mutable.value = mutable.value.copy(status = "signed_out")
-                    return@withLock "signed_out"
-                }
-                val status = block()
-                mutable.value = mutable.value.copy(signedIn = account != null, status = status)
-                status
+            val status = try {
+                if (account.isNullOrBlank()) "signed_out" else block()
             } catch (_: Exception) {
-                mutable.value = mutable.value.copy(status = "failed")
                 "failed"
-            } finally {
-                mutable.value = mutable.value.copy(busy = false)
             }
+            mutable.value = mutable.value.finished(status)
+            if (!mutable.value.signedIn) clearLocal()
+            status
         }
     }
 
-    private suspend fun authorize(interactive: Boolean): DriveSignInStep {
-        val request = AuthorizationRequest.builder()
-            .setRequestedScopes(listOf(Scope(APP_DATA_SCOPE)))
-            .build()
-        val result = Identity.getAuthorizationClient(app).authorize(request).await()
-        val pending = result.pendingIntent
-        return when {
-            result.hasResolution() && pending != null && interactive -> DriveSignInStep.Consent(pending.intentSender)
-            result.hasResolution() -> DriveSignInStep.Failed("authorization")
-            else -> accept(result.accessToken)
-        }
+    /** Reports a failed sign-in and always ends the busy state. Cancellation is not a failure. */
+    private inline fun finishing(step: () -> DriveSignInStep): DriveSignInStep = try {
+        step()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        refused("failed")
+    } finally {
+        mutable.value = mutable.value.copy(busy = false)
     }
 
-    private fun accept(token: String?): DriveSignInStep {
-        if (token.isNullOrBlank() || clientId == null) {
-            mutable.value = DriveAuthState(available = clientId != null, status = "failed")
-            return DriveSignInStep.Failed("failed")
-        }
+    private fun refused(status: String): DriveSignInStep {
+        mutable.value = mutable.value.copy(signedIn = false, status = status)
+        return DriveSignInStep.Failed(status)
+    }
+
+    private fun accept(result: AuthorizationResult): DriveSignInStep {
+        val token = result.accessToken
+        val verified = if (token.isNullOrBlank() || clientId == null) "" else http.account(clientId, token)
+        if (verified.isBlank()) return refused("failed")
         accessToken = token
-        account = http.account(clientId, token)
-        return if (account.isNullOrBlank()) {
-            accessToken = null
-            mutable.value = DriveAuthState(available = true, status = "failed")
-            DriveSignInStep.Failed("failed")
-        } else {
-            mutable.value = DriveAuthState(available = true, signedIn = true)
-            DriveSignInStep.Done
-        }
+        account = verified
+        owner = result.owner()
+        mutable.value = DriveAuthState(available = true, signedIn = true, busy = true)
+        return DriveSignInStep.Done
     }
 
+    /** Null means that Google wants the person to sign in again. Any other failure is thrown as transient. */
     private fun token(refresh: Boolean): String? {
         if (clientId == null) return null
+        val client = Identity.getAuthorizationClient(app)
         if (refresh) {
             accessToken?.let { current ->
                 try {
-                    Tasks.await(
-                        Identity.getAuthorizationClient(app)
-                            .clearToken(ClearTokenRequest.builder().setToken(current).build()),
-                    )
+                    Tasks.await(client.clearToken(ClearTokenRequest.builder().setToken(current).build()))
                 } catch (_: Exception) {
                     // The next authorize() call still asks Play Services for a fresh token.
                 }
@@ -231,20 +224,30 @@ internal class DriveAuth(
             accessToken = null
         }
         accessToken?.let { return it }
-        return try {
-            val request = AuthorizationRequest.builder()
-                .setRequestedScopes(listOf(Scope(APP_DATA_SCOPE)))
-                .build()
-            val result = Tasks.await(Identity.getAuthorizationClient(app).authorize(request))
-            if (result.hasResolution()) return null
-            result.accessToken?.also { accessToken = it }
+        val result = try {
+            Tasks.await(client.authorize(appDataRequest()))
         } catch (_: Exception) {
-            null
+            throw TransportException(SyncFailure.TRANSIENT)
         }
+        if (result.hasResolution()) return null
+        return result.accessToken?.also { accessToken = it }
     }
 }
+
+/** A lost grant ends the local session, because only a signed-out screen offers to sign in again. */
+internal fun DriveAuthState.finished(status: String): DriveAuthState =
+    copy(signedIn = signedIn && status != "authorization" && status != "signed_out", busy = false, status = status)
+
+private fun appDataRequest(): AuthorizationRequest = AuthorizationRequest.builder()
+    .setRequestedScopes(listOf(Scope(APP_DATA_SCOPE)))
+    .build()
+
+/** The account to revoke later. Play Services offers it only through the deprecated type, and may leave it out. */
+@Suppress("DEPRECATION")
+private fun AuthorizationResult.owner(): Account? = toGoogleSignInAccount()?.account
 
 private suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { continuation ->
     addOnSuccessListener { value -> continuation.resume(value) }
     addOnFailureListener { error -> continuation.resumeWithException(error) }
+    addOnCanceledListener { continuation.resumeWithException(IllegalStateException("Play Services cancelled the task")) }
 }

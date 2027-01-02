@@ -4,6 +4,8 @@ import com.ifyou.axonory.sync.SyncBinding
 import com.ifyou.axonory.sync.SyncCancellation
 import com.ifyou.axonory.sync.SyncFailure
 import com.ifyou.axonory.sync.TransportException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -15,7 +17,10 @@ const val APP_DATA_SCOPE = "https://www.googleapis.com/auth/drive.appdata"
 class DriveGrant(val project: String, val account: String, val scope: String, val token: String)
 
 fun interface DriveAuthorization {
-    /** Return a verified grant for this app or null on revocation. Never log the token. */
+    /**
+     * Return a verified grant for this app or null on revocation. Throw [TransportException] when the
+     * grant could not be checked, for example offline. Never log the token.
+     */
     fun grant(refresh: Boolean): DriveGrant?
 }
 
@@ -117,7 +122,7 @@ internal class DriveSession(
                 create && status == 409 -> fail(SyncFailure.UNKNOWN_PUBLICATION)
 
                 else -> {
-                    val failure = classify(response)
+                    val failure = classifyDriveFailure(response)
                     if (failure != SyncFailure.TRANSIENT) fail(failure)
                     if (create && status != 429 && status != 403) fail(SyncFailure.UNKNOWN_PUBLICATION)
                     val delay = maxOf(response?.retryAfterMillis ?: 0L, (500L shl attempt) + Random.nextLong(500))
@@ -130,28 +135,31 @@ internal class DriveSession(
             }
         }
     }
+}
 
-    private fun classify(response: DriveResponse?): SyncFailure = when (response?.status) {
-        507 -> SyncFailure.QUOTA
-        null, 408, 429, in 500..599 -> SyncFailure.TRANSIENT
-        401 -> SyncFailure.AUTHORIZATION
-        403 -> forbidden(response.body)
-        400, 404, 410 -> SyncFailure.RESET
-        else -> SyncFailure.INVALID_DATA
+internal fun classifyDriveFailure(response: DriveResponse?): SyncFailure = when (response?.status) {
+    507 -> SyncFailure.QUOTA
+    null, 408, 429, in 500..599 -> SyncFailure.TRANSIENT
+    401 -> SyncFailure.AUTHORIZATION
+    403 -> forbidden(response.body)
+    400, 404, 410 -> SyncFailure.RESET
+    else -> SyncFailure.INVALID_DATA
+}
+
+private fun forbidden(bytes: ByteArray): SyncFailure {
+    val error = try {
+        bytes.json()["error"] as? JsonObject
+    } catch (_: TransportException) {
+        null
     }
-
-    private fun forbidden(bytes: ByteArray): SyncFailure {
-        val error = try {
-            bytes.json()["error"] as? JsonObject
-        } catch (_: TransportException) {
-            null
-        }
-        val errors = error?.get("errors") as? JsonArray
-        val reasons = errors.orEmpty().map { ((it as? JsonObject)?.get("reason") as? JsonPrimitive)?.content }
-        return when {
-            "storageQuotaExceeded" in reasons || "dailyLimitExceeded" in reasons -> SyncFailure.QUOTA
-            "rateLimitExceeded" in reasons || "userRateLimitExceeded" in reasons -> SyncFailure.TRANSIENT
-            else -> SyncFailure.ACCESS
-        }
+    val errors = error?.get("errors") as? JsonArray
+    val reasons = errors.orEmpty().map { ((it as? JsonObject)?.get("reason") as? JsonPrimitive)?.content }
+    return when {
+        "storageQuotaExceeded" in reasons || "dailyLimitExceeded" in reasons -> SyncFailure.QUOTA
+        "rateLimitExceeded" in reasons || "userRateLimitExceeded" in reasons -> SyncFailure.TRANSIENT
+        else -> SyncFailure.ACCESS
     }
 }
+
+/** Waits out a retry delay on the calling IO worker. */
+internal fun blockingWait(millis: Long): Unit = runBlocking { delay(millis) }

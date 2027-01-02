@@ -32,6 +32,32 @@ enum DriveSessionPolicy {
     }
 }
 
+/// Blocking Google calls of the Kotlin bridge. Call them off the main actor. Tests replace them.
+protocol DriveRemote: Sendable {
+    func exchange(clientId: String, code: String, verifier: String, redirect: String) -> String
+    func refresh(clientId: String, refreshToken: String) -> String
+    func account(clientId: String, accessToken: String) -> String
+    func revoke(token: String) -> String
+}
+
+struct LiveDriveRemote: DriveRemote {
+    func exchange(clientId: String, code: String, verifier: String, redirect: String) -> String {
+        DriveStage1.shared.exchangeToken(clientId: clientId, code: code, verifier: verifier, redirectUri: redirect)
+    }
+
+    func refresh(clientId: String, refreshToken: String) -> String {
+        DriveStage1.shared.refreshAccess(clientId: clientId, refreshToken: refreshToken)
+    }
+
+    func account(clientId: String, accessToken: String) -> String {
+        DriveStage1.shared.verifiedAccount(clientId: clientId, accessToken: accessToken)
+    }
+
+    func revoke(token: String) -> String {
+        DriveStage1.shared.revokeAccess(token: token)
+    }
+}
+
 @MainActor
 @Observable
 final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding {
@@ -50,17 +76,20 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
     private var refreshToken: String?
     private var account: String?
     private let sessions: any DriveWebAuthSessionFactory
+    private let remote: any DriveRemote
     private var session: (any DriveWebAuthSession)?
     private var restored = false
 
     init(
         store: any DriveRefreshStore = DriveKeychainStore(),
         marker: any DriveSignedOutMarker = DriveDefaultsMarker(),
-        sessions: any DriveWebAuthSessionFactory = LiveDriveWebAuthSessionFactory()
+        sessions: any DriveWebAuthSessionFactory = LiveDriveWebAuthSessionFactory(),
+        remote: any DriveRemote = LiveDriveRemote()
     ) {
         self.store = store
         self.marker = marker
         self.sessions = sessions
+        self.remote = remote
         clientId = MacOAuthConfig.clientId()
         super.init()
     }
@@ -92,7 +121,8 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
     }
 
     func signIn() {
-        guard let clientId, available, !busy else {
+        guard !busy else { return }
+        guard let clientId, available else {
             status = "unavailable"
             return
         }
@@ -138,9 +168,7 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
         let token = pendingRevokeToken ?? refreshToken ?? accessToken
         let outcome: String
         if let token {
-            outcome = await Task.detached {
-                DriveStage1.shared.revokeAccess(token: token)
-            }.value
+            outcome = await Task.detached { [remote] in remote.revoke(token: token) }.value
         } else {
             outcome = "revoke_unconfirmed"
         }
@@ -206,39 +234,14 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
     }
 
     func roundTrip() async {
-        busy = true
-        status = ""
-        defer { busy = false }
-        guard let clientId, await currentAccessToken() != nil, let account else {
-            if status.isEmpty { status = refreshToken == nil ? "signed_out" : "failed" }
-            return
-        }
         let note = "axonory-stage1-\(Int(Date().timeIntervalSince1970))"
-        var token = accessToken ?? ""
-        var result = await runRoundTrip(clientId: clientId, account: account, token: token, note: note)
-        if result == "authorization" {
-            accessToken = nil
-            accessExpiresAt = nil
-            switch await refreshAccessToken() {
-            case .token:
-                token = accessToken ?? ""
-                result = await runRoundTrip(clientId: clientId, account: account, token: token, note: note)
-            case .invalidGrant:
-                status = "authorization"
-                return
-            case .network:
-                status = "failed"
-                return
-            }
-        }
-        status = result
-        if result == "authorization" {
-            status = "failed"
+        await run { clientId, account, token in
+            DriveStage1.shared.roundTrip(clientId: clientId, account: account, accessToken: token, note: note)
         }
     }
 
     func leaveTestNote() async {
-        await runCrossDevice { clientId, account, token in
+        await run { clientId, account, token in
             DriveStage1.shared.leaveTestNote(
                 clientId: clientId,
                 account: account,
@@ -250,40 +253,28 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
     }
 
     func readOtherTestNote() async {
-        await runCrossDevice { clientId, account, token in
+        await run { clientId, account, token in
             DriveStage1.shared.readOtherTestNote(clientId: clientId, account: account, accessToken: token, platform: "macos")
         }
     }
 
     func deleteTestNotes() async {
-        await runCrossDevice { clientId, account, token in
+        await run { clientId, account, token in
             DriveStage1.shared.deleteTestNotes(clientId: clientId, account: account, accessToken: token)
         }
     }
 
-    private func runCrossDevice(_ work: @escaping @Sendable (String, String, String) -> String) async {
+    /// Runs one Drive operation off the main actor. A rejected access token is refreshed once.
+    private func run(_ work: @escaping @Sendable (String, String, String) -> String) async {
         busy = true
         status = ""
         defer { busy = false }
-        guard let clientId, await currentAccessToken() != nil, let account, let token = accessToken else {
-            if status.isEmpty { status = refreshToken == nil ? "signed_out" : "failed" }
-            return
-        }
-        var result = await Task.detached { work(clientId, account, token) }.value
+        guard let clientId, let first = await currentSession() else { return }
+        var result = await Task.detached { work(clientId, first.account, first.token) }.value
         if result == "authorization" {
-            accessToken = nil
-            accessExpiresAt = nil
-            switch await refreshAccessToken() {
-            case .token:
-                let refreshed = accessToken ?? ""
-                result = await Task.detached { work(clientId, account, refreshed) }.value
-            case .invalidGrant:
-                status = "authorization"
-                return
-            case .network:
-                status = "failed"
-                return
-            }
+            forgetAccess()
+            guard let second = await currentSession() else { return }
+            result = await Task.detached { work(clientId, second.account, second.token) }.value
         }
         status = result == "authorization" ? "failed" : result
     }
@@ -291,60 +282,59 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
     private func refreshFromStore() async {
         busy = true
         defer { busy = false }
-        switch await refreshAccessToken() {
-        case .token:
-            signedIn = account != nil
-        case .invalidGrant:
-            status = "authorization"
-        case .network:
-            status = "failed"
+        let outcome = await refreshAccessToken()
+        signedIn = DriveSessionPolicy.staysSignedIn(afterRefresh: outcome)
+        report(outcome)
+    }
+
+    private func report(_ outcome: DriveRefreshOutcome) {
+        switch outcome {
+        case .token: break
+        case .invalidGrant: if !canRetryKeychainDelete { status = "authorization" }
+        case .network: status = "offline"
         }
     }
 
     private func finish(callback: URL?, error: Error?, verifier: String, state: String, redirect: String) async {
-        defer { busy = false }
-        if error != nil || callback == nil {
+        defer {
+            busy = false
+            session = nil
+        }
+        // Closing the sign-in window is a choice, not a failure.
+        if (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin { return }
+        guard error == nil, let callback, let clientId else {
             status = "failed"
             return
         }
-        let code = DriveStage1.shared.redirectCode(url: callback!.absoluteString, expectedState: state)
-        guard !code.isEmpty, let clientId else {
+        let code = DriveStage1.shared.redirectCode(url: callback.absoluteString, expectedState: state)
+        guard !code.isEmpty else {
             status = "failed"
             return
         }
-        let body = await Task.detached {
-            DriveStage1.shared.exchangeToken(clientId: clientId, code: code, verifier: verifier, redirectUri: redirect)
+        let body = await Task.detached { [remote] in
+            remote.exchange(clientId: clientId, code: code, verifier: verifier, redirect: redirect)
         }.value
-        guard !body.isEmpty else {
-            status = "failed"
-            return
-        }
         await accept(body, clientId: clientId)
     }
 
+    /// Nothing is saved until the account and scope are verified, so a failed sign-in leaves no token behind.
     private func accept(_ body: String, clientId: String) async {
-        let error = DriveStage1.shared.tokenError(body: body)
-        if error == "invalid_grant" {
-            signOut()
+        if DriveStage1.shared.tokenError(body: body) == "invalid_grant" {
             status = "authorization"
             return
         }
         rememberAccess(body)
-        guard accessToken != nil else {
+        guard let access = accessToken, let verified = await verifiedAccount(clientId: clientId, token: access) else {
+            forgetAccess()
             status = "failed"
             return
         }
+        // A retry kept from an earlier session must not revoke that account in place of this one.
+        pendingRevokeToken = nil
+        canRetryRevoke = false
         let refresh = DriveStage1.shared.refreshTokenFromJson(body: body)
         if !refresh.isEmpty {
             persistRefreshToken(refresh)
-        }
-        let access = accessToken ?? ""
-        let verified = await Task.detached {
-            DriveStage1.shared.verifiedAccount(clientId: clientId, accessToken: access)
-        }.value
-        if verified.isEmpty {
-            status = "failed"
-            return
         }
         account = verified
         signedIn = true
@@ -353,47 +343,58 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
         }
     }
 
-    private func currentAccessToken() async -> String? {
-        if let accessToken, let accessExpiresAt, accessExpiresAt > Date() {
-            return accessToken
+    /// A current access token with its verified account. Nil leaves the reason in `status`.
+    private func currentSession() async -> (account: String, token: String)? {
+        if accessToken == nil || accessExpiresAt.map({ $0 <= Date() }) ?? true {
+            guard refreshToken != nil else {
+                clearLocal()
+                if !canRetryKeychainDelete { status = "signed_out" }
+                return nil
+            }
+            let outcome = await refreshAccessToken()
+            guard outcome == .token else {
+                report(outcome)
+                return nil
+            }
         }
-        if accessToken != nil && accessExpiresAt == nil {
-            return accessToken
-        }
-        switch await refreshAccessToken() {
-        case .token:
-            return accessToken
-        case .invalidGrant, .network:
+        guard let clientId, let token = accessToken else { return nil }
+        if account == nil { account = await verifiedAccount(clientId: clientId, token: token) }
+        guard let account else {
+            status = "failed"
             return nil
         }
+        return (account, token)
+    }
+
+    private func verifiedAccount(clientId: String, token: String) async -> String? {
+        let verified = await Task.detached { [remote] in
+            remote.account(clientId: clientId, accessToken: token)
+        }.value
+        return verified.isEmpty ? nil : verified
     }
 
     private func refreshAccessToken() async -> DriveRefreshOutcome {
         guard let clientId, let refreshToken else { return .network }
-        let body = await Task.detached {
-            DriveStage1.shared.refreshAccess(clientId: clientId, refreshToken: refreshToken)
+        let body = await Task.detached { [remote] in
+            remote.refresh(clientId: clientId, refreshToken: refreshToken)
         }.value
-        guard !body.isEmpty else { return .network }
         if DriveStage1.shared.tokenError(body: body) == "invalid_grant" {
             signOut()
             return .invalidGrant
         }
         rememberAccess(body)
-        guard accessToken != nil else { return .network }
-        if account == nil, let accessToken {
-            account = await Task.detached {
-                DriveStage1.shared.verifiedAccount(clientId: clientId, accessToken: accessToken)
-            }.value.nilIfEmpty
-        }
-        signedIn = account != nil || signedIn
-        return .token
+        return accessToken == nil ? .network : .token
+    }
+
+    private func forgetAccess() {
+        accessToken = nil
+        accessExpiresAt = nil
     }
 
     private func rememberAccess(_ body: String) {
         let access = DriveStage1.shared.accessTokenFromJson(body: body)
         guard !access.isEmpty else {
-            accessToken = nil
-            accessExpiresAt = nil
+            forgetAccess()
             return
         }
         accessToken = access
@@ -401,15 +402,4 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
         let lifetime = expires > 60 ? expires - 60 : max(expires, 0)
         accessExpiresAt = Date().addingTimeInterval(TimeInterval(lifetime))
     }
-
-    private func runRoundTrip(clientId: String, account: String, token: String, note: String) async -> String {
-        await Task.detached {
-            DriveStage1.shared.roundTrip(clientId: clientId, account: account, accessToken: token, note: note)
-        }.value
-    }
-
-}
-
-extension String {
-    fileprivate var nilIfEmpty: String? { isEmpty ? nil : self }
 }

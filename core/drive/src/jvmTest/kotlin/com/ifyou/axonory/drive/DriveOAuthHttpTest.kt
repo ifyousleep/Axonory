@@ -40,7 +40,7 @@ class DriveOAuthHttpTest {
         try {
             System.setOut(PrintStream(stdout, true))
             System.setErr(PrintStream(stderr, true))
-            KtorOAuthHttp(timeoutMillis = 2_000).use { http ->
+            KtorOAuthHttp().use { http ->
                 val response = http.postForm("http://127.0.0.1:$port/token", tokenRefreshForm("cid", "refresh-secret"))
                 assertNotNull(response)
                 assertEquals(400, response.status)
@@ -73,7 +73,7 @@ class DriveOAuthHttpTest {
         val port = runBlocking { server.engine.resolvedConnectors().first().port }
         try {
             DriveOAuthClient(
-                http = KtorOAuthHttp(timeoutMillis = 2_000),
+                http = KtorOAuthHttp(),
                 revokeEndpoint = "http://127.0.0.1:$port/revoke",
             ).use { client ->
                 assertEquals(DriveRevokeResult.REVOKED, client.revoke("refresh-secret"))
