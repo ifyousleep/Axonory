@@ -194,7 +194,7 @@ See the architecture decisions ([ADR 0001](docs/adr/0001-editor-and-boundaries.m
 
 ## Roadmap
 
-- Optional encrypted sync: Google Drive first, self-hosted Ktor + SQLite server second. The provider contract and resumable Drive transport are experimental. [ADR 0009](docs/adr/0009-simplified-sync-encryption.md) proposes a simplified MVP encryption model and [ADR 0010](docs/adr/0010-mvp-sync-cryptographic-scheme.md) proposes the cryptographic scheme; real OAuth, integration and independent cryptographic review remain open. See [sync design](docs/SYNC_DESIGN.md).
+- Optional encrypted sync: Google Drive first, self-hosted Ktor + SQLite server second. The provider contract and resumable Drive transport are experimental. [ADR 0009](docs/adr/0009-simplified-sync-encryption.md) proposes a simplified MVP encryption model and [ADR 0010](docs/adr/0010-mvp-sync-cryptographic-scheme.md) proposes the cryptographic scheme. Stage 1 Drive OAuth and a test-account round trip are in progress; vault integration and independent cryptographic review remain open. See [sync design](docs/SYNC_DESIGN.md).
 - SKIE integration once Kotlin `2.5.0` compiler support is released.
 - Optional AI-assisted workflows and a future MCP interface. Neither an MCP server nor remote AI access is implemented.
 
