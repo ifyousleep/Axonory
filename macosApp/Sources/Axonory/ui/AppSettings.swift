@@ -73,6 +73,10 @@ private struct DriveSettingsSection: View {
                 }
                 Text("Sign out clears this Mac only. Revoke Google access removes the grant for this Google Cloud project.")
                     .foregroundStyle(.secondary)
+                if drive.canRetryKeychainDelete {
+                    Button("Retry removing saved sign-in") { drive.retryKeychainDelete() }
+                        .disabled(drive.busy)
+                }
                 if !drive.status.isEmpty {
                     Text(statusText(drive.status))
                 }
@@ -104,6 +108,7 @@ private struct DriveSettingsSection: View {
         case "authorization", "signed_out": "Sign in again to continue."
         case "unavailable": "Drive sign-in is unavailable because no macOS Client ID is configured."
         case "memory": "The refresh token is only in memory. Sign in again after relaunch."
+        case "keychain_delete_failed": "Could not remove saved sign-in from Keychain."
         case "none": "No synthetic test note from the other device was found."
         default:
             if status.hasPrefix("left:") {

@@ -465,6 +465,8 @@
 "Delete all test notes" = "Удалить все тестовые заметки";
 "No synthetic test note from the other device was found." = "Синтетическая тестовая заметка с другого устройства не найдена.";
 "The refresh token is only in memory. Sign in again after relaunch." = "Токен обновления только в памяти. После перезапуска войдите снова.";
+"Could not remove saved sign-in from Keychain." = "Не удалось удалить сохранённый вход из Keychain.";
+"Retry removing saved sign-in" = "Повторить удаление сохранённого входа";
 "The test note was uploaded and read back." = "Тестовая заметка записана и прочитана.";
 "Sign in again to continue." = "Войдите снова, чтобы продолжить.";
 "The Drive test did not finish. Try again." = "Проверка Drive не завершилась. Попробуйте ещё раз.";

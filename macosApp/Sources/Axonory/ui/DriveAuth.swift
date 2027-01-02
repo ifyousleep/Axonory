@@ -39,7 +39,10 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
     var busy = false
     var status = ""
     var canRetryRevoke = false
+    var canRetryKeychainDelete = false
     var persistence = DrivePersistence.memory
+    private let store: any DriveRefreshStore
+    private let marker: any DriveSignedOutMarker
     private var pendingRevokeToken: String?
     private(set) var clientId: String?
     private var accessToken: String?
@@ -49,7 +52,12 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
     private var session: ASWebAuthenticationSession?
     private var restored = false
 
-    override init() {
+    init(
+        store: any DriveRefreshStore = DriveKeychainStore(),
+        marker: any DriveSignedOutMarker = DriveDefaultsMarker()
+    ) {
+        self.store = store
+        self.marker = marker
         clientId = MacOAuthConfig.clientId()
         super.init()
     }
@@ -64,7 +72,11 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
         guard !restored else { return }
         restored = true
         guard available else { return }
-        if let stored = DriveKeychain.loadRefreshToken() {
+        if marker.isSignedOut {
+            _ = clearStoredRefresh()
+            return
+        }
+        if let stored = store.loadRefreshToken() {
             refreshToken = stored
             persistence = .keychain
             await refreshFromStore()
@@ -126,7 +138,13 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
         let session = DriveRevokeSession.apply(outcome)
         pendingRevokeToken = session.canRetry ? token : nil
         canRetryRevoke = session.canRetry
-        status = session.status
+        if !canRetryKeychainDelete {
+            status = session.status
+        }
+    }
+
+    func retryKeychainDelete() {
+        _ = clearStoredRefresh()
     }
 
     private func clearLocal() {
@@ -137,8 +155,23 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
         signedIn = false
         status = ""
         canRetryRevoke = false
-        DriveKeychain.deleteRefreshToken()
         persistence = .memory
+        _ = clearStoredRefresh()
+    }
+
+    /// Clears the in-memory session separately. A failed Keychain delete keeps a signed-out marker.
+    @discardableResult
+    private func clearStoredRefresh() -> Bool {
+        if store.deleteRefreshToken() {
+            marker.isSignedOut = false
+            canRetryKeychainDelete = false
+            if status == "keychain_delete_failed" { status = "" }
+            return true
+        }
+        marker.isSignedOut = true
+        canRetryKeychainDelete = true
+        status = "keychain_delete_failed"
+        return false
     }
 
     func roundTrip() async {
@@ -273,7 +306,11 @@ final class DriveAuth: NSObject, ASWebAuthenticationPresentationContextProviding
         let refresh = DriveStage1.shared.refreshTokenFromJson(body: body)
         if !refresh.isEmpty {
             refreshToken = refresh
-            persistence = DriveKeychain.saveRefreshToken(refresh) ? .keychain : .memory
+            persistence = store.saveRefreshToken(refresh) ? .keychain : .memory
+            if persistence == .keychain {
+                marker.isSignedOut = false
+                canRetryKeychainDelete = false
+            }
         }
         let access = accessToken ?? ""
         let verified = await Task.detached {

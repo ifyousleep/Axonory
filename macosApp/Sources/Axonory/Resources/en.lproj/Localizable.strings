@@ -465,6 +465,8 @@
 "Delete all test notes" = "Delete all test notes";
 "No synthetic test note from the other device was found." = "No synthetic test note from the other device was found.";
 "The refresh token is only in memory. Sign in again after relaunch." = "The refresh token is only in memory. Sign in again after relaunch.";
+"Could not remove saved sign-in from Keychain." = "Could not remove saved sign-in from Keychain.";
+"Retry removing saved sign-in" = "Retry removing saved sign-in";
 "The test note was uploaded and read back." = "The test note was uploaded and read back.";
 "Sign in again to continue." = "Sign in again to continue.";
 "The Drive test did not finish. Try again." = "The Drive test did not finish. Try again.";
